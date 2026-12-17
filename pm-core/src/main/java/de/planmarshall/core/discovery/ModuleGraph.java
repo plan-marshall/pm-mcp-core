@@ -308,25 +308,24 @@ public final class ModuleGraph {
      */
     static boolean edgesKnownFor(DiscoveredModuleFacts module, List<ResolverStatusReport> resolverReports) {
         for (var resolver : EdgeDerivationAxis.all()) {
-            if (!resolver.mayDeriveEdgesFor(module)) {
-                continue;
-            }
-            var report = resolverReports.stream().filter(candidate -> candidate.resolverId()
-                    .equals(resolver.resolverId())).findFirst();
-            if (report.isEmpty()) {
+            if (resolver.mayDeriveEdgesFor(module) && !resolverReportIsClean(resolver, resolverReports)) {
                 return false;
             }
-            var status = report.get();
-            if (status.status() == ResolverStatus.RAN) {
-                continue;
-            }
-            if (status.status() == ResolverStatus.NOT_RUN && status.nonRunReason() == NonRunReason.ABSENT
-                    && resolver.absentIsClean()) {
-                continue;
-            }
-            return false;
         }
         return true;
+    }
+
+    private static boolean resolverReportIsClean(EdgeDerivationAxis resolver,
+            List<ResolverStatusReport> resolverReports) {
+        var report = resolverReports.stream().filter(candidate -> candidate.resolverId()
+                .equals(resolver.resolverId())).findFirst();
+        if (report.isEmpty()) {
+            return false;
+        }
+        var status = report.get();
+        return status.status() == ResolverStatus.RAN
+                || (status.status() == ResolverStatus.NOT_RUN && status.nonRunReason() == NonRunReason.ABSENT
+                        && resolver.absentIsClean());
     }
 
     /**

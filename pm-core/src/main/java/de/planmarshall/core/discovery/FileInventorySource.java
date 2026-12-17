@@ -47,9 +47,9 @@ public record FileInventorySource(Set<String> tracked, Set<String> ignored, bool
     public FileInventorySource {
         tracked = Set.copyOf(Objects.requireNonNull(tracked, "tracked"));
         ignored = Set.copyOf(Objects.requireNonNull(ignored, "ignored"));
-        binaryExcluded = requireNonNegative(binaryExcluded, "binaryExcluded");
-        sizeCappedExcluded = requireNonNegative(sizeCappedExcluded, "sizeCappedExcluded");
-        unreadableExcluded = requireNonNegative(unreadableExcluded, "unreadableExcluded");
+        validateNonNegative(binaryExcluded, "binaryExcluded");
+        validateNonNegative(sizeCappedExcluded, "sizeCappedExcluded");
+        validateNonNegative(unreadableExcluded, "unreadableExcluded");
     }
 
     /**
@@ -79,10 +79,9 @@ public record FileInventorySource(Set<String> tracked, Set<String> ignored, bool
         return Collections.unmodifiableSet(new TreeSet<>(tracked));
     }
 
-    private static @Nullable Integer requireNonNegative(@Nullable Integer count, String name) {
+    private static void validateNonNegative(@Nullable Integer count, String name) {
         if (count != null && count < 0) {
             throw new IllegalArgumentException("An exclusion count is not negative: " + name);
         }
-        return count;
     }
 }

@@ -233,6 +233,8 @@ public final class ArchitectureQueries {
 
     private static final String BUILD_MAP = "build_map";
 
+    private static final String RESOLVER_STATUS = "resolver_status";
+
     private static final String MODULES_FACT = "modules";
 
     private static final String OWNER_FACT = "owner";
@@ -309,7 +311,7 @@ public final class ArchitectureQueries {
         return new QueryResult.Answered<>(
                 new Overview(summaries, activeDomains, inputs.derivation().resolverReports(), status),
                 provenance(MODULES_FACT, MODULE_DISCOVERY, "active_domains", DOMAIN_CATALOG,
-                        "resolver_status", DERIVATION_MERGE, "enrichment_status", "enrichment_files"));
+                        RESOLVER_STATUS, DERIVATION_MERGE, "enrichment_status", "enrichment_files"));
     }
 
     /**
@@ -479,7 +481,7 @@ public final class ArchitectureQueries {
         if (!ModuleGraph.allEdgesKnown(inputs.modules(), inputs.derivation().resolverReports())) {
             return new QueryResult.Indeterminate<>(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON,
                     provenance(MODULES_FACT, MODULE_DISCOVERY, "reverse_dependents", DERIVATION_MERGE,
-                            "resolver_status", DERIVATION_MERGE),
+                            RESOLVER_STATUS, DERIVATION_MERGE),
                     moduleGraph.resolverReports());
         }
         var known = modulesById();
@@ -524,7 +526,7 @@ public final class ArchitectureQueries {
 
     private QueryResult<ImpactClosure> graphIndeterminate() {
         return new QueryResult.Indeterminate<>(ModuleGraph.EMPTY_GRAPH_REASON,
-                provenance("edges", DERIVATION_MERGE, "resolver_status", DERIVATION_MERGE,
+                provenance("edges", DERIVATION_MERGE, RESOLVER_STATUS, DERIVATION_MERGE,
                         MODULES_FACT, MODULE_DISCOVERY),
                 moduleGraph.resolverReports());
     }

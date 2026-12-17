@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The tier-0 file inventory of the working tree (Domain Extensions § Architecture Query Resources,
@@ -167,7 +168,7 @@ public record FileInventory(Map<String, Count> contentClasses, Map<String, Count
         return new FileInventory(contentClasses, fileTypes, coverage);
     }
 
-    private static void putMeasured(Map<String, Integer> excluded, String reason, Integer count) {
+    private static void putMeasured(Map<String, Integer> excluded, String reason, @Nullable Integer count) {
         if (count != null) {
             excluded.put(reason, count);
         }

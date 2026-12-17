@@ -199,6 +199,18 @@ public final class EnrichmentFile {
 
     private static final String COMPONENTS_KEY = "components";
 
+    private static final String SCHEMA_PROPERTIES = "properties";
+
+    private static final String SCHEMA_REQUIRED = "required";
+
+    private static final String SCHEMA_ITEMS = "items";
+
+    private static final String SCHEMA_ENUM = "enum";
+
+    private static final String SCHEMA_TYPE = "type";
+
+    private static final String SCHEMA_STRING = "string";
+
     private static final String EMPTY_DETAIL = "the document is empty";
 
     private static final String NOT_STRING_DETAIL = " is not a string";
@@ -489,20 +501,21 @@ public final class EnrichmentFile {
                     throw new IllegalStateException("the schema resource " + SCHEMA + " is not on the class path");
                 }
                 var root = object(JsonValue.parse(stream.readAllBytes()), "the schema");
-                var properties = object(requiredMember(root, "properties"), "properties");
-                var required = strings(arrayMember(root, "required"));
+                var properties = object(requiredMember(root, SCHEMA_PROPERTIES), SCHEMA_PROPERTIES);
+                var required = strings(arrayMember(root, SCHEMA_REQUIRED));
                 var stringMembers = new TreeSet<String>();
                 for (var entry : properties.members().entrySet()) {
                     if (isStringProperty(entry.getValue())) {
                         stringMembers.add(entry.getKey());
                     }
                 }
-                var purpose = object(requiredMember(properties, PURPOSE), "purpose");
-                var purposes = Set.copyOf(strings(arrayMember(purpose, "enum")));
+                var purpose = object(requiredMember(properties, PURPOSE), PURPOSE);
+                var purposes = Set.copyOf(strings(arrayMember(purpose, SCHEMA_ENUM)));
                 var keyPackages = object(requiredMember(properties, KEY_PACKAGES), KEY_PACKAGES);
-                var items = object(requiredMember(keyPackages, "items"), "items");
-                var packageProperties = object(requiredMember(items, "properties"), "package properties");
-                var packageRequired = strings(arrayMember(items, "required"));
+                var items = object(requiredMember(keyPackages, SCHEMA_ITEMS), SCHEMA_ITEMS);
+                var packageProperties = object(requiredMember(items, SCHEMA_PROPERTIES),
+                        "package properties");
+                var packageRequired = strings(arrayMember(items, SCHEMA_REQUIRED));
                 return new SchemaShape(Set.copyOf(properties.members().keySet()), List.copyOf(required),
                         Set.copyOf(stringMembers), Set.copyOf(packageProperties.members().keySet()),
                         List.copyOf(packageRequired), purposes);
@@ -513,8 +526,8 @@ public final class EnrichmentFile {
 
         private static boolean isStringProperty(JsonValue value) {
             return value instanceof JsonObject property
-                    && property.get("type").filter(JsonString.class::isInstance).map(JsonString.class::cast)
-                            .map(JsonString::value).filter("string"::equals).isPresent();
+                    && property.get(SCHEMA_TYPE).filter(JsonString.class::isInstance).map(JsonString.class::cast)
+                            .map(JsonString::value).filter(SCHEMA_STRING::equals).isPresent();
         }
 
         private static JsonObject object(JsonValue value, String name) {
