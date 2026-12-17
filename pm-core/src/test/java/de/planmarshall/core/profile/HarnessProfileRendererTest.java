@@ -26,7 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -155,7 +154,7 @@ class HarnessProfileRendererTest {
             var tableValue = table.get(placeholder);
             var driftValue = drift.get(placeholder);
             var member = placeholder.member();
-            checks.add(() -> assertTrue((tableValue == null) != (driftValue == null),
+            checks.add(() -> assertNotEquals(tableValue == null, driftValue == null,
                     "the cell is named once: " + member));
             if (tableValue != null) {
                 checks.add(() -> assertEquals(tableValue,
