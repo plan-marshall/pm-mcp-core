@@ -229,7 +229,7 @@ interrupts a task: every decision hands the generation to `WorkerEnding` through
 fences, revokes, releases the slot, reads the terminal state and starts a successor when work remains. Every recycle
 logs `WORKER_GENERATION_RECYCLED` exactly once with its link:{src}/RecycleCause.java[`RecycleCause`].
 
-* *Idle* (`IDLE`) — a warm generation that ended its bounded waits without a task `min(host.worker.idle_wakeups,
+* *Idle* (`IDLE`) — a warm generation that ended its bounded waits without a task `min(harness.worker.idle_wakeups,
   role.recycling.idle_wakeups)` times in a row. The role can only lower the harness's bound. A generation holding a lease
   (a consulting worker or one holding for an answer) is not idle: its `wait_again` counts no wake-up.
 * *Token budget* (`TOKEN_BUDGET`) — the context of the generation's latest turn reached the role's token budget. Only

@@ -36,14 +36,14 @@ import de.planmarshall.core.profile.ProfileValidator;
  * profile its workers load (PM-WORK-6).
  *
  * @param harnessId                the harness id of the harness
- * @param eligible                whether the harness may host workers
+ * @param eligible                whether the harness may run workers
  * @param restrictedModelsDeclared whether {@code worker.restricted_models} is non-null
  * @param restrictedModels        the models that accept an enforced tool set; empty when not declared
  * @param classes                 the tool set of each class the harness runs; a class absent is not runnable
  * @param modelEfforts            the effort values per model; the key {@code *} applies to every other model
  * @param modelTiers              the model of each tier of the default assignment
  * @param contextBudgetTokens     the harness fallback of the worker's context budget; {@code null} when absent
- * @param idleWakeups             the host's idle wakeups; {@code null} when absent
+ * @param idleWakeups             the harness's idle wakeups; {@code null} when absent
  * @param resumability            whether a worker can continue after a question
  * @param askUserTool             the harness tool that asks the user, which no role may name
  * @param profileDigest           the {@code sha256:} digest of the profile document the projection was made from, the

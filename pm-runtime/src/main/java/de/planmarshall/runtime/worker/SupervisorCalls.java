@@ -279,7 +279,7 @@ public final class SupervisorCalls implements WorkerCalls {
         }
         var detection = detection(generation);
         // The answer ends the wait of the hold: the silence limit counts again from the answer, whichever way the
-        // host's acknowledgement is configured (ADR runtime-worker/012).
+        // harness's acknowledgement is configured (ADR runtime-worker/012).
         detection.waitClosed(at);
         detection.answerDelivered(at);
         // The answer ends the hold: the continued worker executes, and the job budget stays paused until the worker
