@@ -29,7 +29,8 @@ import lombok.Builder;
  * median, so an empty or stub description is refused too. The result record carries its {@link Derivation}: the
  * distribution it was computed from, the rule each bound came by, and the {@link DescriptionShapeRule} naming the
  * runtimes and models the shape bound was reasoned about. A bound or a shape bound constructed without a derivation or
- * a naming rule, or with a blank rule, is refused, because a bound without its derivation is a number nobody can audit.
+ * a naming rule, a bound whose shape bound and derivation name different rules, or a bound with a blank rule, is
+ * refused, because a bound without its derivation is a number nobody can audit.
  * <p>
  * {@link #check(String)} is the pure check: a description and its bound in, a verdict out, no I/O. It is the API a
  * build-time test runs over a served set; that test is owed to {@code plan-marshall-mcp} {@code worker-surface-tools},
@@ -57,6 +58,9 @@ public record SurfaceBound(int minimumBytes, int maximumBytes, ShapeBound shape,
         Objects.requireNonNull(shape, "shape");
         if (derivation == null) {
             throw new IllegalArgumentException("a bound without a recorded derivation is refused");
+        }
+        if (!shape.rule().equals(derivation.rule())) {
+            throw new IllegalArgumentException("the shape bound and derivation name the same rule");
         }
         if (minimumBytes < 1) {
             throw new IllegalArgumentException("the shortest admitted description is at least one byte");

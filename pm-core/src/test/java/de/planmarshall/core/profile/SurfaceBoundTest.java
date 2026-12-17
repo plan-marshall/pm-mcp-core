@@ -125,6 +125,19 @@ class SurfaceBoundTest {
     }
 
     @Test
+    @DisplayName("a bound whose shape bound and derivation name different rules is refused")
+    void refusesABoundWithTwoNamingRules() {
+        var rule = rule();
+        var otherRule = rule();
+        var shape = new SurfaceBound.ShapeBound(1, true, rule);
+        var derivation = new SurfaceBound.Derivation(MEASURED, SurfaceBound.LENGTH_RULE, SurfaceBound.SHAPE_RULE,
+                otherRule);
+
+        assertThrows(IllegalArgumentException.class, () -> new SurfaceBound(1, 10, shape, derivation),
+                "a bound whose shape and derivation name different rules is refused");
+    }
+
+    @Test
     @DisplayName("a bound handed in without its derivation is refused")
     void refusesABoundWithoutItsDerivation() {
         var shape = new SurfaceBound.ShapeBound(1, true, rule());
