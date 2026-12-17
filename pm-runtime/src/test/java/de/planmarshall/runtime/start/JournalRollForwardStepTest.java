@@ -21,6 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -116,6 +118,28 @@ class JournalRollForwardStepTest {
                 // Contract literal: the wire name of the detail of the record
                 () -> assertEquals(transactionId, auditEvents.getValues().getFirst().details().get("transaction_id"),
                         "the record must carry the transaction id"));
+    }
+
+    @Test
+    @DisplayName("an audit refusal leaves the journal open, reports the scope failed and retries cleanly")
+    void auditFailureLeavesJournalOpenForRetry() throws Exception {
+        var journal = RecoveryStepFixtures.interruptedReplace(planA, content);
+        AuditSink failing = event -> {
+            throw new UncheckedIOException(new IOException("audit sink down"));
+        };
+        var failingStep = new JournalRollForwardStep(_ -> List.of(planA), lockManager, failing);
+
+        var failed = failingStep.run(PROJECT_A);
+
+        assertAll(
+                () -> assertInstanceOf(Outcome.Failed.class, failed, "the scope fails while the audit is owed"),
+                () -> assertTrue(((Outcome.Failed) failed).reason().contains("journal left for retry"),
+                        "the failure names the journal left for retry"),
+                () -> assertTrue(Files.exists(planA.journalFile()), "the journal stays for the next recovery"));
+        var retried = run(planA);
+        assertAll(
+                () -> assertInstanceOf(Outcome.Done.class, retried, "the retry recovers the scope"),
+                () -> assertFalse(Files.exists(planA.journalFile()), "the journal is closed after the retry"));
     }
 
     @Test

@@ -135,6 +135,7 @@ public final class ConsultationService {
      * @param declaredRoles the roles its state declares with {@code consult role}
      * @return the links, in the order the roles are declared; empty for a consultation task
      */
+    @HeldScopePolicy(HeldScopePolicy.Policy.EMPTY)
     public List<ConsultationLink> links(QueueTaskRecord task, List<String> declaredRoles) {
         Objects.requireNonNull(task, "task");
         Objects.requireNonNull(declaredRoles, "declaredRoles");
@@ -159,6 +160,7 @@ public final class ConsultationService {
      * @param request the ask
      * @return the opened consultation, or the refusal
      */
+    @HeldScopePolicy(HeldScopePolicy.Policy.REFUSE)
     public ConsultationOutcome open(ConsultationRequest request) {
         Objects.requireNonNull(request, "request");
         if (!validText(request.question())) {
@@ -237,6 +239,7 @@ public final class ConsultationService {
      * @param at             the instant of the answer
      * @return the answering task with its consultation facts, or the refusal
      */
+    @HeldScopePolicy(HeldScopePolicy.Policy.REFUSE)
     public ConsultationOutcome answer(String consultationId, String generationId, String answer, Instant at) {
         Objects.requireNonNull(generationId, "generationId");
         Objects.requireNonNull(at, "at");
@@ -257,6 +260,7 @@ public final class ConsultationService {
      * @param at             the instant of the close
      * @return the asking task with its consultation facts, or the refusal
      */
+    @HeldScopePolicy(HeldScopePolicy.Policy.CONTINUE)
     public ConsultationOutcome lost(String consultationId, LostReason reason, Instant at) {
         Objects.requireNonNull(reason, "reason");
         Objects.requireNonNull(at, "at");
@@ -277,6 +281,7 @@ public final class ConsultationService {
      *                     the server's reconciliation policy, not a compiled bound
      * @return the number of entries repaired; a delivery-place rewrite counts once per asking task
      */
+    @HeldScopePolicy(HeldScopePolicy.Policy.CONTINUE)
     public int reconcile(Instant at, Duration orphanGrace) {
         Objects.requireNonNull(at, "at");
         Objects.requireNonNull(orphanGrace, "orphanGrace");
@@ -395,6 +400,7 @@ public final class ConsultationService {
      * @param askingTaskId the asking task
      * @return the consultations the task carries, in the order they were asked; empty when the task is unknown
      */
+    @HeldScopePolicy(HeldScopePolicy.Policy.CONTINUE)
     public List<ConsultationFact> facts(String askingTaskId) {
         Objects.requireNonNull(askingTaskId, "askingTaskId");
         return queue.read(askingTaskId).map(ConsultationService::factsOf).orElse(List.of());

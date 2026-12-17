@@ -75,3 +75,21 @@ task Holds and their acts.
   run before the cause-clearing transaction commits; a failure between them leaves the baseline moved and the cause
   standing, recoverable by repeating the idempotent act. This is the catalogue's own two-transaction shape
   ("the engine re-verifies before clearing") and is accepted as a minor residual, not a blocker.
+
+== Addendum (review round 2, 2026-12-17)
+
+* The plan cancel goes through `ScopeEnd.cancelPlan(PlanCancel)`: the presented hold's identity, position and since
+  travel to the end owner, which checks the hold precondition and classifies the outcome with `PlanOutcome.classify`
+  under the end transaction's lock; a hold released or changed meanwhile is refused `hold_changed`.
+* The `GitBaseline.rebaseline(shown)` seam receives the digests the operator was shown and writes the baseline only
+  when they still match under its lock, answering `false` otherwise so the act refuses `rebaseline_stale` without
+  clearing the cause. The enrolment and git resolution paths hold one resolution guard across validation, mutation and
+  cause clear; the presented plan is cleared last, so an interrupted project-wide sweep can be repeated without moving
+  the baseline again.
+* `accept-edit` verifies the whole scope after re-recording its store and records every other mismatching store as a
+  cause instead of releasing the scope; `clearCause` removes only the exact cause presented.
+* A failed release report is kept pending and retried on the next act without stopping the sweep; the stalled-hold
+  dedupe reserves before the hand-off and marks complete only when the sink accepted the report, abandoning a failed
+  reservation so the detector can report.
+* A hold no longer presented but with its hold still standing answers with the hold as it stands (a refreshed cause)
+  rather than `released`; an unrecoverable journal refuses the cancel distinctly from an absent status.

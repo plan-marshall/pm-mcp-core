@@ -15,6 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -179,6 +181,53 @@ class EnrolmentCheckTest {
                     () -> assertEquals(store.file(PROJECT).getFileName().toString(), causes.getFirst().store(),
                             "the cause names the enrolment file"),
                     () -> assertNotEquals(causes.getFirst().recordedDigest(), causes.getFirst().currentDigest(), "the recorded and current digests differ"));
+        }
+
+        @Test
+        @DisplayName("a sidecar without its file raises its recorded-digest cause")
+        void sidecarWithoutFileRaisesCause() throws Exception {
+            var causes = new ArrayList<WorkflowStatus.Integrity>();
+            var raising = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER),
+                    AuditSinkDoubles.capturing(events), causes::add);
+            Files.delete(store.file(PROJECT));
+
+            try (var transaction = locks.openTransaction()) {
+                assertThrows(StoreRefusal.class, () -> raising.verify(transaction, PROJECT),
+                        "the sidecar without its file is refused");
+            }
+
+            assertAll(
+                    () -> assertEquals(1, causes.size(), "the missing-file refusal raises one cause"),
+                    () -> assertEquals("enrolment_tampered", causes.getFirst().kind(),
+                            "the missing-file cause is enrolment tampered"),
+                    () -> assertEquals(store.file(PROJECT).getFileName().toString(), causes.getFirst().store(),
+                            "the cause names the enrolment file"),
+                    () -> assertNotNull(causes.getFirst().recordedDigest(), "the sidecar digest is recorded"),
+                    () -> assertNull(causes.getFirst().currentDigest(), "the missing file has no digest"));
+        }
+
+        @Test
+        @DisplayName("a missing integrity key raises its cause, while a file without sidecar raises none")
+        void keyAndMissingSidecarRaises() throws Exception {
+            var causes = new ArrayList<WorkflowStatus.Integrity>();
+            var raising = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER),
+                    AuditSinkDoubles.capturing(events), causes::add);
+            Files.delete(key.keyFile());
+            try (var transaction = locks.openTransaction()) {
+                assertThrows(StoreRefusal.class, () -> raising.verify(transaction, PROJECT),
+                        "the missing key is refused");
+            }
+            assertEquals(1, causes.size(), "the missing-key refusal raises one cause");
+            var missingSidecarCauses = new ArrayList<WorkflowStatus.Integrity>();
+            var noSidecar = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER),
+                    AuditSinkDoubles.capturing(events), missingSidecarCauses::add);
+            Files.delete(store.sidecar(PROJECT));
+            try (var transaction = locks.openTransaction()) {
+                assertThrows(StoreRefusal.class, () -> noSidecar.verify(transaction, PROJECT),
+                        "the file without sidecar is refused");
+            }
+            assertTrue(missingSidecarCauses.isEmpty(),
+                    "a file without sidecar has no recorded digest and raises no cause");
         }
 
         @Test

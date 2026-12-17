@@ -43,6 +43,16 @@ public final class EpicScopeEnd implements ScopeEnd {
     }
 
     /**
+     * @param request the hold-conditioned plan cancel
+     * @return the refusal {@code not_offered}
+     */
+    @Override
+    public Result cancelPlan(PlanCancel request) {
+        Objects.requireNonNull(request, "request");
+        return Result.refused(Cause.NOT_OFFERED);
+    }
+
+    /**
      * @param request the epic end
      * @return {@code ended}, or the refusal with its cause
      */

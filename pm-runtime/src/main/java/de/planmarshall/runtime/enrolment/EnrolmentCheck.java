@@ -102,10 +102,13 @@ public final class EnrolmentCheck {
      * @param key         the enrolment integrity key
      * @param fileCheck   the per-use checks
      * @param auditSink   where a refusal is recorded
-     * @param tamperRaise hands the {@code enrolment_tampered} cause of every tampered refusal to its raiser, which
-     *                    raises the condition {@code integrity_breach} on every plan of the project; the wiring to
-     *                    the raiser is the assembly's, and the constructor asks for it so a caller cannot silently
-     *                    skip the raise
+     * @param tamperRaise hands the {@code enrolment_tampered} cause of every tampered refusal that carries recorded
+     *                    digest evidence — a size or SHA-256 mismatch, an HMAC mismatch, a missing integrity key, and
+     *                    a sidecar whose enrolment file is missing (its recorded digest is read from the sidecar) — to
+     *                    its raiser, which raises the condition {@code integrity_breach} on every plan of the project.
+     *                    A file without its sidecar has no recorded digest to name in a cause and raises none; the
+     *                    refusal still blocks the project. The wiring to the raiser is the assembly's, and the
+     *                    constructor asks for it so a caller cannot silently skip the raise
      */
     public EnrolmentCheck(EnrolmentStore store, EnrolmentKey key, EnrolmentFileCheck fileCheck, AuditSink auditSink,
             Consumer<WorkflowStatus.Integrity> tamperRaise) {
@@ -143,7 +146,9 @@ public final class EnrolmentCheck {
             throw StoreRefusal.absent(file, ProjectEnrolment.FORMAT_VERSION);
         }
         if (content.isEmpty()) {
-            throw tampered(sidecarFile, projectId, SIDECAR_WITHOUT_FILE);
+            var refusal = tampered(sidecarFile, projectId, SIDECAR_WITHOUT_FILE);
+            var sidecar = strictRead(sidecarFile, projectId, () -> store.decodeSidecar(projectId, sidecarContent.get()));
+            throw refusedWithRaise(refusal, missingFileCause(file, sidecar.digest()));
         }
         if (sidecarContent.isEmpty()) {
             throw tampered(file, projectId, FILE_WITHOUT_SIDECAR);
@@ -156,7 +161,8 @@ public final class EnrolmentCheck {
         }
         var integrityKey = key.read();
         if (integrityKey.isEmpty()) {
-            throw tampered(file, projectId, KEY_ABSENT);
+            throw refusedWithRaise(tampered(file, projectId, KEY_ABSENT),
+                    enrolmentCause(file, sidecar.digest(), StoreDigest.of(bytes)));
         }
         if (!EnrolmentHmac.verify(integrityKey.get(), bytes, sidecar.hmac())) {
             throw refusedWithRaise(tampered(file, projectId, HMAC_MISMATCH),
@@ -225,6 +231,19 @@ public final class EnrolmentCheck {
                 .currentSize(current.size())
                 .recordedDigest(recorded.sha256())
                 .currentDigest(current.sha256())
+                .parts(List.of())
+                .build();
+    }
+
+    /** @return the {@code enrolment_tampered} cause of a missing enrolment file, whose recorded digest is the sidecar's */
+    private static WorkflowStatus.Integrity missingFileCause(Path file, StoreDigest recorded) {
+        return WorkflowStatus.Integrity.builder()
+                .kind("enrolment_tampered")
+                .store(file.getFileName().toString())
+                .recordedSize(recorded.size())
+                .currentSize(null)
+                .recordedDigest(recorded.sha256())
+                .currentDigest(null)
                 .parts(List.of())
                 .build();
     }

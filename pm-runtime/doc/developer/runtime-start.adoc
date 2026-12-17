@@ -347,27 +347,34 @@ the hold presented is answered `released` and never run. The acts:
   the task is offered again within its re-offer budget.
 * `integrity_hold`: `accept-edit` shows the file with its recorded and current size and digest and accepts it as it
   is — confirmed first, through `ScopeIntegrity.rebaseline` for a store, through the enrolment re-baseline the
-  assembly wires for an enrolment file — offering no diff and no restore; `rebaseline` shows each changed
-  git-metadata part, is confirmed first, is refused `rebaseline_stale` when the metadata differs from what was shown
-  (the presented parts and any other part of the baseline that changed since the hold was shown, or a part that
-  appeared), and takes the metadata as the project's baseline, clearing that cause on every plan. An act clears only
-  its own cause. When the last cause goes,
+  assembly wires for an enrolment file — offering no diff and no restore; the store path verifies the whole scope
+  after re-recording and records a cause for any other store that changed meanwhile instead of releasing the hold;
+  `rebaseline` shows each changed git-metadata part, is confirmed first, is refused `rebaseline_stale` when the
+  metadata differs from what was shown (the presented parts and any other part of the baseline that changed since the
+  hold was shown, or a part that appeared), passes the shown digests to the `GitBaseline` seam which compares them
+  under the baseline's lock before writing (answering stale without a write when they differ), and clears only the
+  exact cause on every plan it matches. The enrolment and git resolutions hold a resolution guard across validation,
+  the baseline move and the cause clear; a repeated act whose presented cause was already cleared answers with the
+  hold as it stands. An act clears only its own cause. When the last cause goes,
   the release appends its one `integrity_hold` wait row (from the condition's `raised_at` to the release) through
   `MetricsStore.append` in the transaction of the release.
-* every hold of a plan or an epic also offers the scope's cancel: a plan through the plan half of `ScopeEnd` with the
-  outcome `PlanOutcome.classify` gives it (`aborted` under an integrity hold, `abandoned` for a paused plan,
-  `cancelled` otherwise — this surface keeps no outcome table of its own), an epic through the epic half, its
-  integrity hold naming the direct entry into `epic.aborted` (`TerminalReason.ABORTED`).
+* every hold of a plan or an epic also offers the scope's cancel: a plan through the plan half of `ScopeEnd`
+  (`cancelPlan`), which checks the presented hold precondition and classifies the outcome with `PlanOutcome.classify`
+  (or the task protocol's) under the end transaction's lock — `aborted` under an integrity hold, `abandoned` for a
+  paused plan, `cancelled` otherwise — refusing `hold_changed` when the hold no longer stands; an epic through the
+  epic half, its integrity hold naming the direct entry into `epic.aborted` (`TerminalReason.ABORTED`).
 
 A hold that ends hands the report `plan.hold_released` once: a hold that clears by itself (a stall resolved, a
 provider back) ends its record without an act and reports through the detector's widened port and
 `HoldReleasedReport` (above); a hold released by an act — a stalled hold included — writes its one report through
-`ReportSink` after the act's transaction committed (PLAN-CL-17 D4). `HoldReleaseDedupe` keeps the two writers to one
-report: the act surface marks a stalled hold it reported, and `HoldReleasedReport` consumes the mark and writes no
-second report. `Hold.offeredActs()`
-lists the act names of a hold — for `stalled` its two acts, for `integrity_hold` `accept-edit`/`rebaseline` per
-cause, for `overdue` `observe_now`/`cancel_run`, for `held` `retry` beside the item's own acts (the clients'), for
-`landing_failed` `retry` and where relevant `give_up`, and for every hold of a plan or epic `cancel`. The acts whose
+`ReportSink` after the act's transaction committed (PLAN-CL-17 D4). `HoldReleaseDedupe` reserves a stalled hold's
+report before the hand-off, marks it complete only when the sink accepted it, and abandons a failed reservation so the
+detector can report; a failed report for another scope stays pending and is retried on the next act without stopping
+the clearing sweep, which processes the presented scope last so an interrupted sweep can be repeated without moving
+the baseline a second time. `Hold.offeredActs()` lists the act names of a hold — for `stalled` its two acts, for `integrity_hold`
+`accept-edit`/`rebaseline` per cause, for `overdue` `observe_now`/`cancel_run`, for `held` `retry` beside the item's
+own acts (the clients'), for `landing_failed` `retry` and where relevant `give_up`, and for every hold of a plan or
+epic `cancel`; the names offered and dispatched are the constants of `HoldActs`, so the two paths cannot drift. The acts whose
 seam is not built here (`condition`'s reason-named dialogues, `held`'s item acts, `landing_failed`, `overdue`) are
 refused `seam_owed` until their seams land; the endpoints, verbs and renderings are `plan-marshall-mcp`'s and
 `pm-mcp-clients`' (link:../adr/runtime-start/030-one-hold-record-and-one-act-surface.adoc[ADR 030]).

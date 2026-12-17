@@ -48,9 +48,10 @@ class ConfigFileKindPinTest {
      * per {@code pm-core} ADR {@code core-build/021} and R13 (changed key: {@code gate_facts.uncovered_changes}), for
      * {@code epic-intent-v1.schema.json} and {@code decomposition-draft.schema.json} in place under version 1 per
      * PLAN-CL-10, for {@code finding-record.schema.json} in place under version 1, and for the {@code integrity}
-     * member of {@code status.schema.json} in place under version 1 per PLAN-CL-17 (ADR core-store/121).
+     * member of {@code status.schema.json} in place under version 1 per PLAN-CL-17 (ADR core-store/121), including its
+     * condition kind and cause kind constraints.
      */
-    private static final String PIN = "15aa46809603557fd74487ed3f1ccc504b064040deb098526de844479163ff18";
+    private static final String PIN = "e81abead46313299048c9dda3a9f41aaed32b10aa11be54b727c9777e203fc3f";
 
     private static final int COUNT = 73;
 

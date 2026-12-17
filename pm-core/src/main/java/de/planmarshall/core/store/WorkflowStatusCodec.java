@@ -31,7 +31,6 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -1078,17 +1077,11 @@ public class WorkflowStatusCodec {
 
     /** Reads the {@code integrity} member: the list of causes of a breach, refusal naming the member. */
     private static List<Integrity> readIntegrities(JsonParser parser) throws IOException {
-        if (parser.currentToken() != JsonToken.START_ARRAY) {
-            throw unreadable("'%s' is an object, not a list of causes".formatted(INTEGRITY));
-        }
-        var causes = new ArrayList<Integrity>();
-        while (parser.nextToken() == JsonToken.START_OBJECT) {
-            causes.add(readIntegrity(parser));
-        }
-        return causes;
+        return StrictJson.array(parser, INTEGRITY, WorkflowStatusCodec::readIntegrity);
     }
 
-    private static Integrity readIntegrity(JsonParser parser) throws IOException {
+    private static Integrity readIntegrity(JsonParser parser, String name) throws IOException {
+        requireObject(parser, name);
         @Nullable String kind = null;
         @Nullable String store = null;
         @Nullable Long recordedSize = null;
@@ -1102,52 +1095,48 @@ public class WorkflowStatusCodec {
             switch (field) {
                 case KIND -> kind = string(parser, field);
                 case STORE -> store = nullableString(parser, field).orElse(null);
-                case RECORDED_SIZE -> recordedSize = nullableNumber(parser, field);
-                case CURRENT_SIZE -> currentSize = nullableNumber(parser, field);
+                case RECORDED_SIZE -> recordedSize = nullableNumber(parser, field).orElse(null);
+                case CURRENT_SIZE -> currentSize = nullableNumber(parser, field).orElse(null);
                 case RECORDED_DIGEST -> recordedDigest = nullableString(parser, field).orElse(null);
                 case CURRENT_DIGEST -> currentDigest = nullableString(parser, field).orElse(null);
                 case PARTS -> parts = readGitParts(parser);
                 default -> throw undeclared(field);
             }
         }
-        requireFields(seen, INTEGRITY, KIND, STORE, RECORDED_SIZE, CURRENT_SIZE, RECORDED_DIGEST, CURRENT_DIGEST,
-                PARTS);
-        if (!"git_metadata_changed".equals(kind) && (store == null || recordedDigest == null)) {
+        requireFields(seen, name, KIND, STORE, RECORDED_SIZE, CURRENT_SIZE, RECORDED_DIGEST, CURRENT_DIGEST, PARTS);
+        if (!IntegrityKind.GIT_METADATA_CHANGED.wireName().equals(kind) && (store == null || recordedDigest == null)) {
             throw unreadable("'integrity.store' and 'integrity.recorded_digest' are required for " + kind);
         }
         return new Integrity(kind, store, recordedSize, currentSize, recordedDigest, currentDigest, parts);
     }
 
     private static List<Integrity.GitPart> readGitParts(JsonParser parser) throws IOException {
-        if (parser.currentToken() != JsonToken.START_ARRAY) {
-            throw unreadable("'%s' is no list of parts".formatted(PARTS));
-        }
-        var parts = new ArrayList<Integrity.GitPart>();
-        while (parser.nextToken() == JsonToken.START_OBJECT) {
-            @Nullable String path = null;
-            @Nullable String recordedDigest = null;
-            @Nullable String currentDigest = null;
-            @Nullable String mode = null;
-            var seen = new HashSet<String>();
-            while (parser.nextToken() == JsonToken.FIELD_NAME) {
-                var field = nextField(parser, seen);
-                switch (field) {
-                    case PATH -> path = string(parser, field);
-                    case RECORDED_DIGEST -> recordedDigest = nullableString(parser, field).orElse(null);
-                    case CURRENT_DIGEST -> currentDigest = nullableString(parser, field).orElse(null);
-                    case MODE -> mode = nullableString(parser, field).orElse(null);
-                    default -> throw undeclared(field);
-                }
-            }
-            requireFields(seen, PARTS, PATH);
-            parts.add(new Integrity.GitPart(path, recordedDigest, currentDigest, mode));
-        }
-        return parts;
+        return StrictJson.array(parser, PARTS, WorkflowStatusCodec::readGitPart);
     }
 
-    @Nullable
-    private static Long nullableNumber(JsonParser parser, String field) throws IOException {
-        return isNull(parser) ? null : integer(parser, field);
+    private static Integrity.GitPart readGitPart(JsonParser parser, String name) throws IOException {
+        requireObject(parser, name);
+        @Nullable String path = null;
+        @Nullable String recordedDigest = null;
+        @Nullable String currentDigest = null;
+        @Nullable String mode = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case PATH -> path = string(parser, field);
+                case RECORDED_DIGEST -> recordedDigest = nullableString(parser, field).orElse(null);
+                case CURRENT_DIGEST -> currentDigest = nullableString(parser, field).orElse(null);
+                case MODE -> mode = nullableString(parser, field).orElse(null);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, name, PATH);
+        return new Integrity.GitPart(path, recordedDigest, currentDigest, mode);
+    }
+
+    private static Optional<Long> nullableNumber(JsonParser parser, String field) throws IOException {
+        return isNull(parser) ? Optional.empty() : Optional.of(integer(parser, field));
     }
 
     private static JournalScopeType scopeType(String wireName) {

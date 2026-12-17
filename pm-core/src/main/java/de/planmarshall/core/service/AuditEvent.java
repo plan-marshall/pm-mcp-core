@@ -719,10 +719,11 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
         }
         details.put(DETAIL_REASON, Objects.requireNonNull(reason, DETAIL_REASON));
         details.put(DETAIL_TRANSACTION_ID, Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT));
-        if (!OUTCOME_SUCCEEDED.equals(outcome) && !OUTCOME_FAILED.equals(outcome)) {
-            throw new IllegalArgumentException("'outcome' is neither succeeded nor failed: " + outcome);
+        var checkedOutcome = Objects.requireNonNull(outcome, "outcome");
+        if (!OUTCOME_SUCCEEDED.equals(checkedOutcome) && !OUTCOME_FAILED.equals(checkedOutcome)) {
+            throw new IllegalArgumentException("'outcome' is neither succeeded nor failed: " + checkedOutcome);
         }
-        return new AuditEvent(HOLD_ACTED, CATEGORY_OPERATOR, outcome, details);
+        return new AuditEvent(HOLD_ACTED, CATEGORY_OPERATOR, checkedOutcome, details);
     }
 
     /**

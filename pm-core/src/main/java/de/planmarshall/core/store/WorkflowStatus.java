@@ -197,8 +197,6 @@ Map<String, String> retained) {
     static final String INTEGRITY_BREACH = "integrity_breach";
     private static final Set<String> CONDITION_KINDS = Set.of(INTEGRITY_BREACH, "footprint_violation",
             "job_incomplete", "config_drift", "guard_indeterminate", "precondition_unmet");
-    private static final Set<String> INTEGRITY_KINDS = Set.of("store_tampered", "enrolment_tampered",
-            "git_metadata_changed");
     private static final Set<String> RETRY_REASONS = Set.of("flaky", "infra", "timeout");
 
     /**
@@ -588,11 +586,13 @@ Map<String, String> retained) {
         /**
          * @throws NullPointerException     if a required component is {@code null}
          * @throws IllegalArgumentException if the kind lies outside the schema, a tampered cause names no store or
-         *                                  no recorded digest, a git cause names no part or a store, a size is
-         *                                  negative, or parts ride on a cause that is no git cause
+         *                                  no recorded digest, a git cause names no part, a store, a size or a digest,
+         *                                  a size is negative, or parts ride on a cause that is no git cause
          */
         public Integrity {
-            requireOneOf(INTEGRITY_KINDS, kind, "integrity.kind");
+            Objects.requireNonNull(kind, "integrity.kind");
+            var parsed = IntegrityKind.of(kind).orElseThrow(() -> new IllegalArgumentException(
+                    "'integrity.kind' has the undeclared value '%s'".formatted(kind)));
             parts = List.copyOf(Objects.requireNonNull(parts, "parts"));
             if (recordedSize != null && recordedSize < 0) {
                 throw new IllegalArgumentException("'integrity.recorded_size' is not negative: " + recordedSize);
@@ -600,9 +600,10 @@ Map<String, String> retained) {
             if (currentSize != null && currentSize < 0) {
                 throw new IllegalArgumentException("'integrity.current_size' is not negative: " + currentSize);
             }
-            if ("git_metadata_changed".equals(kind)) {
-                if (store != null || recordedDigest != null || currentDigest != null) {
-                    throw new IllegalArgumentException("'integrity.store' and its digests are null for "
+            if (parsed == IntegrityKind.GIT_METADATA_CHANGED) {
+                if (store != null || recordedSize != null || currentSize != null || recordedDigest != null
+                        || currentDigest != null) {
+                    throw new IllegalArgumentException("'integrity.store', its sizes and digests are null for "
                             + "git_metadata_changed; its parts carry the digests");
                 }
                 if (parts.isEmpty()) {

@@ -39,7 +39,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -61,7 +60,6 @@ import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.spi.JobStarter;
-import de.planmarshall.core.store.GitMetadataBaseline;
 import de.planmarshall.core.store.GitMetadataBaselineStore;
 import de.planmarshall.core.store.IntegrityBreachRaise;
 import de.planmarshall.core.store.JobId;
@@ -79,6 +77,7 @@ import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatus.Integrity;
 import de.planmarshall.runtime.job.JobEvidence.Exited;
 import de.planmarshall.runtime.job.JobEvidence.LogState;
 import de.planmarshall.runtime.job.JobEvidence.ParseResult;
@@ -2134,10 +2133,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (parts.isEmpty()) {
             return;
         }
+        var baselineStore = GitMetadataBaselineStore.of(new ProjectStore(base, projectId));
         List<String> planIds;
-        WorkflowStatus.Integrity cause;
         try {
-            cause = gitMetadataCause(projectId, projectRoot, parts);
             var plans = new ProjectStore(base, projectId).directory(ProjectStore.Directory.PLANS);
             try (var entries = Files.list(plans)) {
                 planIds = entries.filter(Files::isDirectory).map(entry -> entry.getFileName().toString()).sorted()
@@ -2152,8 +2150,14 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             try (var transaction = lockManager.openTransaction()) {
                 var scope = JournalScope.plan(base, projectId, planId);
                 transaction.acquire(scope.lockKey());
-                IntegrityBreachRaise.raise(transaction, scope, audit,
-                        Clock.fixed(clock.instant(), ZoneOffset.UTC), cause, clock.instant());
+                // Re-read the baseline and the metadata under the plan lock: a completed rebaseline that moved the
+                // baseline makes the old detection stale, and a current mismatch is bound to the baseline it was
+                // compared against before the hold is written.
+                var cause = currentGitCause(projectRoot, baselineStore);
+                if (cause != null) {
+                    IntegrityBreachRaise.raise(transaction, scope, audit,
+                            Clock.fixed(clock.instant(), ZoneOffset.UTC), cause, clock.instant());
+                }
                 // cui-rewrite:disable InvalidExceptionUsageRecipe
             } catch (RuntimeException | Error e) {
                 LOGGER.warn(e, WARN.GIT_METADATA_CHANGE_NOT_REPORTED, projectRoot, e.getMessage());
@@ -2161,11 +2165,55 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         }
     }
 
+    /**
+     * Re-reads the persisted baseline and the live metadata and answers the cause for the mismatch that is current
+     * now, or {@code null} when the baseline moved or the metadata matches it. An unreadable baseline is kept as the
+     * fail-closed {@code unreadable} part so the plans stay held until the operator's confirmed rebaseline replaces
+     * it; it is never treated as a clean comparison.
+     */
+    private @Nullable Integrity currentGitCause(Path projectRoot, GitMetadataBaselineStore baselineStore) {
+        SortedMap<String, String> current;
+        try {
+            current = gitMetadataGuard.currentDigests(projectRoot);
+        }
+        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+        catch (RuntimeException e) {
+            LOGGER.warn(e, WARN.GIT_METADATA_CHANGE_NOT_REPORTED, projectRoot, e.getMessage());
+            return null;
+        }
+        try {
+            var baseline = baselineStore.read();
+            if (baseline.isEmpty()) {
+                return null;
+            }
+            var held = baseline.get();
+            if (held.withheld()) {
+                return unreadableGitCause(current);
+            }
+            var changed = GitMetadataDigest.differences(held.parts(), current);
+            if (changed.isEmpty()) {
+                return null;
+            }
+            return gitMetadataCause(projectRoot, changed, held.parts(), current);
+        } catch (StoreRefusal | UncheckedIOException e) {
+            LOGGER.warn(e, WARN.GIT_METADATA_CHANGE_NOT_REPORTED, projectRoot, e.getMessage());
+            return unreadableGitCause(current);
+        }
+    }
+
+    /** @return the fail-closed cause of an unreadable or withheld baseline, carrying the unreadable part */
+    private static WorkflowStatus.Integrity unreadableGitCause(SortedMap<String, String> current) {
+        var part = new WorkflowStatus.Integrity.GitPart(GitMetadataDigest.UNREADABLE, null,
+                current.get(GitMetadataDigest.UNREADABLE), null);
+        return WorkflowStatus.Integrity.builder()
+                .kind(GIT_METADATA_CHANGED)
+                .parts(List.of(part))
+                .build();
+    }
+
     /** @return the {@code git_metadata_changed} cause of the changed parts, with recorded and current digests */
-    private WorkflowStatus.Integrity gitMetadataCause(String projectId, Path projectRoot, Set<String> parts) {
-        var recorded = GitMetadataBaselineStore.of(new ProjectStore(base, projectId)).read()
-                .map(GitMetadataBaseline::parts).orElseGet(TreeMap::new);
-        var current = gitMetadataGuard.currentDigests(projectRoot);
+    private static WorkflowStatus.Integrity gitMetadataCause(Path projectRoot, Set<String> parts,
+            SortedMap<String, String> recorded, SortedMap<String, String> current) {
         var gitParts = new TreeSet<>(parts).stream()
                 .map(part -> new WorkflowStatus.Integrity.GitPart(part, recorded.get(part), current.get(part),
                         hookMode(projectRoot, part)))

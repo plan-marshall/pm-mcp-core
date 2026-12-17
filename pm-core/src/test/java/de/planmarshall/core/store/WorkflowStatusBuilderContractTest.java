@@ -223,6 +223,27 @@ class WorkflowStatusBuilderContractTest {
     }
 
     @Test
+    @DisplayName("a git metadata cause refuses file sizes and a file cause refuses parts")
+    void integrityRefusesForeignFacts() {
+        var gitWithSize = Integrity.builder()
+                .kind("git_metadata_changed")
+                .recordedSize(1L)
+                .parts(List.of(new Integrity.GitPart("config", SHA_256, null, null)));
+
+        var fileWithParts = Integrity.builder()
+                .kind("store_tampered")
+                .store("mcp/status.json")
+                .recordedDigest(SHA_256)
+                .parts(List.of(new Integrity.GitPart("config", SHA_256, null, null)));
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class, gitWithSize::build,
+                        "a git cause refuses a file size"),
+                () -> assertThrows(IllegalArgumentException.class, fileWithParts::build,
+                        "a file cause refuses parts"));
+    }
+
+    @Test
     @DisplayName("the builder builds the constructor's policy counter")
     void builderBuildsPolicyCounter() {
         var canonical = new PolicyCounter(1, 2, null, null);

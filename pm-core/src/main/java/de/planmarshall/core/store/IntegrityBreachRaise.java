@@ -10,9 +10,12 @@
 package de.planmarshall.core.store;
 
 import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonGenerator;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -128,7 +131,13 @@ public class IntegrityBreachRaise {
         if (cause == null) {
             return false;
         }
-        JournalRecovery.recover(transaction, scope, auditSink);
+        var recovered = JournalRecovery.recover(transaction, scope, auditSink);
+        if (recovered instanceof JournalRecovery.InvariantViolation
+                || Files.exists(scope.journalFile(), LinkOption.NOFOLLOW_LINKS)) {
+            // the journal could not be closed (an invariant violation, or owed audit records were not delivered): no
+            // hold transaction can open while it exists, and the next recovery hands the records over again
+            return false;
+        }
         var store = new WorkflowStatusStore(scope);
         var found = store.read();
         if (found.isEmpty()) {
@@ -142,6 +151,23 @@ public class IntegrityBreachRaise {
         store.write(write, raised);
         write.commit();
         return true;
+    }
+
+    /**
+     * @param mismatch the stored store whose content differs from its recorded digest
+     * @return the {@code store_tampered} cause of that mismatch, with the recorded and current sizes and digests
+     */
+    public static Integrity storeTampered(ScopeIntegrity.Mismatch mismatch) {
+        Objects.requireNonNull(mismatch, "mismatch");
+        return Integrity.builder()
+                .kind(IntegrityKind.STORE_TAMPERED.wireName())
+                .store(mismatch.store())
+                .recordedSize(mismatch.recorded().size())
+                .currentSize(mismatch.current() == null ? null : mismatch.current().size())
+                .recordedDigest(mismatch.recorded().sha256())
+                .currentDigest(mismatch.current() == null ? null : mismatch.current().sha256())
+                .parts(List.of())
+                .build();
     }
 
     /**
@@ -164,7 +190,7 @@ public class IntegrityBreachRaise {
         return text.toString();
     }
 
-    private static void writeCause(com.fasterxml.jackson.core.JsonGenerator json, Integrity cause)
+    private static void writeCause(JsonGenerator json, Integrity cause)
             throws IOException {
         json.writeStartObject();
         json.writeStringField("kind", cause.kind());
@@ -187,7 +213,7 @@ public class IntegrityBreachRaise {
         json.writeEndObject();
     }
 
-    private static void writePart(com.fasterxml.jackson.core.JsonGenerator json, Integrity.GitPart part)
+    private static void writePart(JsonGenerator json, Integrity.GitPart part)
             throws IOException {
         json.writeStartObject();
         json.writeStringField("path", part.path());
@@ -197,7 +223,7 @@ public class IntegrityBreachRaise {
         json.writeEndObject();
     }
 
-    private static void writeOptionalString(com.fasterxml.jackson.core.JsonGenerator json, String field,
+    private static void writeOptionalString(JsonGenerator json, String field,
             @Nullable String value) throws IOException {
         if (value != null) {
             json.writeStringField(field, value);

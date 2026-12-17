@@ -14,6 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -29,21 +31,32 @@ import de.planmarshall.core.store.WorkflowStatus.Integrity.GitPart;
  * condition or adds a cause, a cause held twice stays once, and the list round-trips through the codec. The digests
  * are SHA-256 wire values, so repeat literals are the contract here.
  */
+@EnableGeneratorController
 @DisplayName("Integrity breach raise and cause list")
 class IntegrityBreachRaiseTest {
 
-    private static final Instant AT = Instant.parse("2026-12-15T10:00:00Z");
-    private static final Instant LATER = Instant.parse("2026-12-15T11:00:00Z");
-    private static final String RECORDED = "0".repeat(64);
-    private static final String CURRENT = "1".repeat(64);
+    private static final Instant AT = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+    private static final Instant LATER = AT.plusSeconds(Generators.longs(1, 3_600).next());
+    private static final String RECORDED = Generators.strings("0123456789abcdef", 64, 64).next();
+    private static final String CURRENT = distinctDigest(RECORDED);
+    private static final long RECORDED_SIZE = Generators.longs(10, 1_000).next();
+    private static final long CURRENT_SIZE = Generators.longs(10, 1_000).next();
     private static final Path FILE = Path.of("/base/projects/p/plans/workflow-engine/mcp/status.json");
+
+    private static String distinctDigest(String other) {
+        var digest = Generators.strings("0123456789abcdef", 64, 64).next();
+        while (digest.equals(other)) {
+            digest = Generators.strings("0123456789abcdef", 64, 64).next();
+        }
+        return digest;
+    }
 
     private static Integrity storeCause() {
         return Integrity.builder()
                 .kind("store_tampered")
                 .store("mcp/status.json")
-                .recordedSize(120L)
-                .currentSize(99L)
+                .recordedSize(RECORDED_SIZE)
+                .currentSize(CURRENT_SIZE)
                 .recordedDigest(RECORDED)
                 .currentDigest(CURRENT)
                 .parts(List.of())
@@ -119,10 +132,10 @@ class IntegrityBreachRaiseTest {
         var fresher = Integrity.builder()
                 .kind("store_tampered")
                 .store("mcp/status.json")
-                .recordedSize(120L)
-                .currentSize(140L)
+                .recordedSize(RECORDED_SIZE)
+                .currentSize(CURRENT_SIZE + 1)
                 .recordedDigest(RECORDED)
-                .currentDigest("2".repeat(64))
+                .currentDigest(distinctDigest(CURRENT))
                 .parts(List.of())
                 .build();
         var first = IntegrityBreachRaise.raised(status(), storeCause(), AT);
@@ -134,7 +147,7 @@ class IntegrityBreachRaiseTest {
         var gitFirst = IntegrityBreachRaise.raised(status(), gitCause(), AT);
         var gitFresher = Integrity.builder()
                 .kind("git_metadata_changed")
-                .parts(List.of(new GitPart("config", RECORDED, "3".repeat(64), null)))
+                .parts(List.of(new GitPart("config", RECORDED, distinctDigest(CURRENT), null)))
                 .build();
         var gitSecond = IntegrityBreachRaise.raised(gitFirst, gitFresher, LATER);
         assertEquals(List.of(gitFresher), gitSecond.condition().orElseThrow().integrities(),

@@ -177,6 +177,19 @@ class HoldReleasedReportTest {
     }
 
     @Test
+    @DisplayName("an abandoned act report reservation does not suppress the detector's report")
+    void abandonedReservationDoesNotSuppress() {
+        var hold = hold(AuditRecord.Scope.PLAN);
+        HoldReleaseDedupe.reserveActReleased(project, hold);
+        HoldReleaseDedupe.abandonActReleased(project, hold);
+
+        adapter.holdReleased(hold, StalledScopeDetector.HOLD_RELEASED);
+
+        assertEquals(1, journal.fold().reports().size(),
+                "the detector writes its report after a failed act hand-off");
+    }
+
+    @Test
     @DisplayName("a release that announces another report writes none")
     void anotherReportWritesNone() {
         adapter.holdReleased(hold(AuditRecord.Scope.PLAN), "plan.started");

@@ -42,9 +42,17 @@ already refuses the kind by design; the raisers sit in the readers and checks th
 == Consequences
 
 The byte-stability of `status.schema.json` is lifted for the `integrity` member only. A scope's status written in
-the former shape is refused rather than migrated (pre-1.0, R13). The acts that clear a cause are `pm-runtime`'s
+the former shape is refused rather than migrated (pre-1.0, R13). An older runtime that predates the list shape refuses
+a status with a nonempty cause list; because the old stored readers fail open on a refused status, an operator who
+rolls a binary back must resolve every outstanding cause before the rollback or keep only runtimes with the fail-closed
+readers of D6. No conversion path is built into the old binary. The acts that clear a cause are `pm-runtime`'s
 `HoldActs` (ADR runtime-start/030); the stored reader that answers whether a scope is held fails closed on an
-unreadable status (PLAN-CL-17 D6).
+unreadable status (PLAN-CL-17 D6). The cause kinds are the typed `IntegrityKind` enum, whose values and the schema's
+`integrity.items.kind` enum are pinned together by the schema-parity test; the schema conditionals require a nonempty
+cause list for `integrity_breach` and no causes for other conditions, a store and recorded digest for file causes with no
+parts, and nonempty parts with null file facts for `git_metadata_changed`. A raise whose recovery leaves the journal
+open writes nothing and fails the recovery scope for retry; the enrolment check raises for every tampered refusal that
+carries recorded-digest evidence (a file without its sidecar raises none).
 
 == Source
 

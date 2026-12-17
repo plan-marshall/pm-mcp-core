@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.SortedMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.Builder;
@@ -37,12 +38,12 @@ import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.spi.ScopeStepNow;
 import de.planmarshall.core.store.AuditRecord;
 import de.planmarshall.core.store.IntegrityBreachRaise;
+import de.planmarshall.core.store.IntegrityKind;
 import de.planmarshall.core.store.JournalRecovery;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsStore;
-import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ReportFrom;
@@ -88,7 +89,7 @@ public final class HoldActs {
     private static final String STATE_ARG = "state";
     private static final String HOLD_ARG = "hold";
     private static final String INTEGRITY_BREACH = "integrity_breach";
-    private static final String GIT_METADATA_CHANGED = "git_metadata_changed";
+    private static final String GIT_METADATA_CHANGED = IntegrityKind.GIT_METADATA_CHANGED.wireName();
     private static final String REBASELINE_STALE = "rebaseline_stale";
     private static final String ACT_NOT_OFFERED = "act_not_offered";
     private static final String THE_PART = "the part '";
@@ -149,8 +150,15 @@ public final class HoldActs {
         /** @return the current digest of every part of the project's git metadata, by part name */
         SortedMap<String, String> currentDigests();
 
-        /** Takes the git metadata as it is as the project's baseline. */
-        void rebaseline();
+        /**
+         * Takes the git metadata as it is as the project's baseline only when its live digests still equal
+         * {@code shown}, compared under the baseline's own lock; when they differ, nothing is written and
+         * {@code false} is answered.
+         *
+         * @param shown the very digests the operator was shown and confirmed
+         * @return {@code true} if the baseline was written, {@code false} if the metadata changed since shown
+         */
+        boolean rebaseline(SortedMap<String, String> shown);
     }
 
     /**
@@ -239,6 +247,14 @@ public final class HoldActs {
     private final ReportSink reports;
     private final EnrolmentRebaseline enrolments;
     private final GitBaseline gitBaseline;
+    /** Serializes the integrity resolutions that release the scope lock before their baseline move and cause clear. */
+    private final Object resolutionGuard = new Object();
+    /** Release reports whose hand-off failed; retried on the next act and kept independent of the hold. */
+    private final Map<String, PendingReport> pendingReports = new ConcurrentHashMap<>();
+
+    /** One {@code plan.hold_released} report whose hand-off failed and is retried later. */
+    private record PendingReport(ReportFrom from, Map<String, String> subjectArgs, Map<String, String> bodyArgs) {
+    }
 
     /**
      * @param base          the base directory of the runtime, below which the scope stores lie
@@ -290,6 +306,7 @@ public final class HoldActs {
             throw new IllegalArgumentException("An act on a hold is the operator's and needs a reason");
         }
         PlanPauseRecord.requireSource(request.channel().wireName(), request.deviceId());
+        flushPendingReports();
         var presented = request.hold();
         var standing = current(presented);
         if (standing.isEmpty() || !standing.get().holdId().equals(presented.holdId())) {
@@ -300,7 +317,7 @@ public final class HoldActs {
             return routed.outcome();
         }
         if (!routed.acted()) {
-            return new Outcome.Released();
+            return routed.outcome();
         }
         if (!routed.audited()) {
             auditAct(request, presented, !(routed.outcome() instanceof Outcome.StillHeld));
@@ -350,22 +367,18 @@ public final class HoldActs {
      */
     private Routed cancelAct(ActRequest request, Hold presented) {
         var scope = journalOf(presented.scopeType(), presented.scopeId());
-        if (scope == null) {
+        if (scope.isEmpty()) {
             return new Routed(refused(ACT_NOT_OFFERED, "a hold outside a plan or an epic offers no cancel"), false);
         }
-        // read under the scope lock with its journal rolled forward: only the last complete transaction names the
-        // activity and condition the classification reads, never a half-written state (PLAN-CL-17 review F13)
-        var found = readLocked(scope);
-        if (found.isEmpty()) {
-            return new Routed(refused("unknown_scope", "the scope has no status document"), false);
+        // preflight under the scope lock with its journal rolled forward: only the last complete transaction names
+        // the activity and condition, and an unrecoverable journal is refused distinctly from an absent status
+        // (PLAN-CL-17 review F13, round 2)
+        var found = readLocked(scope.get());
+        if (found instanceof LockedRead.JournalUnrecoverable unrecoverable) {
+            return new Routed(refused("journal_unrecoverable", unrecoverable.detail()), false);
         }
-        PlanOutcome outcome = null;
-        if (presented.scopeType() != AuditRecord.Scope.EPIC) {
-            try {
-                outcome = PlanOutcome.classify(found.get());
-            } catch (IllegalArgumentException e) {
-                return new Routed(refused("already_ended", e.getMessage()), false);
-            }
+        if (found instanceof LockedRead.Missing) {
+            return new Routed(refused("unknown_scope", "the scope has no status document"), false);
         }
         ScopeEnd.Result result;
         if (presented.scopeType() == AuditRecord.Scope.EPIC) {
@@ -374,57 +387,117 @@ public final class HoldActs {
                     : ScopeEnd.TerminalReason.CANCELLED;
             result = scopeEnd.endEpic(new ScopeEnd.EpicEnd(presented.scopeId(), terminal, request.reason()));
         } else {
-            var classified = outcome == null ? PlanOutcome.CANCELLED : outcome;
-            result = scopeEnd.endPlan(ScopeEnd.PlanEnd.builder()
+            result = scopeEnd.cancelPlan(ScopeEnd.PlanCancel.builder()
                     .planId(presented.scopeId())
-                    .outcome(switch (classified) {
-                        case ABORTED -> ScopeEnd.Outcome.ABORTED;
-                        case ABANDONED -> ScopeEnd.Outcome.ABANDONED;
-                        default -> ScopeEnd.Outcome.CANCELLED;
-                    })
+                    .holdId(presented.holdId())
+                    .holdKind(presented.kind().wireName())
+                    .since(presented.since())
+                    .state(presented.state())
+                    .callPath(presented.callPath())
+                    .instanceVersion(presented.instanceVersion())
                     .reason(request.reason())
                     .channel(request.channel())
                     .deviceId(request.deviceId())
                     .build());
         }
-        return result instanceof ScopeEnd.Refused(var cause)
-                ? new Routed(refused("end_refused", cause.wireName()), false)
-                : new Routed(new Outcome.Released(), false);
+        if (result instanceof ScopeEnd.Refused(var cause)) {
+            if (cause == ScopeEnd.Cause.HOLD_CHANGED) {
+                return new Routed(answerAfter(presented), false, false);
+            }
+            return new Routed(refused("end_refused", cause.wireName()), false);
+        }
+        return new Routed(new Outcome.Released(), false);
+    }
+
+    /** What the preflight read of the cancel found: the status, no status, or a journal that cannot roll forward. */
+    private sealed interface LockedRead
+            permits LockedRead.Found, LockedRead.Missing, LockedRead.JournalUnrecoverable {
+
+        record Found(WorkflowStatus status) implements LockedRead {
+        }
+
+        record Missing() implements LockedRead {
+        }
+
+        record JournalUnrecoverable(String detail) implements LockedRead {
+        }
     }
 
     /**
-     * Reads the scope's status under its lock, the journal rolled forward first, so the cancel classifies the last
-     * complete transaction. A status the reader refuses, or that never becomes readable, is answered empty and the
-     * cancel is refused rather than propagating out of the act.
+     * Reads the scope's status under its lock, the journal rolled forward first. An invariant violation of the journal
+     * is answered as such, distinct from an absent status; a refused or unreadable store is answered as an
+     * unrecoverable journal rather than propagating out of the act.
      */
-    private Optional<WorkflowStatus> readLocked(JournalScope scope) {
+    private LockedRead readLocked(JournalScope scope) {
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(scope.lockKey());
-            JournalRecovery.recover(transaction, scope, audit);
-            return new WorkflowStatusStore(scope).read();
-        } catch (StoreRefusal | UncheckedIOException _) {
-            return Optional.empty();
+            if (JournalRecovery.recover(transaction, scope, audit) instanceof JournalRecovery.InvariantViolation violation) {
+                return new LockedRead.JournalUnrecoverable(
+                        "the journal cannot be rolled forward: " + violation.stores());
+            }
+            return new WorkflowStatusStore(scope).read()
+                    .<LockedRead>map(LockedRead.Found::new)
+                    .orElseGet(LockedRead.Missing::new);
+        } catch (StoreRefusal | UncheckedIOException e) {
+            return new LockedRead.JournalUnrecoverable(
+                    e.getMessage() == null ? "the scope store cannot be read" : e.getMessage());
         }
     }
 
     /**
      * Hands the report {@code plan.hold_released} for a hold an act released, after the act's transaction — for
-     * every kind, a stalled hold included (PLAN-CL-17 D4).
+     * every kind, a stalled hold included (PLAN-CL-17 D4). A stalled hold reserves the episode's report before the
+     * hand-off, marks it complete only after the sink accepted it, and abandons the reservation on failure so the
+     * detector can report and a failed delivery stays retryable. Another hold's failed hand-off is kept as pending
+     * and retried on the next act, independently of whether its hold still stands.
      */
     private void reportReleased(ActRequest request, Hold presented) {
         var body = new LinkedHashMap<String, String>();
         body.put(CAUSE_ARG, presented.cause().wireName());
         body.put(ACT_ARG, request.act());
         presented.facts().forEach(body::putIfAbsent);
-        if (presented.kind() == HoldKind.STALLED) {
-            HoldReleaseDedupe.markActReleased(projectId, presented);
+        var from = presented.scopeType() == AuditRecord.Scope.EPIC
+                ? ReportFrom.epic(projectId, presented.scopeId())
+                : ReportFrom.plan(projectId, presented.scopeId());
+        var subject = Map.of(SCOPE_ID_ARG, presented.scopeId(), STATE_ARG, presented.state());
+        var stalled = presented.kind() == HoldKind.STALLED;
+        if (stalled) {
+            HoldReleaseDedupe.reserveActReleased(projectId, presented);
         }
-        reports.report(ReportKind.PLAN_HOLD_RELEASED,
-                presented.scopeType() == AuditRecord.Scope.EPIC
-                        ? ReportFrom.epic(projectId, presented.scopeId())
-                        : ReportFrom.plan(projectId, presented.scopeId()),
-                Map.of(SCOPE_ID_ARG, presented.scopeId(), STATE_ARG, presented.state()),
-                body, null);
+        try {
+            reports.report(ReportKind.PLAN_HOLD_RELEASED, from, subject, body, null);
+            if (stalled) {
+                HoldReleaseDedupe.markActReleased(projectId, presented);
+            }
+        }
+        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+        catch (RuntimeException e) {
+            if (stalled) {
+                HoldReleaseDedupe.abandonActReleased(projectId, presented);
+            } else {
+                pendingReports.put(pendingKey(from, subject), new PendingReport(from, subject, body));
+            }
+        }
+    }
+
+    /** Retries the release reports whose earlier hand-off failed, independently of any hold still standing. */
+    private void flushPendingReports() {
+        for (var entry : List.copyOf(pendingReports.entrySet())) {
+            var pending = entry.getValue();
+            try {
+                reports.report(ReportKind.PLAN_HOLD_RELEASED, pending.from(), pending.subjectArgs(),
+                        pending.bodyArgs(), null);
+                pendingReports.remove(entry.getKey(), pending);
+            }
+            /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+            catch (RuntimeException _) {
+                // still pending; the next act retries it
+            }
+        }
+    }
+
+    private static String pendingKey(ReportFrom from, Map<String, String> subject) {
+        return from + "|" + subject.getOrDefault(SCOPE_ID_ARG, "");
     }
 
     private Outcome stalledAct(ActRequest request, Hold presented) {
@@ -483,12 +556,14 @@ public final class HoldActs {
                     false);
         }
         var held = cause.get();
-        if ("enrolment_tampered".equals(held.kind())) {
-            if (!carries(scopeOf(presented), held)) {
-                return new Routed(new Outcome.Released(), false, false);
+        if (IntegrityKind.ENROLMENT_TAMPERED.wireName().equals(held.kind())) {
+            synchronized (resolutionGuard) {
+                if (!carries(scopeOf(presented), held)) {
+                    return new Routed(answerAfter(presented), false, false);
+                }
+                enrolments.rebaseline();
+                return clearRouted(request, presented, held, List.of(scopeOf(presented)));
             }
-            enrolments.rebaseline();
-            return clearRouted(request, presented, held, List.of(scopeOf(presented)));
         }
         var scope = scopeOf(presented);
         Outcome outcome;
@@ -498,17 +573,25 @@ public final class HoldActs {
             transaction.acquire(scope.lockKey());
             JournalRecovery.recover(transaction, scope, audit);
             if (!carriesLocked(scope, held)) {
-                return new Routed(new Outcome.Released(), false, false);
+                return new Routed(answerAfter(presented), false, false);
             }
-            ScopeIntegrity.rebaseline(transaction, scope, held.store(), audit);
-            if (!(ScopeIntegrity.verify(transaction, scope, held.store(), audit)
-                    instanceof ScopeIntegrity.Verified)) {
-                return new Routed(new Outcome.StillHeld(presented, presented.cause()), false);
+            var verifications = ScopeIntegrity.rebaseline(transaction, scope, held.store(), audit);
+            if (verifications.stream().anyMatch(JournalRecovery.InvariantViolation.class::isInstance)) {
+                return new Routed(new Outcome.StillHeld(presented, presented.cause()), false, false);
             }
-            var cleared = clearCause(transaction, scope, held, request.at(), owedAudit(request, presented));
-            outcome = new Outcome.Released();
+            var mismatches = verifications.stream()
+                    .filter(ScopeIntegrity.Mismatch.class::isInstance)
+                    .map(ScopeIntegrity.Mismatch.class::cast)
+                    .toList();
+            if (mismatches.stream().anyMatch(mismatch -> mismatch.store().equals(held.store()))) {
+                return new Routed(new Outcome.StillHeld(presented, presented.cause()), false, false);
+            }
+            var alsoRaised = mismatches.stream().map(IntegrityBreachRaise::storeTampered).toList();
+            var cleared = clearCause(transaction, scope, held, request.at(), owedAudit(request, presented),
+                    alsoRaised);
             audited = cleared.changed();
             acted = cleared.changed();
+            outcome = acted ? new Outcome.Released() : answerAfter(presented);
         }
         return new Routed(outcome, audited, acted);
     }
@@ -524,15 +607,27 @@ public final class HoldActs {
             return new Routed(refused("cause_not_carried", "the hold carries no git metadata cause"), false);
         }
         var held = cause.get();
-        var stale = staleReason(held, gitBaseline.currentDigests());
-        if (stale.isPresent()) {
-            return new Routed(refused(REBASELINE_STALE, stale.get()), false);
+        synchronized (resolutionGuard) {
+            // cause membership first: an already-cleared git cause with another cause standing is stale, never a
+            // digest refusal (round 4 minor)
+            if (!carries(scopeOf(presented), held)) {
+                return new Routed(answerAfter(presented), false, false);
+            }
+            var current = gitBaseline.currentDigests();
+            var baseline = gitBaseline.baselineDigests();
+            var withheld = gitBaseline.withheld();
+            var stale = staleReason(held, current, baseline, withheld);
+            if (stale.isPresent()) {
+                return new Routed(refused(REBASELINE_STALE, stale.get()), false);
+            }
+            if (withheld || !baseline.equals(current)) {
+                if (!gitBaseline.rebaseline(current)) {
+                    return new Routed(refused(REBASELINE_STALE,
+                            "the git metadata changed before the baseline was written"), false);
+                }
+            }
+            return clearRouted(request, presented, held, rebaselineScopes(presented));
         }
-        if (!carries(scopeOf(presented), held)) {
-            return new Routed(new Outcome.Released(), false, false);
-        }
-        gitBaseline.rebaseline();
-        return clearRouted(request, presented, held, rebaselineScopes(presented));
     }
 
     /**
@@ -540,14 +635,14 @@ public final class HoldActs {
      *         parts, and — for a baseline that is not withheld — every other baseline part that changed and every
      *         part that appeared unseen
      */
-    private Optional<String> staleReason(WorkflowStatus.Integrity held, SortedMap<String, String> current) {
+    private static Optional<String> staleReason(WorkflowStatus.Integrity held, SortedMap<String, String> current,
+            SortedMap<String, String> baseline, boolean withheld) {
         for (var part : held.parts()) {
             if (!Objects.equals(current.get(part.path()), part.currentDigest())) {
                 return Optional.of(THE_PART + part.path() + "' differs from what was shown");
             }
         }
-        var baseline = gitBaseline.baselineDigests();
-        if (gitBaseline.withheld()) {
+        if (withheld) {
             return Optional.empty();
         }
         var shown = held.parts().stream().map(WorkflowStatus.Integrity.GitPart::path).collect(Collectors.toSet());
@@ -578,20 +673,34 @@ public final class HoldActs {
     /**
      * Clears one cause on each given scope, each in its own transaction under its lock; owes the act's audit once
      * for the presented scope and hands the one {@code plan.hold_released} report for every OTHER plan whose last
-     * cause the act cleared (the presented hold's report is written by the act itself after the transaction).
+     * cause the act cleared (the presented hold's report is written by the act itself after the transaction). The
+     * presented scope is processed last, so an interrupted sweep keeps the presented hold standing and the act can be
+     * repeated; a failed report never stops the sweep and stays pending for the next act.
      */
     private Routed clearRouted(ActRequest request, Hold presented, WorkflowStatus.Integrity cause,
             List<JournalScope> scopes) {
         var audited = false;
         var acted = false;
         var presentedScope = scopeOf(presented);
+        var ordered = new ArrayList<JournalScope>();
+        var hadPresented = false;
         for (var scope : scopes) {
+            if (scope.equals(presentedScope)) {
+                hadPresented = true;
+            } else {
+                ordered.add(scope);
+            }
+        }
+        if (hadPresented) {
+            ordered.add(presentedScope);
+        }
+        for (var scope : ordered) {
             var owe = !audited && scope.equals(presentedScope);
             Clear cleared;
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(scope.lockKey());
                 cleared = clearCause(transaction, scope, cause, request.at(),
-                        owe ? owedAudit(request, presented) : null);
+                        owe ? owedAudit(request, presented) : null, List.of());
             }
             acted |= cleared.changed();
             audited |= cleared.changed() && owe;
@@ -599,7 +708,7 @@ public final class HoldActs {
                 reportOtherReleased(request, cause, scope, cleared.state());
             }
         }
-        return new Routed(new Outcome.Released(), audited, acted);
+        return new Routed(acted ? new Outcome.Released() : answerAfter(presented), audited, acted);
     }
 
     /** Hands {@code plan.hold_released} for another plan whose hold the act released (e.g. a git rebaseline). */
@@ -611,8 +720,14 @@ public final class HoldActs {
         var from = scope.type() == JournalScopeType.EPIC
                 ? ReportFrom.epic(projectId, scope.scopeId())
                 : ReportFrom.plan(projectId, scope.scopeId());
-        reports.report(ReportKind.PLAN_HOLD_RELEASED, from,
-                Map.of(SCOPE_ID_ARG, scope.scopeId(), STATE_ARG, state), body, null);
+        var subject = Map.of(SCOPE_ID_ARG, scope.scopeId(), STATE_ARG, state);
+        try {
+            reports.report(ReportKind.PLAN_HOLD_RELEASED, from, subject, body, null);
+        }
+        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+        catch (RuntimeException e) {
+            pendingReports.put(pendingKey(from, subject), new PendingReport(from, subject, body));
+        }
     }
 
     /** What one clearing transaction did: whether it changed the status and released the hold, and the state. */
@@ -629,7 +744,7 @@ public final class HoldActs {
      * @return whether the stored status changed, whether the hold was thereby released, and the scope's state
      */
     private Clear clearCause(LockTransaction transaction, JournalScope scope, WorkflowStatus.Integrity cause,
-            Instant at, @Nullable Supplier<AuditEvent> owedAudit) {
+            Instant at, @Nullable Supplier<AuditEvent> owedAudit, List<WorkflowStatus.Integrity> alsoRaised) {
         JournalRecovery.recover(transaction, scope, audit);
         var store = new WorkflowStatusStore(scope);
         var found = store.read();
@@ -642,27 +757,44 @@ public final class HoldActs {
             return Clear.NONE;
         }
         var held = condition.get();
-        var remaining = held.integrities().stream()
-                .filter(carried -> !(carried.kind().equals(cause.kind())
-                        && Objects.equals(carried.store(), cause.store())))
-                .toList();
+        var remaining = new ArrayList<>(held.integrities().stream()
+                .filter(carried -> !carried.equals(cause))
+                .toList());
         if (remaining.size() == held.integrities().size()) {
             return Clear.NONE;
         }
+        for (var extra : alsoRaised) {
+            mergeCause(remaining, extra);
+        }
+        var updatedCauses = List.copyOf(remaining);
         var write = ScopeTransaction.open(transaction, scope, audit, clock);
-        if (remaining.isEmpty()) {
+        if (updatedCauses.isEmpty()) {
             appendWaitRow(write, scope, status, held, at);
             store.write(write, status.toBuilder().pendingCondition(null).updatedAt(at).build());
         } else {
-            var updated = new WorkflowStatus.PendingCondition(held.kind(), held.remedyAttempts(), remaining,
-                    IntegrityBreachRaise.facts(remaining), held.raisedAt());
+            var updated = new WorkflowStatus.PendingCondition(held.kind(), held.remedyAttempts(), updatedCauses,
+                    IntegrityBreachRaise.facts(updatedCauses), held.raisedAt());
             store.write(write, status.toBuilder().pendingCondition(updated).updatedAt(at).build());
         }
         if (owedAudit != null) {
             write.owe(owedAudit.get());
         }
         write.commit();
-        return new Clear(true, remaining.isEmpty(), status.state());
+        return new Clear(true, updatedCauses.isEmpty(), status.state());
+    }
+
+    /** Refreshes a cause of the same kind and store in place, or adds it once, as the raiser merges causes. */
+    private static void mergeCause(List<WorkflowStatus.Integrity> causes, WorkflowStatus.Integrity cause) {
+        for (var index = 0; index < causes.size(); index++) {
+            var carried = causes.get(index);
+            if (carried.kind().equals(cause.kind()) && Objects.equals(carried.store(), cause.store())) {
+                if (!carried.equals(cause)) {
+                    causes.set(index, cause);
+                }
+                return;
+            }
+        }
+        causes.add(cause);
     }
 
     /** Appends the one wait row of a released integrity hold to a plan's metrics store, in the release transaction. */
@@ -729,7 +861,8 @@ public final class HoldActs {
 
     /** @return the journal scope of the presented hold */
     private JournalScope scopeOf(Hold presented) {
-        return Objects.requireNonNull(journalOf(presented.scopeType(), presented.scopeId()), "presented scope");
+        return journalOf(presented.scopeType(), presented.scopeId())
+                .orElseThrow(() -> new IllegalStateException("The presented hold names no plan or epic scope"));
     }
 
     /**
@@ -772,10 +905,10 @@ public final class HoldActs {
      */
     Optional<Hold> integrityHold(AuditRecord.Scope scopeType, String scopeId) {
         var scope = journalOf(scopeType, scopeId);
-        if (scope == null) {
+        if (scope.isEmpty()) {
             return Optional.empty();
         }
-        var found = new WorkflowStatusStore(scope).read();
+        var found = new WorkflowStatusStore(scope.get()).read();
         if (found.isEmpty()) {
             return Optional.empty();
         }
@@ -804,12 +937,12 @@ public final class HoldActs {
                 .build());
     }
 
-    /** @return the journal scope of a plan or an epic; {@code null} for a scope type this surface does not hold */
-    private @Nullable JournalScope journalOf(AuditRecord.Scope scopeType, String scopeId) {
+    /** @return the journal scope of a plan or an epic; empty for a scope type this surface does not hold */
+    private Optional<JournalScope> journalOf(AuditRecord.Scope scopeType, String scopeId) {
         return switch (scopeType) {
-            case PLAN -> JournalScope.plan(base, projectId, scopeId);
-            case EPIC -> JournalScope.epic(base, projectId, scopeId);
-            default -> null;
+            case PLAN -> Optional.of(JournalScope.plan(base, projectId, scopeId));
+            case EPIC -> Optional.of(JournalScope.epic(base, projectId, scopeId));
+            default -> Optional.empty();
         };
     }
 }

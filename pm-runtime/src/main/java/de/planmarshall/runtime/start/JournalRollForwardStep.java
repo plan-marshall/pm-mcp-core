@@ -10,6 +10,8 @@
 package de.planmarshall.runtime.start;
 
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,7 +24,6 @@ import de.planmarshall.core.store.JournalRecovery;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.ScopeIntegrity;
 import de.planmarshall.core.store.StoreRefusal;
-import de.planmarshall.core.store.WorkflowStatus;
 
 /**
  * Step 5 of the per-project recovery ({@link RecoveryStep.Name#JOURNAL_ROLL_FORWARD}): the interrupted transaction
@@ -105,6 +106,10 @@ public final class JournalRollForwardStep implements RecoveryStep {
             var label = label(scope);
             try {
                 var recovered = recover(scope);
+                if (recovered.journalOpen()) {
+                    failures.add(label + ": journal left for retry, owed audit records were not delivered");
+                    continue;
+                }
                 var raised = recovered.raisedStores().isEmpty() ? ""
                         : ", integrity_breach raised for " + recovered.raisedStores();
                 switch (recovered.outcome()) {
@@ -131,8 +136,15 @@ public final class JournalRollForwardStep implements RecoveryStep {
         return new Outcome.Done(reports.isEmpty() ? "no journal scope" : String.join("; ", reports));
     }
 
-    /** The recovery of one scope and the stores whose mismatch raised a cause under its lock. */
-    private record Recovered(JournalRecovery.Outcome outcome, List<String> raisedStores) {
+    /**
+     * The recovery of one scope, whether its journal stayed open because owed audit records were not delivered, and
+     * the stores whose mismatch raised a cause under its lock.
+     */
+    private record Recovered(JournalRecovery.Outcome outcome, List<String> raisedStores, boolean journalOpen) {
+
+        private Recovered(JournalRecovery.Outcome outcome, List<String> raisedStores) {
+            this(outcome, raisedStores, false);
+        }
     }
 
     private Recovered recover(JournalScope scope) {
@@ -142,29 +154,19 @@ public final class JournalRollForwardStep implements RecoveryStep {
             if (outcome instanceof JournalRecovery.InvariantViolation) {
                 return new Recovered(outcome, List.of());
             }
+            if (Files.exists(scope.journalFile(), LinkOption.NOFOLLOW_LINKS)) {
+                return new Recovered(outcome, List.of(), true);
+            }
             var raised = new ArrayList<String>();
             for (var verification : ScopeIntegrity.verifyAll(transaction, scope, auditSink)) {
                 if (verification instanceof ScopeIntegrity.Mismatch mismatch
-                        && IntegrityBreachRaise.raise(transaction, scope, auditSink, clock, storeCause(mismatch),
-                        clock.instant())) {
+                        && IntegrityBreachRaise.raise(transaction, scope, auditSink, clock,
+                        IntegrityBreachRaise.storeTampered(mismatch), clock.instant())) {
                     raised.add(mismatch.store());
                 }
             }
             return new Recovered(outcome, raised);
         }
-    }
-
-    /** @return the {@code store_tampered} cause of one mismatch, with the sizes and digests the sidecar and file carry */
-    private static WorkflowStatus.Integrity storeCause(ScopeIntegrity.Mismatch mismatch) {
-        return WorkflowStatus.Integrity.builder()
-                .kind("store_tampered")
-                .store(mismatch.store())
-                .recordedSize(mismatch.recorded().size())
-                .currentSize(mismatch.current() == null ? null : mismatch.current().size())
-                .recordedDigest(mismatch.recorded().sha256())
-                .currentDigest(mismatch.current() == null ? null : mismatch.current().sha256())
-                .parts(List.of())
-                .build();
     }
 
     private static String label(JournalScope scope) {

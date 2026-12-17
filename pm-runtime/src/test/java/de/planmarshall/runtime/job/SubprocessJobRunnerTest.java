@@ -39,6 +39,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -54,6 +55,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -83,6 +86,8 @@ import de.planmarshall.core.service.JobRunner.CancelCause;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.spi.JobStarter;
+import de.planmarshall.core.store.GitMetadataBaseline;
+import de.planmarshall.core.store.GitMetadataBaselineStore;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.BudgetDerivation;
@@ -101,6 +106,7 @@ import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.runtime.job.JobEvidence.Exited;
@@ -261,13 +267,27 @@ class SubprocessJobRunnerTest {
                 .orElseThrow(() -> new AssertionError("job %s did not settle".formatted(jobId)));
     }
 
+    private GitMetadataBaselineStore baselineStore() {
+        return GitMetadataBaselineStore.of(new ProjectStore(fixture.base, fixture.project));
+    }
+
+    private void writeBaseline(SortedMap<String, String> parts) {
+        baselineStore().write(GitMetadataBaseline.of(parts));
+    }
+
+    private static String recordedDigest() {
+        return StoreDigest.of("recorded-git-metadata".getBytes(StandardCharsets.UTF_8)).sha256();
+    }
+
     @Test
     @DisplayName("a git metadata change raises its cause on every plan of the project")
     void gitMetadataChangeRaisesOnEveryPlan() throws Exception {
         var planId = "plan-under-raise";
         commitPlanStatus(planId);
+        Files.writeString(fixture.root.resolve(".git/config"), "changed");
+        writeBaseline(new TreeMap<>(Map.of(".git/config", recordedDigest())));
 
-        runner.raiseGitMetadataChanged(fixture.project, fixture.root, Set.of("config"));
+        runner.raiseGitMetadataChanged(fixture.project, fixture.root, Set.of(".git/config"));
 
         var condition = new WorkflowStatusStore(JournalScope.plan(fixture.base, fixture.project, planId)).read()
                 .flatMap(WorkflowStatus::condition).orElseThrow();
@@ -275,7 +295,7 @@ class SubprocessJobRunnerTest {
                 () -> assertEquals("integrity_breach", condition.kind(), "the breach is the raised condition"),
                 () -> assertEquals("git_metadata_changed", condition.integrities().getFirst().kind(),
                         "the cause kind is the changed git metadata"),
-                () -> assertEquals("config", condition.integrities().getFirst().parts().getFirst().path(),
+                () -> assertEquals(".git/config", condition.integrities().getFirst().parts().getFirst().path(),
                         "the cause names the changed part"));
     }
 
@@ -289,6 +309,7 @@ class SubprocessJobRunnerTest {
         var hook = hooks.resolve("pre-commit");
         Files.writeString(hook, "#!/bin/sh\n");
         Files.setPosixFilePermissions(hook, PosixFilePermissions.fromString("rwxr-xr-x"));
+        writeBaseline(new TreeMap<>(Map.of(".git/hooks/pre-commit", recordedDigest())));
 
         runner.raiseGitMetadataChanged(fixture.project, fixture.root, Set.of(".git/hooks/pre-commit"));
 
@@ -296,6 +317,38 @@ class SubprocessJobRunnerTest {
                 .flatMap(WorkflowStatus::condition).orElseThrow();
         assertEquals("rwxr-xr-x", condition.integrities().getFirst().parts().getFirst().mode(),
                 "the hook mode is read at the project-root-resolved path");
+    }
+
+    @Test
+    @DisplayName("an unreadable persisted baseline still raises the fail-closed cause on the plans")
+    void unreadableBaselineRaisesTheCause() throws Exception {
+        var planId = "plan-unreadable-baseline";
+        commitPlanStatus(planId);
+        Files.writeString(fixture.root.resolve(".git/config"), "changed");
+        var store = baselineStore();
+        Files.createDirectories(store.file().getParent());
+        Files.writeString(store.file(), "not a baseline document");
+
+        runner.raiseGitMetadataChanged(fixture.project, fixture.root, Set.of("unreadable"));
+
+        var condition = new WorkflowStatusStore(JournalScope.plan(fixture.base, fixture.project, planId)).read()
+                .flatMap(WorkflowStatus::condition).orElseThrow();
+        assertEquals("unreadable", condition.integrities().getFirst().parts().getFirst().path(),
+                "the unreadable baseline keeps its fail-closed part");
+    }
+
+    @Test
+    @DisplayName("a stale detection whose baseline now matches the metadata raises no hold")
+    void staleDetectionWithMatchingBaselineRaisesNothing() throws Exception {
+        var planId = "plan-stale-detection";
+        commitPlanStatus(planId);
+        Files.writeString(fixture.root.resolve(".git/config"), "current");
+        writeBaseline(new TreeMap<>(new GitMetadataGuard().currentDigests(fixture.root)));
+
+        runner.raiseGitMetadataChanged(fixture.project, fixture.root, Set.of(".git/config"));
+
+        assertTrue(new WorkflowStatusStore(JournalScope.plan(fixture.base, fixture.project, planId)).read()
+                .flatMap(WorkflowStatus::condition).isEmpty(), "a current baseline raises no condition");
     }
 
     @Test

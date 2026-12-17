@@ -12,6 +12,7 @@ package de.planmarshall.workflow.task;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -57,6 +58,7 @@ import de.planmarshall.core.store.WorkflowStatus.PendingCondition;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.consult.ConsultationService;
+import de.planmarshall.workflow.consult.HeldScopePolicy;
 
 /**
  * The integrity hold in the task protocol (State Catalogue § Conditions, {@code integrity_breach}): a scope under the
@@ -147,22 +149,27 @@ class TaskProtocolIntegrityHoldTest {
     }
 
     /**
-     * The consultation service's public calls, each classified for a held scope (PLAN-CL-17 D7): {@code open} and
-     * {@code answer} refuse `integrity_held`, {@code links} offers nothing, and the server-side {@code lost},
-     * {@code reconcile} and {@code facts} keep settling and reading — a new public call fails this inventory until
-     * its held behaviour is decided.
+     * The consultation service's public calls, each carrying its held-scope classification on the authoritative
+     * method (PLAN-CL-17 D7): a new public call without {@link de.planmarshall.workflow.consult.HeldScopePolicy}
+     * fails this inventory until its held behaviour is decided; {@code ConsultationServiceTest} covers the behaviour.
      */
     @Test
     @DisplayName("every public call of the consultation service is classified for a held scope")
     void everyConsultationCallIsClassified() {
-        var classified = Set.of("links", "open", "answer", "lost", "reconcile", "facts");
         var calls = Arrays.stream(ConsultationService.class.getMethods())
                 .filter(method -> Modifier.isPublic(method.getModifiers()))
-                .filter(method -> method.getParameterCount() > 0 && method.getDeclaringClass() == ConsultationService.class)
+                .filter(method -> method.getDeclaringClass() == ConsultationService.class)
+                .toList();
+        var unclassified = calls.stream()
+                .filter(method -> !method.isAnnotationPresent(
+                        HeldScopePolicy.class))
                 .map(Method::getName)
-                .collect(Collectors.toSet());
+                .toList();
 
-        assertEquals(classified, calls, "the inventory names every public consultation call");
+        assertAll(
+                () -> assertFalse(calls.isEmpty(), "the consultation service publishes public calls"),
+                () -> assertEquals(List.of(), unclassified,
+                        "every public consultation call carries its held-scope policy"));
     }
 
     private record Harness(QueueStore queue, TaskProtocol protocol, Set<Scope> held) {

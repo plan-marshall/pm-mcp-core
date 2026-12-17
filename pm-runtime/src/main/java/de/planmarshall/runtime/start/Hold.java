@@ -11,6 +11,7 @@ package de.planmarshall.runtime.start;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,6 +21,7 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.AuditRecord;
+import de.planmarshall.core.store.IntegrityKind;
 import de.planmarshall.core.store.WorkflowStatus;
 
 /**
@@ -54,8 +56,6 @@ Instant since, List<String> tried, @Nullable Awaited awaited, AuditRecord.Scope 
 String state, List<String> callPath, @Nullable Integer instanceVersion, @Nullable CorrelationIds correlationIds,
 Map<String, String> facts) {
 
-    private static final String GIT_METADATA_KIND = "git_metadata_changed";
-
     /**
      * Why a scope is held, a closed list per kind (the wire name is the cause in a record). The causes of
      * {@code landing_failed} are the union of its two producers: PLAN-CL-84 D4 (an epic landing: {@code ejected},
@@ -76,11 +76,11 @@ Map<String, String> facts) {
         /** {@code condition}: a footprint violation only the operator can remove. */
         FOOTPRINT_VIOLATION(HoldKind.CONDITION, "footprint_violation"),
         /** {@code integrity_hold}: a store differs from its recorded digest. */
-        STORE_TAMPERED(HoldKind.INTEGRITY_HOLD, "store_tampered"),
+        STORE_TAMPERED(HoldKind.INTEGRITY_HOLD, IntegrityKind.STORE_TAMPERED.wireName()),
         /** {@code integrity_hold}: an enrolment file of the project does not verify. */
-        ENROLMENT_TAMPERED(HoldKind.INTEGRITY_HOLD, "enrolment_tampered"),
+        ENROLMENT_TAMPERED(HoldKind.INTEGRITY_HOLD, IntegrityKind.ENROLMENT_TAMPERED.wireName()),
         /** {@code integrity_hold}: the project's git metadata differs from its baseline. */
-        GIT_METADATA_CHANGED(HoldKind.INTEGRITY_HOLD, GIT_METADATA_KIND),
+        GIT_METADATA_CHANGED(HoldKind.INTEGRITY_HOLD, IntegrityKind.GIT_METADATA_CHANGED.wireName()),
         /** {@code held}: the task that served the item closed {@code lost}. */
         LOST(HoldKind.HELD, "lost"),
         /** {@code held}: the task that served the item ended {@code infeasible}. */
@@ -127,13 +127,13 @@ Map<String, String> facts) {
          * @return the cause of the integrity hold that kind names
          */
         static Cause ofIntegrityKind(String integrityKind) {
-            return switch (integrityKind) {
-                case "store_tampered" -> STORE_TAMPERED;
-                case "enrolment_tampered" -> ENROLMENT_TAMPERED;
-                case GIT_METADATA_KIND -> GIT_METADATA_CHANGED;
-                default -> throw new IllegalArgumentException(
-                        "'integrity.kind' has the undeclared value '%s'".formatted(integrityKind));
-            };
+            var kind = IntegrityKind.of(integrityKind).orElseThrow(() -> new IllegalArgumentException(
+                    "'integrity.kind' has the undeclared value '%s'".formatted(integrityKind)));
+            return Arrays.stream(values())
+                    .filter(cause -> cause.kind == HoldKind.INTEGRITY_HOLD && cause.wireName.equals(kind.wireName()))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "'integrity.kind' has no cause of the integrity hold: '%s'".formatted(integrityKind)));
         }
     }
 
@@ -187,8 +187,8 @@ Map<String, String> facts) {
         var acts = new ArrayList<String>();
         switch (kind) {
             case STALLED -> {
-                acts.add("retry_now");
-                acts.add("recycle_worker");
+                acts.add(HoldActs.RETRY_NOW);
+                acts.add(HoldActs.RECYCLE_WORKER);
             }
             case OVERDUE -> {
                 acts.add("observe_now");
@@ -199,7 +199,9 @@ Map<String, String> facts) {
             }
             case INTEGRITY_HOLD -> {
                 for (var carried : integrityCauses) {
-                    var act = GIT_METADATA_KIND.equals(carried.kind()) ? "rebaseline" : "accept-edit";
+                    var act = IntegrityKind.GIT_METADATA_CHANGED.wireName().equals(carried.kind())
+                            ? HoldActs.REBASELINE
+                            : HoldActs.ACCEPT_EDIT;
                     if (!acts.contains(act)) {
                         acts.add(act);
                     }
@@ -215,7 +217,7 @@ Map<String, String> facts) {
             }
         }
         if (scopeType == AuditRecord.Scope.PLAN || scopeType == AuditRecord.Scope.EPIC) {
-            acts.add("cancel");
+            acts.add(HoldActs.CANCEL);
         }
         return List.copyOf(acts);
     }

@@ -492,6 +492,63 @@ class PlanEndActsTest {
         verify(workers, reports);
     }
 
+    private static ScopeEnd.PlanCancel cancelRequest(String holdId, String holdKind) {
+        return ScopeEnd.PlanCancel.builder()
+                .planId(PLAN)
+                .holdId(holdId)
+                .holdKind(holdKind)
+                .since(AT)
+                .state(STATE)
+                .callPath(List.of())
+                .reason(REASON)
+                .channel(ScopeEnd.Channel.CLI)
+                .build();
+    }
+
+    @Test
+    @DisplayName("a hold-conditioned cancel classifies an integrity breach raised under the end lock as aborted")
+    void holdCancelClassifiesIntegrityBreachUnderLock() {
+        writeStatus(status(RUNNING_PHASE, null, integrityHold(), null));
+        expectReportOnce("aborted", REASON);
+        replay(reports);
+        var holdId = "integrity_hold:plan:" + PLAN + ":" + AT.toEpochMilli();
+
+        var result = acts.cancelPlan(cancelRequest(holdId, "integrity_hold"));
+
+        assertAll(
+                () -> assertEquals(ScopeEnd.Result.ended(), result, "the held plan ends aborted"),
+                () -> assertTrue(events.stream().anyMatch(event -> AuditEvent.PLAN_ENDED.equals(event.event())
+                                && event.details().containsValue("aborted")),
+                        "the end audit records the abort"));
+        verify(reports);
+    }
+
+    @Test
+    @DisplayName("a hold-conditioned cancel of a running plan classifies it cancelled")
+    void holdCancelOfRunningPlanIsCancelled() {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        expectReportOnce("cancelled", REASON);
+        replay(reports);
+
+        var result = acts.cancelPlan(cancelRequest("stalled:plan:" + PLAN + ":" + AT.toEpochMilli(), "stalled"));
+
+        assertEquals(ScopeEnd.Result.ended(), result, "the running plan ends cancelled");
+        verify(reports);
+    }
+
+    @Test
+    @DisplayName("a hold-conditioned cancel whose hold no longer stands is refused hold_changed")
+    void holdCancelOfReleasedHoldIsRefused() {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+
+        var result = acts.cancelPlan(cancelRequest(
+                "integrity_hold:plan:" + PLAN + ":" + AT.toEpochMilli(), "integrity_hold"));
+
+        assertEquals(ScopeEnd.Result.refused(ScopeEnd.Cause.HOLD_CHANGED), result,
+                "a released hold's cancel is refused");
+        assertTrue(Files.exists(scope().pathBase()), "the refused cancel leaves the plan live");
+    }
+
     private LessonStore lessons() {
         return new LessonStore(JournalScope.lessons(base, PROJECT));
     }
