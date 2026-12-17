@@ -13,6 +13,7 @@ de.planmarshall.runtime.endpoint.EndpointEnrolment$Refreshed=null
 de.planmarshall.runtime.endpoint.EndpointOutcome=null
 de.planmarshall.runtime.enrolment.Enrolments$Rebaseline=null
 de.planmarshall.runtime.icon.IconIndexEntry=validated
+de.planmarshall.runtime.job.ChangeLedgerRowStep$GateInput=validated
 de.planmarshall.runtime.job.GitMetadataChangeSink$Change=null
 de.planmarshall.runtime.job.JobConfinementComposer=validated
 de.planmarshall.runtime.job.JobConfinement=validated

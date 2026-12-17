@@ -1,0 +1,3 @@
+> Task :app:compileJava FAILED
+/worktree/one/src/main/java/App.java:3: error: cannot find symbol
+BUILD FAILED

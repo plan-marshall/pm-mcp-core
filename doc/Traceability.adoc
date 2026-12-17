@@ -1623,7 +1623,9 @@ link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/012-the-main
 link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/013-the-landing-subject-is-the-bound-message.adoc[ADR provider-git-primitive/013],
 link:../pm-core/doc/adr/core-store/087-the-commit-attempt-caps-are-a-member-of-the-workflow-state.adoc[ADR core-store/087],
 link:../pm-core/doc/adr/core-store/088-a-commit-is-a-kind-of-the-change-ledger.adoc[ADR core-store/088],
-link:../pm-core/doc/adr/core-store/089-the-freshness-reconcile-stamp-is-typed-through-the-status-codec.adoc[ADR core-store/089],
+link:../pm-core/doc/adr/core-store/089-the-freshness-reconcile-stamp-is-typed-through-the-status-codec.adoc[ADR core-store/089] (superseded),
+link:../pm-core/doc/adr/core-store/093-the-freshness-gate-derives-from-the-build-row-and-the-stamp-goes.adoc[ADR core-store/093],
+link:../pm-core/doc/adr/core-store/121-the-build-only-members-of-the-ledger-record.adoc[ADR core-store/121],
 link:../pm-workflow/doc/adr/workflow-verify/043-the-commit-message-kind-is-a-single-submit-default.adoc[ADR workflow-verify/043]
 
 [#PM-WF-17]
@@ -2877,7 +2879,10 @@ and the recorded parity population as the typed `gate_facts` object written in t
 divergence detection and the run-time skips the parsers record per module; and the failure fingerprint — the envelope's
 build kind mapped from the category and its message bound — with the baseline verdict engine, its occurrence-counted
 match, its severity floor, its fail-closed rule and the per-module baseline debt beside the plan-caused coverage
-failures; the settlement that applies them and stamps the ledger is not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/build/GateScope.java[GateScope],
+failures; the settlement `ChangeLedgerRowStep` applies them and stamps the ledger, persists the gate facts and writes
+the `baseline_red` row or the fresh build row, with `DiagnosticPaths` relativising paths before fingerprinting and
+`BaseResultSource`/`BaselineWorktreePlan`/`BaselineWorktrees` declaring the proof sources and the baseline worktree
+lifecycle; the CI implementation of the primary proof and the port implementations remain outside): link:../pm-core/src/main/java/de/planmarshall/core/build/GateScope.java[GateScope],
 link:../pm-core/src/main/java/de/planmarshall/core/build/GateCoverage.java[GateCoverage],
 link:../pm-core/src/main/java/de/planmarshall/core/build/GateFacts.java[GateFacts],
 link:../pm-core/src/main/java/de/planmarshall/core/build/GateFactsWriter.java[GateFactsWriter],
@@ -2886,7 +2891,13 @@ link:../pm-core/src/main/java/de/planmarshall/core/build/TestScopeDivergence.jav
 link:../pm-core/src/main/java/de/planmarshall/core/build/SkippedTest.java[SkippedTest],
 link:../pm-core/src/main/java/de/planmarshall/core/build/FailureFingerprint.java[FailureFingerprint],
 link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineVerdict.java[BaselineVerdict],
-link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineVerdictEngine.java[BaselineVerdictEngine]
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineVerdictEngine.java[BaselineVerdictEngine],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineRedRow.java[BaselineRedRow],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaseResultSource.java[BaseResultSource],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineWorktreePlan.java[BaselineWorktreePlan],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineWorktrees.java[BaselineWorktrees],
+link:../pm-core/src/main/java/de/planmarshall/core/build/DiagnosticPaths.java[DiagnosticPaths],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ChangeLedgerRowStep.java[ChangeLedgerRowStep]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/build/GateCoverageTest.java[GateCoverageTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/GateFactsSchemaParityTest.java[GateFactsSchemaParityTest],
@@ -2894,22 +2905,30 @@ link:../pm-core/src/test/java/de/planmarshall/core/build/TestScopeDivergenceTest
 link:../pm-core/src/test/java/de/planmarshall/core/build/SkippedTestTest.java[SkippedTestTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictEngineTest.java[BaselineVerdictEngineTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictMatchTest.java[BaselineVerdictMatchTest],
-link:../pm-core/src/test/java/de/planmarshall/core/build/FailureFingerprintTest.java[FailureFingerprintTest]
+link:../pm-core/src/test/java/de/planmarshall/core/build/FailureFingerprintTest.java[FailureFingerprintTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/FailureEnvelopeFingerprintParityTest.java[FailureEnvelopeFingerprintParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineRedRowTest.java[BaselineRedRowTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineWorktreePlanTest.java[BaselineWorktreePlanTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/DiagnosticPathsTest.java[DiagnosticPathsTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ChangeLedgerRowStepTest.java[ChangeLedgerRowStepTest]
 
 Documentation: link:../pm-core/doc/developer/core-build.adoc#_the_gate_facts_the_test_scope_divergence_and_the_baseline_verdict[Build Output Parsers Developer Guide § The Gate Facts, the Test-Scope Divergence and the Baseline Verdict],
 link:../pm-core/doc/adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc[ADR core-build/014],
 link:../pm-core/doc/adr/core-build/015-the-parsed-build-carries-the-skipped-tests.adoc[ADR core-build/015],
 link:../pm-core/doc/adr/core-build/016-the-failure-fingerprint-normalises-the-message-once.adoc[ADR core-build/016],
 link:../pm-core/doc/adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR core-build/017],
-link:../pm-core/doc/adr/core-build/018-the-skipped-test-record-drops-an-unlabelled-line-and-the-parsers-derive-one-module.adoc[ADR core-build/018]
+link:../pm-core/doc/adr/core-build/018-the-skipped-test-record-drops-an-unlabelled-line-and-the-parsers-derive-one-module.adoc[ADR core-build/018],
+link:../pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc[ADR core-build/022],
+link:../pm-runtime/doc/adr/runtime-job/030-the-change-ledger-row-step-is-the-single-row-writer.adoc[ADR runtime-job/030]
 
 Implementation (the examined population and the untracked side state of `pm-core` package `core.build`: the modules a
 parsed build says it compiled and tested, carried on `ParsedBuild` and read from each family's own log lines, with the
 pure check that names every footprint module a run never examined and never passes a population the log did not name; the
-compiled artifact pattern table, the pure filter from a worktree's ignored listing to the gate's `side_state` with the
-100-path bound and the total count, and the seam the listing arrives through. Not implemented yet: the settlement step
-that attaches the population verdict and the side state to the gate facts and stamps the ledger, the call of the
-`git.status` operation in the assembly, and the completion-report listing of a plan that lands without CI):
+compiled artifact pattern table anchored to module directories for `build`/`dist`, the pure filter from a worktree's
+ignored listing to the gate's `side_state` with the sorted 100-path bound and the total count, and the seam the listing
+arrives through. The settlement step attaches the side state to the gate facts and uses the population check to control
+ledger stamping (the population verdict is not persisted as a gate-fact member); the call of the `git.status` operation
+in the assembly and the completion-report listing of a plan that lands without CI remain outside):
 link:../pm-core/src/main/java/de/planmarshall/core/build/ExaminedPopulation.java[ExaminedPopulation],
 link:../pm-core/src/main/java/de/planmarshall/core/build/PopulationCheck.java[PopulationCheck],
 link:../pm-core/src/main/java/de/planmarshall/core/build/ArtifactPatternTable.java[ArtifactPatternTable],
@@ -2917,6 +2936,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/build/SideStateFilter.java[Si
 link:../pm-core/src/main/java/de/planmarshall/core/build/IgnoredPathSource.java[IgnoredPathSource]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/build/PopulationCheckTest.java[PopulationCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/FootprintLabelsTest.java[FootprintLabelsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/ArtifactPatternTableTest.java[ArtifactPatternTableTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/SideStateFilterTest.java[SideStateFilterTest]
 
@@ -2930,10 +2950,10 @@ uncovered changed lines of `pm-core` packages `core.build` and `core.store`: pur
 `LockKey.evidenceFailures`; `ExcerptValidator`, `TailParser` (`unknown`), and `FailureGathering` across `compile`,
 `test`, `quality_gate`, `arch_gate`, and `unparsed`; per-file line records in `JacocoReportParser`,
 `CoberturaReportParser`, and `LcovReportParser` (`CoverageLineRecords`), `ChangedLineSet`, `UncoveredChanges` (`derived`
-ranges and `not_derived` with `file_not_reported`, `no_line_data`, `stale_report`), and required `uncovered_changes` in
-`GateFacts`, `GateFactsWriter`, and `job-record.schema.json`. Owed outside `pm-core`: runtime settlement wiring in
-`PLAN-AR-11`, changed-line diff capture and model rendering, and `ci`/`review`/`analysis`/`merge_conflict`/`qgate`
-gatherings in `PLAN-CL-41`): link:../pm-core/src/main/java/de/planmarshall/core/build/FreshnessGate.java[FreshnessGate],
+ranges and `not_derived` with `file_not_reported`, `no_line_data`, `stale_report`, `not_computed`), and required
+`uncovered_changes` in `GateFacts`, `GateFactsWriter`, and `job-record.schema.json`. Owed outside `pm-core`:
+changed-line diff capture and model rendering, and `ci`/`review`/`analysis`/`merge_conflict`/`qgate` gatherings in
+`PLAN-CL-41`; the runtime settlement is delivered by `ChangeLedgerRowStep` in this plan): link:../pm-core/src/main/java/de/planmarshall/core/build/FreshnessGate.java[FreshnessGate],
 link:../pm-core/src/main/java/de/planmarshall/core/build/FreshnessVerdict.java[FreshnessVerdict],
 link:../pm-core/src/main/java/de/planmarshall/core/build/BuildRowMembers.java[BuildRowMembers],
 link:../pm-core/src/main/java/de/planmarshall/core/store/FailureEnvelope.java[FailureEnvelope],
@@ -2967,6 +2987,35 @@ link:../pm-core/doc/developer/core-store.adoc#_plan_evidence_directory_and_failu
 link:../pm-core/doc/adr/core-build/020-the-build-neutral-freshness-gate-and-build-row-members.adoc[ADR core-build/020],
 link:../pm-core/doc/adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc[ADR core-build/021],
 link:../pm-core/doc/adr/core-store/117-the-failure-envelope-codec-and-evidence-directory.adoc[ADR core-store/117]
+
+[#PM-SVC-1]
+=== PM-SVC-1: Change Ledger, Gate Honesty Verification & Outcome Record
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-SVC-1[PM-SVC-1]
+
+Implementation: the `change-ledger.jsonl` record with its build-only members `head`, `dirty_paths`, `test_files`,
+`failed_tests` and `modules` refused on another kind and bounded (blank or duplicate paths, malformed head or digest),
+the `baseline_red` row and the `CHANGE_LEDGER_ROW` settlement step that persists the gate facts and stamps the fresh
+build row or the baseline-red row; the final revision of the job settlement releasing the slot after an earlier failed
+step; link:../pm-core/src/main/java/de/planmarshall/core/store/ChangeLedgerRecord.java[ChangeLedgerRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChangeLedgerCodec.java[ChangeLedgerCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/JobRecordStore.java[JobRecordStore],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineRedRow.java[BaselineRedRow],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ChangeLedgerRowStep.java[ChangeLedgerRowStep],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/JobSettlement.java[JobSettlement]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ChangeLedgerTest.java[ChangeLedgerTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ChangeLedgerSchemaParityTest.java[ChangeLedgerSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineRedRowTest.java[BaselineRedRowTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineWorktreePlanTest.java[BaselineWorktreePlanTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ChangeLedgerRowStepTest.java[ChangeLedgerRowStepTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/JobSettlementTest.java[JobSettlementTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc[Scope Stores Developer Guide],
+link:../pm-runtime/doc/developer/runtime-job.adoc[Job Runtime Developer Guide],
+link:../pm-core/doc/adr/core-store/121-the-build-only-members-of-the-ledger-record.adoc[ADR core-store/121],
+link:../pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc[ADR core-build/022],
+link:../pm-runtime/doc/adr/runtime-job/030-the-change-ledger-row-step-is-the-single-row-writer.adoc[ADR runtime-job/030]
 
 == link:../../plan-marshall-documentation/doc/requirements/07-credentials.adoc[Credentials]
 

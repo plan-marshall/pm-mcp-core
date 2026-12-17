@@ -49,11 +49,12 @@ outline had to reuse it for the examined population or record here why the popul
   `Unknown` regardless of footprint).
 * *`FootprintLabels.resolve(modules)` (settlement mapping helper) maps footprint discovery facts to parser labels
   (operator decision 2026-12-14).* The settlement (`PLAN-AR-11`) calls `FootprintLabels` and passes the resolved
-  labels to `PopulationCheck.evaluate`: Maven -> POM project name; Gradle -> last project segment; Jest and pytest ->
-  first path segment of a test path (`SkippedTest.moduleOf`). The parsers stay pure log readers and receive no
+  labels to `PopulationCheck.evaluate`: Maven -> POM project name; Gradle -> the full project path with the leading
+  colon removed (`:a:core` -> `a:core`, `:subprojects:app-core` -> `subprojects:app-core`, `:` -> `root`); Jest and
+  pytest -> first path segment of a test path (`SkippedTest.moduleOf`). The parsers stay pure log readers and receive no
   module facts. Underivable labels, unmatchable path artifacts (`.`, `..`, an absolute path's first directory,
-  a Windows path), or two projects colliding on one label (for example `:a:core` and `:b:core`) yield
-  `Resolution.Unknown` / `Verdict.UNKNOWN`, never `PASS` and never a silent `MISSING_MODULES`.
+  a Windows path), or colliding labels (two Jest packages under `packages/`) yield `Resolution.Unknown` /
+  `Verdict.UNKNOWN`, never `PASS` and never a silent `MISSING_MODULES`.
 * *Each parser reads the module labels its own log prints only when compilation or test execution actually occurred.*
 ** Maven: the lifecycle lines (`[INFO] Building <name> <version>`, with Maven's `[i/n]` reactor index) and the reactor
    summary rows, gated by evidence that the run compiled or tested code (`Compiling N source file` or compiler
@@ -66,13 +67,13 @@ outline had to reuse it for the examined population or record here why the popul
    kept as Maven printed it. The label is Maven's project name, the name the reactor itself reports.
 ** Gradle: an executed `> Task :<project>:<task>` line whose task compiles or tests code — `compile…`, or a test task
    (`test` and the `…Test` tasks such as `integrationTest`, never a cleaning task such as `cleanTest`) — excluding
-   `SKIPPED` and `NO-SOURCE` outcomes; module = the full project path without the leading colon (`:a:core:test` ->
-   `a:core`, `:b:core:test` -> `b:core`, never collapsing equal last segments), and the root project's tasks (`:test`)
-   are `root`. A run with `-x test` that printed only compile tasks marks those modules as compiled (so compile-only runs
-   can satisfy a compile population check) while certifying no test execution; non-executed outcomes (`NO-SOURCE`,
-   `SKIPPED`) and cleaning/packaging tasks (`:app:clean`, `:app:jar`) examine no module and name none. The
-   skipped-test context reads the same test-task predicate and non-executed exclusion while keeping the last project
-   segment per the ported skipped-test fixtures.
+   `SKIPPED` and `NO-SOURCE` outcomes; module = the full project path without the leading colon (`:subprojects:app-core:test`
+   -> `subprojects:app-core`, `:a:core:test` -> `a:core`, `:b:core:test` -> `b:core`, never collapsing equal last
+   segments), and the root project's tasks (`:test`) are `root`. A run with `-x test` that printed only compile tasks
+   marks those modules as compiled (so compile-only runs can satisfy a compile population check) while certifying no
+   test execution; non-executed outcomes (`NO-SOURCE`, `SKIPPED`) and cleaning/packaging tasks (`:app:clean`,
+   `:app:jar`) examine no module and name none. The skipped-test context reads the same test-task predicate and
+   non-executed exclusion.
 ** Jest: each `PASS` suite header, and each `FAIL` suite header whose block did not fail before running a test (never
    `Test suite failed to run`, empty-suite errors, or a `FAIL` header without executed tests), module = the first
    non-empty segment of the suite path (`root` when the path carries no directory segment). A suite under `tests/unit/`
@@ -93,26 +94,36 @@ outline had to reuse it for the examined population or record here why the popul
   not an omission.
 * *The settlement maps footprint discovery facts to parser labels through `FootprintLabels`.* `PLAN-AR-11`'s settlement
   calls `FootprintLabels.resolve` (or `FootprintLabels.evaluate`) to convert each module's discovery facts into the
-  label its family prints (`MAVEN` project name, `GRADLE` last project segment, `JEST`/`PYTEST` first segment of a
-  test path), while `PopulationCheck` stays a plain comparison of labels and the parsers stay pure functions of log
-  text. Any underivable label, unmatchable path (`.`, `..`, absolute path, Windows path), or multi-project collision
-  (`:a:core` and `:b:core` resolving to `core`) fails closed to `UNKNOWN`.
+  label its family prints (`MAVEN` project name, `GRADLE` full project path with the leading colon removed
+  (`:subprojects:app-core` -> `subprojects:app-core`, `:` -> `root`), `JEST`/`PYTEST` first segment of a test path),
+  while `PopulationCheck` stays a plain comparison of labels and the parsers stay pure functions of log text. The Gradle
+  footprint label and the Gradle parser's examined label are one rule, so a footprint `:x:core` against a log naming the
+  unrelated `:core:test` does not pass (the last-segment collision rule is gone). `DiscoveredModuleFacts` carries neither
+  the Maven project `<name>` nor the Jest/pytest test path, so `ModuleInput.fromDiscovery` takes those two as extra
+  arguments; a missing label source resolves `UNKNOWN`, never `PASS`. Any underivable label, unmatchable path (`.`,
+  `..`, absolute path, Windows path), or colliding label (two Jest packages under `packages/`) fails closed to
+  `UNKNOWN`.
 * *The artifact pattern table is a compiled list of directory names*, one entry per known build output, dependency cache
   and tool cache: `target` (Maven), `build`, `.gradle` (Gradle), `dist` (bundled output), `node_modules` (npm),
-  `__pycache__` (Python bytecode), `.pytest_cache`, `.mypy_cache` and `.ruff_cache` (the Python tools). A path matches a
-  table entry when one of its segments equals the entry, also with a trailing separator (the collapsed directory form the
-  git status reports), at any depth: the check grades the path by what it is, not by where a worker put it. The table is
-  fixed: extending it is a decision this ADR must record, and an entry that would hide a worker-created file is rejected,
-  not added.
-* *`SideStateFilter.filter(ignoredPaths)` is the pure record builder.* A null or blank element names no path and is
-  dropped, and one that normalises to blank — a separator-only path — is dropped too; a path that matches the table or
-  lies under `.marshall/` (the runtime's own store) is dropped. The exclusion
-  and the de-duplication read the COMPLETE normalised path, so a truncation can never turn a kept path into a cache
-  lookalike or merge two distinct paths; only the recorded value is cut at the schema's 1024 characters (never splitting a
-  surrogate pair), and the listing's order is kept up to `GateFacts.SideState.MAX_PATHS` (100, the schema's bound and the
-  fixed constant of Timeouts & Budgets) with the total count of the distinct complete paths, so the count still names the
-  paths beyond the bound. Whitespace inside a non-blank name is preserved, because a git path may begin with a space. The
-  record blocks nothing, changes no `gate_coverage` and is never rendered to the model.
+  `__pycache__` (Python bytecode), `.pytest_cache`, `.mypy_cache` and `.ruff_cache` (the Python tools). The match is
+  case-sensitive and knows the directory form: `target`, `node_modules` and the caches drop as a directory segment at any
+  depth (a file named `target` is recorded, a `Target/` or `Node_Modules/` on a case-insensitive file system is recorded),
+  while `build` and `dist` are anchored to the start of a module directory: they drop only as the first segment of a
+  path or as the segment directly below a directory that holds a build file (`pom.xml`, `build.gradle`,
+  `build.gradle.kts`, `package.json`, `pyproject.toml` — the module directories the caller supplies from the discovery
+  facts). A worker-created `docs/build/local.cfg` or `src/main/dist/seed.json` is recorded; a path under no known module
+  directory keeps `build` and `dist` recorded (fail open to a record). `tmp`, `out`, `bin`, `logs` and `coverage` are
+  refused and match no entry.
+* *`SideStateFilter.filter(ignoredPaths, moduleDirectories)` is the pure record builder.* A null or blank element names
+  no path and is dropped, and one that normalises to blank — a separator-only path — is dropped too; a path that matches
+  the table (with the module directories from the discovery facts) or lies under the root `.marshall/` (the runtime's own
+  store; a nested `sub/.marshall/x` is recorded) is dropped. The exclusion and the de-duplication read the COMPLETE
+  normalised path, so a truncation can never turn a kept path into a cache lookalike or merge two distinct paths; only
+  the recorded value is cut at the schema's 1024 characters (never splitting a surrogate pair), and the kept paths are
+  sorted before the bound of `GateFacts.SideState.MAX_PATHS` (100, the schema's bound and the fixed constant of Timeouts
+  & Budgets) is applied, so the recorded first 100 do not depend on the order of the source listing; the total count
+  still names every distinct complete path. Whitespace inside a non-blank name is preserved, because a git path may begin
+  with a space. The record blocks nothing, changes no `gate_coverage` and is never rendered to the model.
 * *`IgnoredPathSource` is the seam.* A functional interface returning the repository-relative ignored listing; the
   implementation is the git contract's `git.status` operation with its ignored set (PLAN-PV-01), so this package composes
   no `git` command and starts no process.
@@ -133,12 +144,21 @@ outline had to reuse it for the examined population or record here why the popul
 * *Cap the listing before filtering.* Not taken: the bound is on the recorded paths, so 150 caches must not fill it and
   hide the one worker file behind them.
 * *Extend the table with `tmp`, `out`, `bin`, `logs` or `coverage`.* Not taken before a family owns them: each can hold a
-  file a worker created, and an entry that hides such a file defeats the check. They are added only with a decision here.
+  file a worker created, and an entry that hides such a file defeats the check. They are added only with a decision here
+  and pinned by the negative test that asserts they match no entry.
+* *Drop `build` and `dist` as an unanchored segment at any depth.* Not taken: a worker's `docs/build/local.cfg` or
+  `src/main/dist/seed.json` is hidden by it; anchoring to the first segment and to module directories drops build output
+  and records the worker file.
+* *Keep the listing's source order for the recorded first 100.* Not taken: two listings of the same ignored set in another
+  order would record different paths; the filter sorts instead.
 
 == Consequences
 
 * A gate whose log names no module can never read its population as a pass; the settlement (PLAN-AR-11) decides what an
-  `UNKNOWN` population does to freshness, and this plan only supplies the verdict.
+  `UNKNOWN` population does to freshness, and this plan only supplies the verdict. `ChangeLedgerRowStep` reads
+  `testCounts` and `noTestsRan` beside the population: a lint-only log (for example `ruff`/`mypy` output or a Gradle
+  `-x test` run) may carry a measured population but no measured test execution, and it does not satisfy a `module-tests`
+  gate (`ChangeLedgerRowStepTest.lintOnlyLogDoesNotSatisfyModuleTestsGate`).
 * A footprint module the log never examined is named per module, so the remedy (a wider or corrected run) is actionable.
 * The nine table entries are a decision of this ADR: a new build system or cache directory needs the ADR amended. The
   test derives its cases from the table, so a new entry is pinned automatically — the ADR, not the test, is the record of
@@ -154,5 +174,5 @@ outline had to reuse it for the examined population or record here why the popul
 
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, items 1 and 5]; link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#side-state[§ Untracked Side State]; link:../../../../doc/specification/timeouts/03-retention-harness-config.adoc#side-state-bound[Timeouts & Budgets § Untracked side state bound]
 * Developer guide: link:../../developer/core-build.adoc[`core.build` § The examined population and § The untracked side state]
-* Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1
+* Work package: the closed `build-parsers-and-gate-honesty` package, task 1
 * Git contract: `GitOperations.status` with its `ignored` set and `WorktreeStatusReader` of `provider-git` (PLAN-PV-01)

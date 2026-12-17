@@ -77,6 +77,7 @@ public class ChangeLedgerCodec {
     private static final String FIELD_DIRTY_PATHS = "dirty_paths";
     private static final String FIELD_TEST_FILES = "test_files";
     private static final String FIELD_FAILED_TESTS = "failed_tests";
+    private static final String FIELD_MODULES = "modules";
     private static final String FIELD_PATH = "path";
     private static final String FIELD_DIFF_DIGEST = "diff_digest";
 
@@ -143,6 +144,11 @@ public class ChangeLedgerCodec {
             generator.writeArrayFieldStart(FIELD_FAILED_TESTS);
             for (var identity : row.failedTests()) {
                 generator.writeString(identity);
+            }
+            generator.writeEndArray();
+            generator.writeArrayFieldStart(FIELD_MODULES);
+            for (var module : row.modules()) {
+                generator.writeString(module);
             }
             generator.writeEndArray();
             writeBaseline(generator, row.baseline());
@@ -247,6 +253,7 @@ public class ChangeLedgerCodec {
         List<String> dirtyPaths = List.of();
         List<TestFile> testFiles = List.of();
         List<String> failedTests = List.of();
+        List<String> modules = List.of();
         @Nullable Baseline baseline = null;
         @Nullable String deliverableId = null;
         @Nullable String taskId = null;
@@ -275,6 +282,7 @@ public class ChangeLedgerCodec {
                 case FIELD_DIRTY_PATHS -> dirtyPaths = stringList(parser, field);
                 case FIELD_TEST_FILES -> testFiles = StrictJson.array(parser, field, ChangeLedgerCodec::readTestFile);
                 case FIELD_FAILED_TESTS -> failedTests = stringList(parser, field);
+                case FIELD_MODULES -> modules = stringList(parser, field);
                 case FIELD_BASELINE -> baseline = nullableBaseline(parser, field).orElse(null);
                 case FIELD_DELIVERABLE_ID -> deliverableId = nullableString(parser, field).orElse(null);
                 case FIELD_TASK_ID -> taskId = nullableString(parser, field).orElse(null);
@@ -290,7 +298,8 @@ public class ChangeLedgerCodec {
                     .outcome(outcome).durationMs(durationMs).jobId(jobId).commitSha(commitSha)
                     .changedPaths(changedPaths).changeOrigin(changeOrigin).expect(expect).expectResult(expectResult)
                     .head(head).dirtyPaths(dirtyPaths).testFiles(testFiles).failedTests(failedTests)
-                    .baseline(baseline).deliverableId(deliverableId).taskId(taskId).recordedAt(recordedAt).build();
+                    .modules(modules).baseline(baseline).deliverableId(deliverableId).taskId(taskId)
+                    .recordedAt(recordedAt).build();
         } catch (IllegalArgumentException e) {
             throw unreadable(e.getMessage(), e);
         }
