@@ -672,7 +672,7 @@ class HoldActsTest {
                 () -> assertInstanceOf(HoldActs.Outcome.Released.class, outcome, "the presented plan released"),
                 () -> assertTrue(conditionOf(scope).isEmpty(), "the presented plan is cleared"),
                 () -> assertTrue(conditionOf(otherScope).isEmpty(),
-                        "the cause recorded against the older baseline is superseded and cleared"));
+                        "the older-baseline cause is superseded and cleared"));
         verify(git, enrol);
     }
 
@@ -720,7 +720,7 @@ class HoldActsTest {
                 () -> assertInstanceOf(HoldActs.Outcome.Released.class, first.get(5, TimeUnit.SECONDS),
                         "the first resolution releases the hold"),
                 () -> assertInstanceOf(HoldActs.Outcome.Released.class, second.get(5, TimeUnit.SECONDS),
-                        "the second resolution answers released without rebaselining again"));
+                        "the second instance answers released"));
         verify(git, enrol);
     }
 
