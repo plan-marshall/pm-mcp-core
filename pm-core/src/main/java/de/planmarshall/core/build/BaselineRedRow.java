@@ -126,7 +126,7 @@ public class BaselineRedRow {
         Objects.requireNonNull(spec, "spec");
         Objects.requireNonNull(accepted, "accepted");
         Objects.requireNonNull(baselineDebt, "baselineDebt");
-        var fingerprints = new java.util.TreeSet<>(fingerprintsOf(accepted));
+        var fingerprints = new TreeSet<>(fingerprintsOf(accepted));
         for (var debt : baselineDebt) {
             fingerprints.add(FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "coverage",
                     debt.module(), debt.message()));
