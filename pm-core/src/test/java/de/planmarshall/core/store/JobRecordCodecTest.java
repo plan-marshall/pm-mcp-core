@@ -526,9 +526,9 @@ class JobRecordCodecTest {
         void speechRecord() {
             var speech = new JobId("s-0000000000000001");
             var machine = new Scope(Scope.Type.MACHINE, null);
-            var record = ended(speech, machine, Fate.SUCCEEDED, 7).withBudgetKey("speech:transcribe")
+            var jobRecord = ended(speech, machine, Fate.SUCCEEDED, 7).withBudgetKey("speech:transcribe")
                     .withBudgetSeconds(60);
-            var written = text(record);
+            var written = text(jobRecord);
 
             assertAll("a speech record runs in the machine scope and keeps no audio or text",
                     () -> assertDoesNotThrow(() -> JobRecordCodec.read(FILE, bytes(written)),

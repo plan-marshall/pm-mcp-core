@@ -95,6 +95,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     /** The subdirectory of a job-private directory a harness may write. */
     public static final String DATA = "data";
 
+    /** The name of the job parameter in a null check. */
+    private static final String ARG_JOB_ID = "jobId";
+
     /** The runtime socket, on the socket list of every worker and of no other job. */
     public static final String RUNTIME_SOCKET = "run/runtime.sock";
 
@@ -222,7 +225,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             List<Path> harnessWritablePaths, @Nullable RoleClass roleClass, @Nullable Path planWorktree,
             boolean runRepositoryHooks) {
         Objects.requireNonNull(enrolment, "enrolment");
-        Objects.requireNonNull(jobId, "jobId");
+        Objects.requireNonNull(jobId, ARG_JOB_ID);
         Objects.requireNonNull(workerReadSet, "workerReadSet");
         var planMarshall = Path.of(System.getProperty(USER_HOME), ".plan-marshall").toAbsolutePath().normalize();
         var projectRoot = Path.of(enrolment.projectRoot()).toAbsolutePath().normalize();
@@ -632,7 +635,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      */
     public JobConfinement forProbe(JobId jobId, @Nullable Path checkoutRoot, List<Path> toolchainCaches,
             boolean harnessProbe, List<Path> harnessWritablePaths) {
-        Objects.requireNonNull(jobId, "jobId");
+        Objects.requireNonNull(jobId, ARG_JOB_ID);
         var write = new ArrayList<Path>();
         var refused = new ArrayList<Path>();
         write.add(systemTemp);
@@ -668,7 +671,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * @return the confinement
      */
     public JobConfinement forSpeech(JobId jobId) {
-        Objects.requireNonNull(jobId, "jobId");
+        Objects.requireNonNull(jobId, ARG_JOB_ID);
         var jobPrivate = jobPrivate(jobId);
         return new JobConfinement(List.of(systemTemp, deviceRoot), List.of(jobPrivate), List.of(),
                 denied(null), false, List.of());

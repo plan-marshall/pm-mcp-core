@@ -68,6 +68,7 @@ public class ConsentCodec {
     private static final String FIELD_PROVIDER = "provider";
     private static final String FIELD_PROVIDER_ID = "provider_id";
     private static final String FIELD_BASE_URL = "base_url";
+    private static final String DETAIL_FORMAT = "%s: %s";
 
     /**
      * What a read of the store found: the entries and the revision the document carries.
@@ -227,7 +228,7 @@ public class ConsentCodec {
         try {
             return new Consent(kind, projectId, scripts, grantedAt, channel, deviceId, provider);
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw unreadable("%s: %s".formatted(name, e.getMessage()), e);
+            throw unreadable(DETAIL_FORMAT.formatted(name, e.getMessage()), e);
         }
     }
 
@@ -248,7 +249,7 @@ public class ConsentCodec {
         try {
             return new Consent.ProviderBinding(providerId, baseUrl);
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw unreadable("%s: %s".formatted(FIELD_PROVIDER, e.getMessage()), e);
+            throw unreadable(DETAIL_FORMAT.formatted(FIELD_PROVIDER, e.getMessage()), e);
         }
     }
 
@@ -297,7 +298,7 @@ public class ConsentCodec {
         try {
             return new ConsentScript(path, sha256);
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw unreadable("%s: %s".formatted(name, e.getMessage()), e);
+            throw unreadable(DETAIL_FORMAT.formatted(name, e.getMessage()), e);
         }
     }
 }

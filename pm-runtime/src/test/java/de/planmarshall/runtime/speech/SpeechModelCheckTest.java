@@ -98,14 +98,16 @@ class SpeechModelCheckTest {
     void refusesInvalidMeasurements() {
         var value = SpeechModelCheck.evaluate(temp.resolve(SpeechModelCheck.PROGRAM).toAbsolutePath().normalize(),
                 "0".repeat(64), 1_000L, 10.0);
+        var path = value.path();
+        var sha256 = value.sha256();
 
         assertAll("invalid measurements are refused",
                 () -> assertNull(value.longestRecording(), "the fast sample has no length"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> SpeechModelCheck.evaluate(value.path(), value.sha256(), 1_000L, 0.0),
+                        () -> SpeechModelCheck.evaluate(path, sha256, 1_000L, 0.0),
                         "a zero sample length is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> SpeechModelCheck.evaluate(value.path(), value.sha256(), -1L, 1.0),
+                        () -> SpeechModelCheck.evaluate(path, sha256, -1L, 1.0),
                         "a negative took-time is refused"));
     }
 }

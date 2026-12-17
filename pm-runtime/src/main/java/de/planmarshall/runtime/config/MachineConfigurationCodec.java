@@ -861,7 +861,7 @@ public class MachineConfigurationCodec {
             try {
                 transcribe = new TranscribeConfiguration(methods, localModel, provider);
             } catch (IllegalArgumentException e) {
-                throw unreadable("%s: %s".formatted(FIELD_TRANSCRIBE, e.getMessage()), e);
+                throw unreadable(DETAIL_FORMAT.formatted(FIELD_TRANSCRIBE, e.getMessage()), e);
             }
             if (replacementTranscribe != null) {
                 writeTranscribe(generator, replacementTranscribe);
@@ -913,7 +913,7 @@ public class MachineConfigurationCodec {
             try {
                 return new TranscribeConfiguration.LocalModel(path, sha256, factor);
             } catch (IllegalArgumentException | NullPointerException e) {
-                throw unreadable("%s: %s".formatted(FIELD_LOCAL_MODEL, e.getMessage()), e);
+                throw unreadable(DETAIL_FORMAT.formatted(FIELD_LOCAL_MODEL, e.getMessage()), e);
             }
         }
 
@@ -939,7 +939,7 @@ public class MachineConfigurationCodec {
             try {
                 return new TranscribeConfiguration.SpeechProvider(providerId, baseUrl, modelId, credentialKey);
             } catch (IllegalArgumentException | NullPointerException e) {
-                throw unreadable("%s: %s".formatted(FIELD_PROVIDER, e.getMessage()), e);
+                throw unreadable(DETAIL_FORMAT.formatted(FIELD_PROVIDER, e.getMessage()), e);
             }
         }
 

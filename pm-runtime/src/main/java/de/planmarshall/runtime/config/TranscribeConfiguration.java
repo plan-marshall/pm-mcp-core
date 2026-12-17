@@ -42,7 +42,7 @@ public record TranscribeConfiguration(List<String> methods, @Nullable LocalModel
 @Nullable SpeechProvider provider) {
 
     /** The schema's closed list of transcription methods. */
-    public static final List<String> METHODS = List.of("browser", "local", "provider");
+    public static final List<String> VARIANTS = List.of("browser", "local", "provider");
 
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern PROVIDER_ID = Pattern.compile("[a-z][a-z0-9-]{0,31}");
@@ -59,9 +59,9 @@ public record TranscribeConfiguration(List<String> methods, @Nullable LocalModel
             throw new IllegalArgumentException("A machine names each transcription method once");
         }
         for (var method : methods) {
-            if (!METHODS.contains(method)) {
+            if (!VARIANTS.contains(method)) {
                 throw new IllegalArgumentException(
-                        "Not a transcription method, one of %s: %s".formatted(METHODS, method));
+                        "Not a transcription method, one of %s: %s".formatted(VARIANTS, method));
             }
         }
     }

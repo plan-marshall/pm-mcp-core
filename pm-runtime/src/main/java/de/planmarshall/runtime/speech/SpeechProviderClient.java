@@ -23,6 +23,7 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.JsonDocument;
+import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.ProfileRefusal;
 
 /**
@@ -39,7 +40,11 @@ import de.planmarshall.core.profile.ProfileRefusal;
 public final class SpeechProviderClient {
 
     /** The path of the speech provider's transcription on its base URL. */
+    // java:S1075 does not apply: the protocol's fixed path is the contract of the speech provider.
+    @SuppressWarnings("java:S1075")
     public static final String PATH = "/v1/audio/transcriptions";
+
+    private static final String TRANSCRIPTION_FAILED = TranscriptionBounds.TRANSCRIPTION_FAILED;
 
     /** The connect timeout of the provider's call, in seconds. */
     public static final int CONNECT_TIMEOUT_SECONDS = 5;
@@ -76,6 +81,13 @@ public final class SpeechProviderClient {
             if (modelId.isBlank()) {
                 throw new IllegalArgumentException("The speech provider model id is blank");
             }
+            wav = wav.clone();
+        }
+
+        /** @return a copy of the recording bytes */
+        @Override
+        public byte[] wav() {
+            return wav.clone();
         }
     }
 
@@ -146,16 +158,16 @@ public final class SpeechProviderClient {
             request.POST(BodyPublishers.ofByteArray(multipart(boundary, call)));
             var answer = handler.send(request.build(), HttpResponse.BodyHandlers.ofString());
             if (answer.statusCode() < 200 || answer.statusCode() > 299) {
-                return new Refused("transcription_failed",
+                return new Refused(TRANSCRIPTION_FAILED,
                         "the provider answered %d".formatted(answer.statusCode()));
             }
             return parseText(answer.body());
         } catch (IOException | IllegalArgumentException | IllegalStateException e) {
-            return new Refused("transcription_failed",
+            return new Refused(TRANSCRIPTION_FAILED,
                     "the provider could not be reached: " + e.getClass().getSimpleName());
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
-            return new Refused("transcription_failed", "the provider call was interrupted");
+            return new Refused(TRANSCRIPTION_FAILED, "the provider call was interrupted");
         }
     }
 
@@ -171,13 +183,13 @@ public final class SpeechProviderClient {
     private static Result parseText(String body) {
         try {
             var root = JsonDocument.parse(body.getBytes(StandardCharsets.UTF_8), "speech provider response");
-            var text = root.member("text").flatMap(value -> value.text());
+            var text = root.member("text").flatMap(JsonNode::text);
             if (text.isPresent()) {
                 return new Text(text.get());
             }
-            return new Refused("transcription_failed", "the provider answered no text");
-        } catch (ProfileRefusal e) {
-            return new Refused("transcription_failed", "the provider answered no JSON text");
+            return new Refused(TRANSCRIPTION_FAILED, "the provider answered no text");
+        } catch (ProfileRefusal _) {
+            return new Refused(TRANSCRIPTION_FAILED, "the provider answered no JSON text");
         }
     }
 

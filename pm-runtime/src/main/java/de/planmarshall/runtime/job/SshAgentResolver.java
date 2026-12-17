@@ -108,7 +108,7 @@ public class SshAgentResolver {
             var name = value.startsWith("${") && value.endsWith("}") && value.length() > 3
                     ? value.substring(2, value.length() - 1)
                     : value.substring(1);
-            if (name.isEmpty() || !name.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+            if (name.isEmpty() || !isEnvironmentName(name)) {
                 return new Resolution(null, "the IdentityAgent reference is no environment variable: " + value);
             }
             return fromEnvironment(name, environment);
@@ -119,6 +119,21 @@ public class SshAgentResolver {
         }
         var path = Path.of(expanded);
         return new Resolution(path.toAbsolutePath().normalize(), missing(path));
+    }
+
+    private static boolean isEnvironmentName(String name) {
+        var first = name.charAt(0);
+        if (!(first == '_' || (first >= 'A' && first <= 'Z') || (first >= 'a' && first <= 'z'))) {
+            return false;
+        }
+        for (var index = 1; index < name.length(); index++) {
+            var character = name.charAt(index);
+            if (!(character == '_' || (character >= 'A' && character <= 'Z')
+                    || (character >= 'a' && character <= 'z') || (character >= '0' && character <= '9'))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Resolution fromEnvironment(String name, Map<String, String> environment) {

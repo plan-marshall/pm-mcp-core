@@ -150,7 +150,8 @@ class ConsentSchemaParityTest {
                 new Consent.ProviderBinding("speech", "https://speech.example"), recorded,
                 Consent.Channel.CLI, null);
         var written = new String(ConsentCodec.write(List.of(consent), 1), UTF_8);
-        var unbound = written.replaceAll(",?\\s*\"provider\":\\{[^}]*}", "");
+        var unbound = written.replace(",\"provider\":{\"provider_id\":\"speech\","
+                + "\"base_url\":\"https://speech.example\"}", "");
 
         assertFalse(violationsIn(unbound).isEmpty(),
                 "the schema refuses a transcribe_provider without provider");

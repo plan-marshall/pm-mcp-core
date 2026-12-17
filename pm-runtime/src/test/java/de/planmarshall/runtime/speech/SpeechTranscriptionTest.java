@@ -128,15 +128,15 @@ class SpeechTranscriptionTest {
 
         var text = assertInstanceOf(SpeechTranscription.Text.class, result, "the local model returns its text");
         var store = JobRecordStore.ofMachine(fixture.base);
-        var record = store.records().getFirst();
-        var log = Files.readString(store.logPath(record.jobId()));
-        var written = new String(JobRecordCodec.write(record), UTF_8);
+        var jobRecord = store.records().getFirst();
+        var log = Files.readString(store.logPath(jobRecord.jobId()));
+        var written = new String(JobRecordCodec.write(jobRecord), UTF_8);
         assertAll("the text is kept nowhere",
                 () -> assertEquals("operator dictated words", text.text(), "the text is the transcription"),
                 () -> assertFalse(log.contains("operator dictated words"), "the log keeps no text"),
                 () -> assertFalse(written.contains("operator dictated words"), "the record keeps no text"),
                 () -> assertFalse(written.contains("\"audio\""), "the record carries no audio"),
-                () -> assertEquals(SpeechBudget.TRANSCRIBE_SECONDS, record.budgetSeconds(),
+                () -> assertEquals(SpeechBudget.TRANSCRIBE_SECONDS, jobRecord.budgetSeconds(),
                         "the job ran under the transcription timeout of 60 seconds"),
                 () -> assertFalse(anyFileContains("operator dictated words"),
                         "no log, audit or store file keeps the text"));
@@ -150,7 +150,7 @@ class SpeechTranscriptionTest {
                     if (Files.readString(file).contains(text)) {
                         return true;
                     }
-                } catch (IOException ignored) {
+                } catch (IOException _) {
                     // a binary or locked file of the fixture cannot carry the text as UTF-8
                 }
             }

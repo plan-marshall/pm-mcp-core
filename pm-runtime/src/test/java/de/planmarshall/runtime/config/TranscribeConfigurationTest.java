@@ -125,8 +125,9 @@ class TranscribeConfigurationTest {
                 () -> assertEquals(List.of("local"), machine.narrow(List.of("local")).methods(),
                         "the project keeps its narrowed subset"),
                 () -> {
+                    var browser = List.of("browser");
                     var refusal = assertThrows(IllegalArgumentException.class,
-                            () -> machine.narrow(List.of("browser")),
+                            () -> machine.narrow(browser),
                             "a method the machine does not allow is refused");
                     assertTrue(refusal.getMessage().contains(TranscribeMethods.INVALID_ARGUMENTS),
                             "the refusal carries invalid_arguments");
@@ -136,12 +137,15 @@ class TranscribeConfigurationTest {
     @Test
     @DisplayName("an unknown or repeated method is refused")
     void invalidMethodsRefused() {
+        var unknown = List.of("telepathy");
+        var repeated = List.of("local", "local");
+
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new TranscribeConfiguration(List.of("telepathy"), null, null),
+                        () -> new TranscribeConfiguration(unknown, null, null),
                         "an unknown method is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new TranscribeConfiguration(List.of("local", "local"), null, null),
+                        () -> new TranscribeConfiguration(repeated, null, null),
                         "a repeated method is refused"));
     }
 
@@ -173,7 +177,7 @@ class TranscribeConfigurationTest {
                 SchemaResource.object(transcribe.get("properties")).get("methods"));
         var items = SchemaResource.object(methods.get("items"));
 
-        assertEquals(TranscribeConfiguration.METHODS,
+        assertEquals(TranscribeConfiguration.VARIANTS,
                 SchemaResource.array(items.get("enum")).stream().map(String::valueOf).toList(),
                 "the schema lists the codec's transcription methods");
     }

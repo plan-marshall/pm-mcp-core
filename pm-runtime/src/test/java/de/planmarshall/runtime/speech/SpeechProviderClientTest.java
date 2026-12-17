@@ -13,6 +13,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -72,7 +73,7 @@ class SpeechProviderClientTest {
 
     private RecordedRequest nextRequest() throws InterruptedException {
         var recorded = server.takeRequest(2, TimeUnit.SECONDS);
-        assertTrue(recorded != null, "a request reached the mock web server");
+        assertNotNull(recorded, "a request reached the mock web server");
         return recorded;
     }
 

@@ -67,6 +67,13 @@ public final class SpeechTranscription {
         public Recording {
             Objects.requireNonNull(wav, "wav");
             Objects.requireNonNull(duration, "duration");
+            wav = wav.clone();
+        }
+
+        /** @return a copy of the WAV bytes */
+        @Override
+        public byte[] wav() {
+            return wav.clone();
         }
     }
 
@@ -157,20 +164,20 @@ public final class SpeechTranscription {
             var output = content.substring(end + 1);
             Files.writeString(log, content.substring(0, end + 1));
             return output;
-        } catch (IOException e) {
+        } catch (IOException _) {
             return "";
         }
     }
 
-    private static String failureReason(JobRecord record, String output) {
+    private static String failureReason(JobRecord job, String output) {
         var trimmed = output.strip();
         if (!trimmed.isEmpty()) {
             return "the local model failed: " + trimmed;
         }
-        if (record.refusalReason() != null) {
-            return "the local model was refused: " + record.refusalReason();
+        if (job.refusalReason() != null) {
+            return "the local model was refused: " + job.refusalReason();
         }
-        return "the local model ended %s (exit %s)".formatted(record.fate(),
-                record.exitCode() == null ? "none" : record.exitCode());
+        return "the local model ended %s (exit %s)".formatted(job.fate(),
+                job.exitCode() == null ? "none" : job.exitCode());
     }
 }

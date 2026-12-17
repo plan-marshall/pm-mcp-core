@@ -49,6 +49,11 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
     /** The variable naming the system temporary directory. */
     public static final String TMPDIR = "TMPDIR";
 
+    private static final String ENV_PATH = "PATH";
+    private static final String ENV_HOME = "HOME";
+    private static final String ENV_USER = "USER";
+    private static final String ENV_LOGNAME = "LOGNAME";
+
     /** The variable naming the job id and the worker's generation. */
     public static final String PM_MCP_JOB_ID = "PM_MCP_JOB_ID";
 
@@ -178,10 +183,10 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
         Objects.requireNonNull(enrolment, "enrolment");
         Objects.requireNonNull(jobId, "jobId");
         var environment = new TreeMap<String, String>();
-        environment.put("PATH", path(enrolment));
-        environment.put("HOME", userHome);
-        environment.put("USER", userName);
-        environment.put("LOGNAME", userName);
+        environment.put(ENV_PATH, path(enrolment));
+        environment.put(ENV_HOME, userHome);
+        environment.put(ENV_USER, userName);
+        environment.put(ENV_LOGNAME, userName);
         locale(environment, enrolment.buildEnvironment());
         // a worker's TMPDIR follows its write set: the confinement composer decides both from one condition
         var temp = jobId.kind() == JobId.Kind.LLM
@@ -228,10 +233,10 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
             directories.add(interpreter.getParent().toString());
         }
         directories.add(executable.getParent().toString());
-        environment.put("PATH", String.join(":", directories));
-        environment.put("HOME", userHome);
-        environment.put("USER", userName);
-        environment.put("LOGNAME", userName);
+        environment.put(ENV_PATH, String.join(":", directories));
+        environment.put(ENV_HOME, userHome);
+        environment.put(ENV_USER, userName);
+        environment.put(ENV_LOGNAME, userName);
         locale(environment, Objects.requireNonNull(captured, "captured"));
         environment.put(TMPDIR, systemTemp.toString());
         if (loginProbe) {
@@ -254,10 +259,10 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
         Objects.requireNonNull(jobId, "jobId");
         var environment = new TreeMap<String, String>();
         var parent = executable.getParent();
-        environment.put("PATH", parent == null ? "" : parent.toString());
-        environment.put("HOME", userHome);
-        environment.put("USER", userName);
-        environment.put("LOGNAME", userName);
+        environment.put(ENV_PATH, parent == null ? "" : parent.toString());
+        environment.put(ENV_HOME, userHome);
+        environment.put(ENV_USER, userName);
+        environment.put(ENV_LOGNAME, userName);
         locale(environment, new TreeMap<>());
         environment.put(TMPDIR, systemTemp.toString());
         environment.put(PM_MCP_JOB_ID, jobId.value());
