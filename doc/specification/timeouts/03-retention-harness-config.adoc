@@ -114,7 +114,7 @@ link:../../../pm-core/doc/developer/core-store.adoc#_the_unenrolment_record[the 
 |`67108864` bytes (64 MiB) per raw file read from a corpus source's dataset.
 |fixed (compiled constant)
 |—
-|the import of the local verification, never the runtime (`HuggingFaceSourceRepository` of the unshipped `pm-corpus-sources`, link:../../../pm-corpus-sources/doc/developer/corpus-sources.adoc#https-source-repository[Corpus Sources Developer Guide])
+|the import of the local verification, never the runtime (`HuggingFaceSourceRepository` of the import in the repository `pm-mcp-verification`, https://github.com/plan-marshall/pm-mcp-verification/blob/main/doc/adr/001-the-corpus-import-and-the-public-sets-in-their-own-repository.adoc[ADR 001 of that repository])
 |A larger body is refused before it is held, and the source counts as not fetched: the import fails (link:../model-work/01-roles-and-configuration.adoc#corpus-sources[Model Work, Corpus Sources]).
 |link:../model-work/01-roles-and-configuration.adoc#corpus-sources[Model Work, Corpus Sources]
 

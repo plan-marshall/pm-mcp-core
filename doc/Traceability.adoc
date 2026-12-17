@@ -2634,7 +2634,7 @@ link:../pm-runtime/doc/adr/runtime-job/030-the-speech-job-budget-and-provider-de
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-5[PM-EXEC-5]
 
-Implementation (in part: the cache repository operations of the git contract that the corpus sources use, served natively in process on JGit with typed inputs and closed outcomes; the CLI variants and the integration variants are not traced here, and the provider operations are traced by the paragraph below): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
+Implementation (in part: the cache repository operations of the git contract that the import of the corpus sources uses, served natively in process on JGit with typed inputs and closed outcomes; the CLI variants and the integration variants are not traced here, and the provider operations are traced by the paragraph below): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/JGitOperations.java[JGitOperations]
 
 Implementation (the shared foundation, now delegated: every repository and working-tree operation of the contract is
@@ -5852,33 +5852,17 @@ link:../pm-workflow/doc/adr/workflow-consult/004-the-consultation-task-refuses-t
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-6[PM-WORK-6]
 
-Implementation (in part: the corpus's own items and their validation in Java, the import of the public sources in the unshipped module `pm-corpus-sources` that only the local verification runs, with its result, the group and the contamination note an overlay row gives its items literally; the calibration, the validation of the corpus in the build of the release and the local verification itself are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/ImportedItem.java[ImportedItem],
+Implementation (in part: the corpus's own items and their validation in Java, the group and the contamination note an overlay row gives its items literally; the import of the public sources is in the repository `pm-mcp-verification`, which no release holds, and the calibration, the validation of the corpus in the build of the release and the local verification itself are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/ImportedItem.java[ImportedItem],
 link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/CorpusFields.java[CorpusFields],
 link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/CorpusValidator.java[CorpusValidator],
-link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/CorpusImport.java[CorpusImport],
-link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/ImportResult.java[ImportResult],
-link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/SourceValidator.java[SourceValidator],
-link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/SourceManifest.java[SourceManifest],
-link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/SourceOverlay.java[SourceOverlay],
-link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/ItemGenerator.java[ItemGenerator],
-link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/JGitSourceRepository.java[JGitSourceRepository],
-link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/HuggingFaceSourceRepository.java[HuggingFaceSourceRepository],
-link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/LfsBatchClient.java[LfsBatchClient]
+the corpus's own items, their context files and the item schema as the resources of link:../pm-corpus/README.adoc[`pm-corpus`]
 
-Verified by: link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/CorpusImportTest.java[CorpusImportTest] (the complete, partial and failed imports, and items of one source row that share a group and name each other in their contamination notes),
-link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/CorpusValidatorTest.java[CorpusValidatorTest] (a negative fixture per rule of the own items and a matched valid corpus, the group and the contamination note included),
-link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/SourceValidatorTest.java[SourceValidatorTest] (a negative fixture per rule of the items and of the sources),
-link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/ProductCorpusValidationTest.java[ProductCorpusValidationTest] (the product corpus valid with `transient_name` over the group and the contamination note),
-link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/ProductCorpusSourcesValidationTest.java[ProductCorpusSourcesValidationTest] (the product corpus valid with its sources),
-link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/ItemGeneratorTest.java[ItemGeneratorTest] (the group and the contamination note carried unchanged),
-link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/SourceOverlayCodecTest.java[SourceOverlayCodecTest] and link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/ImportedItemCodecTest.java[ImportedItemCodecTest] (the group and the contamination note read, written in schema order and refused outside their format),
-link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/CorpusSchemaResourcesTest.java[CorpusSchemaResourcesTest], link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/CorpusSchemaResourcesTest.java[CorpusSchemaResourcesTest of `pm-corpus-sources`] and link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/CorpusPatternParityTest.java[CorpusPatternParityTest] (the schema resources with the two members, their pattern equal to the record's, and every patterned string bounded, each record bound equal to the schema's `maxLength`; no source schema in `pm-core`),
-link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/JGitSourceRepositoryTest.java[JGitSourceRepositoryTest] (the import over fixture repositories on disk),
-link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/HuggingFaceSourceRepositoryTest.java[HuggingFaceSourceRepositoryTest] (the HTTPS fetch against a mock web server),
-link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/LfsBatchClientTest.java[LfsBatchClientTest] (the LFS download against a mock web server),
-link:../pm-core/src/test/java/de/planmarshall/core/BuildGuardsIT.java[BuildGuardsIT] (the module of the import depends on no module of the product but `pm-core` and `pm-api`)
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/CorpusValidatorTest.java[CorpusValidatorTest] (a negative fixture per rule of the own items and a matched valid corpus, the group and the contamination note included),
+link:../pm-corpus/src/test/java/de/planmarshall/corpus/CorpusValidationTest.java[CorpusValidationTest] (every item of the corpus valid with `transient_name` over the group and the contamination note, a broken item refused, and no file of a public set in the artifact),
+link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/ImportedItemCodecTest.java[ImportedItemCodecTest] (the group and the contamination note read, written in schema order and refused outside their format),
+link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/CorpusSchemaResourcesTest.java[CorpusSchemaResourcesTest] (the schema resource with the two members, closed and every patterned string bounded; no source schema in `pm-core`)
 
-Documentation: link:../pm-core/doc/developer/core-role-corpus.adoc[The Verification Corpus Developer Guide] (§ Formats, § Validation, § Testing for the group and the contamination note and the bounds of the patterned strings), link:../pm-corpus-sources/doc/developer/corpus-sources.adoc[Corpus Sources Developer Guide] (§ Source Formats, § Fetch and Import, § Git Source Repository, § HTTPS Source Repository, § LFS Download, § Source Validation), link:../pm-core/doc/adr/core-role-corpus/007-group-and-contamination-written-literally.adoc[ADR 007 of `core.role.corpus`], link:../pm-core/doc/adr/core-role-corpus/009-bounded-patterned-strings.adoc[ADR 009 of `core.role.corpus`], link:../doc/adr/036-corpus-import-in-an-unshipped-module.adoc[repository ADR 036]
+Documentation: link:../pm-core/doc/developer/core-role-corpus.adoc[The Verification Corpus Developer Guide] (§ Formats, § Validation, § Testing for the group and the contamination note and the bounds of the patterned strings), link:../pm-corpus/README.adoc[Model Verification Corpus], link:../pm-core/doc/adr/core-role-corpus/007-group-and-contamination-written-literally.adoc[ADR 007 of `core.role.corpus`], link:../pm-core/doc/adr/core-role-corpus/009-bounded-patterned-strings.adoc[ADR 009 of `core.role.corpus`], link:../doc/adr/036-corpus-import-in-an-unshipped-module.adoc[repository ADR 036] (superseded by https://github.com/plan-marshall/pm-mcp-verification/blob/main/doc/adr/001-the-corpus-import-and-the-public-sets-in-their-own-repository.adoc[ADR 001 of `pm-mcp-verification`])
 
 The role qualification (the grading of a role's configuration, the record, its invalidation, the constant baseline, the judge instrument check and the conservative fallback of an unqualified role):
 

@@ -43,8 +43,8 @@ import org.junit.jupiter.api.Test;
  * {@code pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc}.</li>
  * <li>{@code de/planmarshall/core/role/qualification/qualification-record.schema.json}: drops the required
  * {@code missed_sources} in place under {@code format_version: 1}; no record of the old shape is shipped, because the
- * daemon does not grade yet. The two schemas of the corpus sources left {@code pm-core} for the unshipped module
- * {@code pm-corpus-sources} (repository ADR 036).</li>
+ * daemon does not grade yet. The two schemas of the corpus sources left {@code pm-core} for the repository
+ * {@code pm-mcp-verification} (ADR 001 of that repository, which supersedes ADR 036).</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
