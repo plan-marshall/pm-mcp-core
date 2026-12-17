@@ -911,13 +911,11 @@ public final class ForgejoClient {
                 return read.asFailure();
             }
             ListPage listPage = Objects.requireNonNull(read.value());
-            for (Object entry : listPage.entries()) {
-                Result<OrganisationRow> row = organisationRow(entry);
-                if (!row.isOk()) {
-                    return row.asFailure();
-                }
-                repositories.add(Objects.requireNonNull(row.value()));
+            Result<List<OrganisationRow>> pageRows = organisationRows(listPage.entries());
+            if (!pageRows.isOk()) {
+                return pageRows.asFailure();
             }
+            repositories.addAll(Objects.requireNonNull(pageRows.value()));
             if (listPage.total() != null) {
                 total = listPage.total();
             }
@@ -933,6 +931,18 @@ public final class ForgejoClient {
 
     private static boolean isInvisible(Result.Outcome outcome) {
         return outcome == Result.Outcome.NOT_FOUND || outcome == Result.Outcome.PERMISSION_DENIED;
+    }
+
+    private static Result<List<OrganisationRow>> organisationRows(List<Object> entries) {
+        var rows = new ArrayList<OrganisationRow>();
+        for (Object entry : entries) {
+            Result<OrganisationRow> row = organisationRow(entry);
+            if (!row.isOk()) {
+                return row.asFailure();
+            }
+            rows.add(Objects.requireNonNull(row.value()));
+        }
+        return Result.ok(rows);
     }
 
     private static Result<OrganisationRow> organisationRow(Object entry) {
