@@ -67,7 +67,7 @@ class ConfigFileKindPinTest {
      * {@code change-ledger-record.schema.json} (build-only member rules and {@code modules}, ADR core-store/121) and
      * {@code job-record.schema.json} ({@code uncovered_changes.reason} {@code not_computed}, ADR core-build/019).
      */
-    private static final String PIN = "b3cbb4a85798c8fa9e25ef6c6da1659f9775d2b7f5a537360d57184fd96670ce";
+    private static final String PIN = "c6895ec98c86902d5614e145910bdb741fe56c1d921918d7ffa1c6911d0e0b37";
 
     private static final int COUNT = 72;
 
