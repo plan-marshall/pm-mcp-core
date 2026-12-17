@@ -195,15 +195,7 @@ public class FreshnessGate {
         }
         ChangeLedgerRecord latest = latestOpt.get();
         if (latest.kind() == Kind.BASELINE_RED) {
-            if (!ChangeLedgerRecord.isMeasuredDigest(latest.worktreeSha())) {
-                return FreshnessVerdict.undecidable();
-            }
-            if (latest.worktreeShaVersion() == ChangeLedgerRecord.WORKTREE_SHA_VERSION
-                    && latest.worktreeSha().equals(input.liveWorktreeSha())
-                    && covers(latest, requiredModules, explicitScope)) {
-                return FreshnessVerdict.fresh(Basis.BASELINE_RED);
-            }
-            return FreshnessVerdict.stale(Reason.LAST_BUILD_FAILED);
+            return evaluateBaselineRed(input, latest, requiredModules, explicitScope);
         }
         if (latest.outcome() != Outcome.SUCCEEDED) {
             return FreshnessVerdict.stale(Reason.LAST_BUILD_FAILED);
@@ -218,6 +210,23 @@ public class FreshnessGate {
                 && latest.worktreeSha().equals(input.liveWorktreeSha())) {
             return FreshnessVerdict.fresh(Basis.WORKTREE_SHA_MATCH);
         }
+        return evaluateBuildNeutral(input, latest);
+    }
+
+    private static FreshnessVerdict evaluateBaselineRed(Input input, ChangeLedgerRecord latest,
+            Set<String> requiredModules, boolean explicitScope) {
+        if (!ChangeLedgerRecord.isMeasuredDigest(latest.worktreeSha())) {
+            return FreshnessVerdict.undecidable();
+        }
+        if (latest.worktreeShaVersion() == ChangeLedgerRecord.WORKTREE_SHA_VERSION
+                && latest.worktreeSha().equals(input.liveWorktreeSha())
+                && covers(latest, requiredModules, explicitScope)) {
+            return FreshnessVerdict.fresh(Basis.BASELINE_RED);
+        }
+        return FreshnessVerdict.stale(Reason.LAST_BUILD_FAILED);
+    }
+
+    private static FreshnessVerdict evaluateBuildNeutral(Input input, ChangeLedgerRecord latest) {
         String head = latest.head();
         if (head == null) {
             return FreshnessVerdict.stale(Reason.NO_SUCCESSFUL_BUILD);

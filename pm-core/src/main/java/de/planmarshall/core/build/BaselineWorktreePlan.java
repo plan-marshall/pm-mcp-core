@@ -48,6 +48,8 @@ public class BaselineWorktreePlan {
 
     private static final Pattern SHA1 = Pattern.compile("[0-9a-f]{40}");
 
+    private static final String MERGE_BASE = "mergeBase";
+
     /**
      * What the lifecycle does next.
      *
@@ -162,7 +164,7 @@ public class BaselineWorktreePlan {
      */
     public static String path(String planId, String mergeBase) {
         Objects.requireNonNull(planId, "planId");
-        Objects.requireNonNull(mergeBase, "mergeBase");
+        Objects.requireNonNull(mergeBase, MERGE_BASE);
         if (!PLAN_ID.matcher(planId).matches()) {
             throw new IllegalArgumentException("not a plan id: " + planId);
         }
@@ -187,14 +189,14 @@ public class BaselineWorktreePlan {
             if (!observation.exists()) {
                 return Decision.of(Action.NONE, path, null);
             }
-            var existing = path(planId, Objects.requireNonNull(observation.mergeBase(), "mergeBase"));
+            var existing = path(planId, Objects.requireNonNull(observation.mergeBase(), MERGE_BASE));
             return new Decision(Action.REMOVE, existing, existing, "plan_ended");
         }
         if (!observation.exists()) {
             return Decision.of(Action.CREATE, path, "absent");
         }
         if (!mergeBase.equals(observation.mergeBase())) {
-            var oldPath = path(planId, Objects.requireNonNull(observation.mergeBase(), "mergeBase"));
+            var oldPath = path(planId, Objects.requireNonNull(observation.mergeBase(), MERGE_BASE));
             return new Decision(Action.REPLACE, path, oldPath, "merge_base_moved");
         }
         if (!observation.clean()) {

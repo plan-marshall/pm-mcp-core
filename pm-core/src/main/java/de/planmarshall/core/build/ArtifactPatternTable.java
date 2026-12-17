@@ -102,31 +102,42 @@ public class ArtifactPatternTable {
         if (last >= 0 && parts[last].isEmpty()) {
             last--;
         }
+        var modules = normalizedModules(moduleDirectories);
+        for (int index = 0; index <= last; index++) {
+            if (matchesSegment(parts, index, last, directory, modules)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Set<String> normalizedModules(Collection<String> moduleDirectories) {
         var modules = new TreeSet<String>();
         for (String module : moduleDirectories) {
             if (module != null && !module.isBlank()) {
                 modules.add(module.endsWith("/") ? module.substring(0, module.length() - 1) : module);
             }
         }
-        for (int index = 0; index <= last; index++) {
-            String segment = parts[index];
-            boolean directorySegment = index < last || directory;
-            if (!directorySegment) {
-                continue;
-            }
-            if (ANY_DEPTH_SET.contains(segment)) {
-                return true;
-            }
-            if (ANCHORED_SET.contains(segment)) {
-                if (index == 0) {
-                    return true;
-                }
-                String parent = String.join("/", Arrays.copyOfRange(parts, 0, index));
-                if (modules.contains(parent)) {
-                    return true;
-                }
-            }
+        return modules;
+    }
+
+    private static boolean matchesSegment(String[] parts, int index, int last, boolean directory,
+            Set<String> modules) {
+        boolean directorySegment = index < last || directory;
+        if (!directorySegment) {
+            return false;
         }
-        return false;
+        String segment = parts[index];
+        if (ANY_DEPTH_SET.contains(segment)) {
+            return true;
+        }
+        if (!ANCHORED_SET.contains(segment)) {
+            return false;
+        }
+        if (index == 0) {
+            return true;
+        }
+        String parent = String.join("/", Arrays.copyOfRange(parts, 0, index));
+        return modules.contains(parent);
     }
 }

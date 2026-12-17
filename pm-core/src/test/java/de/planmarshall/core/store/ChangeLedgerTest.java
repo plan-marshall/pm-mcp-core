@@ -502,7 +502,15 @@ class ChangeLedgerTest {
                     List.of(Map.of("path", path, "diff_digest", digestA),
                             Map.of("path", path, "diff_digest", digestB)));
 
-            assertAll("blank and duplicate paths are refused",
+            assertRecordRefusals(path, digestA, digestB);
+            assertCodecRefusals(blankDirty, duplicateDirty, blankFailed, duplicateFailed, blankTestFile,
+                    duplicateTestFile, samePathDifferentDigest);
+            assertSchemaRefusals(blankDirty, duplicateDirty, blankFailed, duplicateFailed, blankTestFile,
+                    duplicateTestFile);
+        }
+
+        private void assertRecordRefusals(String path, String digestA, String digestB) {
+            assertAll("the record refuses blank and duplicate paths",
                     () -> assertThrows(IllegalArgumentException.class, () -> buildRowWith(
                             builder -> builder.dirtyPaths(List.of(" "))), "the record refuses a blank dirty path"),
                     () -> assertThrows(IllegalArgumentException.class, () -> buildRowWith(
@@ -515,7 +523,8 @@ class ChangeLedgerTest {
                                     builder -> builder.failedTests(List.of("f:one", "f:one"))),
                             "the record refuses a duplicate failed test"),
                     () -> assertThrows(IllegalArgumentException.class, () -> buildRowWith(
-                                    builder -> builder.testFiles(List.of(new ChangeLedgerRecord.TestFile(" ", digestA)))),
+                                    builder -> builder.testFiles(
+                                            List.of(new ChangeLedgerRecord.TestFile(" ", digestA)))),
                             "the record refuses a blank test-file path"),
                     () -> assertThrows(IllegalArgumentException.class, () -> buildRowWith(
                                     builder -> builder.testFiles(List.of(new ChangeLedgerRecord.TestFile(path, digestA),
@@ -524,21 +533,41 @@ class ChangeLedgerTest {
                     () -> assertThrows(IllegalArgumentException.class, () -> buildRowWith(
                                     builder -> builder.testFiles(List.of(new ChangeLedgerRecord.TestFile(path, digestA),
                                             new ChangeLedgerRecord.TestFile(path, digestB)))),
-                            "the record refuses one test path with two digests"),
-                    () -> assertThrows(StoreRefusal.class, () -> read(writeDocument(blankDirty)),
+                            "the record refuses one test path with two digests"));
+        }
+
+        private static void assertCodecRefusals(Map<String, Object> blankDirty, Map<String, Object> duplicateDirty,
+                Map<String, Object> blankFailed, Map<String, Object> duplicateFailed,
+                Map<String, Object> blankTestFile, Map<String, Object> duplicateTestFile,
+                Map<String, Object> samePathDifferentDigest) {
+            var blankDirtyBytes = writeDocument(blankDirty);
+            var duplicateDirtyBytes = writeDocument(duplicateDirty);
+            var blankFailedBytes = writeDocument(blankFailed);
+            var duplicateFailedBytes = writeDocument(duplicateFailed);
+            var blankTestFileBytes = writeDocument(blankTestFile);
+            var duplicateTestFileBytes = writeDocument(duplicateTestFile);
+            var samePathDifferentDigestBytes = writeDocument(samePathDifferentDigest);
+            assertAll("the codec refuses blank and duplicate paths",
+                    () -> assertThrows(StoreRefusal.class, () -> read(blankDirtyBytes),
                             "the codec refuses a blank dirty path"),
-                    () -> assertThrows(StoreRefusal.class, () -> read(writeDocument(duplicateDirty)),
+                    () -> assertThrows(StoreRefusal.class, () -> read(duplicateDirtyBytes),
                             "the codec refuses a duplicate dirty path"),
-                    () -> assertThrows(StoreRefusal.class, () -> read(writeDocument(blankFailed)),
+                    () -> assertThrows(StoreRefusal.class, () -> read(blankFailedBytes),
                             "the codec refuses a blank failed test"),
-                    () -> assertThrows(StoreRefusal.class, () -> read(writeDocument(duplicateFailed)),
+                    () -> assertThrows(StoreRefusal.class, () -> read(duplicateFailedBytes),
                             "the codec refuses a duplicate failed test"),
-                    () -> assertThrows(StoreRefusal.class, () -> read(writeDocument(blankTestFile)),
+                    () -> assertThrows(StoreRefusal.class, () -> read(blankTestFileBytes),
                             "the codec refuses a blank test-file path"),
-                    () -> assertThrows(StoreRefusal.class, () -> read(writeDocument(duplicateTestFile)),
+                    () -> assertThrows(StoreRefusal.class, () -> read(duplicateTestFileBytes),
                             "the codec refuses a duplicate test-file path"),
-                    () -> assertThrows(StoreRefusal.class, () -> read(writeDocument(samePathDifferentDigest)),
-                            "the codec refuses one test path with two digests"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(samePathDifferentDigestBytes),
+                            "the codec refuses one test path with two digests"));
+        }
+
+        private static void assertSchemaRefusals(Map<String, Object> blankDirty, Map<String, Object> duplicateDirty,
+                Map<String, Object> blankFailed, Map<String, Object> duplicateFailed,
+                Map<String, Object> blankTestFile, Map<String, Object> duplicateTestFile) {
+            assertAll("the schema refuses blank and duplicate paths",
                     () -> assertFalse(schemaErrors(blankDirty).isEmpty(), "the schema refuses a blank dirty path"),
                     () -> assertFalse(schemaErrors(duplicateDirty).isEmpty(),
                             "the schema refuses a duplicate dirty path"),

@@ -46,6 +46,8 @@ Status status,
 List<String> unresolvedFiles,
 List<FileRanges> files) {
 
+    private static final String LINE_RECORDS = "lineRecords";
+
     /**
      * Derivation outcome of {@link UncoveredChanges}.
      *
@@ -204,7 +206,7 @@ List<FileRanges> files) {
      */
     public static UncoveredChanges join(CoverageLineRecords lineRecords, ChangedLineSet changedLines, Path repoRoot,
             boolean staleReport) {
-        Objects.requireNonNull(lineRecords, "lineRecords");
+        Objects.requireNonNull(lineRecords, LINE_RECORDS);
         Objects.requireNonNull(repoRoot, "repoRoot");
         return join(lineRecords.relativizeTo(repoRoot), changedLines, staleReport, _ -> true);
     }
@@ -236,7 +238,7 @@ List<FileRanges> files) {
      */
     public static UncoveredChanges join(CoverageLineRecords lineRecords, ChangedLineSet changedLines, Path repoRoot,
             boolean staleReport, Predicate<String> requiresCoverage) {
-        Objects.requireNonNull(lineRecords, "lineRecords");
+        Objects.requireNonNull(lineRecords, LINE_RECORDS);
         Objects.requireNonNull(repoRoot, "repoRoot");
         return join(lineRecords.relativizeTo(repoRoot), changedLines, staleReport, requiresCoverage);
     }
@@ -253,9 +255,31 @@ List<FileRanges> files) {
      */
     public static UncoveredChanges join(CoverageLineRecords lineRecords, ChangedLineSet changedLines,
             boolean staleReport, Predicate<String> requiresCoverage) {
-        Objects.requireNonNull(lineRecords, "lineRecords");
+        Objects.requireNonNull(lineRecords, LINE_RECORDS);
         Objects.requireNonNull(changedLines, "changedLines");
         Objects.requireNonNull(requiresCoverage, "requiresCoverage");
+        var normalizedChanged = normalizeChanged(changedLines);
+        if (staleReport) {
+            return new UncoveredChanges(Status.NOT_DERIVED, NotDerivedReason.STALE_REPORT,
+                    List.copyOf(normalizedChanged.keySet()), List.of());
+        }
+        var required = requiredPaths(normalizedChanged, requiresCoverage);
+        if (required.isEmpty()) {
+            return emptyDerived();
+        }
+        var joined = joinRequired(lineRecords, required, normalizedChanged.keySet());
+        if (!joined.fileNotReported().isEmpty()) {
+            return new UncoveredChanges(Status.NOT_DERIVED, NotDerivedReason.FILE_NOT_REPORTED,
+                    List.copyOf(joined.fileNotReported()), List.of());
+        }
+        if (!joined.noLineData().isEmpty()) {
+            return new UncoveredChanges(Status.NOT_DERIVED, NotDerivedReason.NO_LINE_DATA,
+                    List.copyOf(joined.noLineData()), List.of());
+        }
+        return new UncoveredChanges(Status.DERIVED, null, List.of(), List.copyOf(joined.derivedFiles()));
+    }
+
+    private static TreeMap<String, NavigableSet<Integer>> normalizeChanged(ChangedLineSet changedLines) {
         var normalizedChanged = new TreeMap<String, NavigableSet<Integer>>();
         changedLines.changedLinesByFile().forEach((path, lines) -> {
             if (lines != null && !lines.isEmpty()) {
@@ -266,25 +290,31 @@ List<FileRanges> files) {
                         });
             }
         });
-        if (staleReport) {
-            return new UncoveredChanges(Status.NOT_DERIVED, NotDerivedReason.STALE_REPORT,
-                    List.copyOf(normalizedChanged.keySet()), List.of());
-        }
+        return normalizedChanged;
+    }
+
+    private static TreeMap<String, NavigableSet<Integer>> requiredPaths(
+            TreeMap<String, NavigableSet<Integer>> normalizedChanged, Predicate<String> requiresCoverage) {
         var required = new TreeMap<String, NavigableSet<Integer>>();
         normalizedChanged.forEach((path, lines) -> {
             if (requiresCoverage.test(path)) {
                 required.put(path, lines);
             }
         });
-        if (required.isEmpty()) {
-            return emptyDerived();
-        }
+        return required;
+    }
+
+    private record Joined(List<String> fileNotReported, List<String> noLineData, List<FileRanges> derivedFiles) {
+    }
+
+    private static Joined joinRequired(CoverageLineRecords lineRecords,
+            TreeMap<String, NavigableSet<Integer>> required, Set<String> allChangedPaths) {
         var fileNotReported = new ArrayList<String>();
         var noLineData = new ArrayList<String>();
         var derivedFiles = new ArrayList<FileRanges>();
         for (var entry : required.entrySet()) {
             String path = entry.getKey();
-            Optional<FileLines> reportedOpt = resolveFileLines(lineRecords, path, normalizedChanged.keySet());
+            Optional<FileLines> reportedOpt = resolveFileLines(lineRecords, path, allChangedPaths);
             if (reportedOpt.isEmpty()) {
                 fileNotReported.add(path);
             } else if (!reportedOpt.get().hasLineData()) {
@@ -296,15 +326,7 @@ List<FileRanges> files) {
                 }
             }
         }
-        if (!fileNotReported.isEmpty()) {
-            return new UncoveredChanges(Status.NOT_DERIVED, NotDerivedReason.FILE_NOT_REPORTED,
-                    List.copyOf(fileNotReported), List.of());
-        }
-        if (!noLineData.isEmpty()) {
-            return new UncoveredChanges(Status.NOT_DERIVED, NotDerivedReason.NO_LINE_DATA,
-                    List.copyOf(noLineData), List.of());
-        }
-        return new UncoveredChanges(Status.DERIVED, null, List.of(), List.copyOf(derivedFiles));
+        return new Joined(fileNotReported, noLineData, derivedFiles);
     }
 
     private static Optional<FileLines> resolveFileLines(CoverageLineRecords lineRecords, String changedPath,

@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeSet;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.store.ChangeLedgerRecord;
@@ -43,6 +44,39 @@ import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
  */
 @UtilityClass
 public class BaselineRedRow {
+
+    /**
+     * The provenance of a {@code baseline_red} row: the red gate, the gate's tree and module scope, and the base proof
+     * the row is bound to.
+     *
+     * @param gateKind    the red gate notation
+     * @param worktreeSha the gate's {@code worktree_sha}
+     * @param modules     the module scope of the run
+     * @param mergeBase   the 40-hex merge base
+     * @param baseCommit  the 40-hex base commit whose result proved the failures
+     * @param proofSource where the proof came from
+     * @param recordedAt  the instant the row is recorded
+     * @since 0.1
+     */
+    @Builder
+    public record RowSpec(String gateKind, String worktreeSha, List<String> modules, String mergeBase,
+    String baseCommit, ProofSource proofSource, Instant recordedAt) {
+
+        /**
+         * Validates the members and freezes the module list.
+         *
+         * @throws NullPointerException if a required member is null
+         */
+        public RowSpec {
+            Objects.requireNonNull(gateKind, "gateKind");
+            Objects.requireNonNull(worktreeSha, "worktreeSha");
+            modules = List.copyOf(Objects.requireNonNull(modules, "modules"));
+            Objects.requireNonNull(mergeBase, "mergeBase");
+            Objects.requireNonNull(baseCommit, "baseCommit");
+            Objects.requireNonNull(proofSource, "proofSource");
+            Objects.requireNonNull(recordedAt, "recordedAt");
+        }
+    }
 
     /**
      * The sorted distinct failure fingerprints of the accepted diagnostics.
@@ -80,19 +114,16 @@ public class BaselineRedRow {
     /**
      * Builds the {@code baseline_red} row for an all-baseline red gate.
      *
-     * @param gateKind     the red gate notation
-     * @param worktreeSha  the gate's {@code worktree_sha}
-     * @param mergeBase    the 40-hex merge base
-     * @param baseCommit   the 40-hex base commit whose result proved the failures
-     * @param proofSource  where the proof came from
+     * @param spec         the row provenance: gate, tree, module scope, merge base, base commit, proof source and
+     *                     recorded instant
      * @param accepted     the accepted baseline diagnostics, non-empty
-     * @param recordedAt   the instant the row is recorded
+     * @param baselineDebt the accepted baseline coverage-debt findings
      * @return the row
-     * @throws IllegalArgumentException if no accepted diagnostic is present
+     * @throws IllegalArgumentException if no accepted diagnostic or debt is present
      */
-    public static ChangeLedgerRecord row(String gateKind, String worktreeSha, List<String> modules, String mergeBase,
-            String baseCommit, ProofSource proofSource, List<Diagnostic> accepted,
-            List<BaselineVerdict.BaselineDebt> baselineDebt, Instant recordedAt) {
+    public static ChangeLedgerRecord row(RowSpec spec, List<Diagnostic> accepted,
+            List<BaselineVerdict.BaselineDebt> baselineDebt) {
+        Objects.requireNonNull(spec, "spec");
         Objects.requireNonNull(accepted, "accepted");
         Objects.requireNonNull(baselineDebt, "baselineDebt");
         var fingerprints = new java.util.TreeSet<>(fingerprintsOf(accepted));
@@ -104,37 +135,31 @@ public class BaselineRedRow {
             throw new IllegalArgumentException("a baseline_red row names at least one accepted fingerprint");
         }
         var acceptedFingerprints = List.copyOf(fingerprints);
-        var baseline = new Baseline(gateKind, mergeBase, baseCommit, proofSource,
+        var baseline = new Baseline(spec.gateKind(), spec.mergeBase(), spec.baseCommit(), spec.proofSource(),
                 diagnosticsDigest(acceptedFingerprints), acceptedFingerprints);
-        return ChangeLedgerRecord.builder().kind(Kind.BASELINE_RED).worktreeSha(worktreeSha)
-                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(gateKind)
-                .modules(modules).outcome(Outcome.FAILED).expect(Expect.RED).expectResult(ExpectResult.EXPECTED_RED)
-                .baseline(baseline).recordedAt(recordedAt).build();
+        return ChangeLedgerRecord.builder().kind(Kind.BASELINE_RED).worktreeSha(spec.worktreeSha())
+                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(spec.gateKind())
+                .modules(spec.modules()).outcome(Outcome.FAILED).expect(Expect.RED)
+                .expectResult(ExpectResult.EXPECTED_RED).baseline(baseline).recordedAt(spec.recordedAt()).build();
     }
 
     /**
      * Returns the row to write for a verdict, or empty when the red is mixed, plan-caused or not provable from the
      * base (fail-closed or no accepted diagnostic).
      *
-     * @param gateKind    the gate notation
-     * @param worktreeSha the gate's {@code worktree_sha}
-     * @param mergeBase   the 40-hex merge base
-     * @param baseCommit  the 40-hex base commit
-     * @param proofSource where the proof came from
-     * @param verdict     the baseline verdict of the red gate
-     * @param recordedAt  the instant the row is recorded
+     * @param spec    the row provenance: gate, tree, module scope, merge base, base commit, proof source and recorded
+     *                instant
+     * @param verdict the baseline verdict of the red gate
      * @return the row, or empty when no baseline-only red is proven
      */
-    public static Optional<ChangeLedgerRecord> fromVerdict(String gateKind, String worktreeSha, List<String> modules,
-            String mergeBase, String baseCommit, ProofSource proofSource, BaselineVerdict verdict,
-            Instant recordedAt) {
+    public static Optional<ChangeLedgerRecord> fromVerdict(RowSpec spec, BaselineVerdict verdict) {
+        Objects.requireNonNull(spec, "spec");
         Objects.requireNonNull(verdict, "verdict");
         if (verdict.failClosed() || !verdict.planCaused().isEmpty()
                 || !verdict.planCausedCoverageFailures().isEmpty()
                 || (verdict.baseline().isEmpty() && verdict.baselineDebt().isEmpty())) {
             return Optional.empty();
         }
-        return Optional.of(row(gateKind, worktreeSha, modules, mergeBase, baseCommit, proofSource, verdict.baseline(),
-                verdict.baselineDebt(), recordedAt));
+        return Optional.of(row(spec, verdict.baseline(), verdict.baselineDebt()));
     }
 }

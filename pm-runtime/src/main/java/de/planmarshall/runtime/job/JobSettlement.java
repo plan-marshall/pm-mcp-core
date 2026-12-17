@@ -214,16 +214,16 @@ public final class JobSettlement {
         Objects.requireNonNull(settled, "settled");
         var reports = new ArrayList<StepReport>();
         boolean failed = false;
-        for (var step : steps) {
-            if (failed && !cleanupStep(step.name())) {
-                continue;
-            }
-            var outcome = run(step, settled);
-            reports.add(new StepReport(step.name(), outcome));
-            if (outcome instanceof Outcome.Failed) {
-                failed = true;
-                if (step.name() == Name.FATE) {
-                    break;
+        boolean fateFailed = false;
+        int index = 0;
+        while (index < steps.size() && !fateFailed) {
+            var step = steps.get(index++);
+            if (!failed || cleanupStep(step.name())) {
+                var outcome = run(step, settled);
+                reports.add(new StepReport(step.name(), outcome));
+                if (outcome instanceof Outcome.Failed) {
+                    failed = true;
+                    fateFailed = step.name() == Name.FATE;
                 }
             }
         }

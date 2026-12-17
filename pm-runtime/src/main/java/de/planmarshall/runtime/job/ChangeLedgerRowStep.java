@@ -54,7 +54,6 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JsonlStoreFile;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreRefusal;
-import de.planmarshall.runtime.job.SettlementStep.Settled;
 
 /**
  * The {@code CHANGE_LEDGER_ROW} settlement step of runtime.job (Job Runtime § Gate Honesty Verification, item 4): the
@@ -74,6 +73,9 @@ import de.planmarshall.runtime.job.SettlementStep.Settled;
  * @since 0.1
  */
 public final class ChangeLedgerRowStep implements SettlementStep {
+
+    private static final String STAMPED = "stamped";
+    private static final String ALREADY_PRESENT = "already present";
 
     private final JobRecordStore records;
     private final LockManager lockManager;
@@ -211,7 +213,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             try (var transaction = lockManager.openTransaction()) {
                 records.writeGateFacts(transaction, job.jobId(), GateFactsWriter.write(facts));
             }
-            return job.fate() == Fate.SUCCEEDED ? stampPassing(job, input) : stampRed(job, input);
+            return job.fate() == Fate.SUCCEEDED ? stampPassing(input) : stampRed(input);
         } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException e) {
             return new Outcome.Failed("the change-ledger row of %s failed: %s".formatted(job.jobId(), e.getMessage()));
         }
@@ -269,7 +271,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         return !incomingModules.isEmpty() && row.modules().containsAll(incomingModules);
     }
 
-    private Outcome stampPassing(JobRecord job, GateInput input) {
+    private Outcome stampPassing(GateInput input) {
         var problem = populationProblem(input, true);
         if (problem != null) {
             return new Outcome.Done("gate_facts persisted; gate not fresh: " + problem);
@@ -298,12 +300,12 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 + " (assurance_verdict: full)");
     }
 
-    private Outcome stampRed(JobRecord job, GateInput input) {
+    private Outcome stampRed(GateInput input) {
         var problem = populationProblem(input, false);
         if (problem != null) {
             boolean stamped = appendFailedRow(input);
             return new Outcome.Done("gate_facts persisted; failed build row "
-                    + (stamped ? "stamped" : "already present")
+                    + (stamped ? STAMPED : ALREADY_PRESENT)
                     + "; baseline attribution withheld from the ledger: " + problem);
         }
         var planDiagnostics = input.parsedBuild().diagnostics().stream()
@@ -324,12 +326,12 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 || !verdict.planCausedCoverageFailures().isEmpty()
                 || (verdict.baseline().isEmpty() && verdict.baselineDebt().isEmpty())) {
             var remainder = verdict.planCaused().stream()
-                    .map(diagnostic -> FailureFingerprint.of(diagnostic)).sorted().toList();
+                    .map(FailureFingerprint::of).sorted().toList();
             var coverageModules = verdict.planCausedCoverageFailures().stream()
                     .map(BaselineVerdictEngine.CoverageFailure::module).distinct().sorted().toList();
             boolean stamped = appendFailedRow(input);
             return new Outcome.Done("gate_facts persisted; plan-caused red recorded without a baseline_red row: "
-                    + "failed build row " + (stamped ? "stamped" : "already present")
+                    + "failed build row " + (stamped ? STAMPED : ALREADY_PRESENT)
                     + "; plan-caused diagnostics: " + verdict.planCaused().size() + " " + remainder
                     + ", plan-caused coverage failures: " + verdict.planCausedCoverageFailures().size() + " "
                     + coverageModules + ", " + baselineDebtReport(verdict) + "; " + factsText);
@@ -339,13 +341,15 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         boolean alreadyStamped = latest != null && latest.kind() == Kind.BASELINE_RED
                 && input.worktreeSha().equals(latest.worktreeSha()) && covers(latest, modules);
         Optional<ChangeLedgerRecord> maybeRow = alreadyStamped ? Optional.empty()
-                : BaselineRedRow.fromVerdict(input.gateKind(), input.worktreeSha(), modules, input.mergeBase(),
-                input.baseCommit(), input.proofSource(), verdict, Instant.now(clock));
+                : BaselineRedRow.fromVerdict(BaselineRedRow.RowSpec.builder()
+                        .gateKind(input.gateKind()).worktreeSha(input.worktreeSha()).modules(modules)
+                        .mergeBase(input.mergeBase()).baseCommit(input.baseCommit())
+                        .proofSource(input.proofSource()).recordedAt(Instant.now(clock)).build(), verdict);
         if (maybeRow.isPresent()) {
             append(maybeRow.get());
         }
         return new Outcome.Done("gate_facts persisted; baseline_red row "
-                + (maybeRow.isPresent() ? "stamped" : "already present") + " for " + input.gateKind()
+                + (maybeRow.isPresent() ? STAMPED : ALREADY_PRESENT) + " for " + input.gateKind()
                 + " at " + input.worktreeSha() + "; assurance_verdict: degraded; baseline diagnostics: "
                 + verdict.baseline().size() + "; " + baselineDebtReport(verdict) + "; " + factsText);
     }

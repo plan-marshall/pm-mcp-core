@@ -82,6 +82,9 @@ public final class JobRecordStore {
     /** The name of the transaction argument, as a null check reports it. */
     private static final String TRANSACTION_ARGUMENT = "transaction";
 
+    /** The message when a job id names no record of the store. */
+    private static final String JOB_HAS_NO_RECORD = "The job %s has no record";
+
     /** The mode of every directory this store creates, {@code 0700}: the job logs beside the records may hold secrets. */
     private static final FileAttribute<Set<PosixFilePermission>> OWNER_ONLY_DIRECTORY =
             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"));
@@ -317,10 +320,10 @@ public final class JobRecordStore {
         Objects.requireNonNull(jobId, JOB_ID_ARGUMENT);
         Objects.requireNonNull(gateFacts, "gateFacts");
         var current = read(jobId).orElseThrow(
-                () -> new IllegalArgumentException("The job %s has no record".formatted(jobId)));
+                () -> new IllegalArgumentException(JOB_HAS_NO_RECORD.formatted(jobId)));
         transaction.acquire(lockKey(current.scope()));
         var underLock = read(jobId).orElseThrow(
-                () -> new IllegalArgumentException("The job %s has no record".formatted(jobId)));
+                () -> new IllegalArgumentException(JOB_HAS_NO_RECORD.formatted(jobId)));
         if (underLock.kind() != JobId.Kind.BUILD) {
             throw new IllegalArgumentException("Only a build job carries gate facts, not " + underLock.kind());
         }
@@ -349,7 +352,7 @@ public final class JobRecordStore {
         Objects.requireNonNull(worker, "worker");
         transaction.acquire(queueLock());
         var current = read(jobId).orElseThrow(
-                () -> new IllegalArgumentException("The job %s has no record".formatted(jobId)));
+                () -> new IllegalArgumentException(JOB_HAS_NO_RECORD.formatted(jobId)));
         if (current.kind() != JobId.Kind.LLM) {
             throw new IllegalArgumentException("Only a worker carries a worker state, not the job %s".formatted(jobId));
         }

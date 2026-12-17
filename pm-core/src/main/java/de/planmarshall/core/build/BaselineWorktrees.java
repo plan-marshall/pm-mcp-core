@@ -153,6 +153,7 @@ public class BaselineWorktrees {
             }
             case REMOVE -> port.worktreeRemove(decision.path());
             case REUSE, NONE -> {
+                // REUSE and NONE touch neither the worktree nor its path.
             }
         }
     }

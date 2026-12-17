@@ -68,6 +68,12 @@ class BaselineRedRowTest {
         return Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
     }
 
+    private static BaselineRedRow.RowSpec spec(String gateKind, String worktreeSha, List<String> modules,
+            String mergeBase, String baseCommit, ProofSource proofSource, Instant recordedAt) {
+        return BaselineRedRow.RowSpec.builder().gateKind(gateKind).worktreeSha(worktreeSha).modules(modules)
+                .mergeBase(mergeBase).baseCommit(baseCommit).proofSource(proofSource).recordedAt(recordedAt).build();
+    }
+
     private static Diagnostic diagnostic(String file, String message) {
         return new Diagnostic(file, null, null, message, Category.COMPILATION_ERROR, Severity.ERROR, null);
     }
@@ -110,8 +116,9 @@ class BaselineRedRowTest {
         var failed = diagnostic("src/App.java", "cannot find symbol");
         var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
                 .planDiagnostics(List.of(failed)).baseDiagnostics(List.of(failed)).coverageFailures(List.of()).build());
-        var row = BaselineRedRow.fromVerdict("verify", worktreeSha, List.of(), commit(), commit(),
-                ProofSource.CI_BASE_RESULT, verdict, instant()).orElseThrow();
+        var row = BaselineRedRow.fromVerdict(
+                spec("verify", worktreeSha, List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
+                verdict).orElseThrow();
         var stored = append(base, row);
 
         var sameTree = evaluate(stored, worktreeSha);
@@ -144,12 +151,15 @@ class BaselineRedRowTest {
                 .coverageFailures(List.of()).build());
 
         assertAll("no row for a red not provably baseline-only",
-                () -> assertTrue(BaselineRedRow.fromVerdict("verify", digest(), List.of(), commit(), commit(),
-                        ProofSource.CI_BASE_RESULT, mixed, instant()).isEmpty(), "mixed red writes no row"),
-                () -> assertTrue(BaselineRedRow.fromVerdict("verify", digest(), List.of(), commit(), commit(),
-                        ProofSource.CI_BASE_RESULT, planCaused, instant()).isEmpty(), "plan-caused red writes no row"),
-                () -> assertTrue(BaselineRedRow.fromVerdict("verify", digest(), List.of(), commit(), commit(),
-                        ProofSource.CI_BASE_RESULT, failClosed, instant()).isEmpty(), "fail-closed red writes no row"));
+                () -> assertTrue(BaselineRedRow.fromVerdict(
+                        spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
+                        mixed).isEmpty(), "mixed red writes no row"),
+                () -> assertTrue(BaselineRedRow.fromVerdict(
+                        spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
+                        planCaused).isEmpty(), "plan-caused red writes no row"),
+                () -> assertTrue(BaselineRedRow.fromVerdict(
+                        spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
+                        failClosed).isEmpty(), "fail-closed red writes no row"));
     }
 
     @Test
@@ -160,8 +170,10 @@ class BaselineRedRowTest {
                 .planDiagnostics(List.of()).baseDiagnostics(List.of())
                 .coverageFailures(List.of(new CoverageFailure("untouched", false),
                         new CoverageFailure("untouched", false))).build());
-        var row = BaselineRedRow.fromVerdict("coverage", worktreeSha, List.of("pm-core"), commit(), commit(),
-                ProofSource.LOCAL_MERGE_BASE_BUILD, verdict, instant()).orElseThrow();
+        var row = BaselineRedRow.fromVerdict(
+                spec("coverage", worktreeSha, List.of("pm-core"), commit(), commit(),
+                        ProofSource.LOCAL_MERGE_BASE_BUILD, instant()),
+                verdict).orElseThrow();
         var stored = append(base, row);
 
         assertAll("coverage-debt-only red",
@@ -180,8 +192,10 @@ class BaselineRedRowTest {
         var first = diagnostic("src/App.java", "cannot find symbol");
         var second = diagnostic("src/Other.java", "second failure");
 
-        var row = BaselineRedRow.row("verify", worktreeSha, List.of(), mergeBase, baseCommit,
-                ProofSource.LOCAL_MERGE_BASE_BUILD, List.of(first, second), List.of(), instant());
+        var row = BaselineRedRow.row(
+                spec("verify", worktreeSha, List.of(), mergeBase, baseCommit, ProofSource.LOCAL_MERGE_BASE_BUILD,
+                        instant()),
+                List.of(first, second), List.of());
 
         assertAll("proof fields",
                 () -> assertEquals(worktreeSha, row.worktreeSha(), "the row carries the gate's worktree_sha"),
