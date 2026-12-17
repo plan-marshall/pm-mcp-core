@@ -62,7 +62,8 @@ The hardening decisions of PLAN-AR-16 are:
   heading takes the next free `_<n>` suffix (`_intro`, `_intro_2`), explicit IDs reserve their values in document order,
   a heading with an explicit ID and the document header (`= Title`) get no generated ID. The same function serves the
   heading anchors `extractAnchors` records.
-* *Bounded, non-backtracking macros and the `--` marker.* The macro scanner is linear in the line length, requires a
+* *Bounded, non-backtracking macros and the `--` marker.* Every pattern of the checker is linear in the line length —
+  the macro scanner, the `anchor:` macro scan and the HTML-tag scan of the section id — and the macro scanner requires a
   word boundary before `xref:` and `image:` and a non-whitespace target, accepts an opening bracket inside the
   attribute list and a closing bracket inside a target before the attribute list, and skips an escaped `\xref:`. The
   `asciidoctor` argument vector ends with `--` before the file (`<ruby> <asciidoctor> -v --failure-level=WARN -o

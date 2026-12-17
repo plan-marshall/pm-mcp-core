@@ -523,6 +523,44 @@ class AsciidocLinkCheckerTest {
         }
 
         @Test
+        @DisplayName("scans a one-mebibyte anchor-macro line linearly and keeps its sentinel anchor")
+        void anchorMacroScanIsLinear() {
+            var sentinel = " anchor:sentinel[]";
+            var runLength = BoundedDocumentRead.MAX_BYTES - sentinel.length();
+            var line = "anchor:".repeat(runLength / 7) + sentinel;
+
+            var anchors = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                    () -> AsciidocLinkChecker.extractAnchors(line),
+                    "The anchor scan of a " + line.length() + "-character line finishes within the bound");
+
+            assertTrue(anchors.contains("sentinel"), "The sentinel anchor is produced after the long run");
+        }
+
+        @Test
+        @DisplayName("scans a one-mebibyte angle-bracket heading linearly and keeps its sentinel anchor")
+        void headingHtmlTagScanIsLinear() {
+            var prefix = "== ";
+            var suffix = " Sentinel";
+            var runLength = BoundedDocumentRead.MAX_BYTES - prefix.length() - suffix.length();
+            var line = prefix + "<".repeat(runLength) + suffix;
+            var text = "= Doc\n\n" + line + "\n";
+
+            var anchors = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                    () -> AsciidocLinkChecker.extractAnchors(text),
+                    "The heading scan of a " + line.length() + "-character line finishes within the bound");
+
+            assertTrue(anchors.contains("_sentinel"), "The sentinel heading anchor is produced after the run");
+        }
+
+        @Test
+        @DisplayName("records an explicit anchor macro and ignores an empty or whitespace target")
+        void anchorMacrosRecordTheirId() {
+            var anchors = AsciidocLinkChecker.extractAnchors("anchor:macro-id[] anchor: [x] anchor:[]\n");
+
+            assertEquals(Set.of("macro-id"), anchors, "Only the well-formed anchor macro is recorded");
+        }
+
+        @Test
         @DisplayName("skips attributes, macros and includes inside a three-backtick listing fence")
         void backtickFenceIsListingBlockSkipped(@TempDir Path root) throws Exception {
             Files.writeString(root.resolve("source.adoc"), """

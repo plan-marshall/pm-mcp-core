@@ -79,9 +79,7 @@ public final class AsciidocLinkChecker {
     private static final Pattern ATTRIBUTE_REFERENCE = Pattern.compile("(?<!\\\\)\\{(\\w[\\w.-]*)\\}");
     private static final Pattern EXPLICIT_HASH = Pattern.compile("\\[#([^\\]\\s]+)");
     private static final Pattern EXPLICIT_BLOCK = Pattern.compile("\\[\\[([^\\[\\],\\s]+)");
-    private static final Pattern EXPLICIT_ANCHOR_MACRO = Pattern.compile("anchor:([^\\[\\s]+)\\[");
     private static final Pattern HEADING = Pattern.compile("^={1,6}\\s+(\\S.*)$");
-    private static final Pattern HTML_TAG = Pattern.compile("<[^>]+>");
     private static final Pattern INVALID_SECTION_ID = Pattern.compile("[^\\p{L}\\p{N}_\\-. ]");
 
     /**
@@ -564,7 +562,7 @@ public final class AsciidocLinkChecker {
             Map<String, Integer> nextSuffixes, ScanState state) {
         var explicitBlockId = addMatches(anchors, usedIds, EXPLICIT_HASH.matcher(raw));
         explicitBlockId |= addMatches(anchors, usedIds, EXPLICIT_BLOCK.matcher(raw));
-        addMatches(anchors, usedIds, EXPLICIT_ANCHOR_MACRO.matcher(raw));
+        addAnchorMacros(anchors, usedIds, raw);
         var heading = HEADING.matcher(stripped);
         if (heading.matches()) {
             var title = heading.group(1).strip();
@@ -626,6 +624,32 @@ public final class AsciidocLinkChecker {
         return found;
     }
 
+    private static void addAnchorMacros(Set<String> anchors, Set<String> usedIds, String raw) {
+        var prefix = "anchor:";
+        var index = 0;
+        while (index < raw.length()) {
+            var at = raw.indexOf(prefix, index);
+            if (at < 0) {
+                return;
+            }
+            var start = at + prefix.length();
+            var end = start;
+            while (end < raw.length() && raw.charAt(end) != '[' && !Character.isWhitespace(raw.charAt(end))) {
+                end++;
+            }
+            if (end > start && end < raw.length() && raw.charAt(end) == '[') {
+                var id = raw.substring(start, end).strip();
+                if (!id.isEmpty()) {
+                    anchors.add(id);
+                    usedIds.add(id);
+                }
+                index = end + 1;
+            } else {
+                index = end;
+            }
+        }
+    }
+
     /**
      * Derives the section id as Asciidoctor does (Asciidoctor {@code Section#generate_id}): lower case, every
      * character outside letters, digits, {@code _}, {@code -}, space and {@code .} removed, then space, {@code .} and
@@ -636,12 +660,44 @@ public final class AsciidocLinkChecker {
      * @return the Asciidoctor section id
      */
     static String sectionId(String title) {
-        var cleaned = HTML_TAG.matcher(title.strip()).replaceAll("").toLowerCase(Locale.ROOT);
+        var cleaned = stripHtmlTags(title.strip()).toLowerCase(Locale.ROOT);
         cleaned = INVALID_SECTION_ID.matcher(cleaned).replaceAll("").strip();
         var id = cleaned.replaceAll("[ .\\-]+", "_").replaceAll("_+", "_");
         while (id.endsWith("_")) {
             id = id.substring(0, id.length() - 1);
         }
         return id.startsWith("_") ? id : "_" + id;
+    }
+
+    private static String stripHtmlTags(String text) {
+        var nextClose = nextClosePositions(text);
+        var stripped = new StringBuilder(text.length());
+        var index = 0;
+        while (index < text.length()) {
+            var character = text.charAt(index);
+            if (character == '<') {
+                var close = nextClose[index];
+                if (close > index + 1) {
+                    index = close + 1;
+                    continue;
+                }
+            }
+            stripped.append(character);
+            index++;
+        }
+        return stripped.toString();
+    }
+
+    private static int[] nextClosePositions(String text) {
+        var positions = new int[text.length() + 1];
+        positions[text.length()] = -1;
+        var next = -1;
+        for (int index = text.length() - 1; index >= 0; index--) {
+            if (text.charAt(index) == '>') {
+                next = index;
+            }
+            positions[index] = next;
+        }
+        return positions;
     }
 }

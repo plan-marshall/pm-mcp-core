@@ -428,9 +428,9 @@ targets are read through `BoundedDocumentRead` confined by `PathConfinement`; an
 `asciidoc.unreadable` error naming the limit, an oversized anchor target is reported as `oversized` rather than
 `unreadable` here and in `CrossRefDocuments`, every finding message passes `DiagnosticText` and stays single-line and
 bounded without an absolute path from an I/O message, and `data:` is an external prefix so a `data:` image is no
-missing target. The macro
-patterns are linear in the line length, require a word boundary before `xref:` and `image:`, reject a whitespace
-target and skip an escaped `\xref:`. `BlockTracker` serves the checker and the formatter: a delimiter starts in column
+missing target. Every pattern of the checker is linear in the line length — the macro scanner, the `anchor:` macro scan
+and the HTML-tag scan of the section id; the macro scanner requires a word boundary before `xref:` and `image:`, rejects
+a whitespace target and skips an escaped `\xref:`. `BlockTracker` serves the checker and the formatter: a delimiter starts in column
 0, an indented run of four or more `-`, `.`, `+` or `/` is a literal paragraph that flips nothing, and a three-backtick
 fence is a listing block whose `{attr}` and macros are not checked. Every target path is confined through
 `PathConfinement`, never by a second check; external `http`/`https`/`data` targets are skipped and never fetched.
