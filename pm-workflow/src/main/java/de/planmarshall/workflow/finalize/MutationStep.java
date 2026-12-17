@@ -573,40 +573,59 @@ public final class MutationStep {
 
     private static List<NotMutated> classify(MutationRun run) {
         var notMutated = new ArrayList<NotMutated>();
-        if (run.changedMembers() instanceof NotDerivedMembers(var reason)) {
-            notMutated.add(NotMutated.builder()
-                    .kind(NotMutatedKind.NOT_DERIVED)
-                    .reason(reason)
-                    .build());
-        } else if (run.changedMembers() instanceof DerivedMembers(var members)) {
-            var consumed = new LinkedHashSet<Integer>();
-            for (var member : members) {
-                var exclusion = exclusionFor(run.exclusions(), member, consumed);
-                if (exclusion.isPresent()) {
-                    notMutated.add(excluded(member.className(), member.methodName(), exclusion.get().setting()));
-                    continue;
-                }
-                classifyMethod(run.methodRuns(), member, notMutated);
-            }
-            for (var index = 0; index < run.exclusions().size(); index++) {
-                if (!consumed.contains(index)) {
-                    var exclusion = run.exclusions().get(index);
-                    var hash = exclusion.target().indexOf('#');
-                    var className = hash < 0 ? exclusion.target() : exclusion.target().substring(0, hash);
-                    var methodName = hash < 0 ? null : exclusion.target().substring(hash + 1);
-                    notMutated.add(excluded(className, methodName, exclusion.setting()));
-                }
-            }
+        switch (run.changedMembers()) {
+            case NotDerivedMembers(var reason) -> notMutated.add(notDerivedEntry(reason));
+            case DerivedMembers(var members) -> collectDerived(run, members, notMutated);
         }
         for (var mutant : run.timedOutMutants()) {
-            notMutated.add(NotMutated.builder()
-                    .kind(NotMutatedKind.TIMED_OUT)
-                    .className(mutant.className())
-                    .line(mutant.line())
-                    .mutator(mutant.mutator())
-                    .build());
+            notMutated.add(timedOutEntry(mutant));
         }
         return notMutated;
+    }
+
+    private static void collectDerived(MutationRun run, List<ChangedMember> members, List<NotMutated> notMutated) {
+        var consumed = new LinkedHashSet<Integer>();
+        for (var member : members) {
+            addMemberExclusionOrClassification(run, member, consumed, notMutated);
+        }
+        for (var index = 0; index < run.exclusions().size(); index++) {
+            if (!consumed.contains(index)) {
+                notMutated.add(unmatchedExclusion(run.exclusions().get(index)));
+            }
+        }
+    }
+
+    private static void addMemberExclusionOrClassification(MutationRun run, ChangedMember member,
+            Set<Integer> consumed, List<NotMutated> notMutated) {
+        var exclusion = exclusionFor(run.exclusions(), member, consumed);
+        if (exclusion.isPresent()) {
+            notMutated.add(excluded(member.className(), member.methodName(), exclusion.get().setting()));
+        } else {
+            classifyMethod(run.methodRuns(), member, notMutated);
+        }
+    }
+
+    private static NotMutated unmatchedExclusion(Exclusion exclusion) {
+        var hash = exclusion.target().indexOf('#');
+        var className = hash < 0 ? exclusion.target() : exclusion.target().substring(0, hash);
+        var methodName = hash < 0 ? null : exclusion.target().substring(hash + 1);
+        return excluded(className, methodName, exclusion.setting());
+    }
+
+    private static NotMutated notDerivedEntry(String reason) {
+        return NotMutated.builder()
+                .kind(NotMutatedKind.NOT_DERIVED)
+                .reason(reason)
+                .build();
+    }
+
+    private static NotMutated timedOutEntry(SurvivingMutant mutant) {
+        return NotMutated.builder()
+                .kind(NotMutatedKind.TIMED_OUT)
+                .className(mutant.className())
+                .line(mutant.line())
+                .mutator(mutant.mutator())
+                .build();
     }
 
     private static void classifyMethod(List<MethodRun> runs, ChangedMember member, List<NotMutated> notMutated) {
