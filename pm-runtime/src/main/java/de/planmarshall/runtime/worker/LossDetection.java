@@ -22,7 +22,7 @@ import de.planmarshall.core.role.RoleClass;
 
 /**
  * The three deadlines of one worker generation (PM-WORK-3, Detection): the exit observed by the per-worker watcher, the
- * missing acknowledgement of an offer, and silence past the bounded wait plus the host's silence grace.
+ * missing acknowledgement of an offer, and silence past the bounded wait plus the harness's silence grace.
  * <p>
  * Every value comes from the harness's {@link WorkerParameters} and the injected clock; the detector keeps no timing
  * literal. It arms and re-arms one {@link WorkerTimers.Cancellable} at the earliest deadline still open and hands the
@@ -87,7 +87,7 @@ public final class LossDetection {
     }
 
     /**
-     * Records the first call: from here a fresh worker owes its acknowledgement within the host's deadline.
+     * Records the first call: from here a fresh worker owes its acknowledgement within the harness's deadline.
      *
      * @param at the instant of the call
      */
@@ -128,7 +128,7 @@ public final class LossDetection {
 
     /**
      * Records the delivery of the answer to a question the generation holds (Model Work § Answer acknowledgement): the
-     * answer's acknowledgement is due within the host's deadline from here, by silence alone where the host's
+     * answer's acknowledgement is due within the harness's deadline from here, by silence alone where the harness's
      * acknowledgement is informational, and the silence limit counts again from the answer.
      *
      * @param at the instant the answer was delivered

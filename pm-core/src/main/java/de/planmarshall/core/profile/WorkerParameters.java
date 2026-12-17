@@ -17,28 +17,28 @@ import org.jspecify.annotations.Nullable;
  * The worker and connection values of one loaded harness profile, typed (PM-WORK-3, PM-CLIENT-2; Client Profiles, Worker
  * Block).
  * <p>
- * The worker block holds the per-host values of the task protocol and of supervision, and the connection block the
- * host's timing facts. The supervisor and the task protocol read them through this one projection, never by parsing the
+ * The worker block holds the per-harness values of the task protocol and of supervision, and the connection block the
+ * harness's timing facts. The supervisor and the task protocol read them through this one projection, never by parsing the
  * profile document themselves; {@link #of(LoadedProfile)} takes the already-validated document and carries its declared
  * values over.
  * <p>
- * The projection refuses a value an eligible host requires but does not declare, so a {@code worker.eligible: true}
+ * The projection refuses a value an eligible harness requires but does not declare, so a {@code worker.eligible: true}
  * profile always yields the silence grace and the idle wake-ups detection and idle recycling read. Two kinds of absence
- * stay representable, because a compiled profile really has them: an acknowledgement deadline, which a host declares
+ * stay representable, because a compiled profile really has them: an acknowledgement deadline, which a harness declares
  * only where it measured one ({@code claude} declares none, {@code opencode} declares {@code 270}), and every worker
- * value of an ineligible host. While {@link #eligible()} is {@code false}, no value other than {@code eligible} has an
+ * value of an ineligible harness. While {@link #eligible()} is {@code false}, no value other than {@code eligible} has an
  * effect (Client Profiles, Worker Block): a value the profile does not declare reads as {@code 0} or {@code false}, and
  * the supervisor reads none of them until the verification-record gate admitted the harness.
  *
- * @param eligible              whether the harness may host workers at all
+ * @param eligible              whether the harness may run workers at all
  * @param ackDeadlineSeconds    the time from an offer to its acknowledgement after which the supervisor ends the
- *                              worker; {@code null} where the host declares none
+ *                              worker; {@code null} where the harness declares none
  * @param ackInformational      whether a missing acknowledgement ends no worker, so that silence alone decides
  * @param silenceGraceSeconds   the time beyond the bounded wait without a call after which the supervisor ends the
  *                              worker
  * @param idleWakeups           the consecutive wait answers without a task after which a warm worker is recycled
- * @param boundedWaitSeconds    the host's bounded wait window of one call
- * @param progressResetsTimeout whether a progress frame resets the host's idle timeout
+ * @param boundedWaitSeconds    the harness's bounded wait window of one call
+ * @param progressResetsTimeout whether a progress frame resets the harness's idle timeout
  * @since 0.1
  */
 @Builder

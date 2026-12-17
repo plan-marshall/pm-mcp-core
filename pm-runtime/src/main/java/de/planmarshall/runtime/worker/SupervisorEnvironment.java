@@ -340,7 +340,7 @@ LockManager locks, StartGuard startGuard, EligibilityGate eligibilityGate, Harne
     }
 
     /**
-     * The verification-record gate (PM-CLIENT-5, the load-time stage): whether the harness may host a worker of one
+     * The verification-record gate (PM-CLIENT-5, the load-time stage): whether the harness may run a worker of one
      * role, decided from the harness profile, the runtime platform and the profile verification record before
      * every start.
      *
