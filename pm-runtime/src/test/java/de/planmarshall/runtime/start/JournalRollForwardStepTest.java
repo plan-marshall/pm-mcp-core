@@ -11,7 +11,12 @@ package de.planmarshall.runtime.start;
 
 import static de.planmarshall.runtime.start.RecoveryStepFixtures.PROJECT_A;
 import static de.planmarshall.runtime.start.RecoveryStepFixtures.STORE;
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.newCapture;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -124,9 +129,10 @@ class JournalRollForwardStepTest {
     @DisplayName("an audit refusal leaves the journal open, reports the scope failed and retries cleanly")
     void auditFailureLeavesJournalOpenForRetry() throws Exception {
         var journal = RecoveryStepFixtures.interruptedReplace(planA, content);
-        AuditSink failing = event -> {
-            throw new UncheckedIOException(new IOException("audit sink down"));
-        };
+        AuditSink failing = createMock(AuditSink.class);
+        failing.append(anyObject(AuditEvent.class));
+        expectLastCall().andThrow(new UncheckedIOException(new IOException("audit sink down"))).anyTimes();
+        replay(failing);
         var failingStep = new JournalRollForwardStep(_ -> List.of(planA), lockManager, failing);
 
         var failed = failingStep.run(PROJECT_A);
@@ -136,6 +142,7 @@ class JournalRollForwardStepTest {
                 () -> assertTrue(((Outcome.Failed) failed).reason().contains("journal left for retry"),
                         "the failure names the journal left for retry"),
                 () -> assertTrue(Files.exists(planA.journalFile()), "the journal stays for the next recovery"));
+        verify(failing);
         var retried = run(planA);
         assertAll(
                 () -> assertInstanceOf(Outcome.Done.class, retried, "the retry recovers the scope"),

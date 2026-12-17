@@ -226,8 +226,7 @@ class EnrolmentCheckTest {
                 assertThrows(StoreRefusal.class, () -> noSidecar.verify(transaction, PROJECT),
                         "the file without sidecar is refused");
             }
-            assertTrue(missingSidecarCauses.isEmpty(),
-                    "a file without sidecar has no recorded digest and raises no cause");
+            assertTrue(missingSidecarCauses.isEmpty(), "a file without sidecar raises no cause");
         }
 
         @Test
