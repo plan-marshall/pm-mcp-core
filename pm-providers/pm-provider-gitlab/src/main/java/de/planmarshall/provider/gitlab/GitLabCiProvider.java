@@ -456,9 +456,6 @@ public final class GitLabCiProvider implements CiProvider {
                 .filter(row -> PullRequestClosure.matchesCloseReason(row.body(), reason))
                 .map(GitLabClient.NoteRow::id)
                 .findFirst();
-        if (existingId.isEmpty() && !existing.complete()) {
-            return Result.ok(PullRequestClosure.commentPostedCloseFailedUnknown(), false);
-        }
         String commentId;
         if (existingId.isPresent()) {
             commentId = existingId.get();

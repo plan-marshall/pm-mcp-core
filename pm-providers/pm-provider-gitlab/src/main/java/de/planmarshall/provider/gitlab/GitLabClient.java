@@ -843,7 +843,8 @@ public final class GitLabClient {
      * @return the notes, with {@link Result#complete()} {@code false} if the page cap cut the read
      */
     public Result<List<NoteRow>> mergeRequestNotes(long iid) {
-        PagedResult pages = http.getAll(project + MERGE_REQUESTS + iid + NOTES + "?per_page=100", MAX_LABEL_PAGES);
+        PagedResult pages = http.getAll(project + MERGE_REQUESTS + iid + NOTES
+                + "?sort=desc&order_by=created_at&per_page=100", MAX_LABEL_PAGES);
         if (pages.pages().isEmpty() || !pages.last().isOk()) {
             return Result.failed(pages.last());
         }

@@ -68,7 +68,10 @@ public enum MergeRefusal {
     public static final String GITHUB = "github";
     /** The forge id of GitLab, the key of its rows. */
     public static final String GITLAB = "gitlab";
+    /** The forge id of Forgejo, the key of its rows. */
+    public static final String FORGEJO = "forgejo";
 
+    private static final String NOT_ALLOWED_FRAGMENT = "not allowed";
     private static final List<Row> ROWS = rowsOf();
 
     private final String wireName;
@@ -141,19 +144,34 @@ public enum MergeRefusal {
         rows.add(new Row(GITHUB, 405, "is expected", CHECKS_PENDING));
         rows.add(new Row(GITHUB, 405, "review required", REVIEW_REQUIRED));
         rows.add(new Row(GITHUB, 405, "approving review", REVIEW_REQUIRED));
-        rows.add(new Row(GITHUB, 405, "draft", DRAFT));
+        rows.add(new Row(GITHUB, 405, DRAFT.wireName(), DRAFT));
         rows.add(new Row(GITHUB, 405, "merge queue", QUEUE_REQUIRED));
-        rows.add(new Row(GITHUB, 405, "not allowed", METHOD_NOT_ALLOWED));
-        rows.add(new Row(GITHUB, 422, "not allowed", METHOD_NOT_ALLOWED));
+        rows.add(new Row(GITHUB, 405, NOT_ALLOWED_FRAGMENT, METHOD_NOT_ALLOWED));
+        rows.add(new Row(GITHUB, 422, NOT_ALLOWED_FRAGMENT, METHOD_NOT_ALLOWED));
         // GitLab's REST merge and merge-train refusal bodies. The disabled merge train's 400 body is a recorded
         // response of GitLabClientTest; every other GitLab row is an assumption of the ADR of the closed class. A
         // GitLab 422 carries no row: the one follow-up read of the merge request's detailed merge status decides it.
         rows.add(new Row(GITLAB, 405, "merge trains are not enabled", QUEUE_REQUIRED));
         rows.add(new Row(GITLAB, 405, "not allowed to merge", BLOCKED));
         rows.add(new Row(GITLAB, 406, "cannot be merged", CONFLICT));
-        rows.add(new Row(GITLAB, 406, "conflict", CONFLICT));
+        rows.add(new Row(GITLAB, 406, CONFLICT.wireName(), CONFLICT));
         rows.add(new Row(GITLAB, 400, "merge trains are not enabled", QUEUE_REQUIRED));
         rows.add(new Row(GITLAB, 400, "not mergeable", BLOCKED));
+        // Forgejo's merge refusals. No recorded response shows these texts; they are assumptions of the Forgejo
+        // refusal ADR (provider-forgejo/003), and an unmapped text falls to UNKNOWN, never to a guessed class.
+        rows.add(new Row(FORGEJO, 405, "\" is failing", CHECKS_FAILED));
+        rows.add(new Row(FORGEJO, 405, "required status check", CHECKS_PENDING));
+        rows.add(new Row(FORGEJO, 405, "is expected", CHECKS_PENDING));
+        rows.add(new Row(FORGEJO, 405, "review required", REVIEW_REQUIRED));
+        rows.add(new Row(FORGEJO, 405, "approving review", REVIEW_REQUIRED));
+        rows.add(new Row(FORGEJO, 405, DRAFT.wireName(), DRAFT));
+        rows.add(new Row(FORGEJO, 405, CONFLICT.wireName(), CONFLICT));
+        rows.add(new Row(FORGEJO, 405, "behind", BEHIND));
+        rows.add(new Row(FORGEJO, 405, NOT_ALLOWED_FRAGMENT, METHOD_NOT_ALLOWED));
+        rows.add(new Row(FORGEJO, 405, "blocked", BLOCKED));
+        rows.add(new Row(FORGEJO, 422, CONFLICT.wireName(), CONFLICT));
+        rows.add(new Row(FORGEJO, 422, DRAFT.wireName(), DRAFT));
+        rows.add(new Row(FORGEJO, 422, NOT_ALLOWED_FRAGMENT, METHOD_NOT_ALLOWED));
         return List.copyOf(rows);
     }
 }

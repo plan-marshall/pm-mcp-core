@@ -38,6 +38,12 @@ web server), `pm-provider-ci:tests` (the shared pull-request observation rows, `
 
 The developer guide is link:doc/developer/provider-forgejo.adoc[`provider-forgejo.adoc`]. The ADRs of the package are
 link:doc/adr/provider-forgejo/001-behind-is-derived-from-the-forges-own-fields-and-is-null-where-it-reports-none.adoc[001]
-(the `behind` derivation, the queue values and auto-merge as unobservable) and
+(the `behind` derivation, the queue values and auto-merge as unobservable),
 link:doc/adr/provider-forgejo/002-the-host-probe-is-unauthenticated-https-only-and-signature-bound.adoc[002] (the host
-probe). The index of all ADRs of the repository is link:../../doc/adr/README.adoc[`doc/adr/README.adoc`].
+probe),
+link:doc/adr/provider-forgejo/003-the-forgejo-merge-refusals-map-into-the-closed-class.adoc[003] (the merge refusal
+mapping),
+link:doc/adr/provider-forgejo/004-forgejo-has-no-merge-queue-and-answers-its-absence.adoc[004] (the absent merge queue)
+and link:doc/adr/provider-forgejo/005-the-forgejo-request-shapes-follow-the-forges-api.adoc[005] (the request shapes of
+the finalize operations and granted reads). The index of all ADRs of the repository is
+link:../../doc/adr/README.adoc[`doc/adr/README.adoc`].
