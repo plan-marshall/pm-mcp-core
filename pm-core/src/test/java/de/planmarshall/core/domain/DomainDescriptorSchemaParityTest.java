@@ -125,45 +125,60 @@ class DomainDescriptorSchemaParityTest {
     }
 
     @Test
-    @DisplayName("the build-system axis is the schema's enum")
-    void buildSystemsAreTheSchemaEnum() {
-        var buildSystem = member(member(definition("when"), "properties"), "build_system");
-
-        assertEquals(DomainDescriptorValidator.BUILD_SYSTEMS, new TreeSet<>(values(member(buildSystem, "enum"))),
-                "The build-system values are the schema's");
-    }
-
-    @Test
-    @DisplayName("the resolver ids are the schema's enum")
-    void edgeResolversAreTheSchemaEnum() {
+    @DisplayName("the implementation members carry the id grammar, not a closed enum")
+    void implementationMembersCarryTheIdGrammar() {
+        var id = definition("id");
+        var when = definition("when");
+        var buildSystem = member(member(when, "properties"), "build_system");
         var resolvers = member(properties(), "edge_resolvers");
-
-        assertEquals(DomainDescriptorValidator.EDGE_RESOLVERS,
-                new TreeSet<>(values(member(member(resolvers, "items"), "enum"))),
-                "The resolver ids are the schema's");
-    }
-
-    @Test
-    @DisplayName("the domain verbs are the schema's enum")
-    void domainVerbsAreTheSchemaEnum() {
         var verbs = member(properties(), "domain_verbs");
+        var engine = member(member(member(properties(), "arch_gate"), "properties"), "engine");
 
-        assertEquals(DomainDescriptorValidator.DOMAIN_VERBS,
-                new TreeSet<>(values(member(member(verbs, "items"), "enum"))),
-                "The domain verbs are the schema's");
+        assertAll(
+                () -> assertEquals(DomainDescriptorValidator.IMPLEMENTATION_ID_PATTERN,
+                        member(id, "pattern"), "The id grammar is the schema's"),
+                () -> assertEquals("#/$defs/id", member(buildSystem, "$ref"),
+                        "build_system references the id grammar"),
+                () -> assertEquals("#/$defs/id", member(member(resolvers, "items"), "$ref"),
+                        "edge_resolvers references the id grammar"),
+                () -> assertEquals("#/$defs/id", member(member(verbs, "items"), "$ref"),
+                        "domain_verbs references the id grammar"),
+                () -> assertEquals("#/$defs/id", member(engine, "$ref"),
+                        "arch_gate.engine references the id grammar"));
     }
 
     @Test
-    @DisplayName("the arch-gate engines are the schema's enum")
-    void archGateEnginesAreTheSchemaEnum() {
-        var engine = member(member(member(properties(), "arch_gate"), "properties"), "engine");
-        var declared = new TreeSet<>(values(member(engine, "enum")));
-        var compiledEngines = new TreeSet<String>();
-        for (var value : ArchGateEngine.values()) {
-            compiledEngines.add(value.wire());
+    @DisplayName("the compiled registries agree with the fixture catalogue")
+    void registriesAgreeWithTheFixtureCatalogue() {
+        var fixtureSkills = new TreeSet<String>();
+        for (var fixture : List.of("domains/java.json", "domains/java-cui.json", "domains/documentation.json",
+                "domains/full.json")) {
+            var document = SchemaResource.text(fixture);
+            fixtureSkills.addAll(skillUris(document));
         }
+        var registry = DomainDescriptorValidatorTest.REGISTRIES;
 
-        assertEquals(compiledEngines, declared, "The arch-gate engines are the schema's");
+        assertAll(
+                () -> assertTrue(registry.skills().containsAll(fixtureSkills),
+                        "The handed skill registry covers the fixture catalogue"),
+                () -> assertEquals(DomainDescriptorValidator.BUILD_SYSTEMS, registry.buildSystems(),
+                        "The build-system registry is the compiled set"),
+                () -> assertEquals(DomainDescriptorValidator.EDGE_RESOLVERS, registry.edgeResolvers(),
+                        "The resolver registry is the compiled set"),
+                () -> assertEquals(DomainDescriptorValidator.DOMAIN_VERBS, registry.domainVerbs(),
+                        "The verb registry is the compiled set"),
+                () -> assertEquals(DomainDescriptorValidator.ARCH_GATE_ENGINES, registry.archGateEngines(),
+                        "The arch-gate registry is the compiled set"));
+    }
+
+    private static List<String> skillUris(String document) {
+        var matches = java.util.regex.Pattern.compile("skill://pm/domain/[a-z][a-z0-9-]{1,31}/[a-z0-9][a-z0-9-]*")
+                .matcher(document);
+        var found = new java.util.ArrayList<String>();
+        while (matches.find()) {
+            found.add(matches.group());
+        }
+        return found;
     }
 
     @Test
@@ -249,7 +264,8 @@ class DomainDescriptorSchemaParityTest {
                 () -> assertFalse(SchemaValidation.validate(compiled, document).isEmpty(),
                         "The schema refuses the broken document"),
                 () -> assertThrows(DomainDescriptorRefusal.class,
-                        () -> DomainDescriptorValidator.validate(bytes, "java.json"),
+                        () -> DomainDescriptorValidator.validate(bytes, "java.json",
+                                DomainDescriptorValidatorTest.REGISTRIES),
                         "The validator refuses the broken document"));
     }
 
@@ -257,7 +273,7 @@ class DomainDescriptorSchemaParityTest {
         var fixture = SchemaResource.text("domains/java.json");
         return Stream.of(
                 fixture.replace("\"format_version\": 1", "\"format_version\": 2"),
-                fixture.replace("\"build_system\": \"maven\"", "\"build_system\": \"python\""),
+                fixture.replace("\"build_system\": \"maven\"", "\"build_system\": \"Python!\""),
                 fixture.replace("skill://pm/domain/java/java-core", "skill://pm/core/java-core"),
                 fixture.replace("\"applicability_rules\": [", "\"rules_absent\": ["),
                 fixture.replace("\"format_version\": 1,", "\"config_defaults\": {},"),

@@ -47,7 +47,14 @@ uniqueness, and every string is bounded.
 
 Validation happens in two layers:
 
-* `DomainDescriptorValidator.validate(document, fileName)` validates one document and its cross-member rules: a listed
+* `DomainDescriptorValidator.validate(document, fileName, registries)` hands the id sets of the registries the
+  descriptor resolves against (`DomainDescriptorRegistries`: the kit registry's skills, the compiled domain verbs, edge
+  resolvers and arch-gate engines, the build systems and the language servers); an id outside the handed set refuses the
+  descriptor as `unknown_implementation` naming the member and the id. The schema carries the implementation id grammar
+  for these members, not a closed enumeration. The record carries `enabled` (default true, `active()` false reports the
+  descriptor as switched off) and the `kit` labels (`KitDeclaration`: ecosystem, technology with parent and concerns,
+  per-skill labels).
+* `DomainDescriptorValidator.validate(document, fileName, registries)` validates one document and its cross-member rules: a listed
   profile names at least one skill, a profile is never both listed and in `minimal_profiles`, `implementation` and
   `module_testing` are each listed or minimal, a `when` predicate value is not empty and names a declared build system,
   a rule's `rule_id` occurs once, and one technique never carries diverging preconditions. The document's `domain_id`

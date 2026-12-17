@@ -47,12 +47,26 @@ class DomainDescriptorValidatorTest {
     private static final String FULL = "domains/full.json";
     private static final String DOCUMENTATION = "domains/documentation.json";
 
+    static final DomainDescriptorRegistries REGISTRIES = DomainDescriptorRegistries.compiled(
+            Set.of("skill://pm/domain/java/java-core", "skill://pm/domain/java/java-lombok",
+                    "skill://pm/domain/java/java-cdi", "skill://pm/domain/java/junit-core",
+                    "skill://pm/domain/java/javadoc", "skill://pm/domain/java-cui/cui-logging",
+                    "skill://pm/domain/java-cui/cui-java", "skill://pm/domain/java-cui/cui-http-testing",
+                    "skill://pm/domain/documentation/doc-core", "skill://pm/domain/documentation/asciidoc",
+                    "skill://pm/domain/documentation/narrative-styles", "skill://pm/domain/full/core",
+                    "skill://pm/domain/full/implementation", "skill://pm/domain/full/module-testing",
+                    "skill://pm/domain/full/lint", "skill://pm/domain/empty-profile/impl",
+                    "skill://pm/domain/empty-profile/test", "skill://pm/domain/missing-member/impl",
+                    "skill://pm/domain/missing-member/test", "skill://pm/domain/techniques/impl",
+                    "skill://pm/domain/techniques/test"),
+            Set.of("java", "javascript", "python"));
+
     private static String fixture(String resource) {
         return SchemaResource.text(resource);
     }
 
     private static DomainDescriptor validate(String document, String fileName) {
-        return DomainDescriptorValidator.validate(document.getBytes(UTF_8), fileName);
+        return DomainDescriptorValidator.validate(document.getBytes(UTF_8), fileName, REGISTRIES);
     }
 
     private static String mutated(String resource, String from, String to) {
@@ -188,9 +202,10 @@ class DomainDescriptorValidatorTest {
         @Test
         @DisplayName("an unknown build-system axis is refused with its name")
         void unknownBuildSystemRefused() {
-            var document = mutated(JAVA, "\"build_system\": \"maven\"", "\"build_system\": \"python\"");
+            var document = mutated(JAVA, "\"build_system\": \"maven\"", "\"build_system\": \"ant\"");
 
-            assertRefused(refused(document, "java.json"), "java.json", "build_system", Outcome.DESCRIPTOR_INVALID);
+            assertRefused(refused(document, "java.json"), "java.json", "build_system",
+                    Outcome.UNKNOWN_IMPLEMENTATION);
         }
 
         @Test
@@ -198,7 +213,8 @@ class DomainDescriptorValidatorTest {
         void unknownResolverIdRefused() {
             var document = mutated(FULL, "\"markdown\"", "\"klingon\"");
 
-            assertRefused(refused(document, "full.json"), "full.json", "edge_resolvers", Outcome.DESCRIPTOR_INVALID);
+            assertRefused(refused(document, "full.json"), "full.json", "edge_resolvers",
+                    Outcome.UNKNOWN_IMPLEMENTATION);
         }
 
         @Test
@@ -401,7 +417,7 @@ class DomainDescriptorValidatorTest {
             documents.put("x/java.json", fixture(JAVA).getBytes(UTF_8));
 
             var refusal = assertThrows(DomainDescriptorRefusal.class,
-                    () -> DomainDescriptors.validateAll(documents), "The duplicate id is refused");
+                    () -> DomainDescriptors.validateAll(documents, REGISTRIES), "The duplicate id is refused");
             assertRefused(refusal, "x/java.json", "domain_id", Outcome.DESCRIPTOR_INVALID);
         }
 
@@ -414,7 +430,7 @@ class DomainDescriptorValidatorTest {
             var document = JsonNode.object(members);
 
             var refusal = assertThrows(DomainDescriptorRefusal.class,
-                    () -> DomainDescriptorValidator.validate(document, "full.json"),
+                    () -> DomainDescriptorValidator.validate(document, "full.json", REGISTRIES),
                     "The unbounded scale is refused");
             assertRefused(refusal, "full.json", "format_version", Outcome.DESCRIPTOR_INVALID);
         }
@@ -430,7 +446,8 @@ class DomainDescriptorValidatorTest {
                     "\"additive_to\": \"zz\"").getBytes(UTF_8));
 
             var refusal = assertThrows(DomainDescriptorRefusal.class,
-                    () -> DomainDescriptors.validateAll(documents), "The absent grandparent is refused");
+                    () -> DomainDescriptors.validateAll(documents, REGISTRIES),
+                    "The absent grandparent is refused");
             assertAll(
                     () -> assertEquals(Outcome.DESCRIPTOR_UNRESOLVED, refusal.outcome(),
                             "The absent grandparent is an unresolved identity"),
@@ -483,7 +500,8 @@ class DomainDescriptorValidatorTest {
             documents.put("java-cui.json", document.getBytes(UTF_8));
 
             var refusal = assertThrows(DomainDescriptorRefusal.class,
-                    () -> DomainDescriptors.validateAll(documents), "The descriptor set is refused");
+                    () -> DomainDescriptors.validateAll(documents, REGISTRIES),
+                    "The descriptor set is refused");
             assertRefused(refusal, "java-cui.json", "additive_to", Outcome.DESCRIPTOR_UNRESOLVED);
         }
 
@@ -497,7 +515,7 @@ class DomainDescriptorValidatorTest {
             documents.put("java-cui.json", fixture(JAVA_CUI).getBytes(UTF_8));
 
             var refusal = assertThrows(DomainDescriptorRefusal.class,
-                    () -> DomainDescriptors.validateAll(documents), "The cycle is refused");
+                    () -> DomainDescriptors.validateAll(documents, REGISTRIES), "The cycle is refused");
             assertAll(
                     () -> assertEquals(Outcome.DESCRIPTOR_UNRESOLVED, refusal.outcome(),
                             "The cycle is an unresolved identity"),
@@ -514,7 +532,7 @@ class DomainDescriptorValidatorTest {
             documents.put("java.json", fixture(JAVA).getBytes(UTF_8));
             documents.put("java-cui.json", fixture(JAVA_CUI).getBytes(UTF_8));
 
-            var descriptors = DomainDescriptors.validateAll(documents);
+            var descriptors = DomainDescriptors.validateAll(documents, REGISTRIES);
 
             assertAll(
                     () -> assertEquals(Set.of("java", "java-cui"), descriptors.keySet(),
@@ -528,8 +546,82 @@ class DomainDescriptorValidatorTest {
     @DisplayName("a descriptor tree validates through the typed entry point")
     void treeEntryPointValidates() {
         var descriptor = DomainDescriptorValidator.validate(
-                DescriptorReader.parse(fixture(FULL).getBytes(UTF_8), "full.json"), "full.json");
+                DescriptorReader.parse(fixture(FULL).getBytes(UTF_8), "full.json"), "full.json", REGISTRIES);
 
         assertEquals("full", descriptor.domainId(), "The tree entry point reads the same descriptor");
+    }
+
+    @Test
+    @DisplayName("a descriptor with enabled false and kit members validates and is switched off")
+    void enabledFalseWithKitMembersValidates() {
+        var document = """
+                {
+                  "format_version": 1,
+                  "domain_id": "catalogue-demo",
+                  "display_name": "Catalogue demo",
+                  "enabled": false,
+                  "provides_file_globs": ["**/*.demo"],
+                  "language_servers": ["java"],
+                  "skills_by_profile": {
+                    "implementation": {"defaults": ["skill://pm/domain/java/java-core"], "optionals": []},
+                    "module_testing": {"defaults": ["skill://pm/domain/java/junit-core"], "optionals": []}
+                  },
+                  "minimal_profiles": ["integration_testing", "quality", "security", "documentation"],
+                  "applicability_rules": [],
+                  "kit": {
+                    "ecosystem": "java",
+                    "technology": {"name": "java-cui", "parent": "java", "concerns": ["ui"]},
+                    "skills": {
+                      "java-core": {"concerns": ["core"], "technology": "java", "use": "reference",
+                        "refines": "base", "provides": "java-core"}
+                    }
+                  }
+                }
+                """;
+
+        var descriptor = validate(document, "catalogue-demo.json");
+
+        assertAll(
+                () -> assertFalse(descriptor.active(), "The descriptor is reported switched off"),
+                () -> assertEquals(Set.of("java"), descriptor.languageServers(),
+                        "The language-server id is carried"),
+                () -> assertTrue(descriptor.kit() != null, "The kit labels are carried"),
+                () -> assertEquals("java", descriptor.kit().ecosystem(), "The ecosystem is carried"));
+    }
+
+    @Test
+    @DisplayName("an unknown language-server id is refused as unknown_implementation")
+    void unknownLanguageServerRefused() {
+        var document = mutated(FULL, "\"domain_verbs\": [\"asciidoc.validate\"]",
+                "\"domain_verbs\": [\"asciidoc.validate\"], \"language_servers\": [\"cobol\"]");
+
+        assertRefused(refused(document, "full.json"), "full.json", "language_servers",
+                Outcome.UNKNOWN_IMPLEMENTATION);
+    }
+
+    @Test
+    @DisplayName("an unknown skill id is refused as unknown_implementation")
+    void unknownSkillRefused() {
+        var document = mutated(JAVA, "skill://pm/domain/java/java-core", "skill://pm/domain/java/unknown-skill");
+
+        assertRefused(refused(document, "java.json"), "java.json", "skills_by_profile",
+                Outcome.UNKNOWN_IMPLEMENTATION);
+    }
+
+    @Test
+    @DisplayName("an unknown arch-gate engine is refused as unknown_implementation")
+    void unknownArchGateEngineRefused() {
+        var document = mutated(FULL, "\"engine\": \"archunit\"", "\"engine\": \"pmd\"");
+
+        assertRefused(refused(document, "full.json"), "full.json", "arch_gate", Outcome.UNKNOWN_IMPLEMENTATION);
+    }
+
+    @Test
+    @DisplayName("an unknown kit member is refused as an undeclared member")
+    void unknownKitMemberRefused() {
+        var document = mutated(FULL, "\"domain_verbs\": [\"asciidoc.validate\"]",
+                "\"domain_verbs\": [\"asciidoc.validate\"], \"kit\": {\"ecosystem\": \"java\", \"extra\": true}");
+
+        assertRefused(refused(document, "full.json"), "full.json", "kit", Outcome.DESCRIPTOR_INVALID);
     }
 }

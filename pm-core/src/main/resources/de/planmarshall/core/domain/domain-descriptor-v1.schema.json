@@ -13,6 +13,7 @@
   ],
   "additionalProperties": false,
   "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{0,63}$" },
     "skillRef": { "type": "string", "pattern": "^skill://pm/domain/[a-z][a-z0-9-]{1,31}/[a-z0-9][a-z0-9-]*$" },
     "profileSkills": {
       "type": "object",
@@ -32,7 +33,7 @@
       "description": "AND of every present predicate; an empty object matches every module.",
       "additionalProperties": false,
       "properties": {
-        "build_system": { "type": "string", "enum": ["maven", "gradle", "npm", "pyproject", "documentation", "marshall-plugin", "none"], "description": "Holds when the value is a member of the module's build systems; none holds for a module with no build system." },
+        "build_system": { "$ref": "#/$defs/id", "description": "Holds when the value is a member of the module's build systems; none holds for a module with no build system. The closed set is the build-system catalogue's, checked by the validator against the handed registry." },
         "packaging_equals": { "type": "string", "minLength": 1 },
         "packaging_not_equals": { "type": "string", "minLength": 1 },
         "dependency_contains": { "type": "string", "minLength": 1, "description": "Substring of at least one declared dependency coordinate of the module." },
@@ -58,6 +59,51 @@
       "type": "boolean",
       "default": false,
       "description": "Descriptor default of the always_on inclusion leg: the domain joins every plan's domain set and is exempt from narrowing."
+    },
+    "enabled": {
+      "type": "boolean",
+      "default": true,
+      "description": "Reserved catalogue switch; absent = true. A descriptor with enabled false is valid and reported as switched off. Membership is not activation."
+    },
+    "language_servers": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/id" },
+      "description": "Language-server ids of the language-server catalogue the domain names; the gate is checked against the handed registry (unknown_implementation otherwise)."
+    },
+    "kit": {
+      "type": "object",
+      "required": ["ecosystem"],
+      "additionalProperties": false,
+      "description": "Kit labels of the shipped skills (Kits § Labels of the Shipped Skills; Domain Extensions § Kit Labels of the Shipped Skills and Technologies).",
+      "properties": {
+        "ecosystem": { "type": "string", "enum": ["java", "javascript", "python", "docs", "marshall-plugin", "general"] },
+        "technology": {
+          "type": "object",
+          "required": ["name", "parent", "concerns"],
+          "additionalProperties": false,
+          "properties": {
+            "name": { "$ref": "#/$defs/id" },
+            "parent": { "$ref": "#/$defs/id" },
+            "concerns": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/id" } }
+          }
+        },
+        "skills": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9.-]{0,63}$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "concerns": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+              "technology": { "$ref": "#/$defs/id" },
+              "use": { "type": "string", "const": "reference" },
+              "refines": { "$ref": "#/$defs/id" },
+              "provides": { "$ref": "#/$defs/id" }
+            }
+          }
+        }
+      }
     },
     "provides_file_globs": {
       "type": "array",
@@ -93,7 +139,7 @@
       "required": ["engine", "canonical_verb", "finding_category"],
       "additionalProperties": false,
       "properties": {
-        "engine": { "type": "string", "enum": ["archunit", "import-linter", "dependency-cruiser"] },
+        "engine": { "$ref": "#/$defs/id", "description": "The arch-gate engine implementation id; the closed set is the handed registry's." },
         "canonical_verb": { "type": "string", "const": "arch-gate" },
         "finding_category": { "type": "string", "const": "arch-constraint" }
       }
@@ -140,10 +186,7 @@
     "edge_resolvers": {
       "type": "array",
       "uniqueItems": true,
-      "items": {
-        "type": "string",
-        "enum": ["maven", "gradle", "npm", "pyproject", "markdown", "documentation", "lsp", "project-script"]
-      }
+      "items": { "$ref": "#/$defs/id" }
     },
     "claim_paths": {
       "type": "array",
@@ -161,7 +204,7 @@
       "type": "array",
       "uniqueItems": true,
       "description": "Domain verb IDs: marker-detect (invoked via search-markers), rewrite-log-parse (invoked via parse-rewrite-log), and the documentation verbs asciidoc.validate, asciidoc.verify-links, asciidoc.format (Documentation Domain Verbs).",
-      "items": { "type": "string", "enum": ["marker-detect", "rewrite-log-parse", "asciidoc.validate", "asciidoc.verify-links", "asciidoc.format"] }
+      "items": { "$ref": "#/$defs/id" }
     }
   }
 }

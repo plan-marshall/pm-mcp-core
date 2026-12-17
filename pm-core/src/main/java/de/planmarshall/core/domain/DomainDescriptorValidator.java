@@ -65,12 +65,15 @@ public class DomainDescriptorValidator {
     public static final String NAME_EDGE_RESOLVERS = "edge_resolvers";
     public static final String NAME_CLAIM_PATHS = "claim_paths";
     public static final String NAME_DOMAIN_VERBS = "domain_verbs";
+    public static final String NAME_ENABLED = "enabled";
+    public static final String NAME_LANGUAGE_SERVERS = "language_servers";
+    public static final String NAME_KIT = "kit";
 
     /** The members a descriptor may carry. */
     static final Set<String> MEMBERS = Set.of(NAME_FORMAT_VERSION, NAME_DOMAIN_ID, NAME_DISPLAY_NAME, NAME_ADDITIVE_TO,
             NAME_ALWAYS_ON, NAME_PROVIDES_FILE_GLOBS, NAME_SKILLS_BY_PROFILE, NAME_MINIMAL_PROFILES, NAME_TRIAGE_SKILL,
             NAME_ARCH_GATE, NAME_APPLICABILITY_RULES, NAME_TECHNIQUE_PRECONDITIONS, NAME_EDGE_RESOLVERS,
-            NAME_CLAIM_PATHS, NAME_DOMAIN_VERBS);
+            NAME_CLAIM_PATHS, NAME_DOMAIN_VERBS, NAME_ENABLED, NAME_LANGUAGE_SERVERS, NAME_KIT);
 
     /** The members a descriptor must carry. */
     static final Set<String> REQUIRED = Set.of(NAME_FORMAT_VERSION, NAME_DOMAIN_ID, NAME_DISPLAY_NAME,
@@ -108,6 +111,14 @@ public class DomainDescriptorValidator {
     static final Set<String> DOMAIN_VERBS = Set.of("marker-detect", "rewrite-log-parse", "asciidoc.validate",
             "asciidoc.verify-links", "asciidoc.format");
 
+    /** The compiled arch-gate engine ids. */
+    static final Set<String> ARCH_GATE_ENGINES = Set.of("archunit", "import-linter", "dependency-cruiser");
+
+    /** The id grammar the schema's implementation members carry; the closed set is the handed registry's. */
+    static final String IMPLEMENTATION_ID_PATTERN = "^[a-z][a-z0-9.-]{0,63}$";
+
+    private static final Pattern IMPLEMENTATION_ID = Pattern.compile(IMPLEMENTATION_ID_PATTERN);
+
     static final Set<String> WHEN_MEMBERS = Set.of("build_system", "packaging_equals", "packaging_not_equals",
             "dependency_contains", "path_matches", "file_exists");
 
@@ -126,6 +137,10 @@ public class DomainDescriptorValidator {
     private static final Set<String> CLAIM_MEMBERS = Set.of(NAME_PATH_PREFIX, NAME_TARGET_MODULE);
 
     private static final String FILE_SUFFIX = ".json";
+
+    private static final Set<String> KIT_MEMBERS = Set.of("ecosystem", "technology", "skills");
+    private static final Set<String> KIT_TECHNOLOGY_MEMBERS = Set.of("name", "parent", "concerns");
+    private static final Set<String> KIT_SKILL_MEMBERS = Set.of("concerns", "technology", "use", "refines", "provides");
 
     private static final String CORE = DomainDescriptor.CORE_PROFILE;
 
@@ -157,7 +172,7 @@ public class DomainDescriptorValidator {
     private static final Pattern SKILL_REF = Pattern.compile(SKILL_REF_PATTERN);
     private static final Pattern TRIAGE_SKILL = Pattern.compile(TRIAGE_SKILL_PATTERN);
 
-    private static final Map<String, ArchGateEngine> ARCH_GATE_ENGINES = archGateEngines();
+    private static final Map<String, ArchGateEngine> ARCH_GATE_ENGINE_BY_WIRE = archGateEngines();
 
     private static Set<String> profileKeys() {
         var keys = new LinkedHashSet<String>();
@@ -183,32 +198,38 @@ public class DomainDescriptorValidator {
     }
 
     /**
-     * @param document the descriptor document, UTF-8 encoded
-     * @param fileName the descriptor file, as a refusal names it; its name is the descriptor's domain id
+     * @param document    the descriptor document, UTF-8 encoded
+     * @param fileName    the descriptor file, as a refusal names it; its name is the descriptor's domain id
+     * @param registries  the id sets the descriptor resolves against
      * @return the validated descriptor
      * @throws DomainDescriptorRefusal if the document is unreadable or breaks a rule of the schema
      */
-    public static DomainDescriptor validate(byte[] document, String fileName) {
-        return validate(DescriptorReader.parse(document, fileName), fileName);
+    public static DomainDescriptor validate(byte[] document, String fileName,
+            DomainDescriptorRegistries registries) {
+        return validate(DescriptorReader.parse(document, fileName), fileName, registries);
     }
 
     /**
-     * @param document the descriptor tree
-     * @param fileName the descriptor file, as a refusal names it; its name is the descriptor's domain id
+     * @param document   the descriptor tree
+     * @param fileName   the descriptor file, as a refusal names it; its name is the descriptor's domain id
+     * @param registries the id sets the descriptor resolves against
      * @return the validated descriptor
      * @throws DomainDescriptorRefusal if the document breaks a rule of the schema
      */
-    public static DomainDescriptor validate(JsonNode document, String fileName) {
-        return new Checker(fileName).check(document);
+    public static DomainDescriptor validate(JsonNode document, String fileName,
+            DomainDescriptorRegistries registries) {
+        return new Checker(fileName, registries).check(document);
     }
 
-    /** The checks of one descriptor document; it carries the file name a refusal names. */
+    /** The checks of one descriptor document; it carries the file name a refusal names and the registries. */
     static final class Checker {
 
         private final String document;
+        private final DomainDescriptorRegistries registries;
 
-        private Checker(String document) {
+        private Checker(String document, DomainDescriptorRegistries registries) {
             this.document = document;
+            this.registries = java.util.Objects.requireNonNull(registries, "registries");
         }
 
         private DomainDescriptor check(JsonNode root) {
@@ -231,9 +252,14 @@ public class DomainDescriptorValidator {
             var archGate = archGate(root);
             var applicabilityRules = applicabilityRules(required(root, "", NAME_APPLICABILITY_RULES));
             var techniquePreconditions = techniquePreconditions(root);
-            var edgeResolvers = enumArray(root, NAME_EDGE_RESOLVERS, EDGE_RESOLVERS);
+            var edgeResolvers = implementationArray(root, NAME_EDGE_RESOLVERS, registries.edgeResolvers());
             var claimPaths = claimPaths(root);
-            var domainVerbs = enumArray(root, NAME_DOMAIN_VERBS, DOMAIN_VERBS);
+            var domainVerbs = implementationArray(root, NAME_DOMAIN_VERBS, registries.domainVerbs());
+            var enabled = optional(root, NAME_ENABLED)
+                    .map(value -> bool(value, pointer("", NAME_ENABLED), NAME_ENABLED))
+                    .orElse(true);
+            var languageServers = implementationArray(root, NAME_LANGUAGE_SERVERS, registries.languageServers());
+            var kit = kit(root);
             return DomainDescriptor.builder()
                     .formatVersion(FORMAT_VERSION)
                     .domainId(domainId)
@@ -250,6 +276,9 @@ public class DomainDescriptorValidator {
                     .edgeResolvers(edgeResolvers)
                     .claimPaths(claimPaths)
                     .domainVerbs(domainVerbs)
+                    .enabled(enabled)
+                    .languageServers(languageServers)
+                    .kit(kit)
                     .build();
         }
 
@@ -352,6 +381,8 @@ public class DomainDescriptorValidator {
                     throw DomainDescriptorRefusal.invalid(document, pointer + "/" + index,
                             "a '%s' entry is a domain skill URI: '%s'".formatted(name, skill));
                 }
+                requireImplementation("skills_by_profile." + name, pointer + "/" + index, skill,
+                        registries.skills());
                 if (!seen.add(skill)) {
                     throw DomainDescriptorRefusal.invalid(document, pointer + "/" + index,
                             "the skill '%s' occurs twice".formatted(skill));
@@ -396,8 +427,7 @@ public class DomainDescriptorValidator {
             }
             var pointer = pointer("", NAME_ARCH_GATE);
             object(node, pointer, NAME_ARCH_GATE, ARCH_GATE_MEMBERS, ARCH_GATE_MEMBERS);
-            var engine = enumValue(required(node, pointer, NAME_ENGINE), pointer + "/" + NAME_ENGINE, NAME_ENGINE,
-                    ARCH_GATE_ENGINES);
+            var engine = archGateEngine(required(node, pointer, NAME_ENGINE), pointer + "/" + NAME_ENGINE);
             var canonicalVerb = text(required(node, pointer, NAME_CANONICAL_VERB), pointer + "/" + NAME_CANONICAL_VERB,
                     NAME_CANONICAL_VERB, 32);
             var findingCategory = text(required(node, pointer, NAME_FINDING_CATEGORY),
@@ -459,6 +489,8 @@ public class DomainDescriptorValidator {
                     throw DomainDescriptorRefusal.invalid(document, promotionPointer + "/" + index,
                             "a promotion entry is a domain skill URI: '%s'".formatted(skill));
                 }
+                requireImplementation(NAME_PROMOTE_OPTIONAL_SKILLS, promotionPointer + "/" + index, skill,
+                        registries.skills());
                 if (!promotions.add(skill)) {
                     throw DomainDescriptorRefusal.invalid(document, promotionPointer + "/" + index,
                             "the skill '%s' occurs twice".formatted(skill));
@@ -470,16 +502,25 @@ public class DomainDescriptorValidator {
         private WhenPredicate when(JsonNode node, String pointer) {
             object(node, pointer, "when", Set.of(), WHEN_MEMBERS);
             return WhenPredicate.builder()
-                    .buildSystem(predicateText(node, "build_system", pointer, BUILD_SYSTEMS))
-                    .packagingEquals(predicateText(node, "packaging_equals", pointer, null))
-                    .packagingNotEquals(predicateText(node, "packaging_not_equals", pointer, null))
-                    .dependencyContains(predicateText(node, "dependency_contains", pointer, null))
-                    .pathMatches(predicateText(node, "path_matches", pointer, null))
-                    .fileExists(predicateText(node, "file_exists", pointer, null))
+                    .buildSystem(buildSystemPredicate(node, pointer))
+                    .packagingEquals(predicateText(node, "packaging_equals", pointer))
+                    .packagingNotEquals(predicateText(node, "packaging_not_equals", pointer))
+                    .dependencyContains(predicateText(node, "dependency_contains", pointer))
+                    .pathMatches(predicateText(node, "path_matches", pointer))
+                    .fileExists(predicateText(node, "file_exists", pointer))
                     .build();
         }
 
-        private @Nullable String predicateText(JsonNode node, String name, String pointer, @Nullable Set<String> allowed) {
+        private @Nullable String buildSystemPredicate(JsonNode node, String pointer) {
+            var value = predicateText(node, "build_system", pointer);
+            if (value == null || "none".equals(value)) {
+                return value;
+            }
+            requireImplementation("build_system", pointer + "/build_system", value, registries.buildSystems());
+            return value;
+        }
+
+        private @Nullable String predicateText(JsonNode node, String name, String pointer) {
             var value = optional(node, name).orElse(null);
             if (value == null) {
                 return null;
@@ -489,11 +530,24 @@ public class DomainDescriptorValidator {
             if (text.isEmpty()) {
                 throw DomainDescriptorRefusal.invalid(document, predicatePointer, "'%s' is not empty".formatted(name));
             }
-            if (allowed != null && !allowed.contains(text)) {
-                throw DomainDescriptorRefusal.invalid(document, predicatePointer,
-                        MSG_UNDECLARED_VALUE.formatted(name, text));
-            }
             return text;
+        }
+
+        private ArchGateEngine archGateEngine(JsonNode node, String pointer) {
+            var value = text(node, pointer, NAME_ENGINE, DescriptorReader.MAX_STRING);
+            if (!IMPLEMENTATION_ID.matcher(value).matches()) {
+                throw DomainDescriptorRefusal.invalid(document, pointer, MSG_UNDECLARED_VALUE
+                        .formatted(NAME_ENGINE, value));
+            }
+            requireImplementation(NAME_ENGINE, pointer, value, registries.archGateEngines());
+            return ARCH_GATE_ENGINE_BY_WIRE.get(value);
+        }
+
+        private void requireImplementation(String member, String pointer, String value, Set<String> allowed) {
+            if (!allowed.contains(value)) {
+                throw DomainDescriptorRefusal.unknownImplementation(document, pointer,
+                        "'%s' names the unknown implementation id '%s'".formatted(member, value));
+            }
         }
 
         private List<TechniquePrecondition> techniquePreconditions(JsonNode root) {
@@ -524,6 +578,7 @@ public class DomainDescriptorValidator {
                 throw DomainDescriptorRefusal.invalid(document, pointer + "/" + NAME_SKILL,
                         "a technique names a domain skill URI: '%s'".formatted(skill));
             }
+            requireImplementation(NAME_SKILL, pointer + "/" + NAME_SKILL, skill, registries.skills());
             var section = text(required(node, pointer, NAME_SECTION), pointer + "/" + NAME_SECTION, NAME_SECTION,
                     DescriptorReader.MAX_STRING);
             var technique = text(required(node, pointer, NAME_TECHNIQUE), pointer + "/" + NAME_TECHNIQUE, NAME_TECHNIQUE,
@@ -565,7 +620,7 @@ public class DomainDescriptorValidator {
             return claims;
         }
 
-        private Set<String> enumArray(JsonNode root, String name, Set<String> allowed) {
+        private Set<String> implementationArray(JsonNode root, String name, Set<String> allowed) {
             var node = optional(root, name).orElse(null);
             if (node == null) {
                 return Set.of();
@@ -576,16 +631,130 @@ public class DomainDescriptorValidator {
             for (var index = 0; index < elements.size(); index++) {
                 var value = text(elements.get(index), pointer + "/" + index, name + "[" + index + "]",
                         DescriptorReader.MAX_STRING);
-                if (!allowed.contains(value)) {
+                if (!IMPLEMENTATION_ID.matcher(value).matches()) {
                     throw DomainDescriptorRefusal.invalid(document, pointer + "/" + index,
                             MSG_UNDECLARED_VALUE.formatted(name, value));
                 }
+                requireImplementation(name, pointer + "/" + index, value, allowed);
                 if (!values.add(value)) {
                     throw DomainDescriptorRefusal.invalid(document, pointer + "/" + index,
                             "the value '%s' occurs twice".formatted(value));
                 }
             }
             return values;
+        }
+
+        private @Nullable KitDeclaration kit(JsonNode root) {
+            var node = optional(root, NAME_KIT).orElse(null);
+            if (node == null || node.isNull()) {
+                return null;
+            }
+            var pointer = pointer("", NAME_KIT);
+            object(node, pointer, NAME_KIT, Set.of("ecosystem"), KIT_MEMBERS);
+            var ecosystem = text(required(node, pointer, "ecosystem"), pointer + "/ecosystem", "ecosystem",
+                    DescriptorReader.MAX_STRING);
+            if (!KitDeclaration.ECOSYSTEMS.contains(ecosystem)) {
+                throw DomainDescriptorRefusal.invalid(document, pointer + "/ecosystem",
+                        "'ecosystem' is not a compiled ecosystem: '%s'".formatted(ecosystem));
+            }
+            var technology = kitTechnology(node, pointer);
+            var skills = kitSkills(node, pointer);
+            return KitDeclaration.builder().ecosystem(ecosystem).technology(technology).skills(skills).build();
+        }
+
+        private KitDeclaration.@Nullable KitTechnology kitTechnology(JsonNode kitNode, String kitPointer) {
+            var node = optional(kitNode, "technology").orElse(null);
+            if (node == null || node.isNull()) {
+                return null;
+            }
+            var pointer = kitPointer + "/technology";
+            object(node, pointer, "technology", KIT_TECHNOLOGY_MEMBERS, KIT_TECHNOLOGY_MEMBERS);
+            var name = kitId(required(node, pointer, "name"), pointer + "/name", "kit.technology.name");
+            var parent = kitId(required(node, pointer, "parent"), pointer + "/parent", "kit.technology.parent");
+            var concerns = kitConcerns(required(node, pointer, "concerns"), pointer + "/concerns",
+                    "kit.technology.concerns");
+            return new KitDeclaration.KitTechnology(name, parent, concerns);
+        }
+
+        private Map<String, KitDeclaration.KitSkill> kitSkills(JsonNode kitNode, String kitPointer) {
+            var node = optional(kitNode, "skills").orElse(null);
+            if (node == null || node.isNull()) {
+                return Map.of();
+            }
+            var pointer = kitPointer + "/skills";
+            if (!node.isObject()) {
+                throw DomainDescriptorRefusal.invalid(document, pointer, "'skills' is a JSON object");
+            }
+            var skills = new LinkedHashMap<String, KitDeclaration.KitSkill>();
+            for (var member : node.members().entrySet()) {
+                var name = member.getKey();
+                if (!IMPLEMENTATION_ID.matcher(name).matches()) {
+                    throw DomainDescriptorRefusal.invalid(document, pointer + "/" + name,
+                            "not a skill name: '%s'".formatted(name));
+                }
+                skills.put(name, kitSkill(member.getValue(), pointer + "/" + name, name));
+            }
+            return skills;
+        }
+
+        private KitDeclaration.KitSkill kitSkill(JsonNode node, String pointer, String name) {
+            if (!node.isObject()) {
+                throw DomainDescriptorRefusal.invalid(document, pointer, "'kit.skills' is a JSON object");
+            }
+            for (var member : node.members().keySet()) {
+                if (!KIT_SKILL_MEMBERS.contains(member)) {
+                    throw DomainDescriptorRefusal.invalid(document, pointer + "/" + member,
+                            "'kit.skills.%s' declares no member '%s'".formatted(name, member));
+                }
+            }
+            var concerns = optional(node, "concerns")
+                    .map(value -> kitConcerns(value, pointer + "/concerns", "kit.skills.concerns"))
+                    .orElse(Set.of());
+            var technology = optional(node, "technology")
+                    .map(value -> kitId(value, pointer + "/technology", "kit.skills.technology"))
+                    .orElse(null);
+            var use = optional(node, "use")
+                    .map(value -> text(value, pointer + "/use", "use", DescriptorReader.MAX_STRING))
+                    .orElse(null);
+            if (use != null && !"reference".equals(use)) {
+                throw DomainDescriptorRefusal.invalid(document, pointer + "/use",
+                        "'use' is 'reference': '%s'".formatted(use));
+            }
+            var refines = optional(node, "refines")
+                    .map(value -> kitId(value, pointer + "/refines", "kit.skills.refines"))
+                    .orElse(null);
+            var provides = optional(node, "provides")
+                    .map(value -> kitId(value, pointer + "/provides", "kit.skills.provides"))
+                    .orElse(null);
+            return KitDeclaration.KitSkill.builder().concerns(concerns).technology(technology).use(use)
+                    .refines(refines).provides(provides).build();
+        }
+
+        private Set<String> kitConcerns(JsonNode node, String pointer, String name) {
+            var elements = array(node, pointer, name, 0, 64);
+            var concerns = new LinkedHashSet<String>();
+            for (var index = 0; index < elements.size(); index++) {
+                var elementPointer = pointer + "/" + index;
+                var concern = text(elements.get(index), elementPointer, name + "[" + index + "]",
+                        DescriptorReader.MAX_STRING);
+                if (!IMPLEMENTATION_ID.matcher(concern).matches()) {
+                    throw DomainDescriptorRefusal.invalid(document, elementPointer,
+                            "not a concern id: '%s'".formatted(concern));
+                }
+                if (!concerns.add(concern)) {
+                    throw DomainDescriptorRefusal.invalid(document, elementPointer,
+                            "the concern '%s' occurs twice".formatted(concern));
+                }
+            }
+            return concerns;
+        }
+
+        private String kitId(JsonNode node, String pointer, String name) {
+            var value = text(node, pointer, name, DescriptorReader.MAX_STRING);
+            if (!IMPLEMENTATION_ID.matcher(value).matches()) {
+                throw DomainDescriptorRefusal.invalid(document, pointer, "not an id: '%s'".formatted(value));
+            }
+            return value;
         }
 
         private Set<ActivatableProfile> activatableProfiles(JsonNode node, String pointer) {
@@ -687,15 +856,6 @@ public class DomainDescriptorValidator {
                         .formatted(name, characters, max));
             }
             return value;
-        }
-
-        private <T> T enumValue(JsonNode node, String pointer, String name, Map<String, T> allowed) {
-            var value = text(node, pointer, name, DescriptorReader.MAX_STRING);
-            var resolved = allowed.get(value);
-            if (resolved == null) {
-                throw DomainDescriptorRefusal.invalid(document, pointer, MSG_UNDECLARED_VALUE.formatted(name, value));
-            }
-            return resolved;
         }
 
         private int integer(JsonNode node, String pointer, String name, int min, int max) {
