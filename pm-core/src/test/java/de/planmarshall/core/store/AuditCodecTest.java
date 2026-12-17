@@ -284,7 +284,7 @@ class AuditCodecTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"{\"x\":1.5}", "{\"x\":null}", "{\"x\":{}}", "{\"x\":[1]}", "[]"})
+        @ValueSource(strings = {"{\"x\":1.5}", "{\"x\":null}", "{\"x\":{\"y\":1.5}}", "{\"x\":[1]}", "[]"})
         @DisplayName("details that are no object of strings, integers, booleans or string arrays are refused")
         void malformedDetails(String details) {
             var line = planLine.substring(0, planLine.indexOf("\"details\":")) + "\"details\":" + details + "}";
@@ -295,6 +295,21 @@ class AuditCodecTest {
 
             assertEquals(StoreRefusal.Outcome.UNREADABLE, refusal.outcome(),
                     "the refusal outcome is unreadable");
+        }
+
+        @Test
+        @DisplayName("a nested detail object round-trips in its canonical sorted form")
+        void nestedDetailRoundTrip() {
+            var awaited = Map.<String, Object>of("kind", "wait", "id", "finalize.watch-ci", "duration", 600L);
+            var record = planRecord.toBuilder().details(Map.of("awaited", awaited)).build();
+
+            var line = new String(AuditCodec.writeRecord(record), UTF_8);
+            var read = AuditCodec.readRecord(LOG, bytes(line));
+
+            assertAll(
+                    () -> assertEquals(record, read, "the nested detail reads back equal"),
+                    () -> assertTrue(line.contains("\"awaited\":{\"duration\":600,\"id\":\"finalize.watch-ci\","
+                            + "\"kind\":\"wait\"}"), "the nested detail is written sorted"));
         }
 
         @Test

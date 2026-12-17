@@ -257,7 +257,33 @@ public class AuditCodec {
                     }
                     generator.writeEndArray();
                 }
+                case Map<?, ?> map -> writeNestedDetails(generator, name, map);
                 default -> throw new IllegalStateException("A record admits no detail of this type: " + name);
+            }
+        }
+        generator.writeEndObject();
+    }
+
+    private static void writeNestedDetails(JsonGenerator generator, String name, Map<?, ?> map) throws IOException {
+        generator.writeObjectFieldStart(name);
+        var sorted = new TreeMap<String, Object>();
+        map.forEach((key, value) -> sorted.put((String) key, value));
+        for (var detail : sorted.entrySet()) {
+            var key = detail.getKey();
+            switch (detail.getValue()) {
+                case String text -> generator.writeStringField(key, text);
+                case Long number -> generator.writeNumberField(key, number);
+                case Integer number -> generator.writeNumberField(key, number.longValue());
+                case Boolean flag -> generator.writeBooleanField(key, flag);
+                case List<?> items -> {
+                    generator.writeArrayFieldStart(key);
+                    for (var item : items) {
+                        generator.writeString((String) item);
+                    }
+                    generator.writeEndArray();
+                }
+                case Map<?, ?> nested -> writeNestedDetails(generator, key, nested);
+                default -> throw new IllegalStateException("A nested detail admits no type at: " + key);
             }
         }
         generator.writeEndObject();
@@ -308,7 +334,11 @@ public class AuditCodec {
     }
 
     private static Map<String, Object> readDetails(JsonParser parser) throws IOException {
-        requireObject(parser, DETAILS);
+        return readDetailsObject(parser, DETAILS);
+    }
+
+    private static Map<String, Object> readDetailsObject(JsonParser parser, String field) throws IOException {
+        requireObject(parser, field);
         var details = new LinkedHashMap<String, Object>();
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
@@ -319,8 +349,9 @@ public class AuditCodec {
                 case VALUE_TRUE -> Boolean.TRUE;
                 case VALUE_FALSE -> Boolean.FALSE;
                 case START_ARRAY -> readStrings(parser, name);
-                case null, default -> throw unreadable(
-                        "detail '%s' is not a string, an integer, a boolean or an array of strings".formatted(name));
+                case START_OBJECT -> readDetailsObject(parser, name);
+                case null, default -> throw unreadable(("detail '%s' is not a string, an integer, a boolean, an array "
+                        + "of strings or a nested object").formatted(name));
             });
         }
         return details;
