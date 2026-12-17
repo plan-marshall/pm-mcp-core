@@ -54,7 +54,7 @@ public final class FixProofStep implements SanityStep {
     /** The {@code fix_red_missing} task commits nothing; its revert of the production change stays uncommitted. */
     public static final boolean COMMITS_NOTHING = true;
 
-    private static final Pattern DELIVERABLE_ID = Pattern.compile("^D?-?(\\d{1,2})$");
+    private static final Pattern DELIVERABLE_ID = Pattern.compile("^(?:D-?)?(\\d{1,2})$");
 
     @Override
     public String id() {

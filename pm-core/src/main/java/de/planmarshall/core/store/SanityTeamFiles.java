@@ -250,7 +250,8 @@ public class SanityTeamFiles {
         public Markers {
             Objects.requireNonNull(accepted, ACCEPTED);
             for (var marker : accepted) {
-                if (marker == null || marker.isEmpty()) {
+                Objects.requireNonNull(marker, ACCEPTED);
+                if (marker.isEmpty()) {
                     throw new IllegalArgumentException("an accepted marker is a non-empty literal");
                 }
             }
@@ -738,8 +739,12 @@ public class SanityTeamFiles {
     private static void write(Path projectRoot, String fileName, String content) {
         Objects.requireNonNull(projectRoot, "projectRoot");
         var directory = projectRoot.resolve(RELATIVE_DIRECTORY);
+        var marshall = projectRoot.resolve(".marshall");
         try {
             var canonicalRoot = projectRoot.toRealPath();
+            if (Files.exists(marshall, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(marshall)) {
+                checkInside(canonicalRoot, marshall);
+            }
             if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(directory)) {
                 checkInside(canonicalRoot, directory);
             }

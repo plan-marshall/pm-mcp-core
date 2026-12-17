@@ -340,4 +340,18 @@ class SanityTeamFilesTest {
                 () -> assertFalse(Files.exists(outside.resolve(SanityTeamFiles.MARKERS_FILE)),
                         "nothing is written outside the root"));
     }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    @DisplayName("the writer refuses a marshall directory symlinked outside the project root")
+    void writerRefusesOutsideMarshallDirectory(@TempDir Path root, @TempDir Path outside) throws Exception {
+        Files.createSymbolicLink(root.resolve(".marshall"), outside);
+
+        assertAll("The writer refuses an outside marshall directory",
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> SanityTeamFiles.writeMarkers(root, new SanityTeamFiles.Markers(Set.of("TODO"))),
+                        "the writer refuses an outside marshall directory"),
+                () -> assertFalse(Files.exists(outside.resolve("sanity")),
+                        "nothing is created outside the root"));
+    }
 }

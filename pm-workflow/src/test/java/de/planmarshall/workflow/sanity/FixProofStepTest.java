@@ -246,6 +246,30 @@ class FixProofStepTest {
     }
 
     @Test
+    @DisplayName("the deliverable id forms D-1 and 1 resolve, a negative id proves nothing")
+    void deliverableIdFormsAreAccepted() {
+        var intent = intent(CriterionKind.FIX, VerifiedBy.TEST);
+        var outline = outline(deliverable(1, "AC-1"));
+        var withDash = new FixProofStep().run(input(intent, outline, List.of(
+                buildRow("D-1", Outcome.FAILED, List.of(new TestFile(TEST_FILE, DIGEST_A)),
+                        List.of(TEST_FILE + ":expected 1 but was 2")),
+                buildRow("D-1", Outcome.SUCCEEDED, List.of(new TestFile(TEST_FILE, DIGEST_A)), List.of()))));
+        var plain = new FixProofStep().run(input(intent, outline, List.of(
+                buildRow("1", Outcome.FAILED, List.of(new TestFile(TEST_FILE, DIGEST_A)),
+                        List.of(TEST_FILE + ":expected 1 but was 2")),
+                buildRow("1", Outcome.SUCCEEDED, List.of(new TestFile(TEST_FILE, DIGEST_A)), List.of()))));
+        var negative = new FixProofStep().run(input(intent, outline, List.of(
+                buildRow("-1", Outcome.FAILED, List.of(new TestFile(TEST_FILE, DIGEST_A)),
+                        List.of(TEST_FILE + ":expected 1 but was 2")),
+                buildRow("-1", Outcome.SUCCEEDED, List.of(new TestFile(TEST_FILE, DIGEST_A)), List.of()))));
+
+        assertAll("The deliverable id forms are decided",
+                () -> assertEquals(SanityStepResult.State.CLEAN, withDash.state(), "the D-1 deliverable id proves it"),
+                () -> assertEquals(SanityStepResult.State.CLEAN, plain.state(), "the plain deliverable id proves it"),
+                () -> assertEquals(SanityStepResult.State.ITEMS, negative.state(), "a negative id proves nothing"));
+    }
+
+    @Test
     @DisplayName("an unreadable change ledger is indeterminate")
     void unreadableLedgerIsIndeterminate() {
         var input = Input.builder().git(new GitInput(List.of(), List.of(), null))

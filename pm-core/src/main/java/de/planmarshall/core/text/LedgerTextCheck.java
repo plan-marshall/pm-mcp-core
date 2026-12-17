@@ -24,7 +24,7 @@ import lombok.experimental.UtilityClass;
  * landing and every later decomposition reads it as part of the trusted checkout, so every code point of the table is
  * refused — including U+200D and the variation selectors (the operator's decision of 2026-12-14, proposal A, recorded in
  * {@code PM-WATCH-DISP-73}: an emoji sequence joined by U+200D is refused with {@code hidden_characters}; the ASCII
- * {@code \u200D} escape is accepted because it is not the code point). The {@code added-lines} sanity step keeps the
+ * {@code U+200D} escape is accepted because it is not the code point). The {@code added-lines} sanity step keeps the
  * emoji-sequence and byte-order-mark exceptions the sanity check states; those apply to a plan's added lines, never to
  * the ledger's free text.
  * <p>

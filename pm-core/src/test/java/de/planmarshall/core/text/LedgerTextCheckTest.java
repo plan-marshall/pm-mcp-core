@@ -42,9 +42,10 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The ledger text check beside {@link HiddenCharacters} (Model Work § Epic Coordination, No hidden character in the
- * ledger): every hidden-character class is refused with {@code invalid_link_args}, detail code
- * {@code hidden_characters}, the field and the position; an emoji sequence is accepted; and the writer of the epic's
- * decomposition draft writes nothing when it refuses.
+ * ledger; PM-WATCH-DISP-73): every hidden-character class is refused with {@code invalid_link_args}, detail code
+ * {@code hidden_characters}, the field and the position; an emoji sequence holding {@code U+FE0F} or {@code U+200D}
+ * is refused and an ASCII escape is accepted as the controls; and the writer of the epic's decomposition draft writes
+ * nothing when it refuses.
  */
 @EnableGeneratorController
 @DisplayName("The ledger text check")
@@ -102,7 +103,7 @@ class LedgerTextCheckTest {
 
         assertAll("The emoji hidden character is refused",
                 () -> assertEquals(LedgerTextCheck.HIDDEN_CHARACTERS, refusal.detail(),
-                        "an emoji joined by U+200D is a hidden character"),
+                        "the emoji sequence is refused as hidden characters"),
                 () -> assertTrue(refusal.position() > 0, "the emoji sequence position is named"));
     }
 
