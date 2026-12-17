@@ -22,6 +22,12 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.function.Function;
 
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
@@ -42,10 +48,6 @@ import de.planmarshall.workflow.primitive.StartSources.LessonUnavailable;
 import de.planmarshall.workflow.primitive.StartSources.PremiseAnswer;
 import de.planmarshall.workflow.primitive.StartSources.StoreOutcome;
 import de.planmarshall.workflow.task.TestLocks;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The lesson and local-changes source branches: each lesson branch (unavailable with its state, premise gone, use
@@ -179,7 +181,7 @@ class StartSourceLessonLocalTest {
                 "A check remedy should be in the manifest source");
 
         assertInstanceOf(StoreOutcome.None.class, StartSources.premiseAnswer(PremiseAnswer.REMOVE, lesson,
-                premiseGone.evidence(), lessonStore, null, lessonId, NOW, null, entries, entryId),
+                        premiseGone.evidence(), lessonStore, null, lessonId, NOW, null, entries, entryId),
                 "Remove should add nothing");
 
         try (var lock = locks.openTransaction()) {
@@ -192,7 +194,7 @@ class StartSourceLessonLocalTest {
         }
         var resolution = lessonStore.get(lessonId);
         assertTrue(resolution instanceof LessonResolution.Found found
-                        && found.lesson().frontMatter().status() == LessonFrontMatter.Status.RETIRED,
+                && found.lesson().frontMatter().status() == LessonFrontMatter.Status.RETIRED,
                 "The lesson store should hold the retired lesson");
     }
 

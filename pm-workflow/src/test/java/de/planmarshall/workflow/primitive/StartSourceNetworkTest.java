@@ -13,6 +13,7 @@ import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -21,9 +22,21 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
+
+
+import org.junit.jupiter.api.BeforeEach;
+
+import org.easymock.EasyMock;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.spi.CredentialIdentity;
+import de.planmarshall.core.spi.GrantCheckPort;
 import de.planmarshall.core.spi.IssueView;
 import de.planmarshall.core.spi.ProviderReadPort;
 import de.planmarshall.core.spi.ProviderReadResult;
@@ -34,17 +47,11 @@ import de.planmarshall.core.store.PendingEntryRecord;
 import de.planmarshall.core.store.PendingEntryRecord.Bootstrap;
 import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.SourceManifest;
 import de.planmarshall.workflow.primitive.StartSources.Repository;
 import de.planmarshall.workflow.primitive.StartSources.Resolved;
 import de.planmarshall.workflow.primitive.StartSources.StoreOutcome;
 import de.planmarshall.workflow.task.TestLocks;
-import java.util.List;
-import java.util.Optional;
-import java.util.function.Function;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The issue and pull request references and read causes: every reference form becomes the issue or pull request URL,
@@ -75,7 +82,7 @@ class StartSourceNetworkTest {
         Files.createDirectories(workspace.resolve(PendingEntryStore.DIRECTORY));
         entries = new PendingEntryStore(workspace);
         locks = new TestLocks();
-        audit = org.easymock.EasyMock.createNiceMock(AuditSink.class);
+        audit = EasyMock.createNiceMock(AuditSink.class);
         entryId = new EntryId("ent-%016x".formatted(0x2abcL));
         try (var lock = locks.openTransaction()) {
             lock.acquire(workspace.lockKey());
@@ -118,7 +125,7 @@ class StartSourceNetworkTest {
 
         assertEquals("https://github.com/plan-marshall/pm-mcp-core/issues/42", number.reference().url(),
                 "A number should become the project issue URL");
-        assertEquals(false, number.reference().otherRepository(), "The own repository is not another one");
+        assertFalse(number.reference().otherRepository(), "The own repository is not another one");
         assertEquals("https://github.com/plan-marshall/pm-mcp-core/issues/42", ownUrl.reference().url(),
                 "An issue URL should stay its URL");
         assertEquals("https://github.com/plan-marshall/pm-mcp-core/pull/7", prNumber.reference().url(),
@@ -145,7 +152,7 @@ class StartSourceNetworkTest {
         replay(provider);
 
         var outcome = withoutCommit(tx -> StartSources.storeIssue(tx, entries, entryId, "11", OWN, null,
-                de.planmarshall.core.spi.GrantCheckPort.none(), provider, NOW));
+                GrantCheckPort.none(), provider, NOW));
 
         var failed = assertInstanceOf(StoreOutcome.Failed.class, outcome, "A private issue without credential fails");
         assertEquals("no_credential", failed.cause(), "The cause should be no_credential");
@@ -165,7 +172,7 @@ class StartSourceNetworkTest {
         replay(provider);
 
         var outcome = inWorkspace(tx -> StartSources.storeIssue(tx, entries, entryId, "12", OWN, null,
-                de.planmarshall.core.spi.GrantCheckPort.none(), provider, NOW));
+                GrantCheckPort.none(), provider, NOW));
 
         assertInstanceOf(StoreOutcome.Stored.class, outcome, "A public issue should store without credential");
     }
@@ -184,10 +191,10 @@ class StartSourceNetworkTest {
         replay(provider);
 
         var outcome = inWorkspace(tx -> StartSources.storePullRequest(tx, entries, entryId, "8", OWN, null,
-                de.planmarshall.core.spi.GrantCheckPort.none(), provider, NOW));
+                GrantCheckPort.none(), provider, NOW));
 
         var stored = assertInstanceOf(StoreOutcome.Stored.class, outcome, "The owned PR should store");
-        assertEquals(de.planmarshall.core.store.SourceManifest.Trust.TRUSTED,
+        assertEquals(SourceManifest.Trust.TRUSTED,
                 stored.source().trust(), "An operator-authored PR should be trusted");
     }
 }
