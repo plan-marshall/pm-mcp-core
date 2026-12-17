@@ -273,10 +273,7 @@ public class ConfigFileReader {
             return value.isString() && CREDENTIAL_KEY.matcher(value.text().orElse("")).matches();
         }
         if ("project.integrations.github-code-scanning.tools".equals(key)) {
-            return value.isArray() && !value.elements().isEmpty() && value.elements().size() <= 64
-                    && value.elements().stream().allMatch(child -> child.isString()
-                    && child.text().map(text -> !text.isEmpty()
-                    && text.codePointCount(0, text.length()) <= 128).orElse(false));
+            return isCodeScanningTools(value);
         }
         return switch (domain) {
             case ConfigValueDomain.Enumeration(var values) -> value.isString()
@@ -292,5 +289,12 @@ public class ConfigFileReader {
             case ConfigValueDomain.Union(var alternatives) -> alternatives.stream()
                     .anyMatch(alternative -> admits(alternative, value, key));
         };
+    }
+
+    private static boolean isCodeScanningTools(JsonNode value) {
+        return value.isArray() && !value.elements().isEmpty() && value.elements().size() <= 64
+                && value.elements().stream().allMatch(child -> child.isString()
+                && child.text().map(text -> !text.isEmpty()
+                && text.codePointCount(0, text.length()) <= 128).orElse(false));
     }
 }

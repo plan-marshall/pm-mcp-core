@@ -120,6 +120,7 @@ public final class GitHubClient {
     private static final String CODE_SCANNING = "/code-scanning/";
     private static final String PATCH = "PATCH";
     private static final String MESSAGE = "message";
+    private static final String ERROR = "error";
     private static final String PER_PAGE_100 = "&per_page=100";
     private static final String MOST_RECENT_INSTANCE = "most_recent_instance";
     /**
@@ -536,7 +537,7 @@ public final class GitHubClient {
     /** The provider's own reason in an error body: {@code message} (GitHub) or {@code error}. */
     private static String reasonOf(String body) {
         Object json = Json.parseOrNull(body).orElse(null);
-        for (String key : List.of(MESSAGE, "error")) {
+        for (String key : List.of(MESSAGE, ERROR)) {
             Optional<String> reason = Json.string(json, key).filter(value -> !value.isBlank());
             if (reason.isPresent()) {
                 return reason.get();
@@ -1551,7 +1552,7 @@ public final class GitHubClient {
         for (Object entry : entries) {
             Optional<String> tool = text(entry, "tool", MEMBER_NAME);
             Optional<String> commit = text(entry, "commit_sha");
-            if (tool.isEmpty() || commit.isEmpty() || !(Json.at(entry, "error").orElse(null) instanceof String err)) {
+            if (tool.isEmpty() || commit.isEmpty() || !(Json.at(entry, ERROR).orElse(null) instanceof String err)) {
                 return Result.of(Result.Outcome.FAILED,
                         "a code-scanning analysis carries no tool, commit or error member");
             }
@@ -1866,7 +1867,7 @@ public final class GitHubClient {
     private static CheckRuns.Conclusion commitStatusConclusion(String state) {
         return switch (state) {
             case "success" -> CheckRuns.Conclusion.SUCCESS;
-            case "failure", "error" -> CheckRuns.Conclusion.FAILURE;
+            case "failure", ERROR -> CheckRuns.Conclusion.FAILURE;
             default -> CheckRuns.Conclusion.NONE;
         };
     }
