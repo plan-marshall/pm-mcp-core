@@ -126,7 +126,8 @@ class EngineEventTest {
             assertAll(
                     () -> assertEquals("b-0000000000000001", started.activeJobBinding().orElseThrow().jobId(),
                             "the new job id is bound to the start"),
-                    () -> assertEquals(new JobStarter.StartRequest(PLAN_ID, "execute.build", "test.fate"),
+                    () -> assertEquals(JobStarter.StartRequest.builder()
+                                    .scopeId(PLAN_ID).stateId("execute.build").primitiveId("test.fate").build(),
                             fixtures.jobRequests.getValues().getFirst(),
                             "the start request names the job state"),
                     () -> assertEquals("handed_back", assertInstanceOf(EngineStep.Ended.class, refused,

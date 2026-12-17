@@ -33,6 +33,7 @@ import org.jspecify.annotations.Nullable;
  * @param formatVersion        the version of the record format; always 1
  * @param findingId            the id of the finding, {@code F-} followed by digits
  * @param source               the kind of producer that filed the finding
+ * @param findingType          the type of a finding whose producer declares one; nullable
  * @param provider             the id of the code analysis provider iff {@code source} is
  *                             {@link FindingSourceKind#ANALYSIS}; {@code null} otherwise
  * @param ciFailure            the failed check iff {@code source} is {@link FindingSourceKind#CI}; {@code null}
@@ -89,6 +90,7 @@ public record Finding(
 int formatVersion,
 String findingId,
 FindingSourceKind source,
+@Nullable FindingType findingType,
 @Nullable String provider,
 @Nullable CiFailure ciFailure,
 @Nullable FindingPhase phase,
