@@ -74,9 +74,10 @@ before adjacency or impact is answered.
 per-module parsed discovery job facts (`jobFacts`, module id to job-fact key to `DiscoveryJobOutput`) and the recorded
 outputs of the enrolled `edge_resolver` project-script jobs (`edgeResolverJobs`, each an `EdgeResolverJobOutput` with the
 script id and the parsed `JsonValue` output, or no output for a job that failed); the body is recorded in the
-specification and ADR core-architecture/003. The two-argument constructor of the PLAN-AR-01 shape stays for a context
-without job facts or script outputs, and a builder that omits `jobFacts` or `edgeResolverJobs` answers empty
-collections. A job-fact key is the stored `<build system>.<template>` (for example `maven.modules`);
+specification and ADR core-architecture/003. A builder that omits `jobFacts` or `edgeResolverJobs` answers empty
+collections, the canonical constructor accepts a `null` `jobFacts` or `edgeResolverJobs` as the empty collection, and
+the two nullable components carry `@Nullable` under `@NullMarked`; the two-argument PLAN-AR-01 constructor is removed.
+A job-fact key is the stored `<build system>.<template>` (for example `maven.modules`);
 `discoveryOutput(moduleId, buildSystem)` reads that one qualified key.
 
 [cols="1,2,3"]

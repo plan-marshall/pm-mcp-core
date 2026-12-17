@@ -168,11 +168,27 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
     /** The name of the event that records the end of a plan, the operator's or the release of its project (PM-WF-23). */
     public static final String PLAN_ENDED = "plan_ended";
 
+    /** The name of the event that records one act taken on a hold (PM-WF-23; State Catalogue § Holds and Their Acts). */
+    public static final String HOLD_ACTED = "hold_acted";
+
+    /** The detail of a hold act that names the hold by its id. */
+    public static final String DETAIL_HOLD_ID = "hold_id";
+
+    /** The detail of a hold act that names the act taken, by its wire name. */
+    public static final String DETAIL_ACT = "act";
+
     /** The name of the event that records the operator's change of a plan's own settings (PM-WF-25). */
     public static final String PLAN_SETTINGS_CHANGED = "plan_settings_changed";
 
     /** The detail of a plan's end that names its outcome by its wire name. */
     public static final String DETAIL_OUTCOME = "outcome";
+
+    /**
+     * The detail of a plan's end that names the operator's choice about an open pull request by its wire name, so
+     * the choice a later reader owes an act on is recorded in the audit log and not only in the returned
+     * confirmation (PLAN-CL-17 D8).
+     */
+    public static final String DETAIL_PULL_REQUEST = "pull_request";
 
     /** The detail of an operator act on a plan that names the plan by its id. */
     public static final String DETAIL_PLAN_ID = "plan_id";
@@ -650,16 +666,64 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      * @param reason        why the plan ends
      * @param channel       the channel of the act: {@code cli}, {@code web} or {@code server}
      * @param deviceId      the paired device of a {@code web} act; {@code null} on the other channels
+     * @param pullRequest   the operator's choice about an open pull request, by its wire name
      * @param transactionId the id of this one record, issued by the transaction that writes the outcome
      * @return the record of the end
      * @throws NullPointerException if a required argument is {@code null}
      */
     public static AuditEvent planEnded(String planId, String outcome, String reason, String channel,
-            @Nullable String deviceId, String transactionId) {
+            @Nullable String deviceId, String pullRequest, String transactionId) {
         var details = planActivityDetails(planId, channel, deviceId, transactionId);
         details.put(DETAIL_OUTCOME, Objects.requireNonNull(outcome, DETAIL_OUTCOME));
         details.put(DETAIL_REASON, Objects.requireNonNull(reason, DETAIL_REASON));
+        details.put(DETAIL_PULL_REQUEST, Objects.requireNonNull(pullRequest, "pullRequest"));
         return new AuditEvent(PLAN_ENDED, CATEGORY_OPERATOR, OUTCOME_SUCCEEDED, details);
+    }
+
+    /**
+     * The record of one act taken on a hold (PM-WF-23; State Catalogue § Holds and Their Acts): an {@code operator}
+     * record whose outcome is {@code succeeded}, or {@code failed} for an act its seam refused (a spent re-offer
+     * budget, a store that still does not verify), with the details every operator act carries — the scope, the
+     * channel and, on the {@code web} channel, the paired device — beside the hold, its kind and cause, the act and
+     * the operator's reason.
+     *
+     * @param scopeType     the type of the scope, {@code plan} or {@code epic}
+     * @param scopeId       the id of the plan or epic
+     * @param holdId        the id of the hold the act was taken on
+     * @param kind          the kind of the hold, by its wire name
+     * @param cause         the cause of the hold, by its wire name
+     * @param act           the act taken, by its wire name
+     * @param channel       the channel of the act: {@code cli} or {@code web}
+     * @param deviceId      the paired device of a {@code web} act; {@code null} on the {@code cli} channel
+     * @param reason        the operator's reason of the act
+     * @param outcome       whether the act took effect: {@link #OUTCOME_SUCCEEDED} or {@link #OUTCOME_FAILED} for an
+     *                      act its seam refused (a spent re-offer budget, a store that still does not verify)
+     * @param transactionId the id of this one record
+     * @return the record of the act
+     * @throws NullPointerException     if a required argument is {@code null}
+     * @throws IllegalArgumentException if the outcome is neither {@code succeeded} nor {@code failed}
+     */
+    public static AuditEvent holdActed(String scopeType, String scopeId, String holdId, String kind, String cause,
+            String act, String channel, @Nullable String deviceId, String reason, String outcome,
+            String transactionId) {
+        var details = new LinkedHashMap<String, Object>();
+        details.put(DETAIL_SCOPE_TYPE, Objects.requireNonNull(scopeType, "scopeType"));
+        details.put(DETAIL_SCOPE_ID, Objects.requireNonNull(scopeId, "scopeId"));
+        details.put(DETAIL_HOLD_ID, Objects.requireNonNull(holdId, "holdId"));
+        details.put(DETAIL_KIND, Objects.requireNonNull(kind, "kind"));
+        details.put(DETAIL_CAUSE, Objects.requireNonNull(cause, DETAIL_CAUSE));
+        details.put(DETAIL_ACT, Objects.requireNonNull(act, "act"));
+        details.put(DETAIL_CHANNEL, Objects.requireNonNull(channel, DETAIL_CHANNEL));
+        if (deviceId != null) {
+            details.put(DETAIL_DEVICE_ID, deviceId);
+        }
+        details.put(DETAIL_REASON, Objects.requireNonNull(reason, DETAIL_REASON));
+        details.put(DETAIL_TRANSACTION_ID, Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT));
+        var checkedOutcome = Objects.requireNonNull(outcome, DETAIL_OUTCOME);
+        if (!OUTCOME_SUCCEEDED.equals(checkedOutcome) && !OUTCOME_FAILED.equals(checkedOutcome)) {
+            throw new IllegalArgumentException("'outcome' is neither succeeded nor failed: " + checkedOutcome);
+        }
+        return new AuditEvent(HOLD_ACTED, CATEGORY_OPERATOR, checkedOutcome, details);
     }
 
     /**

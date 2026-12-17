@@ -1,0 +1,87 @@
+= ADR 012: The Review Commit Writes the Dispositions in a Crash-Resumable Order Under the Epic Lock
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-16
+
+== Context
+
+The review writes the operator's dispositions from `epics/<epic_id>/review.json` to the epic's ledger in one write under
+the epic lock: each disposition appends its register record, a promoted item stages its queue row through
+`EpicQueueStore` and its section through `EpicSpec` under the same surface and section checks as a decomposition, and the
+draft is cleared last (Model Work § The Review; Store Schemas § Findings and Watches Registers; R14). A promotion whose
+row fails a check stays a disposition the operator corrects, so `done` is not offered while one fails, and the review
+is refused on an ended epic through `EpicActGuard` before a draft is opened or committed (B-1).
+
+== Decision
+
+`ReviewCommit` (in `de.planmarshall.workflow.epic`) holds the commit. `ReviewCommit.reviewRefusal(header,
+machineTerminalReason)` answers `act_not_available` through `EpicActGuard` over `EpicAct.REVIEW` on a terminal or
+released epic, and the commit makes the same check before its first write. `promotionFindings(draft, view)` runs
+`DecompositionChecks.check` over a synthetic decomposition draft built from the promoted rows and sections, with the
+committed rows, the epic header and the workspace view as its context — so the staging check, the section parse, the
+workstream, prerequisite acyclicity and the source-claim checks apply unchanged — and adds the duplicate `plan_id` and
+section-anchor collision findings, treating an existing row or section equal to the promotion as the idempotent result
+of a crashed attempt. `doneOffered` is `promotionFindings(...).isEmpty()`, and the commit refuses with
+`review_not_ready` and the findings before writing anything when a promotion fails.
+
+Before the first write the commit recovers the epic scope's pending journal under the epic lock, so a journaled newer
+draft is applied before the binding check instead of being deleted as if it were the old one. It then reads the saved
+draft and requires it to equal the draft being committed; a saved draft that differs is refused and left in place, so
+the commit never clears a revision it did not apply. A missing saved draft is accepted only when every disposition is
+already applied to the ledger, the state a crash after the draft deletion resumes from.
+
+The preflight validates every disposition under the same lock before publishing any part of the batch: every item
+exists, the current record is either already the disposition's target in its expected register (a retry of an applied
+write; the reviewed register for register-preserving dispositions, `watches` for a `move_to_watches` retry) or
+unchanged since the saved draft (`updated_at` not after the draft's and still in the reviewed register), a
+`move_to_watches` of an item already in the watches is refused, and a promotion refuses unreadable queue rows naming
+each file, another register item already promoted to the same plan id, and any existing queue row not owned by the
+promoted item.
+
+The commit runs with one outer epic-lock transaction (each store write opens its own transaction under the same
+reentrant lock) and applies each item's disposition in draft order: a promoted item writes its section through
+`EpicSpec.writeSection`, then its register record with the state `promoted` and `promoted_to` the row, then its queue
+row through `EpicQueueStore.create`; every other disposition appends its register record through `EpicRegisters`.
+The section and register record precede the row so a staged row never becomes visible to admission before the handoff
+is recorded. Each write is idempotent: a section with the same canonical text (line endings normalised and trailing
+blank lines trimmed as `EpicSpec.read` returns it, preserving a leading blank line) is skipped on retry; a register
+record semantically equal to the disposition's target (ignoring `updated_at`) is not appended again; and a queue row is
+skipped when the item is already promoted to it with the same staged fields (also when the row has since advanced).
+The draft store deletion is the last write and refuses while the scope's journal stays open after recovery (deferred
+audit delivery). A `WriteHook` is called after each write so a test can inject a crash between any two of them; the
+crash test compares the ledgers with a frozen clock. Only `disposition` members are read; a model's `proposal` without
+the operator's accept reaches no register record.
+
+== Alternatives Considered
+
+1. *Reuse `DecompositionCommit`.* _Rejected_: it writes the intent, workstreams, lifecycle and dropped rows of a
+   decomposition draft; a review writes register dispositions, possibly one promoted row and section, under a different
+   ready condition.
+2. *Write the queue row before the register record.* _Rejected_: a crash would leave a staged row visible to plan
+   admission while the item is not yet recorded as promoted. The section is written first, then the register record,
+   then the row; a crash between them resumes idempotently, and an already advanced row is recognized by the promoted
+   item's `promoted_to`.
+3. *Let the commit stage a promotion that fails one check and leave the failure for the next attempt.* _Rejected_: a
+   failed promotion stays a disposition the operator corrects, and `done` is not offered while one fails.
+
+== Consequences
+
+* A crash between any two writes resumes to the same logical ledger records; the test compares the bytes under a
+  frozen clock, and with a live clock a later attempt stamps the remaining writes with its own instant.
+* A review commit on a terminal or released epic is refused before any draft or ledger change.
+* A review draft holding only model proposals commits nothing and clears the draft; the proposals never become register
+  records without the operator's accept.
+
+== Source
+
+* Work package link:../../../../doc/plans/epic-review.adoc[`epic-review`], PLAN-CL-11 deliverable 3
+* link:../../../../doc/specification/model-work/08-epic-coordination.adoc#epic-review[Model Work § The Review]
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-registers[Store Schemas § Findings and Watches Registers]
+* `pm-workflow/src/main/java/de/planmarshall/workflow/epic/ReviewCommit.java`,
+  `pm-workflow/src/test/java/de/planmarshall/workflow/epic/ReviewCommitTest.java`

@@ -729,6 +729,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionBlocksTest.java
 link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionPartReaderTest.java[DecisionPartReaderTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/DecisionAnswerEndpointTest.java[DecisionAnswerEndpointTest] (one answer wins, a test per refusal, none changing the record),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/QuestionContinuationTest.java[QuestionContinuationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/ResumeGateTest.java[ResumeGateTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/QuestionBoundTest.java[QuestionBoundTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_question_log[Scope Stores Developer Guide § The Question Log],
@@ -784,14 +785,18 @@ link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/013-the-observation-valu
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/014-behind-is-three-valued.adoc[ADR provider-ci/014],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/015-the-observation-reads-github-through-graphql.adoc[ADR provider-ci/015],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/018-the-queue-state-of-a-pull-request-that-left-the-queue.adoc[ADR provider-ci/018],
-link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/019-a-failing-check-and-an-unavailable-queue-are-refusals-of-their-own.adoc[ADR provider-ci/019]
+link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/019-a-failing-check-and-an-unavailable-queue-are-refusals-of-their-own.adoc[ADR provider-ci/019],
+link:../pm-providers/pm-provider-github/doc/adr/provider-github/002-the-observation-carries-the-review-decision-and-the-head-check-rollup.adoc[ADR provider-github/002]
 
 Implementation (the CI contract's part of `finalize.merge-dispatch` and `finalize.merge-refused`, as far as the provider
 modules carry it: the merge `ci.merge`, the enqueue `ci.enqueue` and the queue membership `ci.queue-membership`, each
 bound to the expected head SHA, the closed `MergeOutcome` whose `accepted`, `enqueued`, `enqueued_indeterminate`,
 `head_moved` and `not_mergeable` members are all `OK` values and whose merge commit is optional, the `MergeMethod` of the
 project key `merge_method`, the queue membership's finding with its completeness, the closed `MergeRefusal` of the twelve
-members with its status-and-text table per forge and its one follow-up read on an ambiguous refusal, the GitHub merge
+members with its status-and-text table per forge and its one follow-up read on an ambiguous refusal, the GitHub
+enqueue's moved head read from the observation's head comparison beside the marker fast path and the GitHub `BLOCKED`
+merge state read from the review decision and head check rollup, GitLab's `422` classified from the merge request's
+`detailed_merge_status` with no table row, the GitHub merge
 through `PUT /repos/{owner}/{repo}/pulls/{n}/merge` with `MERGE` and the merge-queue entries through the GraphQL
 `mergeQueue` document with `MERGE_QUEUE_READ`, and the GitLab merge bound to the project's derived fact
 `merge_methods_allowed` and the merge train's add and active cars):
@@ -1094,6 +1099,40 @@ Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_decomposition_
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decomposition_its_checks_the_commit_and_the_re_cut[Epic Package Developer Guide § The Decomposition, Its Checks, the Commit and the Re-cut],
 link:../pm-core/doc/adr/core-store/120-the-decomposition-draft-and-the-staged-spec-are-core-store-records.adoc[ADR core-store/120],
 link:../pm-workflow/doc/adr/workflow-epic/009-the-decomposition-commit-is-resumable-and-the-recut-evaluation-splits-the-proposal.adoc[ADR workflow-epic/009]
+
+Implementation (of the registers semantics of PM-WF-15: the register-item submits, the state moves, the watch re-check,
+the watch-trigger check provided as the predicate value the assembly hands to `EpicNextWork` for its `watch_fired`
+outcome and the new findings offered through the needs-operator port): link:../pm-core/src/main/java/de/planmarshall/core/service/NeedsOperatorSource.java[NeedsOperatorSource],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicRegisters.java[EpicRegisters]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicRegistersTest.java[EpicRegistersTest],
+link:../pm-core/src/test/java/de/planmarshall/core/service/NeedsOperatorSourceTest.java[NeedsOperatorSourceTest]
+
+Documentation (the registers semantics): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_registers_the_watch_trigger_check_and_the_new_findings[Epic Package Developer Guide § The Registers, the Watch Trigger Check and the New Findings],
+link:../pm-core/doc/developer/core-store.adoc#_engine_ports[Scope Stores Developer Guide § Engine Ports],
+link:../pm-workflow/doc/adr/workflow-epic/010-the-registers-apply-the-submits-and-the-watch-check-is-a-value.adoc[ADR workflow-epic/010]
+
+Implementation (of the review draft and its read-back guard of PM-WF-15: the draft record with its trigger and drafted
+row, its strict codec and machine-scope store, and the accept/discard/instruct-again/accept-remaining guard):
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewDraft.java[ReviewDraft],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewDraftCodec.java[ReviewDraftCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewDraftStore.java[ReviewDraftStore]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewDraftStoreTest.java[ReviewDraftStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewDraftSchemaParityTest.java[ReviewDraftSchemaParityTest]
+
+Documentation (the review draft): link:../pm-core/doc/developer/core-store.adoc#_the_review_draft[Scope Stores Developer Guide § The Review Draft],
+link:../pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc[ADR core-store/121],
+link:../pm-workflow/doc/adr/workflow-epic/011-a-model-proposal-becomes-a-disposition-only-through-the-read-back.adoc[ADR workflow-epic/011]
+
+Implementation (of the review commit and the promotion checks of PM-WF-15: the one-write ledger commit in its
+crash-resumable order, the promotion staged under the decomposition checks, the done condition and the EpicActGuard
+refusal on an ended epic): link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/ReviewCommit.java[ReviewCommit]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/ReviewCommitTest.java[ReviewCommitTest]
+
+Documentation (the review commit): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_review_commit[Epic Package Developer Guide § The Review Commit],
+link:../pm-workflow/doc/adr/workflow-epic/012-the-review-commit-writes-the-dispositions-in-a-crash-resumable-order.adoc[ADR workflow-epic/012]
 
 Implementation (of the through predicate, the archive check and the completion review's record of the epic workflow):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicThrough.java[EpicThrough],
@@ -1742,6 +1781,39 @@ Documentation: link:../pm-workflow/doc/developer/workflow-task.adoc#_the_operato
 link:../pm-core/doc/developer/core-store.adoc#_the_plan_outcome[Scope Stores Developer Guide § The Plan Outcome],
 link:../pm-workflow/doc/adr/workflow-task/008-an-end-is-classified-by-the-activity.adoc[ADR workflow-task/008],
 link:../pm-workflow/doc/adr/workflow-engine/030-the-pause-drains-only-the-non-waiting-merge-states.adoc[ADR workflow-engine/030]
+
+Implementation (of the holds and their acts: the one hold record with its six kinds and closed causes per kind, the
+`stalled` hold converted without losing a member, the act surface that validates, audits with channel and device and
+answers with the hold as it stands, the acts of `stalled` through the step port and the operator's recycle cause and
+of `integrity_hold` clearing only their own cause with the release's one `integrity_hold` wait row, the scope's
+cancel through `ScopeEnd` with `PlanOutcome.classify`'s outcome, the widened detector port of the self-release and
+the act-release report through `ReportSink`; the raisers of `integrity_breach` and its list of causes in the status
+schema, with the codec and the raise in one transaction): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/Hold.java[Hold],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldKind.java[HoldKind],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldActs.java[HoldActs],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/StalledScopeDetector.java[StalledScopeDetector],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldReleasedReport.java[HoldReleasedReport],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/ScopeStepNow.java[ScopeStepNow],
+link:../pm-core/src/main/java/de/planmarshall/core/service/AuditEvent.java[AuditEvent] (`holdActed`),
+link:../pm-core/src/main/java/de/planmarshall/core/store/IntegrityBreachRaise.java[IntegrityBreachRaise],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus] (the integrity causes),
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/HoldTest.java[HoldTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/HoldActsTest.java[HoldActsTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/HoldReleasedReportTest.java[HoldReleasedReportTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/StalledScopeDetectorTest.java[StalledScopeDetectorTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerRecyclingTest.java[WorkerRecyclingTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/IntegrityBreachRaiseTest.java[IntegrityBreachRaiseTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/JournalRollForwardStepTest.java[JournalRollForwardStepTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/enrolment/EnrolmentCheckTest.java[EnrolmentCheckTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/SubprocessJobRunnerTest.java[SubprocessJobRunnerTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_holds_and_their_acts[Runtime Start Developer Guide § Holds and Their Acts],
+link:../pm-core/doc/developer/core-spi.adoc#_the_engine_ports[Primitive SPI § The Engine Ports],
+link:../pm-core/doc/developer/core-store.adoc#_the_integrity_breach_and_its_causes[Scope Stores § The Integrity Breach and Its Causes],
+link:../pm-runtime/doc/adr/runtime-start/030-one-hold-record-and-one-act-surface.adoc[ADR runtime-start/030],
+link:../pm-core/doc/adr/core-store/122-the-integrity-breach-carries-a-list-of-causes.adoc[ADR core-store/122]
 
 Implementation (of the epic's archive check, archive ledger, cancel and epic half of `ScopeEnd`:
 `EpicThrough`, `EpicArchiveCheck`, `EpicArchiveLedger`, `EpicCancel`, `EpicScopeEnd`, the epic-scope task withdrawal
@@ -3697,7 +3769,9 @@ element 0 the enrolled executable and not checked, and `{{tools}}` naming no too
 vector that does not conform refuses the launch as `argument_rejected`, recorded
 `refused`; the profile validation refuses two adjacent slots in one launch argument and two slots of unknown value
 separated by a literal, and an unknown slot before a known value is anchored from the right end, so every slot of a
-validated profile has a bound):
+validated profile has a bound; `headless.inline_settings` is validated as `null` or an object without the server's
+`agent` and `mcp` keys and merged into the launch's inline configuration document beside the server's agent and MCP
+configuration, resolving `{{provider}}` from the worker's model, while a `null` member keeps the bare agent map):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/WorkerVectorCheck.java[WorkerVectorCheck],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/HeadlessBlock.java[HeadlessBlock],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/launch/LaunchComposer.java[LaunchComposer],
@@ -3724,7 +3798,11 @@ link:../pm-runtime/doc/developer/runtime-launch.adoc#_the_composed_vector_check[
 Composed-Vector Check],
 link:../pm-runtime/doc/adr/runtime-launch/010-the-composed-vector-is-parsed-back.adoc[ADR runtime-launch/010],
 link:../pm-runtime/doc/adr/runtime-launch/014-the-vector-check-bounds-a-slot-by-known-values-and-both-ends.adoc[ADR
-runtime-launch/014]
+runtime-launch/014],
+link:../pm-runtime/doc/adr/runtime-launch/016-the-launch-merges-inline-settings-beside-the-servers-parts.adoc[ADR
+runtime-launch/016],
+link:../pm-core/doc/adr/core-profile/028-inline-settings-is-a-null-or-object-without-the-server-keys.adoc[ADR
+core-profile/028]
 
 Implementation (the usage accumulation and the multi-turn window of `headless.usage`: the closed `per_turn` or
 `running_total` name, absent read as `per_turn`; the window that excludes the result line and counts a running total as
@@ -3930,8 +4008,8 @@ link:../pm-core/doc/adr/core-profile/018-the-stage-model-owns-the-records-closed
 link:../pm-core/doc/adr/core-profile/019-the-candidate-and-the-record-writer.adoc[ADR core-profile/019]
 
 What stays PLAN-V2-148's, the one list of it: the per-value completeness of `values[]` beyond the five claim-bearing
-entries; the recorded fixtures of the stage `events`; the checks of `headless.inline_settings` and `headless.loaded` in
-`ProfileValidator`; the real recordings that replace the synthetic fixtures below `recorded/`; and the `StageTokens`
+entries; the recorded fixtures of the stage `events`; the checks of `headless.loaded` in `ProfileValidator`; the real
+recordings that replace the synthetic fixtures below `recorded/`; and the `StageTokens`
 figures `HarnessVerification.requireStageTokens` does not hold the caller to. Owed in `pm-mcp-clients`: the five shipped
 `pm-api` profiles declare `headless.usage.accumulation`.
 
@@ -4814,6 +4892,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/Asciidoc
 link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocFormatter.java[AsciidocFormatter],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidoctorInvocation.java[AsciidoctorInvocation],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidoctorDiagnostics.java[AsciidoctorDiagnostics],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/BlockTracker.java[BlockTracker],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/DocumentFinding.java[DocumentFinding],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/DocumentVerbOutcome.java[DocumentVerbOutcome]
 
@@ -5283,12 +5362,13 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-2[PM-WORK-2
 Implementation (the queue task record, the queue of a project below `projects/<project_id>/queue/` and of the machine
 below `machine/queue/`, the persisted generation fence, the activity journal of a task, and the protocol that offers,
 acknowledges, leases, fences, settles `submitted` and `infeasible`, closes `lost`, re-offers, records the off-track
-signals with their `security` audit record and delivers skills; the continuation after a question as far as the library
-and the supervisor already carry it — the form decided from the state, the role and the harness, the hold with its
-opening, closing and delivered-answer entries and its end at the token budget, the answer with its acknowledgement, the
-offer of a resumed suspension, the fallback and the question bound, and the form of that usage in the metrics row —
-whereas the supervisor that starts the resumed generation from the stored session and the launch of a resumable role
-are not wired here; the runtime that serves a task to a
+signals with their `security` audit record and delivers skills; the continuation after a question: the form decided from
+the state, the role and the harness, the hold with its opening, closing and delivered-answer entries and its end at the
+token budget, the answer with its acknowledgement, the offer of a resumed suspension, the resume gate's five pre-offer
+refusals and the unacknowledged offer, the fallback and the question bound, the restart sweep that releases dead leases
+and checks suspensions, the next task's `facts.answers`, the hold time excluded from the worker's job budget, and the
+form of that usage in the metrics row; the assembly's transport of the hold entries, its adapter over the gate and the
+factory that starts a resumed generation are owed outside (`plan-marshall-mcp`), and the runtime that serves a task to a
 harness worker, the worker launch, the `worker-task` unit of the assembly and the MCP tools are not wired here; the
 check of a submit's arguments against the link's closed schema is not implemented here, `TaskCall` carrying none
 (link:implementation-watch/model-work.adoc#PM-WATCH-DISP-78[PM-WATCH-DISP-78])): link:../pm-core/src/main/java/de/planmarshall/core/queue/QueueTaskRecord.java[QueueTaskRecord],
@@ -5302,6 +5382,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/queue/ActivityJournal.java[Ac
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/TaskProtocol.java[TaskProtocol],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/WaitAnswer.java[WaitAnswer],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/question/QuestionContinuation.java[QuestionContinuation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/question/ResumeGate.java[ResumeGate],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/question/QuestionBound.java[QuestionBound],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/hypermedia/AnswerFact.java[AnswerFact],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/hypermedia/Answers.java[Answers],
@@ -5321,7 +5402,9 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolInte
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/WorkerTaskUnitFixtureTest.java[WorkerTaskUnitFixtureTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/AuditLogSecurityAuditTest.java[AuditLogSecurityAuditTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolContinuationTest.java[TaskProtocolContinuationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolResumeGateTest.java[TaskProtocolResumeGateTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/QuestionContinuationTest.java[QuestionContinuationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/ResumeGateTest.java[ResumeGateTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/QuestionBoundTest.java[QuestionBoundTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/hypermedia/AnswersTest.java[AnswersTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/AdditionalRulesTest.java[AdditionalRulesTest],
@@ -5335,6 +5418,9 @@ link:../pm-workflow/doc/developer/workflow-hypermedia.adoc[Hypermedia Values Dev
 link:../pm-workflow/doc/adr/workflow-task/005-the-answer-is-delivered-in-memory-and-reopens-the-task.adoc[ADR workflow-task/005],
 link:../pm-workflow/doc/adr/workflow-question/001-the-form-is-decided-from-state-role-and-harness.adoc[ADR workflow-question/001],
 link:../pm-workflow/doc/adr/workflow-question/002-the-question-bound-counts-two-axes.adoc[ADR workflow-question/002],
+link:../pm-workflow/doc/adr/workflow-question/004-the-resume-gate-refuses-in-closed-order.adoc[ADR workflow-question/004],
+link:../pm-workflow/doc/adr/workflow-question/005-the-restart-sweep-releases-dead-leases-and-checks-suspensions.adoc[ADR workflow-question/005],
+link:../pm-runtime/doc/adr/runtime-worker/039-the-hold-pauses-the-worker-job-budget.adoc[ADR runtime-worker/039],
 link:../pm-workflow/doc/adr/workflow-hypermedia/001-answer-facts-is-a-typed-item.adoc[ADR workflow-hypermedia/001],
 link:../pm-core/doc/adr/core-queue/004-generation-fence-beside-the-queue.adoc[ADR core-queue/004],
 link:../pm-core/doc/adr/core-queue/005-record-combinations-checked-at-the-write-boundary.adoc[ADR core-queue/005],
@@ -5467,28 +5553,33 @@ link:../pm-workflow/doc/adr/workflow-consult/004-the-consultation-task-refuses-t
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-6[PM-WORK-6]
 
-Implementation (in part: the corpus sources, the import of their items fetched at the pinned commits with its result, the group and the contamination note an overlay row gives its items literally, and the validation of the corpus in Java; the calibration and the validation of the corpus in the build of the release are not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/CorpusImport.java[CorpusImport],
-link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/ImportResult.java[ImportResult],
+Implementation (in part: the corpus's own items and their validation in Java, the import of the public sources in the unshipped module `pm-corpus-sources` that only the local verification runs, with its result, the group and the contamination note an overlay row gives its items literally; the calibration, the validation of the corpus in the build of the release and the local verification itself are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/ImportedItem.java[ImportedItem],
+link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/CorpusFields.java[CorpusFields],
 link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/CorpusValidator.java[CorpusValidator],
-link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/SourceManifest.java[SourceManifest],
-link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/SourceOverlay.java[SourceOverlay],
-link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/ImportedItem.java[ImportedItem],
-link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/ItemGenerator.java[ItemGenerator],
-link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/JGitSourceRepository.java[JGitSourceRepository],
-link:../pm-runtime/src/main/java/de/planmarshall/runtime/corpus/HuggingFaceSourceRepository.java[HuggingFaceSourceRepository],
-link:../pm-runtime/src/main/java/de/planmarshall/runtime/corpus/LfsBatchClient.java[LfsBatchClient]
+link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/CorpusImport.java[CorpusImport],
+link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/ImportResult.java[ImportResult],
+link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/SourceValidator.java[SourceValidator],
+link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/SourceManifest.java[SourceManifest],
+link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/SourceOverlay.java[SourceOverlay],
+link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/ItemGenerator.java[ItemGenerator],
+link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/JGitSourceRepository.java[JGitSourceRepository],
+link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/HuggingFaceSourceRepository.java[HuggingFaceSourceRepository],
+link:../pm-corpus-sources/src/main/java/de/planmarshall/corpus/sources/LfsBatchClient.java[LfsBatchClient]
 
-Verified by: link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/CorpusImportTest.java[CorpusImportTest] (the complete, partial and failed imports, and items of one source row that share a group and name each other in their contamination notes),
-link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/CorpusValidatorTest.java[CorpusValidatorTest] (a negative fixture per rule and a matched valid corpus, the group and the contamination note included),
+Verified by: link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/CorpusImportTest.java[CorpusImportTest] (the complete, partial and failed imports, and items of one source row that share a group and name each other in their contamination notes),
+link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/CorpusValidatorTest.java[CorpusValidatorTest] (a negative fixture per rule of the own items and a matched valid corpus, the group and the contamination note included),
+link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/SourceValidatorTest.java[SourceValidatorTest] (a negative fixture per rule of the items and of the sources),
 link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/ProductCorpusValidationTest.java[ProductCorpusValidationTest] (the product corpus valid with `transient_name` over the group and the contamination note),
-link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/ItemGeneratorTest.java[ItemGeneratorTest] (the group and the contamination note carried unchanged),
-link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/SourceOverlayCodecTest.java[SourceOverlayCodecTest] and link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/ImportedItemCodecTest.java[ImportedItemCodecTest] (the group and the contamination note read, written in schema order and refused outside their format),
-link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/CorpusSchemaResourcesTest.java[CorpusSchemaResourcesTest] and link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/CorpusPatternParityTest.java[CorpusPatternParityTest] (the schema resources with the two members, their pattern equal to the record's, and every patterned string bounded, each record bound equal to the schema's `maxLength`),
-link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitSourceRepositoryTest.java[JGitSourceRepositoryTest] (the import over fixture repositories on disk),
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/corpus/HuggingFaceSourceRepositoryTest.java[HuggingFaceSourceRepositoryTest] (the HTTPS fetch against a mock web server),
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/corpus/LfsBatchClientTest.java[LfsBatchClientTest] (the LFS download against a mock web server)
+link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/ProductCorpusSourcesValidationTest.java[ProductCorpusSourcesValidationTest] (the product corpus valid with its sources),
+link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/ItemGeneratorTest.java[ItemGeneratorTest] (the group and the contamination note carried unchanged),
+link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/SourceOverlayCodecTest.java[SourceOverlayCodecTest] and link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/ImportedItemCodecTest.java[ImportedItemCodecTest] (the group and the contamination note read, written in schema order and refused outside their format),
+link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/CorpusSchemaResourcesTest.java[CorpusSchemaResourcesTest], link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/CorpusSchemaResourcesTest.java[CorpusSchemaResourcesTest of `pm-corpus-sources`] and link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/CorpusPatternParityTest.java[CorpusPatternParityTest] (the schema resources with the two members, their pattern equal to the record's, and every patterned string bounded, each record bound equal to the schema's `maxLength`; no source schema in `pm-core`),
+link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/JGitSourceRepositoryTest.java[JGitSourceRepositoryTest] (the import over fixture repositories on disk),
+link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/HuggingFaceSourceRepositoryTest.java[HuggingFaceSourceRepositoryTest] (the HTTPS fetch against a mock web server),
+link:../pm-corpus-sources/src/test/java/de/planmarshall/corpus/sources/LfsBatchClientTest.java[LfsBatchClientTest] (the LFS download against a mock web server),
+link:../pm-core/src/test/java/de/planmarshall/core/BuildGuardsIT.java[BuildGuardsIT] (the module of the import depends on no module of the product but `pm-core` and `pm-api`)
 
-Documentation: link:../pm-core/doc/developer/core-role-corpus.adoc[Corpus Sources Developer Guide] (§ Formats, § Fetch and Import, § Testing for the group and the contamination note and the bounds of the patterned strings), link:../pm-core/doc/adr/core-role-corpus/007-group-and-contamination-written-literally.adoc[ADR 007 of `core.role.corpus`], link:../pm-core/doc/adr/core-role-corpus/009-bounded-patterned-strings.adoc[ADR 009 of `core.role.corpus`], link:../pm-providers/pm-provider-git/doc/developer/provider-git.adoc[Cache Repository Operations Developer Guide], link:../pm-runtime/doc/developer/runtime-corpus.adoc[Corpus Source Fetch Developer Guide]
+Documentation: link:../pm-core/doc/developer/core-role-corpus.adoc[The Verification Corpus Developer Guide] (§ Formats, § Validation, § Testing for the group and the contamination note and the bounds of the patterned strings), link:../pm-corpus-sources/doc/developer/corpus-sources.adoc[Corpus Sources Developer Guide] (§ Source Formats, § Fetch and Import, § Git Source Repository, § HTTPS Source Repository, § LFS Download, § Source Validation), link:../pm-core/doc/adr/core-role-corpus/007-group-and-contamination-written-literally.adoc[ADR 007 of `core.role.corpus`], link:../pm-core/doc/adr/core-role-corpus/009-bounded-patterned-strings.adoc[ADR 009 of `core.role.corpus`], link:../doc/adr/036-corpus-import-in-an-unshipped-module.adoc[repository ADR 036]
 
 The role qualification (the grading of a role's configuration, the record, its invalidation, the constant baseline, the judge instrument check and the conservative fallback of an unqualified role):
 

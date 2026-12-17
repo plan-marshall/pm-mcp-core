@@ -22,8 +22,8 @@ pool processes, and the kit's fetches on the closed outbound list. It is its own
 `pm-mcp-core-closure` on the operator's word of 2026-12-16, because the closure epic's Vision counts only index
 packages and the kit is milestone work that also reaches the providers, the server assembly and the clients. The epic
 is done when each item below is built in this repository, verified against the specifications named in it, and the
-parts owed outside this repository are delivered there. Staging has not started: no plan exists yet, and the first
-step is `decompose`.
+parts owed outside this repository are delivered there. Decomposed 2026-12-16 into five staged plans in three
+workstreams (see Decisions); the next step is `next`.
 
 The sources are the message `doc-review-2026-12-15-001` (the adversarial document review of 2026-12-15, landed as
 pm-mcp-core#968, merge `c60b9a1f3`), items 9 (the `ecosystems` half), 10, 11, 15, 16, 18 and 19, which the
@@ -33,7 +33,19 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 
 ## Queue annotations
 
-_None yet._
+- PLAN-KIT-01 (WS-01, 2 deliverables): admitted. The first to emit; PLAN-KIT-02 and PLAN-KIT-05 wait for it.
+- PLAN-KIT-02 (WS-01, 4): blocked on PLAN-KIT-01. Shares `RuntimeLogMessages.java` and the generated `doc/log-messages/pm-runtime.adoc` with
+  closure plans that log in `pm-runtime` (PLAN-CL-72 and PLAN-CL-94 running); the cross-check weighs the shared documents up to 4.0, so the
+  operator is asked at its emit.
+- PLAN-KIT-03 (WS-02, 5): admitted; at the cap of 5 deliverables. Appends to `OutboundCallsArchTest.java`, as PLAN-CL-74 (staged) does; the git half of the Guard of
+  `PM-WATCH-TOOL-30` is the providers epic's.
+- PLAN-KIT-04 (WS-02, 4): admitted. Shares `EnvelopePacker.java` with PLAN-CL-46 (staged): one file, no prompt.
+- PLAN-KIT-05 (WS-03, 3): blocked on PLAN-KIT-01. WAITS OUTSIDE THIS EPIC (R23): deliverable 3 reads the shipped skills of the domain records
+  that PLAN-AR-15 (`pm-mcp-core-architecture`, staged) builds, and a plan id of another epic cannot be a machine-read dependency, so the
+  orchestrator holds the emit until AR-15 has landed or the operator answers otherwise. Deliverables 1 and 2 stand alone. It shares five
+  files with PLAN-CL-74 (`transcribe` half of STORE-68): emit it after CL-74 has landed, or the operator answers the overlap question.
+- Overlaps the cross-check reports for every KIT plan are the shared documents (`doc/Traceability.adoc`, `doc/plans/README.adoc`,
+  `doc/plans/owed-outside.adoc`), each an append on the KIT side.
 
 ## Decisions
 
@@ -43,7 +55,24 @@ _None yet._
 - 2026-12-16 — Not in this epic: the kit's git fetch of a pin (the providers epic, `pm-mcp-core-providers`), the
   `pm-e2e` native catalogue test and the D5 corpus items (plan-marshall-mcp), the kit's client side
   (`PM-WATCH-CLIENT-24`, `PM-WATCH-CLI-33`, in pm-mcp-clients). The catalogue mechanism the kit's templates ride on
-  (item 1 of the message) is `PLAN-CL-93` of `pm-mcp-core-closure`: the kit's item 10 depends on it.
+  (item 1 of the message) is `PLAN-CL-93` of `pm-mcp-core-closure`, landed (#991): the kit's item 10 builds on it, and its Open Defect M2
+  (the catalogue digest and `EffectiveConfiguration.catalogues` have no production caller) binds PLAN-KIT-01.
+- 2026-12-16 — Decomposed at `origin/main` `186abed6b`: three workstreams, five plans, 18 deliverables, lane `runbook` on every row (operator,
+  2026-11-27). Item 10 is split into the records (PLAN-KIT-01) and the pool process (PLAN-KIT-02), because a catalogue like
+  `ReviewBotCatalogue` and a process lifecycle with confinement are two reviews.
+- 2026-12-16 — Item 19 (an envelope closes on a different `tools[]`) stays here as deliverable 4 of PLAN-KIT-04 and does not travel back to
+  `PLAN-CL-46` (orchestrator, confidence 85, the operator can reverse). Reasons: the spec of CL-46 declares no `tools[]` on its task record and
+  no plan of either epic builds the per-task source, so moving the rule buys it no caller; it is one rule on one file the packer owns; and
+  moving it means editing another epic's staged spec, which this orchestrator does not do. The landing of the packer rule says that its input
+  stays empty until a `tools[]` source exists.
+- 2026-12-16 — Item 18 (the unit text of D5, D6, D9: `kit-intake` terminals and the call states) is owed outside, as the message says: no
+  engine work was found for it here, and the exhaustiveness rule it relies on (every call state routes all outcomes of the called unit) is
+  no validator in `pm-workflow/src/main` either, so it lives in `StateCatalogueDriftTest` of plan-marshall-mcp (R24). No plan here.
+- 2026-12-16 (handle-open, decided by the operator, proposal 1 of 3, recommended at confidence 60 against threshold 70) — The kit work no item
+  of the message owns (the machine registry, `roadmap.adoc:902`; the intake driver, `:903`; the levels engine, `:906`; the selection per task,
+  `:907`, or Milestone 9 for it) stays in THIS epic. Alternatives: leave it to another epic and tell the closure orchestrator; leave it open.
+  Follow-up named, not staged: a second `decompose` of this epic after PLAN-KIT-01 has landed, because the registry's shape settles
+  PLAN-KIT-05 deliverable 3 (shipped items and labels). Until then PLAN-KIT-05 keeps its licence to split deliverable 3 out.
 
 ## Open Defects
 
@@ -51,6 +80,13 @@ _None._
 
 ## Watches
 
-- The catalogue mechanism of `PLAN-CL-93` (`pm-mcp-core-closure`, running) is a prerequisite of item 10 (server
-  templates) — re-check at its landing; `decompose` here must not start before the mechanism's shape is known.
-- `PM-WATCH-JOB-52`, `PM-WATCH-TOOL-28` and `PM-WATCH-TOOL-30` are carried by items 10, 15/18 and 11.
+- GAP, decided 2026-12-16 (see `## Decisions`): no plan builds the machine's kit registry stores
+  (`store-schemas/12-machine-stores.adoc#kit-registry`), the labels and the match rule (`kits/03-labels-and-match.adoc`), the intake driver
+  (`kits/02-intake.adoc`), the levels engine or the per-task selection (`PM-WATCH-TOOL-26`): the open Milestone 13 lines `roadmap.adoc:902`,
+  `:903`, `:906` and `:907`. They go to a second `decompose` once PLAN-KIT-01 has landed.
+- Technology evidence (inbox `brief-ingestion-2026-12-16-001`, `PM-SKILL-6`): per detected technology the module record keeps the first
+  predicate that held and what it matched, and `kit explain --task` shows it beside the label (`kits/03-labels-and-match.adoc#technology-evidence`,
+  `kits/04-levels-and-selection.adoc#kit-task`). No Java source mentions technologies, so nothing exists to extend, and `PLAN-AR-15` builds no
+  detection rule. Carried by the second `decompose`: record the evidence in the deliverable that writes a module's `technologies`, put the
+  display into the deliverable that records a task's `skills[]`, and align the record's shape with the architecture epic's `core.discovery` plans
+  first. PLAN-KIT-05 deliverable 3 reads detected technologies from a source that does not exist yet.

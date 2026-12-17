@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import lombok.Builder;
 
@@ -47,7 +48,7 @@ Map<String, CatalogueLevel> memberLevels, Set<CatalogueLevel> changedLevels) {
      * @param member a member name
      * @return the level the member comes from, or empty when the record has no such member
      */
-    public java.util.Optional<CatalogueLevel> levelOf(String member) {
-        return java.util.Optional.ofNullable(memberLevels.get(member));
+    public Optional<CatalogueLevel> levelOf(String member) {
+        return Optional.ofNullable(memberLevels.get(member));
     }
 }

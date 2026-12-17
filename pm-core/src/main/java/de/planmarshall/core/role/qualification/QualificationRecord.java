@@ -14,7 +14,6 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -43,7 +42,6 @@ import de.planmarshall.core.role.RoleForm;
  * @param qualificationDigest the digest of the graded members the record is bound to
  * @param configuration       the graded members, recorded beside the digest
  * @param corpusRevision      the revision of the corpus the grading ran on
- * @param missedSources       the corpus sources the import missed; empty for a complete corpus
  * @param forms               the measurements per graded form; always holds {@code fresh}
  * @param warmFreshGap        the largest fresh-minus-warm agreement over the topics; {@code null} when only one form
  *                            was graded
@@ -57,7 +55,7 @@ import de.planmarshall.core.role.RoleForm;
  */
 @Builder
 public record QualificationRecord(String role, String qualificationDigest, GradedConfiguration configuration,
-String corpusRevision, List<String> missedSources, Map<RoleForm, FormResult> forms,
+String corpusRevision, Map<RoleForm, FormResult> forms,
 @Nullable BigDecimal warmFreshGap, int ungraded, @Nullable JudgeCheckResult judgeCheck, Instant gradedAt,
 List<ItemResult> items) {
 
@@ -65,7 +63,6 @@ List<ItemResult> items) {
     public static final int FORMAT_VERSION = 1;
 
     private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
-    private static final Pattern SOURCE = Pattern.compile("[a-z][a-z0-9-]{1,63}");
 
     /**
      * @throws IllegalArgumentException if the record does not have the one shape its schema gives it
@@ -77,14 +74,6 @@ List<ItemResult> items) {
         Objects.requireNonNull(corpusRevision, "corpusRevision");
         if (corpusRevision.isEmpty()) {
             throw new IllegalArgumentException("'corpus_revision' must not be empty");
-        }
-        missedSources = List.copyOf(Objects.requireNonNull(missedSources, "missedSources"));
-        var sources = new HashSet<String>();
-        for (var source : missedSources) {
-            require(source, SOURCE, "missed source");
-            if (!sources.add(source)) {
-                throw new IllegalArgumentException("The source '%s' is missed twice".formatted(source));
-            }
         }
         var graded = new EnumMap<RoleForm, FormResult>(RoleForm.class);
         graded.putAll(Objects.requireNonNull(forms, "forms"));

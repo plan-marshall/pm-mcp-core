@@ -671,8 +671,8 @@ class EnrolmentKeyTest {
 
         private ProjectEnrolment verifyWith(EnrolmentKey key, String projectId) {
             try (var transaction = locks.openTransaction()) {
-                return new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER), events::add)
-                        .verify(transaction, projectId);
+                return new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER), events::add, cause -> {
+                }).verify(transaction, projectId);
             }
         }
 

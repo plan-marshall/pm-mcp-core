@@ -55,8 +55,6 @@ class HandWrittenDoubleScanTest {
             "de/planmarshall/core/config/TestLocks.java#anonymous:LockTransaction#1",
             "de/planmarshall/core/queue/TestLocks.java#TestLocks#1",
             "de/planmarshall/core/queue/TestLocks.java#anonymous:LockTransaction#1",
-            "de/planmarshall/core/role/corpus/CorpusImportTest.java#FakeLfs#1",
-            "de/planmarshall/core/role/corpus/CorpusImportTest.java#FakeRepository#1",
             "de/planmarshall/core/store/RecordingLockManager.java#RecordingLockManager#1",
             "de/planmarshall/core/store/RecordingLockManager.java#anonymous:LockTransaction#1");
 

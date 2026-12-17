@@ -26,14 +26,26 @@ public sealed interface WaitAnswer permits WaitAnswer.Offered, WaitAnswer.Answer
     /**
      * A task leased to the caller's generation.
      *
-     * @param task the offered task
+     * @param task    the offered task
+     * @param answers the answer items a fallen-back predecessor left for this task, rendered as {@code facts.answers}
      * @since 0.1
      */
-    record Offered(QueueTaskRecord task) implements WaitAnswer {
+    record Offered(QueueTaskRecord task, Answers answers) implements WaitAnswer {
 
-        /** @throws NullPointerException if the task is {@code null} */
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
         public Offered {
             Objects.requireNonNull(task, "task");
+            Objects.requireNonNull(answers, "answers");
+        }
+
+        /**
+         * @param task the offered task with no answers to continue from
+         * @throws NullPointerException if the task is {@code null}
+         */
+        public Offered(QueueTaskRecord task) {
+            this(task, Answers.empty());
         }
     }
 

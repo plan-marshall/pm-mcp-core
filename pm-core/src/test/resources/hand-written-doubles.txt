@@ -12,8 +12,6 @@ de/planmarshall/core/findings/FindingsContractTest.java#FixtureSource#1
 de/planmarshall/core/queue/TestLocks.java#TestLocks#1
 de/planmarshall/core/queue/TestLocks.java#anonymous:LockTransaction#1
 de/planmarshall/core/role/RoleFixtures.java#TestEnvironment#1
-de/planmarshall/core/role/corpus/CorpusImportTest.java#FakeLfs#1
-de/planmarshall/core/role/corpus/CorpusImportTest.java#FakeRepository#1
 de/planmarshall/core/role/qualification/QualificationFixtures.java#anonymous:LockTransaction#1
 de/planmarshall/core/role/qualification/QualificationRecordStoreTest.java#lambda:QualificationRecords#1
 de/planmarshall/core/service/JobRunnerTest.java#TestRunner#1

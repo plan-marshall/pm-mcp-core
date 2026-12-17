@@ -226,6 +226,21 @@ class WorkflowStatusSchemaParityTest {
     }
 
     @Test
+    @DisplayName("the integrity cause kinds are the values of the cause kind enum of the schema")
+    void integrityKindsEqualSchema() {
+        var pending = SchemaResource.object(properties.get("pending_condition"));
+        var integrity = SchemaResource.object(SchemaResource.object(pending.get("properties")).get("integrity"));
+        var itemProperties = SchemaResource.object(SchemaResource.object(integrity.get("items")).get("properties"));
+        var expected = SchemaResource.array(SchemaResource.object(itemProperties.get("kind")).get("enum")).stream()
+                .map(String::valueOf).collect(Collectors.toUnmodifiableSet());
+        var actual = Arrays.stream(IntegrityKind.values()).map(IntegrityKind::wireName)
+                .collect(Collectors.toUnmodifiableSet());
+
+        assertFalse(expected.isEmpty(), "the schema names the integrity kinds");
+        assertEquals(expected, actual, "the integrity kinds should equal the schema enum");
+    }
+
+    @Test
     @DisplayName("prose pin: the main_sha description names finalize.adopt-pr and the gate entry")
     void mainShaDescriptionNamesItsRestampers() {
         var description = String.valueOf(SchemaResource.object(properties.get("main_sha")).get("description"));

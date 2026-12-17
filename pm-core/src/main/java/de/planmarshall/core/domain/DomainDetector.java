@@ -146,6 +146,28 @@ public record DomainDetector(DomainCatalog catalogue, DomainOverrides overrides)
         return true;
     }
 
+    /**
+     * Counts the paths of one footprint that match one domain's detection globs, treating a disabled domain and a
+     * domain with a disabled link in its additive chain as offering no match.
+     *
+     * @param domainId  the domain id
+     * @param filePaths the repository-relative file paths
+     * @return the number of paths the domain's effective globs match
+     * @throws NullPointerException if an argument or a path is {@code null}
+     */
+    int globMatches(String domainId, Collection<String> filePaths) {
+        Objects.requireNonNull(domainId, "domainId");
+        Objects.requireNonNull(filePaths, "filePaths");
+        for (var path : filePaths) {
+            Objects.requireNonNull(path, "path");
+        }
+        var axis = catalogue.domain(domainId);
+        if (axis.isEmpty() || overrides.isDisabled(domainId) || !chainOfferable(axis.get())) {
+            return 0;
+        }
+        return globMatches(overrides.detectionGlobs(domainId, axis.get().providesFileGlobs()), filePaths);
+    }
+
     private static int globMatches(List<String> globs, Collection<String> filePaths) {
         var matched = 0;
         for (var path : filePaths) {

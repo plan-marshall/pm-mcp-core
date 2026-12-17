@@ -28,6 +28,12 @@ The register of everything this repository owes to, or waits for from, another r
 |
 |
 
+|`corpus-import-out-of-the-release`
+|No shipped module imports or fetches a public dataset of the verification corpus: the import and its three fetch implementations move to the local verification, the corpus destinations leave the outbound-call guard, and the qualification record loses `missed_sources`
+|`done`
+|nothing
+|Milestone 4 (correction of code already built)
+
 |link:harness-names-in-code.adoc[`harness-names-in-code`]
 |The harness named harness in the engine's refusal messages, Javadoc and tests; no stored or wire name changes (the harness detection and the wire names are renamed in `pm-mcp-clients` and `plan-marshall-mcp`)
 |`open`
@@ -54,14 +60,14 @@ The register of everything this repository owes to, or waits for from, another r
 
 |link:question-continuation.adoc[`question-continuation`]
 |Continuation after a question: hold, suspend and resume, the answer acknowledgement, the answer in the next task, the question bound, the stage `resumability` of the profile verification
-|`open`
-|`task-envelope-execution` (the Early End of an Envelope Task and the answer in the next envelope task)
+|`blocked` — recipient `task-envelope-execution`, `plan-marshall-mcp` (the assembly's hold transport and adapter) and the operator host (live resume), as `owed-outside.adoc` records
+|`task-envelope-execution` (the Early End of an Envelope Task and the answer in the next envelope task); `plan-marshall-mcp` (the assembly); the operator host
 |Milestone 4
 
 |link:client-profile-measured-values.adoc[`client-profile-measured-values`]
 |The harness-profile values the question-loop follow-up measures: the `headless.resumability` values of the shipped profiles, the `headless.inline_settings` member and its provisional values, and the stage `resumability` checked against the measured harnesses
-|`open`
-|`plan-marshall-mcp` / `question-loop-follow-up`
+|`blocked` — recipient `plan-marshall-mcp` / `question-loop-follow-up` and `pm-mcp-clients` / `pm-api`, as `owed-outside.adoc` records
+|`plan-marshall-mcp` / `question-loop-follow-up`; `pm-mcp-clients` / `pm-api`
 |Milestones 4 and 14
 
 |`supervision-scenarios`

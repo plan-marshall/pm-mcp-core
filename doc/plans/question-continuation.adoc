@@ -39,4 +39,11 @@ The starting set of the trace matrix of the project skill `traced-implementation
 == Done When
 
 * Watch: link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-28[PM-WATCH-DISP-28].
-* Tests (fixture harnesses and role): a hold continuing after `ack`; a resume in a new generation; each fallback reason; `ask fresh` and a role without `questions`; a missing answer acknowledgement; the token budget reached while holding; a restart with a suspended task; the last offered `ask` per state entry and per plan task; the hold time outside the worker budget; usage marked `continuation`; the stage on a fixture harness.
+* Tests (fixture harnesses and role): a hold continuing after `ack`; a resume in a new generation; each fallback reason; `ask fresh` and a role without `questions`; a missing answer acknowledgement; the token budget reached while holding; a restart with a suspended task; the last offered `ask` per state entry and per plan task; the hold time outside the worker budget; usage marked `continuation`. The stage item "the stage on a fixture harness" is met by PLAN-CL-70's tests (`FaultsAndResumabilityStageTest`, `IsolationStageTest`), which hold the measured stage, and is removed from this package's Done When.
+
+== Blocked outside
+
+The library side of the continuation is built; the remaining tails each have a recipient in link:owed-outside.adoc[`owed-outside`]:
+the transport that calls the supervisor's hold entries and the adapter that suspends or falls back (`plan-marshall-mcp`, assembly);
+the envelope task's `ask:TASK-NNN` wiring (`task-envelope-execution`); and
+the live resume on a real harness (the operator host).

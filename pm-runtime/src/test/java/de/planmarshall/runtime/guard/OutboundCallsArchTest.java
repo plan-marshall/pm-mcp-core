@@ -56,7 +56,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.role.ShippedRoles;
-import de.planmarshall.runtime.corpus.HuggingFaceSourceRepository;
 import de.planmarshall.runtime.endpoint.EndpointClient;
 import de.planmarshall.runtime.guard.fixtures.ChannelFixture;
 import de.planmarshall.runtime.guard.fixtures.ClientSocketFixture;
@@ -166,13 +165,7 @@ class OutboundCallsArchTest {
     private static final List<DestinationClass> DESTINATION_CLASSES = List.of(
             new DestinationClass("de.planmarshall.runtime.endpoint.EndpointClient", "loopback endpoint",
                     "Credentials & Enrolment § Closed List of Outbound Calls: the loopback endpoint of a client "
-                            + "profile (Harness Profiles § The Request)"),
-            new DestinationClass("de.planmarshall.runtime.corpus.HuggingFaceSourceRepository", "corpus sources",
-                    "Credentials & Enrolment § Closed List of Outbound Calls: the fetch of the corpus sources at "
-                            + "their pinned commit over HTTPS (Model Work § Corpus Sources)"),
-            new DestinationClass("de.planmarshall.runtime.corpus.LfsBatchClient", "Git LFS batch request",
-                    "Credentials & Enrolment § Closed List of Outbound Calls: the Git LFS batch request and the "
-                            + "object download of the corpus fetch (Model Work § Corpus Sources)"));
+                            + "profile (Harness Profiles § The Request)"));
 
     /** The names of {@link #DESTINATION_CLASSES}: the allow-list rule B refuses every other user against. */
     private static final Set<String> ALLOW_LIST = DESTINATION_CLASSES.stream()
@@ -328,7 +321,7 @@ class OutboundCallsArchTest {
         @Test
         @DisplayName("the rule holds, and the import is not empty")
         void ruleHolds() {
-            var nonVacuous = mainClasses.contain(HuggingFaceSourceRepository.class)
+            var nonVacuous = mainClasses.contain(EndpointClient.class)
                     && mainClasses.contain(WorkerEgressProxy.class)
                     && mainClasses.contain(ShippedRoles.class);
 
@@ -416,8 +409,7 @@ class OutboundCallsArchTest {
         @Test
         @DisplayName("the rule holds, and the import is not empty")
         void ruleHolds() {
-            var nonVacuous = mainClasses.contain(EndpointClient.class)
-                    && mainClasses.contain(HuggingFaceSourceRepository.class);
+            var nonVacuous = mainClasses.contain(EndpointClient.class);
 
             assertTrue(nonVacuous, "The import contains the destination classes");
             classes().that().resideInAPackage(RUNTIME_PACKAGE + "..")

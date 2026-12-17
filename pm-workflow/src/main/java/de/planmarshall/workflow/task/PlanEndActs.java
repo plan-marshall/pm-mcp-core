@@ -60,8 +60,9 @@ import org.jspecify.annotations.Nullable;
  * {@link ReportSink}.
  * <p>
  * The operator's reason is required and is written into the audit record and the report, besides the outcome; the plan
- * calls no provider operation, so the operator's choice about an open pull request is recorded and acting on it is the
- * assembly's. The branch is kept either way.
+ * calls no provider operation, so the operator's choice about an open pull request is recorded in the audit record
+ * {@code planEnded} (the detail {@code pull_request}) — where a later reader finds it after a crash, not only in the
+ * returned confirmation — and acting on it is the assembly's. The branch is kept either way.
  *
  * @since 0.1
  */
@@ -89,6 +90,10 @@ public final class PlanEndActs implements ScopeEnd {
     /** The names of the end's own arguments, shared by its entry points, its non-null checks and their records. */
     private static final String REASON_ARGUMENT = "reason";
     private static final String OUTCOME_ARGUMENT = "outcome";
+    private static final String REQUEST_ARGUMENT = "request";
+
+    /** The condition kind of an integrity breach, the wire name the status store persists. */
+    private static final String INTEGRITY_BREACH = "integrity_breach";
 
     /**
      * @param base      the base directory of the runtime, below which the plan stores lie
@@ -196,17 +201,17 @@ public final class PlanEndActs implements ScopeEnd {
     @SuppressWarnings("java:S107") // the private body of end() with its two test seams; the public call has seven.
     Ended end(String planId, String reason, ScopeEnd.Channel channel, @Nullable String deviceId,
             PullRequestDisposition pullRequest, Instant at, ScopeTransaction.StepHook hook, AfterCommit afterCommit) {
-        return endWith(planId, null, reason, channel, deviceId, pullRequest, at, hook, afterCommit);
+        return endWith(planId, null, reason, channel, deviceId, pullRequest, at, hook, afterCommit, null);
     }
 
     /**
-     * The one end body: the operator's act passes no outcome and the end is classified from the status, while the engine
-     * port passes the outcome its caller decided.
+     * The one end body: the operator's act and the hold-conditioned cancel pass no outcome and the end is classified
+     * from the status under the end lock, while the engine port passes the outcome its caller decided.
      */
-    @SuppressWarnings("java:S107") // the private body of end() with its outcome parameter; the public call has seven.
+    @SuppressWarnings("java:S107") // the private body of end() with its outcome and hold-precondition parameters
     private Ended endWith(String planId, @Nullable PlanOutcome explicit, String reason, ScopeEnd.Channel channel,
             @Nullable String deviceId, PullRequestDisposition pullRequest, Instant at, ScopeTransaction.StepHook hook,
-            AfterCommit afterCommit) {
+            AfterCommit afterCommit, ScopeEnd.@Nullable PlanCancel holdPrecondition) {
         Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
         Objects.requireNonNull(at, "at");
         requireReason(reason, explicit);
@@ -226,11 +231,14 @@ public final class PlanEndActs implements ScopeEnd {
             if (status.activity().isEmpty()) {
                 return new Ended.Refused(ScopeEnd.Cause.ALREADY_ENDED);
             }
+            if (holdPrecondition != null && !holdStands(status, holdPrecondition)) {
+                return new Ended.Refused(ScopeEnd.Cause.HOLD_CHANGED);
+            }
             confirmation = confirmation(planId, status, explicit, reason, pullRequest);
             var transaction = ScopeTransaction.open(lock, scope, audit, clock, hook);
             store.write(transaction, endedStatus(status, confirmation.outcome(), at));
             transaction.owe(AuditEvent.planEnded(planId, confirmation.outcome().wireName(), reason,
-                    channel.wireName(), deviceId, transaction.recordId().value()));
+                    channel.wireName(), deviceId, pullRequest.wireName(), transaction.recordId().value()));
             transaction.commit();
             afterCommit.afterCommit();
             archive = switch (PlanArchive.archive(lock, new ProjectStore(base, projectId), planId)) {
@@ -262,15 +270,61 @@ public final class PlanEndActs implements ScopeEnd {
      */
     @Override
     public Result endPlan(PlanEnd request) {
-        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(request, REQUEST_ARGUMENT);
         var outcome = PlanOutcome.of(request.outcome().wireName()).orElseThrow(
                 () -> new IllegalArgumentException("not a plan end outcome: " + request.outcome().wireName()));
         var ended = endWith(request.planId(), outcome, request.reason(), request.channel(), request.deviceId(),
-                PullRequestDisposition.LEAVE_OPEN, clock.instant(), ScopeTransaction.StepHook.NONE, AfterCommit.NONE);
+                PullRequestDisposition.LEAVE_OPEN, clock.instant(), ScopeTransaction.StepHook.NONE, AfterCommit.NONE,
+                null);
         return switch (ended) {
             case Ended.Done _ -> Result.ended();
             case Ended.Refused(ScopeEnd.Cause cause) -> Result.refused(cause);
         };
+    }
+
+    /**
+     * The hold-conditioned cancel of a plan: checks under the end lock that the presented hold still stands and
+     * classifies the end from the status as it then is, so a breach raised after the act's preflight ends the plan
+     * {@code aborted}, and a hold released in between is refused rather than ended on stale authority.
+     *
+     * @param request the plan, the presented hold, the reason and the operator's channel
+     * @return {@code ended}, or the refusal and its cause
+     */
+    @Override
+    public Result cancelPlan(ScopeEnd.PlanCancel request) {
+        Objects.requireNonNull(request, REQUEST_ARGUMENT);
+        var ended = endWith(request.planId(), null, request.reason(), request.channel(), request.deviceId(),
+                PullRequestDisposition.LEAVE_OPEN, clock.instant(), ScopeTransaction.StepHook.NONE, AfterCommit.NONE,
+                request);
+        return switch (ended) {
+            case Ended.Done _ -> Result.ended();
+            case Ended.Refused(ScopeEnd.Cause cause) -> Result.refused(cause);
+        };
+    }
+
+    /** Whether the hold the cancel was conditioned on still stands on the status read under the end lock. */
+    private static boolean holdStands(WorkflowStatus status, ScopeEnd.PlanCancel hold) {
+        if (status.activity().isEmpty()) {
+            return false;
+        }
+        var callPath = status.callStack().stream().map(WorkflowStatus.CallFrame::callerStateId).toList();
+        var breach = status.condition().filter(condition -> INTEGRITY_BREACH.equals(condition.kind()));
+        if ("integrity_hold".equals(hold.holdKind())) {
+            return breach.map(condition -> hold.holdId().equals("integrity_hold:"
+                    + status.scopeType().wireName() + ":" + status.scopeId() + ":"
+                    + condition.raisedAt().toEpochMilli())).orElse(false);
+        }
+        if (breach.isPresent()) {
+            // a breach raised after the preflight is a stronger hold of the same scope: the cancel proceeds and
+            // classifies the plan aborted under the end lock instead of refusing stale authority
+            return true;
+        }
+        if (!hold.state().equals(status.state()) || !hold.callPath().equals(callPath)
+                || !Objects.equals(hold.instanceVersion(), status.instanceVersion())) {
+            return false;
+        }
+        return !"stalled".equals(hold.holdKind())
+                || status.updatedAt().toEpochMilli() == hold.since().toEpochMilli();
     }
 
     /**
@@ -282,7 +336,7 @@ public final class PlanEndActs implements ScopeEnd {
      */
     @Override
     public Result endEpic(EpicEnd request) {
-        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(request, REQUEST_ARGUMENT);
         return Result.refused(Cause.NOT_OFFERED);
     }
 

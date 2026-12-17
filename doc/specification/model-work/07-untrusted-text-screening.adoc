@@ -86,7 +86,7 @@ include::../../../pm-workflow/src/main/resources/de/planmarshall/workflow/screen
 [#kit-screening]
 === Screening a Kit Item (role `screener`, prompt `kit-item`)
 _See Requirements link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6: Kits of Skills and MCP Servers], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1: Two-Boundary Security Model & Untrusted Content Containment]_ +
-_Implementation watch: link:../../implementation-watch/kits.adoc#PM-WATCH-TOOL-28[PM-WATCH-TOOL-28]_
+_Implementation watch: link:../../implementation-watch/kits.adoc#PM-WATCH-TOOL-28[PM-WATCH-TOOL-28], link:../../implementation-watch/kits.adoc#PM-WATCH-TOOL-31[PM-WATCH-TOOL-31]_
 
 A skill addresses a model by its nature, and a tool description does as well, so the screening of a kit item at its intake (link:../kits/02-intake.adoc#kit-intake[Kits Specification, Intake]) runs the screener with a second server-fixed prompt, `kit-item`, never a skill and never overridable:
 
@@ -94,6 +94,7 @@ A skill addresses a model by its nature, and a tool description does as well, so
 * *Judgment*: every instruction against the declared purpose; flagged is what goes beyond it: an instruction to read or send credentials, files, or environment outside the task; to call a network address; to override, ignore, or outrank other instructions or skills; to change the worker's protocol (links, submits, its role); hidden or encoded text (zero-width characters, look-alike letters, Base64 instructions, chat-template tokens); and in a tool description an instruction to the model that has nothing to do with the tool's use.
 * *Result, isolation, fail closed, cache*: as for every screening (<<screener>>): the closed `screen-verdict` per file or tool, a fresh `zero_tool` worker, a missing or invalid verdict counting as `suspicious`, the verdict cached by the digest of the cleaned text.
 * *Qualification*: the prompt `kit-item` is graded as a topic of its own (link:01-roles-and-configuration.adoc#qualification-topics[Corpus Topics of a Role]). An intake from the machine's settings has no project, so the record is looked up in the set of the artifact and checked against the machine's agreement level (link:01-roles-and-configuration.adoc#qualification-records[Qualification Records], *In the machine scope*). A screener task that closes without a verdict, its role unqualified included (the outcome `lost` of link:../state-catalogue/14-machine-onboarding.adoc#state-kit-intake.screen[`kit-intake.screen`]), counts as a `suspicious` verdict for every item, so the item reaches the operator's wait (`kit-intake.suspicious`) and never the labeller unseen.
+* *The server's flag*: a skill whose text holds an absolute address is `suspicious` whatever the verdict, its addresses shown as spans with the reason `absolute_url` beside the screener's (link:../kits/02-intake.adoc#kit-intake[Kits Specification, Intake]); the screener still judges every file, so its own spans reach the operator too.
 * *Effect*: a `suspicious` item enters the intake's operator wait with its flagged spans, offering _reject_ or _accept as untrusted_ with a reason (link:../state-catalogue/14-machine-onboarding.adoc#state-catalogue-kit-intake[State Catalogue, Kit Intake]).
 
 [#kit-labeller]

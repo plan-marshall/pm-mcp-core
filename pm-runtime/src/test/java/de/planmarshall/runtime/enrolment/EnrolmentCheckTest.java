@@ -14,6 +14,9 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -29,6 +32,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -54,6 +58,7 @@ import de.planmarshall.core.store.ProjectEnrolment.Build;
 import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreRefusal.Outcome;
+import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.runtime.credentials.FileSecretStore;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
@@ -93,7 +98,8 @@ class EnrolmentCheckTest {
         AuditSink sink = AuditSinkDoubles.capturing(events);
         locks = new FileLockManager(sink);
         var fileCheck = new EnrolmentFileCheck(USER);
-        check = new EnrolmentCheck(store, key, fileCheck, sink);
+        check = new EnrolmentCheck(store, key, fileCheck, sink, cause -> {
+        });
         var enrolments = new Enrolments(store, key, fileCheck, locks, projectId -> List.<LiveWork.Item>of(), sink);
         enrolments.enrol(enrolment(PROJECT, false), true);
         enrolments.enrol(enrolment(otherProject, false), false);
@@ -156,6 +162,88 @@ class EnrolmentCheckTest {
         }
 
         @Test
+        @DisplayName("a tampered file hands its enrolment_tampered cause to the raiser")
+        void editedFileRaisesCause() throws Exception {
+            var causes = new ArrayList<WorkflowStatus.Integrity>();
+            var raising = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER),
+                    AuditSinkDoubles.capturing(events), causes::add);
+            Files.write(store.file(PROJECT), EnrolmentCodec.write(enrolment(PROJECT, false)));
+
+            try (var transaction = locks.openTransaction()) {
+                assertThrows(StoreRefusal.class, () -> raising.verify(transaction, PROJECT),
+                        "the tampered file is refused as before");
+            }
+
+            assertAll(
+                    () -> assertEquals(1, causes.size(), "exactly one cause reaches the raiser"),
+                    () -> assertEquals("enrolment_tampered", causes.getFirst().kind(),
+                            "the cause kind is the enrolment tamper"),
+                    () -> assertEquals(store.file(PROJECT).getFileName().toString(), causes.getFirst().store(),
+                            "the cause names the enrolment file"),
+                    () -> assertNotEquals(causes.getFirst().recordedDigest(), causes.getFirst().currentDigest(), "the recorded and current digests differ"));
+        }
+
+        @Test
+        @DisplayName("a sidecar without its file raises its recorded-digest cause")
+        void sidecarWithoutFileRaisesCause() throws Exception {
+            var causes = new ArrayList<WorkflowStatus.Integrity>();
+            var raising = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER),
+                    AuditSinkDoubles.capturing(events), causes::add);
+            Files.delete(store.file(PROJECT));
+
+            try (var transaction = locks.openTransaction()) {
+                assertThrows(StoreRefusal.class, () -> raising.verify(transaction, PROJECT),
+                        "the sidecar without its file is refused");
+            }
+
+            assertAll(
+                    () -> assertEquals(1, causes.size(), "the missing-file refusal raises one cause"),
+                    () -> assertEquals("enrolment_tampered", causes.getFirst().kind(),
+                            "the missing-file cause is enrolment tampered"),
+                    () -> assertEquals(store.file(PROJECT).getFileName().toString(), causes.getFirst().store(),
+                            "the cause names the enrolment file"),
+                    () -> assertNotNull(causes.getFirst().recordedDigest(), "the sidecar digest is recorded"),
+                    () -> assertNull(causes.getFirst().currentDigest(), "the missing file has no digest"));
+        }
+
+        @Test
+        @DisplayName("a missing integrity key raises its cause, while a file without sidecar raises none")
+        void keyAndMissingSidecarRaises() throws Exception {
+            var causes = new ArrayList<WorkflowStatus.Integrity>();
+            var raising = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER),
+                    AuditSinkDoubles.capturing(events), causes::add);
+            Files.delete(key.keyFile());
+            try (var transaction = locks.openTransaction()) {
+                assertThrows(StoreRefusal.class, () -> raising.verify(transaction, PROJECT),
+                        "the missing key is refused");
+            }
+            assertEquals(1, causes.size(), "the missing-key refusal raises one cause");
+            var missingSidecarCauses = new ArrayList<WorkflowStatus.Integrity>();
+            var noSidecar = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER),
+                    AuditSinkDoubles.capturing(events), missingSidecarCauses::add);
+            Files.delete(store.sidecar(PROJECT));
+            try (var transaction = locks.openTransaction()) {
+                assertThrows(StoreRefusal.class, () -> noSidecar.verify(transaction, PROJECT),
+                        "the file without sidecar is refused");
+            }
+            assertTrue(missingSidecarCauses.isEmpty(), "a file without sidecar raises no cause");
+        }
+
+        @Test
+        @DisplayName("an untouched enrolment hands no cause to the raiser (matched control)")
+        void untouchedRaisesNothing() {
+            var causes = new ArrayList<WorkflowStatus.Integrity>();
+            var raising = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER),
+                    AuditSinkDoubles.capturing(events), causes::add);
+
+            try (var transaction = locks.openTransaction()) {
+                raising.verify(transaction, PROJECT);
+            }
+
+            assertTrue(causes.isEmpty(), "a matching enrolment raises no cause at all");
+        }
+
+        @Test
         @DisplayName("a file edited to pilot: true with a forged size and SHA-256: its HMAC differs")
         void forgedDigest() throws Exception {
             var oldSidecar = EnrolmentSidecar.read(store.sidecar(otherProject), Files.readAllBytes(store.sidecar(otherProject)));
@@ -215,7 +303,8 @@ class EnrolmentCheckTest {
         void keyAbsentAfterKeySourceSwitch() {
             var keyringKey = new EnrolmentKey(new InMemoryKeyring(), base.resolve("state"), USER, new SecureRandom());
             var keyringCheck = new EnrolmentCheck(store, keyringKey, new EnrolmentFileCheck(USER),
-                    AuditSinkDoubles.capturing(events));
+                    AuditSinkDoubles.capturing(events), cause -> {
+                    });
 
             StoreRefusal refusal;
             try (var transaction = locks.openTransaction()) {
@@ -244,6 +333,7 @@ class EnrolmentCheckTest {
             var failure = new UncheckedIOException(new IOException("audit log full"));
             var failingCheck = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER), event -> {
                 throw failure;
+            }, cause -> {
             });
 
             StoreRefusal refusal;
@@ -407,6 +497,7 @@ class EnrolmentCheckTest {
             var failure = new UncheckedIOException(new IOException("audit log full"));
             var failingCheck = new EnrolmentCheck(store, key, new EnrolmentFileCheck(USER), event -> {
                 throw failure;
+            }, cause -> {
             });
 
             StoreRefusal refusal;

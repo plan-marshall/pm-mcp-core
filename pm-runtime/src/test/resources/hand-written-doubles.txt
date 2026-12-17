@@ -5,8 +5,6 @@
 de/planmarshall/runtime/audit/AuditTrailFixture.java#Keyring#1
 de/planmarshall/runtime/config/TestLocks.java#TestLocks#1
 de/planmarshall/runtime/config/TestLocks.java#anonymous:LockTransaction#1
-de/planmarshall/runtime/corpus/HuggingFaceSourceRepositoryTest.java#anonymous:SourceRepository#1
-de/planmarshall/runtime/corpus/LfsBatchClientTest.java#anonymous:SourceRepository#1
 de/planmarshall/runtime/credentials/CredentialStoreAspectTest.java#MemoryStore#1
 de/planmarshall/runtime/credentials/CredentialStoreAspectTest.java#anonymous:Keyrings#1
 de/planmarshall/runtime/credentials/CredentialStoreCheckTest.java#ScriptedStore#1

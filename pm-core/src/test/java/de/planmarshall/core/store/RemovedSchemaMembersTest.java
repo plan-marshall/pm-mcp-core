@@ -24,6 +24,8 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
+import de.planmarshall.core.config.CompiledDefaults;
+import de.planmarshall.core.config.EffectiveConfigKeys;
 
 /**
  * The members and enumeration values the merged specification dropped are absent from their schema files, and the
@@ -31,7 +33,8 @@ import de.planmarshall.core.SchemaValidation;
  * instead of being tolerated (PLAN-V2-188; the scope estimate of the status metadata and of the outline record and
  * the added dependencies of an outline deliverable and the three pre-merge finding sources, PLAN-V2-189; the escalation
  * triggers {@code baseline_conflict} and {@code scope_lane_mismatch} of the old lane entries, PLAN-V2-190; the
- * {@code claim_refuted} description of the finding record, PLAN-V2-211). Each
+ * {@code claim_refuted} description of the finding record, PLAN-V2-211; the missed sources of the qualification
+ * record, whose grading reads the corpus's own items alone, PM-WORK-6). Each
  * negative control on a member or an enumeration value is matched with a
  * positive one beside it: a sibling member or value of the same enumeration stays, so the assertion cannot pass because
  * the reader lost the file. The deleted schema file has no such sibling; it is checked against the resource tree with a
@@ -53,6 +56,7 @@ class RemovedSchemaMembersTest {
     private static final String STORE = "de/planmarshall/core/store/";
     private static final String FINDINGS = "de/planmarshall/core/findings/";
     private static final String DOMAIN = "de/planmarshall/core/domain/";
+    private static final String QUALIFICATION = "de/planmarshall/core/role/qualification/";
 
     @Nested
     @DisplayName("Status schema")
@@ -274,6 +278,28 @@ class RemovedSchemaMembersTest {
     }
 
     @Nested
+    @DisplayName("Qualification record schema")
+    class QualificationRecordSchema {
+
+        @Test
+        @DisplayName("the missed sources are gone and the record stays closed")
+        void missedSourcesAreGone() {
+            var record = schema(QUALIFICATION + "qualification-record.schema.json");
+            var required = strings(record, "required");
+
+            assertAll("The missed sources are gone",
+                    () -> assertFalse(properties(record).containsKey("missed_sources"),
+                            "the missed sources should be absent"),
+                    () -> assertFalse(required.contains("missed_sources"),
+                            "the missed sources should not be required"),
+                    () -> assertEquals(Boolean.FALSE, record.get("additionalProperties"),
+                            "the qualification record should stay closed"),
+                    () -> assertTrue(required.contains("corpus_revision"),
+                            "the corpus revision should stay required"));
+        }
+    }
+
+    @Nested
     @DisplayName("Event schemas")
     class EventSchemas {
 
@@ -402,14 +428,14 @@ class RemovedSchemaMembersTest {
                             "upstream_mcp should be absent"),
                     () -> assertTrue(properties(local).containsKey("plan_defaults"),
                             "plan_defaults should stay declared"),
-                    () -> assertTrue(de.planmarshall.core.config.EffectiveConfigKeys
-                            .find("project.review.bot_registry").isEmpty(),
+                    () -> assertTrue(EffectiveConfigKeys
+                                    .find("project.review.bot_registry").isEmpty(),
                             "the bot registry key should be absent"),
-                    () -> assertTrue(de.planmarshall.core.config.EffectiveConfigKeys
-                            .find("local-config.upstream_mcp").isEmpty(),
+                    () -> assertTrue(EffectiveConfigKeys
+                                    .find("local-config.upstream_mcp").isEmpty(),
                             "the upstream_mcp key should be absent"),
-                    () -> assertTrue(de.planmarshall.core.config.CompiledDefaults
-                            .row("local-config.upstream_mcp.servers.*.connect_timeout_seconds").isEmpty(),
+                    () -> assertTrue(CompiledDefaults
+                                    .row("local-config.upstream_mcp.servers.*.connect_timeout_seconds").isEmpty(),
                             "the upstream timeout default should be absent"));
         }
     }

@@ -191,9 +191,9 @@ class EffectiveConfigurationResolverTest {
                 Map.of(), Map.of(), Map.of());
 
         assertFalse(resolution.entries().stream().anyMatch(entry ->
-                entry.key().startsWith("local-config.upstream_mcp")),
+                        entry.key().startsWith("local-config.upstream_mcp")),
                 "No upstream_mcp entry should be instantiated");
-        assertTrue(resolution.entries().stream().anyMatch(entry -> entry.key().equals("local-config.epic.auto_start")),
+        assertTrue(resolution.entries().stream().anyMatch(entry -> "local-config.epic.auto_start".equals(entry.key())),
                 "The compiled defaults of other keys should stay");
     }
 }

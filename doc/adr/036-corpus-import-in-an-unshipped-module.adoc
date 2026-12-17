@@ -1,0 +1,73 @@
+= ADR 036: The Corpus Import Lives in an Unshipped Module
+:nofooter:
+
+== Status
+
+Accepted; supersedes ADR 006
+
+== Date
+
+2026-12-16
+
+== Context
+
+The model verification corpus has its own part, written for it, and items generated from public datasets fetched at
+the commits their manifests pin (PM-WORK-6). ADR 006 split the fetch across three shipped modules: the formats, the
+import and the validator in `pm-core`, the git part in `pm-provider-git`, the HTTPS and Git LFS parts in `pm-runtime`,
+composed by `pm-mcp-server`. A public dataset may hold malicious or adversarial text — poisoned skills, injections,
+payload addresses — and the operator decided that no operator's machine fetches or holds one: the release ships the
+own part alone, and the generated items are measured only by the local verification of the project's own development
+(Model Work § Corpus Sources; Credentials & Enrolment § No Fetch of the Corpus Sources). The daemon never composed the
+import; only the tagged corpus test of plan-marshall-mcp ran it. The operator chose a new module of this repository as
+its home.
+
+== Decision
+
+* The module `pm-corpus-sources` (package `de.planmarshall.corpus.sources`) holds the import with everything only it
+  reads: the source formats `SourceManifest` and `SourceOverlay` with their codecs and schemas, the row readers, the
+  hash and pointer checks, the fetch interfaces `SourceRepository` and `LfsObjectSource` with `SourceFetch`, their three
+  implementations `JGitSourceRepository`, `HuggingFaceSourceRepository` and `LfsBatchClient`, the item generation,
+  `CorpusImport` with its `ImportResult`, the validator of the sources `SourceValidator`, and its log holder
+  `CorpusSourcesLogMessages` (`PM_CORPUS_SOURCES`).
+* It depends on `pm-core`, `cui-http` and `git-core` with JGit, and on no other module of the product. The enforcer
+  execution `corpus-sources` of the root POM holds that; the rules of every other module exclude every module of the
+  product they do not name, so no shipped module can depend on it. No artifact of the release contains it.
+* `pm-core` keeps what a shipped module reads: the imported item format with its codec and schema, `JsonValue`,
+  `SchemaSubset`, `PythonRegex`, `CorpusJson`, the shared field rules `CorpusFields`, and `CorpusValidator` for the
+  corpus's own items, which skips `sources/` and validates a directory of further items in the imported format.
+  `SourceValidator` composes it and adds the rules of the sources.
+* The qualification reads the shipped own part alone: `GradingPlan` carries no import result, `RoleGrader` refuses no
+  grading for an import, and the qualification record and its schema have no `missed_sources`, in place under
+  `format_version` 1, because no record of the old shape was ever written by a released daemon.
+* The outbound-call guard of `pm-runtime` lists no destination of the corpus; its non-vacuity anchors are classes that
+  stay (`EndpointClient`, `WorkerEgressProxy`, `ShippedRoles`).
+* The local verification of plan-marshall-mcp runs the import by a test-scope dependency on `pm-corpus-sources`.
+
+== Alternatives Considered
+
+1. *The import in the test tree of plan-marshall-mcp.* Not taken: the operator chose a module of this repository,
+   where the code, its tests and its documentation stay beside the formats it shares with `pm-core`.
+2. *The import kept in the shipped modules, never wired by the daemon.* Not taken: unwired code in a shipped module
+   is still shipped, and the outbound-call guard would keep listing destinations the runtime must never reach.
+3. *A new `format_version` of the qualification record.* Not taken: no record of the old shape exists on an operator's
+   machine.
+
+== Consequences
+
+* The ADRs of the import (`core-role-corpus` 002, 003 and 006) move to `pm-corpus-sources/doc/adr/corpus-sources/` with
+  their numbers; the log messages `PM_CORE-102`, `PM_CORE-200`, `PM_RUNTIME-126` and `PM_RUNTIME-127` become
+  `PM_CORPUS_SOURCES-100`, `-200`, `-101` and `-102`, and their old identifiers are not reused.
+* The developer guide `runtime-corpus.adoc` is merged into `pm-corpus-sources/doc/developer/corpus-sources.adoc`, which
+  also takes the import part of `core-role-corpus.adoc` and the git source repository of `provider-git.adoc`.
+* The cache repository operations `initCache`, `fetchCommit` and `readFile` stay on the `GitOperations` contract of
+  `pm-provider-git`; `JGitSourceRepository` uses the repository operations of `git-core` directly.
+* The Module Structure Specification of plan-marshall-documentation and the corpus test of plan-marshall-mcp follow
+  the new module.
+
+== Source
+
+* Work package `corpus-import-out-of-the-release` (link:../plans/README.adoc[index])
+* Model Work Specification, link:../specification/model-work/01-roles-and-configuration.adoc#corpus-sources[§ Corpus Sources]
+* Credentials & Enrolment Specification, link:../specification/credentials-and-enrolment/03-audit-and-outbound-https.adoc#no-corpus-fetch[§ No Fetch of the Corpus Sources]
+* Developer documentation: link:../../pm-corpus-sources/doc/developer/corpus-sources.adoc[`corpus-sources.adoc`],
+  link:../../pm-core/doc/developer/core-role-corpus.adoc[`core-role-corpus.adoc`]

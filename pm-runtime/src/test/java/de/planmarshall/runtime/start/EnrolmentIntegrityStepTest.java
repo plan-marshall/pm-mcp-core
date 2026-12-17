@@ -344,7 +344,8 @@ class EnrolmentIntegrityStepTest {
                     new SecureRandom());
             var failingStep = new EnrolmentIntegrityStep(fixture.store,
                     new EnrolmentCheck(fixture.store, failingKey, new EnrolmentFileCheck(EnrolmentFixture.USER),
-                            fixture.sink), fixture.locks);
+                            fixture.sink, cause -> {
+                            }), fixture.locks);
 
             var reason = failure(failingStep.run(project));
 

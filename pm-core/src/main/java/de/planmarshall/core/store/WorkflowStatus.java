@@ -197,7 +197,6 @@ Map<String, String> retained) {
     static final String INTEGRITY_BREACH = "integrity_breach";
     private static final Set<String> CONDITION_KINDS = Set.of(INTEGRITY_BREACH, "footprint_violation",
             "job_incomplete", "config_drift", "guard_indeterminate", "precondition_unmet");
-    private static final Set<String> INTEGRITY_KINDS = Set.of("store_tampered", "enrolment_tampered");
     private static final Set<String> RETRY_REASONS = Set.of("flaky", "infra", "timeout");
 
     /**
@@ -525,27 +524,36 @@ Map<String, String> retained) {
      *
      * @param kind           the condition kind
      * @param remedyAttempts the server retries of this condition instance
-     * @param integrity      the breached store; required for {@code integrity_breach}, {@code null} otherwise
+     * @param integrities    every integrity cause the breach carries; non-empty for {@code integrity_breach} and
+     *                       empty for every other kind, with no cause (same kind and store) twice
      * @param facts          the facts of the condition, a JSON object as raw text, kept unchanged
      * @param raisedAt       the instant the condition was raised
      * @since 0.1
      */
     @Builder
-    public record PendingCondition(String kind, long remedyAttempts, @Nullable Integrity integrity, String facts,
+    public record PendingCondition(String kind, long remedyAttempts, List<Integrity> integrities, String facts,
     Instant raisedAt) {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}
          * @throws IllegalArgumentException if the kind lies outside the schema, the attempts are negative, the
-         *                                  integrity is missing for {@code integrity_breach} or present for another
-         *                                  kind, or the facts are no JSON object
+         *                                  integrity causes are missing for {@code integrity_breach} or present for
+         *                                  another kind, a cause is held twice, or the facts are no JSON object
          */
         public PendingCondition {
             requireOneOf(CONDITION_KINDS, kind, "pending_condition.kind");
             requireNotNegative(remedyAttempts, "pending_condition.remedy_attempts");
-            if (INTEGRITY_BREACH.equals(kind) != (integrity != null)) {
+            integrities = List.copyOf(Objects.requireNonNull(integrities, "integrities"));
+            if (INTEGRITY_BREACH.equals(kind) != !integrities.isEmpty()) {
                 throw new IllegalArgumentException(
                         "'pending_condition.integrity' is required for integrity_breach and only for it");
+            }
+            var seen = new HashSet<String>();
+            for (var cause : integrities) {
+                if (!seen.add(cause.kind() + "\0" + cause.store())) {
+                    throw new IllegalArgumentException("'pending_condition.integrity' holds the cause '%s' of '%s'"
+                            .formatted(cause.kind(), cause.store()) + " twice");
+                }
             }
             Objects.requireNonNull(facts, "facts");
             if (!facts.startsWith("{") || !facts.endsWith("}")) {
@@ -556,25 +564,95 @@ Map<String, String> retained) {
     }
 
     /**
-     * The breached store of an {@code integrity_breach} condition.
+     * One cause of an {@code integrity_breach} condition (State Catalogue § {@code integrity_breach}): a tampered
+     * store or enrolment file with its recorded and current size and digest, or the changed git metadata of the
+     * project with the parts that differ. An act clears only its own cause.
      *
-     * @param kind           {@code store_tampered} or {@code enrolment_tampered}
-     * @param store          the relative store path, or the enrolment file of the project
-     * @param recordedDigest the recorded digest
-     * @param currentDigest  the current digest; {@code null} when the file is missing
+     * @param kind           {@code store_tampered}, {@code enrolment_tampered} or {@code git_metadata_changed}
+     * @param store          the relative store path, or the enrolment file of the project; {@code null} for the git
+     *                       metadata cause, which names its parts instead
+     * @param recordedSize   the recorded size in bytes; {@code null} where none is known
+     * @param currentSize    the current size in bytes; {@code null} when the file is missing or none is known
+     * @param recordedDigest the recorded digest; {@code null} for the git metadata cause
+     * @param currentDigest  the current digest; {@code null} when the file is missing, and for the git cause
+     * @param parts          the changed git-metadata parts; empty except for the git metadata cause
      * @since 0.1
      */
     @Builder
-    public record Integrity(String kind, String store, String recordedDigest, @Nullable String currentDigest) {
+    public record Integrity(String kind, @Nullable String store, @Nullable Long recordedSize,
+    @Nullable Long currentSize, @Nullable String recordedDigest, @Nullable String currentDigest,
+    List<GitPart> parts) {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}
-         * @throws IllegalArgumentException if the kind lies outside the schema
+         * @throws IllegalArgumentException if the kind lies outside the schema, a tampered cause names no store or
+         *                                  no recorded digest, a git cause names no part, a store, a size or a digest,
+         *                                  a size is negative, or parts ride on a cause that is no git cause
          */
         public Integrity {
-            requireOneOf(INTEGRITY_KINDS, kind, "integrity.kind");
-            Objects.requireNonNull(store, "store");
-            Objects.requireNonNull(recordedDigest, "recordedDigest");
+            Objects.requireNonNull(kind, "integrity.kind");
+            var parsed = IntegrityKind.of(kind).orElseThrow(() -> new IllegalArgumentException(
+                    "'integrity.kind' has the undeclared value '%s'".formatted(kind)));
+            parts = List.copyOf(Objects.requireNonNull(parts, "parts"));
+            if (recordedSize != null && recordedSize < 0) {
+                throw new IllegalArgumentException("'integrity.recorded_size' is not negative: " + recordedSize);
+            }
+            if (currentSize != null && currentSize < 0) {
+                throw new IllegalArgumentException("'integrity.current_size' is not negative: " + currentSize);
+            }
+            if (parsed == IntegrityKind.GIT_METADATA_CHANGED) {
+                if (store != null || recordedSize != null || currentSize != null || recordedDigest != null
+                        || currentDigest != null) {
+                    throw new IllegalArgumentException("'integrity.store', its sizes and digests are null for "
+                            + "git_metadata_changed; its parts carry the digests");
+                }
+                if (parts.isEmpty()) {
+                    throw new IllegalArgumentException("'integrity.parts' names the changed parts of "
+                            + "git_metadata_changed");
+                }
+            } else {
+                Objects.requireNonNull(store, "store");
+                Objects.requireNonNull(recordedDigest, "recordedDigest");
+                if (!parts.isEmpty()) {
+                    throw new IllegalArgumentException("'integrity.parts' is empty for " + kind);
+                }
+            }
+        }
+
+        /**
+         * A tampered file by its digests alone, without the sizes its evidence may not carry.
+         *
+         * @param kind           {@code store_tampered} or {@code enrolment_tampered}
+         * @param store          the relative store path, or the enrolment file of the project
+         * @param recordedDigest the recorded digest
+         * @param currentDigest  the current digest; {@code null} when the file is missing
+         */
+        public Integrity(String kind, String store, String recordedDigest, @Nullable String currentDigest) {
+            this(kind, store, null, null, recordedDigest, currentDigest, List.of());
+        }
+
+        /**
+         * One changed part of the project's git metadata.
+         *
+         * @param path           the part, relative to the git directory or the worktree link that names it
+         * @param recordedDigest the digest the baseline records; {@code null} where the baseline holds no part
+         * @param currentDigest  the digest the part has now; {@code null} where it cannot be read or is gone
+         * @param mode           the mode of a hook part, as it stands; {@code null} for every other part
+         * @since 0.1
+         */
+        @Builder
+        public record GitPart(String path, @Nullable String recordedDigest, @Nullable String currentDigest,
+        @Nullable String mode) {
+
+            /**
+             * @throws NullPointerException if the path is {@code null}
+             */
+            public GitPart {
+                Objects.requireNonNull(path, "path");
+                if (path.isBlank()) {
+                    throw new IllegalArgumentException("'integrity.parts.path' is not blank");
+                }
+            }
         }
     }
 

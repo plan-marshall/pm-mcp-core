@@ -13,12 +13,15 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -337,8 +340,13 @@ class ImportedItemCodecTest {
     class GroupAndContamination {
 
         private static List<String> itemSchemaErrors(String document) {
-            var schema = JsonValue.parse(
-                    CorpusSchemaResourcesTest.resource("imported-item.schema.json").getBytes(StandardCharsets.UTF_8));
+            JsonValue schema;
+            try (var in = ImportedItemCodec.class.getResourceAsStream("imported-item.schema.json")) {
+                assertNotNull(in, "the item schema lies beside its codec");
+                schema = JsonValue.parse(in.readAllBytes());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
             return SchemaSubset.validate(JsonValue.parse(document.getBytes(StandardCharsets.UTF_8)), schema);
         }
 
