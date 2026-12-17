@@ -3584,7 +3584,11 @@ command and correlation ids and the optional `bindingContext`, `composition` and
 by `EntityAddressResolver` of `pm-workflow`.
 
 [horizontal]
-`JobStarter`:: Starts the job of a `job` state for a `StartRequest(scopeId, stateId, primitiveId)`. The result is
+`JobStarter`:: Starts the job of a `job` state for a `StartRequest(scopeId, stateId, primitiveId, arguments)`. The
+argument map is name to value: a name follows the free parameter name grammar `^[a-z][a-z0-9_]{0,31}$`, a value is
+non-empty printable ASCII text of at most 4096 characters; the builder's `@Singular` map starts empty and an explicit
+`null` map is refused by the builder and by the constructor
+(link:../adr/core-spi/024-the-job-start-request-carries-arguments.adoc[ADR core-spi/024]). The result is
 `Started(jobId)` with a `job_id` of the grammar `^[bcgp]-[0-9a-f]{16}$`, whose first character names the `JobKind`
 (build, ci, git, project script), or `Refused(reason)` as a value, never an exception. Worker jobs are never started
 here.

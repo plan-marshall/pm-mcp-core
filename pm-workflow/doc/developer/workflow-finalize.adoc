@@ -31,7 +31,7 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 [cols="1,3,2",options="header"]
 |===
 |Rule |What the validator refuses |Named hook
-|1 `ORDER_UNIQUE` |two steps of the roster at one order; each of the two is reported |—
+|1 `ORDER_UNIQUE` |two kept steps at one order in one composed instance; each of the two is reported |—
 |2 `PRE_PUSH_PLACEMENT` |`default:pre-push-quality-gate` at another order than 10, `default:push` at another order than 11, any other step at 10 or 11 |—
 |3 `SOURCE_MUTATION_BEFORE_MERGE_GATE` |a step that mutates source at order 70 or later |—
 |4 `POST_RUN_REVIEW_BAND` |a post-run review step that mutates source or lies outside 900 to 1000 |—
@@ -42,6 +42,12 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 |===
 
 The parts named as hooks are not decided by the validator (link:../adr/workflow-finalize/003-validator-rules-6-and-7-as-hooks.adoc[ADR 003]); `FinalizePipelineValidatorTest` fails when a `PipelineRule` has neither a refusing case nor a named hook.
+
+The rules are applied per composed instance: `PlanInstanceComposer` validates the default roster filtered to the kept
+steps of the instance (`PlanInstanceHeader.Steps.phase6()`), after the landing axis kept its step at order `70` and
+pruned the other landing variant's step with reason `plan_default` (`default:branch-cleanup` under `landing.pull-request`
+and `landing.main`, `default:land-files` under `landing.files`). The two steps never meet in one roster; two kept steps
+at one order in one instance are refused with `ORDER_UNIQUE`, each reported.
 
 == The Project Roster
 
@@ -104,6 +110,35 @@ list of a fixture plan, the review task carries no write tool and never takes th
 routes through `finalize.settle-commit`. `SimplifyStepPlanTest` composes a fixture plan and runs the step end to end
 (candidates, proposals, accepted subset, settle); a `land` plan prunes it with the reason `land_lane` through the shipped
 `land-lane` rule (`composition-rules.json`), which the same test asserts.
+
+== The Mutation Step
+
+`default:mutation` is the opt-in mutation step of the end-of-phase verification sweep (Phase Workflows § Mutation
+Step). `MutationStep` is a pure step decision over recorded values:
+
+* `decide(DecisionInput)` answers `NOT_CONFIGURED` when the project's `final_verification` does not list
+  `default:mutation`, `EARLIER_STEP_FAILED` when another sweep step failed, `NOT_RUN` (wire name `not_run`) when the
+  domain has no `mutation` verb, and `RUN` otherwise.
+* `startRequest(scopeId, productionClasses)` builds the `JobStarter.StartRequest` of the build job `build.mutation`
+  with the changed production classes as arguments (`verb=mutation`, `classes` sorted comma-separated; the server
+  selects no tests); `start(starter, scopeId, productionClasses)` hands it to the engine port.
+* `complete(run, findingIds, filer, createdAt)` takes the parsed `MutationRun` as a value. It is non-blocking
+  (`Result.blocking()` and `Result.sweepFailed()` are always `false`) and files every surviving mutant and every
+  changed code no mutant judged through the `FindingFiler` seam (`FindingLedger.append` in the assembly), with source
+  `mutation` and type `surviving_mutant` or `not_mutated`, `blocking: false`. The not-mutated classes are `no_mutant`,
+  `no_viable_mutant`, `timed_out` (never counted as killed) and `excluded` naming the setting; known exclusions are
+  listed even when the changed members cannot be derived. `ChangedMember` and `MethodRun` carry an optional declaration
+  signature so overloads sharing a name match their own method run; when either side names no signature, class and
+  method name match. A `NO_MUTANT` or `NO_VIABLE_MUTANT` entry preserves the signature and start line in `NotMutated`,
+  the finding and the rendered section. An underivable member
+  set carries a `NOT_DERIVED` marker entry (`not_mutated: not_derived`) with its reason, never an empty list, and files
+  no finding for that marker. `Result.reviewCodeFacts()` offers the mutants to `review-code`.
+* `SurvivingMutantsSection.render(result)` renders `## Surviving Mutants` with each surviving mutant's class, line and
+  mutator and the not-mutated entries with their markers; it returns empty when there is nothing to state.
+
+The prune of the step for a change without production source is the composition rule `no-production-delta` of
+`workflow.plan` (ADR `workflow-plan/034`); the assembly still owes the unit text, the mutation verb mapping in its
+`PrimitiveJobs` and the canonical PIT template (ADR `workflow-finalize/006`).
 
 == The Change-Size Writer
 

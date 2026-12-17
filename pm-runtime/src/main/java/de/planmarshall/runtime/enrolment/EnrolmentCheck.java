@@ -108,7 +108,9 @@ public final class EnrolmentCheck {
      *                    its raiser, which raises the condition {@code integrity_breach} on every plan of the project.
      *                    A file without its sidecar has no recorded digest to name in a cause and raises none; the
      *                    refusal still blocks the project. The wiring to the raiser is the assembly's, and the
-     *                    constructor asks for it so a caller cannot silently skip the raise
+     *                    constructor asks for it so a caller cannot silently skip the raise. The raiser may fail with
+     *                    any runtime exception or error; such a fault is suppressed onto the refusal and never replaces
+     *                    it or loses its audit record
      */
     public EnrolmentCheck(EnrolmentStore store, EnrolmentKey key, EnrolmentFileCheck fileCheck, AuditSink auditSink,
             Consumer<WorkflowStatus.Integrity> tamperRaise) {

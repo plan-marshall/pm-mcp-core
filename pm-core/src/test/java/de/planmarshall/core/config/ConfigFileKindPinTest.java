@@ -62,16 +62,17 @@ class ConfigFileKindPinTest {
      * {@code status.schema.json} in place under version 1 per PLAN-CL-17 (ADR core-store/122), including its condition
      * kind and cause kind constraints, for the {@code ci_waits} member of {@code status.schema.json} in place under
      * version 1 per PLAN-CL-18 (ADR core-store/123), for the architecture enrichment schema
-     * {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08, and for
+     * {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08, for
      * {@code consents.schema.json} (the three speech consent kinds and the provider binding) and
      * {@code job-record.schema.json} (the {@code speech} kind, its {@code s} id prefix and its machine-scope rule) in
-     * place under version 1 per PLAN-CL-74; in place under version 1 for
-     * {@code change-ledger-record.schema.json} (build-only member rules and {@code modules}, ADR core-store/121) and
-     * {@code job-record.schema.json} ({@code uncovered_changes.reason} {@code not_computed}, ADR core-build/019), and
-     * for the two sanity-check team-file schemas {@code sanity-dependencies.schema.json} and
+     * place under version 1 per PLAN-CL-74, and for the {@code finding_type} member and {@code mutation} source value
+     * of {@code finding-record.schema.json} in place under version 1 per PLAN-CL-52 deliverable 3 (R13, H22); in
+     * place under version 1 for {@code change-ledger-record.schema.json} (build-only member rules and {@code modules},
+     * ADR core-store/121) and {@code job-record.schema.json} ({@code uncovered_changes.reason} {@code not_computed},
+     * ADR core-build/019), and for the two sanity-check team-file schemas {@code sanity-dependencies.schema.json} and
      * {@code sanity-markers.schema.json} added at version 1 by PLAN-CL-57.
      */
-    private static final String PIN = "71713638c22a04c749d7d97417e3cd51f901fefc9ee948a34572d08c7f28e1a7";
+    private static final String PIN = "320fa820a74a3847a6cf6bc25588a5437c892911f1c235447327fdbd991f0172";
 
     private static final int COUNT = 74;
 

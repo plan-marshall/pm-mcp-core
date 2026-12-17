@@ -47,7 +47,9 @@ public interface ItemWorktrees {
     Optional<Path> checkout(URI repository, String commit);
 
     /**
-     * Releases the checkout a run took for one item, so its directory does not outlive the run that measured it.
+     * Releases the checkout a run took for one item, so its directory does not outlive the run that measured it. An
+     * implementation may fail with any runtime exception; the grading adapter reports the fault and never replaces the
+     * item's answer with it.
      *
      * @param worktree the worktree the same source returned from {@link #checkout(URI, String)}
      */
