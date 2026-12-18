@@ -231,7 +231,7 @@ class StartSourceNetworkTest {
         assertInstanceOf(Resolved.class, StartSources.resolvePullRequestReference(
                 "https://gitlab.example.test/team/repo/pulls/1", OWN), "An unknown host pulls path should resolve");
         assertInstanceOf(Resolved.class, StartSources.resolvePullRequestReference(
-                "https://gitlab.example.test/team/repo/pulls/1/files", OWN),
+                        "https://gitlab.example.test/team/repo/pulls/1/files", OWN),
                 "An unknown host pull tab should resolve");
         assertInstanceOf(Resolved.class, StartSources.resolveIssueReference(
                 "https://github.com/o/r/issues/1/", OWN), "A trailing slash should resolve");
