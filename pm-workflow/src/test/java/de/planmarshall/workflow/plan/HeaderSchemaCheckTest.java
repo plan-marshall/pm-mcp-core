@@ -33,6 +33,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaResource;
+import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.plan.HeaderJson.ArrayNode;
 import de.planmarshall.workflow.plan.HeaderJson.Node;
 import de.planmarshall.workflow.plan.HeaderJson.ObjectNode;
@@ -70,6 +71,9 @@ class HeaderSchemaCheckTest {
     /** The reason a prune reason outside the {@code prune_reason} enumeration of the schema is refused with. */
     private static final String REASONS_REASON = "must be one of "
             + Arrays.stream(PruneReason.values()).map(PruneReason::wireName).toList();
+
+    private static final String ORIGIN_REASON = "must be one of " + Arrays.stream(UnitOrigin.values())
+            .map(UnitReference::wireName).toList();
 
     /** A header that satisfies the schema, with one element in every list and both optional argument members. */
     private static final String VALID = """
@@ -511,7 +515,7 @@ class HeaderSchemaCheckTest {
                 Arguments.of("template file type", "/inputs/templates/0/file", "1",
                         HeaderSchemaCheck.NOT_STRING_OR_NULL),
                 Arguments.of("sub-unit origin enumeration", "/inputs/sub_units/0/origin", "\"vendor\"",
-                        "must be one of [default, machine, project]"),
+                        ORIGIN_REASON),
                 Arguments.of("rules digest pattern", "/inputs/composition_rules/digest", "\"" + "A".repeat(64) + "\"",
                         digestPattern),
                 Arguments.of("plan facts digest pattern", "/inputs/plan_facts_digest", "\"abc\"", digestPattern),

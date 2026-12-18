@@ -20,6 +20,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Objects;
 
 /**
@@ -81,25 +82,29 @@ public final class MachineUnitStore {
         if (!isSimpleName(unitFile)) {
             return new Refused("the unit file '%s' names no file of the machine unit store".formatted(unitFile));
         }
-        if (Files.isSymbolicLink(directory)) {
-            return new Refused("the machine unit directory '%s' is a symbolic link".formatted(directory));
-        }
-        var path = directory.resolve(unitFile).normalize();
-        if (!path.startsWith(directory)) {
-            return new Refused("the unit file '%s' leaves the machine unit store".formatted(unitFile));
-        }
-        if (Files.isSymbolicLink(path)) {
-            return new Refused("the unit file '%s' is a symbolic link".formatted(pathOf(unitFile)));
-        }
-        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
-            return new Absent();
-        }
-        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
-            return new Refused("the unit file '%s' is not a regular file".formatted(pathOf(unitFile)));
-        }
         try {
-            var size = Files.size(path);
-            if (size > maxBytes) {
+            var directoryAttributes = Files.readAttributes(directory, BasicFileAttributes.class,
+                    LinkOption.NOFOLLOW_LINKS);
+            if (directoryAttributes.isSymbolicLink()) {
+                return new Refused("the machine unit directory '%s' is a symbolic link".formatted(directory));
+            }
+            var path = directory.resolve(unitFile).normalize();
+            if (!path.startsWith(directory)) {
+                return new Refused("the unit file '%s' leaves the machine unit store".formatted(unitFile));
+            }
+            BasicFileAttributes attributes;
+            try {
+                attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            } catch (NoSuchFileException _) {
+                return new Absent();
+            }
+            if (attributes.isSymbolicLink()) {
+                return new Refused("the unit file '%s' is a symbolic link".formatted(pathOf(unitFile)));
+            }
+            if (!attributes.isRegularFile()) {
+                return new Refused("the unit file '%s' is not a regular file".formatted(pathOf(unitFile)));
+            }
+            if (attributes.size() > maxBytes) {
                 return tooLarge(unitFile, maxBytes);
             }
             try (InputStream source = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
