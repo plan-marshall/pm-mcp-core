@@ -202,8 +202,9 @@ the recorded channel; the `conflict` with the current revision; the second answe
 option, a value outside the schema, own words where they are not allowed and an interpretation of an unoffered option as
 `invalid_answer`; a part whose dependency is unanswered or names another option as `dependency_unanswered`; none fits
 offered on the asking role's word and on the runtime's declaration; a quorum answer; a web answer with its device; an
-answer that followed a chat with the chat it took; a part the answer does not open staying open; two answers that arrive
-at once, of which exactly one wins. Every refusal is asserted not to change the log's size.
+answer that followed a chat with the chat it took; a part the answer does not open being closed withdrawn with
+`dependency_not_taken` (and an already-closed part left alone); two answers that arrive at once, of which exactly one
+wins. Every refusal is asserted not to stage anything in the transaction.
 link:{test}/OpenDecisionsTest.java[`OpenDecisionsTest`]:: the plans, the epic, the entry and the workspace listed, the
 earliest first; an undelivered and a closed decision not listed; what a decision blocks derived from the scope's work
 and from a declared value.

@@ -24,6 +24,8 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -322,37 +324,42 @@ class OwnWordsInterpretationTest {
     @DisplayName("Decision-log line")
     class DecisionLineTests {
 
-        @Test
-        @DisplayName("every result is one decided line of decision.interpret")
-        void everyResultBecomesADecidedLine() {
+        @ParameterizedTest
+        @EnumSource(ResultKind.class)
+        @DisplayName("every result kind is one decided line of decision.interpret")
+        void everyResultBecomesADecidedLine(ResultKind kind) {
             var part = part(true, true, null);
             var words = Generators.letterStrings(20, 50).next();
             var option = part.options().getFirst().branchKey();
-            var outcomes = List.of(result(ResultKind.OPTION, option, null, words),
-                    result(ResultKind.OPTION_WITH_CONDITION, option, words, words),
-                    result(ResultKind.OWN_OPTION, null, null, words),
-                    result(ResultKind.DELEGATION, null, null, words),
-                    result(ResultKind.UNCLEAR, null, null, words));
+            var outcome = switch (kind) {
+                case OPTION -> result(kind, option, null, words);
+                case OPTION_WITH_CONDITION -> result(kind, option, words, words);
+                case OWN_OPTION, DELEGATION, UNCLEAR -> result(kind, null, null, words);
+            };
+            var harness = CoreGenerators.lowerCaseWords(3, 10).next();
+            var model = CoreGenerators.lowerCaseWords(3, 10).next();
+            var effort = CoreGenerators.lowerCaseWords(3, 10).next();
+            var checked = OwnWordsInterpretation.check(part, words, outcome);
+            var line = OwnWordsInterpretation.decidedLine("D-0001", "Q-001", part.decisionKind(), checked,
+                    FACTS_DIGEST, List.of("pm://plan/fix-relay/request"), QUEUE_TASK, harness, model, effort, AT);
 
-            for (var outcome : outcomes) {
-                var checked = OwnWordsInterpretation.check(part, words, outcome);
-                var line = OwnWordsInterpretation.decidedLine("D-0001", "Q-001", checked, FACTS_DIGEST,
-                        List.of("pm://plan/fix-relay/request"), QUEUE_TASK, AT);
-                assertAll("Each result yields its decided line",
-                        () -> assertEquals(DecisionRecord.Event.DECIDED, line.event(),
-                                "the record event should be decided"),
-                        () -> assertEquals("decision.interpret", line.decisionPoint(),
-                                "the decision point is decision.interpret"),
-                        () -> assertEquals("decision.interpret", line.stateId(), "the state is decision.interpret"),
-                        () -> assertEquals(DecisionRecord.DecisionKind.INTERPRETATION, line.decisionKind(),
-                                "the decision kind is interpretation"),
-                        () -> assertEquals(DeciderKind.ROLE, line.decider().kind(), "the decider is the role"),
-                        () -> assertEquals("interpret", line.decider().role(), "the role is interpret"),
-                        () -> assertEquals(outcome.kind().wireName(), line.choice(),
-                                "the choice names the result kind"),
-                        () -> assertEquals(checked.measurements(), line.measurements(),
-                                "the server checks ride as measurements"));
-            }
+            assertAll("Each result yields its decided line",
+                    () -> assertEquals(DecisionRecord.Event.DECIDED, line.event(),
+                            "the record event should be decided"),
+                    () -> assertEquals("decision.interpret", line.decisionPoint(),
+                            "the decision point is decision.interpret"),
+                    () -> assertEquals("decision.interpret", line.stateId(), "the state is decision.interpret"),
+                    () -> assertEquals(DecisionRecord.DecisionKind.APPROACH, line.decisionKind(),
+                            "the decision kind is the question kind"),
+                    () -> assertEquals(DeciderKind.ROLE, line.decider().kind(), "the decider is the role"),
+                    () -> assertEquals("interpret", line.decider().role(), "the role is interpret"),
+                    () -> assertEquals(harness, line.decider().harness(), "the decider names the harness"),
+                    () -> assertEquals(model, line.decider().model(), "the decider names the model"),
+                    () -> assertEquals(effort, line.decider().effort(), "the decider names the effort"),
+                    () -> assertEquals(outcome.kind().wireName(), line.choice(),
+                            "the choice names the result kind"),
+                    () -> assertEquals(checked.measurements(), line.measurements(),
+                            "the server checks ride as measurements"));
         }
 
         @Test
@@ -360,11 +367,14 @@ class OwnWordsInterpretationTest {
         void failedCheckIsRecordedAsUnclear() {
             var part = part(true, false, null);
             var words = Generators.letterStrings(20, 50).next();
+            var harness = CoreGenerators.lowerCaseWords(3, 10).next();
+            var model = CoreGenerators.lowerCaseWords(3, 10).next();
+            var effort = CoreGenerators.lowerCaseWords(3, 10).next();
             var checked = OwnWordsInterpretation.check(part, words,
                     result(ResultKind.OPTION, branchKey(), null, words));
 
-            var line = OwnWordsInterpretation.decidedLine("D-0001", "Q-001", checked, FACTS_DIGEST,
-                    List.of("pm://plan/fix-relay/request"), QUEUE_TASK, AT);
+            var line = OwnWordsInterpretation.decidedLine("D-0001", "Q-001", part.decisionKind(), checked,
+                    FACTS_DIGEST, List.of("pm://plan/fix-relay/request"), QUEUE_TASK, harness, model, effort, AT);
 
             assertAll("A failed check is recorded unclear",
                     () -> assertEquals("unclear", line.choice(), "the choice is unclear"),

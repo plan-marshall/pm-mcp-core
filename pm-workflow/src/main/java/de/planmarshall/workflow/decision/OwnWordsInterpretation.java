@@ -450,29 +450,42 @@ public class OwnWordsInterpretation {
     /**
      * Builds the one {@code decided} line of the decision point {@code decision.interpret} for a checked result. The
      * line is the same whether or not the operator confirms the result at the read-back; a result that failed its
-     * check is recorded as {@code unclear}.
+     * check is recorded as {@code unclear}. The decision kind is the question's kind, and the decider names the
+     * interpreting task's harness, model and effort beside its queue task.
      *
      * @param decisionId  the allocated decision id
      * @param questionId  the question id of the part
+     * @param partKind    the decision kind of the part the words answer
      * @param checked     the check of the role's result
      * @param factsDigest the facts snapshot digest, 64 hex digits
      * @param uris        the evidence URIs, each starting with {@code pm://}
      * @param queueTaskId the interpreting task, {@code qt-} and 16 hex digits
+     * @param harness     the harness of the interpreting task
+     * @param model       the model of the interpreting task
+     * @param effort      the effort of the interpreting task
      * @param at          when the decision was taken
      * @return the decided record
      */
-    public static DecisionRecord decidedLine(String decisionId, String questionId, Checked checked, String factsDigest,
-            List<String> uris, String queueTaskId, Instant at) {
+    public static DecisionRecord decidedLine(String decisionId, String questionId, DecisionPart.DecisionKind partKind,
+            Checked checked, String factsDigest, List<String> uris, String queueTaskId, String harness, String model,
+            String effort, Instant at) {
+        Objects.requireNonNull(partKind, "partKind");
         Objects.requireNonNull(checked, "checked");
         var effective = checked.effective();
-        var decider = Decider.builder().kind(DeciderKind.ROLE).role(INTERPRET_ROLE).queueTaskId(queueTaskId).build();
+        var decisionKind = DecisionRecord.DecisionKind.fromWireName(partKind.wireName())
+                .orElseThrow(() -> new IllegalArgumentException("not a decision kind: " + partKind.wireName()));
+        var decider = Decider.builder().kind(DeciderKind.ROLE).role(INTERPRET_ROLE)
+                .harness(Objects.requireNonNull(harness, "harness"))
+                .model(Objects.requireNonNull(model, "model"))
+                .effort(Objects.requireNonNull(effort, "effort"))
+                .queueTaskId(queueTaskId).build();
         return DecisionRecord.builder()
                 .event(DecisionRecord.Event.DECIDED)
                 .decisionId(decisionId)
                 .decisionPoint(DECISION_POINT)
                 .stateId(INTERPRET_STATE)
                 .subject(new Subject(SubjectKind.QUESTION, Objects.requireNonNull(questionId, "questionId")))
-                .decisionKind(DecisionRecord.DecisionKind.INTERPRETATION)
+                .decisionKind(decisionKind)
                 .decider(decider)
                 .evidence(new Evidence(Objects.requireNonNull(factsDigest, "factsDigest"), uris))
                 .measurements(checked.measurements())

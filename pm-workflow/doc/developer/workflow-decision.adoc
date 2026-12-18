@@ -34,8 +34,8 @@ the read-back for an understood result, `decision.clarify` with one question of 
 owed outside) while the bound allows one, and `decision.answer` with `unclear_bound` once the bound (shipped `2`,
 bounds `0` to `3`) is reached; `taskEnded(INFEASIBLE|LOST)` returns the part unanswered with the reason shown.
 `decidedLine(...)` builds the one `decided` line of the decision point `decision.interpret` for every checked result,
-whether or not the operator later confirms it; the assembly appends it in the transaction that ends the interpreting
-task.
+whether or not the operator later confirms it, carrying the question's decision kind and the task's harness, model and
+effort beside its queue task; the assembly appends it in the transaction that ends the interpreting task.
 `ReadBack`:: The state `decision.read-back`. `show(words, result)` returns the prompt "I understood: ..." beside the
 operator's words; a result that is the operator's own option carries the words verbatim and never the closest option.
 `act(part, prompt, result, CONFIRM|EDIT|CHOOSE, newWords, branchKey)` answers the transition: `confirm` enters
@@ -55,9 +55,10 @@ decision open and writes no line.
 `WaiverRequestAnswer`:: A waiver request is answered only by `waive` or `decline`, both operator overrides with no
 preselection, no interpretation and no chat; `offeredLinks()` answers that closed set. `answer(request, attempt)` takes
 an `Attempt` (`Waive`, `Decline`, `OwnWords` or `Chat`) and answers the updated `WaiverRequest` (outcome `waived` or
-`raised` with its waiver id, or `declined` and the remediation unit going on) or a refusal; an own-words answer, a chat
-and an answer to an answered request are refused. The outcome never carries a decision-log line because a waiver
-request is never a decision.
+`raised` with its waiver id, or `declined`) or a refusal; `remediationContinues` is true only for a `raised` budget,
+which returns to the budget check, and false for `waived` (ends waived) and `declined` (ends exhausted). An own-words
+answer, a chat and an answer to an answered request are refused. The outcome never carries a decision-log line because a
+waiver request is never a decision.
 
 == How to Use It
 
@@ -72,9 +73,9 @@ a model request; the caller supplies the instants, the ids and the facts digest.
 == Invariants and Failure Modes
 
 * The state ids, decision point, act names and wire names are the catalogue's contract and are constants here; the
-  logic is pinned to them ([ADR 001](../adr/workflow-decision/001-the-engine-logic-is-pinned-to-the-catalogue-state-ids.adoc)).
+  logic is pinned to them (link:../adr/workflow-decision/001-the-engine-logic-is-pinned-to-the-catalogue-state-ids.adoc[ADR 001]).
 * The unit text and the assembly wiring stay outside this module
-  ([ADR 002](../adr/workflow-decision/002-the-unit-text-and-wiring-are-the-assemblies.adoc)).
+  (link:../adr/workflow-decision/002-the-unit-text-and-wiring-are-the-assemblies.adoc[ADR 002]).
 * The interpreting task's facts carry no recommendation and no vote; the check refuses an option the part does not
   offer, a delegation where the part allows none, an own option where the part allows no own words or is of the answer
   type `value` and a passage that does not occur verbatim in the words, each as `unclear`.

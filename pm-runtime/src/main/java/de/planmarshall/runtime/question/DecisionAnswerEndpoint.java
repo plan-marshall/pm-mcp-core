@@ -149,21 +149,26 @@ public final class DecisionAnswerEndpoint {
             return refusal2;
         }
         var accepted = new ArrayList<>(((PartsAnswered.Answered) answered).lines());
-        accepted.addAll(withdrawnNotTaken(parts, keys, clock.instant()));
+        accepted.addAll(withdrawnNotTaken(parts, keys, lines, clock.instant()));
         return append(transaction, log, accepted);
     }
 
-    /** Closes the dependent parts an answer did not take, so no part stays open and unanswerable. */
+    /**
+     * Closes the open dependent parts an answer did not take, so no part stays open and unanswerable. A part already
+     * closed, for example by an earlier withdrawal, is left alone: appending a second closing line would make the
+     * whole answer fail the store's one-closing-line invariant.
+     */
     private static List<QuestionRecord> withdrawnNotTaken(Map<String, DecisionPart> parts, Set<String> offeredKeys,
-            Instant at) {
-        var lines = new ArrayList<QuestionRecord>();
+            QuestionLog.Lines lines, Instant at) {
+        var withdrawn = new ArrayList<QuestionRecord>();
         for (var entry : parts.entrySet()) {
-            if (!offeredKeys.contains(entry.getKey()) && entry.getValue().dependsOn() != null) {
-                lines.add(QuestionRecord.builder().event(QuestionEvent.WITHDRAWN).questionId(entry.getKey())
+            if (!offeredKeys.contains(entry.getKey()) && entry.getValue().dependsOn() != null
+                    && !lines.isClosed(entry.getKey())) {
+                withdrawn.add(QuestionRecord.builder().event(QuestionEvent.WITHDRAWN).questionId(entry.getKey())
                         .reason(DEPENDENCY_NOT_TAKEN).at(at).build());
             }
         }
-        return lines;
+        return withdrawn;
     }
 
     /** Adds the accepted lines to the caller's transaction, or refuses when the store cannot write them. */

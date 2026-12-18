@@ -19,10 +19,11 @@ import de.planmarshall.core.store.WaiverRequestOutcome;
 import lombok.experimental.UtilityClass;
 
 /**
- * The answer to a waiver request (Model Work § Delivery to the Operator; Store Schemas § Waiver Request Record). A
- * waiver request is answered only by {@code waive} or {@code decline}; both are operator overrides, with no
- * preselection, no interpretation and no chat. It is never a decision and writes no decision-log line. Declining
- * records the outcome {@code declined} and the remediation unit goes on.
+ * The answer to a waiver request (Model Work § Delivery to the Operator; Store Schemas § Waiver Request Record; State
+ * Catalogue § {@code remediation-<class>.waiver-wait}). A waiver request is answered only by {@code waive} or
+ * {@code decline}; both are operator overrides, with no preselection, no interpretation and no chat. It is never a
+ * decision and writes no decision-log line. A raised budget returns to the budget check (the remediation unit
+ * continues), while a granted waiver ends waived and a decline ends exhausted without another remedy.
  *
  * @since 0.1
  */
@@ -204,7 +205,7 @@ public class WaiverRequestAnswer {
         return switch (attempt) {
             case Waive waive -> answerWaive(request, waive);
             case Decline(var answered) -> new Answered(request.toBuilder().outcome(WaiverRequestOutcome.DECLINED)
-                    .answered(answered).build(), WaiverRequestOutcome.DECLINED, true);
+                    .answered(answered).build(), WaiverRequestOutcome.DECLINED, false);
             case OwnWords _ -> new Refused(OWN_WORDS_REFUSED, "a waiver request takes no own words");
             case Chat _ -> new Refused(CHAT_REFUSED, "a waiver request offers no chat");
         };
@@ -218,6 +219,7 @@ public class WaiverRequestAnswer {
             return new Refused(INVALID_WAIVE, "the waiver id is W- and digits: " + waive.waiverId());
         }
         return new Answered(request.toBuilder().outcome(waive.outcome()).waiverId(waive.waiverId())
-                .answered(waive.answered()).build(), waive.outcome(), false);
+                .answered(waive.answered()).build(), waive.outcome(),
+                waive.outcome() == WaiverRequestOutcome.RAISED);
     }
 }

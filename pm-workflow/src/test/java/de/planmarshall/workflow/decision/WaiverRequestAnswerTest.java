@@ -75,6 +75,9 @@ class WaiverRequestAnswerTest {
                             "the request carries the waiver outcome"),
                     () -> assertEquals("W-0001", ((Answered) result).request().waiverId(),
                             "the request names its waiver"),
+                    () -> assertEquals(outcome == WaiverRequestOutcome.RAISED,
+                            ((Answered) result).remediationContinues(),
+                            "only a raised budget returns to the budget check"),
                     () -> assertTrue(result.decisionLogLine().isEmpty(),
                             "a waiver request writes no decision-log line"));
         }
@@ -94,8 +97,8 @@ class WaiverRequestAnswerTest {
                         "the outcome is declined"),
                 () -> assertEquals(WaiverRequestOutcome.DECLINED, ((Answered) result).request().outcome(),
                         "the request records the declined outcome"),
-                () -> assertTrue(((Answered) result).remediationContinues(),
-                        "the remediation unit goes on after a decline"),
+                () -> assertFalse(((Answered) result).remediationContinues(),
+                        "a decline ends the remediation unit exhausted"),
                 () -> assertNull(((Answered) result).request().waiverId(),
                         "a declined request names no waiver"));
     }

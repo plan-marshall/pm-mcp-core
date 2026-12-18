@@ -403,6 +403,23 @@ class DecisionAnswerEndpointTest {
     }
 
     @Test
+    @DisplayName("an already withdrawn dependent part is left alone when the answer is recorded")
+    void alreadyWithdrawnDependentPartIsSkipped() {
+        askDependentPart();
+        DecisionStore.append(locks, plan, QuestionRecord.builder().event(QuestionEvent.WITHDRAWN)
+                .questionId(SECOND).reason("dependency_not_taken").at(DecisionStore.AT).build());
+
+        var outcome = answer(request(1, Map.of(SET, chosen("light"))));
+
+        assertAll("An already closed dependent part stays withdrawn",
+                () -> assertTrue(outcome.accepted(), "the answer should be accepted"),
+                () -> assertEquals(1, outcome.answeredLines().orElseThrow().size(),
+                        "only the answered line is added"),
+                () -> assertEquals(QuestionEvent.WITHDRAWN, log().read().current(SECOND).orElseThrow().event(),
+                        "the dependent part stays withdrawn"));
+    }
+
+    @Test
     @DisplayName("the dependency that names the option opens the part")
     void dependencySatisfied() {
         askDependentPart();
