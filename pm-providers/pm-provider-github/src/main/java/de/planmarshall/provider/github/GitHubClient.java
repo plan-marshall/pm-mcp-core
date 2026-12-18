@@ -149,6 +149,10 @@ public final class GitHubClient {
     /** The check-run conclusions that report a failed required check for the merge refusal. */
     private static final Set<String> FAILED_CHECK_RUN_CONCLUSIONS =
             Set.of("FAILURE", "TIMED_OUT", "STARTUP_FAILURE");
+    private static final String JSON_TRUE = "true";
+    private static final String JSON_FALSE = "false";
+    private static final String CHECK_RUN = "CheckRun";
+    private static final String STATUS_CONTEXT = "StatusContext";
 
     static final String REVIEW_THREADS = document("review-threads");
     static final String RESOLVE_REVIEW_THREAD = document("resolve-review-thread");
@@ -648,58 +652,67 @@ public final class GitHubClient {
      * conclusion — is empty, never a guessed list.
      */
     private static Optional<RequiredChecks> requiredChecksOf(@Nullable Object rollup) {
-        Object contexts = Json.at(rollup, "contexts").orElse(null);
-        if (!(contexts instanceof Map<?, ?>)) {
-            return Optional.empty();
-        }
-        if (!(Json.at(contexts, "pageInfo", "hasNextPage").orElse(null) instanceof Boolean hasNext) || hasNext) {
-            return Optional.empty();
-        }
-        if (!(Json.at(contexts, "nodes").orElse(null) instanceof List<?> nodes)) {
+        Optional<List<?>> nodes = contextNodes(rollup);
+        if (nodes.isEmpty()) {
             return Optional.empty();
         }
         boolean pending = false;
         boolean failed = false;
-        for (Object node : nodes) {
-            if (!(Json.at(node, "isRequired").orElse(null) instanceof Boolean required)) {
+        for (Object node : nodes.get()) {
+            String required = Json.string(node, "isRequired").orElse("");
+            if (!JSON_TRUE.equals(required) && !JSON_FALSE.equals(required)) {
                 return Optional.empty();
             }
             String type = Json.string(node, "__typename").orElse("");
-            if (!"CheckRun".equals(type) && !"StatusContext".equals(type)) {
+            if (!CHECK_RUN.equals(type) && !STATUS_CONTEXT.equals(type)) {
                 return Optional.empty();
             }
-            if (!required) {
+            if (JSON_FALSE.equals(required)) {
                 continue;
             }
-            if ("CheckRun".equals(type)) {
-                String status = Json.string(node, "status").orElse("");
-                if (status.isBlank()) {
-                    return Optional.empty();
-                }
-                if (!"COMPLETED".equals(status)) {
-                    pending = true;
-                } else {
-                    String conclusion = Json.string(node, "conclusion").orElse("");
-                    if (conclusion.isBlank()) {
-                        return Optional.empty();
-                    }
-                    if (FAILED_CHECK_RUN_CONCLUSIONS.contains(conclusion)) {
-                        failed = true;
-                    }
-                }
-            } else {
-                String state = Json.string(node, "state").orElse("");
-                if (state.isBlank()) {
-                    return Optional.empty();
-                }
-                if ("PENDING".equals(state) || "EXPECTED".equals(state)) {
-                    pending = true;
-                }
-                if ("FAILURE".equals(state) || "ERROR".equals(state)) {
-                    failed = true;
-                }
+            Optional<RequiredChecks> state = CHECK_RUN.equals(type) ? requiredCheckRun(node)
+                    : requiredStatusContext(node);
+            if (state.isEmpty()) {
+                return Optional.empty();
             }
+            pending = pending || state.get().pending();
+            failed = failed || state.get().failed();
         }
+        return Optional.of(new RequiredChecks(pending, failed));
+    }
+
+    private static Optional<List<?>> contextNodes(@Nullable Object rollup) {
+        Object contexts = Json.at(rollup, "contexts").orElse(null);
+        if (!(contexts instanceof Map<?, ?>)
+                || !JSON_FALSE.equals(Json.string(contexts, PAGE_INFO, HAS_NEXT_PAGE).orElse(""))) {
+            return Optional.empty();
+        }
+        return Json.at(contexts, NODES).orElse(null) instanceof List<?> nodes ? Optional.of(nodes)
+                : Optional.empty();
+    }
+
+    private static Optional<RequiredChecks> requiredCheckRun(Object node) {
+        String status = Json.string(node, STATUS).orElse("");
+        if (status.isBlank()) {
+            return Optional.empty();
+        }
+        if (!"COMPLETED".equals(status)) {
+            return Optional.of(new RequiredChecks(true, false));
+        }
+        String conclusion = Json.string(node, "conclusion").orElse("");
+        if (conclusion.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.of(new RequiredChecks(false, FAILED_CHECK_RUN_CONCLUSIONS.contains(conclusion)));
+    }
+
+    private static Optional<RequiredChecks> requiredStatusContext(Object node) {
+        String state = Json.string(node, STATE).orElse("");
+        if (state.isBlank()) {
+            return Optional.empty();
+        }
+        boolean pending = "PENDING".equals(state) || "EXPECTED".equals(state);
+        boolean failed = "FAILURE".equals(state) || "ERROR".equals(state);
         return Optional.of(new RequiredChecks(pending, failed));
     }
 
@@ -801,10 +814,9 @@ public final class GitHubClient {
             return Result.of(Result.Outcome.FAILED, "the comment read's last link is not a URI");
         }
         if (last.value().isEmpty()) {
-            if (first.header("link").isPresent()) {
-                return Result.of(Result.Outcome.FAILED, "the comment read carries no last page");
-            }
-            return firstPage;
+            return first.header("link").isPresent()
+                    ? Result.of(Result.Outcome.FAILED, "the comment read carries no last page")
+                    : firstPage;
         }
         URI lastUri = last.value().get();
         if (!http.endpoint().sameOrigin(lastUri)) {
@@ -814,6 +826,11 @@ public final class GitHubClient {
         if (page.isPresent() && page.get() == 1) {
             return Result.ok(firstPage.value(), true);
         }
+        return newestComments(lastUri, page, firstPage.value());
+    }
+
+    private Result<List<CommentRow>> newestComments(URI lastUri, Optional<Integer> page,
+            List<CommentRow> firstPage) {
         Response lastResponse = http.get(lastUri.toString());
         if (!lastResponse.isOk()) {
             return Result.failed(lastResponse);
@@ -824,29 +841,30 @@ public final class GitHubClient {
         }
         var comments = new ArrayList<>(lastPage.value());
         if (comments.size() < NEWEST_COMMENT_BOUND && page.isPresent()) {
-            int previousNumber = page.get() - 1;
-            List<CommentRow> older;
-            if (previousNumber <= 1) {
-                older = firstPage.value();
-            } else {
-                Optional<URI> previousUri = withPage(lastUri, previousNumber);
-                if (previousUri.isEmpty()) {
-                    return Result.ok(List.copyOf(comments), false);
-                }
-                Response previousResponse = http.get(previousUri.get().toString());
-                if (!previousResponse.isOk()) {
-                    return Result.failed(previousResponse);
-                }
-                Result<List<CommentRow>> previous = commentRows(previousResponse.body());
-                if (!previous.isOk()) {
-                    return previous;
-                }
-                older = previous.value();
+            Result<List<CommentRow>> older = olderComments(lastUri, page.get() - 1, firstPage);
+            if (!older.isOk()) {
+                return older;
             }
             int room = NEWEST_COMMENT_BOUND - comments.size();
-            comments.addAll(older.subList(0, Math.min(room, older.size())));
+            int count = room < older.value().size() ? room : older.value().size();
+            comments.addAll(older.value().subList(0, count));
         }
         return Result.ok(List.copyOf(comments), false);
+    }
+
+    private Result<List<CommentRow>> olderComments(URI lastUri, int previousNumber, List<CommentRow> firstPage) {
+        if (previousNumber <= 1) {
+            return Result.ok(firstPage);
+        }
+        Optional<URI> previousUri = withPage(lastUri, previousNumber);
+        if (previousUri.isEmpty()) {
+            return Result.ok(List.of());
+        }
+        Response previousResponse = http.get(previousUri.get().toString());
+        if (!previousResponse.isOk()) {
+            return Result.failed(previousResponse);
+        }
+        return commentRows(previousResponse.body());
     }
 
     private static Optional<Integer> pageNumber(URI uri) {

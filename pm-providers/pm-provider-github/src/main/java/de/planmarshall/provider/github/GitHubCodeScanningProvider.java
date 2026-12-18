@@ -316,47 +316,63 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
             return new IssueNotEnabled();
         }
         var availableAlerts = (CodeScanningRead.Available<List<CodeScanningAlert>>) alertsRead.value();
+        Result<String> baseRead = baseBranchReference(prNumber, availableAlerts.value(), configured);
+        if (!baseRead.isOk()) {
+            return new IssueFailure(outcomeOf(baseRead));
+        }
+        String baseRef = Objects.requireNonNull(baseRead.value());
         boolean complete = availableAlerts.complete();
         var findings = new ArrayList<Finding>();
-        boolean hasConfiguredAlert = availableAlerts.value().stream()
-                .anyMatch(alert -> configured.contains(alert.tool()));
-        final String baseRef;
-        if (hasConfiguredAlert) {
-            Result<String> baseRead = baseBranchReference(prNumber);
-            if (!baseRead.isOk()) {
-                return new IssueFailure(outcomeOf(baseRead));
-            }
-            baseRef = Objects.requireNonNull(baseRead.value());
-        } else {
-            baseRef = "";
-        }
         for (CodeScanningAlert alert : availableAlerts.value()) {
             if (!configured.contains(alert.tool())) {
                 continue;
             }
-            Result<CodeScanningRead> instancesRead = reader.codeScanningAlertInstances(repository.ownerOrPath(),
-                    repository.name(), alert.number());
-            if (!instancesRead.isOk()) {
-                return new IssueFailure(outcomeOf(instancesRead));
+            AlertRead read = readAlert(alert, baseRef, prNumber);
+            if (read instanceof AlertFailure(var failure)) {
+                return failure;
             }
-            if (instancesRead.value() instanceof CodeScanningRead.NotEnabled) {
-                return new IssueNotEnabled();
-            }
-            var instances = (CodeScanningRead.Available<List<CodeScanningAlert.Instance>>) instancesRead.value();
-            complete = complete && instances.complete();
-            if (instances.complete() && instances.value().isEmpty()) {
-                complete = false;
-            }
-            boolean liesOnBase = instances.complete()
-                    && instances.value().stream().anyMatch(instance -> baseRef.equals(instance.ref()));
-            if (!liesOnBase) {
-                findings.add(findingOf(alert, prNumber));
+            if (read instanceof AlertFound(var alertComplete, var finding)) {
+                complete = complete && alertComplete;
+                findings.add(finding);
+            } else if (read instanceof AlertSkipped(var alertComplete)) {
+                complete = complete && alertComplete;
             }
         }
         return new IssueOk(List.copyOf(findings), complete ? Completeness.COMPLETE : Completeness.INCOMPLETE);
     }
 
-    private Result<String> baseBranchReference(int prNumber) {
+    private sealed interface AlertRead permits AlertFound, AlertSkipped, AlertFailure {
+    }
+
+    private record AlertFound(boolean complete, Finding finding) implements AlertRead {
+    }
+
+    private record AlertSkipped(boolean complete) implements AlertRead {
+    }
+
+    private record AlertFailure(IssueAnswer failure) implements AlertRead {
+    }
+
+    private AlertRead readAlert(CodeScanningAlert alert, String baseRef, int prNumber) {
+        Result<CodeScanningRead> instancesRead = reader.codeScanningAlertInstances(repository.ownerOrPath(),
+                repository.name(), alert.number());
+        if (!instancesRead.isOk()) {
+            return new AlertFailure(new IssueFailure(outcomeOf(instancesRead)));
+        }
+        if (instancesRead.value() instanceof CodeScanningRead.NotEnabled) {
+            return new AlertFailure(new IssueNotEnabled());
+        }
+        var instances = (CodeScanningRead.Available<List<CodeScanningAlert.Instance>>) instancesRead.value();
+        boolean complete = instances.complete() && !instances.value().isEmpty();
+        boolean liesOnBase = instances.complete()
+                && instances.value().stream().anyMatch(instance -> baseRef.equals(instance.ref()));
+        return liesOnBase ? new AlertSkipped(complete) : new AlertFound(complete, findingOf(alert, prNumber));
+    }
+
+    private Result<String> baseBranchReference(int prNumber, List<CodeScanningAlert> alerts, Set<String> configured) {
+        if (alerts.stream().noneMatch(alert -> configured.contains(alert.tool()))) {
+            return Result.ok("");
+        }
         Result<PullRequestObservation> observation = ci.prObserve(new PullRequestRef(repository, prNumber));
         if (!observation.isOk()) {
             return observation.asFailure();
