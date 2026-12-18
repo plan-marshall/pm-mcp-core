@@ -1,0 +1,69 @@
+= ADR 003: The reply streams through a carry-over masking window and is bounded to 64 KiB
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-18
+
+== Context
+
+The state catalogue's *The Reply as It Is Written* says `chat.reply` writes each piece of the reply's text into its
+turn while the job runs: each piece is masked like the activity over the joined text of the reply, a piece is held
+back until no secret pattern can still span its end, and the piece is not cut to the activity's bound. At the end the
+submitted reply replaces the pieces; a reply over the 64 KiB bound ends its job and fails the turn `too_long`; the
+implicit operator link `stop` withdraws the reply's task and stops its job, keeping the text so far with the status
+`stopped`; an `infeasible` or `lost` reply keeps its text so far with its reason. The transcript stays in
+`pm-core`, while the reply's streaming is `pm-workflow`'s and may not depend on `pm-runtime`.
+
+`SecretRedactor` has no streaming form: `redactText(String)` masks a complete text (SecretRedactor.java:513), so a
+secret split across two pieces is not masked by masking each piece alone. `JobStarter` has no cancel, so stopping a
+reply's job needs a port the assembly can wire to the worker stop.
+
+== Decision
+
+`ChatReply` implements the `core.spi.ChatReplySink` the assembly feeds from the worker's mapped activity. A `text`
+entry is appended to a raw in-memory tail; the stored turn only ever receives masked text. The safe masked prefix is
+the common prefix of the masked joined text and the masked text before a carry-over window of 256 trailing characters,
+so anything inside the window is held back until its shape can no longer change by a later piece. The new prefix is
+appended to the turn and announced as a delta; a secret split across two pieces is masked in both the stored turn and
+the announcement. Each derived step (`tool_call`, `tool_result`, `file_changed`) is a message-key constant of the turn
+(`chat.step.*`), never the tool's or the model's words, and is announced as progress. At the end the submitted reply,
+masked over the joined reply, replaces the pieces with the status `answered`.
+
+The reply is bounded to `64 * 1024` bytes of masked text. A longer streamed or submitted reply stops the job through
+the new `core.spi.ChatReplyStopPort` and fails the turn with `too_long`, keeping the text written before the
+overflow. The implicit `stop` link asks the same port to stop the job and keeps the text with status `stopped`; an
+`infeasible` or `lost` task keeps the text with status `failed` and the reason. A restart of a streaming reply clears
+its text and announces the turn again.
+
+`ChatReadBack` is the single owner of the within-chat proposal replacement and of the refused accept of a replaced
+proposal for every subject: a new proposal replaces the open one (`replaced`), an `accept` naming a replaced proposal
+is refused `conflict` while its `reject` is taken, a `message` keeps the open proposal open and `end` drops it.
+
+== Alternatives Considered
+
+* *Masking each piece alone.* Rejected: a secret split across pieces is not matched in either piece and would reach
+  the stored turn and the announcement unmasked.
+* *Holding the whole reply in memory until the end.* Rejected: the operator would see no streamed text while the
+  reply runs, against the specification's streamed reply and announcement.
+* *Adding a cancel to `JobStarter`.* Rejected: `JobStarter` starts jobs of the runtime's kinds and has no cancel; a
+  stop of the reply's worker job is its own port and the assembly wires it.
+* *Letting each state own the proposal replacement.* Rejected: the replacement and the conflict accept are one rule
+  for every subject and later plans consume this owner rather than restate it.
+
+== Consequences
+
+* Two pieces forming a secret longer than the carry-over window's guarantee are masked in the stored turn; the
+  window is a compile-time constant and the carry-over rule is tested with a secret split across two pieces.
+* A `stop` or a too-long reply calls the stop port; a refusal of the port leaves the turn unchanged and surfaces the
+  refusal rather than silently marking it stopped.
+* The transcript's turn text is never logged; `ChatReply` has no logger.
+
+== Source
+
+Plan `PLAN-CL-78-chat-reply-stream` deliverables 2, 3 and 4; state-catalogue.adoc § The Reply as It Is Written;
+state-catalogue.adoc § A Proposal's States; workflow-dsl/02-units-jobs-decisions.adoc § Implicit Links.
