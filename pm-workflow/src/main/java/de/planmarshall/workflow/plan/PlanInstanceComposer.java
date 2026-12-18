@@ -878,7 +878,12 @@ public final class PlanInstanceComposer {
                 .filter(step -> keptSteps.contains(step.name())).toList());
         pipeline.forEach(violation -> found.add("pipeline step '%s' (%s): %s".formatted(violation.stepName(),
                 violation.rule(), violation.message())));
-        invariants.check(unit, catalog, result, pipeline, lane == null ? null : lane.wireName()).stream()
+        var recipeTemplate = request.template().frontmatter().type() == UnitType.RECIPE;
+        var invariantViolations = recipeTemplate
+                ? invariants.check(unit, request.template(), catalog, result, pipeline,
+                lane == null ? null : lane.wireName())
+                : invariants.check(unit, catalog, result, pipeline, lane == null ? null : lane.wireName());
+        invariantViolations.stream()
                 .filter(violation -> !CompiledInvariants.reReports(violation, unit, result))
                 .forEach(violation -> found.add("%s in '%s': %s".formatted(violation.id().wireId(),
                         violation.stateId(), violation.message())));

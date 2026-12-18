@@ -147,6 +147,28 @@ Event-specific effects are expressed through the facts: the post-run-only forms 
 An `override` is composed like every other event from the facts that carry the changed value; a version that would not contain the plan's position is refused `position_not_contained`, and the version in force stays.
 When a composed version comes into force, server events for the rest of their chain and operator events from the next transition, is the engine's concern, not this package's.
 
+[#_a_recipes_plan_instance]
+=== A Recipe's Plan Instance
+
+A recipe's plan composes the recipe unit in place of the plan unit: the composed unit keeps the id `plan`, its root
+states are the recipe's own harvest and outline phases followed by calls to the plan's shared `plan` (`phase-4-plan`),
+`execute` (`phase-5-execute`), `sanity-check` (`phase-sanity-check`) and `finalize` (`phase-6-finalize`) phases, and
+the plan axes bind at those call sites as for every plan. The request's template reference carries the recipe's level
+(`origin: default`, `machine` or `project`) and its sub-units are the phases the recipe and the shared plan process
+call (ADR `workflow-plan/035`).
+
+`CompiledInvariants.check(unit, reference, ...)` accepts an explicit reference: a recipe instance is checked against
+its recipe template, and the invariant applicability follows the reference id (the recipe key), so the general
+invariants apply and the phase invariants do not; the reference's call graph expands over the request's sub-units so
+the general dominance invariant compares the same call-resolved graph. The static verifier refuses a call whose callee
+is a unit of type `recipe` (`SUBWORKFLOW_CALL_CONTRACT`: a plan's general workflow routes into no recipe); the shipped
+default units contain no such call.
+
+An empty harvest composes the post-run-only version with the event `empty_harvest` and the shipped
+`post-run-empty-harvest` rule; every Phase 6 step below order 900 is pruned with the reason `empty_harvest` and the
+post-run band is kept. The rule and the event are the same as those of a `fallback`'s post-run form, with the event and
+reason both named `empty_harvest` (ADR `workflow-plan/035`).
+
 [#_lane_pruning]
 === Lane Pruning
 
