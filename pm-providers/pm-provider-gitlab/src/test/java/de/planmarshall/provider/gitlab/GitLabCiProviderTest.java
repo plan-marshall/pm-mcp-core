@@ -846,6 +846,67 @@ class GitLabCiProviderTest {
     }
 
     @Test
+    @DisplayName("ci.enqueue classifies an unclassified 409 by the follow-up read's moved head")
+    void enqueue409FollowUpMovedHead(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeWrite("POST", trainAddPath(), json(409, Map.of("message", "Validation failed")));
+        prime(MERGE_REQUEST_PATH, json(200, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false)));
+
+        var result = provider(server).enqueue(MERGE_REQUEST, comment());
+
+        assertAll("the moved head read",
+                () -> assertEquals(MergeOutcome.Kind.HEAD_MOVED, result.value().kind(),
+                        "another head is head moved"),
+                () -> assertEquals(2, server.getRequestCount(), "exactly one follow-up read is sent"));
+    }
+
+    @Test
+    @DisplayName("ci.enqueue classifies an unclassified 409 with an unchanged head as UNKNOWN")
+    void enqueue409FollowUpUnchangedHead(MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        primeWrite("POST", trainAddPath(), json(409, Map.of("message", "Validation failed")));
+        prime(MERGE_REQUEST_PATH, json(200, mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false)));
+
+        var result = provider(server).enqueue(MERGE_REQUEST, fixture.headSha());
+
+        assertAll("the unchanged head read",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "the enqueue is refused"),
+                () -> assertEquals(MergeRefusal.UNKNOWN, result.value().refusal(),
+                        "an unchanged head is not a moved head"),
+                () -> assertEquals(2, server.getRequestCount(), "exactly one follow-up read is sent"));
+    }
+
+    @Test
+    @DisplayName("ci.enqueue classifies an unclassified 409 whose follow-up read fails as UNKNOWN")
+    void enqueue409FollowUpFails(MockWebServer server) {
+        primeWrite("POST", trainAddPath(), json(409, Map.of("message", "Validation failed")));
+        prime(MERGE_REQUEST_PATH, json(500, Map.of("message", "Internal Server Error")));
+
+        var result = provider(server).enqueue(MERGE_REQUEST, comment());
+
+        assertAll("the failed follow-up read",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "the enqueue is refused"),
+                () -> assertEquals(MergeRefusal.UNKNOWN, result.value().refusal(),
+                        "a failed read leaves the 409 unknown"),
+                () -> assertEquals(2, server.getRequestCount(), "exactly one follow-up read is sent"));
+    }
+
+    @Test
+    @DisplayName("ci.merge still answers a 409 as HEAD_MOVED with no second request")
+    void merge409StaysHeadMoved(MockWebServer server) {
+        primeMerge(409, Map.of("message", "Conflict"));
+
+        var result = provider(server).merge(MERGE_REQUEST, comment(), MergeMethod.MERGE);
+
+        assertAll("the merge call's 409",
+                () -> assertEquals(MergeOutcome.Kind.HEAD_MOVED, result.value().kind(),
+                        "the merge call's 409 stays head moved"),
+                () -> assertEquals(1, server.getRequestCount(), "no follow-up read follows the merge 409"));
+    }
+
+    @Test
     @DisplayName("ci.enqueue answers the disabled train as BLOCKED and reads no membership")
     void enqueueNotMergeable(MockWebServer server) {
         // the same refusal as on the merge call: the queue the dispatch chose is not available, which no retry repairs
