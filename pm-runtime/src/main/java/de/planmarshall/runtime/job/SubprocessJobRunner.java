@@ -633,7 +633,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 if (isGitTarget(request)
                         && gitMetadataGuard.verify(projectRoot, baselineStore) instanceof GitMetadataGuard.Changed(
                         var parts)) {
-                    yield settleRefused(request, budget, store, GIT_METADATA_CHANGED, projectRoot, parts);
+                    yield settleRefused(request, budget, store, GIT_METADATA_CHANGED, projectRoot, parts,
+                            job.enrolment());
                 }
                 yield launch(request, budget, store, job, snapshot);
             }
@@ -1414,7 +1415,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /** Settles a refused job in the one write of its record. */
     private JobRunner.StartResult refuse(JobRunner.StartRequest<JobRequest> request, JobBudget budget,
             JobRecordStore store, String reason) {
-        return settleRefused(request, budget, store, reason, null, null);
+        return settleRefused(request, budget, store, reason, null, null, null);
     }
 
     /**
@@ -1422,13 +1423,18 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * it after the record is durable: the security audit record, the WARN and the sink.
      */
     private JobRunner.StartResult settleRefused(JobRunner.StartRequest<JobRequest> request, JobBudget budget,
-            JobRecordStore store, String reason, @Nullable Path projectRoot, @Nullable Set<String> parts) {
+            JobRecordStore store, String reason, @Nullable Path projectRoot, @Nullable Set<String> parts,
+            @Nullable ProjectEnrolment enrolment) {
         var outcome = OutcomeDerivation.derive(new RefusedBeforeSpawn(reason));
         var now = clock.instant();
         JobRecord settled;
         try (var transaction = lockManager.openTransaction()) {
             var jobId = store.allocate(transaction, request.kind(), request.scope());
-            settled = newRecord(jobId, request.scope(), budget, null, now).status(Status.REFUSED)
+            var draft = newRecord(jobId, request.scope(), budget, null, now);
+            if (enrolment != null) {
+                withBuildEgress(draft, request.kind(), enrolment);
+            }
+            settled = draft.status(Status.REFUSED)
                     .fate(outcome.fate()).outcomeRow(outcome.row()).refusalReason(reason).endedAt(now).build();
             store.writeFate(transaction, settled);
         }

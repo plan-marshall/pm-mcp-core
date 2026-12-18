@@ -545,7 +545,7 @@ public final class Enrolments {
         var handedOver = store.deliverOwedAudit(transaction, projectId, auditSink);
         for (var event : handedOver) {
             var transactionId = event.details().get(AuditEvent.DETAIL_TRANSACTION_ID);
-            if (!currentIds.contains(transactionId)) {
+            if (transactionId == null || !currentIds.contains(transactionId)) {
                 LOGGER.info(INFO.ENROLMENT_AUDIT_REPLAYED, event.event(), transactionId, projectId);
             }
             if (AuditEvent.OUTCOME_FAILED.equals(event.outcome())) {
