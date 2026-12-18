@@ -72,7 +72,7 @@ class ReviewBotRemedyTest {
     @DisplayName("a record with only an incremental verb and no full verb is refused, never handed a trigger")
     void onlyIncrementalVerbIsRefused(@TempDir Path base) throws Exception {
         var botKind = Generators.letterStrings(4, 10).next().toLowerCase(Locale.ROOT);
-        var record = """
+        var recordJson = """
                 {"bot_kind":"%s","implementation":"pr-comment-bot","author_login":"%s-bot",
                  "trigger_token":"@%s review","trigger_verbs":{"incremental":"@%s review"},
                  "publish_shapes":["pr_review"],"participation_evidence":["pr_review"],
@@ -81,7 +81,7 @@ class ReviewBotRemedyTest {
                 """.formatted(botKind, botKind, botKind, botKind);
         var directory = Files.createDirectories(base.resolve("catalogues"));
         Files.writeString(directory.resolve("review-bots.json"),
-                "{\"format_version\":1,\"revision\":1,\"records\":[" + record + "]}", StandardCharsets.UTF_8);
+                "{\"format_version\":1,\"revision\":1,\"records\":[" + recordJson + "]}", StandardCharsets.UTF_8);
         var catalogue = ReviewBotCatalogue.load(base, null, null, null);
 
         var resolution = ReviewBotRemedy.noNewCommitsRemedy(catalogue, botKind);

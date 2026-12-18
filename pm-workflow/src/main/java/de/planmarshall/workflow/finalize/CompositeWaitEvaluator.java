@@ -34,6 +34,7 @@ import org.jspecify.annotations.Nullable;
  * @since 0.1
  */
 @UtilityClass
+@SuppressWarnings("java:S1192")
 public class CompositeWaitEvaluator {
 
     /** The compiled watch-restart budget per wait-region firing (Timeouts &amp; Budgets, Watch Restart Budget). */
@@ -527,9 +528,9 @@ public class CompositeWaitEvaluator {
             return restartOutcome(CompositeOutcome.WATCH_INTERRUPTED, input.interruption(), input.watchRestarts());
         }
         return switch (input.ciStatus()) {
-            case FAILED -> ciFailed(input, "failed");
-            case NOT_TRIGGERED -> ciFailed(input, input.noChecks() ? "no_checks" : "not_triggered");
-            case CANCELLED -> ciFailed(input, "cancelled");
+            case FAILED -> ciFailed("failed");
+            case NOT_TRIGGERED -> ciFailed(input.noChecks() ? "no_checks" : "not_triggered");
+            case CANCELLED -> ciFailed("cancelled");
             case PASSED -> passedCi(input);
             case RUNNING -> keepWaiting();
         };
@@ -564,7 +565,7 @@ public class CompositeWaitEvaluator {
         };
     }
 
-    private static Decision ciFailed(Input input, String failureClass) {
+    private static Decision ciFailed(String failureClass) {
         return Decision.builder().outcome(CompositeOutcome.CI_FAILED).targetState(REMEDIATE_CI)
                 .cancelled(Set.of(Constituent.ANALYSIS, Constituent.REVIEW_BOTS)).failureClass(failureClass).build();
     }

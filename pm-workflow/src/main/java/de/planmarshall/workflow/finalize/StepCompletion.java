@@ -57,6 +57,7 @@ public final class StepCompletion {
             "asked");
 
     private static final Pattern HEAD = Pattern.compile("^[0-9a-f]{40}([0-9a-f]{24})?$");
+    private static final String STEP_RECORD = "stepRecord";
 
     private StepCompletion() {
     }
@@ -102,32 +103,33 @@ public final class StepCompletion {
      * Marks a step for re-fire: its outcome becomes {@code unverified} before the step runs and any prior waiver
      * reference no longer stands. A prior {@code done} never survives this call.
      *
-     * @param record the current step record
+     * @param stepRecord the current step record
      * @return the record with outcome {@code unverified}
      */
-    public static StepRecord refire(StepRecord record) {
-        Objects.requireNonNull(record, "record");
-        return record.toBuilder().outcome(StepRecord.Outcome.UNVERIFIED).waiverRef(null).headAtCompletion(null).build();
+    public static StepRecord refire(StepRecord stepRecord) {
+        Objects.requireNonNull(stepRecord, STEP_RECORD);
+        return stepRecord.toBuilder().outcome(StepRecord.Outcome.UNVERIFIED).waiverRef(null).headAtCompletion(null)
+                .build();
     }
 
     /**
      * Completes the open firing exactly once with a settled outcome.
      *
-     * @param record    the current step record
-     * @param outcome   a settled firing outcome
-     * @param waiverRef the waiver id of a {@code waived} completion; required for {@code waived} and forbidden
-     *                  otherwise
+     * @param stepRecord the current step record
+     * @param outcome    a settled firing outcome
+     * @param waiverRef  the waiver id of a {@code waived} completion; required for {@code waived} and forbidden
+     *                   otherwise
      * @return the record with the completed firing and the new current outcome
      * @throws IllegalArgumentException if the outcome is {@code running} or the waiver reference does not fit it
      * @throws IllegalStateException    if no firing is open, so a second completion is refused
      */
-    static StepRecord completeFiring(StepRecord record, Firing.Outcome outcome, @Nullable String waiverRef) {
-        Objects.requireNonNull(record, "record");
+    static StepRecord completeFiring(StepRecord stepRecord, Firing.Outcome outcome, @Nullable String waiverRef) {
+        Objects.requireNonNull(stepRecord, STEP_RECORD);
         Objects.requireNonNull(outcome, "outcome");
         if (outcome == Firing.Outcome.RUNNING) {
             throw new IllegalArgumentException("'running' is not a settled outcome");
         }
-        if (!record.openFiring()) {
+        if (!stepRecord.openFiring()) {
             throw new IllegalStateException("step has no open firing to complete; a firing completes exactly once");
         }
         if (outcome == Firing.Outcome.WAIVED && waiverRef == null) {
@@ -136,11 +138,11 @@ public final class StepCompletion {
         if (outcome != Firing.Outcome.WAIVED && waiverRef != null) {
             throw new IllegalArgumentException("a waiver id belongs to a waived completion only");
         }
-        var firings = new ArrayList<>(record.firings());
+        var firings = new ArrayList<>(stepRecord.firings());
         var last = firings.remove(firings.size() - 1);
         var completed = last.withOutcome(outcome);
         firings.add(completed);
-        var builder = record.toBuilder().firings(List.copyOf(firings)).outcome(mapOutcome(outcome))
+        var builder = stepRecord.toBuilder().firings(List.copyOf(firings)).outcome(mapOutcome(outcome))
                 .waiverRef(waiverRef);
         if (outcome != Firing.Outcome.WAIVED) {
             builder.headAtCompletion(completed.headAtCompletion());
@@ -152,21 +154,21 @@ public final class StepCompletion {
      * Completes an open firing from a workflow outcome name. An unsettled outcome ({@link #UNSETTLED_OUTCOMES}) emits
      * no completion and returns the record unchanged.
      *
-     * @param record          the current step record
+     * @param stepRecord      the current step record
      * @param workflowOutcome the workflow state's outcome name
      * @return the record unchanged for an unsettled outcome, otherwise with the completed firing
      * @throws IllegalArgumentException if the outcome is unknown or names {@code waived} without a waiver id
      */
-    static StepRecord completeFiring(StepRecord record, String workflowOutcome) {
-        Objects.requireNonNull(record, "record");
+    static StepRecord completeFiring(StepRecord stepRecord, String workflowOutcome) {
+        Objects.requireNonNull(stepRecord, STEP_RECORD);
         Objects.requireNonNull(workflowOutcome, "workflowOutcome");
         if (UNSETTLED_OUTCOMES.contains(workflowOutcome)) {
-            return record;
+            return stepRecord;
         }
         return switch (workflowOutcome) {
-            case "done" -> completeFiring(record, Firing.Outcome.DONE, null);
-            case "failed" -> completeFiring(record, Firing.Outcome.FAILED, null);
-            case "skipped" -> completeFiring(record, Firing.Outcome.SKIPPED, null);
+            case "done" -> completeFiring(stepRecord, Firing.Outcome.DONE, null);
+            case "failed" -> completeFiring(stepRecord, Firing.Outcome.FAILED, null);
+            case "skipped" -> completeFiring(stepRecord, Firing.Outcome.SKIPPED, null);
             case "waived" -> throw new IllegalArgumentException("a waived completion needs its waiver id");
             default -> throw new IllegalArgumentException("unknown workflow outcome: " + workflowOutcome);
         };
@@ -180,15 +182,15 @@ public final class StepCompletion {
      * currency verdict can be evaluated; a {@code waived} completion is refused here because it needs its waiver id
      * (use the five-argument overload).
      *
-     * @param record     the current step record
+     * @param stepRecord the current step record
      * @param step       the step descriptor
      * @param outcome    the settled outcome, never {@code running}
      * @param serverHead the server's derivation of the worktree head
      * @return the completed record or the refusal
      */
-    public static CompletionResult complete(StepRecord record, FinalizeStepDescriptor step, Firing.Outcome outcome,
+    public static CompletionResult complete(StepRecord stepRecord, FinalizeStepDescriptor step, Firing.Outcome outcome,
             Supplier<@Nullable String> serverHead) {
-        return complete(record, step, outcome, null, serverHead);
+        return complete(stepRecord, step, outcome, null, serverHead);
     }
 
     /**
@@ -196,7 +198,7 @@ public final class StepCompletion {
      * The public {@code complete} overloads are the only firing-completion entry points: a direct firing completion
      * cannot record a {@code done} of a head-dependent step without its server-derived head.
      *
-     * @param record     the current step record
+     * @param stepRecord the current step record
      * @param step       the step descriptor
      * @param outcome    the settled outcome, never {@code running}
      * @param waiverRef  the waiver id of a {@code waived} completion; required for {@code waived} and forbidden
@@ -204,16 +206,16 @@ public final class StepCompletion {
      * @param serverHead the server's derivation of the worktree head
      * @return the completed record or the refusal
      */
-    public static CompletionResult complete(StepRecord record, FinalizeStepDescriptor step, Firing.Outcome outcome,
+    public static CompletionResult complete(StepRecord stepRecord, FinalizeStepDescriptor step, Firing.Outcome outcome,
             @Nullable String waiverRef, Supplier<@Nullable String> serverHead) {
-        Objects.requireNonNull(record, "record");
+        Objects.requireNonNull(stepRecord, STEP_RECORD);
         Objects.requireNonNull(step, "step");
         Objects.requireNonNull(outcome, "outcome");
         Objects.requireNonNull(serverHead, "serverHead");
         if (outcome == Firing.Outcome.RUNNING) {
             throw new IllegalArgumentException("'running' is not a settled outcome");
         }
-        if (!record.openFiring()) {
+        if (!stepRecord.openFiring()) {
             return new CompletionRefused("firing_not_open",
                     "step '%s' has no open firing to complete".formatted(step.name()));
         }
@@ -222,7 +224,7 @@ public final class StepCompletion {
                 return new CompletionRefused("waiver_ref_required",
                         "a waived completion of step '%s' keeps its waiver id".formatted(step.name()));
             }
-            return new Completed(completeFiring(record, Firing.Outcome.WAIVED, waiverRef));
+            return new Completed(completeFiring(stepRecord, Firing.Outcome.WAIVED, waiverRef));
         }
         if (waiverRef != null) {
             return new CompletionRefused("waiver_ref_unexpected",
@@ -230,13 +232,13 @@ public final class StepCompletion {
         }
         if (outcome == Firing.Outcome.DONE) {
             var anchor = VerdictCurrencyEvaluator.requireCompletionAnchor(step, outcome.wireName(), serverHead);
-            if (anchor instanceof AnchorRefused refused) {
-                return new CompletionRefused(refused.code(), refused.detail());
-            }
-            var completed = completeFiring(record, outcome, null);
-            return new Completed(withHead(completed, ((Anchored) anchor).headAtCompletion()));
+            return switch (anchor) {
+                case AnchorRefused(String code, String detail) -> new CompletionRefused(code, detail);
+                case Anchored(String head) -> new Completed(
+                        withHead(completeFiring(stepRecord, outcome, null), head));
+            };
         }
-        var completed = completeFiring(record, outcome, null);
+        var completed = completeFiring(stepRecord, outcome, null);
         if (outcome == Firing.Outcome.SKIPPED && step.headDependent()) {
             var derived = serverHead.get();
             if (derived != null && HEAD.matcher(derived).matches()) {
@@ -267,14 +269,14 @@ public final class StepCompletion {
     /**
      * The completion was admitted.
      *
-     * @param record the completed step record
+     * @param stepRecord the completed step record
      * @since 0.1
      */
-    public record Completed(StepRecord record) implements CompletionResult {
+    public record Completed(StepRecord stepRecord) implements CompletionResult {
 
         /** @throws NullPointerException if the record is {@code null} */
         public Completed {
-            Objects.requireNonNull(record, "record");
+            Objects.requireNonNull(stepRecord, STEP_RECORD);
         }
     }
 
@@ -365,10 +367,10 @@ public final class StepCompletion {
                         .thenComparing(FinalizeStepDescriptor::name))
                 .toList();
         for (var step : lower) {
-            var record = records.get(step.name());
-            if (!satisfied(step, record, context)) {
+            var stepRecord = records.get(step.name());
+            if (!satisfied(step, stepRecord, context)) {
                 missing.add(step.name());
-            } else if (record != null && record.outcome() == StepRecord.Outcome.WAIVED) {
+            } else if (stepRecord.outcome() == StepRecord.Outcome.WAIVED) {
                 waived.add(step.name());
             }
         }
@@ -380,28 +382,28 @@ public final class StepCompletion {
      * Pre-Merge Review Barrier still evaluates {@code HEAD} and admits a failure only through a waiver lookup that logs
      * a consumption.
      *
-     * @param record the step record; {@code null} for a missing step
+     * @param stepRecord the step record; {@code null} for a missing step
      * @return {@code true} only for a settled {@code done} or {@code skipped} record; {@code false} for a waived record
      *         and for every unsettled or failed one
      */
-    public static boolean satisfiesBarrierPredicate(@Nullable StepRecord record) {
-        return record != null && (record.outcome() == StepRecord.Outcome.DONE
-                || record.outcome() == StepRecord.Outcome.SKIPPED);
+    public static boolean satisfiesBarrierPredicate(@Nullable StepRecord stepRecord) {
+        return stepRecord != null && (stepRecord.outcome() == StepRecord.Outcome.DONE
+                || stepRecord.outcome() == StepRecord.Outcome.SKIPPED);
     }
 
-    private static boolean satisfied(FinalizeStepDescriptor step, @Nullable StepRecord record,
+    private static boolean satisfied(FinalizeStepDescriptor step, @Nullable StepRecord stepRecord,
             CurrencyContext context) {
-        if (record == null || record.openFiring()) {
+        if (stepRecord == null || stepRecord.openFiring()) {
             return false;
         }
-        var current = record.currentFiring();
+        var current = stepRecord.currentFiring();
         if (current.isEmpty()) {
             return false;
         }
         var firing = current.get();
-        var outcome = record.outcome();
+        var outcome = stepRecord.outcome();
         if (outcome == StepRecord.Outcome.WAIVED) {
-            return firing.outcome() == Firing.Outcome.WAIVED && record.waiverRef() != null;
+            return firing.outcome() == Firing.Outcome.WAIVED && stepRecord.waiverRef() != null;
         }
         if (outcome != StepRecord.Outcome.DONE && outcome != StepRecord.Outcome.SKIPPED) {
             return false;
@@ -413,7 +415,7 @@ public final class StepCompletion {
         if (!step.headDependent()) {
             return true;
         }
-        var decision = context.evaluator().evaluate(step, record.headAtCompletion(), context.currentHeadSha(),
+        var decision = context.evaluator().evaluate(step, stepRecord.headAtCompletion(), context.currentHeadSha(),
                 context.rebaseReplayedCommits(), context.changedRepoRelativePaths(), context.realizedFootprint());
         return decision.verdict() == CurrencyVerdict.CURRENT_SAME_HEAD
                 || decision.verdict() == CurrencyVerdict.PRESERVED_INPUTS_UNAFFECTED;

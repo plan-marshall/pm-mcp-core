@@ -27,7 +27,6 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.finalize.LandingMessage.DiffSummary;
 import de.planmarshall.workflow.finalize.LandingMessage.Refused;
-import de.planmarshall.workflow.finalize.LandingMessage.Submission;
 import de.planmarshall.workflow.finalize.LandingMessage.Written;
 
 /**

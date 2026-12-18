@@ -22,6 +22,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -54,12 +55,26 @@ class StepRecordTest {
                 .build();
     }
 
-    private static StepRecord record() {
+    private static StepRecord stepRecord() {
         return StepRecord.builder().outcome(StepRecord.Outcome.RUNNING).headAtCompletion(HEAD)
                 .workPerformed(true).landingDelivery("verified").skipReason("reason")
                 .skipBasis(new StepRecord.SkipBasis("CURRENT_SAME_HEAD", PREVIOUS_HEAD, HEAD, 2,
                         List.of("a.java")))
                 .assuranceVerdict("checked").firings(List.of(firing())).build();
+    }
+
+    private static StepRecord buildStepRecord(StepRecord.Outcome outcome, @Nullable String head,
+            @Nullable String waiverRef, @Nullable String landingDelivery, @Nullable String assuranceVerdict,
+            List<Firing> firings) {
+        return StepRecord.builder().outcome(outcome).headAtCompletion(head).waiverRef(waiverRef)
+                .landingDelivery(landingDelivery).assuranceVerdict(assuranceVerdict).firings(firings).build();
+    }
+
+    private static Firing buildFiring(Instant at, long iteration, @Nullable String jobId, List<String> queueTaskIds,
+            @Nullable String head, List<Firing.Proposal> proposals) {
+        return Firing.builder().firedAt(at).cause(Firing.Cause.FIRST).loopBackIteration(iteration).jobId(jobId)
+                .queueTaskIds(queueTaskIds).outcome(Firing.Outcome.RUNNING).headAtCompletion(head)
+                .proposals(proposals).build();
     }
 
     @Nested
@@ -86,7 +101,7 @@ class StepRecordTest {
         @DisplayName("the typed steps are written in schema order and are no retained member")
         void typedStepsRoundTripCanonically() {
             var status = WorkflowStatusCodecTest.read(WorkflowStatusCodecTest.DOCUMENT)
-                    .withSteps(Map.of("default:verify", record()));
+                    .withSteps(Map.of("default:verify", stepRecord()));
 
             var written = new String(WorkflowStatusCodec.write(status), UTF_8);
             var read = WorkflowStatusCodec.read(WorkflowStatusCodecTest.FILE, written.getBytes(UTF_8));
@@ -96,7 +111,7 @@ class StepRecordTest {
                             "the steps object is written as a typed member"),
                     () -> assertFalse(read.retained().containsKey("steps"),
                             "the steps member is typed, not retained"),
-                    () -> assertEquals(record(), read.steps().get("default:verify"),
+                    () -> assertEquals(stepRecord(), read.steps().get("default:verify"),
                             "the full record round-trips unchanged"));
         }
 
@@ -134,12 +149,12 @@ class StepRecordTest {
             assertAll("Waiver rules",
                     () -> assertEquals("W-1", waiver.waiverRef(), "a waived step keeps its waiver id"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> StepRecord.builder().outcome(StepRecord.Outcome.WAIVED)
-                                    .firings(List.of(firing())).build(),
+                            () -> buildStepRecord(StepRecord.Outcome.WAIVED, null, null, null, null,
+                                    List.of(firing())),
                             "a waived step without its waiver id is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> StepRecord.builder().outcome(StepRecord.Outcome.DONE).waiverRef("W-1")
-                                    .firings(List.of(firing())).build(),
+                            () -> buildStepRecord(StepRecord.Outcome.DONE, null, "W-1", null, null,
+                                    List.of(firing())),
                             "a non-waived step with a waiver id is refused"));
         }
 
@@ -148,20 +163,19 @@ class StepRecordTest {
         void stepRecordRefusals() {
             assertAll("Step record refusals",
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> StepRecord.builder().outcome(StepRecord.Outcome.DONE)
-                                    .firings(List.of()).build(),
+                            () -> buildStepRecord(StepRecord.Outcome.DONE, null, null, null, null, List.of()),
                             "empty firings are refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> StepRecord.builder().outcome(StepRecord.Outcome.DONE).headAtCompletion("short")
-                                    .firings(List.of(firing())).build(),
+                            () -> buildStepRecord(StepRecord.Outcome.DONE, "short", null, null, null,
+                                    List.of(firing())),
                             "a short head is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> StepRecord.builder().outcome(StepRecord.Outcome.DONE).landingDelivery("nope")
-                                    .firings(List.of(firing())).build(),
+                            () -> buildStepRecord(StepRecord.Outcome.DONE, null, null, "nope", null,
+                                    List.of(firing())),
                             "an unknown landing delivery is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> StepRecord.builder().outcome(StepRecord.Outcome.DONE).assuranceVerdict("nope")
-                                    .firings(List.of(firing())).build(),
+                            () -> buildStepRecord(StepRecord.Outcome.DONE, null, null, null, "nope",
+                                    List.of(firing())),
                             "an unknown assurance verdict is refused"));
         }
 
@@ -187,21 +201,17 @@ class StepRecordTest {
             var at = Instant.parse("2026-10-12T09:00:00Z");
             assertAll("Firing refusals",
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> Firing.builder().firedAt(at).cause(Firing.Cause.FIRST).loopBackIteration(-1)
-                                    .queueTaskIds(List.of()).outcome(Firing.Outcome.RUNNING).proposals(List.of())
-                                    .build(), "a negative iteration is refused"),
+                            () -> buildFiring(at, -1, null, List.of(), null, List.of()),
+                            "a negative iteration is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> Firing.builder().firedAt(at).cause(Firing.Cause.FIRST).loopBackIteration(0)
-                                    .jobId("bad").queueTaskIds(List.of()).outcome(Firing.Outcome.RUNNING)
-                                    .proposals(List.of()).build(), "a malformed job id is refused"),
+                            () -> buildFiring(at, 0, "bad", List.of(), null, List.of()),
+                            "a malformed job id is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> Firing.builder().firedAt(at).cause(Firing.Cause.FIRST).loopBackIteration(0)
-                                    .queueTaskIds(List.of("bad")).outcome(Firing.Outcome.RUNNING).proposals(List.of())
-                                    .build(), "a malformed queue task id is refused"),
+                            () -> buildFiring(at, 0, null, List.of("bad"), null, List.of()),
+                            "a malformed queue task id is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> Firing.builder().firedAt(at).cause(Firing.Cause.FIRST).loopBackIteration(0)
-                                    .headAtCompletion("bad").queueTaskIds(List.of()).outcome(Firing.Outcome.RUNNING)
-                                    .proposals(List.of()).build(), "a malformed head is refused"),
+                            () -> buildFiring(at, 0, null, List.of(), "bad", List.of()),
+                            "a malformed head is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> new Firing.Proposal("XP-1", "a.java", "change", "why",
                                     Firing.Proposal.Disposition.OPEN), "a malformed proposal id is refused"));
@@ -228,26 +238,22 @@ class StepRecordTest {
                                     Firing.Proposal.Disposition.OPEN),
                             "4001 code points exceed the proposal bound"),
                     () -> assertDoesNotThrow(
-                            () -> StepRecord.builder().outcome(StepRecord.Outcome.DONE).headAtCompletion(longHead)
-                                    .firings(List.of(firing())).build(),
+                            () -> buildStepRecord(StepRecord.Outcome.DONE, longHead, null, null, null,
+                                    List.of(firing())),
                             "a 64-digit step head is accepted by the schema"),
                     () -> assertDoesNotThrow(
-                            () -> Firing.builder().firedAt(at).cause(Firing.Cause.FIRST).loopBackIteration(0)
-                                    .queueTaskIds(List.of()).outcome(Firing.Outcome.RUNNING).headAtCompletion(longHead)
-                                    .proposals(List.of()).build(),
+                            () -> buildFiring(at, 0, null, List.of(), longHead, List.of()),
                             "a 64-digit firing head is accepted by the schema"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> StepRecord.builder().outcome(StepRecord.Outcome.DONE)
-                                    .headAtCompletion(wrongLengthHead).firings(List.of(firing())).build(),
+                            () -> buildStepRecord(StepRecord.Outcome.DONE, wrongLengthHead, null, null, null,
+                                    List.of(firing())),
                             "a 41-digit step head is refused by the schema"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> Firing.builder().firedAt(at).cause(Firing.Cause.FIRST).loopBackIteration(0)
-                                    .queueTaskIds(List.of()).outcome(Firing.Outcome.RUNNING)
-                                    .headAtCompletion(wrongLengthHead).proposals(List.of()).build(),
+                            () -> buildFiring(at, 0, null, List.of(), wrongLengthHead, List.of()),
                             "a 41-digit firing head is refused by the schema"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> StepRecord.builder().outcome(StepRecord.Outcome.DONE).headAtCompletion(nonHexHead)
-                                    .firings(List.of(firing())).build(),
+                            () -> buildStepRecord(StepRecord.Outcome.DONE, nonHexHead, null, null, null,
+                                    List.of(firing())),
                             "a non-hex step head is refused by the schema"));
         }
 
@@ -256,15 +262,15 @@ class StepRecordTest {
         void currentFiringAccessors() {
             var running = firing();
             var completed = firing().withOutcome(Firing.Outcome.DONE);
-            var record = StepRecord.builder().outcome(StepRecord.Outcome.RUNNING).firings(List.of(completed, running))
-                    .build();
-            var done = record.withOutcome(StepRecord.Outcome.DONE)
+            var stepRecord = StepRecord.builder().outcome(StepRecord.Outcome.RUNNING)
+                    .firings(List.of(completed, running)).build();
+            var done = stepRecord.withOutcome(StepRecord.Outcome.DONE)
                     .withFirings(List.of(completed));
 
             assertAll("Current firing",
-                    () -> assertEquals(running, record.currentFiring().orElseThrow(),
+                    () -> assertEquals(running, stepRecord.currentFiring().orElseThrow(),
                             "the accessor answers the last firing"),
-                    () -> assertTrue(record.openFiring(), "a running last firing is open"),
+                    () -> assertTrue(stepRecord.openFiring(), "a running last firing is open"),
                     () -> assertFalse(done.openFiring(), "a done last firing is closed"));
         }
     }

@@ -270,7 +270,7 @@ long watchRestarts) {
         counters = counters == null ? IdentifierCounters.empty() : counters;
         amendments = amendments == null ? List.of() : List.copyOf(amendments);
         steps = steps == null ? Map.of()
-                : orderedCopy(steps, "steps", (stepId, record) -> requireNonBlank(stepId, "steps key"));
+                : orderedCopy(steps, "steps", (stepId, stepRecord) -> requireNonBlank(stepId, "steps key"));
         requireNotNegative(watchRestarts, "watch_restarts");
     }
 

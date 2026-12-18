@@ -257,8 +257,8 @@ class CompositeWaitEvaluatorTest {
         @Test
         @DisplayName("remediation runs CI, then analysis, then review findings")
         void remediationOrder() {
-            assertTrue(CompositeWaitEvaluator.REMEDIATION_ORDER.equals(
-                    List.of(RemediationClass.CI, RemediationClass.ANALYSIS, RemediationClass.REVIEW_FINDINGS)),
+            assertEquals(List.of(RemediationClass.CI, RemediationClass.ANALYSIS, RemediationClass.REVIEW_FINDINGS),
+                    CompositeWaitEvaluator.REMEDIATION_ORDER,
                     "the remediation order is CI, analysis, review findings");
 
             var ciFirst = CompositeWaitEvaluator.evaluate(
@@ -491,12 +491,20 @@ class CompositeWaitEvaluatorTest {
     void negativeCountsRefused() {
         assertAll("Negative counts",
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> Input.builder().ciStatus(CiStatus.PASSED).analysisStatus(AnalysisStatus.PASSED)
-                                .botStatus(BotStatus.COMPLETED).openFindings(-1).build(),
+                        CompositeWaitEvaluatorTest::negativeOpenFindings,
                         "negative open findings are refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> Input.builder().ciStatus(CiStatus.PASSED).analysisStatus(AnalysisStatus.PASSED)
-                                .botStatus(BotStatus.COMPLETED).watchRestarts(-1).build(),
+                        CompositeWaitEvaluatorTest::negativeWatchRestarts,
                         "negative watch restarts are refused"));
+    }
+
+    private static Input negativeOpenFindings() {
+        return Input.builder().ciStatus(CiStatus.PASSED).analysisStatus(AnalysisStatus.PASSED)
+                .botStatus(BotStatus.COMPLETED).openFindings(-1).build();
+    }
+
+    private static Input negativeWatchRestarts() {
+        return Input.builder().ciStatus(CiStatus.PASSED).analysisStatus(AnalysisStatus.PASSED)
+                .botStatus(BotStatus.COMPLETED).watchRestarts(-1).build();
     }
 }

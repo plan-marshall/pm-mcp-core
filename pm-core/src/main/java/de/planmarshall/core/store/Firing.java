@@ -164,7 +164,7 @@ List<String> queueTaskIds, Outcome outcome, @Nullable String headAtCompletion, @
     public record Proposal(String proposalId, String file, String change, String rationale,
     Disposition disposition) {
 
-        private static final Pattern PROPOSAL_ID = Pattern.compile("^SP-[0-9]+$");
+        private static final Pattern PROPOSAL_ID = Pattern.compile("^SP-\\d+$");
         private static final int MAX_CHANGE = 4000;
         private static final int MAX_RATIONALE = 2000;
 

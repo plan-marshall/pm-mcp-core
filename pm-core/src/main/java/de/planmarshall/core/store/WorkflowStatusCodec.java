@@ -199,6 +199,7 @@ public class WorkflowStatusCodec {
     private static final String CHANGES = "changes";
     private static final String STEPS = "steps";
     private static final String WATCH_RESTARTS = "watch_restarts";
+    private static final String UNDECLARED_VALUE = "'%s' has the undeclared value '%s'";
     private static final String FIRINGS = "firings";
     private static final String FIRED_AT = "fired_at";
     private static final String CAUSE = "cause";
@@ -231,7 +232,7 @@ public class WorkflowStatusCodec {
             LOOP_BACK_ITERATION, COUNTERS, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS, OUTLINE_LOOP_BACKS, POLICY_COUNTERS, WAIVER_REQUESTS,
             "gaps", "replan_pending", "replans", "follow_ups", "settle_trigger", WATCH_RESTARTS, "loop_backs",
             "remediation_cause", "refine_relaunch_count", "outline_relaunch_count", "metadata",
-            AMENDMENTS, "steps", CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, FACTS,
+            AMENDMENTS, STEPS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, FACTS,
             UPDATED_AT);
 
     /** The members that only the status of a plan scope carries. */
@@ -304,6 +305,18 @@ public class WorkflowStatusCodec {
 
     private static void writeMember(JsonGenerator generator, String member, WorkflowStatus status)
             throws IOException {
+        if (STEPS.equals(member)) {
+            if (!status.steps().isEmpty()) {
+                writeSteps(generator, status.steps());
+            }
+            return;
+        }
+        if (WATCH_RESTARTS.equals(member)) {
+            if (status.watchRestarts() != 0) {
+                generator.writeNumberField(member, status.watchRestarts());
+            }
+            return;
+        }
         switch (member) {
             case FIELD_FORMAT_VERSION -> generator.writeNumberField(member, FORMAT_VERSION);
             case SCOPE_TYPE -> generator.writeStringField(member, status.scopeType().wireName());
@@ -323,16 +336,6 @@ public class WorkflowStatusCodec {
             case LOOP_BACK_ITERATION -> generator.writeNumberField(member, status.loopBackIteration());
             case COUNTERS -> writeCounters(generator, status.counters());
             case AMENDMENTS -> writeAmendments(generator, status.amendments());
-            case STEPS -> {
-                if (!status.steps().isEmpty()) {
-                    writeSteps(generator, status.steps());
-                }
-            }
-            case WATCH_RESTARTS -> {
-                if (status.watchRestarts() != 0) {
-                    generator.writeNumberField(member, status.watchRestarts());
-                }
-            }
             case INSTANCE_VERSION -> {
                 if (status.instanceVersion() == null) {
                     generator.writeNullField(member);
@@ -484,31 +487,31 @@ public class WorkflowStatusCodec {
         generator.writeEndObject();
     }
 
-    private static void writeStepRecord(JsonGenerator generator, StepRecord record) throws IOException {
-        generator.writeStringField(OUTCOME, record.outcome().wireName());
-        if (record.headAtCompletion() != null) {
-            generator.writeStringField(HEAD_AT_COMPLETION, record.headAtCompletion());
+    private static void writeStepRecord(JsonGenerator generator, StepRecord stepRecord) throws IOException {
+        generator.writeStringField(OUTCOME, stepRecord.outcome().wireName());
+        if (stepRecord.headAtCompletion() != null) {
+            generator.writeStringField(HEAD_AT_COMPLETION, stepRecord.headAtCompletion());
         }
-        if (record.workPerformed() != null) {
-            generator.writeBooleanField(WORK_PERFORMED, record.workPerformed());
+        if (stepRecord.workPerformed() != null) {
+            generator.writeBooleanField(WORK_PERFORMED, stepRecord.workPerformed());
         }
-        if (record.landingDelivery() != null) {
-            generator.writeStringField(LANDING_DELIVERY, record.landingDelivery());
+        if (stepRecord.landingDelivery() != null) {
+            generator.writeStringField(LANDING_DELIVERY, stepRecord.landingDelivery());
         }
-        if (record.skipReason() != null) {
-            generator.writeStringField(SKIP_REASON, record.skipReason());
+        if (stepRecord.skipReason() != null) {
+            generator.writeStringField(SKIP_REASON, stepRecord.skipReason());
         }
-        if (record.waiverRef() != null) {
-            generator.writeStringField(WAIVER_REF, record.waiverRef());
+        if (stepRecord.waiverRef() != null) {
+            generator.writeStringField(WAIVER_REF, stepRecord.waiverRef());
         }
-        if (record.skipBasis() != null) {
-            writeSkipBasis(generator, record.skipBasis());
+        if (stepRecord.skipBasis() != null) {
+            writeSkipBasis(generator, stepRecord.skipBasis());
         }
-        if (record.assuranceVerdict() != null) {
-            generator.writeStringField(ASSURANCE_VERDICT, record.assuranceVerdict());
+        if (stepRecord.assuranceVerdict() != null) {
+            generator.writeStringField(ASSURANCE_VERDICT, stepRecord.assuranceVerdict());
         }
         generator.writeArrayFieldStart(FIRINGS);
-        for (var firing : record.firings()) {
+        for (var firing : stepRecord.firings()) {
             writeFiring(generator, firing);
         }
         generator.writeEndArray();
@@ -829,6 +832,14 @@ public class WorkflowStatusCodec {
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
+            if (STEPS.equals(field)) {
+                status.steps(StrictJson.map(parser, field, WorkflowStatusCodec::readStepRecord));
+                continue;
+            }
+            if (WATCH_RESTARTS.equals(field)) {
+                status.watchRestarts(integer(parser, field));
+                continue;
+            }
             switch (field) {
                 case FIELD_FORMAT_VERSION -> parser.skipChildren();
                 case SCOPE_TYPE -> status.scopeType(scopeType(string(parser, field)));
@@ -848,8 +859,6 @@ public class WorkflowStatusCodec {
                 case COUNTERS -> status.counters(readCounters(parser));
                 case AMENDMENTS -> status.amendments(
                         StrictJson.array(parser, field, WorkflowStatusCodec::readAmendment));
-                case STEPS -> status.steps(StrictJson.map(parser, field, WorkflowStatusCodec::readStepRecord));
-                case WATCH_RESTARTS -> status.watchRestarts(integer(parser, field));
                 case INSTANCE_VERSION -> status.instanceVersion(
                         isNull(parser) ? null : intOf(integer(parser, field), field));
                 case RETRY_COUNTERS -> status.retryCounters(readRetryCounters(parser));
@@ -921,7 +930,7 @@ public class WorkflowStatusCodec {
     private static StepRecord.Outcome readStepOutcome(JsonParser parser, String field) throws IOException {
         var raw = string(parser, field);
         return StepRecord.Outcome.fromWireName(raw)
-                .orElseThrow(() -> unreadable("'%s' has the undeclared value '%s'".formatted(field, raw)));
+                .orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(field, raw)));
     }
 
     private static StepRecord.SkipBasis readSkipBasis(JsonParser parser, String name) throws IOException {
@@ -987,14 +996,12 @@ public class WorkflowStatusCodec {
 
     private static Firing.Cause readFiringCause(JsonParser parser, String field) throws IOException {
         var raw = string(parser, field);
-        return Firing.Cause.fromWireName(raw)
-                .orElseThrow(() -> unreadable("'%s' has the undeclared value '%s'".formatted(field, raw)));
+        return Firing.Cause.fromWireName(raw).orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(field, raw)));
     }
 
     private static Firing.Outcome readFiringOutcome(JsonParser parser, String field) throws IOException {
         var raw = string(parser, field);
-        return Firing.Outcome.fromWireName(raw)
-                .orElseThrow(() -> unreadable("'%s' has the undeclared value '%s'".formatted(field, raw)));
+        return Firing.Outcome.fromWireName(raw).orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(field, raw)));
     }
 
     private static Firing.Proposal readProposal(JsonParser parser, String name) throws IOException {
@@ -1015,8 +1022,7 @@ public class WorkflowStatusCodec {
                 case DISPOSITION -> {
                     var raw = string(parser, field);
                     disposition = Firing.Proposal.Disposition.fromWireName(raw)
-                            .orElseThrow(() -> unreadable("'%s' has the undeclared value '%s'"
-                                    .formatted(field, raw)));
+                            .orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(field, raw)));
                 }
                 default -> throw undeclared(field);
             }
@@ -1178,7 +1184,7 @@ public class WorkflowStatusCodec {
                 case SOURCE -> {
                     var wireName = string(parser, field);
                     source = DeciderKind.fromWireName(wireName).orElseThrow(
-                            () -> unreadable("'%s' has the undeclared value '%s'".formatted(field, wireName)));
+                            () -> unreadable(UNDECLARED_VALUE.formatted(field, wireName)));
                 }
                 case QUESTION_ID -> questionId = nullableString(parser, field).orElse(null);
                 case TEXT -> text = string(parser, field);

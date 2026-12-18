@@ -443,16 +443,19 @@ class VerdictCurrencyEvaluatorTest {
     @DisplayName("a non-head-dependent step is refused and an invalid current head is refused")
     void refusesNonHeadDependentStepAndBadHead() {
         var plain = FinalizeFixtures.step("default:push", 3).build();
+        var remote = remoteState();
+        var current = head();
+        var malformed = "short";
+        var noChanges = Set.<String>of();
+        var unresolved = RealizedFootprint.unresolvable();
         var evaluator = evaluator(false);
 
         assertAll("Refusals",
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> evaluator.evaluate(plain, head(), head(), false, Set.of(),
-                                RealizedFootprint.unresolvable()),
+                        () -> evaluator.evaluate(plain, current, current, false, noChanges, unresolved),
                         "a non-head-dependent step is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> evaluator.evaluate(remoteState(), head(), "short", false, Set.of(),
-                                RealizedFootprint.unresolvable()),
+                        () -> evaluator.evaluate(remote, current, malformed, false, noChanges, unresolved),
                         "a malformed current head is refused"));
     }
 }

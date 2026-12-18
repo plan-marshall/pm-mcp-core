@@ -102,14 +102,14 @@ public final class ReviewBotRemedy {
     public static Resolution noNewCommitsRemedy(Catalogue catalogue, String botKind) {
         Objects.requireNonNull(catalogue, "catalogue");
         Objects.requireNonNull(botKind, "botKind");
-        var record = ReviewBotCatalogue.require(catalogue, botKind);
-        return fullVerb(record)
-                .map(trigger -> (Resolution) new FullReviewRemedy(record.key(), trigger))
+        var effectiveRecord = ReviewBotCatalogue.require(catalogue, botKind);
+        return fullVerb(effectiveRecord)
+                .map(trigger -> (Resolution) new FullReviewRemedy(effectiveRecord.key(), trigger))
                 .orElseGet(() -> new Refused(NO_UNREVIEWED_COMMIT));
     }
 
-    private static Optional<String> fullVerb(EffectiveRecord record) {
-        var verbs = record.members().get(TRIGGER_VERBS);
+    private static Optional<String> fullVerb(EffectiveRecord effectiveRecord) {
+        var verbs = effectiveRecord.members().get(TRIGGER_VERBS);
         if (verbs == null || !verbs.isObject()) {
             return Optional.empty();
         }

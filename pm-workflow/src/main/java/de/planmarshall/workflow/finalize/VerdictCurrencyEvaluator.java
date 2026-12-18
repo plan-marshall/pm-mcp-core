@@ -140,6 +140,12 @@ public final class VerdictCurrencyEvaluator {
             }
             inputsTouched = List.copyOf(Objects.requireNonNull(inputsTouched, "inputsTouched"));
         }
+
+        private static void requireHeadOrNull(@Nullable String value, String name) {
+            if (value != null) {
+                requireHead(value, name);
+            }
+        }
     }
 
     /**
@@ -246,7 +252,7 @@ public final class VerdictCurrencyEvaluator {
                             : CurrencyVerdict.STALE_UNSCOPED_HEAD_CHANGE,
                     recordedHeadSha, currentHeadSha, changed, changed);
             case OPEN_ENDED -> openEnded(recordedHeadSha, currentHeadSha, rebaseReplayedCommits, changed);
-            case PLAN_FOOTPRINT -> footprint(step, recordedHeadSha, currentHeadSha, changed, realizedFootprint);
+            case PLAN_FOOTPRINT -> footprint(recordedHeadSha, currentHeadSha, changed, realizedFootprint);
             case DECLARED -> declared(step, recordedHeadSha, currentHeadSha, changed);
         };
     }
@@ -264,8 +270,8 @@ public final class VerdictCurrencyEvaluator {
                 recordedHeadSha, currentHeadSha, changed, nonNeutral);
     }
 
-    private Decision footprint(FinalizeStepDescriptor step, String recordedHeadSha, String currentHeadSha,
-            List<String> changed, RealizedFootprint realizedFootprint) {
+    private Decision footprint(String recordedHeadSha, String currentHeadSha, List<String> changed,
+            RealizedFootprint realizedFootprint) {
         if (realizedFootprint instanceof RealizedFootprint.Unresolvable) {
             return decision(CurrencyVerdict.STALE_UNSCOPED_HEAD_CHANGE, recordedHeadSha, currentHeadSha, changed,
                     changed);
@@ -360,12 +366,16 @@ public final class VerdictCurrencyEvaluator {
     }
 
     private static void validateGlob(String glob) {
-        for (var index = 0; index < glob.length(); index++) {
+        var index = 0;
+        while (index < glob.length()) {
             var current = glob.charAt(index);
             if (current == '\\') {
+                index += 2;
+            } else {
+                if (current == '[') {
+                    bracketClose(glob, index);
+                }
                 index++;
-            } else if (current == '[') {
-                bracketClose(glob, index);
             }
         }
     }
@@ -455,12 +465,6 @@ public final class VerdictCurrencyEvaluator {
         if (!HEAD.matcher(value).matches()) {
             throw new IllegalArgumentException(
                     "'%s' is no full lowercase commit id (40 or 64 hex digits): %s".formatted(name, value));
-        }
-    }
-
-    private static void requireHeadOrNull(@Nullable String value, String name) {
-        if (value != null) {
-            requireHead(value, name);
         }
     }
 }

@@ -46,7 +46,7 @@ public record StepRecord(Outcome outcome, @Nullable String headAtCompletion, @Nu
 @Nullable SkipBasis skipBasis, @Nullable String assuranceVerdict, List<Firing> firings) {
 
     private static final Pattern HEAD = Pattern.compile("^[0-9a-f]{40}([0-9a-f]{24})?$");
-    private static final Pattern WAIVER_REF = Pattern.compile("^W-[0-9]+$");
+    private static final Pattern WAIVER_REF = Pattern.compile("^W-\\d+$");
     private static final Set<String> LANDING_DELIVERIES = Set.of("verified", "incomplete", "failed", "pending");
     private static final Set<String> ASSURANCE_VERDICTS = Set.of("checked", "degraded", "not_reached", "never_performed",
             "attempted_over_empty_scope");
