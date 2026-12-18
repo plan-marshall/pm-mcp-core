@@ -4243,7 +4243,8 @@ committed staged rows a later run drops (`dropped`) and the plan ids the operato
 decompose task the edited rows and the dropped plan ids. `DecompositionDraftStore` takes the epic's machine
 `JournalScope`, the `LockManager`, the `AuditSink` and the `Clock`: its `read` is lock-free, and `write` and `delete`
 run through `ScopeTransaction` under the epic lock so the epic scope's journal and digest sidecar cover the draft.
-Every free text — including the declared surfaces — is checked against `HiddenCharacters` before a write.
+Every free text — including the declared surfaces — is checked through `LedgerTextCheck` (the hidden-character table
+with no exception) before a write.
 
 `EpicSpec` reads and writes the staged plan sections of `spec.md` by anchor: each section is a level-two heading
 `## <anchor>` with the Identifier Registry grammar, unique within the file, and the body runs to the next level-one or
@@ -4266,7 +4267,7 @@ trigger), and `updated_at`. A disposition carries exactly the members of its kin
 draft row with `section_text` added. `ReviewDraftCodec` reads and writes the document strictly and
 `ReviewDraftSchemaParityTest` holds the record to `review-draft.schema.json`; `ReviewDraftStore` takes the epic's machine
 `JournalScope`, the `LockManager`, the `AuditSink` and the `Clock`, reads without a lock and writes and deletes through
-`ScopeTransaction` on the epic lock, checking every free text against `HiddenCharacters` before a write.
+`ScopeTransaction` on the epic lock, checking every free text through `LedgerTextCheck` before a write.
 `recover(transaction)` rolls a pending epic journal forward under the caller's lock and refuses while the journal stays
 open after recovery (for example after deferred audit delivery); `delete()` recovers first and reports a draft absent
 only when the entry is confirmed absent, using a link-aware existence check that reports an unreadable existence as an
@@ -4304,3 +4305,28 @@ core-store/121].
 * Untrusted tail excerpts written through `EvidenceDirectory.writeExcerpt` go under `evidence/excerpts/` with safe
   single-segment names only, after ANSI stripping, `SecretRedactor` secret masking, UTF-8 byte bounding, and a caller
   ingestion refusal check (`Predicate<String>`); refused excerpts never reach disk.
+
+== The Sanity Team Files
+
+`SanityTeamFiles` reads and writes the two sanity-check team files of `.marshall/sanity/` (link:../adr/core-store/125-the-sanity-team-files.adoc[ADR core-store/125]):
+`dependencies.json`, the accepted dependencies baseline (per module the accepted coordinates with group, artifact,
+version and scope), and `markers.json`, the accepted marker kinds. Each has a closed JSON Schema beside the reader in
+`pm-core/src/main/resources/de/planmarshall/core/store/` (`sanity-dependencies.schema.json` and
+`sanity-markers.schema.json`); the reader derives its member and required sets from the schema resources, mirrors the
+schema, accepts every schema-valid numeric spelling of version 1 (`1`, `1.0`, `1e0`), holds nothing for an absent file,
+and refuses an invalid file `config_invalid` naming the file, the closed rule and the detail. The writer serializes
+deterministically, refuses a serialized document above the reader's `MAX_BYTES` before replacing the previous file,
+replaces the file atomically and stays inside the project root (a `.marshall/sanity` directory symlinked outside the root
+is refused, writing nothing); its value types refuse a blank coordinate group/artifact/version or a blank accepted
+marker, so it never writes a document its reader would refuse. Both kinds carry
+`ConfigConsequenceClass.REFUSE_LIFECYCLE`.
+
+`SanityTeamFilesTest` holds the round trip, the absent file, the schema closure and one refusing fixture per rule of
+each schema, the numeric version spellings, the writer's oversized-document refusal, the size and regularity refusals,
+the symlink outside the project root (reader and writer), the blank value refusals and the consequence class;
+`ConfigConsequenceClassTest` lists both kinds in the population of `PM-WATCH-EXT-43`, and `ConfigFileKindPinTest` pins
+the two new schema files with the module's other schemas. `SanityTeamFiles.Coordinate` is the accepted coordinate and
+`Dependencies`/`Markers` are the typed baselines the sanity steps consume.
+
+The server writes the team file on the operator's `accept_kind` act with the plan's own commit; the workflow side is
+`DependenciesStep.accepted(listing)` in `pm-workflow`'s `workflow.sanity`.

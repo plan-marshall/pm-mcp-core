@@ -66,14 +66,15 @@ class ConfigFileKindPinTest {
      * {@code consents.schema.json} (the three speech consent kinds and the provider binding) and
      * {@code job-record.schema.json} (the {@code speech} kind, its {@code s} id prefix and its machine-scope rule) in
      * place under version 1 per PLAN-CL-74, and for the {@code finding_type} member and {@code mutation} source value
-     * of {@code finding-record.schema.json} in place under version 1 per PLAN-CL-52 deliverable 3 (R13, H22); in place
-     * under version 1 for {@code change-ledger-record.schema.json} (build-only member rules and {@code modules}, ADR
-     * core-store/121) and {@code job-record.schema.json} ({@code uncovered_changes.reason} {@code not_computed}, ADR
-     * core-build/019).
+     * of {@code finding-record.schema.json} in place under version 1 per PLAN-CL-52 deliverable 3 (R13, H22); in
+     * place under version 1 for {@code change-ledger-record.schema.json} (build-only member rules and {@code modules},
+     * ADR core-store/121) and {@code job-record.schema.json} ({@code uncovered_changes.reason} {@code not_computed},
+     * ADR core-build/019), and for the two sanity-check team-file schemas {@code sanity-dependencies.schema.json} and
+     * {@code sanity-markers.schema.json} added at version 1 by PLAN-CL-57.
      */
-    private static final String PIN = "08d8bfc662b39e188426151fd23b313af797e885ed8f2a74cd8a8ee9f6e0f5b1";
+    private static final String PIN = "320fa820a74a3847a6cf6bc25588a5437c892911f1c235447327fdbd991f0172";
 
-    private static final int COUNT = 72;
+    private static final int COUNT = 74;
 
     private static final Pattern FORMAT_VERSION = Pattern.compile(
             "\"format_version\"\\s*:\\s*\\{[^}]*?\"const\"\\s*:\\s*(\\d+)", Pattern.DOTALL);

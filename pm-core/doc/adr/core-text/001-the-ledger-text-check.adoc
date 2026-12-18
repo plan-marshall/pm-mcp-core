@@ -1,0 +1,62 @@
+= ADR 001: The Ledger Text Check Applies the Hidden-Character Table with No Exception
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-17
+
+== Context
+
+Model Work § Epic Coordination (`08-epic-coordination.adoc#ledger-hidden-characters`) forbids every code point of the
+hidden-character table in the text a model submits into the ledger, "with no exception": the ledger reaches the default
+branch through the epic landing, which runs no phase `sanity-check` of a plan, and every later decomposition reads it
+as part of the trusted checkout. The operator's decision of 2026-12-14 (proposal A, recorded in `PM-WATCH-DISP-73`)
+keeps the refusal for `U+200D`: an emoji sequence joined by it is refused with `hidden_characters`, and the only
+accepted form is an ASCII `\u200D` escape.
+
+The `pm-core` ledger writers (`EpicSpec`, `DecompositionDraftStore`, `ReviewDraftStore`) each checked
+`HiddenCharacters.first` directly. The sanity check's `added-lines` step detects hidden characters of a plan's added
+lines with its own exceptions (a variation selector or zero-width joiner inside an emoji sequence; a byte-order mark at
+the start of a file). The two policies must not be mixed.
+
+== Decision
+
+* `LedgerTextCheck` in `pm-core` `core.text` beside `HiddenCharacters` holds the ledger check with **no exception**:
+  `hiddenOccurrences(text)` returns every occurrence of the table (`HiddenCharacters.detect`).
+* `check(field, text)` answers a refusal: the code `invalid_link_args`, the detail code `hidden_characters`, the field
+  and the position of the first occurrence in code points. `requireClean(field, text)` throws
+  `IllegalArgumentException` with the message `<detail> in '<field>' at position <position>`; the `pm-core` writers
+  call it before the first byte is written, so a refused text writes nothing.
+* The `added-lines` step in `pm-workflow` applies the table with the sanity check's exceptions itself: the emoji-sequence
+  exception for a variation selector after an emoji base or a zero-width joiner between emoji bases, and the file-start
+  byte-order-mark exception. The instruction-rule table of the ingestion validator stays in `pm-runtime` and reaches
+  `pm-workflow` through a port; it is not copied into `pm-core`.
+
+== Alternatives Considered
+
+* Sharing one predicate with the emoji exception between the ledger check and the `added-lines` step: rejected because
+  it would let variation selectors and `U+200D` into the epic ledger, contradicting the specification's "no exception"
+  and the operator's decision of 2026-12-14 (`PM-WATCH-DISP-73`).
+* Duplicating the emoji exception in `AddedLinesStep` from `HiddenCharacters` with a second table: rejected;
+  `HiddenCharacters` stays the one table in `core.text` and the step filters its occurrences.
+* Moving `HiddenCharacters` into the check: rejected; `HiddenCharacters` stays the one table in `core.text`.
+
+== Consequences
+
+* `EpicSpec`, `DecompositionDraftStore` and `ReviewDraftStore` share one check and one message, and the
+  `invalid_link_args` / `hidden_characters` refusal carries field and position.
+* An emoji sequence with `U+FE0F` or `U+200D` is refused in the ledger and accepted (as the sanity check's exception) in
+  a plan's added lines; an ASCII escape is accepted in both.
+* The `added-lines` step and the ledger writers stay in sync on the table.
+
+== Source
+
+PLAN-CL-57, `doc/plans/finalize-pipeline-and-merge.adoc` task 5 deliverable 2 (I8);
+`doc/specification/model-work/08-epic-coordination.adoc#ledger-hidden-characters`;
+`doc/specification/phase-workflows/09-sanity-check.adoc#sanity-step-added-lines`;
+`doc/specification/job-runtime/03-parsers-and-gates.adoc#hidden-character-classes`;
+`doc/implementation-watch/model-work.adoc#PM-WATCH-DISP-73`.
