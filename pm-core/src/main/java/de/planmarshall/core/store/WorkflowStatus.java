@@ -94,6 +94,7 @@ import de.planmarshall.core.id.RoleName;
  * @param counters           the scope's identifier counters; empty before the first allocation and when absent
  * @param amendments         the append-only intent amendments of the scope; empty when none was recorded
  * @param steps              the typed step records by step id; empty when none was recorded
+ * @param watchRestarts      explicit restarts of the current wait-region firing, at least 0
  * @since 0.1
  */
 @With
@@ -128,7 +129,8 @@ Instant updatedAt,
 Map<String, String> retained,
 IdentifierCounters counters,
 List<Amendment> amendments,
-Map<String, StepRecord> steps) {
+Map<String, StepRecord> steps,
+long watchRestarts) {
 
     /** The deepest call stack the schema admits. */
     public static final int MAX_CALL_DEPTH = 5;
@@ -269,6 +271,7 @@ Map<String, StepRecord> steps) {
         amendments = amendments == null ? List.of() : List.copyOf(amendments);
         steps = steps == null ? Map.of()
                 : orderedCopy(steps, "steps", (stepId, record) -> requireNonBlank(stepId, "steps key"));
+        requireNotNegative(watchRestarts, "watch_restarts");
     }
 
     /** @return the binding of the current state to its job; empty when the current state is no job or task state */

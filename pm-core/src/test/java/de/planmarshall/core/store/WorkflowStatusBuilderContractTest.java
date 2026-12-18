@@ -42,7 +42,7 @@ class WorkflowStatusBuilderContractTest {
         var canonical = new WorkflowStatus(JournalScopeType.PLAN, "plan-core", "A status title", "phase-5-execute",
                 "execute.step", List.of(), 3, 0, 0, Map.of(), List.of(), RetryCounters.empty(), null, null, Map.of(),
                 Map.of(), Map.of(), null, Map.of(), null, null, null, AT, AT, null, AT, Map.of(),
-                IdentifierCounters.empty(), List.of(), Map.of());
+                IdentifierCounters.empty(), List.of(), Map.of(), 0);
 
         var built = WorkflowStatus.builder().scopeType(canonical.scopeType()).scopeId(canonical.scopeId())
                 .title(canonical.title())
@@ -62,7 +62,8 @@ class WorkflowStatusBuilderContractTest {
                 .createdAt(canonical.createdAt()).phaseEnteredAt(canonical.phaseEnteredAt())
                 .pause(canonical.pause())
                 .updatedAt(canonical.updatedAt()).retained(canonical.retained())
-                .counters(canonical.counters()).amendments(canonical.amendments()).steps(canonical.steps()).build();
+                .counters(canonical.counters()).amendments(canonical.amendments()).steps(canonical.steps())
+                .watchRestarts(canonical.watchRestarts()).build();
 
         var fromConstructor = assertThrows(NullPointerException.class,
                 () -> new WorkflowStatus(null, canonical.scopeId(), canonical.title(), canonical.phase(),
@@ -76,7 +77,7 @@ class WorkflowStatusBuilderContractTest {
                         canonical.slots(), canonical.outcome(), canonical.terminalReason(), canonical.setupAspect(),
                         canonical.createdAt(),
                         canonical.phaseEnteredAt(), canonical.pause(), canonical.updatedAt(), canonical.retained(),
-                        canonical.counters(), canonical.amendments(), canonical.steps()),
+                        canonical.counters(), canonical.amendments(), canonical.steps(), canonical.watchRestarts()),
                 "the constructor refuses an absent scope type");
         var incomplete = WorkflowStatus.builder().scopeId(canonical.scopeId()).phase(canonical.phase())
                 .state(canonical.state()).callStack(canonical.callStack())

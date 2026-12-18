@@ -198,6 +198,7 @@ public class WorkflowStatusCodec {
     private static final String SUPERSEDES = "supersedes";
     private static final String CHANGES = "changes";
     private static final String STEPS = "steps";
+    private static final String WATCH_RESTARTS = "watch_restarts";
     private static final String FIRINGS = "firings";
     private static final String FIRED_AT = "fired_at";
     private static final String CAUSE = "cause";
@@ -228,7 +229,7 @@ public class WorkflowStatusCodec {
             SETUP_ASPECT, "onboard_run", "onboard_steps", STATE, CALL_STACK, SLOTS,
             "worktree_path", "entry_baseline", "merge_outcome", "owed", "branch_name", "branch_pushed_at",
             LOOP_BACK_ITERATION, COUNTERS, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS, OUTLINE_LOOP_BACKS, POLICY_COUNTERS, WAIVER_REQUESTS,
-            "gaps", "replan_pending", "replans", "follow_ups", "settle_trigger", "watch_restarts", "loop_backs",
+            "gaps", "replan_pending", "replans", "follow_ups", "settle_trigger", WATCH_RESTARTS, "loop_backs",
             "remediation_cause", "refine_relaunch_count", "outline_relaunch_count", "metadata",
             AMENDMENTS, "steps", CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, FACTS,
             UPDATED_AT);
@@ -241,8 +242,8 @@ public class WorkflowStatusCodec {
             PHASE_ENTERED_AT, PAUSE, PHASE, OUTCOME, TERMINAL_REASON, SETUP_ASPECT, STATE,
             CALL_STACK, SLOTS, INSTANCE_VERSION, LOOP_BACK_ITERATION, COUNTERS, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS,
             OUTLINE_LOOP_BACKS, POLICY_COUNTERS,
-            WAIVER_REQUESTS, AMENDMENTS, STEPS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION,
-            UPDATED_AT);
+            WAIVER_REQUESTS, AMENDMENTS, STEPS, WATCH_RESTARTS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS,
+            PENDING_CONDITION, UPDATED_AT);
 
     /** The members of the schema that are kept as raw JSON text. */
     static final Set<String> RETAINED_MEMBERS = MEMBERS.stream().filter(member -> !TYPED_MEMBERS.contains(member))
@@ -325,6 +326,11 @@ public class WorkflowStatusCodec {
             case STEPS -> {
                 if (!status.steps().isEmpty()) {
                     writeSteps(generator, status.steps());
+                }
+            }
+            case WATCH_RESTARTS -> {
+                if (status.watchRestarts() != 0) {
+                    generator.writeNumberField(member, status.watchRestarts());
                 }
             }
             case INSTANCE_VERSION -> {
@@ -843,6 +849,7 @@ public class WorkflowStatusCodec {
                 case AMENDMENTS -> status.amendments(
                         StrictJson.array(parser, field, WorkflowStatusCodec::readAmendment));
                 case STEPS -> status.steps(StrictJson.map(parser, field, WorkflowStatusCodec::readStepRecord));
+                case WATCH_RESTARTS -> status.watchRestarts(integer(parser, field));
                 case INSTANCE_VERSION -> status.instanceVersion(
                         isNull(parser) ? null : intOf(integer(parser, field), field));
                 case RETRY_COUNTERS -> status.retryCounters(readRetryCounters(parser));

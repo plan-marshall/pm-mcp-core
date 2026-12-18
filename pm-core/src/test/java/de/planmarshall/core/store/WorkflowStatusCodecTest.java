@@ -149,6 +149,22 @@ class WorkflowStatusCodecTest {
             + "\"updated_at\":\"2026-10-12T10:04:00Z\"}";
 
     @Test
+    @DisplayName("watch_restarts is typed and round-trips when non-zero")
+    void watchRestartsRoundTrips() {
+        var status = read(DOCUMENT).withWatchRestarts(2);
+
+        var bytes = WorkflowStatusCodec.write(status);
+        var read = WorkflowStatusCodec.read(FILE, bytes);
+
+        assertAll("Watch restarts",
+                () -> assertEquals(2, read.watchRestarts(), "the typed watch restarts round-trip"),
+                () -> assertFalse(read.retained().containsKey("watch_restarts"),
+                        "watch_restarts is no retained member"),
+                () -> assertTrue(new String(bytes, UTF_8).contains("\"watch_restarts\":2"),
+                        "a non-zero count is written"));
+    }
+
+    @Test
     @DisplayName("the ended plan's outcome is read typed and round-trips")
     void endedOutcomeRoundTrips() {
         var read = WorkflowStatusCodec.read(Path.of("status.json"), ENDED.getBytes(UTF_8));
