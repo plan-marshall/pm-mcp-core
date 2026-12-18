@@ -92,6 +92,7 @@ de.planmarshall.core.store.CleanupEvent=null
 de.planmarshall.core.store.CleanupEvent$Item=null
 de.planmarshall.core.store.CleanupJournal$Job=null
 de.planmarshall.core.store.DecisionPart=validated
+de.planmarshall.core.store.DecisionPart$PartOption=validated
 de.planmarshall.core.store.DecisionRecord$Decider=validated
 de.planmarshall.core.store.DecisionRecord$Measurement=validated
 de.planmarshall.core.store.DecisionRecord=validated

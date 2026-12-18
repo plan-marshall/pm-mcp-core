@@ -35,7 +35,10 @@ not at all (fallback). Which one it is, and how long it lasts, is decided here a
   read. `read(document)` answers an `EnvelopeRead`: the `DecisionEnvelope` (title, header, description, evidence,
   reversibility, the decision it revisits and its parts), or a `Refused` whose `code()` is `invalid_link_args` and whose
   `detail()` names the offending field. The parts are read through `DecisionPartReader` of `core.store`, so a part the
-  worker supplied is the same shape the store reads once the server persisted it.
+  worker supplied is the same shape the store reads once the server persisted it. The reader enforces the envelope
+  schema's bounds while reading: a part of the answer type `one` or `several` carries its recommendation and two to five
+  options, a part of the answer type `value` carries none, and the parts array stops at the seventh part before the
+  whole array is parsed.
 
 == How to use it
 

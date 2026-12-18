@@ -173,7 +173,7 @@ public class DecisionPartReader {
             fields.read(parser, StrictJson.nextField(parser, fields.seen));
         }
         StrictJson.requireFields(fields.seen, PART, FIELD_QUESTION_TEXT, FIELD_DECISION_KIND, FIELD_ANSWER_TYPE,
-                FIELD_OPTIONS, FIELD_OWN_WORDS, FIELD_NOTE, FIELD_DELEGATION);
+                FIELD_OPTIONS, FIELD_RECOMMENDATION, FIELD_OWN_WORDS, FIELD_NOTE, FIELD_DELEGATION);
         return fields.toPart(questionId);
     }
 
@@ -214,6 +214,24 @@ public class DecisionPartReader {
             if (partKey != null && !PART_KEY.matcher(partKey).matches()) {
                 throw StrictJson.unreadable("Not a part key: " + partKey);
             }
+            var type = required(answerType, FIELD_ANSWER_TYPE);
+            if (type == AnswerType.VALUE) {
+                if (!options.isEmpty()) {
+                    throw StrictJson.unreadable("A part of the answer type value offers no options");
+                }
+                if (recommendation != null) {
+                    throw StrictJson.unreadable("A part of the answer type value carries no recommendation");
+                }
+            } else {
+                if (options.size() < 2 || options.size() > 5) {
+                    throw StrictJson.unreadable("A part of the answer type %s offers 2 to 5 options, not %d".formatted(
+                            type.wireName(), options.size()));
+                }
+                if (recommendation == null) {
+                    throw StrictJson.unreadable("A part of the answer type %s carries its recommendation".formatted(
+                            type.wireName()));
+                }
+            }
             if (recommendation != null && options.stream().noneMatch(option -> option.branchKey()
                     .equals(recommendation.branchKey()))) {
                 throw StrictJson.unreadable("the recommendation names an option the part does not offer");
@@ -223,7 +241,7 @@ public class DecisionPartReader {
                     .partKey(partKey)
                     .questionText(required(questionText, FIELD_QUESTION_TEXT))
                     .decisionKind(required(decisionKind, FIELD_DECISION_KIND))
-                    .answerType(required(answerType, FIELD_ANSWER_TYPE))
+                    .answerType(type)
                     .options(options)
                     .valueSchema(valueSchema)
                     .dependsOn(dependsOn)
@@ -259,21 +277,24 @@ public class DecisionPartReader {
             StrictJson.requireObject(parser, name);
             String branchKey = null;
             String label = null;
+            String description = null;
+            String consequences = null;
             var seen = new HashSet<String>();
             while (parser.nextToken() == JsonToken.FIELD_NAME) {
                 var field = StrictJson.nextField(parser, seen);
                 switch (field) {
                     case FIELD_BRANCH_KEY -> branchKey = StrictJson.string(parser, field);
                     case FIELD_LABEL -> label = StrictJson.string(parser, field);
-                    case FIELD_DESCRIPTION -> text(parser, field, 5, 240);
-                    case FIELD_CONSEQUENCES -> text(parser, field, 5, 500);
+                    case FIELD_DESCRIPTION -> description = text(parser, field, 5, 240);
+                    case FIELD_CONSEQUENCES -> consequences = text(parser, field, 5, 500);
                     case FIELD_PREVIEW -> preview(parser, field);
                     default -> throw StrictJson.undeclared(field);
                 }
             }
             StrictJson.requireFields(seen, name, FIELD_BRANCH_KEY, FIELD_LABEL, FIELD_DESCRIPTION, FIELD_CONSEQUENCES);
             return new PartOption(Objects.requireNonNull(branchKey, FIELD_BRANCH_KEY),
-                    Objects.requireNonNull(label, FIELD_LABEL));
+                    Objects.requireNonNull(label, FIELD_LABEL), Objects.requireNonNull(description, FIELD_DESCRIPTION),
+                    Objects.requireNonNull(consequences, FIELD_CONSEQUENCES));
         }
 
         /** A preview is a diff, a text or a {@code pm://} URI, at most 4000 characters, or {@code null}. */
@@ -284,12 +305,13 @@ public class DecisionPartReader {
             text(parser, field, 0, 4000);
         }
 
-        private static void text(JsonParser parser, String field, int min, int max) throws IOException {
+        private static String text(JsonParser parser, String field, int min, int max) throws IOException {
             var value = StrictJson.string(parser, field);
             var length = value.codePointCount(0, value.length());
             if (length < min || length > max) {
                 throw StrictJson.unreadable("'%s' has %d to %d characters, not %d".formatted(field, min, max, length));
             }
+            return value;
         }
 
         private static ValueSchema readValueSchema(JsonParser parser) throws IOException {

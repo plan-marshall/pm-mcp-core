@@ -81,7 +81,9 @@ final class DecisionStore {
 
     static final String OWN_WORDS_PART = "{\"part_key\":\"words\",\"question_text\":\"Why is this the right "
             + "lane?\",\"decision_kind\":\"interpretation\",\"answer_type\":\"one\",\"options\":[{\"branch_key\":"
-            + "\"light\",\"label\":\"Light\",\"description\":\"The light lane\",\"consequences\":\"A short outline\"}],"
+            + "\"light\",\"label\":\"Light\",\"description\":\"The light lane\",\"consequences\":\"A short outline\"},"
+            + "{\"branch_key\":\"deep\",\"label\":\"Deep\",\"description\":\"The deep lane\",\"consequences\":\"A "
+            + "narrowed domain set\"}],"
             + "\"recommendation\":{\"branch_key\":\"light\",\"confidence\":70,\"rationale\":\"the work is bounded\"},"
             + "\"own_words\":true,\"note\":false,\"delegation\":false}";
 

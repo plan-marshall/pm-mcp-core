@@ -1,0 +1,42 @@
+= ADR 002: The Unit Text and the Wiring Are the Assembly's
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-18
+
+== Context
+
+The unit `decision` is a compiled-only unit of the assembly (`plan-marshall-mcp`), and its text `decision.pmwf`, the
+role artifact `interpret` with its skill and corpus topic `own_words`, the answer routes and both clients' rendering
+belong to the assembly and `pm-mcp-clients` (R24, owed outside). The framework-free logic of the decision's states,
+however, must be built and tested in this repository beside the other workflow state logic.
+
+== Decision
+
+This repository builds the engine logic of the decision's states in `pm-workflow` (`workflow.decision`) as pure classes
+and records, with tests; it does not carry `decision.pmwf`, the role content, the routes or the clients. The assembly
+calls the classes from the states whose ids the catalogue names and wires the result to the question log and the
+decision log; the owed items stay listed in `doc/plans/owed-outside.adoc`.
+
+== Alternatives Considered
+
+Building the unit text here was rejected: model-facing content lives in the assembly, and `pm-workflow` carries no
+unit `decision.pmwf`. Waiting for the assembly before building the logic was rejected: the state rules (own words, the
+clarification bound, the read-back, the confirmation, _none fits_, _later_ and the waiver request answer) can be
+verified in this repository without a running daemon.
+
+== Consequences
+
+The tests of this repository prove the state logic and its result values; the end-to-end replay of `decision.pmwf`
+against the runtime remains an owed outside item in `plan-marshall-mcp` and `pm-mcp-clients`.
+
+== Source
+
+Work package `doc/plans/decision-engine.adoc`;
+`doc/specification/state-catalogue/16-decision.adoc` § Unit `decision`;
+`doc/plans/owed-outside.adoc` row for `PLAN-CL-33`.
