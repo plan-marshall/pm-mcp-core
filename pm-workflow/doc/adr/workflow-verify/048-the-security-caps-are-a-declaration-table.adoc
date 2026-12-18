@@ -1,0 +1,87 @@
+= ADR workflow-verify 048: The Security Caps Are a Declaration Table
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-18
+
+== Context
+
+The security audit calibration (Phase Workflows § Security Audit Calibration, item 3) sets a finding's severity at
+filing to the lowest of the submitted severity and every cap whose condition holds, writes the rule of the lowest cap
+into `security.cap_rule` and keeps the submitted value in `submitted_severity`. The cap table is the declaration
+`security_severity_caps` of the finalize phase unit `phase-6-finalize`, and a project's copy of the unit may lower,
+raise or remove a cap within compiled bounds.
+
+A declaration value of the workflow language is a `CallValue`: an enumeration value, an integer, a list of enumeration
+values or a slot reference (`CallValue.java`). `DeclarationBounds` had integer ranges, the decision kind, one closed
+enumeration and a list of a closed enumeration as its bounds (`DeclarationBounds.java`). None of them holds a table of
+condition-and-severity rows, so the value kind was a hypothesis of `PLAN-CL-58` deliverable 1.
+
+The `phase-6-finalize` unit is a product unit resolved from `plan-marshall-mcp`; this repository owns the compiled
+schema and bounds, the fixture and the calibration. The default declaration must be data of the declaration in the
+schema, not a table in the calibration code.
+
+== Decision
+
+1. *The cap table is a declaration of `phase-6-finalize`.* `DeclarationBounds` adds the unit id `phase-6-finalize` and
+   its schema holds the one declaration `security_severity_caps`, with the shipped value the specification's table
+   names: `evidence_level-reasoned-major`, `privileges_required-low-major`, `privileges_required-high-minor`,
+   `attacker_position-adjacent-major`, `attacker_position-local-major` and
+   `attacker_position-trusted_operator-minor`, in that order.
+2. *A cap table row is one token of an `EnumList` of the existing `CallValue` shape.* A row is
+   `<field>-<value>-<severity>`: the field and value are the member names and wire values of the `security` object
+   (`evidence_level`, `privileges_required`, `attacker_position` from `Finding.Security`), and the severity is a wire
+   value of `Severity`. The hyphen is the token separator and occurs in none of the closed field names and values. The
+   declaration value is the existing `CallValue.EnumList`, so the lexer, parser, printer and header JSON need no new
+   value kind; the closed shape lives in the new bound.
+3. *The compiled bound is `DeclarationBounds.CapTable`.* `admits(CallValue)` accepts only an `EnumList` whose every
+   token parses through `SecurityCalibration.Cap.parse(String)` into a field, a value of that field and a severity of
+   the severity enumeration, with at most one row per field-value condition; the empty list is admitted (removing
+   every cap) and another `CallValue` shape is refused. The `bound` text of a refusal is
+   `cap-table[<field>-<value>-<severity>]`. The closed field values are derived from the `Finding.Security` enums at
+   class load, never copied.
+4. *The calibration is pure logic in `SecurityCalibration`.* `calibrate(finding, caps, planBuildJobs)` takes the caps
+   already parsed from the effective declaration (`caps(CallValue)`), calibrates only a `security_audit` finding and
+   returns any other finding unchanged. `test_reproduced` needs an `evidence.ref` naming a plan build job whose run
+   failed a test; otherwise the recorded level is `reasoned`. The severity is the lowest of the submitted value and
+   every holding cap; the rule of the first cap that lowered it to the lowest severity is `cap_rule`, and no lowering
+   means no rule. A cap never raises a severity.
+5. *The shipped value is the declaration's default.* `DeclarationBounds` carries the shipped `CallValue`; the
+   specification's table exists in the calibration test as the expected declaration value, never as a constant of
+   `SecurityCalibration`. The unit file in `plan-marshall-mcp` is owed the same `declare` line.
+
+== Alternatives Considered
+
+1. *A new `CallValue` kind and parser syntax for a table literal.*
+   *Rejected*: `CallValue` is a sealed type switched over by the lexer, parser, printer, composition rules, header JSON,
+   call stack, input validator and the plan facts; a fifth kind would touch every one of them for a table one unit
+   declares. The existing `EnumList` already carries the tokens and round-trips through the printer.
+2. *A hardcoded table in `SecurityCalibration`.*
+   *Rejected*: the specification makes the table the unit's declaration so a project may lower, raise or remove a cap;
+   a constant in code would be a second, unreachable copy of the default.
+3. *Encoding the condition as several list entries (`evidence_level`, `reasoned`, `major`).* 
+   *Rejected*: the grouping of a row would rest on its position in the list, and a missing or reordered entry would
+   silently change the table instead of refusing the declaration. One token per row keeps a row atomic.
+
+== Consequences
+
+* A unit copy of `phase-6-finalize` may declare any subset of conditions with any severity of the enumeration; a
+  malformed row, a field or value outside `Finding.Security` and a duplicated condition are `declaration_invalid` at
+  the `declare` line.
+* The capable default of `plan-marshall-mcp` must declare `security_severity_caps`; until it does, the project-unit
+  loader refuses the unit with the missing declaration naming the bound.
+* A change to the cap vocabulary of `Finding.Security` reaches the bound through the enums; a second place that spells
+  the values would drift.
+* The declaration travels as any other unit declaration; the parser, printer and header JSON need no change.
+
+== Source
+
+* The plan `PLAN-CL-58` (`cl-58-security-calibration`), deliverable 1
+* link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#security-audit-calibration[Phase Workflows § Security Audit Calibration]
+* link:../../../../doc/specification/workflow-dsl/02-units-jobs-decisions.adoc#unit-declarations[Workflow DSL § Unit Declarations]
+* link:../../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-121[PM-WATCH-PHASE-121] (deleted by the plan; its guard is covered by `SecurityCalibrationTest`)

@@ -24,6 +24,7 @@ author: plan-marshall
 # without a second hand-written double (ADR 026).
 workflow phase-6-finalize version 1 format 1
 scope subworkflow
+declare security_severity_caps = [evidence_level-reasoned-major, privileges_required-low-major, privileges_required-high-minor, attacker_position-adjacent-major, attacker_position-local-major, attacker_position-trusted_operator-minor]
 entry start -> finalize.push-barrier
 entry adopt -> finalize.create-pr
 entry hand_back -> finalize.hand-back
