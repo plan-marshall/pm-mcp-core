@@ -409,6 +409,56 @@ class DomainNarrowingTest {
         }
 
         @Test
+        @DisplayName("keeps the always-on row of a floor domain kept on glob evidence")
+        void floorDomainKeptOnGlobEvidenceKeepsAlwaysOnRow() {
+            var detector = detector(withFloor());
+            var detected = detector.detect(List.of("src/plan/one.marshall"), List.of());
+            var narrowed = DomainNarrowing.narrow(detected, detector, List.of("tools/gate.py"));
+
+            assertAll("The floor domain kept on glob evidence",
+                    () -> assertTrue(narrowed.domains().contains(MARSHALL_PLUGIN), "The floor domain survives"),
+                    () -> assertTrue(narrowed.matchesOf(MARSHALL_PLUGIN)
+                                    .contains(new DomainMatch(MARSHALL_PLUGIN, Source.ALWAYS_ON, 0)),
+                            "The floor keeps its always-on row"),
+                    () -> assertTrue(narrowed.matchesOf(MARSHALL_PLUGIN)
+                                    .contains(new DomainMatch(MARSHALL_PLUGIN, Source.GLOB, 1)),
+                            "The floor keeps its glob evidence row"));
+        }
+
+        @Test
+        @DisplayName("keeps the always-on row of a floor domain kept on narrative evidence")
+        void floorDomainKeptOnNarrativeEvidenceKeepsAlwaysOnRow() {
+            var detector = detector(withFloor());
+            var detected = detector.detect(List.of(),
+                    List.of(new DomainMatch(MARSHALL_PLUGIN, Source.NARRATIVE, 2)));
+            var narrowed = DomainNarrowing.narrow(detected, detector, List.of("tools/gate.py"));
+
+            assertAll("The floor domain kept on narrative evidence",
+                    () -> assertTrue(narrowed.domains().contains(MARSHALL_PLUGIN), "The floor domain survives"),
+                    () -> assertTrue(narrowed.matchesOf(MARSHALL_PLUGIN)
+                                    .contains(new DomainMatch(MARSHALL_PLUGIN, Source.ALWAYS_ON, 0)),
+                            "The floor keeps its always-on row"),
+                    () -> assertTrue(narrowed.matchesOf(MARSHALL_PLUGIN)
+                                    .contains(new DomainMatch(MARSHALL_PLUGIN, Source.NARRATIVE, 2)),
+                            "The floor keeps its narrative evidence row"));
+        }
+
+        @Test
+        @DisplayName("does not duplicate a recorded row with a positive count")
+        void recordedRowWithPositiveCountIsNotDuplicated() {
+            var detector = detector(twoDomains());
+            var detected = new DomainDetection(List.of(DOCUMENTATION),
+                    List.of(new DomainMatch(DOCUMENTATION, Source.RECORDED, 1)), Set.of());
+
+            var narrowed = DomainNarrowing.narrow(detected, detector, List.of("tools/gate.py"));
+
+            assertAll("The recorded row with a positive count",
+                    () -> assertTrue(narrowed.domains().contains(DOCUMENTATION), "The recorded domain survives"),
+                    () -> assertEquals(List.of(new DomainMatch(DOCUMENTATION, Source.RECORDED, 1)),
+                            narrowed.matchesOf(DOCUMENTATION), "The recorded row appears exactly once"));
+        }
+
+        @Test
         @DisplayName("refuses no arguments silently")
         void refusesAbsentArguments() {
             var detector = detector(twoDomains());
