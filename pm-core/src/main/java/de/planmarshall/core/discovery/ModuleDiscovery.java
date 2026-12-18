@@ -178,8 +178,7 @@ public final class ModuleDiscovery {
             }
             var descriptor = descriptors.get(entry.getKey());
             treeDescriptors.put(entry.getKey(), entry.getValue());
-            parse(root, descriptor.file(), descriptor.path(), descriptor.name(), entry.getValue(), ignored, modules,
-                    diagnostics);
+            parse(root, descriptor.file(), descriptor.path(), entry.getValue(), ignored, modules, diagnostics);
         }
         for (var descriptor : descriptors.values()) {
             if (!modulePaths.contains(descriptor.path()) || readable.contents().containsKey(descriptor.path())) {
@@ -330,7 +329,7 @@ public final class ModuleDiscovery {
         if (reactor.members().getOrDefault(buildSystem, Set.of()).contains(repositoryPath(root, directory))) {
             return Optional.empty();
         }
-        var reactorOnly = reactorOnlyTree(root, directory, buildSystem, descriptors, readable, reactor.unusable());
+        var reactorOnly = reactorOnlyTree(root, directory, descriptors, readable, reactor.unusable());
         if (reactorOnly.isPresent()) {
             return Optional.of("the descriptor lies below %s and no reactor names it".formatted(reactorOnly.get()));
         }
@@ -344,7 +343,7 @@ public final class ModuleDiscovery {
         return Optional.empty();
     }
 
-    private static Optional<String> reactorOnlyTree(Path root, Path directory, String buildSystem,
+    private static Optional<String> reactorOnlyTree(Path root, Path directory,
             Map<String, Descriptor> descriptors, Readable readable, Set<String> unusable) {
         for (var segment : root.relativize(directory)) {
             var name = segment.toString();
@@ -545,8 +544,9 @@ public final class ModuleDiscovery {
         return patternIndex == pattern.length();
     }
 
-    private static void parse(Path root, Path descriptor, String path, String name, byte[] content,
-            Set<String> ignored, Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics) {
+    private static void parse(Path root, Path descriptor, String path, byte[] content, Set<String> ignored,
+            Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics) {
+        var name = descriptor.getFileName().toString();
         var parser = parserFor(buildSystem(name));
         if (parser.isEmpty()) {
             return;
@@ -614,37 +614,41 @@ public final class ModuleDiscovery {
             }
         }
         for (var bundle : scan.bundles()) {
-            if (isIgnored(root, ignored, root.resolve(bundle.path()))) {
-                continue;
+            if (!isIgnored(root, ignored, root.resolve(bundle.path()))) {
+                mergeBundle(root, descriptors, refused, modules, bundle);
             }
-            var manifest = root.resolve(bundle.path()).resolve(PLUGIN_JSON);
-            var manifestPath = repositoryPath(root, manifest);
-            String manifestHash = null;
-            if (Files.exists(manifest, LinkOption.NOFOLLOW_LINKS)) {
-                var content = ConfinedFiles.readBounded(root, manifest, MAX_DESCRIPTOR_BYTES);
-                if (content.isPresent()) {
-                    descriptors.put(manifestPath, content.get());
-                    manifestHash = hash(content.get());
-                } else {
-                    refused.add(manifestPath);
-                }
-            }
-            var files = new TreeSet<String>();
-            bundle.skills().forEach(skill -> files.add("skills/" + skill.name()));
-            bundle.agents().forEach(agent -> files.add("agents/" + agent.name() + ".md"));
-            bundle.commands().forEach(command -> files.add("commands/" + command.name() + ".md"));
-            merge(modules, bundle.path(), ModuleInput.builder()
-                    .moduleId(bundle.bundleId())
-                    .buildSystem(MARSHALL_PLUGIN)
-                    .declaredDependencies(List.of())
-                    .testDirectoryPresent(false)
-                    .files(files)
-                    .componentRefs(bundle.componentRefs())
-                    .coordinates(Map.of())
-                    .descriptorPath(manifestHash == null ? null : manifestPath)
-                    .descriptorHash(manifestHash)
-                    .build());
         }
+    }
+
+    private static void mergeBundle(Path root, Map<String, byte[]> descriptors, Set<String> refused,
+            Map<String, Facts> modules, MarshallPluginScan.PluginBundle bundle) {
+        var manifest = root.resolve(bundle.path()).resolve(PLUGIN_JSON);
+        var manifestPath = repositoryPath(root, manifest);
+        String manifestHash = null;
+        if (Files.exists(manifest, LinkOption.NOFOLLOW_LINKS)) {
+            var content = ConfinedFiles.readBounded(root, manifest, MAX_DESCRIPTOR_BYTES);
+            if (content.isPresent()) {
+                descriptors.put(manifestPath, content.get());
+                manifestHash = hash(content.get());
+            } else {
+                refused.add(manifestPath);
+            }
+        }
+        var files = new TreeSet<String>();
+        bundle.skills().forEach(skill -> files.add("skills/" + skill.name()));
+        bundle.agents().forEach(agent -> files.add("agents/" + agent.name() + ".md"));
+        bundle.commands().forEach(command -> files.add("commands/" + command.name() + ".md"));
+        merge(modules, bundle.path(), ModuleInput.builder()
+                .moduleId(bundle.bundleId())
+                .buildSystem(MARSHALL_PLUGIN)
+                .declaredDependencies(List.of())
+                .testDirectoryPresent(false)
+                .files(files)
+                .componentRefs(bundle.componentRefs())
+                .coordinates(Map.of())
+                .descriptorPath(manifestHash == null ? null : manifestPath)
+                .descriptorHash(manifestHash)
+                .build());
     }
 
     private static List<Path> descriptorFiles(Path root, Set<String> ignored, List<DiscoveryDiagnostic> diagnostics) {
