@@ -101,6 +101,7 @@ de.planmarshall.core.store.DerivedFact=null
 de.planmarshall.core.store.EpicHeader$Source=validated
 de.planmarshall.core.store.EpicHeader=validated
 de.planmarshall.core.store.EpicIntent=validated
+de.planmarshall.core.store.EpicLandingState=validated
 de.planmarshall.core.store.EpicQueueRow$FollowUp=validated
 de.planmarshall.core.store.EpicQueueRow$Intake=validated
 de.planmarshall.core.store.EpicQueueRow=validated

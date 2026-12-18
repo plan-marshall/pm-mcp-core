@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import lombok.Builder;
 
 /**
  * The engine port through which the epic landing takes its observations and delegates the merge dispatch (Model Work §
@@ -91,6 +92,7 @@ public interface EpicLandingPort {
      * @param landingsAdded     the landings added since the base
      * @param inboxRecordsAdded the inbox records added since the base
      */
+    @Builder
     record BranchObservation(String head, String baseBranch, String baseCommit,
     List<String> commits, List<String> changedPaths, List<String> landingsAdded, List<String> inboxRecordsAdded) {
 
