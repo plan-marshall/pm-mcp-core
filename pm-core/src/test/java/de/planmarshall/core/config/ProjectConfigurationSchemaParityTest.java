@@ -40,9 +40,9 @@ import de.planmarshall.core.store.SchemaParity;
 /**
  * The project-configuration schema files of {@code store-schemas/07} and {@code store-schemas/08} are the files of
  * {@code de.planmarshall.core.config}, and the one configuration codec that exists — {@link QualificationSettings} for
- * {@code local-config.json}'s {@code settings.qualification} — keeps parity with the file: its members and its bounds
- * are the file's. The four other configuration files have no codec yet; their tests are the task of the package that
- * builds it.
+ * {@code local-config.json}'s root-level {@code qualification} member — keeps parity with the file: its members and
+ * its bounds are the file's. The four other configuration files have no codec yet; their tests are the task of the
+ * package that builds it.
  */
 @EnableGeneratorController
 @DisplayName("Project configuration schema parity")

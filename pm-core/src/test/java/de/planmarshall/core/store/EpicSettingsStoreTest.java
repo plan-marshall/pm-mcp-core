@@ -26,13 +26,15 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.config.ConfigFileReader;
 import de.planmarshall.core.store.EpicSettingsStore.MachineDefaults;
 import de.planmarshall.core.store.EpicSettingsStore.Settings;
 
 /**
- * The epic settings in {@code settings.epic} of {@code local-config.json}: the machine defaults as an input, the
- * compiled defaults from the configuration model's table, the bounds, the stale-revision refusal and the coexistence
- * with {@code settings.qualification} under one document revision.
+ * The epic settings in the root-level {@code epic} member of {@code local-config.json} (the shared
+ * {@code $defs/settings} keys): the machine defaults as an input, the compiled defaults from the configuration model's
+ * table, the bounds, the stale-revision refusal and the coexistence with {@code qualification} under one document
+ * revision.
  */
 @DisplayName("Epic settings store")
 class EpicSettingsStoreTest {
@@ -82,7 +84,7 @@ class EpicSettingsStoreTest {
     @DisplayName("Should fall back to the machine value and then to the compiled default")
     void fallsBackToMachineThenCompiled() throws Exception {
         Files.writeString(file, "{\"format_version\":1,\"revision\":3,"
-                + "\"settings\":{\"epic\":{\"auto_start\":false}}}", UTF_8);
+                + "\"epic\":{\"auto_start\":false}}", UTF_8);
         var machineStore = new EpicSettingsStore(storeFile, locks, new MachineDefaults(4, true, 7));
 
         var read = machineStore.read();
@@ -106,7 +108,7 @@ class EpicSettingsStoreTest {
         assertThrows(IllegalArgumentException.class, () -> new Settings(1, true, 21),
                 "An overlap above 20 should be refused");
         Files.writeString(file, "{\"format_version\":1,\"revision\":1,"
-                + "\"settings\":{\"epic\":{\"overlap_max_files\":21}}}", UTF_8);
+                + "\"epic\":{\"overlap_max_files\":21}}", UTF_8);
         assertThrows(StoreRefusal.class, store::read,
                 "An out-of-bound document value should be refused on read");
     }
@@ -115,10 +117,10 @@ class EpicSettingsStoreTest {
     @DisplayName("Should keep qualification byte-equal on an epic write and epic equal on a qualification write")
     void coexistsWithQualification() throws Exception {
         Files.writeString(file, "{\"format_version\":1,\"revision\":5,"
-                + "\"settings\":{\"commit_identity\":{\"name\":\"Oliver\",\"email\":\"oliver@example.org\"},"
+                + "\"commit_identity\":{\"name\":\"Oliver\",\"email\":\"oliver@example.org\"},"
                 + "\"qualification\":{\"agreement_level\":75,\"allowed_gap\":4,\"skip_roles\":[\"review\"],"
                 + "\"skip_decisions\":true},\"epic\":{\"parallelization_scope\":2,\"auto_start\":false,"
-                + "\"overlap_max_files\":3}},\"integrations\":{\"git\":{\"variant\":\"cli\"}}}", UTF_8);
+                + "\"overlap_max_files\":3},\"integrations\":{\"git\":{\"variant\":\"cli\"}}}", UTF_8);
         var qualificationStore = new QualificationSettingsStore(storeFile, locks);
         var before = qualificationStore.read().settings();
         var qualificationBlockBefore = qualificationBlock(Files.readString(file, UTF_8));
@@ -141,6 +143,9 @@ class EpicSettingsStoreTest {
         assertEquals(7L, store.read().revision(), "The qualification write should increment the revision");
         assertEquals(75, qualificationAfter.settings().agreementLevel(),
                 "The qualification block should survive the epic write");
+        assertEquals(ConfigFileReader.Status.VALID,
+                ConfigFileReader.read(ConfigFileReader.Kind.LOCAL_CONFIG, rawAfter).status(),
+                "The written document should stay config-valid");
     }
 
     @Test
@@ -160,7 +165,7 @@ class EpicSettingsStoreTest {
     @DisplayName("Should splice escaped member names without adding a duplicate member")
     void splicesEscapedMemberNames() throws Exception {
         Files.writeString(file, "{\"format_version\":1,\"revis\\u0069on\":2,"
-                + "\"sett\\u0069ngs\":{\"ep\\u0069c\":{\"auto_start\":false}}}", UTF_8);
+                + "\"ep\\u0069c\":{\"auto_start\":false}}", UTF_8);
 
         store.write(new Settings(2, true, 1), 2);
 
@@ -209,18 +214,34 @@ class EpicSettingsStoreTest {
     }
 
     @Test
-    @DisplayName("Should add settings to a document without settings or epic members")
+    @DisplayName("Should add epic to a document without the member")
     void writesSettingsIntoDocumentsWithoutThem() throws Exception {
         Files.writeString(file, "{\"format_version\":1,\"revision\":2}", UTF_8);
         store.write(new Settings(2, false, 3), 2);
 
         assertEquals(new Settings(2, false, 3), store.read().settings(),
                 "The settings should be added to a bare document");
-        Files.writeString(file, "{\"format_version\":1,\"revision\":3,\"settings\":{\"qualification\":{}}}",
+        assertTrue(Files.readString(file, UTF_8).contains("\"epic\":"),
+                "The epic member should be written at the document root");
+        Files.writeString(file, "{\"format_version\":1,\"revision\":3,\"qualification\":{}}",
                 UTF_8);
         store.write(new Settings(4, true, 1), 3);
         assertEquals(new Settings(4, true, 1), store.read().settings(),
                 "The epic should be added beside qualification");
+    }
+
+    @Test
+    @DisplayName("Should keep a leading BOM when writing settings")
+    void keepsLeadingBom() throws Exception {
+        Files.writeString(file, "\uFEFF{\"revision\":1,\"format_version\":1}", UTF_8);
+
+        store.write(new Settings(2, false, 1), 1);
+
+        assertTrue(Files.readString(file, UTF_8).startsWith("\uFEFF"),
+                "The BOM should survive the write");
+        assertEquals(new Settings(2, false, 1), store.read().settings(),
+                "The settings should be written into a BOM document");
+        assertEquals(2L, store.read().revision(), "The revision should be incremented");
     }
 
     @Test
@@ -232,7 +253,7 @@ class EpicSettingsStoreTest {
                   "revision": 1,
                   "name" : "value",
                   "a\\\"b":1,"c\\\\d":2,"e\\/f":3,"g\\bh":4,"i\\fj":5,"k\\nl":6,"m\\ro":7,"p\\tq":8,
-                  "settings": {"epic": {}}
+                  "epic": {}
                 }
                 """, UTF_8);
 
@@ -250,14 +271,13 @@ class EpicSettingsStoreTest {
             "{\"revision\":0}",
             "{\"format_version\":\"1\",\"revision\":0}",
             "{\"format_version\":1,\"revision\":\"x\"}",
-            "{\"format_version\":1,\"revision\":0,\"settings\":[]}",
-            "{\"format_version\":1,\"revision\":0,\"settings\":{\"epic\":[]}}",
-            "{\"format_version\":1,\"revision\":0,\"settings\":{\"epic\":{\"parallelization_scope\":0}}}",
-            "{\"format_version\":1,\"revision\":0,\"settings\":{\"epic\":{\"overlap_max_files\":21}}}",
-            "{\"format_version\":1,\"revision\":0,\"settings\":{\"epic\":{\"auto_start\":\"yes\"}}}",
-            "{\"format_version\":1,\"revision\":0,\"settings\":{\"epic\":{\"unknown\":1}}}",
+            "{\"format_version\":1,\"revision\":0,\"epic\":[]}",
+            "{\"format_version\":1,\"revision\":0,\"epic\":{\"parallelization_scope\":0}}",
+            "{\"format_version\":1,\"revision\":0,\"epic\":{\"overlap_max_files\":21}}",
+            "{\"format_version\":1,\"revision\":0,\"epic\":{\"auto_start\":\"yes\"}}",
+            "{\"format_version\":1,\"revision\":0,\"epic\":{\"unknown\":1}}",
             "{\"format_version\":1,\"revision\":0,\"format_version\":1}",
-            "{\"format_version\":1,\"revision\":0,\"settings\":{\"epic\":{},\"epic\":{}}}"
+            "{\"format_version\":1,\"revision\":0,\"epic\":{},\"epic\":{}}"
     })
     @DisplayName("Should refuse every malformed document shape")
     void refusesMalformedDocumentShapes(String document) throws Exception {

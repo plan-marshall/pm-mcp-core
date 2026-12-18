@@ -25,9 +25,10 @@ injected port or a caller-held transaction.
   through the shipped `SetupGate` (`machine_not_onboarded`), the project's readiness (`project_not_ready`), the team
   configuration state (`config_dirty`, `config_invalid`, `format_outdated`, `format_newer`), and on the re-check the
   identifier free through `PlanLocationPort` (`plan_id_taken`, the tombstone `deleted` included), the lifecycle fact
-  (`lifecycle_closed`), the epic pointer through `EpicQueueRowPort` (`epic_pointer_mismatch`), the stored and screened
-  sources, the unclaimed lesson (mapped from `LessonStore.claim`'s refusals), the pull request head, the local-changes
-  capture and the landing that commits (`landing_not_committing` for a `landing.files` project). A dirty configuration
+  (`lifecycle_closed`), the epic pointer through `EpicQueueRowPort` (`epic_pointer_mismatch`), the launchability
+  fact of an epic-row start (`row_not_launchable`, which the assembly's `start.launch` maps to `held`), the stored and
+  screened sources, the unclaimed lesson (mapped from `LessonStore.claim`'s refusals), the pull request head, the
+  local-changes capture and the landing that commits (`landing_not_committing` for a `landing.files` project). A dirty configuration
   refuses a plan from a description and is admitted for a plan from local changes. The gate writes nothing, so a
   repeated check changes nothing. The `LifecycleGate` call is wired by `PLAN-CL-13` through the `lifecycle` fact; the
   gate adds no second onboarding rule.

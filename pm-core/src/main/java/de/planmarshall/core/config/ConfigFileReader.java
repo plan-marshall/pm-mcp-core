@@ -75,22 +75,27 @@ public class ConfigFileReader {
     public enum Kind {
 
         /** The team file {@code project.json}. */
-        PROJECT("project", "project.json", ConfigConsequenceClass.REFUSE_LIFECYCLE),
+        PROJECT("project", "project.json", ConfigConsequenceClass.REFUSE_LIFECYCLE,
+                "de/planmarshall/core/config/config-project.schema.json"),
 
         /** The team file {@code workflow.json}. */
-        WORKFLOW("workflow", "workflow.json", ConfigConsequenceClass.REFUSE_LIFECYCLE),
+        WORKFLOW("workflow", "workflow.json", ConfigConsequenceClass.REFUSE_LIFECYCLE,
+                "de/planmarshall/core/config/config-workflow.schema.json"),
 
         /** The operator file {@code local-config.json}. */
-        LOCAL_CONFIG("local-config", "local-config.json", ConfigConsequenceClass.DEGRADE);
+        LOCAL_CONFIG("local-config", "local-config.json", ConfigConsequenceClass.DEGRADE,
+                "de/planmarshall/core/config/local-config.schema.json");
 
         private final String stem;
         private final String fileName;
         private final ConfigConsequenceClass consequenceClass;
+        private final String schemaResource;
 
-        Kind(String stem, String fileName, ConfigConsequenceClass consequenceClass) {
+        Kind(String stem, String fileName, ConfigConsequenceClass consequenceClass, String schemaResource) {
             this.stem = stem;
             this.fileName = fileName;
             this.consequenceClass = consequenceClass;
+            this.schemaResource = schemaResource;
         }
 
         /** @return the effective-key stem of the file */
@@ -106,6 +111,11 @@ public class ConfigFileReader {
         /** @return what an invalid file of this kind does */
         public ConfigConsequenceClass consequenceClass() {
             return consequenceClass;
+        }
+
+        /** @return the class-path resource of the kind's schema */
+        public String schemaResource() {
+            return schemaResource;
         }
     }
 

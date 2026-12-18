@@ -1840,8 +1840,9 @@ whole-tree run and every other kind); the freshness gate accepts a module-scoped
 covers, while a whole-tree row covers every footprint. A `baseline_red` row's `gate_kind` must equal its
 `baseline.gate_kind`, and the record refuses a mismatch; the freshness gate compares both before accepting the row.
 `QualificationSettings`, `QualificationSettingsCodec`, `QualificationSettingsStore`:: The operator's
-`settings.qualification` of `local-config.json` — the agreement level, the allowed warm-fresh gap and the two skip flags
-— with the compiled defaults. The store reads the settings with the document's `revision`; a write names the revision
+`qualification` of `local-config.json` (a member of the shared `$defs/settings` block at the document root) — the
+agreement level, the allowed warm-fresh gap and the two skip flags — with the compiled defaults. The store reads the
+settings with the document's `revision`; a write names the revision
 the caller read, replaces that one member, copies every other member through, increments the document's revision and
 refuses an absent document or a revision the document has left behind with `StoreRefusal` outcome `conflict` (ADR 045,
 link:../adr/core-store/043-qualification-settings-replaced-in-place.adoc[ADR 043]).
@@ -4334,14 +4335,15 @@ The server writes the team file on the operator's `accept_kind` act with the pla
 [#_epic_settings]
 == Epic Settings
 
-`EpicSettingsStore` reads and writes the three members of a project's `settings.epic` in `local-config.json`
-(`parallelization_scope` at least 1 with compiled default `1`, `auto_start` default `true`, `overlap_max_files` 0 to
-20 default `0`; Store Schemas § Project Configuration (Local), `epic-defaults`; Model Work § Epic Workflow). None is
-asked at an epic's start. Each value falls back to the machine's `project_defaults` value, which the store takes as an
-`EpicSettingsStore.MachineDefaults` input and never reads from `machine-config.json`, and then to the compiled default
-of the configuration model's table (`CompiledDefaults`). The store implements the `core.spi.EpicSettingsSource` port
-that `PLAN-CL-08`'s epic reads; a value outside its bound is refused. `EpicSettingsCodec` replaces only the
-`settings.epic` block, copies every other member (including `settings.qualification`) through untouched, and
-increments the document revision; a write against an older revision is refused with `conflict`. A write of
-`settings.epic` leaves `settings.qualification` byte-equal; a write of `settings.qualification` preserves the epic
-values, while its JSON serializer may normalize whitespace inside the epic object (`EpicSettingsStoreTest`).
+`EpicSettingsStore` reads and writes the three members of a project's root-level `epic` object in `local-config.json`
+(the key is a member of the shared `$defs/settings` block; `parallelization_scope` at least 1 with compiled default
+`1`, `auto_start` default `true`, `overlap_max_files` 0 to 20 default `0`; Store Schemas § Project Configuration
+(Local), `epic-defaults`; Model Work § Epic Workflow). None is asked at an epic's start. Each value falls back to the
+machine's `project_defaults` value, which the store takes as an `EpicSettingsStore.MachineDefaults` input and never
+reads from `machine-config.json`, and then to the compiled default of the configuration model's table
+(`CompiledDefaults`). The store implements the `core.spi.EpicSettingsSource` port that `PLAN-CL-08`'s epic reads; a
+value outside its bound is refused. `EpicSettingsCodec` replaces only the root-level `epic` block, copies every other
+member (including `qualification`) through untouched, and increments the document revision; a write against an older
+revision is refused with `conflict`. A write of `epic` leaves `qualification` byte-equal; a write of `qualification`
+preserves the epic values, while its JSON serializer may normalize whitespace inside the epic object
+(`EpicSettingsStoreTest`).

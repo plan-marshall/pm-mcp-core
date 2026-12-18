@@ -124,7 +124,8 @@ Workflows § Configuration Recovery Guard]). The gate always decides the machine
 (`machine_not_onboarded`), then the project's readiness (`project_not_ready`), then the configuration state
 (`config_dirty`, `config_invalid`, `format_outdated`, `format_newer`). The re-check adds the identifier free through
 `PlanLocationPort` (`plan_id_taken`; a tombstone `deleted` is taken), the lifecycle fact (`lifecycle_closed`), the
-epic pointer through `EpicQueueRowPort` (`epic_pointer_mismatch`), the stored and screened sources, the unclaimed
+launchability fact of an epic-row start (`row_not_launchable`, mapped to `held` by the assembly's `start.launch`),
+the epic pointer through `EpicQueueRowPort` (`epic_pointer_mismatch`), the stored and screened sources, the unclaimed
 lesson (the `LessonStore.claim` refusal mapped without a new state), the pull request head, the local-changes capture
 and the landing (`landing_not_committing` for `landing.files`). A dirty configuration refuses a plan from a
 description and is admitted for a plan from local changes. The gate is pure and writes nothing; the `LifecycleGate`

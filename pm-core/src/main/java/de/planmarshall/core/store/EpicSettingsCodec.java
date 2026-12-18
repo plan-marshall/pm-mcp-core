@@ -30,10 +30,11 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Reads and writes the {@code settings.epic} member of a project's {@code local-config.json} (Store Schemas § Operator
- * Local Configuration, {@code epic-defaults}). The file is the operator's document and holds far more than these three
- * members, so the codec copies every other member, {@code settings.qualification} included, through untouched and
- * replaces that one block; the document's {@code revision} is incremented by one on every write.
+ * Reads and writes the {@code epic} member of a project's {@code local-config.json} (Store Schemas § Operator Local
+ * Configuration, {@code epic-defaults}; the key is a member of the shared {@code $defs/settings} block at the document
+ * root). The file is the operator's document and holds far more than these three values, so the codec copies every
+ * other root-level member, {@code qualification} included, through untouched and replaces that one block; the
+ * document's {@code revision} is incremented by one on every write.
  *
  * @since 0.1
  */
@@ -41,7 +42,6 @@ import org.jspecify.annotations.Nullable;
 public class EpicSettingsCodec {
 
     private static final String FIELD_REVISION = "revision";
-    private static final String FIELD_SETTINGS = "settings";
     private static final String FIELD_EPIC = "epic";
     private static final String FIELD_SCOPE = "parallelization_scope";
     private static final String FIELD_AUTO_START = "auto_start";
@@ -100,7 +100,7 @@ public class EpicSettingsCodec {
     public static byte[] write(Path file, byte[] document, EpicSettingsStore.Settings settings) {
         Objects.requireNonNull(file, "file");
         Objects.requireNonNull(document, "document");
-        Objects.requireNonNull(settings, FIELD_SETTINGS);
+        Objects.requireNonNull(settings, "settings");
         var current = read(file, document);
         long nextRevision;
         try {
@@ -115,23 +115,21 @@ public class EpicSettingsCodec {
     }
 
     /**
-     * Replaces the {@code settings.epic} block and the revision by raw text splicing, so every other member of the
-     * operator's document, {@code settings.qualification} included, keeps its exact bytes.
+     * Replaces the root-level {@code epic} block and the revision by raw text splicing, so every other member of the
+     * operator's document, {@code qualification} included, keeps its exact bytes.
      */
     private static String splice(String raw, long nextRevision, EpicSettingsStore.Settings settings) {
-        var rootStart = skipWhitespace(raw, 0);
+        var rootStart = skipWhitespace(raw, raw.startsWith("\uFEFF") ? 1 : 0);
         var root = scanRoot(raw, rootStart);
         var epicJson = "{\"parallelization_scope\":" + settings.parallelizationScope() + ",\"auto_start\":"
                 + settings.autoStart() + ",\"overlap_max_files\":" + settings.overlapMaxFiles() + "}";
         var edits = new ArrayList<Edit>();
         edits.add(new Edit(root.revisionStart(), root.revisionEnd(), Long.toString(nextRevision)));
-        if (root.settingsStart() >= 0) {
-            var settingsText = raw.substring(root.settingsStart(), root.settingsEnd());
-            edits.add(new Edit(root.settingsStart(), root.settingsEnd(), spliceSettings(settingsText, epicJson)));
+        if (root.epicStart() >= 0) {
+            edits.add(new Edit(root.epicStart(), root.epicEnd(), epicJson));
         } else {
             var separator = isEmptyObject(raw, rootStart, root.rootClose()) ? "" : ",";
-            edits.add(new Edit(root.rootClose(), root.rootClose(),
-                    separator + "\"settings\":{\"epic\":" + epicJson + "}"));
+            edits.add(new Edit(root.rootClose(), root.rootClose(), separator + "\"epic\":" + epicJson));
         }
         edits.sort((first, second) -> Integer.compare(second.start(), first.start()));
         var result = new StringBuilder(raw);
@@ -142,15 +140,15 @@ public class EpicSettingsCodec {
     }
 
     @Builder
-    private record ObjectMarkers(int rootClose, int revisionStart, int revisionEnd, int settingsStart,
-    int settingsEnd) {
+    private record ObjectMarkers(int rootClose, int revisionStart, int revisionEnd, int epicStart,
+    int epicEnd) {
     }
 
     private static ObjectMarkers scanRoot(String raw, int rootStart) {
         int revisionStart = -1;
         int revisionEnd = -1;
-        int settingsStart = -1;
-        int settingsEnd = -1;
+        int epicStart = -1;
+        int epicEnd = -1;
         int rootClose = -1;
         int p = rootStart + 1;
         while (p < raw.length()) {
@@ -167,43 +165,18 @@ public class EpicSettingsCodec {
             if (FIELD_REVISION.equals(key)) {
                 revisionStart = valueStart;
                 revisionEnd = valueEnd;
-            } else if (FIELD_SETTINGS.equals(key)) {
-                settingsStart = valueStart;
-                settingsEnd = valueEnd;
+            } else if (FIELD_EPIC.equals(key)) {
+                epicStart = valueStart;
+                epicEnd = valueEnd;
             }
             p = afterValue(raw, valueEnd);
         }
-        return new ObjectMarkers(rootClose, revisionStart, revisionEnd, settingsStart, settingsEnd);
+        return new ObjectMarkers(rootClose, revisionStart, revisionEnd, epicStart, epicEnd);
     }
 
     private static int afterValue(String text, int valueEnd) {
         var p = skipWhitespace(text, valueEnd);
         return p < text.length() && text.charAt(p) == ',' ? p + 1 : p;
-    }
-
-    private static String spliceSettings(String settingsText, String epicJson) {
-        int epicStart = -1;
-        int epicEnd = -1;
-        int p = skipWhitespace(settingsText, 1);
-        while (p < settingsText.length() && settingsText.charAt(p) != '}') {
-            var keyEnd = stringEnd(settingsText, p);
-            var key = decodeKey(settingsText.substring(p + 1, keyEnd - 1));
-            p = skipWhitespace(settingsText, keyEnd) + 1;
-            p = skipWhitespace(settingsText, p);
-            var valueStart = p;
-            var valueEnd = valueEnd(settingsText, valueStart);
-            if (FIELD_EPIC.equals(key)) {
-                epicStart = valueStart;
-                epicEnd = valueEnd;
-            }
-            p = skipWhitespace(settingsText, afterValue(settingsText, valueEnd));
-        }
-        if (epicStart >= 0) {
-            return settingsText.substring(0, epicStart) + epicJson + settingsText.substring(epicEnd);
-        }
-        var close = settingsText.lastIndexOf('}');
-        var separator = isEmptyObject(settingsText, 0, close) ? "" : ",";
-        return settingsText.substring(0, close) + separator + "\"epic\":" + epicJson + settingsText.substring(close);
     }
 
     private static boolean isEmptyObject(String text, int open, int close) {
@@ -307,7 +280,7 @@ public class EpicSettingsCodec {
                     switch (field) {
                         case FIELD_FORMAT_VERSION -> parser.skipChildren();
                         case FIELD_REVISION -> revision = readRevision(parser);
-                        case FIELD_SETTINGS -> readSettings(parser);
+                        case FIELD_EPIC -> readEpic(parser);
                         default -> parser.skipChildren();
                     }
                 }
@@ -326,19 +299,6 @@ public class EpicSettingsCodec {
                 throw unreadable("'revision' must not be negative: " + value);
             }
             return value;
-        }
-
-        private void readSettings(JsonParser parser) throws IOException {
-            requireObject(parser, FIELD_SETTINGS);
-            var seen = new HashSet<String>();
-            while (parser.nextToken() == JsonToken.FIELD_NAME) {
-                var field = nextField(parser, seen);
-                if (FIELD_EPIC.equals(field)) {
-                    readEpic(parser);
-                } else {
-                    parser.skipChildren();
-                }
-            }
         }
 
         private void readEpic(JsonParser parser) throws IOException {

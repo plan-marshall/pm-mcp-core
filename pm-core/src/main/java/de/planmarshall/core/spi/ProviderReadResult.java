@@ -9,6 +9,8 @@
  */
 package de.planmarshall.core.spi;
 
+import java.time.DateTimeException;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -68,12 +70,26 @@ public sealed interface ProviderReadResult<T> permits ProviderReadResult.Ok, Pro
 
         /**
          * @throws NullPointerException     if the reason is {@code null}
-         * @throws IllegalArgumentException if the reason is not one of the closed provider failure causes
+         * @throws IllegalArgumentException if the reason is not one of the closed provider failure causes, if
+         *                                  {@code rate_limited} lacks a valid reset instant, or if another cause
+         *                                  carries a reset instant
          */
         public Failed {
             Objects.requireNonNull(reason, "reason");
             if (!CAUSES.contains(reason)) {
                 throw new IllegalArgumentException("Unknown provider failure cause: " + reason);
+            }
+            if ("rate_limited".equals(reason)) {
+                if (resetsAt == null || resetsAt.isBlank()) {
+                    throw new IllegalArgumentException("A rate-limited failure requires a reset instant");
+                }
+                try {
+                    Instant.parse(resetsAt);
+                } catch (DateTimeException e) {
+                    throw new IllegalArgumentException("The rate-limit reset is not an instant: " + resetsAt, e);
+                }
+            } else if (resetsAt != null) {
+                throw new IllegalArgumentException("Only a rate-limited failure carries a reset instant: " + reason);
             }
         }
     }

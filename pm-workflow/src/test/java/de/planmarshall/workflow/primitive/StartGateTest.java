@@ -73,7 +73,8 @@ class StartGateTest {
     private static RecheckInput.RecheckInputBuilder recheck() {
         return RecheckInput.builder().act(Act.START_PLAN).onboarding(complete()).project(readyProject())
                 .config(ConfigFacts.clean()).planId("plan-one").planLocation(PlanLocationPort.free())
-                .epicQueueRows(EpicQueueRowPort.empty()).fromEpicRow(false).lifecycle(LifecycleState.ADMITTED)
+                .epicQueueRows(EpicQueueRowPort.empty()).fromEpicRow(false).epicRowLaunchable(true)
+                .lifecycle(LifecycleState.ADMITTED)
                 .manifest(SourceManifest.empty()).missingSourceIds(Set.of()).localChangesEmpty(false)
                 .landing("landing.pull-request");
     }
@@ -183,6 +184,18 @@ class StartGateTest {
 
         assertInstanceOf(StartGate.Ready.class, epic,
                 "An epic re-check has no candidate plan id");
+    }
+
+    @Test
+    @DisplayName("Should refuse an epic-row re-check whose row is no longer launchable")
+    void refusesEpicRowRecheckWhenNotLaunchable() {
+        var refused = refused(StartGate.recheck(recheck().fromEpicRow(true).epicRowLaunchable(false).build()));
+        var admitted = StartGate.recheck(recheck().fromEpicRow(true).epicRowLaunchable(true).build());
+
+        assertEquals(StartGate.ROW_NOT_LAUNCHABLE, refused.reason(),
+                "A non-launchable epic row should refuse the re-check");
+        assertInstanceOf(StartGate.Ready.class, admitted,
+                "A launchable epic row should leave the re-check ready");
     }
 
     @Test

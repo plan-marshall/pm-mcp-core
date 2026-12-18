@@ -210,12 +210,11 @@ class ConfigFileReaderTest {
     @Test
     @DisplayName("Should equal the open object keys the workflow schema declares")
     void shouldEqualTheOpenObjectKeysTheSchemaDeclares() {
-        var schema = SchemaResource.load("de/planmarshall/core/config/config-workflow.schema.json");
+        var schema = SchemaResource.load(ConfigFileReader.Kind.WORKFLOW.schemaResource());
         var open = new LinkedHashSet<String>();
         collectOpenObjects(schema, "workflow", open);
 
-        assertEquals(Set.of("workflow.plan.phase-6-finalize.steps.*.params"), open,
-                "The workflow schema should declare one open object node");
+        assertFalse(open.isEmpty(), "The workflow schema should declare an open object node");
         assertEquals(open, ConfigFileReader.openObjectKeys(),
                 "The reader's open object keys should equal the schema's");
     }

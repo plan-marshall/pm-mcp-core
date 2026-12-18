@@ -99,10 +99,12 @@ class CompiledDefaultsTest {
     @DisplayName("Should carry the schema default of every schema owned row")
     void shouldCarryTheSchemaDefaultOfEverySchemaOwnedRow() {
         var defaults = new LinkedHashMap<String, JsonNode>();
-        collectDefaults("de/planmarshall/core/config/config-project.schema.json", "project", defaults);
-        collectDefaults("de/planmarshall/core/config/config-workflow.schema.json", "workflow", defaults);
-        collectDefaults("de/planmarshall/core/config/local-config.schema.json", "local-config", defaults);
-        collectSettingsDefaults("de/planmarshall/core/config/local-config.schema.json", "local-config", defaults);
+        for (var kind : ConfigFileReader.Kind.values()) {
+            collectDefaults(kind.schemaResource(), kind.stem(), defaults);
+            if (kind == ConfigFileReader.Kind.LOCAL_CONFIG) {
+                collectSettingsDefaults(kind.schemaResource(), kind.stem(), defaults);
+            }
+        }
         // Rows owned by the machine schema (pm-runtime, not on this module's test classpath) and by prose or code
         // constants are named here, so every non-schema owner is stated in the test.
         var namedNonSchemaOwners = new LinkedHashMap<String, String>();

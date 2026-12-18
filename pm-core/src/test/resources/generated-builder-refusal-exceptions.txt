@@ -72,6 +72,7 @@ de.planmarshall.core.spi.PrimitiveResult=null
 de.planmarshall.core.spi.ScopeEnd$PlanCancel=validated
 de.planmarshall.core.spi.ScopeEnd$PlanEnd=validated
 de.planmarshall.core.spi.ScopeStepNow$StepNow=validated
+de.planmarshall.core.spi.SourceUrl$Resolution=validated
 de.planmarshall.core.spi.UsageRow=validated
 de.planmarshall.core.spi.validation.BuilderCheck$Question=validated
 de.planmarshall.core.store.AuditHeadRecord=validated

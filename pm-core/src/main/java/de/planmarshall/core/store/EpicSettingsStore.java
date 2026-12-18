@@ -23,10 +23,11 @@ import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.spi.EpicSettingsSource;
 
 /**
- * The reader and writer of a project's three epic settings, the {@code settings.epic} member of its
- * {@code local-config.json} (Store Schemas § Operator Local Configuration, {@code epic-defaults}; Model Work § Epic
- * Workflow): {@code parallelization_scope} at least 1 (compiled default {@code 1}), {@code auto_start} (default
- * {@code true}), and {@code overlap_max_files} 0 to 20 (default {@code 0}). None is asked at an epic's start.
+ * The reader and writer of a project's three epic settings, the {@code epic} member of its {@code local-config.json}
+ * (Store Schemas § Operator Local Configuration, {@code epic-defaults}; the key is a member of the shared
+ * {@code $defs/settings} block at the document root; Model Work § Epic Workflow): {@code parallelization_scope} at least
+ * 1 (compiled default {@code 1}), {@code auto_start} (default {@code true}), and {@code overlap_max_files} 0 to 20
+ * (default {@code 0}). None is asked at an epic's start.
  * <p>
  * Each value falls back to the machine's {@code project_defaults} value, which the store takes as an input and never
  * reads from {@code machine-config.json}, and then to the compiled default of the configuration model's table. The
@@ -34,9 +35,9 @@ import de.planmarshall.core.spi.EpicSettingsSource;
  * <p>
  * The store never creates the operator's file. A write is one short transaction on the project's local-configuration
  * lock: it reads the document, checks that the caller's revision is the one the document holds, replaces the
- * {@code settings.epic} block, increments the document's {@code revision} and writes the document back, so every
- * other member, {@code settings.qualification} included, survives byte-equal. A write against an older revision is
- * refused with a {@link StoreRefusal} of outcome {@link StoreRefusal.Outcome#CONFLICT conflict}.
+ * {@code epic} block, increments the document's {@code revision} and writes the document back, so every other member,
+ * {@code qualification} included, survives byte-equal. A write against an older revision is refused with a
+ * {@link StoreRefusal} of outcome {@link StoreRefusal.Outcome#CONFLICT conflict}.
  *
  * @since 0.1
  */

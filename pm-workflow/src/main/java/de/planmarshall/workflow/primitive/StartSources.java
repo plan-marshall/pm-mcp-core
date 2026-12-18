@@ -9,8 +9,6 @@
  */
 package de.planmarshall.workflow.primitive;
 
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -27,6 +25,7 @@ import de.planmarshall.core.spi.IssueView;
 import de.planmarshall.core.spi.ProviderReadPort;
 import de.planmarshall.core.spi.ProviderReadResult;
 import de.planmarshall.core.spi.PullRequestView;
+import de.planmarshall.core.spi.SourceUrl;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.Lesson;
 import de.planmarshall.core.store.LessonFrontMatter;
@@ -57,9 +56,12 @@ import org.jspecify.annotations.Nullable;
  * source is never rewritten and a removal deletes both the source's files and its manifest entry.
  * <p>
  * The engine never relies on a provider module: the issue view, the pull-request view and the credential identity
- * arrive through {@link ProviderReadPort} as data, and a cross-repository read asks {@link GrantCheckPort} first.
- * The lesson's premise check and retirement work over the shipped {@link LessonStore}; the lesson's remedy travels in
- * the manifest source, and a lesson derived from untrusted text is stored untrusted and unscreened.
+ * arrive through {@link ProviderReadPort} as data, and a cross-repository issue read asks {@link GrantCheckPort}
+ * first. Issue and pull-request URLs use the shared framework-free {@link SourceUrl} contract; a pull request is
+ * adopted only from the project's own repository. The lesson's premise check and retirement work over the shipped
+ * {@link LessonStore}; the lesson's remedy travels in the manifest source, and a lesson derived from untrusted text is
+ * stored untrusted and unscreened. Each source mutation reads and replaces the manifest in the caller's transaction;
+ * a caller staging two transactions on one manifest must commit the first before reading and staging the second.
  *
  * @since 0.1
  */
@@ -94,19 +96,10 @@ public class StartSources {
     private static final String DESCRIPTION_PREFIX = "description-";
     private static final Pattern NUMBER = Pattern.compile("\\d+");
     private static final int MAX_ORIGIN_LENGTH = 512;
-    private static final int MAX_SEGMENTS = 25;
-    private static final int MAX_SEGMENT_LENGTH = 255;
-    private static final int MAX_PATH_LENGTH = 2048;
     private static final String HTTPS = "https://";
     private static final String GITHUB = "github";
     private static final String GITLAB = "gitlab";
     private static final String FORGEJO = "forgejo";
-    private static final String FILES_TAB = "files";
-    private static final String COMMITS_TAB = "commits";
-    private static final String CHECKS_TAB = "checks";
-    private static final List<String> GITHUB_TABS = List.of(FILES_TAB, COMMITS_TAB, CHECKS_TAB);
-    private static final List<String> FORGEJO_TABS = List.of(FILES_TAB, COMMITS_TAB);
-    private static final List<String> GITLAB_TABS = List.of("diffs", COMMITS_TAB, "pipelines", "changes");
     private static final String UNKNOWN_FORGE = "unknown_forge";
     private static final String NOT_FOUND = "not_found";
     private static final String NOT_READABLE = "not_readable";
@@ -340,7 +333,7 @@ public class StartSources {
      * @param detail the detail the operator reads
      * @since 0.1
      */
-    public record ReferenceRefused(String cause, String detail) implements Referenced, Parsed {
+    public record ReferenceRefused(String cause, String detail) implements Referenced {
     }
 
     private static Referenced resolve(String reference, Repository own, boolean pullRequest) {
@@ -358,149 +351,29 @@ public class StartSources {
                 return new ReferenceRefused(NOT_FOUND, "a number starts at 1");
             }
             var host = own.host().toLowerCase(Locale.ROOT);
-            var url = canonicalUrl(host, own.owner(), own.name(), number, pullRequest, own.forge());
+            var kind = pullRequest ? SourceUrl.Kind.PULL_REQUEST : SourceUrl.Kind.ISSUE;
+            var url = new SourceUrl(own.forge(), HTTPS + host, own.owner(), own.name(), number, kind)
+                    .canonicalUrl();
             return resolved(url, host, own.owner(), own.name(), number, own);
         }
-        URI uri;
-        try {
-            uri = new URI(text);
-        } catch (URISyntaxException _) {
-            return new ReferenceRefused(UNKNOWN_FORGE, "the reference is neither a number nor a URL");
-        }
-        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.isOpaque() || uri.getHost() == null
-                || uri.getUserInfo() != null) {
-            return new ReferenceRefused(UNKNOWN_FORGE, "the reference is neither a number nor an https URL");
-        }
-        var path = uri.getPath();
-        if (path == null || !path.startsWith("/") || path.contains("\\") || path.length() > MAX_PATH_LENGTH) {
-            return new ReferenceRefused(UNKNOWN_FORGE, "the reference URL path is not a plain path");
-        }
-        var segments = pathSegments(path);
-        if (segments.isEmpty()) {
-            return new ReferenceRefused(UNKNOWN_FORGE, "the reference URL path is not a plain path");
-        }
-        var host = uri.getHost().toLowerCase(Locale.ROOT);
-        var forge = forgeOf(host);
-        var parsed = GITLAB.equals(forge) ? parseGitLab(segments, pullRequest)
-                : parseGitHubOrForgejo(segments, pullRequest, forge);
-        if (parsed instanceof ReferenceRefused refused) {
-            return refused;
-        }
-        var referenceValue = (ParsedUrl) parsed;
-        var url = canonicalUrl(host, referenceValue.owner(), referenceValue.name(), referenceValue.number(),
-                pullRequest, forge);
-        return resolved(url, host, referenceValue.owner(), referenceValue.name(), referenceValue.number(), own);
-    }
-
-    private sealed interface Parsed permits ParsedUrl, ParsedNumber, ReferenceRefused {
-    }
-
-    private record ParsedUrl(String owner, String name, int number) implements Parsed {
-    }
-
-    private static Parsed parseGitLab(List<String> segments, boolean pullRequest) {
-        int operation;
-        boolean tabbed;
-        if (segments.size() >= 5 && "-".equals(segments.get(segments.size() - 3))) {
-            operation = segments.size() - 2;
-            tabbed = false;
-        } else if (segments.size() >= 6 && "-".equals(segments.get(segments.size() - 4))) {
-            operation = segments.size() - 3;
-            tabbed = true;
-        } else {
-            return new ReferenceRefused(NOT_READABLE,
-                    "a GitLab URL ends with /-/issues/<n> or /-/merge_requests/<n>");
-        }
-        var marker = segments.get(operation).toLowerCase(Locale.ROOT);
-        var expected = pullRequest ? "merge_requests" : "issues";
-        if (!expected.equals(marker)) {
-            return new ReferenceRefused(NOT_READABLE, URL_NAMES_NO
-                    + (pullRequest ? PULL_REQUEST_WORD : ISSUE_WORD));
-        }
-        if (tabbed && (!pullRequest || !GITLAB_TABS.contains(segments.getLast()))) {
-            return new ReferenceRefused(NOT_READABLE, "the URL names no pull request");
-        }
-        var repository = segments.subList(0, operation - 1);
-        var number = number(segments.get(operation + 1), pullRequest);
-        if (number instanceof ReferenceRefused refused) {
-            return refused;
-        }
-        var name = repository.getLast();
-        var owner = String.join("/", repository.subList(0, repository.size() - 1));
-        return new ParsedUrl(owner, name, ((ParsedNumber) number).value());
-    }
-
-    private static Parsed parseGitHubOrForgejo(List<String> segments, boolean pullRequest, String forge) {
-        if (segments.size() != 4 && !(pullRequest && segments.size() == 5)) {
-            return new ReferenceRefused(NOT_READABLE, "the URL names no repository issue or pull request");
-        }
-        var marker = segments.get(2).toLowerCase(Locale.ROOT);
-        boolean markerMatches;
-        if (pullRequest) {
-            markerMatches = switch (forge) {
-                case GITHUB -> "pull".equals(marker);
-                case FORGEJO -> "pulls".equals(marker);
-                default -> "pull".equals(marker) || "pulls".equals(marker);
+        var resolution = SourceUrl.resolve(text, host -> Optional.of(forgeOf(host)));
+        if (resolution.outcome() != SourceUrl.Outcome.RESOLVED) {
+            var cause = switch (resolution.failure()) {
+                case UNKNOWN_FORGE, MALFORMED_URL, PATH, SEGMENTS -> UNKNOWN_FORGE;
+                case NON_NUMERIC, GRAMMAR, TAB, REPOSITORY -> NOT_READABLE;
+                case NUMBER_RANGE -> NOT_FOUND;
+                case NONE -> throw new IllegalStateException("A failed resolution carries a failure");
             };
-        } else {
-            markerMatches = "issues".equals(marker);
+            return new ReferenceRefused(cause, resolution.detail());
         }
-        if (!markerMatches) {
+        var source = Objects.requireNonNull(resolution.resolved(), "resolved");
+        var expected = pullRequest ? SourceUrl.Kind.PULL_REQUEST : SourceUrl.Kind.ISSUE;
+        if (source.kind() != expected) {
             return new ReferenceRefused(NOT_READABLE, URL_NAMES_NO
                     + (pullRequest ? PULL_REQUEST_WORD : ISSUE_WORD));
         }
-        if (segments.size() == 5) {
-            var allowed = switch (forge) {
-                case GITHUB -> GITHUB_TABS;
-                case FORGEJO -> FORGEJO_TABS;
-                default -> List.of(FILES_TAB, COMMITS_TAB, CHECKS_TAB);
-            };
-            if (!allowed.contains(segments.get(4))) {
-                return new ReferenceRefused(NOT_READABLE, "the URL names no pull request tab");
-            }
-        }
-        var number = number(segments.get(3), pullRequest);
-        if (number instanceof ReferenceRefused refused) {
-            return refused;
-        }
-        return new ParsedUrl(segments.get(0), segments.get(1), ((ParsedNumber) number).value());
-    }
-
-    private record ParsedNumber(int value) implements Parsed {
-    }
-
-    private static Parsed number(String segment, boolean pullRequest) {
-        if (!NUMBER.matcher(segment).matches()) {
-            return new ReferenceRefused(NOT_READABLE, URL_NAMES_NO
-                    + (pullRequest ? PULL_REQUEST_WORD : ISSUE_WORD));
-        }
-        int number;
-        try {
-            number = Integer.parseInt(segment);
-        } catch (NumberFormatException _) {
-            return new ReferenceRefused(NOT_FOUND, "the number is outside the forge's range");
-        }
-        if (number < 1) {
-            return new ReferenceRefused(NOT_FOUND, "a number starts at 1");
-        }
-        return new ParsedNumber(number);
-    }
-
-    private static List<String> pathSegments(String path) {
-        var segments = new ArrayList<>(List.of(path.substring(1).split("/", -1)));
-        if (!segments.isEmpty() && segments.getLast().isEmpty()) {
-            segments.removeLast();
-        }
-        if (segments.isEmpty() || segments.size() > MAX_SEGMENTS) {
-            return List.of();
-        }
-        for (var segment : segments) {
-            if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment)
-                    || segment.length() > MAX_SEGMENT_LENGTH) {
-                return List.of();
-            }
-        }
-        return segments;
+        return resolved(source.canonicalUrl(), source.hostPort(), source.ownerOrPath(), source.name(),
+                source.number(), own);
     }
 
     private static Referenced resolved(String url, String host, String owner, String name, int number,
@@ -511,18 +384,6 @@ public class StartSources {
         boolean other = !host.equalsIgnoreCase(own.host()) || !owner.equalsIgnoreCase(own.owner())
                 || !name.equalsIgnoreCase(own.name());
         return new Resolved(new ResolvedReference(url, host, owner, name, number, other));
-    }
-
-    private static String canonicalUrl(String host, String owner, String name, int number, boolean pullRequest,
-            String forge) {
-        var base = HTTPS + host + "/" + owner + "/" + name;
-        if (GITLAB.equals(forge)) {
-            return base + (pullRequest ? "/-/merge_requests/" : "/-/issues/") + number;
-        }
-        if (FORGEJO.equals(forge)) {
-            return base + (pullRequest ? "/pulls/" : "/issues/") + number;
-        }
-        return base + (pullRequest ? "/pull/" : "/issues/") + number;
     }
 
     /**
@@ -689,9 +550,9 @@ public class StartSources {
         if (!(resolved instanceof Resolved(var ref))) {
             throw new IllegalStateException("The reference resolver answered no reference");
         }
-        if (ref.otherRepository() && !granted(ref, request.planId(), entryId, request.grants())) {
-            return new StoreOutcome.Failed(SOURCE_PR_FAILED, GRANT_MISSING, "no grant covers " + ref.target(),
-                    null);
+        if (ref.otherRepository()) {
+            return new StoreOutcome.Failed(SOURCE_PR_FAILED, NOT_READABLE,
+                    "the pull request is not in the project's repository", null);
         }
         var read = request.provider().readPullRequest(ref.url());
         if (read instanceof ProviderReadResult.Failed<?> failed) {
@@ -1089,11 +950,16 @@ public class StartSources {
     }
 
     private static String forgeOf(String host) {
-        return switch (host.toLowerCase(Locale.ROOT)) {
+        var name = host.toLowerCase(Locale.ROOT);
+        var colon = name.lastIndexOf(':');
+        if (colon > 0 && name.indexOf(':') == colon) {
+            name = name.substring(0, colon);
+        }
+        return switch (name) {
             case "github.com" -> GITHUB;
             case "gitlab.com" -> GITLAB;
             case "codeberg.org" -> FORGEJO;
-            default -> host.toLowerCase(Locale.ROOT);
+            default -> name;
         };
     }
 
@@ -1192,23 +1058,15 @@ public class StartSources {
     }
 
     private static String sourceDirectoryKey(ResolvedReference ref) {
-        return encodeSegment(ref.forge()) + "-" + encodeSegment(ref.owner()) + "-" + encodeSegment(ref.name())
-                + "-" + ref.number();
-    }
-
-    private static String encodeSegment(String value) {
-        var out = new StringBuilder();
-        for (byte raw : value.getBytes(StandardCharsets.UTF_8)) {
-            int character = raw & 0xff;
-            if ((character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z')
-                    || (character >= '0' && character <= '9') || character == '-' || character == '_'
-                    || character == '.') {
-                out.append((char) character);
-            } else {
-                var hex = "0123456789ABCDEF";
-                out.append('%').append(hex.charAt((character >> 4) & 0xf)).append(hex.charAt(character & 0xf));
+        var identity = (ref.target() + "/" + ref.number()).toLowerCase(Locale.ROOT);
+        var hash = StoreDigest.of(identity.getBytes(StandardCharsets.UTF_8)).sha256().substring(0, 12);
+        var label = slug(ref.forge() + "-" + ref.owner() + "-" + ref.name());
+        if (label.length() > 64) {
+            label = label.substring(0, 64);
+            while (label.endsWith("-")) {
+                label = label.substring(0, label.length() - 1);
             }
         }
-        return out.isEmpty() ? "source" : out.toString();
+        return label + "-" + ref.number() + "-" + hash;
     }
 }

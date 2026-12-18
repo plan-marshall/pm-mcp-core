@@ -263,8 +263,10 @@ class PendingEntryStoreTest {
             assertThrows(JournalScope.SymbolicLinkRefusal.class,
                     () -> store.createSourceParent(entryId, "issues/key/issue.md"),
                     "A symbolic link in the source path should be refused");
-            assertFalse(Files.exists(outside.resolve("key")),
-                    "The guard should create nothing outside the workspace");
+            try (var outsideEntries = Files.list(outside)) {
+                assertTrue(outsideEntries.findAny().isEmpty(),
+                        "The guard should create nothing outside the workspace");
+            }
         }
 
         @Test

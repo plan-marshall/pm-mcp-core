@@ -12,6 +12,7 @@ package de.planmarshall.workflow.primitive;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -172,6 +173,13 @@ class StartSourceNetworkTest {
         assertTrue(other.reference().otherRepository(), "Another forge repository should be another one");
         assertEquals("https://gitlab.example.test/team/repo", other.reference().target(),
                 "The target should name the other repository");
+        var ported = (Resolved) StartSources.resolveIssueReference(
+                "https://github.com:8443/plan-marshall/pm-mcp-core/issues/42", OWN);
+        assertEquals("https://github.com:8443/plan-marshall/pm-mcp-core/issues/42", ported.reference().url(),
+                "A non-default port should stay in the canonical URL");
+        assertEquals("https://github.com:8443/plan-marshall/pm-mcp-core", ported.reference().target(),
+                "A non-default port should stay in the grant target");
+        assertTrue(ported.reference().otherRepository(), "A different port should be another repository");
     }
 
     @Test
@@ -333,35 +341,88 @@ class StartSourceNetworkTest {
                 "The GitLab subgroup issue should store");
         var json = stored.source().files().stream().filter(file -> file.path().endsWith(".json"))
                 .findFirst().orElseThrow();
-        assertTrue(json.path().contains("team%2Fsub"),
-                "The source directory should encode the subgroup separator");
+        assertTrue(json.path().contains("team-sub-repo-16-"),
+                "The source directory should carry the bounded repository key");
     }
 
     @Test
-    @DisplayName("Should store pull requests of two repositories with the same number")
-    void storesSameNumberFromTwoRepositories() {
-        var ownUrl = "https://github.com/plan-marshall/pm-mcp-core/pull/5";
+    @DisplayName("Should refuse a pull request of another repository before reading")
+    void refusesForeignPullRequestBeforeReading() {
         var otherUrl = "https://github.com/other/repo/pull/5";
         ProviderReadPort provider = createMock(ProviderReadPort.class);
-        expect(provider.readPullRequest(ownUrl)).andReturn(ProviderReadResult.ok(pull(ownUrl)));
-        expect(provider.readPullRequest(otherUrl)).andReturn(ProviderReadResult.ok(pull(otherUrl)));
-        expect(provider.credentialIdentity("github")).andReturn(Optional.empty()).anyTimes();
         replay(provider);
         GrantCheckPort grants = createMock(GrantCheckPort.class);
-        expect(grants.isGranted(GrantCheckPort.Request.builder()
-                .target("https://github.com/other/repo").access("read").planId(null).entryId(entryId.value())
-                .build())).andReturn(true);
         replay(grants);
 
-        inWorkspace(tx -> StartSources.storePullRequest(tx, entries, entryId,
-                new SourceRequest("5", OWN, null, grants, provider), NOW));
-        var second = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class,
-                StartSources.storePullRequest(tx, entries, entryId,
-                        new SourceRequest(otherUrl, OWN, null, grants, provider), NOW),
-                "The second repository PR should store"));
+        var foreign = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storePullRequest(tx,
+                entries, entryId, new SourceRequest(otherUrl, OWN, null, grants, provider), NOW)),
+                "A foreign pull request should be refused");
 
-        assertEquals(2, second.manifest().sources().size(),
-                "Two repositories with the same PR number should both store");
+        assertEquals("not_readable", foreign.cause(), "The foreign pull request should be not_readable");
+        verify(provider, grants);
+    }
+
+    @Test
+    @DisplayName("Should store an issue whose repository key is bounded and distinct")
+    void boundsAndDistinguishesIssueDirectoryKeys() {
+        var longGroup = "g".repeat(61);
+        var longProject = "p".repeat(121);
+        var longOwn = new Repository("gitlab.com", longGroup + "/" + longGroup, longProject);
+        var longUrl = "https://gitlab.com/" + longGroup + "/" + longGroup + "/" + longProject + "/-/issues/1";
+        ProviderReadPort provider = createMock(ProviderReadPort.class);
+        expect(provider.readIssue(longUrl)).andReturn(ProviderReadResult.ok(issueView(longUrl)));
+        expect(provider.readIssue("https://gitlab.com/a-b/c/-/issues/22"))
+                .andReturn(ProviderReadResult.ok(issueView("https://gitlab.com/a-b/c/-/issues/22")));
+        expect(provider.readIssue("https://gitlab.com/a/b-c/-/issues/22"))
+                .andReturn(ProviderReadResult.ok(issueView("https://gitlab.com/a/b-c/-/issues/22")));
+        replay(provider);
+
+        var bounded = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class, StartSources.storeIssue(tx,
+                entries, entryId, new SourceRequest(longUrl, longOwn, null, GrantCheckPort.none(), provider), NOW),
+                "The long GitLab names should store"));
+        var first = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class, StartSources.storeIssue(tx,
+                entries, entryId,
+                new SourceRequest("https://gitlab.com/a-b/c/-/issues/22",
+                        new Repository("gitlab.com", "a-b", "c"), null, GrantCheckPort.none(), provider), NOW),
+                "The first ambiguous repository should store"));
+        var second = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class, StartSources.storeIssue(tx,
+                entries, entryId,
+                new SourceRequest("https://gitlab.com/a/b-c/-/issues/22",
+                        new Repository("gitlab.com", "a", "b-c"), null, GrantCheckPort.none(), provider), NOW),
+                "The second ambiguous repository should store"));
+
+        var json = bounded.source().files().stream().filter(file -> file.path().endsWith(".json"))
+                .findFirst().orElseThrow();
+        var key = json.path().substring("issues/".length(), json.path().length() - "/issue.json".length());
+        assertTrue(key.length() <= 255, "The generated directory key should fit a path segment");
+        assertFalse(first.source().files().getFirst().path()
+                .equals(second.source().files().getFirst().path()),
+                "Two ambiguous repositories should have distinct keys");
+        verify(provider);
+    }
+
+    @Test
+    @DisplayName("Should refuse a case-equivalent duplicate as duplicate_source")
+    void refusesCaseEquivalentDuplicate() {
+        var own = new Repository("github.com", "Owner", "Repo");
+        var firstUrl = "https://github.com/Owner/Repo/issues/21";
+        var secondUrl = "https://github.com/owner/repo/issues/21";
+        ProviderReadPort provider = createMock(ProviderReadPort.class);
+        expect(provider.readIssue(firstUrl)).andReturn(ProviderReadResult.ok(issueView(firstUrl)));
+        expect(provider.readIssue(secondUrl)).andReturn(ProviderReadResult.ok(issueView(secondUrl)));
+        replay(provider);
+
+        inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class, StartSources.storeIssue(tx, entries, entryId,
+                new SourceRequest(firstUrl, own, null, GrantCheckPort.none(), provider), NOW),
+                "The first issue should store"));
+        var duplicate = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storeIssue(tx,
+                entries, entryId, new SourceRequest(secondUrl, own, null, GrantCheckPort.none(), provider), NOW)),
+                "The case-equivalent issue should be refused");
+
+        assertEquals("duplicate_source", duplicate.cause(), "The duplicate should be duplicate_source");
+        assertEquals(1, entries.readSources(entryId).orElseThrow().sources().size(),
+                "Only one case-equivalent source should be stored");
+        verify(provider);
     }
 
     @Test
@@ -398,5 +459,10 @@ class StartSourceNetworkTest {
         return PullRequestView.builder().url(url).state(PullRequestView.State.OPEN).title("pr").body("body")
                 .author("other").baseBranch("main").headBranch("feature").headSha("abc").headWritable(true)
                 .changedPaths(List.of("src/A.java")).build();
+    }
+
+    private static IssueView issueView(String url) {
+        return IssueView.builder().url(url).title("issue").body("body").state("open").labels(List.of())
+                .assignees(List.of()).publicIssue(true).build();
     }
 }

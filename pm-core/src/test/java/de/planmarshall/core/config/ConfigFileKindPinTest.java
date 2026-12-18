@@ -36,8 +36,9 @@ import org.junit.jupiter.api.io.TempDir;
  * Pins every schema of {@code pm-core} as a per-kind table of path, format version and SHA-256 (PM-WATCH-STORE-65):
  * an edit under an unchanged version fails, a schema without a {@code format_version} is listed with its stated reason
  * or fails, the population is derived from the module's schema files so a schema missing from the pin fails, and the
- * matched pair runs on a copied schema. A shape change in place under version 1 names the ADR that decided it in the
- * pin ({@code adr}); the pin is not edited without one.
+ * matched pair runs on a copied schema. An in-place change under version 1 is reviewed with its ADR named in the pin's
+ * optional {@code adr} field; a blank {@code adr} fails. The table holds only the current digest, so the test cannot
+ * detect a rebaselined digest on its own; the review obligation is stated in the developer guide.
  * <p>
  * In-place format-version-1 changes covered by this pin:
  * <ul>
@@ -114,7 +115,8 @@ class ConfigFileKindPinTest {
                 n("a judge score is a type plus codec, not a versioned file kind",
                         "79a2fb70f83d4bde520d7157620b1014fe8bf72e4e739a112a24688770879291"));
         pins.put("de/planmarshall/core/role/qualification/qualification-record.schema.json",
-                p("0c2804948a45c8ff63647ab3562242c2659fae78011a98fb38e4b1f6b8b01f62"));
+                a("doc/adr/036-corpus-import-in-an-unshipped-module.adoc",
+                        "0c2804948a45c8ff63647ab3562242c2659fae78011a98fb38e4b1f6b8b01f62"));
         pinStore(pins);
         return Map.copyOf(pins);
     }
@@ -173,7 +175,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/intent.schema.json",
                 p("2ee188725d4423b4cc7342faa20d13ae6a6a5c32db8014a8863f6556c0447b56"));
         pins.put("de/planmarshall/core/store/job-record.schema.json",
-                p("a2855e4e2b4116b4559d43bbdbd89f6c6be9f5ed1ff7bdc09d221fe813050995"));
+                a("pm-core/doc/adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc",
+                        "a2855e4e2b4116b4559d43bbdbd89f6c6be9f5ed1ff7bdc09d221fe813050995"));
         pins.put("de/planmarshall/core/store/landing-envelope.schema.json",
                 n("a landing envelope is a type plus codec, not a versioned file kind",
                         "7b12bc4c1491827304e32bf49fdcf153aefcebd463a2ed8b7d0880dc08ef1ba5"));
@@ -217,7 +220,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/report-event.schema.json",
                 p("597ff99bf663e08653b6816b2b6be3e8fdebb2336ef413814f989cc5a2dd4490"));
         pins.put("de/planmarshall/core/store/review-draft.schema.json",
-                p("5913c40da5c72c8dc5f3215de52702340f381af3689fb294f572cd8e2e0f5300"));
+                a("pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc",
+                        "5913c40da5c72c8dc5f3215de52702340f381af3689fb294f572cd8e2e0f5300"));
         pins.put("de/planmarshall/core/store/sanity-dependencies.schema.json",
                 p("196ff69b16b928fa58e780a8e172017e8fa4451af2c4bf1e40c1e1699739134e"));
         pins.put("de/planmarshall/core/store/sanity-markers.schema.json",
@@ -235,6 +239,10 @@ class ConfigFileKindPinTest {
 
     private static Pin p(String digest) {
         return new Pin(1, digest, null, null);
+    }
+
+    private static Pin a(String adr, String digest) {
+        return new Pin(1, digest, null, adr);
     }
 
     private static Pin n(String reason, String digest) {
@@ -294,6 +302,17 @@ class ConfigFileKindPinTest {
         var bumped = Map.of(copy.getFileName().toString(), new Pin(2, digest(Files.readAllBytes(copy)), null,
                 "ADR test-decides-the-in-place-change"));
         assertTrue(verify(temp, bumped).isEmpty(), "The same edit with the bumped table should pass");
+    }
+
+    @Test
+    @DisplayName("Should refuse a blank ADR on a version-one pin")
+    void shouldRefuseABlankAdrOnAVersionOnePin(@TempDir Path temp) throws Exception {
+        var copy = temp.resolve("fixture.schema.json");
+        Files.writeString(copy, "{\"format_version\":{\"const\":1}}", StandardCharsets.UTF_8);
+        var digest = digest(Files.readAllBytes(copy));
+
+        assertFalse(verify(temp, Map.of("fixture.schema.json", new Pin(1, digest, null, " "))).isEmpty(),
+                "A blank ADR should fail the pin");
     }
 
     @Test

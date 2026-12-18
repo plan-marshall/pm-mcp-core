@@ -17,8 +17,9 @@ import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.LockManager;
 
 /**
- * The writer and reader of a project's qualification settings, the {@code settings.qualification} member of its
- * {@code local-config.json} (Store Schemas § Operator Local Configuration).
+ * The writer and reader of a project's qualification settings, the {@code qualification} member of its
+ * {@code local-config.json} (Store Schemas § Operator Local Configuration; the key is a member of the shared
+ * {@code $defs/settings} block at the document root).
  * <p>
  * The store never creates the operator's file: the project's onboarding writes it, and this store changes the one
  * member that bounds role qualification. A write is one short transaction on the project's local-configuration lock:

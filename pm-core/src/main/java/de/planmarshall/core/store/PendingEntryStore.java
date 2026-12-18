@@ -178,8 +178,18 @@ public final class PendingEntryStore {
         }
         var current = base;
         try {
+            var baseCreated = false;
             if (!Files.exists(base, LinkOption.NOFOLLOW_LINKS)) {
                 createDirectory(base);
+                baseCreated = true;
+            }
+            var baseReal = base.toRealPath();
+            if (!baseReal.startsWith(scope.pathBase().toRealPath())) {
+                if (baseCreated) {
+                    Files.deleteIfExists(base);
+                }
+                throw new JournalScope.SymbolicLinkRefusal(
+                        "The source base %s lies outside the workspace".formatted(base));
             }
             for (var segment : base.relativize(target)) {
                 current = current.resolve(segment);
@@ -188,11 +198,20 @@ public final class PendingEntryStore {
                             "Source path '%s' passes through the symbolic link %s".formatted(relativeToSources,
                                     current));
                 }
+                var created = false;
                 if (!Files.exists(current, LinkOption.NOFOLLOW_LINKS)) {
                     createDirectory(current);
+                    created = true;
                 } else if (!Files.isDirectory(current, LinkOption.NOFOLLOW_LINKS)) {
                     throw new IllegalArgumentException(
                             "The source parent %s is not a directory".formatted(current));
+                }
+                if (!current.toRealPath().startsWith(baseReal)) {
+                    if (created) {
+                        Files.deleteIfExists(current);
+                    }
+                    throw new JournalScope.SymbolicLinkRefusal(
+                            "The source parent %s lies outside the source base".formatted(current));
                 }
             }
         } catch (IOException e) {
@@ -309,7 +328,10 @@ public final class PendingEntryStore {
     }
 
     /**
-     * Adds the new content of an existing entry's manifest as a replace target to a transaction of the workspace.
+     * Adds the new content of an existing entry's manifest as a replace target to a transaction of the workspace. A
+     * caller composing more than one manifest mutation reads, stages and commits one transaction at a time: two
+     * transactions staged from one manifest snapshot would each replace the whole file and the later commit would drop
+     * the earlier entry.
      *
      * @param transaction an open transaction of the workspace scope
      * @param entryId     the entry

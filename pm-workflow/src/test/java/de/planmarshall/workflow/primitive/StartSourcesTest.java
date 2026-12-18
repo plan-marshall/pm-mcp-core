@@ -335,8 +335,10 @@ class StartSourcesTest {
                 () -> withoutCommit(tx -> StartSources.storeIssue(tx, entries, entryId,
                         request("15", null, GrantCheckPort.none(), provider), NOW)),
                 "A symbolic link in the source path should be refused");
-        assertFalse(Files.exists(outside.resolve("github.com-plan-marshall-pm-mcp-core-15")),
-                "No directory should be created outside the workspace");
+        try (var outsideEntries = Files.list(outside)) {
+            assertTrue(outsideEntries.findAny().isEmpty(),
+                    "No directory should be created outside the workspace");
+        }
     }
 
     @Test
@@ -416,17 +418,13 @@ class StartSourcesTest {
                 "A closed pull request should fail the source");
         assertEquals(StartSources.PR_NOT_OPEN, closedOutcome.cause(), "The closed cause should be pr_not_open");
 
-        GrantCheckPort denied = createMock(GrantCheckPort.class);
-        expect(denied.isGranted(GrantCheckPort.Request.builder().target("https://github.com/other/repo")
-                .access("read").planId(null).entryId(entryId.value()).build())).andReturn(false);
-        replay(denied);
         ProviderReadPort unread = createMock(ProviderReadPort.class);
         replay(unread);
-        var ungranted = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storePullRequest(
+        var foreign = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storePullRequest(
                 tx, entries, entryId,
-                new SourceRequest("https://github.com/other/repo/pull/9", OWN, null, denied, unread), NOW)),
-                "An ungranted pull request should fail the source");
-        assertEquals(StartSources.GRANT_MISSING, ungranted.cause(), "The ungranted cause should be grant_missing");
+                new SourceRequest("https://github.com/other/repo/pull/9", OWN, null, GrantCheckPort.none(), unread),
+                NOW)), "A foreign pull request should fail the source");
+        assertEquals("not_readable", foreign.cause(), "A foreign pull request should be not_readable");
 
         ProviderReadPort provider = createMock(ProviderReadPort.class);
         expect(provider.readPullRequest(url)).andReturn(ProviderReadResult.ok(pullRequest(url, true, "other")))

@@ -34,10 +34,13 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The gate decides the reasons {@value #MACHINE_NOT_ONBOARDED}, {@value #PROJECT_NOT_READY}, {@value #CONFIG_DIRTY},
  * {@value #CONFIG_INVALID}, {@value #FORMAT_OUTDATED} and {@value #FORMAT_NEWER} for a start, and the re-check adds
- * the identifier, lifecycle, epic-pointer, source, lesson, pull-request, local-changes and landing causes. The
- * machine's onboarding is always decided through the shipped {@link SetupGate}; this class adds no second onboarding
- * rule. The lifecycle gate ({@code lifecycle_closed}) is passed in as a fact, so the assignment that owns the lifecycle
- * wiring ({@code PLAN-CL-13}) connects {@code LifecycleGate} to this gate without a second call site.
+ * the identifier, lifecycle, epic-pointer, epic-row launchability, source, lesson, pull-request, local-changes and
+ * landing causes. The row launchability fact is read by the caller for an epic-row start and is refused as
+ * {@value #ROW_NOT_LAUNCHABLE}; the assembly's {@code start.launch} unit maps that refusal to the row being marked
+ * {@code held}. The machine's onboarding is always decided through the shipped {@link SetupGate}; this class adds no
+ * second onboarding rule. The lifecycle gate ({@code lifecycle_closed}) is passed in as a fact, so the assignment that
+ * owns the lifecycle wiring ({@code PLAN-CL-13}) connects {@code LifecycleGate} to this gate without a second call
+ * site.
  *
  * @since 0.1
  */
@@ -70,6 +73,9 @@ public class StartGate {
 
     /** The candidate plan id equals a non-terminal queue row of an epic. */
     public static final String EPIC_POINTER_MISMATCH = "epic_pointer_mismatch";
+
+    /** The staged epic row of an epic-row start is no longer launchable. */
+    public static final String ROW_NOT_LAUNCHABLE = "row_not_launchable";
 
     /** A stored source is no longer present in the source directory. */
     public static final String SOURCE_MISSING = "source_missing";
@@ -288,6 +294,9 @@ public class StartGate {
                 && input.epicQueueRows().nonTerminalPlanIds().contains(identifier)) {
             return Refused.builder().reason(EPIC_POINTER_MISMATCH).detail(identifier).build();
         }
+        if (input.fromEpicRow() && !input.epicRowLaunchable()) {
+            return Refused.builder().reason(ROW_NOT_LAUNCHABLE).build();
+        }
         var sources = sourceRefusal(input.manifest(), input.missingSourceIds());
         if (sources != null) {
             return sources;
@@ -392,6 +401,7 @@ public class StartGate {
      * @param planLocation      the plan-location port
      * @param epicQueueRows     the non-terminal epic-row port
      * @param fromEpicRow       whether the plan starts from an epic row
+     * @param epicRowLaunchable whether the epic row is still launchable; read only for an epic-row start
      * @param lifecycle         the lifecycle gate's fact
      * @param manifest          the entry's source manifest
      * @param missingSourceIds  the ids of stored sources whose files are no longer present
@@ -404,9 +414,9 @@ public class StartGate {
     @Builder
     public record RecheckInput(Act act, MachineOnboarding onboarding, ProjectFacts project, ConfigFacts config,
     boolean fromLocalChanges, @Nullable String planId, PlanLocationPort planLocation,
-    EpicQueueRowPort epicQueueRows, boolean fromEpicRow, LifecycleState lifecycle, SourceManifest manifest,
-    Set<String> missingSourceIds, @Nullable String lessonRefusal, @Nullable String prHeadRefusal,
-    boolean localChangesEmpty, String landing) {
+    EpicQueueRowPort epicQueueRows, boolean fromEpicRow, boolean epicRowLaunchable, LifecycleState lifecycle,
+    SourceManifest manifest, Set<String> missingSourceIds, @Nullable String lessonRefusal,
+    @Nullable String prHeadRefusal, boolean localChangesEmpty, String landing) {
 
         /**
          * @throws NullPointerException if a required component is {@code null}

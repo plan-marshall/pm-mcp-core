@@ -100,6 +100,14 @@ class StartPortsTest {
                 "A null failure cause should be refused");
         assertThrows(IllegalArgumentException.class, () -> ProviderReadResult.failed("timeout"),
                 "A cause outside the closed set should be refused");
+        assertThrows(IllegalArgumentException.class, () -> ProviderReadResult.failed("rate_limited"),
+                "A rate-limited failure without reset should be refused");
+        assertThrows(IllegalArgumentException.class,
+                () -> new ProviderReadResult.Failed<>("rate_limited", "slow", "not-an-instant"),
+                "A malformed rate-limit reset should be refused");
+        assertThrows(IllegalArgumentException.class,
+                () -> new ProviderReadResult.Failed<>("not_found", "gone", "2026-12-18T00:00:00Z"),
+                "A non-rate-limited reset instant should be refused");
     }
 
     @Test
