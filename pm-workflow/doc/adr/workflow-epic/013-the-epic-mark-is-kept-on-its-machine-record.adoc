@@ -19,9 +19,10 @@ to this machine's records, not to the git-tracked epic ledger (ADR core-store/12
 
 * `EpicIdentityActs` owns the epic's identity mark: `propose(epicTitle, activeEpics)` is the read the form calls before the
   act; `setAtStart(epicId, title, requested, activeEpics, events)` sets the mark at the start, where the epic does not
-  exist yet and the accepted mark travels into its creation; `changeInSettings(store, epicId, title, requested,
-  activeEpics, events)` writes the epic's machine-side record `epics/<epic_id>/identity.json` through
-  `EpicIdentityStore` and leaves the previous mark in its answer. It takes the epic lock, reads the header and refuses
+  exist yet and the accepted mark travels into its creation;
+  `changeInSettings(store, headers, machineTerminalReason, requested, activeEpics, events)` writes the epic's
+  machine-side record `epics/<epic_id>/identity.json` through `EpicIdentityStore` and leaves the previous mark in its
+  answer. It takes the epic lock, reads the header and refuses
   an ended epic (`act_not_available`, the stored mark untouched) before reading or writing the record, so the guard
   and the write are one atomic step; `EpicSettingsActs.setIdentityMark` delegates to it. The act wire name is
   `set_identity_mark`.

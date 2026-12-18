@@ -36,6 +36,10 @@ import org.jspecify.annotations.Nullable;
  * transaction, so a concurrent archive cannot slip between the check and the write. An applied act answers the epic's
  * new header, the audit record of the write and the {@code operator_action} event value that re-enters
  * {@code epic.next-work}.
+ * <p>
+ * The identity mark act {@link #setIdentityMark} is not a header write: it delegates to
+ * {@link EpicIdentityActs#changeInSettings}, which holds the epic lock, reads and guards the header and writes the
+ * epic's machine-side identity record under that same lock.
  *
  * @since 0.1
  */

@@ -350,9 +350,10 @@ title and the active epics' titles, and the first of the six tones of the projec
 project uses, repeating from the seventh active epic; a hue colour of an active epic takes no tone. The act wire name
 is `set_identity_mark` (`EpicIdentityActs.ACT_NAME`). `setAtStart(epicId, title, requested, activeEpics, events)` sets
 the mark at `start-epic.ready`, where the epic does not exist yet and the accepted mark travels into the creation;
-`changeInSettings(store, epicId, title, requested, activeEpics, events)` changes it in the epic's settings, writes the
-machine-side record and leaves the previous mark of the store in the answer. A pair in use among the other active
-epics of the project is refused `identity_mark_in_use` with the free alternatives and nothing is written or announced.
+`changeInSettings(store, headers, machineTerminalReason, requested, activeEpics, events)` changes it in the epic's
+settings, writes the machine-side record and leaves the previous mark of the store in the answer; a pair in use among
+the other active epics of the project is refused `identity_mark_in_use` with the free alternatives and nothing is
+written or announced.
 An accepted change calls the `IdentityMarkAnnouncer` port once with `IdentityMarkEvent.EPIC_MARK_CHANGED`
 (`epic.mark_changed`), the epic id, the old letters pair (`null` at the start) and the new pair. The pair of an ended
 epic is free again because ended epics are not among the active epics handed in, and an ended epic keeps its stored
