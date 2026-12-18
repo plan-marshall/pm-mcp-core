@@ -13,20 +13,23 @@ Accepted
 
 The language servers a domain names were compiled facts of the domain descriptor only by language id. The catalogue
 contract (Domain Extensions § Catalogues as Data, Language Servers) makes each language server a closed record of
-`classpath:/catalogues/language-servers.json` of `pm-runtime`: `language_id`, `executable`, `args`, `install_hint`,
-`file_globs` and `enabled`. A domain names its servers by `language_id`; the project's enrolment stays the binding the
-warm pool verifies before every launch (`language_servers` of the enrolment, keyed by `language_id`, holding the
-absolute path, the SHA-256 digest and the argument vector). No code of `runtime.enrolment` or `runtime.lsp` proposed an
-executable from the operator's login `PATH`.
+`classpath:/catalogues/language-servers.json` of `pm-runtime`, its member set the schema's; a domain names its servers
+by `language_id`. The project's enrolment stays the intended binding for a server start, keyed by `language_id` in
+`language_servers`, holding the absolute path, the SHA-256 digest and the argument vector; verifying that binding
+before every launch is still owed to the assembly, and the runtime client starts the supplied command directly. No
+code of `runtime.enrolment` or `runtime.lsp` proposed an executable from the operator's login `PATH`.
 
 == Decision
 
 `LanguageServerRecord` and `LanguageServerRecordValidator` validate the closed `language-server-v1` record against its
-schema, and `LanguageServerRecords.compiled()` reads the shipped catalogue (one record for `java`, `javascript` and
-`python`). `LanguageServerProposal` is a pure function from the records, the active language ids and the login `PATH`
-entries as values: it returns, per language, the record's executable found inside a `PATH` entry or the record's
-install hint when it is not found, and never a path outside a `PATH` entry. A confirmed proposal becomes the existing
-`ProjectEnrolment.LanguageServer(executablePath, sha256, args)` binding without a new enrolment member.
+schema, and `LanguageServerRecords.compiled()` reads the shipped catalogue, whose records are the one declaration of
+the shipped languages and executables. `LanguageServerProposal` is a pure function from the records, the active
+language ids and the login `PATH` entries as values: for each active language id that has a record it returns a
+proposal for the record's executable found inside a `PATH` entry or the record's install hint when it is not found,
+and never a path outside a `PATH` entry. An active language id with no record yields no proposal; a record with
+`enabled: false` yields `NotFound` with its install hint without searching `PATH`, even when the executable exists. A
+confirmed proposal becomes the existing `ProjectEnrolment.LanguageServer(executablePath, sha256, args)` binding
+without a new enrolment member.
 
 == Alternatives considered
 

@@ -83,12 +83,14 @@ state it keeps and the signal a waiter uses.
 
 == The Language-Server Records
 
-The language-server catalogue is the closed record `language-server-v1` (`LanguageServerRecord`: `language_id`,
-`executable`, `args`, `install_hint`, `file_globs`, `enabled`), validated whole by `LanguageServerRecordValidator` against
+The language-server catalogue is the closed `language-server-v1` record (`LanguageServerRecord`; its member set is the
+schema's), validated whole by `LanguageServerRecordValidator` against
 `pm-runtime/src/main/resources/de/planmarshall/runtime/lsp/language-server-v1.schema.json`.
-`LanguageServerRecords.compiled()` reads the shipped `classpath:/catalogues/language-servers.json`, which ships one
-record per language of the four compiled build systems' domains (`java` with `jdtls`, `javascript` with
-`typescript-language-server`, `python` with `pyright-langserver`). A record names an executable and starts nothing; the
+`LanguageServerRecords.compiled()` reads the shipped `classpath:/catalogues/language-servers.json`, whose records are
+the one declaration of the shipped languages and executables. A record names an executable and starts nothing; the
 proposal of an executable from the login `PATH` and the enrolment binding belong to `runtime.enrolment`
 (link:runtime-enrolment.adoc#_the_language_server_proposal[`LanguageServerProposal`]) and to
 link:../adr/runtime-lsp/003-the-language-server-is-a-record-and-its-executable-is-proposed-not-resolved.adoc[ADR 003].
+An active language id with no record yields no proposal, and a record with `enabled: false` yields `NotFound` without
+searching `PATH`, even when the executable exists; verification of the enrolment binding before launch is still owed
+to the assembly.

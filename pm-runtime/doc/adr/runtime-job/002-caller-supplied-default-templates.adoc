@@ -29,7 +29,11 @@ The caller passes the implementation to the `VerifyNotResolvePipeline` construct
 A module-scoped job of a template without a module-argument group is refused as `verb_not_supported` too; a whole-tree job omits the group.
 
 3. **The source is recorded.**
-`VerifiedJob.templateSource()` and the job record's `template_source` member carry `JobRecord.TemplateSource`: `enrolled`, `release` or `machine`. `machine` is in the closed set and reached only when a machine-level record supplies the template (the level merge is PLAN-CL-93's).
+`VerifiedJob.templateSource()` and the job record's `template_source` member carry a `JobRecord.TemplateSource` value
+(the enum is the one declaration of the allowed values). The current compiled path produces `enrolled` or `release`
+only: `ArgumentCheck` labels every supplied fallback `release`, and no code path produces the enum's `machine` value.
+`machine` belongs to a machine-level build-system record supplied by the deferred catalogue level merge (PLAN-CL-93)
+and its runtime wiring, which are not built here.
 
 == Alternatives Considered
 

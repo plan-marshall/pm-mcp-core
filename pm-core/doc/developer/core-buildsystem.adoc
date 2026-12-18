@@ -21,10 +21,11 @@ and the digest in `config_hash` are owed to that plan and are not called here.
 
 The three parser registries the records name live in their modules: `DiscoveryParsers` in
 `de.planmarshall.core.discovery` (discovery parsers, ids `maven`, `gradle`, `npm`, `pyproject`),
-`BuildLogParsers` in `de.planmarshall.runtime.job` (build-log parsers, the same four ids, plus the operator's
-`project-script` id) and `CoverageParsers` in `de.planmarshall.core.build` (coverage parsers, the four format ids
-`jacoco`, `cobertura`, `lcov`, `istanbul`). Each registry answers `find(id)`, `require(id)` and `ids()` and never a
-default parser; an unknown id is refused by `require(id)` naming the id.
+`BuildLogParsers` in `de.planmarshall.runtime.job` (the four compiled build-log parsers with the same ids;
+`project-script` is a reserved `log_parser` value in the record for the operator's enrolled script but is not a
+registered parser of the compiled registry) and `CoverageParsers` in `de.planmarshall.core.build` (coverage parsers,
+the four format ids `jacoco`, `cobertura`, `lcov`, `istanbul`). Each registry answers `find(id)`, `require(id)` and
+`ids()` and never a default parser; an unknown id is refused by `require(id)` naming the id.
 
 == Main Types
 
@@ -39,10 +40,15 @@ ids `discovery`, `log_parser` and `coverage_parser`, and `enabled`. `ClassifyGlo
 |`BuildSystemRecordValidator` |The closed validator over the bounded JSON tree (`JsonDocument`), handed the
 `Registries(discoveryParsers, logParsers, coverageParsers)` ids. An id outside the handed set is refused as
 `unknown_implementation` naming the member and the id; `log_parser` may also name `project-script`. The templates
-are `ProjectEnrolment.Argv` values with at most one module-argument group and `{module}` only inside the group.
+are `ProjectEnrolment.Argv` values with at most one module-argument group and `{module}` only inside the group. The
+`canonical_templates` keys are checked against `BuildSystemRecordValidator.CANONICAL_VERBS`, a closed set declared
+beside the validator that mirrors the specification's Canonical Build Verb Set rather than being derived from it.
 
 |`BuildSystemRecords` |Loads and validates the shipped catalogue (`compiled()`), finds a record by id, and lists the
-records in catalogue order. The shipped file declares `maven`, `gradle`, `npm` and `pyproject`.
+records in catalogue order. The shipped file declares `maven`, `gradle`, `npm` and `pyproject`. `compiled()`
+validates against `DiscoveryParsers.compiled().ids()`, the four log-parser ids in
+`BuildSystemRecords.COMPILED_LOG_PARSERS` (declared in this class rather than derived from
+`BuildLogParsers.compiled().ids()`) and `CoverageParsers.compiled().ids()`.
 
 |`BuildSystemRecordRefusal` |The refusal naming the file, the JSON Pointer and the closed outcome code.
 |===
@@ -60,9 +66,10 @@ The consumers read the records: `ModuleDiscovery` takes its descriptor names fro
 from the record's `discovery` id; `DiscoveryTemplates` takes the record's `discovery_templates`;
 `RecordDefaultTemplates` (in `pm-runtime`) implements `DefaultTemplates` over the record's `canonical_templates`;
 `BuildOutputParser` selects its build-log parser by the record's `log_parser` id through `BuildLogParsers`. The
-`template_source` of a build job is `enrolled`, `release` or `machine` and is written into the job record's
-`template_source` member from the verified job; `machine` is in the closed set and reached only when a machine-level
-record supplies the template (the level merge is PLAN-CL-93's).
+`template_source` of a build job carries a `JobRecord.TemplateSource` value and is written into the job record's
+`template_source` member from the verified job. The current compiled path writes `enrolled` or `release` only;
+`machine` is in the closed enum but no code path sets it (the machine level and its merge are PLAN-CL-93's, and
+the runtime wiring is owed).
 
 == Owed Outside
 
@@ -78,6 +85,8 @@ the per-project binding of a `project-script` log parser and the level merge are
   group, module placeholder outside the group, two module groups, non-string template element, unknown classify
   member, unknown discovery, log-parser and coverage-parser ids, non-boolean switch, unreadable document), with schema
   parity.
-* `BuildSystemRecordsParityTest` — the shipped catalogue holds the four build systems and every member equals the
-  value compiled today; the registries' ids match the formats, and each registry refuses an unknown id naming it.
+* `BuildSystemRecordsParityTest` — the shipped catalogue holds the four build systems, pins the wrappers, discovery
+  templates, classify globs and parser ids to the compiled values and the coverage formats, and checks the
+  discovery and coverage registries' ids and named refusal of an unknown id. It does not compare every member
+  (for example the Maven `verify` canonical template) or the build-log registry's unknown-id refusal.
 * `BuildLogParsersTest` — the registry ids and the named refusal of an unknown id.

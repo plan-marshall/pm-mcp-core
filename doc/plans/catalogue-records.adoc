@@ -21,9 +21,18 @@ a technology. The generic catalogue mechanism is `core.catalogue` (`link:catalog
 
 == Owed outside
 
-To `plan-marshall-mcp`: the shipped domain records with `domains.index`, the assembly-side label check with its
-fixture projects, the native-image registration of `catalogues/build-systems.json` and `catalogues/language-servers.json`
-(the registration of `catalogues/review-bots.json` is already in `pm-core`) and the `pm-e2e` load.
+To `plan-marshall-mcp`:
+
+* the shipped domain records with `domains.index`, the assembly-side `ShippedLabelsCheck` build test with fixture
+  projects, and the delivery of optional skills where their technology is detected on a module or introduced by a
+  deliverable;
+* the native-image registration of `catalogues/build-systems.json` and `catalogues/language-servers.json` (the
+  registration of `catalogues/review-bots.json` is already in `pm-core`), the `pm-e2e` load of both catalogues, and
+  the discovery job wiring that calls the module discovery crawl and writes its facts;
+* the assembly's `IgnoredPathSource` over `git.status` with ignored paths once per crawl (rebased to the project root
+  for a nested project), the CLI variant's `git status --porcelain --ignored`, and the real-repository
+  ignored-descriptor check;
+* the invocation of `LanguageServerProposal` and the verification of the enrolment binding before every launch.
 
 == Landing
 

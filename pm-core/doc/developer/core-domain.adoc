@@ -63,8 +63,8 @@ Validation happens in two layers:
 
 A refusal is a `DomainDescriptorRefusal` naming the file, the closed outcome code and the JSON Pointer of the failing
 member; nothing is applied partially. The outcomes are `descriptor_unreadable` (not JSON, or a broken reader bound),
-`descriptor_invalid` (a broken schema rule) and `descriptor_unresolved` (`domain_id` that is not the file, an unknown
-parent, a cycle).
+`descriptor_invalid` (a broken schema rule), `descriptor_unresolved` (`domain_id` that is not the file, an unknown
+parent, a cycle), and `unknown_implementation` (a skill or implementation id outside the handed registries).
 
 == The Discovered Module Facts
 
@@ -337,13 +337,18 @@ its `kit.skills.<name>` record declares. `DomainDescriptorValidator` refuses an 
 `skills_by_profile.<profile>.optionals` or named in `promote_optional_skills_to_default` that carries neither, naming
 the descriptor and the skill.
 
-`ShippedLabelsCheck.check(Path)` is the reusable check the assembly's build test points at the shipped descriptors: it
-reads every descriptor file of the directory and reports every violation of the label rules — the closed schema and
-optional-skill technology rule, `provides` present and unique, `refines` naming a shipped `provides`, a technology of
-its skill's ecosystem, a detection rule for every descriptor technology, and no `docs` skill with a testing activity.
-The fixture directory `src/test/resources/labels/` holds the clean matched control and one violating descriptor per
-rule. The delivery of a skill where its technology is detected on a module or introduced by a deliverable is Phase 3's
-and the assembly's; no code of `core.domain` delivers a skill.
+`ShippedLabelsCheck.check(Path)` is the reusable check over a directory of descriptor files. For each readable
+descriptor it runs `DomainDescriptorValidator` and then reports the label violations of the descriptors that
+validated: `provides` present and unique, `refines` naming a shipped `provides`, a technology of its skill's
+ecosystem, a non-empty applicability-rule list for every descriptor technology (the check does not inspect a rule's
+predicate for that technology), and no `docs` skill with a testing activity. A descriptor that fails validation is
+reported with that refusal (stopping at its first invalid member, for example a missing optional-skill technology
+before a later `provides` check) and does not undergo the later label checks. The fixture directory
+`src/test/resources/labels/` holds the clean matched control and one violating descriptor per rule, exercised by
+`ShippedLabelsCheckTest`; the assembly's build test that points this check at the shipped descriptors and its fixture
+projects is still owed to `plan-marshall/plan-marshall-mcp` (R24), not delivered here. The delivery of a skill where
+its technology is detected on a module or introduced by a deliverable is Phase 3's and the assembly's; no code of
+`core.domain` delivers a skill.
 
 == Specification Tracing
 

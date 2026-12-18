@@ -46,13 +46,18 @@ directory and any directory that holds a `pyvenv.cfg`. Build output (`build`, `o
 directories are walked, so a descriptor there can be reported as a diagnostic.
 
 Ignored paths are read once per crawl through `IgnoredPathSource` (the existing seam of `core.build`, whose
-implementation in the assembly is the git contract's `git.status` with ignored paths). The crawl does not descend
-into an ignored path: an ignored `.opencode/package.json` is no descriptor. A tracked path a `.gitignore` matches and
-an untracked path git does not ignore are still crawled, because the source lists only the ignored untracked paths. Where
-the ignored paths cannot be read, the crawl walks every path and records a diagnostic naming the cause; it never
-returns an empty module set for that cause. The assembly's call of `git.status` with ignored paths once per crawl, the
-CLI variant's `git status --porcelain --ignored`, and the real-repository check of an ignored descriptor are owed
-outside to `plan-marshall/plan-marshall-mcp` (R24).
+implementation in the assembly is the git contract's `git.status` with ignored paths). The two-argument
+`discover(WorkspaceRoots, Path)` overload supplies an empty source and therefore performs no ignored-path filtering;
+callers that need the filtering described here use `discover(WorkspaceRoots, Path, IgnoredPathSource)`. The source
+paths are compared with the project-root-relative path of each visited entry; a source bound to the repository root
+must therefore rebase its paths to the project root when that root is nested (the crawl does not rebase them itself),
+and the assembly hand-off supplies them in that coordinate system. The crawl does not descend into an ignored path: an
+ignored `.opencode/package.json` is no descriptor. A tracked path a `.gitignore` matches and an untracked path git
+does not ignore are still crawled, because the source lists only the ignored untracked paths. Where the ignored paths
+cannot be read, the crawl walks every path and records a diagnostic naming the cause; it never returns an empty
+module set for that cause. The assembly's call of `git.status` with ignored paths once per crawl, the CLI variant's
+`git status --porcelain --ignored`, and the real-repository check of an ignored descriptor are owed outside to
+`plan-marshall/plan-marshall-mcp` (R24).
 
 The module set is decided by the rule of ADR core-discovery/005 (Domain Extensions § The Module Set Rule): a descriptor
 is a module when a reactor of its own build system names it, or when no ancestor directory up to the project root holds
@@ -276,8 +281,10 @@ and the TOON encoding stay with the assembly (`plan-marshall-mcp`).
 Every answer is a `QueryResult<T>`: `QueryResult.Answered<T>` carries the payload and the `Provenance` of its facts
 (fact and source), `Indeterminate<T>` carries a reason, provenance and the Axis-C resolver status reports,
 `NotFound<T>` names an unknown module and carries the wire code `module_not_found`, `Unattributed<T>` names a path no
-module root and no path claim bounds and carries the wire code `path_unattributed`, and `Refused<T>` carries the closed
-code `project_not_enrolled`. A read of a project that is not enrolled answers `Refused` and never an empty payload.
+module root and no path claim bounds and carries the wire code `path_unattributed`, and `Refused<T>` carries the
+closed code of the refusal: `project_not_enrolled` for any read of a project that is not enrolled, or
+`build_map_unseeded` or `build_map_invalid` when `impact`/`impactFootprint` reach a build-map reading that
+`derive-verification` refuses. A read of a project that is not enrolled answers `Refused` and never an empty payload.
 The capability vocabularies (`derivable`/`not_derivable` and `available`/`unavailable`) are never mixed in one answer.
 The queries that read source files take them from the tracked listing of the `FileInventorySource` seam and name
 `file_listing` as their source; the ones that need only module facts (the module roots and descriptor probe names)
@@ -320,14 +327,15 @@ name `module_discovery`.
 * `impact(moduleIds)` and `impactFootprint(paths)` — the impact closure: the given modules (or the owning modules of
   the plan footprint), their transitive reverse dependents, every repository-wide test module (a module carrying a
   test source whose name ends with `ArchTest.java`, `ArchitectureTest.java`, `NamingTest.java`, `WholeTreeTest.java`
-  or `RepositoryTest.java`, matched in the tracked listing) and the `VerificationPlan` `derive-verification` derives
-  over the closure's tracked paths (or the footprint paths). The verification paths and the repository-wide tests
-  read the tracked listing (`file_listing`), the module roots and the closure the discovery facts
-  (`module_discovery`), and the build-map routes the `build_map`; a listing the source marks incomplete answers
-  `Indeterminate` with `file_listing_incomplete`, never an empty plan that reads as a successful derivation. An empty
-  graph over two or more modules, or a nonempty graph with any resolver that may cover a module lacking a clean report,
-  makes the answer `Indeterminate` with the resolver status reports (`empty_graph_is_not_clean` or
-  `graph_edges_unknown`).
+  or `RepositoryTest.java`, matched in the tracked listing) and the `VerificationPlan` `derive-verification` derives.
+  For `impact(moduleIds)` the verification paths are the closure modules' discovered `files()` (`module_discovery`)
+  plus the tracked paths owned by the closure (`file_listing`); for `impactFootprint(paths)` they are the supplied
+  footprint paths. The repository-wide tests and tracked paths read the listing (`file_listing`), the kinds, module
+  roots, closure and discovered `files()` the discovery facts (`module_discovery`), and the build-map routes the
+  `build_map`; a listing the source marks incomplete answers `Indeterminate` with `file_listing_incomplete`, never an
+  empty plan that reads as a successful derivation. An empty graph over two or more modules, or a nonempty graph with
+  any resolver that may cover a module lacking a clean report, makes the answer `Indeterminate` with the resolver
+  status reports (`empty_graph_is_not_clean` or `graph_edges_unknown`).
 * `drift()` — the `DriftReport` against the `module_discovery` fact value: `changed[]` for modules whose per-module
   `descriptor_hash` differs from the snapshot and `indeterminate[]{module, reason}` for modules the hash surface
   cannot certify — a module absent from either side, a snapshot entry without `descriptor_hash`, a snapshot entry

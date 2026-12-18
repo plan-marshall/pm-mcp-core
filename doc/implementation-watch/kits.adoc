@@ -23,11 +23,13 @@ detects nor a narrower one declared beside it — has nothing that says where it
 every task of its ecosystem as if it were a default, or never delivered, and either goes unnoticed until a plan's kit
 is read.
 Guard:: The build check of the shipped labels fails on a fixture descriptor that lists an optional skill without a
-technology, naming the descriptor and the skill. Matched controls: the same skill with a promoting applicability rule,
-and with a declared narrower technology, passes, and a fixture project delivers it to a task only where its technology
-is detected on the module or introduced by the deliverable. The in-repository part is covered by
-`DomainDescriptorValidatorTest` and `ShippedLabelsCheckTest`; the delivery of a skill to a task where its technology
-is detected on a module or introduced by a deliverable is owed outside to `plan-marshall/plan-marshall-mcp` (R24).
+technology — neither the descriptor's `kit.technology` nor `kit.skills.<name>.technology` is declared — naming the
+descriptor and the skill; an applicability rule that promotes an optional skill does not itself declare a technology,
+so a rule-only descriptor without either is refused too. Matched controls: the same skill with a declared narrower
+technology, and an optional skill of a descriptor carrying `kit.technology`, pass. The in-repository part is covered
+by `DomainDescriptorValidatorTest` and `ShippedLabelsCheckTest`; a fixture project delivering a skill only where its
+technology is detected on the module or introduced by the deliverable is owed outside to
+`plan-marshall/plan-marshall-mcp` (R24).
 Source:: design review; PLAN-AR-15 deliverable 4.
 
 == Intake

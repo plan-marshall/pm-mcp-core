@@ -33,8 +33,11 @@ off. `format_version` stays 1 and the change replaces version 1 in place (R13).
 
 == Consequences
 
-`DomainDescriptorValidator.validate` callers hand a registry; the schema parity test compares the handed registries'
-ids with the compiled sets and the fixture catalogue and checks the id grammars.
+`DomainDescriptorValidator.validate` callers hand a registry; `DomainDescriptorValidator` declares the compiled id sets
+(`DOMAIN_VERBS`, `EDGE_RESOLVERS`, `ARCH_GATE_ENGINES`, `BUILD_SYSTEMS`) that `DomainDescriptorRegistries.compiled`
+hands in, maintained beside the validator rather than derived from the sealed resolver implementations. The schema
+parity test compares those compiled sets and the handed skill and language-server ids with the fixture catalogue and
+checks the id grammars.
 
 == Source
 
