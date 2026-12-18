@@ -197,18 +197,21 @@ class StepRecordTest {
         @DisplayName("the firing refuses a negative iteration and malformed job, task, head and proposal")
         void firingRefusals() {
             var at = Instant.parse("2026-10-12T09:00:00Z");
+            var emptyTasks = List.<String>of();
+            var badTasks = List.of("bad");
+            var emptyProposals = List.<Firing.Proposal>of();
             assertAll("Firing refusals",
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> buildFiring(at, -1, null, List.of(), null, List.of()),
+                            () -> buildFiring(at, -1, null, emptyTasks, null, emptyProposals),
                             "a negative iteration is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> buildFiring(at, 0, "bad", List.of(), null, List.of()),
+                            () -> buildFiring(at, 0, "bad", emptyTasks, null, emptyProposals),
                             "a malformed job id is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> buildFiring(at, 0, null, List.of("bad"), null, List.of()),
+                            () -> buildFiring(at, 0, null, badTasks, null, emptyProposals),
                             "a malformed queue task id is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> buildFiring(at, 0, null, List.of(), "bad", List.of()),
+                            () -> buildFiring(at, 0, null, emptyTasks, "bad", emptyProposals),
                             "a malformed head is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> new Firing.Proposal("XP-1", "a.java", "change", "why",
