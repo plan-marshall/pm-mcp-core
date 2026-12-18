@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -235,7 +236,7 @@ class EnrolmentCodecTest {
                     full.containerEngine(), full.releasedAt(), full.wrappers(), full.hostTools(), full.build(),
                     full.providers(), full.projectScripts(), full.languageServers(), budgets, full.writePaths(),
                     full.egressHosts(), full.buildNetwork(), full.buildCredentialFiles(),
-                    full.buildEnvironment(), full.sshAgentSocket());
+                    full.buildEnvironment(), full.sshAgentSocket(), full.mark());
 
             assertEquals(FULL, text(EnrolmentCodec.write(rebuilt)),
                     "The same enrolment should be written as the same bytes");
@@ -251,6 +252,78 @@ class EnrolmentCodecTest {
                             "An enrolment with a release should be released"),
                     () -> assertEquals(Instant.parse("2026-10-12T09:30:00Z"), enrolment.releasedAt(),
                             "The release instant should be read as given"));
+        }
+    }
+
+    @Nested
+    @DisplayName("identity mark")
+    class IdentityMark {
+
+        @Test
+        @DisplayName("a marked enrolment round-trips its letters, colour and glyph")
+        void markedRoundTrip() {
+            var document = mutate(FULL, "\"released_at\":null,",
+                    "\"released_at\":null,\"letters\":\"CR\",\"colour\":\"indigo\",\"glyph\":\"star\",");
+            var enrolment = read(document);
+
+            assertAll("the marked enrolment should round trip",
+                    () -> assertEquals(new ProjectMark("CR", IdentityColour.INDIGO, IdentityGlyph.STAR),
+                            enrolment.mark(), "The mark should be read into the record"),
+                    () -> assertEquals(document, text(EnrolmentCodec.write(enrolment)),
+                            "The marked document should be written back byte for byte"));
+        }
+
+        @Test
+        @DisplayName("a glyph is absent when not set and the mark is written only when set")
+        void markOnlyWhenSet() {
+            var noGlyphDocument = mutate(FULL, "\"released_at\":null,",
+                    "\"released_at\":null,\"letters\":\"CR\",\"colour\":\"indigo\",");
+            var marked = read(noGlyphDocument);
+            var unmarked = read(FULL);
+
+            assertAll("the optional mark members",
+                    () -> assertNotNull(marked.mark(), "The marked record should read its mark"),
+                    () -> assertNull(marked.mark().glyph(), "An absent glyph should read as null"),
+                    () -> assertEquals(noGlyphDocument, text(EnrolmentCodec.write(marked)),
+                            "A mark without a glyph should write no glyph field"),
+                    () -> assertNull(unmarked.mark(), "An older record should read with no mark"),
+                    () -> assertEquals(FULL, text(EnrolmentCodec.write(unmarked)),
+                            "An unmarked record should write no mark members"));
+        }
+
+        @Test
+        @DisplayName("an older enrolment document without a mark stays readable")
+        void olderRecordReadsWithoutMark() {
+            assertAll("the older documents",
+                    () -> assertNull(read(MINIMAL).mark(), "The minimal older record reads without a mark"),
+                    () -> assertNull(read(FULL).mark(), "The full older record reads without a mark"));
+        }
+
+        @Test
+        @DisplayName("a partial or invalid mark is refused as unreadable")
+        void invalidMarkRefused() {
+            var partialLetters = mutate(FULL, "\"released_at\":null,",
+                    "\"released_at\":null,\"letters\":\"CR\",");
+            var partialGlyph = mutate(FULL, "\"released_at\":null,",
+                    "\"released_at\":null,\"glyph\":\"star\",");
+            var badLetters = mutate(FULL, "\"released_at\":null,",
+                    "\"released_at\":null,\"letters\":\"cR\",\"colour\":\"indigo\",");
+            var badColour = mutate(FULL, "\"released_at\":null,",
+                    "\"released_at\":null,\"letters\":\"CR\",\"colour\":\"teal\",");
+            var badGlyph = mutate(FULL, "\"released_at\":null,",
+                    "\"released_at\":null,\"letters\":\"CR\",\"colour\":\"indigo\",\"glyph\":\"comet\",");
+
+            assertAll("a partial or invalid mark is refused",
+                    () -> assertThrows(StoreRefusal.class, () -> read(partialLetters),
+                            "A letters field without a colour should be refused"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(partialGlyph),
+                            "A glyph field without letters should be refused"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(badLetters),
+                            "A lower-case pair should be refused"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(badColour),
+                            "An undeclared colour should be refused"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(badGlyph),
+                            "An undeclared glyph should be refused"));
         }
     }
 
