@@ -9,6 +9,10 @@
  */
 package de.planmarshall.workflow.setup;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -26,7 +30,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.service.IdentityMarkAnnouncer;
+import de.planmarshall.core.service.IdentityMarkEvent;
+import de.planmarshall.core.store.IdentityColour;
 import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.ProjectMark;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
 
@@ -117,6 +125,26 @@ class ProjectOnboardingStartTest {
 
         assertInstanceOf(ProjectOnboardingStart.MachineNotOnboarded.class, decision,
                 "The machine's refusal is not masked by the checkout");
+    }
+
+    @Test
+    @DisplayName("Should delegate the identity mark act and proposal to the project mark acts")
+    void identityMarkDelegates() {
+        var active = List.of(new ProjectMarkActs.ActiveProject("pm-mcp-clients",
+                new ProjectMark("CL", IdentityColour.OCEAN, null)));
+        var proposed = ProjectOnboardingStart.proposeIdentityMark("pm-mcp-core", active);
+        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
+        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, "pm-mcp-core", null, "CR");
+        expectLastCall();
+        replay(events);
+
+        var result = ProjectOnboardingStart.setIdentityMark("pm-mcp-core",
+                new ProjectMark("CR", IdentityColour.INDIGO, null), active, events);
+
+        assertAll("the onboarding identity mark delegation",
+                () -> assertEquals("CR", proposed.letters(), "The proposal should come from the mark acts"),
+                () -> assertInstanceOf(ProjectMarkActs.Applied.class, result, "The mark act should be applied"));
+        verify(events);
     }
 
     private static WorkflowStatus machineStatus(String state, String onboardRun, String steps) {

@@ -136,10 +136,13 @@ link:../adr/workflow-primitive/001-start-decisions-are-pure-fact-functions-over-
 [#_the_identity_mark_acts]
 == The Identity Mark Acts
 
-`ProjectMarkActs` is the engine half of the project's identity mark (Provenance items 4 to 8). The read the form calls
-before the act is `propose(projectId, activeProjects)`: the letters by `ProjectMarkProposal` over the id and the active
-projects, the least-used colour and no glyph; it announces nothing. `ActiveProject(projectId, mark)` is the read's and
-the acts' view of one active project, its `mark` absent (`null`) for an unmarked record.
+`ProjectMarkActs` is the engine half of the project's identity mark (Provenance items 4 to 7; deliverable 3(c) for
+the event); `ProjectOnboardingStart.proposeIdentityMark`, `setIdentityMark` and `restoreIdentityMark` are the
+onboarding's entry points that delegate to it, and the onboarding unit (`plan-marshall-mcp`) calls them and writes the
+returned mark to the enrolment at `project.enrol`. The read the form calls before the act is
+`propose(projectId, activeProjects)`: the letters by `ProjectMarkProposal` over the id and the active projects, the
+least-used colour and no glyph; it announces nothing. `ActiveProject(projectId, mark)` is the read's and the acts'
+view of one active project, its `mark` absent (`null`) for an unmarked record.
 
 The act wire name is `set_identity_mark` (`ProjectMarkActs.ACT_NAME`). `setAtIdentity(projectId, requested,
 activeProjects, events)` sets the mark at `project.identity`, where the project is not active yet;

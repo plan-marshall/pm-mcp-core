@@ -19,6 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
@@ -202,6 +204,43 @@ class ProjectMarkActsTest {
 
         assertSame(IdentityColour.INDIGO, applied.mark().colour(), "The shared colour is accepted");
         assertEquals(IdentityGlyph.STAR, applied.mark().glyph(), "The shared glyph is accepted");
+        verify(events);
+    }
+
+    @Test
+    @DisplayName("a settings change without the active project is refused")
+    void changeInSettingsNeedsTheProject() {
+        var active = List.of(new ActiveProject("other-project", mark("ZZ", IdentityColour.OCEAN, null)));
+        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
+        replay(events);
+
+        var thrown = assertThrows(IllegalArgumentException.class,
+                () -> ProjectMarkActs.changeInSettings("pm-mcp-core",
+                        mark("AB", IdentityColour.PLUM, null), active, events),
+                "A missing active project should be refused");
+
+        assertTrue(thrown.getMessage().contains("not among the active projects"),
+                "The refusal should name the missing active project");
+        verify(events);
+    }
+
+    @Test
+    @DisplayName("a restore with a stored previous mark announces the old and new pair")
+    void restoreWithPreviousAnnouncesOldAndNewPair() {
+        var previous = mark("AB", IdentityColour.OCEAN, null);
+        var requested = mark("CR", IdentityColour.PLUM, null);
+        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
+        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, "pm-mcp-clients", "AB", "CR");
+        expectLastCall();
+        replay(events);
+
+        var applied = assertInstanceOf(Applied.class,
+                ProjectMarkActs.restoreArchived("pm-mcp-clients", requested, previous, List.of(), events),
+                "The stored previous mark should be carried on restore");
+
+        assertAll("the restored mark carries its previous pair",
+                () -> assertEquals(requested, applied.mark(), "The requested mark should be applied"),
+                () -> assertEquals(previous, applied.previous(), "The stored previous mark should be kept"));
         verify(events);
     }
 }

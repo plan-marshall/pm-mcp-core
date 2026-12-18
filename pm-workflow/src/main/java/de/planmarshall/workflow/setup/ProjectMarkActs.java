@@ -25,9 +25,9 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The acts that set a project's identity mark (Provenance items 4 to 8): the read the form calls for the proposal,
- * the act {@value #ACT_NAME} at {@code project.identity}, in the project's settings and on the restore of an archived
- * project, and the event {@code project.mark_changed} each accepted change announces.
+ * The acts that set a project's identity mark (Provenance items 4 to 7; deliverable 3(c) for the event): the read the
+ * form calls for the proposal, the act {@value #ACT_NAME} at {@code project.identity}, in the project's settings and
+ * on the restore of an archived project, and the event {@code project.mark_changed} each accepted change announces.
  * <p>
  * The mark is kept on the enrolment record; the acts decide the uniqueness rule and announce the change, and the
  * caller writes the returned mark to the record. The pair of the letters is unique among the active projects of the
@@ -152,7 +152,29 @@ public final class ProjectMarkActs {
      */
     public static Result restoreArchived(String projectId, ProjectMark requested, List<ActiveProject> activeProjects,
             IdentityMarkAnnouncer events) {
-        return setAtIdentity(projectId, requested, activeProjects, events);
+        return restoreArchived(projectId, requested, null, activeProjects, events);
+    }
+
+    /**
+     * Restores the mark of an archived project that carried a stored mark before it was archived: it uses the same
+     * refusal as {@link #setAtIdentity}, and the accepted change announces {@code project.mark_changed} with the
+     * stored mark's letters as the old pair (or no old pair when {@code previous} is {@code null}).
+     *
+     * @param projectId      the archived project being restored
+     * @param requested      the mark to restore
+     * @param previous       the mark the archived record carried; {@code null} when it carried none
+     * @param activeProjects the currently active projects of the machine
+     * @param events         where the change is announced
+     * @return the applied mark or the refusal
+     * @throws NullPointerException if an argument other than {@code previous} or an element is {@code null}
+     */
+    public static Result restoreArchived(String projectId, ProjectMark requested, @Nullable ProjectMark previous,
+            List<ActiveProject> activeProjects, IdentityMarkAnnouncer events) {
+        Objects.requireNonNull(projectId, "projectId");
+        Objects.requireNonNull(requested, "requested");
+        Objects.requireNonNull(activeProjects, "activeProjects");
+        Objects.requireNonNull(events, "events");
+        return apply(projectId, requested, activeProjects, previous, events);
     }
 
     /**
@@ -175,13 +197,19 @@ public final class ProjectMarkActs {
         Objects.requireNonNull(events, "events");
         var others = new ArrayList<ActiveProject>();
         @Nullable ProjectMark previous = null;
+        var found = false;
         for (var active : activeProjects) {
             Objects.requireNonNull(active, "activeProjects element");
             if (projectId.equals(active.projectId())) {
                 previous = active.mark();
+                found = true;
             } else {
                 others.add(active);
             }
+        }
+        if (!found) {
+            throw new IllegalArgumentException(
+                    "The project whose mark changes is not among the active projects: " + projectId);
         }
         return apply(projectId, requested, others, previous, events);
     }

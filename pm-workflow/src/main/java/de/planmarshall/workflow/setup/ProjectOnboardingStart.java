@@ -16,6 +16,9 @@ import java.util.Optional;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 
+import de.planmarshall.core.service.IdentityMarkAnnouncer;
+import de.planmarshall.core.store.ProjectMark;
+
 /**
  * The start of a project's onboarding: it asks the machine onboarding's guard before anything of the requested checkout
  * is read (State Catalogue § Project Onboarding; Credentials &amp; Enrolment § Onboarding a Project as One Process,
@@ -115,6 +118,54 @@ public final class ProjectOnboardingStart {
                 new MachineNotOnboarded(reason, httpStatus, missingStep, clients);
             case SetupGate.Admitted _ -> checkout.inspect().map(Decision.class::cast).orElseGet(Admitted::new);
         };
+    }
+
+    /**
+     * The onboarding's identity mark read at {@code project.identity}, delegating to {@link ProjectMarkActs#propose}:
+     * the letters by the proposal rule over the id and the active projects, the least-used colour and no glyph. The
+     * form calls this read before the operator confirms or changes the mark.
+     *
+     * @param projectId      the project id being onboarded
+     * @param activeProjects the active projects of the machine, excluding the project being onboarded
+     * @return the proposed mark
+     * @throws NullPointerException if an argument or an element is {@code null}
+     */
+    public static ProjectMark proposeIdentityMark(String projectId, List<ProjectMarkActs.ActiveProject> activeProjects) {
+        return ProjectMarkActs.propose(projectId, activeProjects);
+    }
+
+    /**
+     * The onboarding's identity mark act at {@code project.identity}, delegating to
+     * {@link ProjectMarkActs#setAtIdentity}: it refuses a pair in use with the free alternatives and announces
+     * {@code project.mark_changed} for an accepted mark; the onboarding writes the returned mark to the enrolment at
+     * {@code project.enrol}.
+     *
+     * @param projectId      the project id being onboarded
+     * @param requested      the mark the operator confirmed or chose
+     * @param activeProjects the active projects of the machine, excluding the project being onboarded
+     * @param events         where the change is announced
+     * @return the applied mark or the refusal
+     * @throws NullPointerException if an argument or an element is {@code null}
+     */
+    public static ProjectMarkActs.Result setIdentityMark(String projectId, ProjectMark requested,
+            List<ProjectMarkActs.ActiveProject> activeProjects, IdentityMarkAnnouncer events) {
+        return ProjectMarkActs.setAtIdentity(projectId, requested, activeProjects, events);
+    }
+
+    /**
+     * Restores an archived project's identity mark, delegating to {@link ProjectMarkActs#restoreArchived} with the
+     * same refusal as {@link #setIdentityMark}.
+     *
+     * @param projectId      the archived project being restored
+     * @param requested      the mark to restore
+     * @param activeProjects the currently active projects of the machine
+     * @param events         where the change is announced
+     * @return the applied mark or the refusal
+     * @throws NullPointerException if an argument or an element is {@code null}
+     */
+    public static ProjectMarkActs.Result restoreIdentityMark(String projectId, ProjectMark requested,
+            List<ProjectMarkActs.ActiveProject> activeProjects, IdentityMarkAnnouncer events) {
+        return ProjectMarkActs.restoreArchived(projectId, requested, activeProjects, events);
     }
 
     /** Asks the machine onboarding's one guard; the start builds no second gate. */

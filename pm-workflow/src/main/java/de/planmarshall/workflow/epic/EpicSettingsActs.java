@@ -11,13 +11,18 @@ package de.planmarshall.workflow.epic;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.UnaryOperator;
 
 import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.service.IdentityMarkAnnouncer;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicHeaderStore;
+import de.planmarshall.core.store.EpicIdentityStore;
+import de.planmarshall.core.store.EpicMark;
+import de.planmarshall.core.store.StoreRefusal;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -118,6 +123,35 @@ public final class EpicSettingsActs {
         return apply(EpicAct.SETTINGS, "raise_scope", channel, deviceId, at,
                 header -> header.withSettings(header.parallelizationScope() + 1, header.autoStart(),
                         header.overlapMaxFiles()));
+    }
+
+    /**
+     * Changes the epic's identity mark in its settings. An ended epic (its header lifecycle terminal or its machine
+     * scope recording a terminal reason) refuses the act with {@code act_not_available} and its stored mark stays
+     * untouched; a live epic reaches {@link EpicIdentityActs#changeInSettings}, which refuses a pair in use among the
+     * active epics of the project and, when accepted, writes the epic's machine-side record and announces the change.
+     *
+     * @param identity    the store of the epic's machine-side identity record
+     * @param requested   the new identity mark
+     * @param activeEpics the active epics of the project, including this epic
+     * @param events      where the change is announced
+     * @return the applied mark or the refusal
+     * @throws NullPointerException if an argument or an element is {@code null}
+     * @throws StoreRefusal         if the epic's header is absent or unreadable
+     */
+    public EpicIdentityActs.Result setIdentityMark(EpicIdentityStore identity, EpicMark requested,
+            List<EpicIdentityActs.ActiveEpic> activeEpics, IdentityMarkAnnouncer events) {
+        Objects.requireNonNull(identity, "identity");
+        Objects.requireNonNull(requested, "requested");
+        Objects.requireNonNull(activeEpics, "activeEpics");
+        Objects.requireNonNull(events, "events");
+        var header = store.read()
+                .orElseThrow(() -> StoreRefusal.absent(store.store(), EpicHeader.FORMAT_VERSION));
+        if (!EpicActGuard.offers(header, machineTerminalReason, EpicAct.SETTINGS)) {
+            return new EpicIdentityActs.ActRefused(EpicActGuard.ACT_NOT_AVAILABLE);
+        }
+        return EpicIdentityActs.changeInSettings(identity, header.epicId(), header.title(), requested, activeEpics,
+                events);
     }
 
     private Result apply(EpicAct act, String operation, String channel, @Nullable String deviceId, Instant at,

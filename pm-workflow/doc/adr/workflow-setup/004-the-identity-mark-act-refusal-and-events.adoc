@@ -29,8 +29,10 @@ epic's settings.
   act takes the confirmed or chosen mark.
 * `ProjectMarkActs` offers `setAtIdentity`, `changeInSettings` and `restoreArchived`; a project's own pair is not a
   conflict in its settings, and an archived project is not among the active projects, so its pair is free again.
-  `EpicIdentityActs` offers `setAtStart` and `changeInSettings`; the settings act writes the epic's machine-side record
-  and all acts refuse a pair in use among the other active projects or epics.
+  `ProjectOnboardingStart.proposeIdentityMark`, `setIdentityMark` and `restoreIdentityMark` are the onboarding's entry
+  points that delegate to it. `EpicIdentityActs` offers `setAtStart` and `changeInSettings`; the epic settings act
+  `EpicSettingsActs.setIdentityMark` guards an ended epic and delegates to `changeInSettings`, which writes the epic's
+  machine-side record; all acts refuse a pair in use among the other active projects or epics.
 
 == Alternatives Considered
 

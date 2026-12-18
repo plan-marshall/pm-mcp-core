@@ -68,6 +68,9 @@ public class IdentityLetters {
         if (limit < 0) {
             throw new IllegalArgumentException("A limit is not negative: " + limit);
         }
+        if (limit == 0) {
+            return List.of();
+        }
         var free = new ArrayList<String>();
         for (var candidate : candidates(id, otherActiveIds)) {
             if (!takenPairs.contains(candidate)) {

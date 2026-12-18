@@ -10,7 +10,9 @@
 package de.planmarshall.workflow.epic;
 
 import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -23,7 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 
 
@@ -35,13 +39,21 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.IdentityMarkAnnouncer;
+import de.planmarshall.core.service.IdentityMarkEvent;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.spi.EpicSettingsSource;
+import de.planmarshall.core.store.EpicColour;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicHeader.Lifecycle;
 import de.planmarshall.core.store.EpicHeader.TerminalReason;
 import de.planmarshall.core.store.EpicHeaderStore;
+import de.planmarshall.core.store.EpicIdentity;
+import de.planmarshall.core.store.EpicIdentityStore;
+import de.planmarshall.core.store.EpicMark;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.workflow.testing.LockDoubles;
 
@@ -209,6 +221,122 @@ class EpicSettingsActsTest {
                             "the scope refuses act_not_available"),
                     () -> assertEquals(terminal, store.read().orElseThrow(),
                             "the stored header stays unchanged"));
+        }
+
+        @Test
+        @DisplayName("the identity mark act writes the record and announces the old and new pair")
+        void identityMarkActWritesAndAnnounces() throws IOException {
+            var header = header(2, false, 3, Lifecycle.ACTIVE);
+            store.create(header);
+            var identity = identityStore();
+            var previous = new EpicMark("IM", EpicColour.TONE_1);
+            identity.write(new EpicIdentity(previous));
+            var requested = new EpicMark("I2", EpicColour.INDIGO);
+            IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
+            events.announce(IdentityMarkEvent.EPIC_MARK_CHANGED, epicId, "IM", "I2");
+            expectLastCall();
+            replay(events);
+
+            var applied = assertInstanceOf(EpicIdentityActs.Applied.class,
+                    new EpicSettingsActs(store, null).setIdentityMark(identity, requested,
+                            List.of(new EpicIdentityActs.ActiveEpic(epicId, header.title(), previous)), events),
+                    "The active epic's mark should be applied");
+
+            assertAll("the applied identity mark",
+                    () -> assertEquals(requested, applied.mark(), "The requested mark should be applied"),
+                    () -> assertEquals(previous, applied.previous(), "The old mark should be kept"),
+                    () -> assertEquals(requested, identity.read().orElseThrow().mark(),
+                            "The machine-side record should carry the new mark"));
+            verify(events);
+        }
+
+        @Test
+        @DisplayName("the identity mark act refuses a pair in use among the active epics")
+        void identityMarkActRefusesUsedPair() throws IOException {
+            var header = header(2, false, 3, Lifecycle.ACTIVE);
+            store.create(header);
+            var identity = identityStore();
+            var previous = new EpicMark("IM", EpicColour.TONE_1);
+            identity.write(new EpicIdentity(previous));
+            IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
+            replay(events);
+            var active = List.of(new EpicIdentityActs.ActiveEpic(epicId, header.title(), previous),
+                    new EpicIdentityActs.ActiveEpic("epic-other", "Epic other",
+                            new EpicMark("EO", EpicColour.TONE_2)));
+
+            var refused = assertInstanceOf(EpicIdentityActs.Refused.class,
+                    new EpicSettingsActs(store, null).setIdentityMark(identity,
+                            new EpicMark("EO", EpicColour.TONE_3), active, events),
+                    "The pair in use should be refused");
+
+            assertAll("the refused identity mark",
+                    () -> assertEquals("Epic other", refused.refusal().owner(),
+                            "The holder epic should be named"),
+                    () -> assertEquals("EO", refused.refusal().letters(), "The used pair should be named"),
+                    () -> assertEquals(previous, identity.read().orElseThrow().mark(),
+                            "A refused change should leave the stored mark"));
+            verify(events);
+        }
+
+        @Test
+        @DisplayName("an ended epic refuses the identity mark act and keeps its stored pair")
+        void endedEpicRefusesIdentityMarkAct() throws IOException {
+            var terminal = header(2, false, 3, Lifecycle.TERMINAL);
+            store.create(terminal);
+            var identity = identityStore();
+            var stored = new EpicMark("IM", EpicColour.TONE_1);
+            identity.write(new EpicIdentity(stored));
+            IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
+            replay(events);
+
+            var refused = assertInstanceOf(EpicIdentityActs.ActRefused.class,
+                    new EpicSettingsActs(store, null).setIdentityMark(identity,
+                            new EpicMark("I2", EpicColour.INDIGO),
+                            List.of(new EpicIdentityActs.ActiveEpic(epicId, terminal.title(), stored)), events),
+                    "An ended epic should refuse the mark act");
+
+            assertAll("the ended epic keeps its stored pair",
+                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, refused.refusal(),
+                            "The refusal should be act_not_available"),
+                    () -> assertEquals(stored, identity.read().orElseThrow().mark(),
+                            "The stored mark should stay untouched"));
+            verify(events);
+        }
+
+        @Test
+        @DisplayName("a released epic, its header still active, refuses the identity mark act")
+        void releasedEpicRefusesIdentityMarkAct() throws IOException {
+            var active = header(2, false, 3, Lifecycle.ACTIVE);
+            store.create(active);
+            var identity = identityStore();
+            var stored = new EpicMark("IM", EpicColour.TONE_1);
+            identity.write(new EpicIdentity(stored));
+            IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
+            replay(events);
+
+            var refused = assertInstanceOf(EpicIdentityActs.ActRefused.class,
+                    new EpicSettingsActs(store, "released").setIdentityMark(identity,
+                            new EpicMark("I2", EpicColour.INDIGO),
+                            List.of(new EpicIdentityActs.ActiveEpic(epicId, active.title(), stored)), events),
+                    "A released epic should refuse the mark act");
+
+            assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, refused.refusal(),
+                    "The refusal should be act_not_available");
+            assertEquals(stored, identity.read().orElseThrow().mark(),
+                    "The released epic keeps its stored mark");
+            verify(events);
+        }
+
+        private EpicIdentityStore identityStore() throws IOException {
+            var scope = JournalScope.epic(base, projectId, epicId);
+            Files.createDirectories(scope.pathBase());
+            LockTransaction lock = LockDoubles.holdingEverything();
+            LockManager locks = createMock(LockManager.class);
+            expect(locks.openTransaction()).andReturn(lock).anyTimes();
+            replay(locks);
+            AuditSink auditSink = createNiceMock(AuditSink.class);
+            replay(auditSink);
+            return new EpicIdentityStore(scope, locks, auditSink, Clock.fixed(AT, ZoneOffset.UTC));
         }
 
         @Test

@@ -334,12 +334,15 @@ proposal without an accepted disposition reaches no register record. Tests: `Rev
 [#_the_epics_identity_mark]
 == The epic's identity mark
 
-`EpicIdentityActs` is the engine half of an epic's identity mark (Provenance items 2, 4, 5 and 8). The epic's mark is
-kept on its machine-side record `epics/<epic_id>/identity.json` in the per-project machine store, never in the
-git-tracked epic ledger or the committed project configuration (`EpicIdentity`, `EpicIdentityCodec`,
-`EpicIdentityStore` in `core.store`; link:../../../pm-core/doc/developer/core-store.adoc#_the_identity_marks[Scope
-Stores Developer Guide § The Identity Marks]). `ActiveEpic(epicId, title, mark)` is the acts' view of one active epic of
-the project, its `mark` absent (`null`) for an unmarked record.
+`EpicIdentityActs` is the engine half of an epic's identity mark (Provenance items 2, 4, 5 and 7; deliverable 3(c) for
+the event). The epic's mark is kept on its machine-side record `epics/<epic_id>/identity.json` in the per-project
+machine store, never in the git-tracked epic ledger or the committed project configuration (`EpicIdentity`,
+`EpicIdentityCodec`, `EpicIdentityStore` in `core.store`;
+link:../../../pm-core/doc/developer/core-store.adoc#_the_identity_marks[Scope Stores Developer Guide § The Identity
+Marks]). `ActiveEpic(epicId, title, mark)` is the acts' view of one active epic of the project, its `mark` absent
+(`null`) for an unmarked record. `EpicSettingsActs.setIdentityMark` is the epic settings act: it refuses an ended epic
+with `act_not_available` before the record is touched and otherwise delegates to `EpicIdentityActs.changeInSettings`;
+the assembly's start creation calls `EpicIdentityActs.setAtStart` and stores the accepted mark on the new record.
 
 The read the form calls before the act is `propose(epicTitle, activeEpics)`: the letters by `EpicMarkProposal` over the
 title and the active epics' titles, and the first of the six tones of the project's hue that no active epic of the

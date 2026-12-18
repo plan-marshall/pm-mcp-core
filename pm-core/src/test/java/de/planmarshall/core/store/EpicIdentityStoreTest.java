@@ -117,9 +117,12 @@ class EpicIdentityStoreTest {
 
         var identity = store.read().orElseThrow();
 
-        assertNull(identity.mark(), "An older epic record should read with no mark");
-        assertEquals("{\"format_version\":1}", Files.readString(file(), UTF_8),
-                "The older record should stay unchanged");
+        assertAll("the older epic identity record",
+                () -> assertNull(identity.mark(), "An older epic record should read with no mark"),
+                () -> assertEquals("{\"format_version\":1}", Files.readString(file(), UTF_8),
+                        "The older record should stay unchanged"),
+                () -> assertEquals("{\"format_version\":1}", new String(EpicIdentityCodec.write(identity), UTF_8),
+                        "The older record should write back byte for byte"));
     }
 
     @Test

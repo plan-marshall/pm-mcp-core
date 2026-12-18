@@ -21,7 +21,9 @@ to this machine's records, not to the git-tracked epic ledger (ADR core-store/12
   act; `setAtStart(epicId, title, requested, activeEpics, events)` sets the mark at the start, where the epic does not
   exist yet and the accepted mark travels into its creation; `changeInSettings(store, epicId, title, requested,
   activeEpics, events)` writes the epic's machine-side record `epics/<epic_id>/identity.json` through
-  `EpicIdentityStore` and leaves the previous mark in its answer. The act wire name is `set_identity_mark`.
+  `EpicIdentityStore` and leaves the previous mark in its answer. `EpicSettingsActs.setIdentityMark` is the settings
+  act: it refuses an ended epic (`act_not_available`, the stored mark untouched) and otherwise delegates to
+  `changeInSettings`. The act wire name is `set_identity_mark`.
 * The pair of the letters is unique among the active epics of the project; a pair in use is refused
   `identity_mark_in_use` with the free alternatives and nothing is written or announced. The epic's own pair is not a
   conflict in its settings. An accepted change announces `epic.mark_changed` once with the epic id and the old and new

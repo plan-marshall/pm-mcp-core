@@ -27,9 +27,11 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The acts that set an epic's identity mark (Provenance items 2, 4, 5 and 8): the read the form calls for the
- * proposal, the act {@value #ACT_NAME} at {@code start-epic.ready} and in the epic's settings, and the event
- * {@code epic.mark_changed} each accepted change announces.
+ * The acts that set an epic's identity mark (Provenance items 2, 4, 5 and 7; deliverable 3(c) for the event): the
+ * read the form calls for the proposal, the act {@value #ACT_NAME} at {@code start-epic.ready} and in the epic's
+ * settings, and the event {@code epic.mark_changed} each accepted change announces. The settings act of a live epic
+ * reaches {@link #changeInSettings} through {@link EpicSettingsActs#setIdentityMark}, which guards an ended epic
+ * before this method writes anything.
  * <p>
  * The mark is kept on the epic's machine-side record {@code epics/<epic_id>/identity.json}; the pair of the letters
  * is unique among the active epics of the project, and a used pair is refused with the free alternatives and
@@ -64,7 +66,7 @@ public final class EpicIdentityActs {
     }
 
     /** The result of an epic identity mark act: the applied mark or the refusal. */
-    public sealed interface Result permits Applied, Refused {
+    public sealed interface Result permits Applied, Refused, ActRefused {
     }
 
     /**
@@ -92,6 +94,20 @@ public final class EpicIdentityActs {
 
         /** @throws NullPointerException if the refusal is {@code null} */
         public Refused {
+            Objects.requireNonNull(refusal, "refusal");
+        }
+    }
+
+    /**
+     * The act was refused on an ended epic before the mark was checked or written.
+     *
+     * @param refusal the refusal code of the act guard, {@code act_not_available}
+     * @since 0.1
+     */
+    public record ActRefused(String refusal) implements Result {
+
+        /** @throws NullPointerException if the refusal is {@code null} */
+        public ActRefused {
             Objects.requireNonNull(refusal, "refusal");
         }
     }

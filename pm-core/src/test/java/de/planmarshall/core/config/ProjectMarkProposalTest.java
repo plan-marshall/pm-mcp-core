@@ -88,18 +88,31 @@ class ProjectMarkProposalTest {
     }
 
     @Test
+    @DisplayName("a zero limit offers no free alternative")
+    void zeroLimitOffersNone() {
+        var free = IdentityLetters.freePairs("core", List.of(), Set.of(), 0);
+
+        assertEquals(List.of(), free, "A zero limit should offer no alternative");
+    }
+
+    @Test
     @DisplayName("the least-used colour of the active projects is proposed, ties in declaration order")
     void leastUsedColour() {
         var proposal = ProjectMarkProposal.propose("pm-mcp-core", List.of(),
                 List.of(IdentityColour.INDIGO, IdentityColour.INDIGO, IdentityColour.OCEAN));
         var tie = ProjectMarkProposal.propose("pm-mcp-core", List.of(),
-                List.of(IdentityColour.OCEAN, IdentityColour.OCEAN, IdentityColour.INDIGO, IdentityColour.INDIGO));
+                List.of(IdentityColour.OCEAN, IdentityColour.OCEAN, IdentityColour.INDIGO, IdentityColour.INDIGO,
+                        IdentityColour.LAGOON, IdentityColour.PINE, IdentityColour.MOSS, IdentityColour.OCHRE,
+                        IdentityColour.RUST, IdentityColour.BRICK, IdentityColour.PLUM, IdentityColour.SLATE));
+        var allOnce = ProjectMarkProposal.propose("pm-mcp-core", List.of(), List.of(IdentityColour.values()));
 
         assertAll("the least-used colour",
                 () -> assertEquals(IdentityColour.LAGOON, proposal.colour(),
                         "The first unused colour should be proposed"),
+                () -> assertEquals(IdentityColour.INDIGO, allOnce.colour(),
+                        "A positive tie should pick the first declared colour"),
                 () -> assertEquals(IdentityColour.LAGOON, tie.colour(),
-                        "A tie should pick the first colour in declaration order"));
+                        "The least-used colour should win over the used ones"));
     }
 
     @Test

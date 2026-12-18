@@ -118,6 +118,27 @@ class EpicIdentityActsTest {
     }
 
     @Test
+    @DisplayName("setting the mark at the start refuses a pair in use among the active epics")
+    void setAtStartRefusesPairInUse() {
+        var requested = mark("EO", EpicColour.TONE_3);
+        var active = List.of(new ActiveEpic("epic-two", "Epic one", mark("EO", EpicColour.TONE_2)));
+        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
+        replay(events);
+
+        var refused = assertInstanceOf(Refused.class,
+                EpicIdentityActs.setAtStart(epicId, "Identity marks", requested, active, events),
+                "The pair in use should be refused at the start");
+
+        assertAll("the start refusal",
+                () -> assertEquals(IdentityMarkRefusal.REASON, refused.refusal().reason(),
+                        "The refusal should carry the contract reason"),
+                () -> assertEquals("Epic one", refused.refusal().owner(), "The holder epic should be named"),
+                () -> assertFalse(refused.refusal().freePairs().isEmpty(),
+                        "Free alternatives should be carried"));
+        verify(events);
+    }
+
+    @Test
     @DisplayName("changing the mark in the settings writes the record and announces the pair")
     void changeInSettingsWritesAndAnnounces() {
         var previous = mark("IM", EpicColour.TONE_1);

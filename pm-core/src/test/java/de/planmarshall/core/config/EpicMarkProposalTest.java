@@ -96,10 +96,11 @@ class EpicMarkProposalTest {
     }
 
     @Test
-    @DisplayName("a hue colour on an epic keeps the proposal's letters")
+    @DisplayName("a hue colour on an epic takes no tone and keeps the proposal's letters")
     void hueColourDoesNotChangeLetters() {
-        var proposal = EpicMarkProposal.propose("Epic one", List.of(), List.of());
+        var proposal = EpicMarkProposal.propose("Epic one", List.of(),
+                List.of(EpicColour.INDIGO, EpicColour.RUST, EpicColour.SLATE));
 
-        assertEquals(new EpicMark("EO", EpicColour.TONE_1), proposal, "The default proposal is a mark");
+        assertEquals(new EpicMark("EO", EpicColour.TONE_1), proposal, "Hues should leave the tone at one");
     }
 }

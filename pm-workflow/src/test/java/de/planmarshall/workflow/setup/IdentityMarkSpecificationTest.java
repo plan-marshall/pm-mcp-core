@@ -87,7 +87,7 @@ class IdentityMarkSpecificationTest {
     }
 
     @Test
-    @DisplayName("the traceability names the classes of the identity marks")
+    @DisplayName("the traceability names the classes, act, refusal and events of the identity marks")
     void traceabilityNamesTheClasses() throws Exception {
         var traceability = traceability();
 
@@ -96,6 +96,12 @@ class IdentityMarkSpecificationTest {
                 () -> assertTrue(traceability.contains("EpicMark"), "The epic mark is traced"),
                 () -> assertTrue(traceability.contains("EpicIdentityStore"), "The epic record store is traced"),
                 () -> assertTrue(traceability.contains("ProjectMarkActs"), "The project acts are traced"),
-                () -> assertTrue(traceability.contains("EpicIdentityActs"), "The epic acts are traced"));
+                () -> assertTrue(traceability.contains("EpicIdentityActs"), "The epic acts are traced"),
+                () -> assertTrue(traceability.contains(ProjectMarkActs.ACT_NAME), "The act name is traced"),
+                () -> assertTrue(traceability.contains(IdentityMarkRefusal.REASON), "The refusal name is traced"),
+                () -> assertTrue(traceability.contains(IdentityMarkEvent.PROJECT_MARK_CHANGED.wireName()),
+                        "The project event name is traced"),
+                () -> assertTrue(traceability.contains(IdentityMarkEvent.EPIC_MARK_CHANGED.wireName()),
+                        "The epic event name is traced"));
     }
 }

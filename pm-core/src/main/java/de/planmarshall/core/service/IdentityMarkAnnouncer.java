@@ -28,5 +28,5 @@ public interface IdentityMarkAnnouncer {
      * @param oldLetters the letters pair before the change; {@code null} when the subject carried no mark
      * @param newLetters the letters pair after the change
      */
-    void announce(IdentityMarkEvent event, String subjectId, @Nullable String oldLetters, @Nullable String newLetters);
+    void announce(IdentityMarkEvent event, String subjectId, @Nullable String oldLetters, String newLetters);
 }
