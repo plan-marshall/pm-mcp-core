@@ -109,11 +109,10 @@ public record IdentifierCounters(Map<Kind, Long> values) {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(transaction, "transaction");
         var store = new WorkflowStatusStore(transaction.scope());
-        var status = store.read().orElseThrow(() -> new IllegalStateException(
+        var status = store.read(transaction).orElseThrow(() -> new IllegalStateException(
                 "The scope %s has no status document to allocate an identifier in".formatted(transaction.scope().pathBase())));
         var next = status.counters().next(kind);
-        var updated = status.withCounters(status.counters().with(kind, next));
-        store.write(transaction, updated);
+        store.update(transaction, current -> current.withCounters(current.counters().with(kind, next)));
         return next;
     }
 

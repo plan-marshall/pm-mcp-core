@@ -13,6 +13,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 /**
  * The workflow state store {@code mcp/status.json} of one plan, epic, workspace or machine scope (PM-ARCH-6: the
@@ -80,11 +81,69 @@ public final class WorkflowStatusStore {
     public void write(ScopeTransaction transaction, WorkflowStatus status) {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(status, "status");
+        requireOwnScope(transaction, status);
+        transaction.replace(storePath, WorkflowStatusCodec.write(status));
+    }
+
+    /**
+     * Reads the status the transaction would write: its staged content when the status is a replace target of the
+     * transaction already, else the store as it is on disk. A caller that composes several changes of one status in one
+     * transaction reads through this method and writes through {@link #update(ScopeTransaction, UnaryOperator)}.
+     *
+     * @param transaction an open transaction of this scope
+     * @return the status the transaction would write; empty if the status is absent
+     * @throws IllegalArgumentException if the transaction belongs to another scope
+     * @throws StoreRefusal         if the staged or stored document is unreadable
+     */
+    public Optional<WorkflowStatus> read(ScopeTransaction transaction) {
+        Objects.requireNonNull(transaction, "transaction");
+        requireOwnScope(transaction);
+        if (transaction.isTarget(store())) {
+            return transaction.targetContent(storePath)
+                    .map(document -> WorkflowStatusCodec.read(store(), document));
+        }
+        return read();
+    }
+
+    /**
+     * Applies one change to the status of the scope in the caller's transaction, reading the status the transaction
+     * would write (its staged content when the status is a target already, else the store) and replacing it as the
+     * transaction's target. Several changes of one status in one transaction compose through this method.
+     *
+     * @param transaction an open transaction of this scope
+     * @param change      the change to apply to the current status
+     * @return the status as written
+     * @throws IllegalArgumentException if the transaction belongs to another scope or the updated status is of another
+     *                                  scope
+     * @throws IllegalStateException    if the scope has no status document or the transaction was committed
+     */
+    public WorkflowStatus update(ScopeTransaction transaction, UnaryOperator<WorkflowStatus> change) {
+        Objects.requireNonNull(change, "change");
+        var current = read(transaction).orElseThrow(() -> new IllegalStateException(
+                "The scope %s has no status document to update".formatted(scope.pathBase())));
+        var updated = Objects.requireNonNull(change.apply(current), "updated status");
+        requireOwnScope(transaction, updated);
+        var document = WorkflowStatusCodec.write(updated);
+        if (transaction.isTarget(store())) {
+            transaction.replaceTargetContent(storePath, document);
+        } else {
+            transaction.replace(storePath, document);
+        }
+        return updated;
+    }
+
+    private void requireOwnScope(ScopeTransaction transaction) {
+        if (!transaction.scope().equals(scope)) {
+            throw new IllegalArgumentException("A transaction of %s does not write the status of %s"
+                    .formatted(transaction.scope().pathBase(), scope.pathBase()));
+        }
+    }
+
+    private void requireOwnScope(ScopeTransaction transaction, WorkflowStatus status) {
         if (status.scopeType() != scope.type() || !Objects.equals(status.scopeId(), scope.scopeId())) {
             throw new IllegalArgumentException("The status of the %s scope %s is not the status of the %s scope %s"
                     .formatted(status.scopeType().wireName(), status.scopeId(), scope.type().wireName(),
                             scope.scopeId()));
         }
-        transaction.replace(storePath, WorkflowStatusCodec.write(status));
     }
 }

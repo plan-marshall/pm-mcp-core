@@ -35,8 +35,11 @@ unknown kind or a negative value naming it, and never decrements or resets a cou
 keeps the copied lines and identifiers and sets the new plan scope's `decision_id` counter to the highest copied
 identifier, reading the plan status from the target transaction or the store, so the first append after the copy takes
 the following identifier. `DecisionFacts` writes the facts snapshot of a judgment decision once per distinct content
-to `decision-facts/<facts_digest>.toon`, the SHA-256 of the canonical TOON text, as a create target of the same
-transaction; an existing file is never written again.
+to `decision-facts/<facts_digest>.toon` of a plan, epic or machine scope and to
+`workspace/decision-facts/<facts_digest>.toon` of the workspace scope, the SHA-256 of the canonical TOON text, as a
+create target of the same transaction; an existing file is never written again. `WorkflowStatusStore.update` composes
+several changes of one status in one transaction (reading the staged content when the status is a target already), so
+the allocator, the amendment appender and the caller's state transition compose in the deciding transaction.
 
 == Alternatives Considered
 

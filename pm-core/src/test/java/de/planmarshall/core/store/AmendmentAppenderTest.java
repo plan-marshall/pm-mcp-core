@@ -192,4 +192,71 @@ class AmendmentAppenderTest {
                 () -> assertEquals(List.of(first, second), store.read().orElseThrow().amendments(),
                         "the status holds the superseding amendment beside the first"));
     }
+
+    @Test
+    @DisplayName("a rolled-back append leaves the amendment and its counter unchanged")
+    void rollbackLeavesAmendmentUnchanged() {
+        writeStatus(status());
+
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(transaction, scope, audit, CLOCK);
+            assertEquals("A-1", AmendmentAppender.append(write, draft(DeciderKind.OPERATOR, null)).amendmentId(),
+                    "the append should allocate A-1");
+            // closed without commit: the rollback
+        }
+        var afterRollback = store.read().orElseThrow();
+        var committed = append(draft(DeciderKind.OPERATOR, null));
+
+        assertAll(
+                () -> assertTrue(afterRollback.amendments().isEmpty(),
+                        "the rollback should leave no amendment"),
+                () -> assertEquals(0, afterRollback.counters()
+                                .counter(IdentifierCounters.Kind.AMENDMENT_ID),
+                        "the rollback should leave the counter unchanged"),
+                () -> assertEquals("A-1", committed.amendmentId(),
+                        "the next committed amendment takes A-1 again"));
+    }
+
+    @Test
+    @DisplayName("a status holding the next amendment id already refuses a duplicate amendment")
+    void duplicateAmendmentIdIsRefused() {
+        var existing = Amendment.builder().amendmentId("A-1").at(at).phase("phase-5-execute")
+                .source(DeciderKind.OPERATOR).questionId(null).text(text(2)).supersedes(null).changes(null).build();
+        writeStatus(status().withAmendments(List.of(existing)));
+
+        var refusal = assertThrows(IllegalStateException.class,
+                () -> append(draft(DeciderKind.OPERATOR, null)),
+                "an amendment id the status holds already should be refused");
+
+        assertAll(
+                () -> assertTrue(refusal.getMessage().contains("A-1"),
+                        "the refusal should name the duplicate amendment"),
+                () -> assertEquals(List.of(existing), store.read().orElseThrow().amendments(),
+                        "the refused append should add no amendment"));
+    }
+
+    @Test
+    @DisplayName("an amendment composes with a status transition in one transaction")
+    void amendmentComposesWithStatusTransition() {
+        writeStatus(status());
+
+        Amendment amendment;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(transaction, scope, audit, CLOCK);
+            store.update(write, status -> status.withState("finalize.settle-commit"));
+            amendment = AmendmentAppender.append(write, draft(DeciderKind.OPERATOR, null));
+            write.commit();
+        }
+        var read = store.read().orElseThrow();
+
+        assertAll(
+                () -> assertEquals("finalize.settle-commit", read.state(),
+                        "the status transition should survive the amendment"),
+                () -> assertEquals(List.of(amendment), read.amendments(),
+                        "the amendment should commit beside the transition"),
+                () -> assertEquals(1, read.counters().counter(IdentifierCounters.Kind.AMENDMENT_ID),
+                        "the counter should commit beside the transition"));
+    }
 }

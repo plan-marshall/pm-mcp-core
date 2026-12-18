@@ -42,12 +42,14 @@ import de.planmarshall.core.id.RoleName;
  * ({@code setup_aspect}), the loop-back accounting ({@code loop_back_iteration}, {@code outline_loop_backs},
  * {@code policy_counters}), the waiver requests ({@code waiver_requests}), the retry counts
  * ({@code retry_counters}), the CI-wait records ({@code ci_waits}), the bindings of the current state
- * ({@code active_job}, {@code active_jobs}, {@code active_tasks}), the condition overlay ({@code pending_condition})
- * and {@code updated_at}. Every other member of the closed schema that the codec carries is kept as the raw JSON
- * text it was read with ({@link #retained()}) and written back unchanged, so the engine never rewrites what another
- * component owns; a later component types a member by moving it from the retained set to the typed set, without a
- * format change. The one member the schema declares and a later plan owns ({@code outline_review_revisions}) is
- * not carried yet, so a document carrying it is refused as an undeclared member.
+ * ({@code active_job}, {@code active_jobs}, {@code active_tasks}), the condition overlay ({@code pending_condition}),
+ * the scope's identifier counters ({@code counters}, see {@link IdentifierCounters}), the intent amendments
+ * ({@code amendments}, see {@link Amendment}) and {@code updated_at}. Every other member of the closed schema that the
+ * codec carries is kept as the raw JSON text it was read with ({@link #retained()}) and written back unchanged, so the
+ * engine never rewrites what another component owns; a later component types a member by moving it from the retained
+ * set to the typed set, without a format change. The one member the schema declares and a later plan owns
+ * ({@code outline_review_revisions}) is not carried yet, so a document carrying it is refused as an undeclared
+ * member.
  * <p>
  * The record is immutable; the engine updates it through its {@code with…} copies. Its closed values (the phase, the
  * job kinds and states, the task states and outcomes, the condition kinds, the policy classes, the terminal reasons)

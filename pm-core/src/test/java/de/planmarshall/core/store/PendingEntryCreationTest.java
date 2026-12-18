@@ -217,6 +217,47 @@ class PendingEntryCreationTest {
     }
 
     @Test
+    @DisplayName("the first append after a copy continues after the highest copied id when the status follows")
+    void firstAppendAfterCopyWhenStatusWrittenAfterMove() throws Exception {
+        prepareEntry();
+        var entryFile = workspace.resolve(PendingEntryStore.entryPath(entryId, PendingEntryStore.DECISION_LOG));
+        Files.writeString(entryFile, new String(DecisionRecordCodec.write(DecisionLogTest.decided("D-0007", null)),
+                UTF_8) + "\n", UTF_8);
+        var planStatus = WorkflowStatusCodecTest.read(WorkflowStatusCodecTest.WORKSPACE).toBuilder()
+                .scopeType(JournalScopeType.PLAN).scopeId(planId).build();
+
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(workspace.lockKey());
+            transaction.acquire(plan.lockKey());
+            var workspaceWrite = ScopeTransaction.open(transaction, workspace, audit, clock);
+            var target = ScopeTransaction.open(transaction, plan, audit, clock);
+            creation.move(workspaceWrite, target, entryId);
+            new WorkflowStatusStore(plan).write(target, planStatus);
+            target.commit();
+            workspaceWrite.commit();
+        }
+
+        var planLog = new DecisionLog(plan);
+        String next;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.lockKey());
+            var write = ScopeTransaction.open(transaction, plan, audit, clock);
+            next = planLog.allocateDecisionId(write);
+            assertEquals(Optional.empty(), planLog.append(write, DecisionLogTest.decided(next, null)),
+                    "the first append after the copy should be accepted");
+            write.commit();
+        }
+
+        assertAll(
+                () -> assertEquals("D-0008", next, "the first append should continue after the copied D-0007"),
+                () -> assertEquals(8, new WorkflowStatusStore(plan).read().orElseThrow().counters()
+                        .counter(IdentifierCounters.Kind.DECISION_ID), "the plan counter should count D-0008"),
+                () -> assertEquals(List.of(DecisionLogTest.decided("D-0007", null),
+                                DecisionLogTest.decided("D-0008", null)), planLog.read().records(),
+                        "the copied and appended decision lines should both be held"));
+    }
+
+    @Test
     @DisplayName("the sources, transcript, questions and decisions move into the new scope, the directory last")
     void movesIntoTheNewScope() throws Exception {
         var manifest = prepareEntry();

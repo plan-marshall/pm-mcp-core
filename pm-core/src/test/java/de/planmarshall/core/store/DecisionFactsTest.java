@@ -152,6 +152,32 @@ class DecisionFactsTest {
     }
 
     @Test
+    @DisplayName("the workspace scope writes its snapshot below workspace/decision-facts")
+    void workspaceSnapshotLiesBelowWorkspace() throws Exception {
+        var workspace = JournalScope.workspace(base, PROJECT);
+        Files.createDirectories(workspace.journalFile().getParent());
+        var facts = facts();
+        var canonical = ToonEncoder.encode(facts);
+        var digest = StoreDigest.of(canonical.getBytes(UTF_8)).sha256();
+
+        DecisionFacts.Snapshot snapshot;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(workspace.lockKey());
+            var write = ScopeTransaction.open(transaction, workspace, audit, CLOCK);
+            snapshot = DecisionFacts.write(write, facts);
+            write.commit();
+        }
+
+        assertAll(
+                () -> assertEquals("workspace/decision-facts/" + digest + ".toon", snapshot.storePath(),
+                        "the workspace snapshot should lie below workspace"),
+                () -> assertEquals(workspace.resolve("workspace/decision-facts").resolve(digest + ".toon"),
+                        snapshot.file(), "the workspace snapshot file should be the workspace path"),
+                () -> assertEquals(canonical, Files.readString(snapshot.file(), UTF_8),
+                        "the workspace snapshot should hold the canonical TOON"));
+    }
+
+    @Test
     @DisplayName("the record's evidence.facts_digest names the snapshot file")
     void recordEvidenceNamesSnapshot() throws Exception {
         var snapshot = writeSnapshot(facts(), true);

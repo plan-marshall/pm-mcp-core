@@ -46,11 +46,16 @@ public final class AmendmentAppender {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(draft, "draft");
         var store = new WorkflowStatusStore(transaction.scope());
-        var status = store.read().orElseThrow(() -> new IllegalStateException(
+        var status = store.read(transaction).orElseThrow(() -> new IllegalStateException(
                 "The scope %s has no status document to append an amendment to"
                         .formatted(transaction.scope().pathBase())));
         var next = status.counters().next(IdentifierCounters.Kind.AMENDMENT_ID);
-        var amendment = Amendment.builder().amendmentId("A-" + next).at(draft.at()).phase(draft.phase())
+        var amendmentId = "A-" + next;
+        if (status.amendments().stream().anyMatch(existing -> existing.amendmentId().equals(amendmentId))) {
+            throw new IllegalStateException(
+                    "The status holds the amendment '%s' already and its counter lies behind it".formatted(amendmentId));
+        }
+        var amendment = Amendment.builder().amendmentId(amendmentId).at(draft.at()).phase(draft.phase())
                 .source(draft.source()).questionId(draft.questionId()).text(draft.text())
                 .supersedes(draft.supersedes()).changes(draft.changes()).build();
         if (amendment.supersedes() != null && status.amendments().stream()
@@ -58,12 +63,13 @@ public final class AmendmentAppender {
             throw new IllegalArgumentException(
                     "The status holds no amendment '%s' to supersede".formatted(amendment.supersedes()));
         }
-        var amendments = new ArrayList<>(status.amendments());
-        amendments.add(amendment);
-        var updated = status.withCounters(status.counters()
-                .with(IdentifierCounters.Kind.AMENDMENT_ID, next))
-                .withAmendments(List.copyOf(amendments));
-        store.write(transaction, updated);
+        store.update(transaction, current -> {
+            var amendments = new ArrayList<>(current.amendments());
+            amendments.add(amendment);
+            return current.withCounters(current.counters()
+                    .with(IdentifierCounters.Kind.AMENDMENT_ID, next))
+                    .withAmendments(List.copyOf(amendments));
+        });
         return amendment;
     }
 

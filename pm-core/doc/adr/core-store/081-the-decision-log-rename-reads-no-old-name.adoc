@@ -20,7 +20,8 @@ request wrote no reader of an old name, and no ADR recorded that it did not. The
 
 == Decision
 
-* `IntentCodec` reads `choices` and the decider values of `IntentRecord.Decider` only. A record that still carries
+* `IntentCodec` reads `choices` and the decider values of `DeciderKind` only (then `IntentRecord.Decider`; ADR
+  core-store/126 replaced it with the one closed set). A record that still carries
   `decisions`, or a choice whose decider is `model`, is refused whole, the refusal naming the member or the value, as
   every undeclared member of the strict reader is (standing rule R13; no backward-compatibility shims before 1.0). The
   format version stays 1.
@@ -48,5 +49,5 @@ request wrote no reader of an old name, and no ADR recorded that it did not. The
 == Source
 
 * Pull request #427 (`f3c0dd2d`), the landing of PLAN-V2-123 (carried item 21 of PLAN-V2-163)
-* link:../../../../doc/plans/decision-log-renames.adoc[Work package `decision-log-renames`]
+* Work package `decision-log-renames` (its package file is deleted by PLAN-CL-32 deliverable 4)
 * link:049-intent-and-outline-records-are-revision-stores.adoc[ADR 049]

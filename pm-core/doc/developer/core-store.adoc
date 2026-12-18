@@ -69,7 +69,9 @@ bindings of the current state (`active_job`, `active_jobs`, `active_tasks`), the
 overlay (`pending_condition`), the waiver requests of a plan (`waiver_requests`, see <<_waiver_requests>>), the instance
 version in force of a plan (`instance_version`, see <<_the_instance_version_in_force>>), the operator's pause of a plan
 (`pause`, see <<_the_operators_pause_and_the_activity_it_derives>>), the CI-wait records (`ci_waits`, see
-<<_the_ci_wait_record>>) and
+<<_the_ci_wait_record>>), the scope's identifier counters (`counters`, see
+<<_identifier_counters_and_the_allocator>>), the intent amendments (`amendments`, see
+<<_the_decision_log_and_its_decider_kinds>>) and
 `updated_at`. Every other member the codec carries is kept in `retained()` as the raw JSON text it was read with; the
 one member a later plan owns (`outline_review_revisions`) is not carried yet, so a document carrying it is
 refused as an undeclared member (see <<_adding_a_typed_member>>). The engine updates the record through its `with…` and `toBuilder()` copies; the
@@ -4371,7 +4373,8 @@ the transaction and refuses with a `Refusal` naming the reason when the log hold
 read reports a torn tail and refused lines with their line numbers while the lines around them stay readable; that read
 is the engine read behind the resource `pm://plan/{plan_id}/decision-log`, whose binding is `plan-marshall-mcp`'s.
 `DecisionFacts`:: The facts of a judgment decision: `write(transaction, toonValue)` encodes the canonical TOON text
-with `ToonEncoder`, names the file `decision-facts/<facts_digest>.toon` with the SHA-256 of that text as digest and
+with `ToonEncoder`, names the file `decision-facts/<facts_digest>.toon` (or
+`workspace/decision-facts/<facts_digest>.toon` in the workspace scope) with the SHA-256 of that text as digest and
 adds it as a create target of the caller's transaction. An existing file is never written again, a snapshot already a
 target is not added twice, and a snapshot of a task that closed without a decision is kept. The record's
 `evidence.facts_digest` names the snapshot.
@@ -4401,9 +4404,13 @@ wire names; a stored document naming an old value or an intent choice naming `se
 === The Identifier Counters and the Allocator
 The status document's `counters` member is read and written strictly over the schema's counted kinds and written in
 schema order; an empty `counters` object is omitted. `IdentifierCounters.allocate(kind, transaction)` is the one
-allocator: it reads the scope's status under the caller's lock, computes counter + 1, records it in `counters` and adds
-the updated status as a replace target of the transaction. A transaction that never commits leaves the counter as it
-was, so the next allocation takes the same number; a committed number is never reused.
+allocator: it reads the status the transaction would write (its staged content when the status is a target already,
+else the store) under the caller's lock, computes counter + 1, records it in `counters` and updates the transaction's
+status target. `WorkflowStatusStore.update(transaction, change)` is the composition point for a caller's state
+transition and the allocator or amendment appender in one transaction. A transaction that never commits leaves the
+counter as it was, so the next allocation takes the same number; a committed number is never reused. A pending entry's
+copied decision log sets the plan counter to the highest copied identifier; a scope whose counter lies behind its log
+is carried to the highest logged identifier before the next allocation.
 
 === Invariants
 

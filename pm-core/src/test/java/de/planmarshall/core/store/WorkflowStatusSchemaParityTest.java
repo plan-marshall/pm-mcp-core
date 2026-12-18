@@ -603,10 +603,43 @@ class WorkflowStatusSchemaParityTest {
                 () -> assertEquals(expectedSource, sourceEnum,
                         "the amendment source should equal the intent subset"),
                 () -> assertEquals(List.copyOf(itemProperties.keySet()), writtenMembers,
-                        "the amendment members should be written in schema order"),
-                () -> assertEquals(Set.copyOf(names(SchemaResource.array(item.get("required")))),
-                        Set.copyOf(List.of("amendment_id", "at", "phase", "source", "text")),
-                        "required amendment members should be the five"));
+                        "the amendment members should be written in schema order"));
+    }
+
+    @Test
+    @DisplayName("the required amendment members are the schema's required members")
+    void amendmentRequiredMembersEqualSchema() {
+        var amendments = SchemaResource.object(properties.get("amendments"));
+        var item = SchemaResource.object(amendments.get("items"));
+        var expected = Set.copyOf(names(SchemaResource.array(item.get("required"))));
+        var fields = new LinkedHashMap<String, String>();
+        fields.put("amendment_id", "\"A-1\"");
+        fields.put("at", "\"2026-10-12T09:00:00Z\"");
+        fields.put("phase", "\"phase-5-execute\"");
+        fields.put("source", "\"operator\"");
+        fields.put("question_id", "null");
+        fields.put("text", "\"" + Generators.letterStrings(3, 10).next() + "\"");
+        fields.put("supersedes", "null");
+        fields.put("changes", "null");
+        var required = new HashSet<String>();
+        for (var member : fields.keySet()) {
+            var without = new LinkedHashMap<>(fields);
+            without.remove(member);
+            var amendment = without.entrySet().stream()
+                    .map(entry -> "\"" + entry.getKey() + "\":" + entry.getValue())
+                    .collect(Collectors.joining(",", "{", "}"));
+            var document = WorkflowStatusCodecTest.WORKSPACE.replace("\"commit_attempt_caps\":null,",
+                    "\"commit_attempt_caps\":null,\"amendments\":[" + amendment + "],");
+            try {
+                WorkflowStatusCodecTest.read(document);
+            } catch (StoreRefusal _) {
+                required.add(member);
+            }
+        }
+
+        assertAll(
+                () -> assertFalse(expected.isEmpty(), "the schema names the required amendment members"),
+                () -> assertEquals(expected, required, "the required amendment members should equal the schema"));
     }
 
     private static List<String> amendmentMembers(String written) {

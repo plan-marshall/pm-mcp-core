@@ -210,8 +210,19 @@ public final class DecisionLog {
             throw new IllegalStateException("The decision log of %s holds a refused line %d and cannot allocate an id"
                     .formatted(scope.pathBase(), lines.refused().getFirst().line()));
         }
-        long next = entry ? lines.highestDecisionNumber() + 1
-                : IdentifierCounters.allocate(IdentifierCounters.Kind.DECISION_ID, transaction);
+        if (entry) {
+            return "D-%04d".formatted(lines.highestDecisionNumber() + 1);
+        }
+        var highest = lines.highestDecisionNumber();
+        var store = new WorkflowStatusStore(transaction.scope());
+        var status = store.read(transaction).orElseThrow(() -> new IllegalStateException(
+                "The scope %s has no status document to allocate a decision id in"
+                        .formatted(scope.pathBase())));
+        if (highest > status.counters().counter(IdentifierCounters.Kind.DECISION_ID)) {
+            store.update(transaction, current -> current.withCounters(current.counters()
+                    .with(IdentifierCounters.Kind.DECISION_ID, highest)));
+        }
+        long next = IdentifierCounters.allocate(IdentifierCounters.Kind.DECISION_ID, transaction);
         return "D-%04d".formatted(next);
     }
 
@@ -248,10 +259,50 @@ public final class DecisionLog {
             return Optional.of(new Refusal(
                     "The followed decision '%s' is not held by the decision log".formatted(record.follows())));
         }
+        if (record.event() == DecisionRecord.Event.DECIDED) {
+            var refusal = decidedIdRefusal(transaction, lines, record.decisionId());
+            if (refusal.isPresent()) {
+                return refusal;
+            }
+        }
         var block = new ByteArrayOutputStream();
         block.writeBytes(WaiverLog.line(DecisionRecordCodec.write(record)));
         transaction.append(storePath, block.toByteArray());
         return Optional.empty();
+    }
+
+    private Optional<Refusal> decidedIdRefusal(ScopeTransaction transaction, Lines lines, String decisionId) {
+        var highest = lines.highestDecisionNumber();
+        var number = decisionNumber(decisionId);
+        if (number <= highest) {
+            return Optional.of(new Refusal(
+                    "The decision id '%s' is not after the highest decision id in the log".formatted(decisionId)));
+        }
+        if (entry) {
+            var expected = "D-%04d".formatted(highest + 1);
+            return expected.equals(decisionId) ? Optional.empty() : Optional.of(new Refusal(
+                    "The decided decision id '%s' is not the next id '%s'".formatted(decisionId, expected)));
+        }
+        var store = new WorkflowStatusStore(transaction.scope());
+        if (!transaction.isTarget(store.store())) {
+            return Optional.of(new Refusal(
+                    "The decided decision '%s' takes no allocated id in this transaction".formatted(decisionId)));
+        }
+        var status = store.read(transaction);
+        if (status.isEmpty()) {
+            return Optional.of(new Refusal(
+                    "The scope %s has no status document for the decision '%s'"
+                            .formatted(scope.pathBase(), decisionId)));
+        }
+        var expected = "D-%04d".formatted(status.get().counters()
+                .counter(IdentifierCounters.Kind.DECISION_ID));
+        return expected.equals(decisionId) ? Optional.empty() : Optional.of(new Refusal(
+                "The decided decision id '%s' is not the allocated id '%s'".formatted(decisionId, expected)));
+    }
+
+    private static long decisionNumber(String decisionId) {
+        Matcher matcher = DECISION_ID.matcher(decisionId);
+        return matcher.matches() ? Long.parseLong(matcher.group(1)) : 0;
     }
 
     private static boolean holdsDecision(List<DecisionRecord> records, String decisionId) {

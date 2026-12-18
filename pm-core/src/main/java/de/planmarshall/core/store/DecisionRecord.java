@@ -129,6 +129,9 @@ public record DecisionRecord(Event event, String decisionId, @Nullable String de
                 throw new IllegalArgumentException(
                         "'%s' is a member of a corrected record".formatted(cause != null ? "cause" : "ref"));
             }
+            if (decider.waiverId() != null) {
+                throw new IllegalArgumentException("'waiver_id' is a member of a corrected overridden record");
+            }
             requirePresent(decisionPoint, "decision_point");
             requirePresent(stateId, "state_id");
             requirePresent(subject, "subject");
@@ -137,6 +140,14 @@ public record DecisionRecord(Event event, String decisionId, @Nullable String de
             requirePresent(measurements, "measurements");
         } else {
             requirePresent(cause, "cause");
+            if (decider.waiverId() != null && cause != Cause.OVERRIDDEN) {
+                throw new IllegalArgumentException("'waiver_id' belongs to the cause overridden only");
+            }
+            if (decider.channel() != null || decider.deviceId() != null || decider.answer() != null
+                    || decider.afterChat() != null) {
+                throw new IllegalArgumentException(
+                        "the operator answer's members belong to a decided record only");
+            }
             if (decisionPoint != null) {
                 throw new IllegalArgumentException("'decision_point' is a member of a decided record");
             }

@@ -43,11 +43,11 @@ class StatusAmendmentSourceTest {
     private static String amendmentDocument(String source) {
         var text = Generators.letterStrings(5, 20).next();
         var at = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
-        return WorkflowStatusCodecTest.WORKSPACE.replace("\"retry_counters\":{}",
-                "\"amendments\":[{\"amendment_id\":\"A-1\",\"at\":\"" + at
+        return WorkflowStatusCodecTest.WORKSPACE.replace("\"commit_attempt_caps\":null,",
+                "\"commit_attempt_caps\":null,\"amendments\":[{\"amendment_id\":\"A-1\",\"at\":\"" + at
                         + "\",\"phase\":\"phase-5-execute\",\"source\":\"" + source
                         + "\",\"question_id\":null,\"text\":\"" + text
-                        + "\",\"supersedes\":null,\"changes\":null}],\"retry_counters\":{}");
+                        + "\",\"supersedes\":null,\"changes\":null}],");
     }
 
     @ParameterizedTest
@@ -77,9 +77,8 @@ class StatusAmendmentSourceTest {
                 () -> assertEquals(1, status.amendments().size(), "the amendment should be read typed"),
                 () -> assertEquals(source, status.amendments().getFirst().source().wireName(),
                         "the source should round-trip as its wire name"),
-                () -> assertEquals(status, WorkflowStatusCodec.read(WorkflowStatusCodecTest.FILE,
-                                written.getBytes(UTF_8)),
-                        "the written status should read back equal"));
+                () -> assertEquals(document, written,
+                        "the status document should round-trip byte for byte"));
     }
 
     @Test

@@ -361,18 +361,21 @@ class DecisionLogTest {
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(plan.lockKey());
             var write = ScopeTransaction.open(transaction, plan, audit, CLOCK);
-            log.append(write, decided("D-0001", null));
+            var id = log.allocateDecisionId(write);
+            log.append(write, decided(id, null));
             write.commit();
         }
         Files.writeString(log.store(), "{not a decision record}\n", UTF_8, StandardOpenOption.APPEND);
+        Files.writeString(log.store(), new String(DecisionRecordCodec.write(decided("D-0002", null)), UTF_8) + "\n",
+                UTF_8, StandardOpenOption.APPEND);
         var lines = log.read();
-        var refusal = appendIn(plan, log, decided("D-0002", null));
+        var refusal = appendIn(plan, log, decided("D-0003", null));
 
         assertAll(
-                () -> assertEquals(2, lines.entries().size(), "the read should report both complete lines"),
+                () -> assertEquals(3, lines.entries().size(), "the read should report all complete lines"),
                 () -> assertEquals(1, lines.refused().size(), "the read should report the refused line"),
                 () -> assertEquals(2, lines.refused().getFirst().line(), "the refused line should keep its number"),
-                () -> assertEquals(List.of(decided("D-0001", null)), lines.records(),
+                () -> assertEquals(List.of(decided("D-0001", null), decided("D-0002", null)), lines.records(),
                         "readable lines around the refused line stay readable"),
                 () -> assertTrue(refusal.isPresent(), "a log holding a refused line should refuse the append"),
                 () -> assertTrue(refusal.orElseThrow().detail().contains("refused"),
@@ -387,7 +390,8 @@ class DecisionLogTest {
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(plan.lockKey());
             var write = ScopeTransaction.open(transaction, plan, audit, CLOCK);
-            log.append(write, decided("D-0001", null));
+            var id = log.allocateDecisionId(write);
+            log.append(write, decided(id, null));
             write.commit();
         }
         var bytesBefore = Files.readAllBytes(log.store());
@@ -401,6 +405,55 @@ class DecisionLogTest {
                 () -> assertEquals(List.of(decided("D-0001", null)), lines.records(),
                         "the complete lines should stay readable"),
                 () -> assertTrue(lines.refused().isEmpty(), "a torn tail is no refused line"));
+    }
+
+    @Test
+    @DisplayName("a decided line taking a committed id or skipping allocation is refused")
+    void decidedIdMustBeAllocatedFresh() {
+        writeStatus(plan, statusFor(plan));
+        var log = new DecisionLog(plan);
+        appendDecided(plan, log, "D-0001");
+
+        var reused = appendIn(plan, log, decided("D-0001", null));
+        var unallocated = appendIn(plan, log, decided("D-0002", null));
+
+        assertAll(
+                () -> assertTrue(reused.isPresent(), "a reused decision id should be refused"),
+                () -> assertTrue(reused.orElseThrow().detail().contains("D-0001"),
+                        "the reuse refusal should name the id"),
+                () -> assertTrue(unallocated.isPresent(), "an unallocated decision id should be refused"),
+                () -> assertTrue(unallocated.orElseThrow().detail().contains("D-0002"),
+                        "the allocation refusal should name the id"),
+                () -> assertEquals(List.of(decided("D-0001", null)), log.read().records(),
+                        "the refused appends should add no line"));
+    }
+
+    @Test
+    @DisplayName("an allocation composes with a status transition in one transaction")
+    void allocationComposesWithStatusTransition() {
+        writeStatus(plan, statusFor(plan));
+        var log = new DecisionLog(plan);
+        var store = new WorkflowStatusStore(plan);
+        String id;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.lockKey());
+            var write = ScopeTransaction.open(transaction, plan, audit, CLOCK);
+            store.update(write, status -> status.withState("finalize.settle-commit"));
+            id = log.allocateDecisionId(write);
+            assertEquals(Optional.empty(), log.append(write, decided(id, null)),
+                    "the decided record should append beside the transition");
+            write.commit();
+        }
+        var status = store.read().orElseThrow();
+
+        assertAll(
+                () -> assertEquals("D-0001", id, "the allocation should take the next id"),
+                () -> assertEquals("finalize.settle-commit", status.state(),
+                        "the status transition should survive the allocation"),
+                () -> assertEquals(1, status.counters().counter(IdentifierCounters.Kind.DECISION_ID),
+                        "the counter should be counted with the transition"),
+                () -> assertEquals(List.of(decided("D-0001", null)), log.read().records(),
+                        "the decision line should commit with the transition"));
     }
 
     @Test

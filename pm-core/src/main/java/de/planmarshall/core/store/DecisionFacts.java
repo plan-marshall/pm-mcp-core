@@ -23,9 +23,10 @@ import de.planmarshall.core.toon.ToonEncoder;
 import de.planmarshall.core.toon.ToonValue;
 
 /**
- * The facts snapshots {@code decision-facts/<facts_digest>.toon} of a scope's store (Store Schemas § Decision Log,
- * Facts Snapshot): the facts of a judgment decision written once per distinct content, where {@code facts_digest} is
- * the SHA-256 of the canonical TOON text the file holds.
+ * The facts snapshots {@code decision-facts/<facts_digest>.toon} of a scope's store (and
+ * {@code workspace/decision-facts/<facts_digest>.toon} for the workspace scope; Store Schemas § Decision Log, Facts
+ * Snapshot): the facts of a judgment decision written once per distinct content, where {@code facts_digest} is the
+ * SHA-256 of the canonical TOON text the file holds.
  * <p>
  * The snapshot is immutable: an existing file is never written again, and a snapshot whose task closed without a
  * decision is kept with the others; snapshots go only with their scope's store, or in the workspace scope with their
@@ -83,19 +84,24 @@ public final class DecisionFacts {
     public static Snapshot write(ScopeTransaction transaction, ToonValue facts) {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(facts, "facts");
+        if (transaction.scope().type() == JournalScopeType.LESSONS) {
+            throw new IllegalArgumentException("The lesson store has no decision facts");
+        }
         var toon = ToonEncoder.encode(facts);
         var bytes = toon.getBytes(StandardCharsets.UTF_8);
         var digest = StoreDigest.of(bytes).sha256();
-        var storePath = DIRECTORY + "/" + digest + SUFFIX;
+        var directory = transaction.scope().type() == JournalScopeType.WORKSPACE
+                ? "workspace/" + DIRECTORY : DIRECTORY;
+        var storePath = directory + "/" + digest + SUFFIX;
         var file = transaction.scope().resolve(storePath);
         var created = false;
         if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS) && !transaction.isTarget(file)) {
+            transaction.create(storePath, bytes);
             try {
                 Files.createDirectories(file.getParent());
             } catch (IOException e) {
                 throw new UncheckedIOException("The decision facts directory cannot be created", e);
             }
-            transaction.create(storePath, bytes);
             created = true;
         }
         return new Snapshot(digest, toon, file, storePath, created);
