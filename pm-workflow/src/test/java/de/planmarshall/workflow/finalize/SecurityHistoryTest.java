@@ -59,7 +59,7 @@ class SecurityHistoryTest {
     }
 
     private static String planId(int index) {
-        return "plan-" + CoreGenerators.lowerCaseWords(3, 10).next() + "-" + index;
+        return "plan-" + index + "-" + CoreGenerators.lowerCaseWords(3, 10).next();
     }
 
     private static String summary(int index) {

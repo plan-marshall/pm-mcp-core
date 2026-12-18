@@ -218,14 +218,14 @@ public class SecurityHistory {
             for (var finding : plan.findings()) {
                 if (qualifies(finding, footprint)) {
                     var fixCommit = fixes.getOrDefault(finding.findingId(), Optional.empty()).orElse(null);
-                    candidates.add(new Candidate(finding.createdAt(), plan.planId(), finding.findingId(),
+                    candidates.add(new Candidate(finding.createdAt(), finding.findingId(),
                             new Entry(finding.summary(), Objects.requireNonNull(finding.filePath(), "filePath"),
                                     finding.line(), plan.planId(), fixCommit)));
                 }
             }
         }
         candidates.sort(Comparator.comparing(Candidate::createdAt).reversed()
-                .thenComparing(Candidate::planId).thenComparing(Candidate::findingId));
+                .thenComparing(candidate -> candidate.entry().planId()).thenComparing(Candidate::findingId));
         var entries = candidates.stream().map(Candidate::entry).limit(MAX_ENTRIES).toList();
         return new History(entries, candidates.size(), archive.unreadable());
     }
@@ -251,10 +251,9 @@ public class SecurityHistory {
      * One matching finding with the ordering keys the {@link Entry} does not carry.
      *
      * @param createdAt the finding's creation instant
-     * @param planId    the plan id, the first tie-breaker
-     * @param findingId the finding id, the second tie-breaker
+     * @param findingId the finding id, the tie-breaker after the entry's plan id
      * @param entry     the entry the finding yields
      */
-    private record Candidate(Instant createdAt, String planId, String findingId, Entry entry) {
+    private record Candidate(Instant createdAt, String findingId, Entry entry) {
     }
 }
