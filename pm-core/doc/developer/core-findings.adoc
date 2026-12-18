@@ -57,12 +57,16 @@ is one ending; a file without a final newline still has its last line). The adap
 
 |link:{src}/DispositionSeam.java[`DispositionSeam`]
 |The disposition write seam over a stored `Finding` and a submitted disposition (Store Schemas § Server-Written
-Resolution, § Closed Suppression Reason, § A `FIX` Reply Follows the Fix): refuses with `invalid_link_args` naming
-the finding a disposition that contradicts the recorded classification, any disposition but `FIX` of a security
-finding (source `security_audit` or finding type `security_guard_removed`), or a `SUPPRESS` without its reason or
-evidence, derives the `resolution` by the specification's table and reports whether the reply is transmittable (a
-`FIX` reply only once the finding resolves `fixed`). Its five evidence
-ports (`JobRecordLookup`, `FindingLookup`,
+Resolution, § Closed Suppression Reason, § A `FIX` Reply Follows the Fix, § Re-Disposition of a Transmitted Finding):
+refuses with `invalid_link_args` naming the finding a disposition that contradicts the recorded classification, a
+record holding a refuted claim or resolved `rejected` with any submission but `claim_refuted`, any disposition but
+`FIX` of a security finding (source `security_audit` or finding type `security_guard_removed`), a `SUPPRESS` without
+its reason or evidence, and a bare re-disposition of a transmitted finding (no new `reply_text` beside the stored
+`disposition_rationale`, which also re-derives the resolution and makes the reply transmittable again); derives the
+`resolution` by the specification's table; reports whether the reply is transmittable (a `FIX` reply only once the
+finding resolves `fixed`); and for `claim_refuted` with a job id refuses a job whose executed-at lies before the
+finding's creation instant or whose cited result is blank (link:../adr/core-findings/006-the-transmitted-finding-redisposition-and-the-job-check-at-the-seam.adoc[ADR 006]).
+Its five evidence ports (`JobRecordLookup`, `FindingLookup`,
 `RuleExceptionLookup`, `GeneratedCodeLookup`, `StandingDecisionLookup`) have adapters owed to `plan-marshall-mcp`; the
 seam is tested over them with EasyMock (ADR 004).
 
@@ -192,10 +196,12 @@ final newline, a `security.ingress` on an absent path or beyond the last line, a
 finding without `file_path`, a source outside the model sources and the LF line-count rule.
 link:{test}/DispositionSeamTest.java[`DispositionSeamTest`]:: the disposition seam over EasyMock ports — the
 contradiction refusal and matched control, the security `security_audit` source and `security_guard_removed` type
-accepting only `FIX` with a finding of another type keeping its dispositions, `claim_refuted` with a job id, a
-`file:line`, a URL and a malformed reference, the `FIX` transmission gate, `SUPPRESS` without a reason, the
-`duplicate` preconditions, `rule_exception` and `generated_code` (with and without a raised head) through their
-ports, `tool_limitation`, and `ACCEPT`'s resolution by scope class and by a standing decision.
+accepting only `FIX` with a finding of another type keeping its dispositions, the re-disposition of a transmitted
+finding with a new reply and the refusal of a bare one, the pinned contradictions of a refuted claim, a rejected
+record and a recorded suppress reason, `claim_refuted` with a job id checked against the finding's creation instant and
+citing a result, a `file:line`, a URL and a malformed reference, the `FIX` transmission gate, `SUPPRESS` without a
+reason, the `duplicate` preconditions, `rule_exception` and `generated_code` (with and without a raised head) through
+their ports, `tool_limitation`, and `ACCEPT`'s resolution by scope class and by a standing decision.
 link:../../src/test/java/de/planmarshall/core/guard/ProviderNeutralityArchTest.java[`ProviderNeutralityArchTest`]:: the
 neutrality rule on the main classes, the exemption as one constant of the test, the proof that without it the rule fails
 on exactly the two exempt constants, and the controls.

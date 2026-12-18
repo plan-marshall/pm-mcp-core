@@ -2283,6 +2283,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/ArchivedFindingsStoreRe
 Documentation: link:../pm-workflow/doc/developer/workflow-verify.adoc#_declaration_bounds[Workflow Verify Developer Guide § Declaration Bounds],
 link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_security_audit_calibration_facts[Workflow Finalize Developer Guide § The Security Audit Calibration Facts],
 link:../pm-core/doc/developer/core-findings.adoc[Core Findings Developer Guide],
+link:../pm-core/doc/adr/core-findings/006-the-transmitted-finding-redisposition-and-the-job-check-at-the-seam.adoc[ADR core-findings/006],
 link:../pm-core/doc/developer/core-spi.adoc#_the_engine_ports[Core SPI Developer Guide § The Engine Ports],
 link:../pm-workflow/doc/adr/workflow-verify/048-the-security-caps-are-a-declaration-table.adoc[ADR workflow-verify/048],
 link:../pm-workflow/doc/adr/workflow-finalize/007-the-security-facts-take-values-through-ports.adoc[ADR workflow-finalize/007],

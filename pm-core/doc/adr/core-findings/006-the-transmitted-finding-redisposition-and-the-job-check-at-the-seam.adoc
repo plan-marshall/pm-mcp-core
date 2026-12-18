@@ -1,0 +1,77 @@
+= ADR core-findings 006: The Transmitted Finding's Re-Disposition and the Job Check at the Seam
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-18
+
+== Context
+
+Store Schemas § Re-Disposition of a Transmitted Finding states that a finding whose `transmit_outcome` is `sent` may
+be re-dispositioned only together with a new `reply_text`; the server then resets `transmit_outcome` to `pending`, re-derives the
+resolution and transmits again, and a bare re-disposition (same or no reply) is refused with `invalid_link_args`. The
+seam of PLAN-CL-51 refused any submitted disposition or suppress reason differing from the stored one whatever the
+transmit outcome, and had no test for the contradictions of a record holding a refuted claim, a record resolved
+`rejected` or a recorded suppress reason (`PLAN-CL-51` landing, majors M1 and M2).
+
+Store Schemas § Closed Suppression Reason and Phase Workflows § Unified Triage also state that `claim_refuted` with a
+job id resolves `rejected` only for a job of the plan executed at or after the finding's `raised_at_head` and whose
+result the record cites. The seam left the executed-at ordering to the owed job-record adapter and only refused a
+blank cited result; the test mock returned a job 30 seconds after creation, so neither the ordering nor the citation
+could fail a test.
+
+The stored reply text of the finding is its `disposition_rationale`; the finding has no separate `reply_text` member.
+The finding record carries `created_at` as the instant the finding was raised at its `raised_at_head`, and the job
+record port supplies the job's `executed_at` and cited result.
+
+== Decision
+
+1. *A transmitted finding is re-dispositioned only with a new reply.* In `DispositionSeam.evaluate`, a finding whose
+   `transmit_outcome` is `sent` requires a `reply_text` that is not blank and differs from the stored
+   `disposition_rationale`; otherwise the seam refuses with `invalid_link_args` naming the finding. With a new reply
+   the recorded disposition and suppress reason no longer contradict the submission: the resolution is re-derived from
+   the new disposition and the reply is transmittable again when the derivation allows it.
+2. *The absolute contradiction rules come first.* A record whose `evidence.claim_refuted` is true refuses every
+   submission but `SUPPRESS` with `claim_refuted`; a record whose `resolution` is `rejected` refuses every submission
+   but the same. Both are checked before the recorded disposition and suppress reason, so the refusal of a rejected
+   record names the rejection rule. A finding not yet transmitted still refuses a disposition or suppress reason that
+   contradicts its record. The three rules are pinned by tests.
+3. *The seam checks the job's executed-at and cited result.* For `claim_refuted` with a job id, `DispositionSeam`
+   refuses a resolved job whose `executed_at` lies before the finding's `created_at` (the instant it was raised at its
+   `raised_at_head`) and refuses a job whose `result` is blank (the record cites no result). A job executed at or
+   after the creation instant with a cited result resolves `rejected`. The job-record adapter still resolves only
+   jobs of the plan executed at or after the raised head; the seam's check is the independent guard.
+4. *The security finding rule covers the removed-guard type.* `DispositionSeam` refuses any disposition but `FIX` of a
+   finding whose `finding_type` is `security_guard_removed`, in addition to the `security_audit` source; a finding of
+   another type keeps its dispositions.
+
+== Alternatives Considered
+
+1. *Comparing a new reply with `transmit_disposition` or a new record member.*
+   _Rejected_: `disposition_rationale` is the stored reply text of the finding (the reply the model wrote at triage);
+   no new member or format change is needed.
+2. *Leaving the executed-at ordering to the adapter.*
+   _Rejected_: the specification states the seam's rule over the job of the plan at or after the raised head; an
+   adapter bug or a mock could otherwise accept a job that ran before the finding existed, and the landing found the
+   check had no test that could fail.
+3. *Checking only the recorded disposition and suppress reason before the absolute rules.*
+   _Rejected_: it masked the rejected-resolution rule behind the recorded-disposition contradiction for every record
+   resolved `rejected` (which must carry `claim_refuted`); the absolute rules are the stronger invariants and their
+   refusal names the actual cause.
+
+== Consequences
+
+* A re-disposition of a transmitted finding is a new disposition with a new reply; the same reply or none is refused.
+* The claim_refuted job check refuses an earlier or resultless job in the seam, independent of its adapter.
+* The removed-guard finding cannot be suppressed or accepted; only `FIX` resolves it.
+
+== Source
+
+* The plan `PLAN-CL-58` (`cl-58-security-calibration`), deliverable 5
+* `PLAN-CL-51` landing (`landings/PLAN-CL-51.md`), majors M1 and M2
+* link:../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#findings-ledger-record-findings-jsonl[Store Schemas § Findings Ledger Record]
+* link:../../../doc/specification/phase-workflows/04-finalize-step-bands.adoc[Phase Workflows § Unified Triage]
