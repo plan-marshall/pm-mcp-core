@@ -11,7 +11,9 @@ package de.planmarshall.core.domain.documentation;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -26,7 +28,8 @@ import java.util.Optional;
  * same character and length, and its content is verbatim; the nested compound and table blocks close on the same
  * delimiter that opened them. A table's {@code separator} attribute may be quoted and multi-character or non-ASCII,
  * and it is scoped to the table block it immediately precedes; a {@code format=csv} or {@code format=dsv} table uses
- * its comma or colon separator.
+ * its comma or colon separator, and a table opened by {@code ,===} or {@code :===} is a CSV or DSV table when it
+ * carries no {@code format} attribute. The separator scan of a table cell line is linear in the line length (KMP).
  *
  * @since 0.1
  */
@@ -51,9 +54,52 @@ final class BlockTracker {
     private final Deque<Delimiter> stack = new ArrayDeque<>();
     private final Deque<Boolean> tableCellAsciiDoc = new ArrayDeque<>();
     private final Deque<Boolean> tableCsv = new ArrayDeque<>();
-    private final Deque<String> tableCellSeparators = new ArrayDeque<>();
+    private final Deque<Separator> tableCellSeparators = new ArrayDeque<>();
+    private final Map<String, Separator> separators = new HashMap<>();
     private String pendingTableSeparator = "";
     private char pendingTableFormat = FORMAT_NONE;
+
+    /** One table separator with its KMP failure table, so every line is scanned once. */
+    private record Separator(String value, int[] failure) {
+
+        static Separator of(String value) {
+            return new Separator(value, failureTable(value));
+        }
+
+        private static int[] failureTable(String value) {
+            var failure = new int[value.length()];
+            var matched = 0;
+            for (int index = 1; index < value.length(); index++) {
+                while (matched > 0 && value.charAt(matched) != value.charAt(index)) {
+                    matched = failure[matched - 1];
+                }
+                if (value.charAt(matched) == value.charAt(index)) {
+                    matched++;
+                }
+                failure[index] = matched;
+            }
+            return failure;
+        }
+
+        int indexOf(String text) {
+            if (value.isEmpty()) {
+                return -1;
+            }
+            var matched = 0;
+            for (int index = 0; index < text.length(); index++) {
+                while (matched > 0 && text.charAt(index) != value.charAt(matched)) {
+                    matched = failure[matched - 1];
+                }
+                if (text.charAt(index) == value.charAt(matched)) {
+                    matched++;
+                }
+                if (matched == value.length()) {
+                    return index - value.length() + 1;
+                }
+            }
+            return -1;
+        }
+    }
 
     /** @return whether the scan is inside a literal-style block whose content is not rendered text */
     boolean inside() {
@@ -95,24 +141,47 @@ final class BlockTracker {
 
     /** @return the active table cell separator, or the empty string when the scan is outside a table */
     String tableSeparator() {
-        return insideTable() ? tableCellSeparators.peek() : "";
+        return insideTable() ? tableCellSeparators.peek().value() : "";
+    }
+
+    /** @return whether the innermost table cell's content is AsciiDoc ({@code a} style) */
+    boolean asciiDocTableCell() {
+        return insideTable() && Boolean.TRUE.equals(tableCellAsciiDoc.peek());
     }
 
     /**
-     * @param stripped  one stripped line
-     * @param separator the active table cell separator
-     * @param csv       whether the table is a CSV or DSV table
-     * @return whether the line is a table cell line
+     * @param stripped one stripped line
+     * @return whether the line is a table cell line of the active table
      */
-    static boolean isTableCellLine(String stripped, String separator, boolean csv) {
-        if (separator.isEmpty()) {
+    boolean isTableCellLine(String stripped) {
+        if (!insideTable()) {
             return false;
         }
-        if (csv) {
+        var separator = tableCellSeparators.peek();
+        if (separator.value().isEmpty()) {
+            return false;
+        }
+        if (Boolean.TRUE.equals(tableCsv.peek())) {
             return !stripped.isEmpty();
         }
-        var separatorIndex = stripped.indexOf(separator);
+        var separatorIndex = separator.indexOf(stripped);
         return separatorIndex >= 0 && cellStyle(stripped.substring(0, separatorIndex)) != '\0';
+    }
+
+    /**
+     * @param stripped one stripped line
+     * @return whether the line is a block title ({@code .Title}, no whitespace after the dot)
+     */
+    static boolean isBlockTitle(String stripped) {
+        return stripped.length() > 1 && stripped.charAt(0) == '.' && !Character.isWhitespace(stripped.charAt(1));
+    }
+
+    /**
+     * @param stripped one stripped line
+     * @return whether the line is a bracketed block attribute list
+     */
+    static boolean isAttributeList(String stripped) {
+        return stripped.startsWith("[") && stripped.endsWith("]");
     }
 
     /**
@@ -137,7 +206,7 @@ final class BlockTracker {
             return closeLiteralIfMatching(top, stripped);
         }
         if (top != null && top.kind() == Kind.TABLE) {
-            updateTableCellStyle(stripped, tableSeparator(), csvTable());
+            updateTableCellStyle(stripped);
         }
         if (top != null && matches(top, stripped)) {
             popBlock();
@@ -183,10 +252,17 @@ final class BlockTracker {
             return false;
         }
         var cellSeparator = opener.kind() == Kind.TABLE ? tableSeparatorFor(opener) : "";
-        var csv = opener.kind() == Kind.TABLE && isCsvFormat(pendingTableFormat);
+        var csv = opener.kind() == Kind.TABLE && isCsvOrDsvTable(opener);
         pushBlock(opener, cellSeparator, csv);
         clearPendingTableAttribute();
         return true;
+    }
+
+    private boolean isCsvOrDsvTable(Delimiter opener) {
+        if (isCsvFormat(pendingTableFormat)) {
+            return true;
+        }
+        return pendingTableFormat == FORMAT_NONE && (opener.marker() == ',' || opener.marker() == ':');
     }
 
     private void clearPendingTableAttribute() {
@@ -195,10 +271,40 @@ final class BlockTracker {
     }
 
     private static boolean keepsPendingTableAttribute(String stripped) {
-        return !stripped.isEmpty() && (stripped.startsWith("[") && stripped.endsWith("]")
-                || stripped.startsWith("//")
-                || stripped.length() > 1 && stripped.charAt(0) == '.'
-                && !Character.isWhitespace(stripped.charAt(1)));
+        return stripped.isEmpty() || isAttributeList(stripped) || stripped.startsWith("//")
+                || isBlockTitle(stripped) || isAttributeEntry(stripped);
+    }
+
+    private static boolean isAttributeEntry(String stripped) {
+        if (!stripped.startsWith(":")) {
+            return false;
+        }
+        var second = stripped.indexOf(':', 1);
+        if (second <= 1) {
+            return false;
+        }
+        var name = stripped.substring(1, second);
+        if (name.startsWith("!")) {
+            name = name.substring(1);
+        }
+        if (name.endsWith("!")) {
+            name = name.substring(0, name.length() - 1);
+        }
+        if (name.isEmpty()) {
+            return false;
+        }
+        var first = name.charAt(0);
+        if (!(Character.isLetterOrDigit(first) || first == '_')) {
+            return false;
+        }
+        for (int index = 1; index < name.length(); index++) {
+            var character = name.charAt(index);
+            if (!(Character.isLetterOrDigit(character) || character == '_' || character == '.'
+                    || character == '-')) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private boolean isNestedTableOutsideAsciiDocCell(Delimiter opener, Delimiter top) {
@@ -228,7 +334,7 @@ final class BlockTracker {
         if (delimiter.kind() == Kind.TABLE) {
             tableCellAsciiDoc.push(false);
             tableCsv.push(csv);
-            tableCellSeparators.push(cellSeparator);
+            tableCellSeparators.push(separators.computeIfAbsent(cellSeparator, Separator::of));
         }
     }
 
@@ -241,11 +347,15 @@ final class BlockTracker {
         }
     }
 
-    private void updateTableCellStyle(String stripped, String separator, boolean csv) {
-        if (csv || separator.isEmpty()) {
+    private void updateTableCellStyle(String stripped) {
+        if (csvTable()) {
             return;
         }
-        var separatorIndex = stripped.indexOf(separator);
+        var separator = tableCellSeparators.peek();
+        if (separator.value().isEmpty()) {
+            return;
+        }
+        var separatorIndex = separator.indexOf(stripped);
         if (separatorIndex < 0) {
             return;
         }
@@ -320,14 +430,19 @@ final class BlockTracker {
     private static int attributeValueStart(String stripped, String attribute) {
         var limit = stripped.length() - 1;
         var index = 1;
+        var found = -1;
         while (index < limit) {
             index = skipAttributeSeparators(stripped, index, limit);
-            if (stripped.startsWith(attribute, index)) {
-                return index + attribute.length();
+            if (index >= limit) {
+                break;
             }
-            index = skipAttribute(stripped, index, limit);
+            if (stripped.startsWith(attribute, index)) {
+                found = index + attribute.length();
+            }
+            var next = skipAttribute(stripped, index, limit);
+            index = next == index ? index + 1 : next;
         }
-        return -1;
+        return found;
     }
 
     private static int skipAttributeSeparators(String text, int index, int limit) {

@@ -152,16 +152,22 @@ listing and passthrough blocks (`format.trailing-whitespace`), exactly one newli
 (`format.blank-line`), no tab indentation outside literal blocks (`format.tab-indent`), and no CRLF or lone CR line
 ending (`format.line-ending`, one finding per changed file naming the first line). Every changed content line is a
 finding with `<rule>` in `format.<rule>`, and a CRLF or lone CR file carries one `format.line-ending` finding naming
-the first line; the `check` form returns the findings without writing and without returning formatted text. A file the
-formatter reports no finding for is returned unchanged over the grammar `cleanFileIsUnchanged` and the extended
-`clean.adoc` cover: block titles, table cells and closers, quoted and CSV/DSV table separators, list continuations
-before a delimited block, description-list terms and block-macro or conditional lines. The link checker and the
+the first line; the `check` form returns the findings without writing and without returning formatted text. A clean
+file is returned unchanged, including block titles, compound blocks, wrapped list items, attached paragraphs after a
+list continuation, a multi-line table cell before the closing delimiter and the rows of a comma-, colon-, CSV- or
+DSV-delimited table; a default table cell gets no blank line, an AsciiDoc (`a`) cell does, and a literal, listing or
+passthrough block keeps its trailing whitespace verbatim. Table metadata survives a blank line and an attribute entry
+and is cleared by a real paragraph; a repeated attribute key takes the last value; a `,===` or `:===` table is a CSV
+or DSV table without a `format=` attribute. The link checker and the
 formatter share one block tracker whose delimiter starts in column 0, whose indented run of four or more `-`, `.`,
 `+` or `/` is a literal paragraph that flips nothing, and whose exactly-three-backtick fence is a listing block whose
-attributes and macros are not checked (a line of four or more backticks opens no fence). A table cell line, a
+attributes and macros are not checked (a line of four or more backticks opens no fence). A line of `+` keeps the
+list context, so an attached paragraph and the next `*`, `.` or `1.` item stay in one list while an unattached
+paragraph before a list item still gains its blank line; a table cell line, a
 description-list term line and a block-macro or conditional line are no paragraph that needs a blank line, and a
 prose line such as `Note::see [x]` is a paragraph, not a block macro (Asciidoctor needs whitespace after `::` for a
-description term, and a block macro starts the line with its known name). Trailing whitespace inside a literal,
+description term, and a block macro starts the line with its known name). A multi-character table separator is
+scanned in linear time. Trailing whitespace inside a literal,
 listing or passthrough block is kept verbatim and reported by no finding.
 
 `asciidoc.validate` is a confined job of the enrolled `asciidoctor` and its enrolled Ruby interpreter, started through

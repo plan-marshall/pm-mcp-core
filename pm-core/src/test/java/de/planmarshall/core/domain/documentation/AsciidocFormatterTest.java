@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -21,6 +22,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -90,6 +92,14 @@ class AsciidocFormatterTest {
     static Stream<String> blockFollowers() {
         return Stream.of("----\ncode\n----\n", "....\nliteral\n....\n", "====\nexample\n====\n",
                 "|===\n|Cell\n|===\n");
+    }
+
+    static Stream<String> attachedParagraphForms() {
+        return Stream.of(
+                "* item\n+\nattached paragraph\n* next\n",
+                ". item\n+\nattached paragraph\n. next\n",
+                "1. item\n+\nattached paragraph\n1. next\n",
+                "* item\n+\nattached paragraph\nline two\n* next\n");
     }
 
     static Stream<Arguments> nonParagraphLines() {
@@ -317,14 +327,144 @@ class AsciidocFormatterTest {
         @Test
         @DisplayName("clears CSV handling when an explicit format overrides it")
         void explicitFormatOverridesCsv() {
-            var source = "[format=csv]\n[format=psv]\n|===\n|foo\nparagraph\n* item\n|===\n";
+            var source = "[format=csv]\n[format=psv]\n|===\na|Cell\nparagraph\n* item\n|===\n";
             var result = AsciidocFormatter.format(source, "csv-overridden.adoc");
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The overridden CSV format",
-                    () -> assertEquals(1, blanks.size(), "The table paragraph regains its list blank line"),
+                    () -> assertEquals(1, blanks.size(), "The AsciiDoc cell regains its list blank line"),
                     () -> assertTrue(result.text().contains("paragraph\n\n* item"),
-                            "The override leaves the paragraph outside CSV handling"));
+                            "The override leaves the cell in AsciiDoc style"));
+        }
+
+        @ParameterizedTest(name = "case {index}")
+        @MethodSource("de.planmarshall.core.domain.documentation.AsciidocFormatterTest#attachedParagraphForms")
+        @DisplayName("keeps the list context across a continuation line for an attached paragraph")
+        void attachedParagraphAfterContinuationNeedsNoBlankLine(String source) {
+            var result = AsciidocFormatter.format(source, "attached-paragraph.adoc");
+
+            assertAll("The attached paragraph form",
+                    () -> assertEquals(source, result.text(), "The next item keeps its list context"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No blank-line finding is reported before the next item"));
+        }
+
+        @Test
+        @DisplayName("keeps the list context across a continuation before an attached block")
+        void attachedBlockAfterContinuationKeepsListContext() {
+            var source = "* item\n+\n----\ncode\n----\n* next\n";
+            var result = AsciidocFormatter.format(source, "attached-block.adoc");
+
+            assertAll("The attached block form",
+                    () -> assertEquals(source, result.text(), "The block stays attached to the list"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No blank-line finding is reported before the block"));
+        }
+
+        @Test
+        @DisplayName("still inserts a blank line after an unattached paragraph before a list")
+        void unattachedParagraphBeforeListStillGainsBlankLine() {
+            var source = "attached paragraph\n* next\n";
+            var result = AsciidocFormatter.format(source, "unattached.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The matched unattached control",
+                    () -> assertEquals(1, blanks.size(), "The unattached paragraph reports a blank line"),
+                    () -> assertEquals(2, blanks.getFirst().line(), "The finding names the list item"),
+                    () -> assertTrue(result.text().contains("attached paragraph\n\n* next"),
+                            "The blank line is inserted before the list"));
+        }
+
+        @Test
+        @DisplayName("keeps the pending separator across a blank line without a blank before * item")
+        void pendingSeparatorSurvivesBlankLine() {
+            var source = "[separator=;]\n\n|===\na;b\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "separator-blank.adoc");
+
+            assertAll("The separator across a blank line",
+                    () -> assertEquals(source, result.text(), "The table keeps its declared separator"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No false blank line is inserted before * item"));
+        }
+
+        @Test
+        @DisplayName("keeps the pending separator across an attribute entry without a blank before * item")
+        void pendingSeparatorSurvivesAttributeEntry() {
+            var source = "[separator=;]\n:foo: bar\n|===\na;b\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "separator-entry.adoc");
+
+            assertAll("The separator across an attribute entry",
+                    () -> assertEquals(source, result.text(), "The table keeps its declared separator"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No false blank line is inserted before * item"));
+        }
+
+        @Test
+        @DisplayName("clears the pending separator when a real paragraph consumes it")
+        void pendingSeparatorClearedByParagraph() {
+            var source = "[separator=;]\nA real paragraph.\n\n|===\na|Cell\ncell paragraph\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "separator-paragraph.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The consumed separator",
+                    () -> assertEquals(1, blanks.size(), "The AsciiDoc cell reports its list blank line"),
+                    () -> assertTrue(result.text().contains("cell paragraph\n\n* item"),
+                            "The paragraph consumes the pending separator"));
+        }
+
+        @Test
+        @DisplayName("takes the last value of a repeated format attribute key")
+        void repeatedFormatAttributeKeyTakesLastValue() {
+            var source = "[format=csv,format=psv]\n|===\na|Cell\nparagraph\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "repeated-format.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The repeated format attribute",
+                    () -> assertEquals(1, blanks.size(), "The last format value governs the table"),
+                    () -> assertTrue(result.text().contains("paragraph\n\n* item"),
+                            "The AsciiDoc cell keeps its list blank line"));
+        }
+
+        @ParameterizedTest(name = "delimiter {0}")
+        @ValueSource(strings = {",===\na,b\nx,y\n* item\n,===\n", ":===\na:b\nx:y\n* item\n:===\n"})
+        @DisplayName("does not read a comma- or colon-delimited table's rows as paragraphs")
+        void commaAndColonDelimitedTablesAreCsvOrDsv(String source) {
+            var delimiter = source.startsWith(",") ? "," : ":";
+            var result = AsciidocFormatter.format(source, "delimiter-table.adoc");
+
+            assertAll("The " + delimiter + " table",
+                    () -> assertEquals(source, result.text(), "The table rows stay unchanged"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No blank-line finding is reported inside the table"));
+        }
+
+        @Test
+        @DisplayName("does not insert a blank line inside a default table cell")
+        void defaultTableCellGetsNoBlankLine() {
+            var source = "|===\n|Cell start\ncell paragraph\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "default-cell.adoc");
+
+            assertAll("The default table cell",
+                    () -> assertEquals(source, result.text(), "The default cell stays one table paragraph"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No blank line splits the default table cell"));
+        }
+
+        @Test
+        @DisplayName("scans a one-mebibyte line once with a hostile table separator")
+        void hostileTableSeparatorIsLinear() {
+            var separator = "a".repeat(5_000) + "b";
+            var huge = "a".repeat(1_048_576);
+            var source = "[separator=\"" + separator + "\"]\n|===\n" + huge + "\n|===\n"
+                    + "Sentinel paragraph.\n* sentinel item\n";
+
+            var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                    () -> AsciidocFormatter.format(source, "hostile-separator.adoc"),
+                    "The hostile separator scan finishes within the bound");
+
+            assertAll("The hostile table separator",
+                    () -> assertTrue(result.text().contains("Sentinel paragraph.\n\n* sentinel item"),
+                            "The sentinel paragraph keeps its list blank line"));
         }
 
         @Test
@@ -479,9 +619,9 @@ class AsciidocFormatterTest {
         }
 
         @Test
-        @DisplayName("still inserts a blank before a list inside a table-cell paragraph")
+        @DisplayName("still inserts a blank before a list inside an AsciiDoc table-cell paragraph")
         void paragraphInsideTableCellNeedsBlankLine() {
-            var source = "|===\n|Cell start\ncell paragraph\n* item\n|===\n";
+            var source = "|===\na|Cell start\ncell paragraph\n* item\n|===\n";
             var result = AsciidocFormatter.format(source, "table-cell.adoc");
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 

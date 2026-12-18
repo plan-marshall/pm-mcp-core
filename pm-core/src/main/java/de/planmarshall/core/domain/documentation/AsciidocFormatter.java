@@ -25,9 +25,11 @@ import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.Findings;
  * indentation outside literal blocks ({@code format.tab-indent}), and no CRLF or lone CR line ending
  * ({@code format.line-ending}). Every changed content line is a finding with its {@code format.<rule>} key, while a
  * CRLF or lone CR file yields one {@code format.line-ending} finding naming the first line; the formatter writes no
- * file and the {@code check} form returns the findings without the formatted text. A clean file is returned unchanged,
- * including block titles, compound blocks and wrapped list items, and a literal, listing or passthrough block keeps its
- * trailing whitespace verbatim.
+ * file and the {@code check} form returns the findings without the formatted text. A clean file is returned
+ * unchanged, including block titles, compound blocks, wrapped list items, attached paragraphs after a list
+ * continuation, a multi-line table cell before the closing delimiter and the rows of a comma-, colon-, CSV- or
+ * DSV-delimited table; a default table cell gets no blank line, an AsciiDoc ({@code a}) cell does, and a literal,
+ * listing or passthrough block keeps its trailing whitespace verbatim.
  *
  * @since 0.1
  */
@@ -198,12 +200,10 @@ public final class AsciidocFormatter {
             expanded.add(current);
             var toggled = blocks.toggled(currentText);
             var eligible = !toggled && !blocks.inside();
-            var tableSeparator = blocks.tableSeparator();
-            var csvTable = blocks.csvTable();
             var continuation = false;
             if (eligible) {
-                continuation = isContinuation(listContext, currentText, tableSeparator, csvTable);
-                listContext = nextListContext(listContext, currentText, tableSeparator, csvTable);
+                continuation = isContinuation(listContext, currentText, blocks);
+                listContext = nextListContext(listContext, currentText, blocks);
             } else {
                 listContext = false;
             }
@@ -218,20 +218,21 @@ public final class AsciidocFormatter {
         content.addAll(expanded);
     }
 
-    private static boolean isContinuation(boolean listContext, String currentText, String tableSeparator,
-            boolean csvTable) {
+    private static boolean isContinuation(boolean listContext, String currentText, BlockTracker blocks) {
         var stripped = currentText.strip();
-        return listContext && !stripped.isEmpty() && !startsBlock(currentText) && !isBlockTitle(stripped)
-                && isParagraph(currentText, tableSeparator, csvTable);
+        return listContext && !stripped.isEmpty() && !startsBlock(currentText)
+                && !BlockTracker.isBlockTitle(stripped) && isParagraph(currentText, blocks);
     }
 
-    private static boolean nextListContext(boolean listContext, String currentText, String tableSeparator,
-            boolean csvTable) {
+    private static boolean nextListContext(boolean listContext, String currentText, BlockTracker blocks) {
         var stripped = currentText.strip();
         if (stripped.isEmpty()) {
             return false;
         }
-        return isListItem(currentText) || listContext && isParagraph(currentText, tableSeparator, csvTable);
+        if ("+".equals(stripped)) {
+            return listContext;
+        }
+        return isListItem(currentText) || listContext && isParagraph(currentText, blocks);
     }
 
     private static boolean needsBlankLine(boolean toggled, BlockTracker blocks,
@@ -239,23 +240,23 @@ public final class AsciidocFormatter {
         if (toggled || blocks.inside() || index + 1 >= content.size()) {
             return false;
         }
+        if (blocks.insideTable() && !blocks.asciiDocTableCell()) {
+            return false;
+        }
         var nextText = content.get(index + 1).text();
         var closingBlock = (blocks.insideCompound() || blocks.insideTable()) && blocks.closes(nextText);
-        return isParagraph(currentText, blocks.tableSeparator(), blocks.csvTable()) && startsBlock(nextText)
+        return isParagraph(currentText, blocks) && startsBlock(nextText)
                 && !closingBlock && !(continuation && isListItem(nextText));
     }
 
-    private static boolean isParagraph(String line, String tableSeparator, boolean csvTable) {
+    private static boolean isParagraph(String line, BlockTracker blocks) {
         var stripped = line.strip();
-        return !(stripped.isEmpty() || "+".equals(stripped) || startsBlock(line) || isBlockTitle(stripped)
+        return !(stripped.isEmpty() || "+".equals(stripped) || startsBlock(line)
+                || BlockTracker.isBlockTitle(stripped)
                 || stripped.startsWith("[") || stripped.startsWith(":") || stripped.startsWith("//")
                 || stripped.startsWith("=") || stripped.startsWith("|")
-                || !tableSeparator.isEmpty() && BlockTracker.isTableCellLine(stripped, tableSeparator, csvTable)
+                || blocks.isTableCellLine(stripped)
                 || isDescriptionListTerm(stripped) || isBlockMacroOrConditional(stripped));
-    }
-
-    private static boolean isBlockTitle(String stripped) {
-        return stripped.length() > 1 && stripped.charAt(0) == '.' && !Character.isWhitespace(stripped.charAt(1));
     }
 
     private static boolean startsBlock(String line) {

@@ -501,18 +501,24 @@ and table delimiters are tracked in the same grammar the formatter's blank-line 
 house-rule list: `format.trailing-whitespace`, `format.final-newline`, `format.blank-line`, `format.tab-indent` and
 `format.line-ending`. Every changed content line is a warning finding with its rule; literal, listing and passthrough
 blocks keep their tabs and trailing whitespace verbatim, CRLF and lone CR line endings yield one `format.line-ending`
-finding per changed file naming the first line, and `format` and `check` report the same findings. The text of a file
-for which the formatter reports no finding is returned unchanged over the grammar `cleanFileIsUnchanged` and the
-extended `clean.adoc` cover: a block title (`.Steps`, `.Table title`), a table cell line (including a cell specifier
-before the closing `|===`, a quoted multi-character or non-ASCII `separator` such as `[separator="¦"]`, and the row
-lines of a `format=csv` or `format=dsv` table), a closing `|===` after a multi-line table cell, a list continuation
-`+` before a listing, literal, example or table block, a separator attribute line not followed by a table (it does
-not leak to a later table), a description-list term line (`Term:: value`, `Note:: see [x]`), a block-macro or
+finding per changed file naming the first line, and `format` and `check` report the same findings. A clean file is
+returned unchanged, including block titles, compound blocks, wrapped list items, attached paragraphs after a list
+continuation, a multi-line table cell before the closing delimiter and the rows of a comma-, colon-, CSV- or
+DSV-delimited table; a default table cell gets no blank line, an AsciiDoc (`a`) cell does, and a literal, listing or
+passthrough block keeps its trailing whitespace verbatim. The extended `clean.adoc` fixture and `cleanFileIsUnchanged`
+cover a table cell line (including a cell specifier before the closing `|===`, a quoted multi-character or non-ASCII
+`separator` such as `[separator="¦"]`, and the row lines of a `format=csv` or `format=dsv` table), a closing `|===`
+after a multi-line table cell, a list continuation `+` before a listing, literal, example or table block, an attached
+paragraph after `+` for `*`, `.` or `1.` items, pending table metadata that survives a blank line and an attribute
+entry (`:foo: bar`) and is cleared by a real paragraph, the last value of a repeated attribute key, a `,===` or
+`:===` table, a description-list term line (`Term:: value`, `Note:: see [x]`), a block-macro or
 conditional line (`image::x.png[]`, `include::p.adoc[]`, `ifdef::x[]`) and a prose line with `::` but no whitespace
 after it (`Note::see [x]`) as a paragraph are classified as the shared `BlockTracker` grammar reads them; no blank
 line is inserted before the closing delimiter of a compound block (`====`, `****`, `____`, `--`) or table, or
-between a wrapped list-item continuation line and the next item. `BlockTracker` holds the one table-cell grammar
-(style letters, punctuation and the separator) the formatter asks. `AsciidocFormatter.check(text, file)` is the
+between a wrapped list-item continuation line and the next item, and a default table cell receives no blank line
+while an AsciiDoc (`a`) cell does. `BlockTracker` holds the one table-cell grammar
+(style letters, punctuation and the separator) the formatter asks, and scans a multi-character separator in linear
+time. `AsciidocFormatter.check(text, file)` is the
 `check` form: it returns the findings outcome and no formatted text, and writes nothing.
 
 `AsciidoctorInvocation.prepare(enrolment, file)` builds the `asciidoc.validate` argument vector per file,

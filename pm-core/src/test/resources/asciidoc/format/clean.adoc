@@ -125,3 +125,62 @@ Term::see [x]
 Text before image::x.png[] is prose.
 
 foo::bar[baz]
+
+* attached paragraph item
++
+attached paragraph
+* next item
+
+. dotted attached item
++
+attached paragraph
+. next dotted item
+
+1. numbered attached item
++
+attached paragraph
+2. next numbered item
+
+* multi-line attached item
++
+attached paragraph line one
+line two
+* next after multi-line
+
+* block-attached item
++
+----
+code
+----
+* next after block
+
+|===
+|Cell start
+cell paragraph
+* item
+|===
+
+|===
+a|Cell start
+cell paragraph
+
+* item
+|===
+
+|===
+a|
+!===
+a!Cell
+continued paragraph
+!===
+|===
+
+,===
+a,b
+x,y
+,===
+
+:===
+a:b
+x:y
+:===
