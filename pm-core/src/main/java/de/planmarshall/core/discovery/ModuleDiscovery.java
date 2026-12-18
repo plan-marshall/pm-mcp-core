@@ -167,7 +167,7 @@ public final class ModuleDiscovery {
         var ignored = ignoredPaths(ignoredSource, diagnostics);
         var descriptors = descriptors(root, ignored, diagnostics);
         var readable = readable(root, descriptors, diagnostics);
-        var reactor = reactorMembers(root, readable.contents(), descriptors, diagnostics);
+        var reactor = reactorMembers(root, readable.contents(), descriptors, ignored, diagnostics);
         var modulePaths = modulePaths(root, descriptors, readable, reactor, diagnostics);
         var modules = new LinkedHashMap<String, Facts>();
         var treeDescriptors = new TreeMap<String, byte[]>();
@@ -178,7 +178,8 @@ public final class ModuleDiscovery {
             }
             var descriptor = descriptors.get(entry.getKey());
             treeDescriptors.put(entry.getKey(), entry.getValue());
-            parse(root, descriptor.file(), descriptor.path(), descriptor.name(), entry.getValue(), modules, diagnostics);
+            parse(root, descriptor.file(), descriptor.path(), descriptor.name(), entry.getValue(), ignored, modules,
+                    diagnostics);
         }
         for (var descriptor : descriptors.values()) {
             if (!modulePaths.contains(descriptor.path()) || readable.contents().containsKey(descriptor.path())) {
@@ -190,8 +191,8 @@ public final class ModuleDiscovery {
                             .formatted(MAX_DESCRIPTOR_BYTES)));
             fallback(root, descriptor.file().getParent(), modules, buildSystem(descriptor.name()), null, null);
         }
-        documentation(root, modules, diagnostics);
-        marshallPlugins(root, treeDescriptors, refusedDescriptors, modules, diagnostics);
+        documentation(root, ignored, modules, diagnostics);
+        marshallPlugins(root, ignored, treeDescriptors, refusedDescriptors, modules, diagnostics);
         return new ModuleDiscoverySnapshot(digest(treeDescriptors, refusedDescriptors), values(modules), diagnostics);
     }
 
@@ -228,6 +229,24 @@ public final class ModuleDiscovery {
             return Optional.empty();
         }
         return Optional.of(normalized);
+    }
+
+    /**
+     * @param root    the project root
+     * @param ignored the normalized git-ignored paths
+     * @param path    a path under the root
+     * @return whether the path or one of its ancestors below the root is git-ignored
+     */
+    static boolean isIgnored(Path root, Set<String> ignored, Path path) {
+        if (ignored.isEmpty() || !path.startsWith(root)) {
+            return false;
+        }
+        for (var current = path; current != null && current.startsWith(root); current = current.getParent()) {
+            if (!current.equals(root) && ignored.contains(repositoryPath(root, current))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Map<String, Descriptor> descriptors(Path root, Set<String> ignored,
@@ -341,8 +360,7 @@ public final class ModuleDiscovery {
             if (isBelowPyprojectTestRoot(root, ancestor, directory, descriptors, readable)) {
                 return Optional.of("a test root");
             }
-            if ((MAVEN.equals(buildSystem) || GRADLE.equals(buildSystem))
-                    && isBelowModuleTestRoot(root, ancestor, directory, buildSystem, unusable)) {
+            if (isBelowModuleTestRoot(root, ancestor, directory, unusable)) {
                 return Optional.of("a test root");
             }
         }
@@ -383,9 +401,9 @@ public final class ModuleDiscovery {
         }
     }
 
-    private static boolean isBelowModuleTestRoot(Path root, Path moduleRoot, Path directory, String buildSystem,
-            Set<String> unusable) {
-        if (!holdsDescriptor(root, moduleRoot, buildSystem, unusable)) {
+    private static boolean isBelowModuleTestRoot(Path root, Path moduleRoot, Path directory, Set<String> unusable) {
+        if (!holdsDescriptor(root, moduleRoot, MAVEN, unusable)
+                && !holdsDescriptor(root, moduleRoot, GRADLE, unusable)) {
             return false;
         }
         var segments = moduleRoot.relativize(directory);
@@ -416,7 +434,7 @@ public final class ModuleDiscovery {
     }
 
     private static Reactor reactorMembers(Path root, Map<String, byte[]> readable, Map<String, Descriptor> descriptors,
-            List<DiscoveryDiagnostic> diagnostics) {
+            Set<String> ignored, List<DiscoveryDiagnostic> diagnostics) {
         var members = new TreeMap<String, Set<String>>();
         var unusable = new TreeSet<String>(descriptors.keySet());
         unusable.removeAll(readable.keySet());
@@ -426,7 +444,7 @@ public final class ModuleDiscovery {
             try {
                 parserFor(buildSystem(descriptor.name()))
                         .ifPresent(parser -> parser.reactorMembers(root, descriptor, entry.getValue(), members,
-                                descriptors.values(), diagnostics));
+                                descriptors.values(), diagnostics, ignored));
             } catch (DescriptorParseException e) {
                 // The parse failure is reported at the descriptor's own turn; a malformed reactor names no module,
                 // so its subtree is decided by the independent-roots leg and its modules are still discovered.
@@ -528,13 +546,13 @@ public final class ModuleDiscovery {
     }
 
     private static void parse(Path root, Path descriptor, String path, String name, byte[] content,
-            Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics) {
+            Set<String> ignored, Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics) {
         var parser = parserFor(buildSystem(name));
         if (parser.isEmpty()) {
             return;
         }
         try {
-            parser.get().parseModule(root, descriptor, path, content, modules);
+            parser.get().parseModule(root, descriptor, path, content, modules, ignored);
         } catch (DescriptorParseException e) {
             diagnostics.add(new DiscoveryDiagnostic(path, e.getMessage()));
             fallback(root, descriptor.getParent(), modules, buildSystem(name), path, content);
@@ -545,9 +563,10 @@ public final class ModuleDiscovery {
         return RECORDS.find(buildSystemId).map(buildSystem -> COMPILED_PARSERS.require(buildSystem.discovery()));
     }
 
-    private static void documentation(Path root, Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics) {
+    private static void documentation(Path root, Set<String> ignored, Map<String, Facts> modules,
+            List<DiscoveryDiagnostic> diagnostics) {
         try {
-            var result = DocumentationScan.scan(root);
+            var result = DocumentationScan.scan(root, ignored);
             diagnostics.addAll(result.diagnostics());
             if (result.module() != null) {
                 documentation(result.module(), modules);
@@ -578,9 +597,12 @@ public final class ModuleDiscovery {
                 .build());
     }
 
-    private static void marshallPlugins(Path root, Map<String, byte[]> descriptors, Set<String> refused,
-            Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics) {
+    private static void marshallPlugins(Path root, Set<String> ignored, Map<String, byte[]> descriptors,
+            Set<String> refused, Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics) {
         var marketplace = root.resolve(MARKETPLACE_JSON);
+        if (isIgnored(root, ignored, marketplace)) {
+            return;
+        }
         var scan = MarshallPluginScan.scan(root);
         diagnostics.addAll(scan.diagnostics());
         if (Files.exists(marketplace, LinkOption.NOFOLLOW_LINKS)) {
@@ -592,6 +614,9 @@ public final class ModuleDiscovery {
             }
         }
         for (var bundle : scan.bundles()) {
+            if (isIgnored(root, ignored, root.resolve(bundle.path()))) {
+                continue;
+            }
             var manifest = root.resolve(bundle.path()).resolve(PLUGIN_JSON);
             var manifestPath = repositoryPath(root, manifest);
             String manifestHash = null;

@@ -152,18 +152,17 @@ public final class LanguageServerProposal {
         if (entry.isEmpty()) {
             return Optional.empty();
         }
-        Path directory;
         try {
-            directory = Path.of(entry).normalize();
+            var directory = Path.of(entry).toAbsolutePath().normalize();
+            var candidate = directory.resolve(executable).normalize();
+            if (!candidate.startsWith(directory)) {
+                return Optional.empty();
+            }
+            if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) {
+                return Optional.of(candidate);
+            }
         } catch (InvalidPathException _) {
             return Optional.empty();
-        }
-        var candidate = directory.resolve(executable).normalize();
-        if (!candidate.startsWith(directory)) {
-            return Optional.empty();
-        }
-        if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) {
-            return Optional.of(candidate);
         }
         return Optional.empty();
     }

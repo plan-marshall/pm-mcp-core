@@ -498,7 +498,7 @@ class BuildOutputParserTest {
     @Test
     @DisplayName("a speech job's success marker follows whether its output is blank")
     void speechJobMarkerFollowsBlankOutput() {
-        var spoken = uncut(job(JobId.Kind.SPEECH, "speech:transcribe"), "hello world\n");
+        var spoken = uncut(job(JobId.Kind.SPEECH, "speech:transcribe"), words().next() + "\n");
         var silent = uncut(job(JobId.Kind.SPEECH, "speech:transcribe"), " \n");
 
         assertAll(

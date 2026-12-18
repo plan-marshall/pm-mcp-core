@@ -103,6 +103,7 @@ public class BuildSystemRecordValidator {
     private static final Pattern IMPLEMENTATION_ID = Pattern.compile(IMPLEMENTATION_ID_PATTERN);
     private static final Pattern WRAPPER = Pattern.compile(WRAPPER_PATTERN);
     private static final Pattern TEMPLATE_NAME = Pattern.compile(TEMPLATE_NAME_PATTERN);
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\{([^{}]*)}");
 
     /**
      * The ids of the registries a record resolves against.
@@ -193,7 +194,7 @@ public class BuildSystemRecordValidator {
                     .discoveryTemplates(discoveryTemplates)
                     .discovery(discovery)
                     .logParser(logParser)
-                    .coverageParser(coverageParser)
+                    .coverageParser(coverageParser.orElse(null))
                     .enabled(enabled)
                     .build();
         }
@@ -281,15 +282,18 @@ public class BuildSystemRecordValidator {
             var elements = array(node, pointer, "template", 1, 64);
             var argv = new ArrayList<Argv.Element>();
             var groups = 0;
+            var literals = 0;
             for (var index = 0; index < elements.size(); index++) {
                 var element = elements.get(index);
                 var elementPointer = pointer + "/" + index;
                 if (element.isString()) {
                     var value = text(element, elementPointer, "argument", 1024);
-                    if (value.contains("{module}")) {
+                    if (value.isEmpty()) {
                         throw BuildSystemRecordRefusal.invalid(document, elementPointer,
-                                "{module} appears only inside a module-argument group");
+                                "an argument is not empty");
                     }
+                    rejectPlaceholders(value, elementPointer, false);
+                    literals++;
                     argv.add(new Argv.Literal(value));
                 } else if (element.isArray()) {
                     groups++;
@@ -303,6 +307,10 @@ public class BuildSystemRecordValidator {
                             "a template element is a string or a module-argument group");
                 }
             }
+            if (literals == 0) {
+                throw BuildSystemRecordRefusal.invalid(document, pointer,
+                        "a template carries at least one literal argument outside its module-argument group");
+            }
             return new Argv(argv);
         }
 
@@ -312,10 +320,33 @@ public class BuildSystemRecordValidator {
                 throw BuildSystemRecordRefusal.invalid(document, pointer, "a module-argument group is not empty");
             }
             var arguments = new ArrayList<String>();
+            var moduleSlot = false;
             for (var index = 0; index < elements.size(); index++) {
-                arguments.add(text(elements.get(index), pointer + "/" + index, "module argument", 1024));
+                var elementPointer = pointer + "/" + index;
+                var value = text(elements.get(index), elementPointer, "module argument", 1024);
+                if (value.isEmpty()) {
+                    throw BuildSystemRecordRefusal.invalid(document, elementPointer, "a module argument is not empty");
+                }
+                rejectPlaceholders(value, elementPointer, true);
+                moduleSlot |= value.contains("{module}");
+                arguments.add(value);
+            }
+            if (!moduleSlot) {
+                throw BuildSystemRecordRefusal.invalid(document, pointer,
+                        "a module-argument group contains {module}");
             }
             return arguments;
+        }
+
+        private void rejectPlaceholders(String value, String pointer, boolean moduleGroup) {
+            var matcher = PLACEHOLDER.matcher(value);
+            while (matcher.find()) {
+                if (!moduleGroup || !"{module}".equals(matcher.group())) {
+                    throw BuildSystemRecordRefusal.invalid(document, pointer, moduleGroup
+                            ? "a module-argument group names no placeholder but {module}: '%s'".formatted(matcher.group())
+                            : "a literal argument carries no placeholder: '%s'".formatted(matcher.group()));
+                }
+            }
         }
 
         private String implementation(String name, JsonNode node, Set<String> allowed, boolean allowsProjectScript) {
@@ -332,12 +363,12 @@ public class BuildSystemRecordValidator {
             return value;
         }
 
-        private @Nullable String coverageParser(JsonNode root) {
+        private Optional<String> coverageParser(JsonNode root) {
             var node = optional(root, NAME_COVERAGE_PARSER).orElse(null);
             if (node == null || node.isNull()) {
-                return null;
+                return Optional.empty();
             }
-            return implementation(NAME_COVERAGE_PARSER, node, registries.coverageParsers(), false);
+            return Optional.of(implementation(NAME_COVERAGE_PARSER, node, registries.coverageParsers(), false));
         }
 
         private void object(JsonNode node, String pointer, String name, Set<String> required, Set<String> allowed) {

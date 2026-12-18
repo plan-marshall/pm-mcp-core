@@ -16,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -23,6 +25,8 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.runtime.lsp.LanguageServerRecordRefusal.Outcome;
@@ -31,6 +35,7 @@ import de.planmarshall.runtime.lsp.LanguageServerRecordRefusal.Outcome;
  * {@link LanguageServerRecordValidator} keeps parity with the closed language-server record schema and refuses every
  * rule violation with its code and pointer (Domain Extensions § Catalogues as Data, Language Servers).
  */
+@EnableGeneratorController
 @DisplayName("Language-server record validation")
 class LanguageServerRecordValidatorTest {
 
@@ -105,18 +110,15 @@ class LanguageServerRecordValidatorTest {
                     Outcome.LANGUAGE_SERVER_RECORD_INVALID);
         }
 
-        @Test
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"language_id", "executable", "args", "install_hint", "file_globs"})
         @DisplayName("a missing required member is refused")
-        void missingRequiredMemberRefused() {
-            var document = """
-                    {
-                      "language_id": "java",
-                      "executable": "jdtls",
-                      "args": [],
-                      "file_globs": []
-                    }
-                    """;
-            assertRefused(refused(document), "install_hint", Outcome.LANGUAGE_SERVER_RECORD_INVALID);
+        void missingRequiredMemberRefused(String member) {
+            var document = fixture().lines()
+                    .filter(line -> !line.strip().startsWith("\"" + member + "\":"))
+                    .collect(Collectors.joining("\n"));
+
+            assertRefused(refused(document), member, Outcome.LANGUAGE_SERVER_RECORD_INVALID);
         }
 
         @Test
@@ -169,38 +171,6 @@ class LanguageServerRecordValidatorTest {
         }
 
         @Test
-        @DisplayName("a missing language_id is refused")
-        void missingLanguageIdRefused() {
-            var document = "{\"executable\": \"jdtls\", \"args\": [], \"install_hint\": \"install\","
-                    + " \"file_globs\": []}";
-            assertRefused(refused(document), "language_id", Outcome.LANGUAGE_SERVER_RECORD_INVALID);
-        }
-
-        @Test
-        @DisplayName("a missing executable is refused")
-        void missingExecutableRefused() {
-            var document = "{\"language_id\": \"java\", \"args\": [], \"install_hint\": \"install\","
-                    + " \"file_globs\": []}";
-            assertRefused(refused(document), "executable", Outcome.LANGUAGE_SERVER_RECORD_INVALID);
-        }
-
-        @Test
-        @DisplayName("a missing args member is refused")
-        void missingArgsRefused() {
-            var document = "{\"language_id\": \"java\", \"executable\": \"jdtls\", \"install_hint\": \"install\","
-                    + " \"file_globs\": []}";
-            assertRefused(refused(document), "args", Outcome.LANGUAGE_SERVER_RECORD_INVALID);
-        }
-
-        @Test
-        @DisplayName("a missing file_globs member is refused")
-        void missingFileGlobsRefused() {
-            var document = "{\"language_id\": \"java\", \"executable\": \"jdtls\", \"args\": [],"
-                    + " \"install_hint\": \"install\"}";
-            assertRefused(refused(document), "file_globs", Outcome.LANGUAGE_SERVER_RECORD_INVALID);
-        }
-
-        @Test
         @DisplayName("a non-array file_globs member is refused")
         void nonArrayFileGlobsRefused() {
             assertRefused(refused(mutated("[\"**/*.java\"]", "\"**/*.java\"")), "file_globs",
@@ -210,9 +180,10 @@ class LanguageServerRecordValidatorTest {
         @Test
         @DisplayName("an argument vector longer than the bound is refused")
         void oversizedArgsRefused() {
+            var prefix = Generators.letterStrings(4, 12).next();
             var values = new ArrayList<String>();
             for (var index = 0; index <= LanguageServerRecordValidator.MAX_ARGS; index++) {
-                values.add("--arg-" + index);
+                values.add(prefix + index);
             }
             var rendered = values.stream().map(value -> "\"" + value + "\"")
                     .collect(Collectors.joining(", "));
@@ -223,17 +194,19 @@ class LanguageServerRecordValidatorTest {
         @Test
         @DisplayName("an install hint longer than the bound is refused")
         void oversizedInstallHintRefused() {
+            var filler = Generators.letterStrings(1, 1).next();
             assertRefused(refused(mutated("Install Eclipse JDT LS and put jdtls on your login PATH.",
-                    "x".repeat(LanguageServerRecordValidator.MAX_INSTALL_HINT + 1))), "install_hint",
+                    filler.repeat(LanguageServerRecordValidator.MAX_INSTALL_HINT + 1))), "install_hint",
                     Outcome.LANGUAGE_SERVER_RECORD_INVALID);
         }
 
         @Test
         @DisplayName("a file_globs list longer than the bound is refused")
         void oversizedFileGlobsRefused() {
+            var prefix = Generators.letterStrings(4, 12).next();
             var values = new ArrayList<String>();
             for (var index = 0; index <= LanguageServerRecordValidator.MAX_FILE_GLOBS; index++) {
-                values.add("\"**/*.glob" + index + "\"");
+                values.add("\"" + prefix + index + "\"");
             }
             assertRefused(refused(mutated("[\"**/*.java\"]",
                     "[" + String.join(", ", values) + "]")), "file_globs",
@@ -368,7 +341,9 @@ class LanguageServerRecordValidatorTest {
                             "The language id grammar is the schema's"),
                     () -> assertEquals(LanguageServerRecordValidator.EXECUTABLE_PATTERN,
                             SchemaResource.object(properties.get("executable")).get("pattern"),
-                            "The executable grammar is the schema's"));
+                            "The executable grammar is the schema's"),
+                    () -> assertEquals("\\S", SchemaResource.object(properties.get("install_hint")).get("pattern"),
+                            "The nonblank install hint grammar is the schema's"));
         }
 
         @Test

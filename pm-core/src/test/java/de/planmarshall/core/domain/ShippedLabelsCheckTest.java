@@ -90,4 +90,46 @@ class ShippedLabelsCheckTest {
                 () -> assertTrue(violations.getFirst().detail().contains("skill://pm/domain/no-tech/opt"),
                         "The violation names the skill"));
     }
+
+    @Test
+    @DisplayName("a clean descriptor with JSON-escaped skill URI slashes reports no violation")
+    void escapedSkillUrisAreReadDecoded(@TempDir Path directory) throws Exception {
+        var escaped = Files.readString(fixtures().resolve("clean.json")).replace("skill://", "skill:\\/\\/");
+        Files.writeString(directory.resolve("clean.json"), escaped);
+
+        var violations = ShippedLabelsCheck.check(directory);
+
+        assertTrue(violations.isEmpty(), "The escaped clean descriptor has no violation: " + violations);
+    }
+
+    @Test
+    @DisplayName("a technology parent outside the descriptor's ecosystem is reported")
+    void technologyParentOutsideEcosystemIsReported(@TempDir Path directory) throws Exception {
+        var wrongParent = Files.readString(fixtures().resolve("clean.json"))
+                .replace("\"parent\": \"java\"", "\"parent\": \"docs\"");
+        Files.writeString(directory.resolve("clean.json"), wrongParent);
+
+        var violations = ShippedLabelsCheck.check(directory);
+
+        assertTrue(violations.stream().anyMatch(violation -> ShippedLabelsCheck.RULE_TECHNOLOGY_ECOSYSTEM
+                        .equals(violation.rule()) && violation.detail().contains("parent")),
+                "The parent outside the ecosystem is reported: " + violations);
+    }
+
+    @Test
+    @DisplayName("two descriptors declaring one technology in different ecosystems are reported")
+    void conflictingTechnologyEcosystemsAreReported(@TempDir Path directory) throws Exception {
+        Files.writeString(directory.resolve("clean.json"), Files.readString(fixtures().resolve("clean.json")));
+        var conflicting = Files.readString(fixtures().resolve("clean.json"))
+                .replace("\"domain_id\": \"clean\"", "\"domain_id\": \"clean-two\"")
+                .replace("\"ecosystem\": \"java\"", "\"ecosystem\": \"javascript\"")
+                .replace("\"parent\": \"java\"", "\"parent\": \"javascript\"");
+        Files.writeString(directory.resolve("clean-two.json"), conflicting);
+
+        var violations = ShippedLabelsCheck.check(directory);
+
+        assertTrue(violations.stream().anyMatch(violation -> ShippedLabelsCheck.RULE_TECHNOLOGY_ECOSYSTEM
+                        .equals(violation.rule()) && violation.detail().contains("belongs to ecosystem")),
+                "The conflicting technology ecosystem is reported: " + violations);
+    }
 }

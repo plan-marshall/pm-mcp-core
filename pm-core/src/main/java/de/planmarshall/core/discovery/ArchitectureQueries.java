@@ -498,7 +498,6 @@ public final class ArchitectureQueries {
                             RESOLVER_STATUS, DERIVATION_MERGE),
                     moduleGraph.resolverReports());
         }
-        var known = modulesById();
         var reverseDependents = new TreeSet<>(moduleGraph.transitiveReverseDependents(seeds));
         var repositoryWide = ImpactClosure.repositoryWideTestModules(inputs.modules(),
                 inputs.fileInventorySource().tracked());
@@ -506,7 +505,7 @@ public final class ArchitectureQueries {
         closure.addAll(reverseDependents);
         closure.addAll(repositoryWide);
         var tracked = inputs.fileInventorySource().tracked();
-        var paths = footprint != null ? footprint : pathsOf(closure, known, tracked);
+        var paths = footprint != null ? footprint : pathsOf(closure, inputs.owningModule(), tracked);
         var outcome = DeriveVerification.derive(inputs.buildMapReading(), inputs.owningModule(), paths,
                 inputs.widenedDomains(), inputs.validatingVerbs());
         var provenance = provenance(MODULES_FACT, MODULE_DISCOVERY, "reverse_dependents", DERIVATION_MERGE,
@@ -525,14 +524,12 @@ public final class ArchitectureQueries {
         };
     }
 
-    private static List<String> pathsOf(Set<String> modules, Map<String, DiscoveredModuleFacts> known,
-            Set<String> trackedPaths) {
-        var all = List.copyOf(known.values());
+    private static List<String> pathsOf(Set<String> modules, OwningModule owningModule, Set<String> trackedPaths) {
         var paths = new TreeSet<String>();
         for (var tracked : trackedPaths) {
             var path = PathAttributionMerge.normalizeSpelling(tracked);
-            var owner = ImpactClosure.owningModule(all, path);
-            if (owner != null && modules.contains(owner.moduleId())) {
+            var owner = owningModule.owner(path);
+            if (owner.isPresent() && modules.contains(owner.get())) {
                 paths.add(path);
             }
         }

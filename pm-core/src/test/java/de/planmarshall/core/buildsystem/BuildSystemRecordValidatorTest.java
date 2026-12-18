@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -238,6 +239,60 @@ class BuildSystemRecordValidatorTest {
         }
 
         @Test
+        @DisplayName("an empty literal template argument is refused")
+        void emptyLiteralArgumentRefused() {
+            var refusal = refused(mutated("\"verify\": [\"verify\"]", "\"verify\": [\"\"]"));
+
+            assertAll(
+                    () -> assertRefused(refusal, "canonical_templates", Outcome.BUILD_SYSTEM_RECORD_INVALID),
+                    () -> assertTrue(refusal.pointer().endsWith("/verify/0"),
+                            "The refusal points at the empty literal"));
+        }
+
+        @Test
+        @DisplayName("an empty module-argument string is refused")
+        void emptyModuleArgumentRefused() {
+            var refusal = refused(mutated("[\"test\", [\"-pl\", \"{module}\"]]",
+                    "[\"test\", [\"-pl\", \"\"]]"));
+
+            assertAll(
+                    () -> assertRefused(refusal, "canonical_templates", Outcome.BUILD_SYSTEM_RECORD_INVALID),
+                    () -> assertTrue(refusal.pointer().endsWith("/module-tests/1/1"),
+                            "The refusal points at the empty module argument"));
+        }
+
+        @Test
+        @DisplayName("an unknown placeholder in a literal argument is refused")
+        void unknownPlaceholderInLiteralRefused() {
+            assertRefused(refused(mutated("\"verify\": [\"verify\"]", "\"verify\": [\"{other}\"]")),
+                    "canonical_templates", Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("an unknown placeholder in a module-argument group is refused")
+        void unknownPlaceholderInModuleGroupRefused() {
+            assertRefused(refused(mutated("[\"test\", [\"-pl\", \"{module}\"]]",
+                    "[\"test\", [\"-pl\", \"{other}\"]]")),
+                    "canonical_templates", Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("a module-argument group without {module} is refused")
+        void moduleGroupWithoutModuleSlotRefused() {
+            assertRefused(refused(mutated("[\"test\", [\"-pl\", \"{module}\"]]",
+                    "[\"test\", [\"-pl\", \"fixed\"]]")),
+                    "canonical_templates", Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("a template without a literal outside the module group is refused")
+        void templateWithoutLiteralOutsideGroupRefused() {
+            assertRefused(refused(mutated("[\"test\", [\"-pl\", \"{module}\"]]",
+                    "[[\"-pl\", \"{module}\"]]")),
+                    "canonical_templates", Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
         @DisplayName("an unknown discovery implementation is refused naming it")
         void unknownDiscoveryRefused() {
             var refusal = refused(mutated("\"discovery\": \"maven\"", "\"discovery\": \"ant\""));
@@ -288,8 +343,35 @@ class BuildSystemRecordValidatorTest {
         void fixtureValidatesAgainstSchema() {
             var compiled = SchemaValidation.compile(SchemaResource.text(SCHEMA));
 
-            assertTrue(SchemaValidation.validate(compiled, fixture()).isEmpty(),
+            assertEquals(List.of(), SchemaValidation.validate(compiled, fixture()),
                     "The fixture record validates against the schema");
+        }
+
+        @Test
+        @DisplayName("the schema enforces the template constraints the loader checks")
+        void schemaEnforcesTemplateConstraints() {
+            var compiled = SchemaValidation.compile(SchemaResource.text(SCHEMA));
+            var invalid = List.of(
+                    mutated("\"verify\": [\"verify\"]", "\"verify\": [\"\"]"),
+                    mutated("\"verify\": [\"verify\"]", "\"verify\": [\"{other}\"]"),
+                    mutated("[\"test\", [\"-pl\", \"{module}\"]]",
+                            "[\"test\", [\"-pl\", \"fixed\"]]"),
+                    mutated("[\"test\", [\"-pl\", \"{module}\"]]",
+                            "[[\"-pl\", \"{module}\"]]"),
+                    mutated("[\"test\", [\"-pl\", \"{module}\"]]",
+                            "[\"test\", [\"-pl\", \"{module}\"], [\"-am\"]]"));
+
+            assertAll(
+                    () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(0)).isEmpty(),
+                            "The schema refuses an empty literal argument"),
+                    () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(1)).isEmpty(),
+                            "The schema refuses an unknown literal placeholder"),
+                    () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(2)).isEmpty(),
+                            "The schema refuses a group without {module}"),
+                    () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(3)).isEmpty(),
+                            "The schema refuses a template without a literal"),
+                    () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(4)).isEmpty(),
+                            "The schema refuses two module-argument groups"));
         }
 
         @Test
@@ -336,14 +418,14 @@ class BuildSystemRecordValidatorTest {
                             Set.copyOf(SchemaResource.array(SchemaResource.object(canonicalVerbs.get("propertyNames"))
                                     .get("enum")).stream().map(String::valueOf).toList()),
                             "The canonical verbs are the schema's enum"),
-                    () -> assertEquals(Set.of("production", "test", "config"),
+                    () -> assertEquals(Set.copyOf(Arrays.stream(BuildMapRole.values()).map(BuildMapRole::wire).toList()),
                             Set.copyOf(SchemaResource.array(SchemaResource.object(classifyProperties.get("role"))
                                     .get("enum")).stream().map(String::valueOf).toList()),
-                            "The classify roles are the schema's enum"),
-                    () -> assertEquals(Set.of("compile", "module-tests", "verify", "none"),
+                            "The classify roles are the runtime enum's"),
+                    () -> assertEquals(Set.copyOf(Arrays.stream(BuildClass.values()).map(BuildClass::wire).toList()),
                             Set.copyOf(SchemaResource.array(SchemaResource.object(classifyProperties.get("build_class"))
                                     .get("enum")).stream().map(String::valueOf).toList()),
-                            "The build classes are the schema's enum"));
+                            "The build classes are the runtime enum's"));
         }
 
         @Test

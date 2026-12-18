@@ -11,6 +11,7 @@ package de.planmarshall.core.domain;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -122,8 +123,9 @@ public class DomainDescriptorValidator {
     static final Set<String> DOMAIN_VERBS = Set.of("marker-detect", "rewrite-log-parse", "asciidoc.validate",
             "asciidoc.verify-links", "asciidoc.format");
 
-    /** The compiled arch-gate engine ids. */
-    static final Set<String> ARCH_GATE_ENGINES = Set.of("archunit", "import-linter", "dependency-cruiser");
+    /** The compiled arch-gate engine ids, derived from the engine enum. */
+    static final Set<String> ARCH_GATE_ENGINES = Set.copyOf(
+            Arrays.stream(ArchGateEngine.values()).map(ArchGateEngine::wire).toList());
 
     /** The id grammar the schema's implementation members carry; the closed set is the handed registry's. */
     static final String IMPLEMENTATION_ID_PATTERN = "^[a-z][a-z0-9.-]{0,63}$";
@@ -707,7 +709,7 @@ public class DomainDescriptorValidator {
 
         private @Nullable KitDeclaration kit(JsonNode root) {
             var node = optional(root, NAME_KIT).orElse(null);
-            if (node == null || node.isNull()) {
+            if (node == null) {
                 return null;
             }
             var pointer = pointer("", NAME_KIT);
@@ -725,7 +727,7 @@ public class DomainDescriptorValidator {
 
         private KitDeclaration.@Nullable KitTechnology kitTechnology(JsonNode kitNode, String kitPointer) {
             var node = optional(kitNode, NAME_TECHNOLOGY).orElse(null);
-            if (node == null || node.isNull()) {
+            if (node == null) {
                 return null;
             }
             var pointer = kitPointer + "/" + NAME_TECHNOLOGY;
@@ -741,7 +743,7 @@ public class DomainDescriptorValidator {
 
         private Map<String, KitDeclaration.KitSkill> kitSkills(JsonNode kitNode, String kitPointer) {
             var node = optional(kitNode, NAME_SKILLS).orElse(null);
-            if (node == null || node.isNull()) {
+            if (node == null) {
                 return Map.of();
             }
             var pointer = kitPointer + "/" + NAME_SKILLS;

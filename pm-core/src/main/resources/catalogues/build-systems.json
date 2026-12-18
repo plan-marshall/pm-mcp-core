@@ -40,7 +40,7 @@
         "compile": ["classes"],
         "test-compile": ["testClasses"],
         "module-tests": ["test", ["-p", "{module}"]],
-        "integration-tests": ["verify"],
+        "integration-tests": ["check"],
         "verify": ["check"],
         "quality-gate": ["check"],
         "coverage": ["check", "jacocoTestReport"],

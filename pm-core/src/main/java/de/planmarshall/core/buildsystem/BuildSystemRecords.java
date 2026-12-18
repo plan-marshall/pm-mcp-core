@@ -19,7 +19,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.build.CoverageParsers;
 import de.planmarshall.core.buildsystem.BuildSystemRecordValidator.Registries;
@@ -124,7 +123,7 @@ public final class BuildSystemRecords {
     private static void checkMembers(JsonNode root, String fileName) {
         for (var member : root.members().keySet()) {
             if (!Set.of(MEMBER_FORMAT_VERSION, MEMBER_RECORDS, MEMBER_RETIRED).contains(member)) {
-                throw BuildSystemRecordRefusal.invalid(fileName, "/" + member,
+                throw BuildSystemRecordRefusal.invalid(fileName, BuildSystemRecordRefusal.pointer("", member),
                         "the catalogue declares no member '%s'".formatted(member));
             }
         }
@@ -173,14 +172,5 @@ public final class BuildSystemRecords {
     /** @return the build system ids, in the catalogue's order */
     public Set<String> ids() {
         return records.keySet();
-    }
-
-    /**
-     * @param id the build system id
-     * @return the record when present, {@code null} otherwise; for internal callers that test the id before use
-     */
-    @Nullable
-    BuildSystemRecord orNull(String id) {
-        return records.get(id);
     }
 }
