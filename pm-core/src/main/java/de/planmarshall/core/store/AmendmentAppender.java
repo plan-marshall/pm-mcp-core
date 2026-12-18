@@ -23,8 +23,9 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * An append reads the status document under the caller's lock, takes the next {@code A-<n>} of the scope's
  * {@code amendment_id} counter through the allocator, refuses a {@code supersedes} the status does not hold, and adds
- * the status with the new amendment as a replace target of the caller's {@link ScopeTransaction}. A rolled-back
- * transaction therefore leaves both the amendment and its counter unchanged.
+ * the status with the new amendment as a replace target of the caller's {@link ScopeTransaction}. A status that is
+ * already a target of the transaction is composed: its staged content is read and replaced with the updated status. A
+ * rolled-back transaction therefore leaves both the amendment and its counter unchanged.
  *
  * @since 0.1
  */
@@ -38,8 +39,7 @@ public final class AmendmentAppender {
      * @param draft       the amendment without its identifier
      * @return the amendment as it was added to the status
      * @throws IllegalArgumentException if the source lies outside the amendment subset, a field lies outside its
-     *                                  grammar, the status holds no amendment the draft supersedes, or the status is a
-     *                                  target of the transaction already
+     *                                  grammar, or the status holds no amendment the draft supersedes
      * @throws IllegalStateException    if the scope has no status document or the transaction was committed
      */
     public static Amendment append(ScopeTransaction transaction, Draft draft) {

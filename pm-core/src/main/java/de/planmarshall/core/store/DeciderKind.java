@@ -10,6 +10,8 @@
 package de.planmarshall.core.store;
 
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
 
@@ -41,7 +43,8 @@ public enum DeciderKind {
     FACT("fact");
 
     /** The kinds the decision log admits: every kind but {@link #FACT}. */
-    public static final Set<DeciderKind> DECISION_LOG_SUBSET = Set.of(OPERATOR, QUORUM, ROLE, SERVER_RULE);
+    public static final Set<DeciderKind> DECISION_LOG_SUBSET = Collections
+            .unmodifiableSet(EnumSet.complementOf(EnumSet.of(FACT)));
 
     /** The kinds an intent choice and an intent amendment admit. */
     public static final Set<DeciderKind> INTENT_SUBSET = Set.of(OPERATOR, ROLE, QUORUM, FACT);

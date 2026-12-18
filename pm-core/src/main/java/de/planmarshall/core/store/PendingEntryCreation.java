@@ -20,6 +20,8 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
@@ -50,7 +52,8 @@ import de.planmarshall.core.store.SourceManifest.SourceFile;
  * manifest before it is written, a file that differs is refused, and the entry's directory goes whole in
  * {@link #finish}. The transcript is copied file by file, and a link or a special file in it refuses the move where the
  * sources refuse one; the question log is moved by {@link QuestionLog#moveEntryQuestions}; the decision store is copied
- * and deleted with the entry.
+ * and deleted with the entry, and the facts snapshots its decisions reference are copied from the workspace's
+ * {@code workspace/decision-facts/} into the plan's {@code decision-facts/}.
  * <p>
  * A special file the manifest names is refused rather than opened, because its open would block under the workspace
  * lock: the file is checked to be a regular file without following a link, and then opened without following one. The
@@ -109,7 +112,8 @@ public final class PendingEntryCreation {
      * @throws IllegalArgumentException if a transaction belongs to another scope, the target is no plan (an epic's
      *                                  sources belong to its ledger, which this move does not write), the entry does
      *                                  not exist, or a store is a target of its transaction already
-     * @throws IllegalStateException    if a transaction was committed
+     * @throws IllegalStateException    if a transaction was committed, or a facts snapshot referenced by the entry's
+     *                                  decision log is absent
      * @throws StoreRefusal             if the manifest is unreadable, a stored file differs from its manifest entry, a
      *                                  stored file the manifest names is a symbolic link, leaves the source directory,
      *                                  or is no regular file (a FIFO or another special file is refused instead of
@@ -356,8 +360,10 @@ public final class PendingEntryCreation {
 
     /**
      * Copies the entry's decision store into the target's, and deletes the entry's in the workspace transaction. The
-     * copied identifiers are kept, and the new plan scope's {@code decision_id} counter is set to the highest copied
-     * identifier, so the next append continues after it (Store Schemas § Decision Log).
+     * copied identifiers are kept, the new plan scope's {@code decision_id} counter is set to the highest copied
+     * identifier, and every referenced facts snapshot is copied from the workspace's {@code decision-facts/} into the
+     * plan's, so the next append continues after the copied log and the plan holds its evidence (Store Schemas § Decision
+     * Log).
      */
     private int copyDecision(ScopeTransaction workspaceTransaction, ScopeTransaction target, EntryId entryId) {
         var path = PendingEntryStore.entryPath(entryId, PendingEntryStore.DECISION_LOG);
@@ -365,11 +371,41 @@ public final class PendingEntryCreation {
         if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
             return 0;
         }
-        var highest = DecisionLog.ofEntry(workspace, entryId).read().highestDecisionNumber();
+        var lines = DecisionLog.ofEntry(workspace, entryId).read();
         target.create(PendingEntryStore.DECISION_LOG, read(file));
         workspaceTransaction.delete(path);
-        setDecisionCounter(target, highest);
+        setDecisionCounter(target, lines.highestDecisionNumber());
+        copyDecisionFacts(target, lines.records());
         return 1;
+    }
+
+    /**
+     * Copies the facts snapshots referenced by the entry's decisions from the workspace's
+     * {@code workspace/decision-facts/} into the target scope's {@code decision-facts/}. A snapshot already present on
+     * disk or staged in the target transaction is kept as it is.
+     *
+     * @throws IllegalStateException if a referenced snapshot is absent from the workspace
+     */
+    private void copyDecisionFacts(ScopeTransaction target, List<DecisionRecord> records) {
+        var digests = new LinkedHashSet<String>();
+        for (var record : records) {
+            if (record.evidence() != null && record.evidence().factsDigest() != null) {
+                digests.add(record.evidence().factsDigest());
+            }
+        }
+        for (var digest : digests) {
+            var sourcePath = "workspace/" + DecisionFacts.DIRECTORY + '/' + digest + DecisionFacts.SUFFIX;
+            var source = workspace.resolve(sourcePath);
+            if (!Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)) {
+                throw new IllegalStateException(
+                        "The decision facts snapshot '%s' referenced by the entry is absent".formatted(digest));
+            }
+            var relativePath = DecisionFacts.DIRECTORY + '/' + digest + DecisionFacts.SUFFIX;
+            var destination = target.scope().resolve(relativePath);
+            if (!target.isTarget(destination) && !Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+                put(target, relativePath, read(source));
+            }
+        }
     }
 
     /**

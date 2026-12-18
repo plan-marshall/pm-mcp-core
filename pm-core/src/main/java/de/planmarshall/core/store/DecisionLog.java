@@ -191,12 +191,26 @@ public final class DecisionLog {
                 line -> DecisionRecordCodec.read(file, line)), content.tornTailOffset());
     }
 
+    private Lines read(ScopeTransaction transaction) {
+        var file = store();
+        if (transaction.isReplaceTarget(file)) {
+            var content = transaction.targetContent(storePath);
+            if (content.isPresent()) {
+                var staged = new JsonlStoreFile(file, scope.lockKey()).parse(content.get());
+                return new Lines(file, staged.decode(DecisionRecord.FORMAT_VERSION,
+                        line -> DecisionRecordCodec.read(file, line)), staged.tornTailOffset());
+            }
+        }
+        return read();
+    }
+
     /**
      * Allocates the next scope-wide decision identifier: the next value of the scope's {@code decision_id} counter for
      * a plan, epic or workspace scope, counted as a target of the caller's transaction through
      * {@link IdentifierCounters#allocate}, or the highest identifier the entry's own log holds plus one for a pending
-     * entry. A transaction that is not committed leaves the counter unchanged and the same identifier is returned
-     * again.
+     * entry. The highest identifier the scope's log holds, including a log copied into the transaction before the
+     * commit, repairs a lagging counter first. A transaction that is not committed leaves the counter unchanged and the
+     * same identifier is returned again.
      *
      * @param transaction an open transaction of this log's scope, opened by the caller's lock transaction
      * @return the decision identifier, {@code D-} and at least four digits
@@ -206,7 +220,7 @@ public final class DecisionLog {
     public String allocateDecisionId(ScopeTransaction transaction) {
         Objects.requireNonNull(transaction, "transaction");
         WaiverLog.requireOwnScope(transaction, scope, "decision log");
-        var lines = read();
+        var lines = read(transaction);
         if (!lines.refused().isEmpty()) {
             throw new IllegalStateException("The decision log of %s holds a refused line %d and cannot allocate an id"
                     .formatted(scope.pathBase(), lines.refused().getFirst().line()));
@@ -224,7 +238,9 @@ public final class DecisionLog {
                     .with(IdentifierCounters.Kind.DECISION_ID, highest)));
         }
         long next = IdentifierCounters.allocate(IdentifierCounters.Kind.DECISION_ID, transaction);
-        return DECISION_ID_FORMAT.formatted(next);
+        var decisionId = DECISION_ID_FORMAT.formatted(next);
+        transaction.markDecisionAllocation(storePath, decisionId);
+        return decisionId;
     }
 
     /**
@@ -284,21 +300,11 @@ public final class DecisionLog {
             return expected.equals(decisionId) ? Optional.empty() : Optional.of(new Refusal(
                     "The decided decision id '%s' is not the next id '%s'".formatted(decisionId, expected)));
         }
-        var store = new WorkflowStatusStore(transaction.scope());
-        if (!transaction.isTarget(store.store())) {
+        if (!transaction.isDecisionAllocationMarked(storePath, decisionId)) {
             return Optional.of(new Refusal(
                     "The decided decision '%s' takes no allocated id in this transaction".formatted(decisionId)));
         }
-        var status = store.read(transaction);
-        if (status.isEmpty()) {
-            return Optional.of(new Refusal(
-                    "The scope %s has no status document for the decision '%s'"
-                            .formatted(scope.pathBase(), decisionId)));
-        }
-        var expected = DECISION_ID_FORMAT.formatted(status.get().counters()
-                .counter(IdentifierCounters.Kind.DECISION_ID));
-        return expected.equals(decisionId) ? Optional.empty() : Optional.of(new Refusal(
-                "The decided decision id '%s' is not the allocated id '%s'".formatted(decisionId, expected)));
+        return Optional.empty();
     }
 
     private static long decisionNumber(String decisionId) {

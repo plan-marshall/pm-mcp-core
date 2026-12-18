@@ -1761,9 +1761,13 @@ workspace or pending entry scope appended in the deciding transaction with the s
 `decision_id` counter or the highest identifier of the entry's log plus one, the facts snapshot written once per
 distinct content to `decision-facts/<facts_digest>.toon`, the one closed set of decider kinds with the subsets of the
 decision log, an intent choice and an intent amendment, the typed status members `counters` with its allocator and
-`amendments` with its `A-<n>` appender, and the entry copy keeping its identifiers and setting the plan counter to the
-highest copied identifier. Not implemented here: the decision points and their deciders, the producers of `corrected`
-lines, and the corpus export and the `pm://plan/{plan_id}/decision-log` binding owed to `plan-marshall-mcp`):
+`amendments` with its `A-<n>` appender, and the entry copy keeping its identifiers, copying the referenced facts
+snapshots into the plan and setting the plan counter to the highest copied identifier — with allocation repairing a
+lagging counter from the log, including a staged copied log — while the sweep keeps a workspace snapshot referenced by
+a pending entry's live decision log. Not implemented here: the decision points and their deciders, the producers of
+`corrected` lines, the assembly's guard against writing the entry after its plan copy in the interrupted promotion
+window (ADR core-store/086), and the corpus export and the `pm://plan/{plan_id}/decision-log` binding owed to
+`plan-marshall-mcp`):
 link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionRecord.java[DecisionRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionRecordCodec.java[DecisionRecordCodec],
 link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionLog.java[DecisionLog],

@@ -72,15 +72,20 @@ public record IdentifierCounters(Map<Kind, Long> values) {
 
     /**
      * @param kind  a counted identifier kind
-     * @param value the new counter, at least 0
+     * @param value the new counter, at least 0 and not below the current counter
      * @return the counters with the kind set to the value
-     * @throws IllegalArgumentException if the value is negative
+     * @throws IllegalArgumentException if the value is negative or below the current counter
      */
     public IdentifierCounters with(Kind kind, long value) {
         Objects.requireNonNull(kind, "kind");
         if (value < 0) {
             throw new IllegalArgumentException(
                     "the counter '%s' must not be negative: %d".formatted(kind.wireName(), value));
+        }
+        var current = counter(kind);
+        if (value < current) {
+            throw new IllegalArgumentException(
+                    "the counter '%s' must not decrease from %d to %d".formatted(kind.wireName(), current, value));
         }
         var copy = new LinkedHashMap<>(values);
         copy.put(kind, value);
@@ -101,9 +106,7 @@ public record IdentifierCounters(Map<Kind, Long> values) {
      * @param kind        a counted identifier kind
      * @param transaction an open transaction of the scope whose identifier is allocated
      * @return the allocated identifier number, counter + 1
-     * @throws IllegalArgumentException if the transaction belongs to another scope or the status is a target of the
-     *                                  transaction already
-     * @throws IllegalStateException    if the scope has no status document or the transaction was committed
+     * @throws IllegalStateException if the scope has no status document or the transaction was committed
      */
     public static long allocate(Kind kind, ScopeTransaction transaction) {
         Objects.requireNonNull(kind, "kind");
@@ -117,7 +120,9 @@ public record IdentifierCounters(Map<Kind, Long> values) {
     }
 
     /**
-     * One counted identifier kind of the status schema ({@code counters} properties), in schema order.
+     * One counted identifier kind of the status schema ({@code counters} properties), in schema order. The constants
+     * mirror the schema's counted kinds; {@code WorkflowStatusSchemaParityTest} pins their names and order, because the
+     * byte-stable schema is the contract and the engine adds no code-generation plugin.
      *
      * @since 0.1
      */

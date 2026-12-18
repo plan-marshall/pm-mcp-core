@@ -4366,33 +4366,40 @@ form, a missing required member and a value outside its grammar or closed set, e
 `DecisionLog`:: The append-only log `decision-log.jsonl` of a plan, an epic, the workspace (`workspace/decision-log.jsonl`)
 and a pending entry (`pending/<entry_id>/decision-log.jsonl`, `ofEntry(workspace, entryId)`), modelled on
 `QuestionLog`. `allocateDecisionId(transaction)` takes the next `D-<n>` from the scope's `decision_id` counter through
-`IdentifierCounters.allocate` in the caller's transaction; a pending entry, which has no status and no counters, takes
-the highest identifier its own log holds plus one. `append(transaction, record)` adds the line as an append target of
-the transaction and refuses with a `Refusal` naming the reason when the log holds a refused line (fail closed), when a
-`corrected` line or a `follows` names a decision the log does not hold; nothing is added to the transaction then. A
-read reports a torn tail and refused lines with their line numbers while the lines around them stay readable; that read
-is the engine read behind the resource `pm://plan/{plan_id}/decision-log`, whose binding is `plan-marshall-mcp`'s.
+`IdentifierCounters.allocate` in the caller's transaction; it first repairs a lagging counter to the highest
+identifier the log holds (reading a copied log staged as a target in the same transaction), then records the
+allocation in the transaction. A pending entry, which has no status and no counters, takes the highest identifier its
+own log holds plus one. `append(transaction, record)` adds the line as an append target of the transaction; a decided
+line requires its identifier to have been allocated by the same transaction, and the append refuses with a `Refusal`
+naming the reason when the log holds a refused line (fail closed), when a `corrected` line or a `follows` names a
+decision the log does not hold, or when a decided line carries no allocation of the transaction; nothing is added to
+the transaction then. A read reports a torn tail and refused lines with their line numbers while the lines around them
+stay readable; that read is the engine read behind the resource `pm://plan/{plan_id}/decision-log`, whose binding is
+`plan-marshall-mcp`'s.
 `DecisionFacts`:: The facts of a judgment decision: `write(transaction, toonValue)` encodes the canonical TOON text
 with `ToonEncoder`, names the file `decision-facts/<facts_digest>.toon` (or
 `workspace/decision-facts/<facts_digest>.toon` in the workspace scope) with the SHA-256 of that text as digest and
-adds it as a create target of the caller's transaction. An existing file is never written again, a snapshot already a
-target is not added twice, and a snapshot of a task that closed without a decision is kept. The record's
-`evidence.facts_digest` names the snapshot.
+adds it as a create target of the caller's transaction after creating its directory and checking the transaction is
+open. An existing file is never written again, a snapshot already a target is not added twice, and a snapshot of a task
+that closed without a decision is kept. The record's `evidence.facts_digest` names the snapshot.
 `IdentifierCounters`:: The typed status member `counters` (<<_identifier_counters_and_the_allocator>>): the scope's
-identifier counters over every counted kind of `status.schema.json`. `allocate(kind, transaction)` computes counter + 1,
-sets the counter and updates the transaction's status target (`WorkflowStatusStore.update` composes it with the
-caller's state transition), so a rolled-back transaction leaves the counter unchanged and a committed identifier is
-never reused. An unknown kind or a negative value is refused naming it. `amendment_id` and `decision_id` are the kinds
-this plan allocates.
+identifier counters over every counted kind of `status.schema.json`. `with(kind, value)` refuses a decrease and a
+negative value naming the kind. `allocate(kind, transaction)` computes counter + 1, sets the counter and updates the
+transaction's status target (`WorkflowStatusStore.update` composes it with the caller's state transition), so a
+rolled-back transaction leaves the counter unchanged and a committed identifier is never reused. An unknown kind is
+refused naming it. `amendment_id` and `decision_id` are the kinds this plan allocates.
 `Amendment` / `AmendmentAppender`:: One intent amendment of the typed status member `amendments`: `amendment_id`
 (`A-<n>`), `at`, `phase`, `source` of the intent subset, `question_id`, `text`, `supersedes` and `changes` (the intent
 record's `AC`/`DC`/`CN`/`NG` ids or `null`). `AmendmentAppender.append(transaction, draft)` reads the status under the
-caller's lock, refuses a `supersedes` the status does not hold, takes the next `A-<n>` from the `amendment_id`
-counter and adds the status with the new amendment as a replace target of the transaction; every writer of an intent
-amendment appends through it.
+caller's lock (its staged content when the status is a target already), refuses a `supersedes` the status does not
+hold, takes the next `A-<n>` from the `amendment_id` counter and adds the status with the new amendment as a replace
+target of the transaction; every writer of an intent amendment appends through it.
 `PendingEntryCreation`:: The entry's decision store is copied into the plan's `decision-log.jsonl` keeping its lines
-and identifiers; the plan's `decision_id` counter is set to the highest copied identifier, so the first append after
-the copy takes the identifier after it.
+and identifiers; each facts snapshot referenced by the copied decisions is copied from the workspace's
+`workspace/decision-facts/` into the plan's `decision-facts/`; and the plan's `decision_id` counter is set to the
+highest copied identifier when the plan status exists or is staged. Allocation also repairs a lagging counter from the
+copied log, including a staged copied log in the move transaction, so the first append after the copy takes the
+identifier after it.
 
 [#_one_decider_kind_type_with_subsets]
 === One Decider Kind Type with Subsets
@@ -4409,9 +4416,10 @@ allocator: it reads the status the transaction would write (its staged content w
 else the store) under the caller's lock, computes counter + 1, records it in `counters` and updates the transaction's
 status target. `WorkflowStatusStore.update(transaction, change)` is the composition point for a caller's state
 transition and the allocator or amendment appender in one transaction. A transaction that never commits leaves the
-counter as it was, so the next allocation takes the same number; a committed number is never reused. A pending entry's
-copied decision log sets the plan counter to the highest copied identifier; a scope whose counter lies behind its log
-is carried to the highest logged identifier before the next allocation.
+counter as it was, so the next allocation takes the same number; a committed number is never reused.
+`IdentifierCounters.with` refuses a decrease, and a pending entry's copied decision log sets the plan counter to the
+highest copied identifier; a scope whose counter lies behind its log is carried to the highest logged identifier before
+the next allocation.
 
 === Invariants
 
@@ -4421,7 +4429,9 @@ is carried to the highest logged identifier before the next allocation.
   takes the highest identifier its own log holds plus one; a corrected line carries no identifier of its own.
 * A log that holds a line refused when read refuses every append; the refusal adds no target to the transaction.
 * `decision-facts/<facts_digest>.toon` (and `workspace/decision-facts/<facts_digest>.toon` in the workspace scope) is
-  immutable: an existing file is never written again.
+  immutable: an existing file is never written again. A promotion copies each snapshot referenced by the copied
+  decisions into the plan's `decision-facts/`, and the workspace residue sweep keeps a snapshot referenced by a live
+  pending entry's decision log.
 
 === Failure Modes
 

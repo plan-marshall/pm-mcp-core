@@ -18,11 +18,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.core.JsonEncoding;
 import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Instant;
@@ -612,15 +615,13 @@ class WorkflowStatusSchemaParityTest {
         var amendments = SchemaResource.object(properties.get("amendments"));
         var item = SchemaResource.object(amendments.get("items"));
         var expected = Set.copyOf(names(SchemaResource.array(item.get("required"))));
-        var fields = new LinkedHashMap<String, String>();
-        fields.put("amendment_id", "\"A-1\"");
-        fields.put("at", "\"2026-10-12T09:00:00Z\"");
-        fields.put("phase", "\"phase-5-execute\"");
-        fields.put("source", "\"operator\"");
-        fields.put("question_id", "null");
-        fields.put("text", "\"" + Generators.letterStrings(3, 10).next() + "\"");
-        fields.put("supersedes", "null");
-        fields.put("changes", "null");
+        var complete = Amendment.builder().amendmentId("A-1").at(Instant.parse("2026-10-12T09:00:00Z"))
+                .phase("phase-5-execute").source(DeciderKind.OPERATOR).questionId("Q-001").text(text(2))
+                .supersedes("A-0").changes(List.of("AC-1")).build();
+        var written = new String(WorkflowStatusCodec.write(
+                        WorkflowStatusCodecTest.read(WorkflowStatusCodecTest.WORKSPACE).withAmendments(List.of(complete))),
+                UTF_8);
+        var fields = amendmentFields(written);
         var required = new HashSet<String>();
         for (var member : fields.keySet()) {
             var without = new LinkedHashMap<>(fields);
@@ -640,6 +641,50 @@ class WorkflowStatusSchemaParityTest {
         assertAll(
                 () -> assertFalse(expected.isEmpty(), "the schema names the required amendment members"),
                 () -> assertEquals(expected, required, "the required amendment members should equal the schema"));
+    }
+
+    private static Map<String, String> amendmentFields(String written) {
+        try (JsonParser parser = new JsonFactory().createParser(written)) {
+            while (parser.nextToken() != null) {
+                if (parser.currentToken() == JsonToken.FIELD_NAME && "amendments".equals(parser.currentName())) {
+                    parser.nextToken();
+                    parser.nextToken();
+                    var fields = new LinkedHashMap<String, String>();
+                    while (parser.nextToken() != JsonToken.END_OBJECT) {
+                        var name = parser.currentName();
+                        parser.nextToken();
+                        fields.put(name, jsonValue(parser));
+                    }
+                    return fields;
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("the written status cannot be read", e);
+        }
+        throw new AssertionError("the written status carries no amendments array");
+    }
+
+    private static String jsonValue(JsonParser parser) throws IOException {
+        var out = new ByteArrayOutputStream();
+        try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
+            writeJsonValue(parser, generator);
+        }
+        return out.toString(UTF_8);
+    }
+
+    private static void writeJsonValue(JsonParser parser, JsonGenerator generator) throws IOException {
+        switch (parser.currentToken()) {
+            case VALUE_STRING -> generator.writeString(parser.getText());
+            case VALUE_NULL -> generator.writeNull();
+            case START_ARRAY -> {
+                generator.writeStartArray();
+                while (parser.nextToken() != JsonToken.END_ARRAY) {
+                    writeJsonValue(parser, generator);
+                }
+                generator.writeEndArray();
+            }
+            default -> throw new AssertionError("unexpected token " + parser.currentToken());
+        }
     }
 
     private static List<String> amendmentMembers(String written) {

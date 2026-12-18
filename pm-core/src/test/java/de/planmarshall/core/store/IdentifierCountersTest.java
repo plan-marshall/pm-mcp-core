@@ -189,6 +189,19 @@ class IdentifierCountersTest {
     }
 
     @Test
+    @DisplayName("a counter cannot decrease through the with method")
+    void counterCannotDecrease() {
+        var counters = IdentifierCounters.empty().with(IdentifierCounters.Kind.DECISION_ID, 5);
+
+        var refusal = assertThrows(IllegalArgumentException.class,
+                () -> counters.with(IdentifierCounters.Kind.DECISION_ID, 1),
+                "a decrease of a counter should be refused");
+
+        assertTrue(refusal.getMessage().contains("decision_id"),
+                "the decrease refusal should name the counter kind");
+    }
+
+    @Test
     @DisplayName("every counted kind of the schema is a kind of the counters record")
     void schemaKindsAreTheKinds() {
         var schemaKinds = SchemaParity.properties(SchemaParity.object(

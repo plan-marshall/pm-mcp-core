@@ -32,6 +32,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.easymock.CaptureType;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -62,10 +63,12 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 class DecisionLogTest {
 
     private static final String PROJECT = "project-" + CoreGenerators.lowerCaseWords(3, 20).next();
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-01T10:00:00Z"), ZoneOffset.UTC);
+    private static final Instant AT = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_900_000_000L).next());
+    private static final Clock CLOCK = Clock.fixed(AT, ZoneOffset.UTC);
+    private static final String RATIONALE = CoreGenerators.lowerCaseWords(3, 12).next();
+    private static final String CORRECTED_RATIONALE = CoreGenerators.lowerCaseWords(3, 12).next();
     private static final String HEAD = "0123456789abcdef0123456789abcdef01234567";
     private static final String DIGEST = "a".repeat(64);
-    private static final Instant AT = Instant.parse("2026-12-01T10:00:00Z");
 
     private static final class StopWrite extends RuntimeException {
         @Serial
@@ -122,7 +125,7 @@ class DecisionLogTest {
         }
     }
 
-    static DecisionRecord decided(String id, String follows) {
+    static DecisionRecord decided(String id, @Nullable String follows) {
         return DecisionRecord.builder()
                 .event(Event.DECIDED)
                 .decisionId(id)
@@ -140,7 +143,7 @@ class DecisionLogTest {
                         .source(Measurement.Source.UNIT).key("core.change-type").unitDigest(DIGEST).build()))
                 .choice("keep")
                 .reason("below_threshold")
-                .rationale("the measured overlap stays below the threshold")
+                .rationale(RATIONALE)
                 .headSha(HEAD)
                 .follows(follows)
                 .cause(null)
@@ -165,7 +168,7 @@ class DecisionLogTest {
                 .measurements(null)
                 .choice("drop")
                 .reason(null)
-                .rationale("the operator corrected the choice")
+                .rationale(CORRECTED_RATIONALE)
                 .headSha(null)
                 .follows(null)
                 .cause(Cause.ANSWERED_DIFFERENTLY)
@@ -428,6 +431,33 @@ class DecisionLogTest {
                         "the allocation refusal should name the id"),
                 () -> assertEquals(List.of(decided("D-0001", null)), log.read().records(),
                         "the refused appends should add no line"));
+    }
+
+    @Test
+    @DisplayName("a decided append requires an allocation in its transaction, not only a status target")
+    void decidedAppendRequiresAllocationInTransaction() {
+        writeStatus(plan, statusFor(plan));
+        var log = new DecisionLog(plan);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.lockKey());
+            var write = ScopeTransaction.open(transaction, plan, audit, CLOCK);
+            assertEquals("D-0001", log.allocateDecisionId(write), "the allocation should take D-0001");
+            write.commit();
+        }
+
+        Optional<DecisionLog.Refusal> refusal;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.lockKey());
+            var write = ScopeTransaction.open(transaction, plan, audit, CLOCK);
+            new WorkflowStatusStore(plan).update(write, status -> status.withState("finalize.settle-commit"));
+            refusal = log.append(write, decided("D-0001", null));
+        }
+
+        assertAll(
+                () -> assertTrue(refusal.isPresent(), "an append without a transaction allocation should be refused"),
+                () -> assertTrue(refusal.orElseThrow().detail().contains("D-0001"),
+                        "the refusal should name the unallocated decision id"),
+                () -> assertTrue(log.read().records().isEmpty(), "the refused append should add no line"));
     }
 
     @Test

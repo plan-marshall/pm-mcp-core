@@ -25,21 +25,27 @@ decision 2026-12-11, grilling G12).
 `DecisionLog` models `QuestionLog`: an `append` adds the line as an append target of the caller's `ScopeTransaction`,
 so it commits with the decision it records and rolls back with it; `allocateDecisionId` takes the next `D-<n>` from
 the scope's `decision_id` counter through `IdentifierCounters.allocate`, which writes the updated status document as a
-target of the same transaction. A pending entry, which has no status and no counters, takes the highest identifier its
-own log holds plus one. A `corrected` line and a `follows` name a decision the log holds and the correction carries no
-identifier of its own; a log holding a line refused when read refuses every append. A read reports a torn tail and
-refused lines with their line numbers while the lines around them stay readable.
+target of the same transaction, and records the allocation in the transaction. A decided append requires the
+identifier to be allocated in that transaction; a status target alone is not an allocation. A pending entry, which
+has no status and no counters, takes the highest identifier its own log holds plus one. A `corrected` line and a
+`follows` name a decision the log holds and the correction carries no identifier of its own; a log holding a line
+refused when read refuses every append. A read reports a torn tail and refused lines with their line numbers while the
+lines around them stay readable.
 
 `IdentifierCounters` types the status member `counters` over every counted kind of `status.schema.json`, refuses an
-unknown kind or a negative value naming it, and never decrements or resets a counter. `PendingEntryCreation.copyDecision`
-keeps the copied lines and identifiers and sets the new plan scope's `decision_id` counter to the highest copied
-identifier, reading the plan status from the target transaction or the store, so the first append after the copy takes
-the following identifier. `DecisionFacts` writes the facts snapshot of a judgment decision once per distinct content
-to `decision-facts/<facts_digest>.toon` of a plan or epic scope and to
+unknown kind or a negative value naming it, and refuses a decrease in `with`. `PendingEntryCreation.copyDecision`
+keeps the copied lines and identifiers, copies the facts snapshots the decisions reference from the workspace's
+`decision-facts/` into the plan's, and sets the new plan scope's `decision_id` counter to the highest copied
+identifier when the plan status exists or is staged, reading it from the target transaction or the store. Allocation
+also repairs a lagging counter from the highest identifier the log holds — including a copied log staged in the same
+transaction — before taking the next value, so the first append after a copy continues after the highest copied id
+whether the status is written before or after the move. `DecisionFacts` writes the facts snapshot of a judgment
+decision once per distinct content to `decision-facts/<facts_digest>.toon` of a plan or epic scope and to
 `workspace/decision-facts/<facts_digest>.toon` of the workspace scope, the SHA-256 of the canonical TOON text, as a
-create target of the same transaction; an existing file is never written again. `WorkflowStatusStore.update` composes
-several changes of one status in one transaction (reading the staged content when the status is a target already), so
-the allocator, the amendment appender and the caller's state transition compose in the deciding transaction.
+create target of the same transaction; an existing file is never written again and the directory is created before the
+target is registered. `WorkflowStatusStore.update` composes several changes of one status in one transaction (reading
+the staged content when the status is a target already), so the allocator, the amendment appender and the caller's
+state transition compose in the deciding transaction.
 
 == Alternatives Considered
 
@@ -60,6 +66,9 @@ the allocator, the amendment appender and the caller's state transition compose 
   engine read behind the owed `pm://plan/{plan_id}/decision-log` binding in `plan-marshall-mcp`.
 * A correction or a `follows` that names an unknown decision, and any append to a log with a refused line, add
   nothing to the transaction.
+* An interrupted promotion that leaves a live entry beside its copied plan (ADR core-store/086) is still a split
+  commit: preventing further decision writes on the entry after the plan copy exists, or reconciling the two logs
+  before retiring the entry, belongs to the assembly `plan-marshall-mcp` and is not built here.
 * The decision points and their deciders, the producers of `corrected` lines and the corpus export are not built here
   and remain owed to the plans named in PLAN-CL-32.
 

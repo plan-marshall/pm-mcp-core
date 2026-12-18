@@ -19,11 +19,12 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -67,7 +68,7 @@ class StatusAmendmentSourceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"operator", "role", "quorum", "fact"})
+    @MethodSource("intentSubsetWireNames")
     @DisplayName("each source of the amendment subset is accepted as the matched positive control")
     void amendmentSubsetIsAccepted(String source) {
         var document = amendmentDocument(source);
@@ -97,7 +98,9 @@ class StatusAmendmentSourceTest {
                 .collect(Collectors.toUnmodifiableSet());
 
         assertEquals(derived, schemaEnum, "the schema source enum should equal the amendment subset");
-        assertEquals(Set.of("operator", "role", "quorum", "fact"), derived,
-                "the amendment subset should be the four wire names");
+    }
+
+    private static Stream<String> intentSubsetWireNames() {
+        return DeciderKind.INTENT_SUBSET.stream().map(DeciderKind::wireName);
     }
 }

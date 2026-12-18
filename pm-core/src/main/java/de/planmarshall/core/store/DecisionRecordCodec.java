@@ -233,9 +233,7 @@ public class DecisionRecordCodec {
         writeNullableString(generator, FIELD_MODEL, decider.model());
         writeNullableString(generator, FIELD_EFFORT, decider.effort());
         writeNullableString(generator, FIELD_QUEUE_TASK_ID, decider.queueTaskId());
-        if (decider.votes() == null) {
-            generator.writeNullField(FIELD_VOTES);
-        } else {
+        if (decider.votes() != null) {
             generator.writeArrayFieldStart(FIELD_VOTES);
             for (var vote : decider.votes()) {
                 writeVote(generator, vote);
@@ -473,7 +471,12 @@ public class DecisionRecordCodec {
                 case FIELD_MODEL -> model = nullableString(parser, field).orElse(null);
                 case FIELD_EFFORT -> effort = nullableString(parser, field).orElse(null);
                 case FIELD_QUEUE_TASK_ID -> queueTaskId = nullableString(parser, field).orElse(null);
-                case FIELD_VOTES -> votes = isNull(parser) ? null : array(parser, field, DecisionRecordCodec::readVote);
+                case FIELD_VOTES -> {
+                    if (isNull(parser)) {
+                        throw unreadable("'votes' must be an array, not null");
+                    }
+                    votes = array(parser, field, DecisionRecordCodec::readVote);
+                }
                 case FIELD_CHANNEL -> channel = nullableEnumValue(field, parser, Channel::fromWireName);
                 case FIELD_DEVICE_ID -> deviceId = nullableString(parser, field).orElse(null);
                 case FIELD_ANSWER -> answer = nullableEnumValue(field, parser, AnswerKind::fromWireName);

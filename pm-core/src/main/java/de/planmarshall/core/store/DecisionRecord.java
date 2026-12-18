@@ -78,7 +78,7 @@ public record DecisionRecord(Event event, String decisionId, @Nullable String de
 
     /** The members only a {@code decided} line carries. */
     static final List<String> DECIDED_ONLY = List.of("decision_point", "state_id", "subject", "decision_kind",
-            "evidence", "options", "confidence", "measurements", "follows");
+            "evidence", "options", "confidence", "measurements", "head_sha", "follows");
 
     /**
      * @throws NullPointerException     if a required component is {@code null}
@@ -173,6 +173,9 @@ public record DecisionRecord(Event event, String decisionId, @Nullable String de
             }
             if (measurements != null) {
                 throw new IllegalArgumentException("'measurements' is a member of a decided record");
+            }
+            if (headSha != null) {
+                throw new IllegalArgumentException("'head_sha' is a member of a decided record");
             }
             if (follows != null) {
                 throw new IllegalArgumentException("'follows' is a member of a decided record");

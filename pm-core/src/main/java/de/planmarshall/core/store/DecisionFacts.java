@@ -97,14 +97,15 @@ public final class DecisionFacts {
                 ? "workspace/" + DIRECTORY : DIRECTORY;
         var storePath = directory + '/' + digest + SUFFIX;
         var file = transaction.scope().resolve(storePath);
+        transaction.requireOpen();
         var created = false;
         if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS) && !transaction.isTarget(file)) {
-            transaction.create(storePath, bytes);
             try {
                 Files.createDirectories(file.getParent());
             } catch (IOException e) {
                 throw new UncheckedIOException("The decision facts directory cannot be created", e);
             }
+            transaction.create(storePath, bytes);
             created = true;
         }
         return new Snapshot(digest, toon, file, storePath, created);

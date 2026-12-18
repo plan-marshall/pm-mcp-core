@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -161,6 +162,39 @@ class DecisionRecordCodecTest {
         var readBack = read(DecisionRecordCodec.write(decisionRecord));
 
         assertEquals(decisionRecord, readBack, "the generated decision record should round-trip");
+    }
+
+    @Test
+    @DisplayName("a corrected record refuses head_sha on construction and when read")
+    void correctedRefusesHeadSha() {
+        var written = new String(DecisionRecordCodec.write(corrected()), UTF_8);
+        var withHead = written.replace("\"at\":", "\"head_sha\":null,\"at\":");
+
+        var readRefusal = assertThrows(StoreRefusal.class, () -> read(withHead.getBytes(UTF_8)),
+                "head_sha on a corrected record should be refused");
+        var buildRefusal = assertThrows(IllegalArgumentException.class,
+                () -> corrected().toBuilder().headSha(HEAD).build(),
+                "head_sha on a constructed corrected record should be refused");
+
+        assertAll(
+                () -> assertTrue(readRefusal.getMessage().contains("head_sha"),
+                        "the read refusal should name head_sha"),
+                () -> assertTrue(buildRefusal.getMessage().contains("head_sha"),
+                        "the constructor refusal should name head_sha"));
+    }
+
+    @Test
+    @DisplayName("absent votes are omitted and explicit null votes are refused")
+    void votesAbsentOmittedAndNullRefused() {
+        var written = new String(DecisionRecordCodec.write(decided(DeciderKind.ROLE)), UTF_8);
+        var withNull = written.replace("\"kind\":\"role\",", "\"kind\":\"role\",\"votes\":null,");
+
+        var refusal = assertThrows(StoreRefusal.class, () -> read(withNull.getBytes(UTF_8)),
+                "explicit null votes should be refused");
+
+        assertAll(
+                () -> assertFalse(written.contains("\"votes\""), "absent votes should be omitted"),
+                () -> assertTrue(refusal.getMessage().contains("votes"), "the refusal should name votes"));
     }
 
     @Nested

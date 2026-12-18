@@ -396,6 +396,50 @@ class StoreResidueSweepTest {
         }
 
         @Test
+        @DisplayName("a facts snapshot referenced by a pending entry's live decision log is kept")
+        void pendingEntryFactsSnapshotKept() throws Exception {
+            var file = store("decision-log.jsonl");
+            var digest = Generators.strings("0123456789abcdef", 64, 64).next();
+            var facts = Files.createDirectories(store("decision-facts")).resolve(digest + ".toon");
+            Files.writeString(facts, Generators.letterStrings(3, 40).next());
+            writeLines(file, decision("D-0001", digest, old()));
+            var entry = "ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+            var entryLog = workspace.pathBase().resolve("pending").resolve(entry)
+                    .resolve("decision-log.jsonl");
+            writeLines(entryLog, decision("D-0002", digest, old()));
+
+            var outcome = runWorkspace();
+
+            assertAll("the pending entry retention",
+                    () -> assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done"),
+                    () -> assertTrue(Files.exists(facts), "the snapshot referenced by the entry is kept"),
+                    () -> assertFalse(Files.readString(file).contains("D-0001"),
+                            "the expired workspace decision is removed"),
+                    () -> assertTrue(Files.exists(entryLog), "the pending entry log is untouched"));
+        }
+
+        @Test
+        @DisplayName("an unreadable pending entry log keeps every facts snapshot and is reported skipped")
+        void unreadablePendingEntryLogKeepsFacts() throws Exception {
+            var file = store("decision-log.jsonl");
+            var digest = Generators.strings("0123456789abcdef", 64, 64).next();
+            var facts = Files.createDirectories(store("decision-facts")).resolve(digest + ".toon");
+            Files.writeString(facts, Generators.letterStrings(3, 40).next());
+            writeLines(file, decision("D-0001", digest, old()));
+            var entry = "ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+            writeLines(workspace.pathBase().resolve("pending").resolve(entry).resolve("decision-log.jsonl"),
+                    "{not json");
+
+            var outcome = runWorkspace();
+
+            var done = assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done");
+            assertAll("the unreadable entry retention",
+                    () -> assertTrue(Files.exists(facts), "every facts snapshot is kept"),
+                    () -> assertTrue(done.report().contains("skipped no evidence"),
+                            "the unreadable pending entry log is reported skipped"));
+        }
+
+        @Test
         @DisplayName("an empty population is the explicit state none")
         void emptyPopulation() {
             var outcome = assertInstanceOf(RecoveryStep.Outcome.Done.class, runWorkspace(),

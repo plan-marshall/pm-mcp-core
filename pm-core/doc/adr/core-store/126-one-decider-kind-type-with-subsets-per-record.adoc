@@ -38,7 +38,8 @@ codec's `amendments[]` member use the same type and the intent subset.
 
 * `IntentRecord.Decider` no longer exists; a stored document naming `user`, `model`, `refutation` or `server_rule` in an
   intent choice or an amendment is refused naming the value.
-* `IntentAcceptance` switches over `DeciderKind`, with `server_rule` refused for an intent choice.
+* `IntentRecord.Decision` refuses `server_rule` at construction; `IntentAcceptance`'s switch treats that branch as an
+  invariant failure.
 * The decision log (deliverable 2 of the plan) uses `DeciderKind.DECISION_LOG_SUBSET`.
 
 == Source

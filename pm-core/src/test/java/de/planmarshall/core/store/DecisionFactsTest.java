@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -240,6 +241,42 @@ class DecisionFactsTest {
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class, () -> writeIn(machine), "machine scope refused"),
                 () -> assertThrows(IllegalArgumentException.class, () -> writeIn(lessons), "lessons scope refused"));
+    }
+
+    @Test
+    @DisplayName("a committed transaction refuses a repeated write even when the snapshot exists")
+    void committedTransactionRefusesReuse() {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(transaction, scope, audit, CLOCK);
+            var facts = facts();
+            DecisionFacts.write(write, facts);
+            write.commit();
+
+            assertThrows(IllegalStateException.class, () -> DecisionFacts.write(write, facts),
+                    "a committed transaction should refuse an existing snapshot");
+        }
+    }
+
+    @Test
+    @DisplayName("a blocked directory leaves no target and the same transaction retries cleanly")
+    void blockedDirectoryLeavesNoTarget() throws Exception {
+        var facts = facts();
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(transaction, scope, audit, CLOCK);
+            var blocker = scope.resolve(DecisionFacts.DIRECTORY);
+            Files.writeString(blocker, "blocked", UTF_8);
+
+            assertThrows(UncheckedIOException.class, () -> DecisionFacts.write(write, facts),
+                    "a blocked snapshot directory should be refused");
+            assertTrue(write.targetPaths().isEmpty(), "the failed write should leave no target");
+            Files.delete(blocker);
+            var snapshot = DecisionFacts.write(write, facts);
+            write.commit();
+
+            assertTrue(Files.exists(snapshot.file()), "the retried write should create the snapshot");
+        }
     }
 
     private void writeIn(JournalScope other) {
