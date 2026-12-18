@@ -100,9 +100,7 @@ class EpicSettingsActsTest {
         @DisplayName("takes the three values from the source port")
         void takesValuesFromSource() {
             EpicSettingsSource source = createMock(EpicSettingsSource.class);
-            expect(source.parallelizationScope()).andReturn(4);
-            expect(source.autoStart()).andReturn(true);
-            expect(source.overlapMaxFiles()).andReturn(7);
+            expect(source.values()).andReturn(new EpicSettingsSource.Values(4, true, 7));
             replay(source);
 
             var settings = EpicSettings.resolve(source);
@@ -118,9 +116,7 @@ class EpicSettingsActsTest {
         @DisplayName("resolves the machine defaults through the port when none is set")
         void resolvesDefaultsThroughPort() {
             EpicSettingsSource source = createMock(EpicSettingsSource.class);
-            expect(source.parallelizationScope()).andReturn(1);
-            expect(source.autoStart()).andReturn(true);
-            expect(source.overlapMaxFiles()).andReturn(0);
+            expect(source.values()).andReturn(new EpicSettingsSource.Values(1, true, 0));
             replay(source);
 
             var settings = EpicSettings.resolve(source);

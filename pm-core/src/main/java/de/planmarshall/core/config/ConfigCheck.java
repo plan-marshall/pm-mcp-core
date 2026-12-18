@@ -78,9 +78,6 @@ public class ConfigCheck {
         Objects.requireNonNull(verifier, "verifier");
         var normalized = root.toAbsolutePath().normalize();
         var config = normalized.resolve(CONFIG_DIRECTORY);
-        if (!Files.exists(normalized.resolve(".marshall"))) {
-            return List.of();
-        }
         Path realRoot;
         try {
             realRoot = normalized.toRealPath();
@@ -88,7 +85,19 @@ public class ConfigCheck {
             return List.of(outside(ConfigFileReader.Kind.PROJECT, CONFIG_DIRECTORY,
                     "the checkout cannot be resolved").findings().getFirst());
         }
+        var marshall = normalized.resolve(".marshall");
+        if (!Files.exists(marshall)) {
+            if (Files.isSymbolicLink(marshall)) {
+                return List.of(outside(ConfigFileReader.Kind.PROJECT, CONFIG_DIRECTORY,
+                        "the .marshall symbolic link has no target").findings().getFirst());
+            }
+            return List.of();
+        }
         if (!Files.exists(config)) {
+            if (Files.isSymbolicLink(config)) {
+                return directoryRefusal(realRoot, verifier,
+                        "the .marshall/config symbolic link has no target");
+            }
             return verifier.verify(realRoot);
         }
         Path realConfig;

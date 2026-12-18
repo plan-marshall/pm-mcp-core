@@ -9,10 +9,9 @@
  */
 package de.planmarshall.provider.ci.testing.generators;
 
-import java.util.List;
-
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.TypedGenerator;
+import java.util.List;
 
 /**
  * Generates a {@link PullRequestFixture} for either adapter of the CI contract: two non-blank texts, two generated

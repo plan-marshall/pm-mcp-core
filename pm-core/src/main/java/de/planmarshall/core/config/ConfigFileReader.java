@@ -57,26 +57,45 @@ public class ConfigFileReader {
     private static final Set<String> NULLABLE_KEYS =
             Set.of("local-config.integrations.provenance.credential_key");
 
+    /**
+     * Registered object keys whose schema node is open, so their members are not configuration keys and the reader
+     * keeps the whole object as one value without descending.
+     */
+    private static final Set<String> OPEN_OBJECT_KEYS =
+            Set.of("workflow.plan.phase-6-finalize.steps.*.params");
+
+    /**
+     * @return the registered object keys whose schema node is open; compared with the schema by the tests
+     */
+    static Set<String> openObjectKeys() {
+        return OPEN_OBJECT_KEYS;
+    }
+
     /** The three configuration files whose nodes are configuration values. */
     public enum Kind {
 
         /** The team file {@code project.json}. */
-        PROJECT("project", "project.json", ConfigConsequenceClass.REFUSE_LIFECYCLE),
+        PROJECT("project", "project.json", ConfigConsequenceClass.REFUSE_LIFECYCLE,
+            "de/planmarshall/core/config/config-project.schema.json"),
 
         /** The team file {@code workflow.json}. */
-        WORKFLOW("workflow", "workflow.json", ConfigConsequenceClass.REFUSE_LIFECYCLE),
+        WORKFLOW("workflow", "workflow.json", ConfigConsequenceClass.REFUSE_LIFECYCLE,
+                "de/planmarshall/core/config/config-workflow.schema.json"),
 
         /** The operator file {@code local-config.json}. */
-        LOCAL_CONFIG("local-config", "local-config.json", ConfigConsequenceClass.DEGRADE);
+        LOCAL_CONFIG("local-config", "local-config.json", ConfigConsequenceClass.DEGRADE,
+                "de/planmarshall/core/config/local-config.schema.json");
 
         private final String stem;
         private final String fileName;
         private final ConfigConsequenceClass consequenceClass;
+        private final String schemaResource;
 
-        Kind(String stem, String fileName, ConfigConsequenceClass consequenceClass) {
+        Kind(String stem, String fileName, ConfigConsequenceClass consequenceClass, String schemaResource) {
             this.stem = stem;
             this.fileName = fileName;
             this.consequenceClass = consequenceClass;
+            this.schemaResource = schemaResource;
         }
 
         /** @return the effective-key stem of the file */
@@ -92,6 +111,11 @@ public class ConfigFileReader {
         /** @return what an invalid file of this kind does */
         public ConfigConsequenceClass consequenceClass() {
             return consequenceClass;
+        }
+
+        /** @return the class-path resource of the kind's schema */
+        public String schemaResource() {
+            return schemaResource;
         }
     }
 
@@ -211,50 +235,68 @@ public class ConfigFileReader {
                 .findings(List.of(finding)).build();
     }
 
+    @Builder
+    private record WalkContext(Kind kind, String file, String path, String pointer,
+    Map<String, JsonNode> values, List<ConfigFinding> findings) {
+    }
+
     private static void walk(Kind kind, String file, JsonNode object, String path, String pointer,
             Map<String, JsonNode> values, List<ConfigFinding> findings) {
+        var context = new WalkContext(kind, file, path, pointer, values, findings);
         for (var member : object.members().entrySet()) {
-            var name = member.getKey();
-            var child = member.getValue();
-            var childPath = path + "." + name;
-            var childPointer = pointer + "/" + name.replace("~", "~0").replace("/", "~1");
-            if (name.indexOf('.') >= 0) {
-                findings.add(ConfigFinding.builder().file(file).pointer(childPointer)
-                        .code(ConfigFinding.Code.UNKNOWN_CONFIG_KEY)
-                        .reason("%s: the member name '%s' contains a dot and names no key"
-                                .formatted(ConfigFinding.Code.UNKNOWN_CONFIG_KEY.wireName(), name))
-                        .consequenceClass(kind.consequenceClass()).build());
-            } else if (!METADATA_KEYS.contains(childPath)) {
-                var registered = EffectiveConfigKeys.find(childPath);
-                if (registered.isEmpty()) {
-                    findings.add(ConfigFinding.builder().file(file).pointer(childPointer)
-                            .code(ConfigFinding.Code.UNKNOWN_CONFIG_KEY)
-                            .reason("%s: the file declares '%s', which no configuration key of '%s' declares"
-                                    .formatted(ConfigFinding.Code.UNKNOWN_CONFIG_KEY.wireName(), childPath,
-                                            kind.stem()))
-                            .consequenceClass(kind.consequenceClass()).build());
-                } else if (!admits(registered.get().domain(), child, childPath)) {
-                    findings.add(ConfigFinding.builder().file(file).pointer(childPointer)
-                            .code(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN)
-                            .reason("%s: '%s' has the value %s, which lies outside %s"
-                                    .formatted(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN.wireName(), childPath, child,
-                                            registered.get().domain()))
-                            .consequenceClass(kind.consequenceClass()).build());
-                } else if ("project.integrations.github-code-scanning".equals(childPath) && child.isObject()
-                        && child.member("tools").isEmpty()) {
-                    findings.add(ConfigFinding.builder().file(file).pointer(childPointer)
-                            .code(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN)
-                            .reason("%s: '%s' requires the 'tools' list"
-                                    .formatted(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN.wireName(), childPath))
-                            .consequenceClass(kind.consequenceClass()).build());
-                } else {
-                    values.put(childPath, child);
-                    if (child.isObject()) {
-                        walk(kind, file, child, childPath, childPointer, values, findings);
-                    }
-                }
-            }
+            walkMember(context, member.getKey(), member.getValue());
         }
+    }
+
+    private static void walkMember(WalkContext context, String name, JsonNode child) {
+        var kind = context.kind();
+        var childPath = context.path() + "." + name;
+        var childPointer = context.pointer() + "/" + name.replace("~", "~0").replace("/", "~1");
+        if (name.indexOf('.') >= 0) {
+            addFinding(context.findings(), kind, context.file(), childPointer,
+                    ConfigFinding.Code.UNKNOWN_CONFIG_KEY,
+                    "%s: the member name '%s' contains a dot and names no key"
+                            .formatted(ConfigFinding.Code.UNKNOWN_CONFIG_KEY.wireName(), name));
+            return;
+        }
+        if (METADATA_KEYS.contains(childPath)) {
+            return;
+        }
+        var registered = EffectiveConfigKeys.find(childPath);
+        if (registered.isEmpty()) {
+            addFinding(context.findings(), kind, context.file(), childPointer,
+                    ConfigFinding.Code.UNKNOWN_CONFIG_KEY,
+                    "%s: the file declares '%s', which no configuration key of '%s' declares"
+                            .formatted(ConfigFinding.Code.UNKNOWN_CONFIG_KEY.wireName(), childPath, kind.stem()));
+            return;
+        }
+        var key = registered.get();
+        if (!admits(key.domain(), child, childPath)) {
+            addFinding(context.findings(), kind, context.file(), childPointer,
+                    ConfigFinding.Code.VALUE_OUT_OF_DOMAIN,
+                    "%s: '%s' has the value %s, which lies outside %s"
+                            .formatted(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN.wireName(), childPath, child,
+                                    key.domain()));
+            return;
+        }
+        if ("project.integrations.github-code-scanning".equals(childPath) && child.isObject()
+                && child.member("tools").isEmpty()) {
+            addFinding(context.findings(), kind, context.file(), childPointer,
+                    ConfigFinding.Code.VALUE_OUT_OF_DOMAIN,
+                    "%s: '%s' requires the 'tools' list"
+                            .formatted(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN.wireName(), childPath));
+            return;
+        }
+        context.values().put(childPath, child);
+        if (child.isObject() && !OPEN_OBJECT_KEYS.contains(key.key())) {
+            walk(kind, context.file(), child, childPath, childPointer, context.values(), context.findings());
+        }
+    }
+
+    private static void addFinding(List<ConfigFinding> findings, Kind kind, String file, String pointer,
+            ConfigFinding.Code code, String reason) {
+        findings.add(ConfigFinding.builder().file(file).pointer(pointer).code(code).reason(reason)
+                .consequenceClass(kind.consequenceClass()).build());
     }
 
     private static final Pattern PROVIDER_ID = Pattern
@@ -274,6 +316,10 @@ public class ConfigFileReader {
         }
         if ("project.integrations.github-code-scanning.tools".equals(key)) {
             return isCodeScanningTools(value);
+        }
+        if ("local-config.epic.parallelization_scope".equals(key) && value.isInteger()
+                && value.integerValue().orElseThrow() > Integer.MAX_VALUE) {
+            return false;
         }
         return switch (domain) {
             case ConfigValueDomain.Enumeration(var values) -> value.isString()
