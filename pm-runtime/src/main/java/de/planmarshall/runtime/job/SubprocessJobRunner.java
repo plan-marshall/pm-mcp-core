@@ -1463,7 +1463,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         try {
             try (var transaction = lockManager.openTransaction()) {
                 var jobId = store.allocate(transaction, request.kind(), request.scope());
-                var draft = newRecord(jobId, request.scope(), budget, argvDigest(verified.argv()), clock.instant());
+                var draft = newRecord(jobId, request.scope(), budget, argvDigest(verified.argv()), clock.instant())
+                        .templateSource(verified.templateSource());
                 withBuildEgress(draft, request.kind(), verified.enrolment());
                 first = admit(transaction, store, draft);
             }

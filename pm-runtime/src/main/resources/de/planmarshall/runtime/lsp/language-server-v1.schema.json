@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/language-server-v1.json",
+  "title": "LanguageServerRecord",
+  "type": "object",
+  "required": ["language_id", "executable", "args", "install_hint", "file_globs"],
+  "additionalProperties": false,
+  "properties": {
+    "language_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
+      "description": "The key; the language id of the LSP pool's instances and of pm_lsp."
+    },
+    "executable": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+      "description": "The name of the server's executable that the enrolment looks for in the operator's login PATH."
+    },
+    "args": {
+      "type": "array",
+      "maxItems": 128,
+      "items": { "type": "string", "minLength": 1, "maxLength": 1024 },
+      "description": "The default argument vector."
+    },
+    "install_hint": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "description": "The text the operator is shown when the executable is not found."
+    },
+    "file_globs": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 128,
+      "items": { "type": "string", "minLength": 1, "maxLength": 1024 },
+      "description": "The files the server serves."
+    },
+    "enabled": {
+      "type": "boolean",
+      "default": true,
+      "description": "The reserved catalogue switch; absent = true."
+    }
+  }
+}

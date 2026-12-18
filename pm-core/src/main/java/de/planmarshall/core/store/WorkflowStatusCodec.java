@@ -84,8 +84,9 @@ import de.planmarshall.core.store.WorkflowStatus.TaskEntry;
  * the last two as {@code null} when
  * unset, {@code ci_waits} only when it holds a wait record, {@code title}, {@code terminal_reason} and
  * {@code setup_aspect} always, as {@code null} for a scope that
- * carries none, {@code created_at} and {@code phase_entered_at} always as the instants they hold, and
- * {@code outline_loop_backs}, {@code policy_counters} and {@code waiver_requests} (as {@code []} when no
+ * carries none, {@code created_at} and {@code phase_entered_at} always as the instants they hold,
+ * {@code counters} and {@code amendments} when they hold any entry (omitted when empty, as an absent one reads
+ * empty), and {@code outline_loop_backs}, {@code policy_counters} and {@code waiver_requests} (as {@code []} when no
  * request was filed) for plan scopes only. A waiver request is written with every member, an unset one as
  * {@code null}. A document in that form round-trips byte for byte.
  *
@@ -189,16 +190,23 @@ public class WorkflowStatusCodec {
     private static final String CHANNEL = "channel";
     private static final String DEVICE_ID = "device_id";
     private static final String AT = "at";
+    private static final String COUNTERS = "counters";
+    private static final String AMENDMENTS = "amendments";
+    private static final String AMENDMENT_ID_FIELD = "amendment_id";
+    private static final String QUESTION_ID = "question_id";
+    private static final String TEXT = "text";
+    private static final String SUPERSEDES = "supersedes";
+    private static final String CHANGES = "changes";
 
     /** Every member of the closed schema that the codec carries, in the order it declares them. */
     static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, TITLE, CREATED_AT,
             PHASE_ENTERED_AT, PAUSE, "main_sha", "origin", PHASE, OUTCOME, TERMINAL_REASON, INSTANCE_VERSION, "setup_run",
             SETUP_ASPECT, "onboard_run", "onboard_steps", STATE, CALL_STACK, SLOTS,
             "worktree_path", "entry_baseline", "merge_outcome", "owed", "branch_name", "branch_pushed_at",
-            LOOP_BACK_ITERATION, "counters", RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS, OUTLINE_LOOP_BACKS, POLICY_COUNTERS, WAIVER_REQUESTS,
+            LOOP_BACK_ITERATION, COUNTERS, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS, OUTLINE_LOOP_BACKS, POLICY_COUNTERS, WAIVER_REQUESTS,
             "gaps", "replan_pending", "replans", "follow_ups", "settle_trigger", "watch_restarts", "loop_backs",
             "remediation_cause", "refine_relaunch_count", "outline_relaunch_count", "metadata",
-            "amendments", "steps", CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, FACTS,
+            AMENDMENTS, "steps", CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, FACTS,
             UPDATED_AT);
 
     /** The members that only the status of a plan scope carries. */
@@ -207,9 +215,9 @@ public class WorkflowStatusCodec {
     /** The members this codec types. */
     static final Set<String> TYPED_MEMBERS = Set.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, TITLE, CREATED_AT,
             PHASE_ENTERED_AT, PAUSE, PHASE, OUTCOME, TERMINAL_REASON, SETUP_ASPECT, STATE,
-            CALL_STACK, SLOTS, INSTANCE_VERSION, LOOP_BACK_ITERATION, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS,
+            CALL_STACK, SLOTS, INSTANCE_VERSION, LOOP_BACK_ITERATION, COUNTERS, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS,
             OUTLINE_LOOP_BACKS, POLICY_COUNTERS,
-            WAIVER_REQUESTS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, UPDATED_AT);
+            WAIVER_REQUESTS, AMENDMENTS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, UPDATED_AT);
 
     /** The members of the schema that are kept as raw JSON text. */
     static final Set<String> RETAINED_MEMBERS = MEMBERS.stream().filter(member -> !TYPED_MEMBERS.contains(member))
@@ -287,6 +295,8 @@ public class WorkflowStatusCodec {
             case CALL_STACK -> writeCallStack(generator, status.callStack());
             case SLOTS -> writeSlots(generator, status.slots());
             case LOOP_BACK_ITERATION -> generator.writeNumberField(member, status.loopBackIteration());
+            case COUNTERS -> writeCounters(generator, status.counters());
+            case AMENDMENTS -> writeAmendments(generator, status.amendments());
             case INSTANCE_VERSION -> {
                 if (status.instanceVersion() == null) {
                     generator.writeNullField(member);
@@ -382,6 +392,50 @@ public class WorkflowStatusCodec {
                 generator.writeEndArray();
             }
         }
+    }
+
+    /** Writes the member {@code counters}; an empty member is omitted, as an absent one reads empty. */
+    private static void writeCounters(JsonGenerator generator, IdentifierCounters counters) throws IOException {
+        if (counters.isEmpty()) {
+            return;
+        }
+        generator.writeObjectFieldStart(COUNTERS);
+        for (var kind : IdentifierCounters.Kind.values()) {
+            var value = counters.values().get(kind);
+            if (value != null) {
+                generator.writeNumberField(kind.wireName(), value);
+            }
+        }
+        generator.writeEndObject();
+    }
+
+    /** Writes the member {@code amendments}; an empty list is omitted, as an absent one reads empty. */
+    private static void writeAmendments(JsonGenerator generator, List<Amendment> amendments) throws IOException {
+        if (amendments.isEmpty()) {
+            return;
+        }
+        generator.writeArrayFieldStart(AMENDMENTS);
+        for (var amendment : amendments) {
+            generator.writeStartObject();
+            generator.writeStringField(AMENDMENT_ID_FIELD, amendment.amendmentId());
+            writeInstant(generator, AT, amendment.at());
+            generator.writeStringField(PHASE, amendment.phase());
+            generator.writeStringField(SOURCE, amendment.source().wireName());
+            writeNullableString(generator, QUESTION_ID, amendment.questionId());
+            generator.writeStringField(TEXT, amendment.text());
+            writeNullableString(generator, SUPERSEDES, amendment.supersedes());
+            if (amendment.changes() == null) {
+                generator.writeNullField(CHANGES);
+            } else {
+                generator.writeArrayFieldStart(CHANGES);
+                for (var change : amendment.changes()) {
+                    generator.writeString(change);
+                }
+                generator.writeEndArray();
+            }
+            generator.writeEndObject();
+        }
+        generator.writeEndArray();
     }
 
     private static void writeRetryCounters(JsonGenerator generator, RetryCounters counters) throws IOException {
@@ -658,6 +712,9 @@ public class WorkflowStatusCodec {
                 case CALL_STACK -> status.callStack(StrictJson.array(parser, field, WorkflowStatusCodec::readFrame));
                 case SLOTS -> status.slots(StrictJson.map(parser, field, WorkflowStatusCodec::readSlot));
                 case LOOP_BACK_ITERATION -> status.loopBackIteration(integer(parser, field));
+                case COUNTERS -> status.counters(readCounters(parser));
+                case AMENDMENTS -> status.amendments(
+                        StrictJson.array(parser, field, WorkflowStatusCodec::readAmendment));
                 case INSTANCE_VERSION -> status.instanceVersion(
                         isNull(parser) ? null : intOf(integer(parser, field), field));
                 case RETRY_COUNTERS -> status.retryCounters(readRetryCounters(parser));
@@ -805,6 +862,57 @@ public class WorkflowStatusCodec {
             case null, default -> throw unreadable(
                     "bound argument '%s' must be a string, an integer or an array of strings".formatted(name));
         };
+    }
+
+    private static IdentifierCounters readCounters(JsonParser parser) throws IOException {
+        requireObject(parser, COUNTERS);
+        var values = new LinkedHashMap<IdentifierCounters.Kind, Long>();
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var key = nextField(parser, seen);
+            var kind = IdentifierCounters.Kind.fromWireName(key).orElseThrow(
+                    () -> unreadable("'counters' has the undeclared kind '%s'".formatted(key)));
+            values.put(kind, integer(parser, key));
+        }
+        return new IdentifierCounters(values);
+    }
+
+    private static Amendment readAmendment(JsonParser parser, String name) throws IOException {
+        requireObject(parser, name);
+        @Nullable String amendmentId = null;
+        @Nullable Instant at = null;
+        @Nullable String phase = null;
+        @Nullable DeciderKind source = null;
+        @Nullable String questionId = null;
+        @Nullable String text = null;
+        @Nullable String supersedes = null;
+        @Nullable List<String> changes = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case AMENDMENT_ID_FIELD -> amendmentId = string(parser, field);
+                case AT -> at = instant(parser, field);
+                case PHASE -> phase = string(parser, field);
+                case SOURCE -> {
+                    var wireName = string(parser, field);
+                    source = DeciderKind.fromWireName(wireName).orElseThrow(
+                            () -> unreadable("'%s' has the undeclared value '%s'".formatted(field, wireName)));
+                }
+                case QUESTION_ID -> questionId = nullableString(parser, field).orElse(null);
+                case TEXT -> text = string(parser, field);
+                case SUPERSEDES -> supersedes = nullableString(parser, field).orElse(null);
+                case CHANGES -> changes = isNull(parser) ? null : StrictJson.stringList(parser, field);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, "amendment '%s'".formatted(name), AMENDMENT_ID_FIELD, AT, PHASE, SOURCE, TEXT);
+        try {
+            return Amendment.builder().amendmentId(amendmentId).at(at).phase(phase).source(source)
+                    .questionId(questionId).text(text).supersedes(supersedes).changes(changes).build();
+        } catch (IllegalArgumentException e) {
+            throw unreadable(e.getMessage(), e);
+        }
     }
 
     private static RetryCounters readRetryCounters(JsonParser parser) throws IOException {

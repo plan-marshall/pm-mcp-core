@@ -1,0 +1,48 @@
+= ADR 127: The transcript location reuses the chat record mapping
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-18
+
+== Context
+
+A chat's transcript lives in the chat directory of its subject (State Catalogue § Transcript): a plan's in
+`plans/<plan_id>/chat/`, an epic's in `epics/<epic_id>/chat/`, a decision's with the decision's scope, an entry's in
+`pending/<entry_id>/chat/`, an ended plan's in `archive/<plan_id>/chat/` and an ended epic's in
+`epics/<epic_id>/chat/`. The chat record store already states that subject-to-directory mapping once in
+`ChatRecordStore.relativeDirectory(Subject, Scope)` (ADR `core-store/112`). The transcript store needs the same
+mapping, and the later transcript-location tests (`PLAN-CL-76` deliverable 1) will test their rules against the
+resolver class.
+
+== Decision
+
+`ChatTranscriptLocation` is the one transcript-location resolver beside the transcript store in `core.store`. It
+holds a `ChatRecord.Subject` and its `ChatRecord.Scope`, delegates the directory to
+`ChatRecordStore.relativeDirectory(subject, scope)` and defines no second mapping. It names the transcript file
+`turns-<chat_id>.jsonl` inside that directory, beside the chat record of the same subject. Constructing a location
+validates the subject and scope pair through the chat record store's mapping.
+
+== Alternatives Considered
+
+* *A second mapping inside `ChatTranscriptLocation`.* Rejected: two copies of the subject-to-directory table can drift
+  and the record and its transcript could land in different directories; the chat record store owns the one table.
+* *A separate transcripts tree keyed only by the chat id.* Rejected: the specification places each transcript in its
+  subject's chat directory and the later tests assert that location; a separate tree would move the transcript away
+  from its subject and the archived work's directory.
+* *Resolving the path in each caller of the transcript store.* Rejected: the location resolver is a named contract
+  and the later plan tests its rules against this class.
+
+== Consequences
+
+* A change to a subject's chat directory is made once in `ChatRecordStore.relativeDirectory` and reaches the
+  transcript location and store.
+* `ChatTranscriptLocationTest` proves every chat subject resolves to the same directory as the chat record store.
+
+== Source
+
+Plan `PLAN-CL-78-chat-reply-stream` deliverable 1; state-catalogue.adoc § Transcript; Store Schemas § Chat Records.

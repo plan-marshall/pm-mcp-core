@@ -1,0 +1,20 @@
+{
+  "format_version": 1,
+  "domain_id": "dup-provides",
+  "display_name": "Duplicate provides",
+  "provides_file_globs": ["**/*.demo"],
+  "skills_by_profile": {
+    "implementation": {"defaults": ["skill://pm/domain/dup-provides/first", "skill://pm/domain/dup-provides/second"], "optionals": []},
+    "module_testing": {"defaults": ["skill://pm/domain/dup-provides/test"], "optionals": []}
+  },
+  "minimal_profiles": ["integration_testing", "quality", "security", "documentation"],
+  "applicability_rules": [],
+  "kit": {
+    "ecosystem": "java",
+    "skills": {
+      "first": {"provides": "practice:dup-same"},
+      "second": {"provides": "practice:dup-same"},
+      "test": {"provides": "practice:dup-test"}
+    }
+  }
+}

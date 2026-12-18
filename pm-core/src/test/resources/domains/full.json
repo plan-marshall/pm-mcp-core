@@ -50,5 +50,11 @@
   "claim_paths": [
     {"path_prefix": "docs/", "target_module": "full"}
   ],
-  "domain_verbs": ["asciidoc.validate"]
+  "domain_verbs": ["asciidoc.validate"],
+  "kit": {
+    "ecosystem": "general",
+    "skills": {
+      "lint": {"technology": "lint"}
+    }
+  }
 }

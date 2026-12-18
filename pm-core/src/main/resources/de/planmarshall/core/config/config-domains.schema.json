@@ -15,7 +15,7 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "enabled": { "type": "boolean", "description": "Forced activation; absent = derived. Server rule: a known compiled or project-local domain." },
+          "enabled": { "type": "boolean", "description": "Forced activation; absent = derived. Server rule: a domain of the project's effective catalogue." },
           "always_on": { "type": "boolean", "description": "Absent = the descriptor's always_on." },
           "file_globs": {
             "type": "array",

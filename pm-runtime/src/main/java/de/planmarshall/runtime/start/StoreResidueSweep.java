@@ -89,6 +89,10 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     private static final String FINDINGS = WORKSPACE_DIRECTORY + "/findings.jsonl";
     private static final String QUESTIONS = WORKSPACE_DIRECTORY + "/questions.jsonl";
     private static final String DECISION_LOG = WORKSPACE_DIRECTORY + "/decision-log.jsonl";
+    private static final String PENDING = "pending";
+    private static final String DECISION_LOG_FILE = "decision-log.jsonl";
+    private static final String PENDING_ENTRY_DIRECTORY = PENDING + "/%s";
+    private static final String PENDING_DECISION_LOG = PENDING_ENTRY_DIRECTORY + "/" + DECISION_LOG_FILE;
     private static final String SCREEN_VERDICTS = WORKSPACE_DIRECTORY + "/screen-verdicts.jsonl";
     private static final String DECISION_FACTS = WORKSPACE_DIRECTORY + "/decision-facts/";
     private static final String ANSWERED = "answered";
@@ -229,7 +233,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             }
             return row;
         });
-        return rows.map(value -> decisionSelection(value, cutoff));
+        return rows.map(value -> decisionSelection(workspace, value, cutoff, skipped));
     }
 
     private Optional<List<Row>> selectVerdictRows(JournalScope workspace, List<String> skipped) {
@@ -300,14 +304,79 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
 
     /**
      * One selection for both the decision listing and the decision removal: the removable decisions, whose facts
-     * snapshots are not referenced by a kept decision, and the facts snapshots to delete with them. A line without a
-     * decision id is no selection and never throws.
+     * snapshots are not referenced by a kept decision or a live pending entry's decision log, and the facts snapshots
+     * to delete with them. A line without a decision id is no selection and never throws. A pending entry decision
+     * log that cannot be read keeps every facts snapshot.
      */
-    private static DecisionsSelection decisionSelection(List<Row> rows, Instant cutoff) {
+    private DecisionsSelection decisionSelection(JournalScope workspace, List<Row> rows, Instant cutoff,
+            List<String> skipped) {
         var keptDigests = new LinkedHashSet<String>();
         var removable = removable(rows, cutoff);
         retainReferencedDigests(rows, removable, keptDigests);
-        return new DecisionsSelection(rows, removable, factsToDelete(rows, removable, keptDigests));
+        var pendingDigests = pendingEntryDigests(workspace, skipped);
+        if (pendingDigests.isPresent()) {
+            keptDigests.addAll(pendingDigests.get());
+        }
+        var factsToDelete = pendingDigests.isEmpty() ? Set.<String>of()
+                : factsToDelete(rows, removable, keptDigests);
+        return new DecisionsSelection(rows, removable, factsToDelete);
+    }
+
+    private Optional<Set<String>> pendingEntryDigests(JournalScope workspace, List<String> skipped) {
+        var pending = workspace.resolve(PENDING);
+        if (!Files.exists(pending, LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.of(Set.of());
+        }
+        if (!Files.isDirectory(pending, LinkOption.NOFOLLOW_LINKS)) {
+            return unknownDigests(skipped, PENDING + " (not a directory)");
+        }
+        var digests = new LinkedHashSet<String>();
+        try (var entries = Files.list(pending)) {
+            for (var entry : entries.sorted().toList()) {
+                if (!addEntryDigests(workspace, entry, digests, skipped)) {
+                    return Optional.empty();
+                }
+            }
+        } catch (IOException e) {
+            return unknownDigests(skipped, PENDING + " (" + e.getClass().getSimpleName() + ")");
+        }
+        return Optional.of(digests);
+    }
+
+    private boolean addEntryDigests(JournalScope workspace, Path entry, Set<String> digests,
+            List<String> skipped) {
+        var entryName = entry.getFileName().toString();
+        var label = PENDING_ENTRY_DIRECTORY.formatted(entryName);
+        var storePath = PENDING_DECISION_LOG.formatted(entryName);
+        if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+            skipped.add(label + " (not a directory)");
+            return false;
+        }
+        var log = entry.resolve(DECISION_LOG_FILE);
+        if (!Files.exists(log, LinkOption.NOFOLLOW_LINKS)) {
+            return true;
+        }
+        if (!Files.isRegularFile(log, LinkOption.NOFOLLOW_LINKS)) {
+            skipped.add(storePath + " (not a regular file)");
+            return false;
+        }
+        var rows = jsonl(workspace, storePath, skipped,
+                (fields, path, index, bytes) -> decisionRow(fields, path, bytes));
+        if (rows.isEmpty()) {
+            skipped.add(storePath + " (unreadable)");
+            return false;
+        }
+        for (var row : rows.get()) {
+            if (row.factsDigest() != null) {
+                digests.add(row.factsDigest());
+            }
+        }
+        return true;
+    }
+
+    private static Optional<Set<String>> unknownDigests(List<String> skipped, String reason) {
+        skipped.add(reason);
+        return Optional.empty();
     }
 
     private static void retainReferencedDigests(List<Row> rows, Set<String> removable, Set<String> keptDigests) {

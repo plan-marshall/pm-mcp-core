@@ -40,10 +40,11 @@ public class DomainDescriptors {
      * @return the validated descriptors keyed by domain id, in domain-id order
      * @throws DomainDescriptorRefusal if a document breaks its schema or a link cannot be resolved
      */
-    public static Map<String, DomainDescriptor> validateAll(Map<String, byte[]> documents) {
+    public static Map<String, DomainDescriptor> validateAll(Map<String, byte[]> documents,
+            DomainDescriptorRegistries registries) {
         var descriptors = new TreeMap<String, DomainDescriptor>();
         for (var entry : new TreeMap<>(documents).entrySet()) {
-            var descriptor = DomainDescriptorValidator.validate(entry.getValue(), entry.getKey());
+            var descriptor = DomainDescriptorValidator.validate(entry.getValue(), entry.getKey(), registries);
             var earlier = descriptors.put(descriptor.domainId(), descriptor);
             if (earlier != null) {
                 throw DomainDescriptorRefusal.invalid(entry.getKey(), "/" + DomainDescriptorValidator.NAME_DOMAIN_ID,

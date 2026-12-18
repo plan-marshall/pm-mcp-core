@@ -33,5 +33,11 @@
       "when": {"build_system": "gradle"},
       "activate_profiles": ["implementation"]
     }
-  ]
+  ],
+  "kit": {
+    "ecosystem": "java",
+    "skills": {
+      "java-cdi": {"technology": "java-cdi"}
+    }
+  }
 }

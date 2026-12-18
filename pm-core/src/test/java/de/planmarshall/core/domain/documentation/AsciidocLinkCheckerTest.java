@@ -26,9 +26,13 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
@@ -45,6 +49,9 @@ import de.planmarshall.core.domain.BoundedDocumentRead;
 import de.planmarshall.core.domain.DiagnosticText;
 import de.planmarshall.core.domain.documentation.DocumentFinding.Severity;
 import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.Findings;
+import de.planmarshall.core.store.ConfinementOutcome.Reason;
+import de.planmarshall.core.store.ConfinementOutcome.Rejected;
+import de.planmarshall.core.store.PathConfinement;
 import de.planmarshall.core.store.WorkspaceRoots;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
@@ -86,6 +93,18 @@ class AsciidocLinkCheckerTest {
         return findings.findings();
     }
 
+    private static List<DocumentFinding> findings(Path directory, String file,
+            AsciidocLinkChecker.TargetAccess access) {
+        var outcome = AsciidocLinkChecker.check(roots(directory), directory.resolve(file), access);
+        var findings = assertInstanceOf(Findings.class, outcome, "The checker ends with findings");
+        return findings.findings();
+    }
+
+    private static AsciidocLinkChecker.TargetAccess deniedTargetAt(Path refusedAt) {
+        return (roots, rawPath) -> new PathConfinement.Detailed(new Rejected(Reason.PROBE_DENIED),
+                refusedAt, null);
+    }
+
     static Stream<Arguments> recordedSectionIds() throws Exception {
         var url = Objects.requireNonNull(AsciidocLinkCheckerTest.class.getResource("/asciidoc/section-ids.tsv"),
                 "the recorded Asciidoctor section ids must be on the test classpath");
@@ -105,8 +124,14 @@ class AsciidocLinkCheckerTest {
         assertAll("The recorded Asciidoctor section id",
                 () -> assertEquals(expected, AsciidocLinkChecker.sectionId(title),
                         "The section id matches the recorded Asciidoctor output"),
-                () -> assertTrue(anchors.contains(expected),
-                        "The heading records the recorded Asciidoctor section id"));
+                () -> {
+                    if (expected.isEmpty()) {
+                        assertFalse(anchors.contains("_"), "An empty title records no placeholder underscore anchor");
+                    } else {
+                        assertTrue(anchors.contains(expected),
+                                "The heading records the recorded Asciidoctor section id");
+                    }
+                });
     }
 
     private static DocumentFinding finding(List<DocumentFinding> findings, int line) {
@@ -357,7 +382,7 @@ class AsciidocLinkCheckerTest {
         }
 
         @Test
-        @DisplayName("yields no finding for a document whose targets are all external URLs")
+        @DisplayName("yields no finding and never accesses a target for external URLs")
         void externalUrlsYieldNoFinding(@TempDir Path root) throws Exception {
             Files.writeString(root.resolve("source.adoc"), """
                     See link:http://127.0.0.1:9/never-fetched[external].
@@ -366,9 +391,29 @@ class AsciidocLinkCheckerTest {
                     See link:mailto:someone@example.org[mail].
                     """, UTF_8);
 
-            var findings = findings(root, "source.adoc");
+            var findings = findings(root, "source.adoc", (roots, rawPath) -> {
+                throw new AssertionError("external target accessed: " + rawPath);
+            });
 
-            assertTrue(findings.isEmpty(), "External URLs yield no finding and are never opened");
+            assertTrue(findings.isEmpty(), "External URLs yield no finding and are never accessed");
+        }
+
+        @Test
+        @DisplayName("detects a target access through the seam with a matched control")
+        void targetAccessSeamDetectsAccess(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("source.adoc"), "See link:missing.txt[missing].\n", UTF_8);
+            var accessed = new AtomicBoolean();
+
+            var findings = findings(root, "source.adoc", (roots, rawPath) -> {
+                accessed.set(true);
+                return PathConfinement.confineDetailed(roots, rawPath);
+            });
+
+            assertAll("The matched access control",
+                    () -> assertTrue(accessed.get(), "The seam records the non-external target access"),
+                    () -> assertEquals(1, findings.size(), "The missing target is reported"),
+                    () -> assertEquals("asciidoc.target", findings.getFirst().rule(),
+                            "The finding keeps the target rule"));
         }
 
         @Test
@@ -377,6 +422,7 @@ class AsciidocLinkCheckerTest {
             var findings = findings(fixtureDirectory(), "broken.adoc");
 
             assertAll("The named findings of the broken fixture",
+                    () -> assertEquals(6, findings.size(), "The broken fixture yields exactly six findings"),
                     () -> assertEquals("asciidoc.xref", finding(findings, 4).rule(),
                             "The missing xref is the named xref finding"),
                     () -> assertEquals("asciidoc.anchor", finding(findings, 5).rule(),
@@ -400,22 +446,38 @@ class AsciidocLinkCheckerTest {
     class Conformance {
 
         @Test
-        @DisplayName("keeps the resolution path nullable and the anchor failure nullable")
-        void internalRecordsCarryNullableMembers() throws Exception {
-            var resolution = Class.forName(
-                    "de.planmarshall.core.domain.documentation.AsciidocLinkChecker$Resolution");
-            var path = Arrays.stream(resolution.getRecordComponents())
-                    .filter(component -> "path".equals(component.getName())).findFirst().orElseThrow();
-            var lookup = Class.forName(
-                    "de.planmarshall.core.domain.documentation.AsciidocLinkChecker$AnchorLookup");
-            var failure = Arrays.stream(lookup.getRecordComponents())
-                    .filter(component -> "failure".equals(component.getName())).findFirst().orElseThrow();
+        @DisplayName("keeps the nested records' nullable roles and no Optional component")
+        void internalRecordsCarryNullableMembers() {
+            var records = Arrays.stream(AsciidocLinkChecker.class.getDeclaredClasses())
+                    .filter(Class::isRecord)
+                    .sorted(Comparator.comparing(Class::getSimpleName))
+                    .toList();
+            var components = records.stream()
+                    .flatMap(type -> Arrays.stream(type.getRecordComponents()))
+                    .toList();
+            var nullableRoles = components.stream()
+                    .filter(component -> List.of("path", "failure", "target", "reason").contains(component.getName()))
+                    .toList();
 
             assertAll("The internal record components",
-                    () -> assertEquals(Path.class, path.getType(), "The resolution path is a Path, not an Optional"),
-                    () -> assertTrue(isNullable(path), "The resolution path carries @Nullable"),
-                    () -> assertEquals(String.class, failure.getType(), "The anchor failure is a String"),
-                    () -> assertTrue(isNullable(failure), "The anchor failure carries @Nullable"));
+                    () -> assertFalse(records.isEmpty(), "The checker declares nested records"),
+                    () -> assertFalse(components.isEmpty(), "The checker declares nested records"),
+                    () -> assertTrue(components.stream().noneMatch(component -> component.getType() == Optional.class),
+                            "No record component is an Optional"),
+                    () -> assertEquals(Path.class, componentNamed(components, "path").getType(),
+                            "The resolution path is a Path, not an Optional"),
+                    () -> assertEquals(String.class, componentNamed(components, "failure").getType(),
+                            "The anchor failure is a String"),
+                    () -> assertEquals(Set.of("path", "failure", "target", "reason"),
+                            nullableRoles.stream().map(RecordComponent::getName).collect(Collectors.toSet()),
+                            "The nullable roles are all present"),
+                    () -> assertTrue(nullableRoles.stream().allMatch(Conformance::isNullable),
+                            "Every nullable role carries @Nullable"));
+        }
+
+        private static RecordComponent componentNamed(List<RecordComponent> components, String name) {
+            return components.stream().filter(component -> name.equals(component.getName())).findFirst()
+                    .orElseThrow();
         }
 
         private static boolean isNullable(RecordComponent component) {
@@ -580,6 +642,17 @@ class AsciidocLinkCheckerTest {
                             "The sentinel finding names its target");
                 }, "The macro scanning finishes within the stated bound");
             }
+        }
+
+        @Test
+        @DisplayName("reduces a long repeated inline-macro prefix within the bound")
+        void inlineMacroScanIsLinear() {
+            var title = "link:".repeat(100_000);
+            var id = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                    () -> AsciidocLinkChecker.sectionId(title),
+                    "The repeated inline-macro prefix finishes within the bound");
+
+            assertTrue(id.startsWith("_link"), "The literal prefix is filtered into the section id");
         }
 
         @Test
@@ -827,27 +900,70 @@ class AsciidocLinkCheckerTest {
         }
 
         @Test
-        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("reports an in-root denied probe as a target error with its own message")
+        void inRootDeniedProbeIsTargetError(@TempDir Path base) throws Exception {
+            var root = base.resolve("repo");
+            Files.createDirectories(root);
+            Files.writeString(root.resolve("source.adoc"), "See link:locked/target.txt[x].\n", UTF_8);
+            var refused = root.resolve("locked/target.txt");
+
+            var findings = findings(root, "source.adoc", deniedTargetAt(refused));
+            var finding = finding(findings, 1);
+
+            assertAll("The in-root denied probe",
+                    () -> assertEquals("asciidoc.target", finding.rule(),
+                            "An in-root denied probe is the target error"),
+                    () -> assertEquals(Severity.ERROR, finding.severity(),
+                            "An in-root denied probe is an error"),
+                    () -> assertTrue(finding.message().contains("cannot be read inside the project root"),
+                            "The message says the target cannot be read"),
+                    () -> assertTrue(finding.message().contains("filesystem probe was denied"),
+                            "The message names the denied probe"),
+                    () -> assertFalse(finding.message().contains(root.toString()),
+                            "The message names no absolute path"));
+        }
+
+        @Test
         @DisplayName("reports an outside target whose probe is denied as outside the roots")
         void deniedOutsideTargetProbeIsOutsideTheRoots(@TempDir Path base) throws Exception {
             var root = base.resolve("repo");
             Files.createDirectories(root);
-            var locked = base.resolve("locked");
-            Files.createDirectories(locked);
-            Files.writeString(locked.resolve("target.txt"), "x", UTF_8);
             Files.writeString(root.resolve("source.adoc"), "See link:../locked/target.txt[x].\n", UTF_8);
-            Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("---------"));
-            try {
-                assumeFalse(Files.isExecutable(locked), "The test process can bypass directory permissions");
-                var findings = findings(root, "source.adoc");
-                assertAll("The denied outside probe",
-                        () -> assertEquals("asciidoc.target-outside-roots", finding(findings, 1).rule(),
-                                "A denied outside probe uses the outside-roots rule"),
-                        () -> assertEquals(Severity.WARNING, finding(findings, 1).severity(),
-                                "The outside target is a warning"));
-            } finally {
-                Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwx------"));
-            }
+            var refused = base.resolve("locked/target.txt");
+
+            var findings = findings(root, "source.adoc", deniedTargetAt(refused));
+
+            assertAll("The denied outside probe",
+                    () -> assertEquals("asciidoc.target-outside-roots", finding(findings, 1).rule(),
+                            "A denied outside probe uses the outside-roots rule"),
+                    () -> assertEquals(Severity.WARNING, finding(findings, 1).severity(),
+                            "The outside target is a warning"));
+        }
+
+        @Test
+        @DisplayName("reports xref and angle targets with a denied in-root probe as target errors")
+        void deniedProbeXrefAndAngleTargets(@TempDir Path root) throws Exception {
+            Files.createDirectories(root);
+            Files.writeString(root.resolve("source.adoc"),
+                    "See xref:target.adoc#a[ref].\nSee <<target.adoc#a>>.\n", UTF_8);
+            var refused = root.resolve("locked/target.adoc");
+
+            var findings = findings(root, "source.adoc", deniedTargetAt(refused));
+
+            assertAll("The denied xref and angle probes",
+                    () -> assertEquals(2, findings.size(), "Both xref forms yield one finding each"),
+                    () -> assertEquals("asciidoc.target", finding(findings, 1).rule(),
+                            "The xref denied probe is the target error"),
+                    () -> assertEquals(Severity.ERROR, finding(findings, 1).severity(),
+                            "The xref denied probe is an error"),
+                    () -> assertTrue(finding(findings, 1).message().contains("filesystem probe was denied"),
+                            "The xref message names the denied probe"),
+                    () -> assertEquals("asciidoc.target", finding(findings, 2).rule(),
+                            "The angle denied probe is the target error"),
+                    () -> assertEquals(Severity.ERROR, finding(findings, 2).severity(),
+                            "The angle denied probe is an error"),
+                    () -> assertTrue(finding(findings, 2).message().contains("filesystem probe was denied"),
+                            "The angle message names the denied probe"));
         }
 
         @Test
@@ -903,10 +1019,43 @@ class AsciidocLinkCheckerTest {
                             "A name too long is a missing target"),
                     () -> assertEquals(Severity.ERROR, finding(findings, 2).severity(),
                             "A name too long is an error"),
+                    () -> assertTrue(finding(findings, 2).message().contains("the name is too long"),
+                            "The message names the over-long name reason"),
                     () -> assertEquals("asciidoc.target", finding(findings, 3).rule(),
                             "A symlink loop is a missing target"),
                     () -> assertEquals(Severity.ERROR, finding(findings, 3).severity(),
-                            "A symlink loop is an error"));
+                            "A symlink loop is an error"),
+                    () -> assertTrue(finding(findings, 3).message().contains("symbolic link loop"),
+                            "The message names the symlink loop reason"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("reports a long name and a symlink loop outside the roots as warnings naming the reason")
+        void outsideCanonicalizationFailuresAreOutsideRootWarnings(@TempDir Path base) throws Exception {
+            var root = base.resolve("repo");
+            Files.createDirectories(root);
+            var outside = Files.createDirectories(base.resolve("outside"));
+            Files.createSymbolicLink(outside.resolve("loop-a"), outside.resolve("loop-b"));
+            Files.createSymbolicLink(outside.resolve("loop-b"), outside.resolve("loop-a"));
+            Files.writeString(root.resolve("source.adoc"), "See link:../" + "a".repeat(10_000)
+                    + "[long].\nSee link:../outside/loop-a[loop].\n", UTF_8);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The outside canonicalization failures",
+                    () -> assertEquals("asciidoc.target-outside-roots", finding(findings, 1).rule(),
+                            "An outside long name uses the outside-roots rule"),
+                    () -> assertEquals(Severity.WARNING, finding(findings, 1).severity(),
+                            "An outside long name is a warning"),
+                    () -> assertTrue(finding(findings, 1).message().contains("the name is too long"),
+                            "The outside long-name message names the reason"),
+                    () -> assertEquals("asciidoc.target-outside-roots", finding(findings, 2).rule(),
+                            "An outside symlink loop uses the outside-roots rule"),
+                    () -> assertEquals(Severity.WARNING, finding(findings, 2).severity(),
+                            "An outside symlink loop is a warning"),
+                    () -> assertTrue(finding(findings, 2).message().contains("symbolic link loop"),
+                            "The outside loop message names the reason"));
         }
 
         @Test

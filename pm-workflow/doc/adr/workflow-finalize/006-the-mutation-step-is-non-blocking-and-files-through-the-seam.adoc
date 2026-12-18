@@ -71,5 +71,5 @@ renders them in `## Surviving Mutants`. Beside the survivors it must list the ch
 
 * The plan `PLAN-CL-52` (`cl-52-finalize-prune-and-step-order`), deliverable 3
 * link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#mutation-step[Phase Workflows § Mutation Step]
-* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#findings-ledger-record-findings-jsonl[Store Schemas § Findings Ledger Record]
+* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store Schemas § Findings Ledger Record]
 * link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#pr-body-sections[Phase Workflows § Pull-Request Body Sections]

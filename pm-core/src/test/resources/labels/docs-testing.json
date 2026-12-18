@@ -1,0 +1,26 @@
+{
+  "format_version": 1,
+  "domain_id": "docs-testing",
+  "display_name": "Docs skill with testing activity",
+  "provides_file_globs": ["**/*.adoc"],
+  "skills_by_profile": {
+    "documentation": {"defaults": ["skill://pm/domain/docs-testing/doc-ok"], "optionals": []},
+    "module_testing": {"defaults": ["skill://pm/domain/docs-testing/doc-test"], "optionals": []}
+  },
+  "minimal_profiles": ["implementation", "integration_testing", "quality", "security"],
+  "applicability_rules": [
+    {
+      "rule_id": "docs-build",
+      "when": {"build_system": "documentation"},
+      "activate_profiles": ["documentation"]
+    }
+  ],
+  "kit": {
+    "ecosystem": "docs",
+    "technology": {"name": "asciidoc", "parent": "docs", "concerns": []},
+    "skills": {
+      "doc-ok": {"technology": "asciidoc", "provides": "practice:docs-ok"},
+      "doc-test": {"technology": "asciidoc", "provides": "practice:docs-test"}
+    }
+  }
+}
