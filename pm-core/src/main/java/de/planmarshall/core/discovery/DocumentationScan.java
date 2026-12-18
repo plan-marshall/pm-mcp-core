@@ -135,6 +135,10 @@ public final class DocumentationScan {
         var directories = new LinkedHashMap<String, Optional<Path>>();
         for (var name : List.of("doc", "docs")) {
             var candidate = root.resolve(name);
+            if (ModuleDiscovery.isIgnored(root, ignored, candidate)) {
+                directories.put(name, Optional.empty());
+                continue;
+            }
             var directory = ConfinedFiles.canonicalUnder(root, candidate);
             directories.put(name, directory);
             reportDirectoryRefusal(root, candidate, name, directory, diagnostics);
@@ -180,6 +184,9 @@ public final class DocumentationScan {
             return null;
         }
         var readme = ConfinedFiles.canonicalUnder(root, readmePath);
+        if (readme.isPresent() && ModuleDiscovery.isIgnored(root, ignored, readme.get())) {
+            return null;
+        }
         if (readme.isPresent() && Files.isRegularFile(readme.get())
                 && ThirdPartyTrees.contains(root, readme.get())) {
             diagnostics.add(new DiscoveryDiagnostic(README,
@@ -216,7 +223,7 @@ public final class DocumentationScan {
                     if (attributes.isSymbolicLink() && Files.isDirectory(file)) {
                         reportRefused(root, file, diagnostics);
                     } else if (isDocument(file)) {
-                        accept(root, file, candidates, diagnostics);
+                        accept(root, file, ignored, candidates, diagnostics);
                     }
                     return FileVisitResult.CONTINUE;
                 }
@@ -229,7 +236,7 @@ public final class DocumentationScan {
         return List.copyOf(candidates.subList(0, Math.min(MAX_FILES, candidates.size())));
     }
 
-    private static void accept(Path root, Path file, List<Path> candidates,
+    private static void accept(Path root, Path file, Set<String> ignored, List<Path> candidates,
             List<DiscoveryDiagnostic> diagnostics) {
         var canonical = ConfinedFiles.canonicalUnder(root, file);
         if (canonical.isPresent() && !Files.isRegularFile(canonical.get())) {
@@ -238,6 +245,8 @@ public final class DocumentationScan {
         if (canonical.isPresent() && ThirdPartyTrees.contains(root, canonical.get())) {
             diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, file),
                     "the document resolves into a third-party tree"));
+        } else if (canonical.isPresent() && ModuleDiscovery.isIgnored(root, ignored, canonical.get())) {
+            return;
         } else if (canonical.isPresent()) {
             candidates.add(file);
         } else if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
@@ -296,6 +305,9 @@ public final class DocumentationScan {
         }
         try {
             var candidate = file.getParent().resolve(path).normalize();
+            if (ModuleDiscovery.isIgnored(root, ignored, candidate)) {
+                return;
+            }
             var resolved = ConfinedFiles.canonicalUnder(root, candidate);
             if (resolved.isPresent() && Files.isRegularFile(resolved.get())
                     && !ModuleDiscovery.isIgnored(root, ignored, resolved.get())) {
