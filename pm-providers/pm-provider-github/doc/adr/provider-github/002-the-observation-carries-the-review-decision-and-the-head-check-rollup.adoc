@@ -34,8 +34,8 @@ and is deferred to a later plan).
 The document also selects the check rollup's contexts (`contexts(first: 100)` with `pageInfo { hasNextPage }`) and each
 context's `isRequired(pullRequestNumber: $number)` flag on the `CheckRun` and `StatusContext` inline fragments, read into
 `ObservationPayload.requiredChecks()`. A source that does not name every check's required flag — absent contexts, a
-truncated page (`hasNextPage: true`), a node without `isRequired`, or a context kind the read does not know — reads as
-`null`, never as a guessed list (PLAN-PV-18 deliverable 6).
+truncated page (`hasNextPage: true`), a node without `isRequired`, a context kind the read does not know, or a required
+check without its status or conclusion — reads as `null`, never as a guessed list (PLAN-PV-18 deliverable 6).
 
 Inside the single follow-up read, a `BLOCKED` merge state is classified from the required checks of the head, never from
 the aggregate rollup state alone: a `REVIEW_REQUIRED` review decision is `review_required`; `checks_pending` only when a

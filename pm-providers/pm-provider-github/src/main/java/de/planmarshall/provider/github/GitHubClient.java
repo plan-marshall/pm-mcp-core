@@ -313,7 +313,8 @@ public final class GitHubClient {
      *                             {@code null} when the answer carries none
      * @param requiredChecks       the required checks of the head commit's check rollup; {@code null} when the answer
      *                             does not name the required checks (no contexts, an absent or truncated required flag
-     *                             list, or a context kind the read does not know)
+     *                             list, a context kind the read does not know, or a required check without its status
+     *                             or conclusion)
      */
     @Builder
     public record ObservationPayload(PullRequest.State state, String baseBranch, String headSha,
@@ -586,8 +587,10 @@ public final class GitHubClient {
     /**
      * Reads one pull request for the observation ({@code ci.pr-observe}) through the fixed GraphQL document: its
      * state, the base ref, the head commit, GitHub's merge state, the review decision, the head commit's check rollup
-     * state, its merge-queue entry and its merge commit. The REST pull-request read carries neither the merge state
-     * nor the queue entry, which is why the observation is GraphQL (module ADR {@code provider-ci/015}).
+     * state with its contexts and each context's required flag (read into {@link RequiredChecks}, empty when the
+     * source does not name them), its merge-queue entry and its merge commit. The REST pull-request read carries
+     * neither the merge state nor the queue entry, which is why the observation is GraphQL (module ADR
+     * {@code provider-ci/015}).
      *
      * @param owner  the repository owner
      * @param name   the repository name

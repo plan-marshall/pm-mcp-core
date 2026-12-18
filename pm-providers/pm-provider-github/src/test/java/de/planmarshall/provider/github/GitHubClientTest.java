@@ -671,6 +671,25 @@ class GitHubClientTest {
                             "a malformed last link is a failed result"),
                     () -> assertNull(result.value(), "a failed read carries no comment list"));
         }
+
+        @Test
+        @DisplayName("never reports a comment list complete for a Link page zero or negative")
+        void nonPositiveLinkPageIsCut() {
+            int issue = number();
+            String zeroPage = baseUrl + "repos/" + owner + "/" + repository + "/issues/" + issue
+                    + "/comments?per_page=100&page=0";
+            on("GET", issuePath(issue) + "/comments?per_page=100",
+                    pageWithLast("[{\"id\":1,\"body\":\"comment\"}]", "<" + zeroPage + ">; rel=\"last\""));
+            on("GET", issuePath(issue) + "/comments?per_page=100&page=0",
+                    json(200, "[{\"id\":2,\"body\":\"comment\"}]"));
+
+            var result = client.issueComments(owner, repository, issue);
+
+            assertAll("the non-positive page link",
+                    () -> assertTrue(result.isOk(), "the comment read still answers the list"),
+                    () -> assertFalse(result.complete(), "a non-positive page is never the whole list"),
+                    () -> assertEquals("2", result.value().getFirst().id(), "the last page rows are returned"));
+        }
     }
 
     @Nested
@@ -1003,6 +1022,53 @@ class GitHubClientTest {
             }
         }
 
+        private static String normalizeGraphql(String query) {
+            return query.replaceAll("\\s+", " ").trim();
+        }
+
+        /** Contract: the pinned GraphQL observation document, normalised for whitespace. */
+        private static final String PINNED_OBSERVATION_DOCUMENT = """
+                query PullRequestObservation($owner: String!, $name: String!, $number: Int!) {
+                  repository(owner: $owner, name: $name) {
+                    pullRequest(number: $number) {
+                      state
+                      baseRefName
+                      headRefOid
+                      mergeStateStatus
+                      reviewDecision
+                      commits(last: 1) {
+                        nodes {
+                          commit {
+                            statusCheckRollup {
+                              state
+                              contexts(first: 100) {
+                                pageInfo { hasNextPage }
+                                nodes {
+                                  __typename
+                                  ... on CheckRun {
+                                    name
+                                    status
+                                    conclusion
+                                    isRequired(pullRequestNumber: $number)
+                                  }
+                                  ... on StatusContext {
+                                    context
+                                    state
+                                    isRequired(pullRequestNumber: $number)
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                      mergeQueueEntry { state }
+                      mergeCommit { oid }
+                    }
+                  }
+                }
+                """;
+
         @Test
         @DisplayName("pins the review decision and check rollup selections of the observation document")
         void observationDocumentPinsReviewDecisionAndRollup() {
@@ -1013,6 +1079,7 @@ class GitHubClientTest {
                     + base + "\",\"headRefOid\":\"" + head + "\",\"mergeStateStatus\":\"BLOCKED\","
                     + "\"reviewDecision\":\"REVIEW_REQUIRED\",\"commits\":{\"nodes\":[{\"commit\":"
                     + "{\"statusCheckRollup\":{\"state\":\"PENDING\"}}}]}}}}"));
+            String expected = normalizeGraphql(PINNED_OBSERVATION_DOCUMENT);
 
             client.pullRequestObservation(owner, repository, number());
             String sent = Json.string(requestJson(0), "query").orElse("");
@@ -1031,7 +1098,11 @@ class GitHubClientTest {
                     () -> assertTrue(sent.contains("statusCheckRollup"),
                             "the request selects the head status check rollup"),
                     () -> assertTrue(sent.contains("isRequired"),
-                            "the request selects each check's required flag"));
+                            "the request selects each check's required flag"),
+                    () -> assertEquals(expected, normalizeGraphql(document),
+                            "the resource matches the exact observation document"),
+                    () -> assertEquals(expected, normalizeGraphql(sent),
+                            "the sent request matches the exact observation document"));
         }
 
         private static String observationBody(String rollupNode) {
