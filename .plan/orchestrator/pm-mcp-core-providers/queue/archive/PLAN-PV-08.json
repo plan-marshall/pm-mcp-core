@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-PV-08",
+  "slug": "provider-completeness",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-pv-08-provider-completeness",
+  "pr": "1046",
+  "landing": "landings/PLAN-PV-08.md",
+  "seq": 8
+}

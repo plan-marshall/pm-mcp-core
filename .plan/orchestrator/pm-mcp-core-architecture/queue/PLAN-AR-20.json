@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-PV-08",
-  "slug": "provider-completeness",
+  "id": "PLAN-AR-20",
+  "slug": "documentation-verbs-third-leftovers",
   "workstream": "WS-02",
-  "status": "running",
+  "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 8
+  "seq": 20
 }
