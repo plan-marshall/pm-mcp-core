@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-52",
+  "slug": "finalize-prune-and-step-order",
+  "workstream": "WS-09",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-52-finalize-prune-and-step-order",
+  "pr": "#1038",
+  "landing": "landings/PLAN-CL-52.md",
+  "seq": 52
+}
