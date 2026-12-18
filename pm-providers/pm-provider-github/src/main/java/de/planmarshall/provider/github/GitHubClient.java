@@ -839,12 +839,19 @@ public final class GitHubClient {
             return lastPage;
         }
         var comments = new ArrayList<>(lastPage.value());
-        if (comments.size() < NEWEST_COMMENT_BOUND && page.isPresent()) {
-            Result<List<CommentRow>> older = olderComments(lastUri, page.get() - 1, firstPage);
-            if (!older.isOk()) {
-                return older;
+        if (page.isPresent()) {
+            int previousNumber = page.get() - 1;
+            while (comments.size() < NEWEST_COMMENT_BOUND && previousNumber >= 1) {
+                Result<List<CommentRow>> older = olderComments(lastUri, previousNumber, firstPage);
+                if (!older.isOk()) {
+                    return older;
+                }
+                appendNewestDistinct(comments, older.value());
+                if (older.value().isEmpty()) {
+                    break;
+                }
+                previousNumber--;
             }
-            appendNewestDistinct(comments, older.value());
         }
         return Result.ok(List.copyOf(comments), false);
     }

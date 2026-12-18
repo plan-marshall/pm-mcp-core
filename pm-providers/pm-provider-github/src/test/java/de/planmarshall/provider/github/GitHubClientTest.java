@@ -657,6 +657,28 @@ class GitHubClientTest {
         }
 
         @Test
+        @DisplayName("fills a short deduplicated window from the older page and the first page")
+        void deduplicatedShortPagesFillFromOlderPages() {
+            int issue = number();
+            String firstPage = issuePath(issue) + "/comments?per_page=100";
+            String lastPage = baseUrl + "repos/" + owner + "/" + repository + "/issues/" + issue
+                    + "/comments?per_page=100&page=3";
+            on("GET", firstPage, pageWithLast(commentPage(1, 100), "<" + lastPage + ">; rel=\"last\""));
+            on("GET", issuePath(issue) + "/comments?per_page=100&page=3", json(200, commentPage(201, 201)));
+            on("GET", issuePath(issue) + "/comments?per_page=100&page=2", json(200, commentPage(103, 201)));
+
+            var result = client.issueComments(owner, repository, issue);
+
+            assertAll("the short deduplicated window",
+                    () -> assertEquals(100, result.value().size(), "the window is filled to 100 comments"),
+                    () -> assertEquals(100, result.value().stream().map(GitHubClient.CommentRow::id).distinct().count(),
+                            "the filled window holds distinct comment ids"),
+                    () -> assertEquals("201", result.value().getFirst().id(), "the newest comment stays first"),
+                    () -> assertEquals("100", result.value().getLast().id(),
+                            "comment 100 fills the window from the first page"));
+        }
+
+        @Test
         @DisplayName("a listing beyond the bound ends in the cut outcome with page and request counts")
         void listingBeyondTheBoundIsCut() {
             int issue = number();
