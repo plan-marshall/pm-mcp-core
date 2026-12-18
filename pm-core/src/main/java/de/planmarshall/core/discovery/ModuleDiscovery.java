@@ -359,7 +359,7 @@ public final class ModuleDiscovery {
             if (isBelowPyprojectTestRoot(root, ancestor, directory, descriptors, readable, reactor)) {
                 return Optional.of("a test root");
             }
-            if (isBelowModuleTestRoot(root, ancestor, directory, reactor.unusable(), descriptors)) {
+            if (isBelowModuleTestRoot(root, ancestor, directory, reactor, descriptors)) {
                 return Optional.of("a test root");
             }
         }
@@ -422,20 +422,33 @@ public final class ModuleDiscovery {
         }
     }
 
-    private static boolean isBelowModuleTestRoot(Path root, Path moduleRoot, Path directory, Set<String> unusable,
+    private static boolean isBelowModuleTestRoot(Path root, Path moduleRoot, Path directory, Reactor reactor,
             Map<String, Descriptor> descriptors) {
-        if (!holdsDescriptor(root, moduleRoot, MAVEN, unusable, descriptors)
-                && !holdsDescriptor(root, moduleRoot, GRADLE, unusable, descriptors)) {
+        if (!isModuleRoot(root, moduleRoot, MAVEN, reactor, descriptors)
+                && !isModuleRoot(root, moduleRoot, GRADLE, reactor, descriptors)) {
             return false;
         }
         var segments = moduleRoot.relativize(directory);
-        for (var index = 0; index + 1 < segments.getNameCount(); index++) {
-            if ("src".equals(segments.getName(index).toString())
-                    && segments.getName(index + 1).toString().startsWith("test")) {
-                return true;
+        return segments.getNameCount() >= 2
+                && "src".equals(segments.getName(0).toString())
+                && segments.getName(1).toString().startsWith("test");
+    }
+
+    private static boolean isModuleRoot(Path root, Path moduleRoot, String buildSystem, Reactor reactor,
+            Map<String, Descriptor> descriptors) {
+        if (reactor.members().getOrDefault(buildSystem, Set.of()).contains(repositoryPath(root, moduleRoot))) {
+            return true;
+        }
+        if (!holdsDescriptor(root, moduleRoot, buildSystem, reactor.unusable(), descriptors)) {
+            return false;
+        }
+        for (var ancestor = moduleRoot.getParent(); ancestor != null && ancestor.startsWith(root);
+             ancestor = ancestor.getParent()) {
+            if (holdsDescriptor(root, ancestor, buildSystem, reactor.unusable(), descriptors)) {
+                return false;
             }
         }
-        return false;
+        return true;
     }
 
     private static boolean holdsDescriptor(Path root, Path directory, String buildSystem, Set<String> unusable,
