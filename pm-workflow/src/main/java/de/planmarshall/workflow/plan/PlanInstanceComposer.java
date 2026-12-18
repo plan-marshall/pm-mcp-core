@@ -939,10 +939,10 @@ public final class PlanInstanceComposer {
         pipeline.forEach(violation -> found.add("pipeline step '%s' (%s): %s".formatted(violation.stepName(),
                 violation.rule(), violation.message())));
         var recipeTemplate = request.template().frontmatter().type() == UnitType.RECIPE;
+        var laneName = lane == null ? null : lane.wireName();
         var invariantViolations = recipeTemplate
-                ? invariants.check(unit, request.template(), catalog, result, pipeline,
-                lane == null ? null : lane.wireName())
-                : invariants.check(unit, catalog, result, pipeline, lane == null ? null : lane.wireName());
+                ? invariants.check(unit, request.template(), catalog, result, pipeline, laneName)
+                : invariants.check(unit, catalog, result, pipeline, laneName);
         invariantViolations.stream()
                 .filter(violation -> !CompiledInvariants.reReports(violation, unit, result))
                 .forEach(violation -> found.add("%s in '%s': %s".formatted(violation.id().wireId(),

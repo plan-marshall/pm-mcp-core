@@ -11,13 +11,16 @@ package de.planmarshall.workflow.unit;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 
@@ -29,6 +32,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.MachineUnitStore;
 import de.planmarshall.workflow.ast.UnitOrigin;
+import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.verify.InvariantFixtures;
 
@@ -173,6 +177,41 @@ class UnitResolverTest {
                                 .filter(row -> "adjudicate.decisions".equals(row.unit())).findFirst().orElseThrow().origin(),
                         "a compiled unit row names the default level"),
                 () -> assertTrue(rows.stream().allMatch(row -> row.digest().length() == 64),
-                        "every published unit row carries its SHA-256 digest"));
+                        "every published unit row carries its SHA-256 digest"),
+                () -> assertTrue(resolver.resolved().containsKey("replan"),
+                        "the resolved map names every resolved unit"));
+    }
+
+    @Test
+    @DisplayName("refuses a refused project load and a null unit identifier")
+    void refusesRefusedProjectLoadAndNullId() throws Exception {
+        writeMachine(InvariantFixtures.REPLAN_FILE);
+        var config = Files.createDirectories(project.resolve(ProjectUnitLoader.CONFIG_DIRECTORY));
+        var projectFile = config.resolve(InvariantFixtures.REPLAN_FILE);
+        Files.writeString(projectFile, "not a workflow", StandardCharsets.UTF_8);
+        var projectResult = projectLoad();
+        var machineResult = machineLoad();
+        var compiled = UnitFixtures.defaultUnits();
+        var projectRefusal = assertThrows(IllegalArgumentException.class,
+                () -> UnitResolver.of(compiled, machineResult, projectResult),
+                "a refused project load cannot build a resolver");
+        Files.delete(projectFile);
+        var verifiedProject = projectLoad();
+        var resolved = UnitResolver.of(compiled, machineResult, verifiedProject);
+        var nullIdUnits = new HashMap<String, WorkflowDefinition>();
+        nullIdUnits.put(null, compiled.values().iterator().next());
+        var empty = Map.<String, WorkflowDefinition>of();
+        var nullIdRefusal = assertThrows(NullPointerException.class,
+                () -> new UnitResolver(compiled, nullIdUnits, empty),
+                "a null unit identifier is refused by the resolver");
+
+        assertAll(
+                () -> assertTrue(projectRefusal.getMessage().contains("project"),
+                        "the project refusal names the project level"),
+                () -> assertTrue(nullIdRefusal.getMessage().contains("unit id"),
+                        "the null identifier refusal names the identifier"),
+                () -> assertEquals(UnitResolver.Level.MACHINE,
+                        resolved.resolve("replan").orElseThrow().level(),
+                        "the verified resolver resolves the machine copy"));
     }
 }

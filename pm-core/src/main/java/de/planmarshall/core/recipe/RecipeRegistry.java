@@ -184,11 +184,12 @@ public final class RecipeRegistry {
                         .formatted(recipe.recipeKey()));
             }
             entries.put(recipe.recipeKey(), new RecipeEntry(recipe.descriptor(), recipe.workflowText(),
-                    Origin.COMPILED, recipe.domainId(), "classpath:/recipes/" + recipe.recipeKey() + ".json"));
+                    Origin.COMPILED, recipe.domainId(), "classpath:/recipes/" + recipe.recipeKey()
+                    + DESCRIPTOR_SUFFIX));
         }
         var compiledKeys = Set.copyOf(entries.keySet());
         var machineDirectory = machineBase.resolve(MACHINE_DIRECTORY);
-        var machine = load(machineDirectory, "recipes", Origin.MACHINE, compiledKeys);
+        var machine = load(machineDirectory, MACHINE_DIRECTORY, Origin.MACHINE, compiledKeys);
         for (var entry : machine.values()) {
             entries.put(entry.recipeKey(), entry);
         }
@@ -204,19 +205,35 @@ public final class RecipeRegistry {
         if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
             return Map.of();
         }
+        requireReadableDirectory(directory);
+        var descriptors = new TreeMap<String, Path>();
+        var workflows = new TreeMap<String, Path>();
+        partition(listFiles(directory), descriptors, workflows);
+        var entries = new LinkedHashMap<String, RecipeEntry>();
+        for (var descriptor : descriptors.entrySet()) {
+            entries.put(descriptor.getKey(), loadEntry(descriptor, workflows, label, origin, compiled));
+        }
+        requireEveryWorkflowHasDescriptor(descriptors, workflows, label);
+        return entries;
+    }
+
+    private static void requireReadableDirectory(Path directory) {
         if (Files.isSymbolicLink(directory) || !Files.isDirectory(directory)) {
             throw new IllegalArgumentException("the recipe directory '%s' is no readable directory".formatted(
                     directory));
         }
-        List<Path> files;
+    }
+
+    private static List<Path> listFiles(Path directory) {
         try (Stream<Path> listing = Files.list(directory)) {
-            files = listing.sorted().toList();
+            return listing.sorted().toList();
         } catch (IOException exception) {
             throw new IllegalArgumentException("the recipe directory '%s' cannot be listed: %s".formatted(directory,
                     exception.getMessage()), exception);
         }
-        var descriptors = new TreeMap<String, Path>();
-        var workflows = new TreeMap<String, Path>();
+    }
+
+    private static void partition(List<Path> files, Map<String, Path> descriptors, Map<String, Path> workflows) {
         for (var file : files) {
             var name = file.getFileName().toString();
             if (name.endsWith(DESCRIPTOR_SUFFIX)) {
@@ -225,36 +242,40 @@ public final class RecipeRegistry {
                 workflows.put(name.substring(0, name.length() - WORKFLOW_SUFFIX.length()), file);
             }
         }
-        var entries = new LinkedHashMap<String, RecipeEntry>();
-        for (var descriptor : descriptors.entrySet()) {
-            var fileLabel = label + "/" + descriptor.getKey() + DESCRIPTOR_SUFFIX;
-            var workflowFile = workflows.get(descriptor.getKey());
-            if (workflowFile == null) {
-                throw new IllegalArgumentException("the recipe descriptor '%s' names no workflow beside it"
-                        .formatted(fileLabel));
-            }
-            var descriptorBytes = read(descriptor.getValue(), fileLabel);
-            var descriptorValue = RecipeDescriptorCodec.read(descriptor.getValue(), descriptorBytes);
-            if (!descriptorValue.recipeKey().equals(descriptor.getKey())) {
-                throw new IllegalArgumentException("the recipe descriptor '%s' declares the key '%s'"
-                        .formatted(fileLabel, descriptorValue.recipeKey()));
-            }
-            if (compiled.contains(descriptorValue.recipeKey())) {
-                throw new IllegalArgumentException(
-                        "the recipe '%s' at '%s' reuses a compiled recipe key".formatted(descriptorValue.recipeKey(),
-                                fileLabel));
-            }
-            var workflowText = decode(read(workflowFile, label + "/" + descriptor.getKey() + WORKFLOW_SUFFIX),
-                    label + "/" + descriptor.getKey() + WORKFLOW_SUFFIX);
-            entries.put(descriptor.getKey(), new RecipeEntry(descriptorValue, workflowText, origin, null, fileLabel));
+    }
+
+    private static RecipeEntry loadEntry(Map.Entry<String, Path> descriptor, Map<String, Path> workflows,
+            String label, Origin origin, Set<String> compiled) {
+        var fileLabel = label + "/" + descriptor.getKey() + DESCRIPTOR_SUFFIX;
+        var workflowFile = workflows.get(descriptor.getKey());
+        if (workflowFile == null) {
+            throw new IllegalArgumentException("the recipe descriptor '%s' names no workflow beside it"
+                    .formatted(fileLabel));
         }
+        var descriptorValue = RecipeDescriptorCodec.read(descriptor.getValue(),
+                read(descriptor.getValue(), fileLabel));
+        if (!descriptorValue.recipeKey().equals(descriptor.getKey())) {
+            throw new IllegalArgumentException("the recipe descriptor '%s' declares the key '%s'"
+                    .formatted(fileLabel, descriptorValue.recipeKey()));
+        }
+        if (compiled.contains(descriptorValue.recipeKey())) {
+            throw new IllegalArgumentException(
+                    "the recipe '%s' at '%s' reuses a compiled recipe key".formatted(descriptorValue.recipeKey(),
+                            fileLabel));
+        }
+        var workflowLabel = label + "/" + descriptor.getKey() + WORKFLOW_SUFFIX;
+        var workflowText = decode(read(workflowFile, workflowLabel), workflowLabel);
+        return new RecipeEntry(descriptorValue, workflowText, origin, null, fileLabel);
+    }
+
+    private static void requireEveryWorkflowHasDescriptor(Map<String, Path> descriptors,
+            Map<String, Path> workflows, String label) {
         for (var workflow : workflows.keySet()) {
             if (!descriptors.containsKey(workflow)) {
                 throw new IllegalArgumentException("the recipe workflow '%s/%s%s' carries no descriptor"
                         .formatted(label, workflow, WORKFLOW_SUFFIX));
             }
         }
-        return entries;
     }
 
     private static byte[] read(Path file, String label) {

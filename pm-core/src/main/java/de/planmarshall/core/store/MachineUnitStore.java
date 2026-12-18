@@ -39,7 +39,7 @@ public final class MachineUnitStore {
     /** The directory of the machine unit files relative to {@code <PM_MCP_BASE>}. */
     public static final String DIRECTORY = "workflows";
 
-    private final Path directory;
+    private final Path storeDirectory;
 
     private final String label;
 
@@ -50,15 +50,15 @@ public final class MachineUnitStore {
      */
     public MachineUnitStore(Path baseDirectory) {
         Objects.requireNonNull(baseDirectory, "baseDirectory");
-        this.directory = baseDirectory.resolve(DIRECTORY).normalize();
+        this.storeDirectory = baseDirectory.resolve(DIRECTORY).normalize();
         this.label = DIRECTORY + "/";
     }
 
     /**
      * @return the directory the store reads from
      */
-    public Path directory() {
-        return directory;
+    public Path directoryPath() {
+        return storeDirectory;
     }
 
     /**
@@ -84,23 +84,18 @@ public final class MachineUnitStore {
                     "the unit file '%s' names no file of the machine unit store".formatted(unitFile));
         }
         try {
-            var directoryAttributes = Files.readAttributes(directory, BasicFileAttributes.class,
+            var directoryAttributes = Files.readAttributes(storeDirectory, BasicFileAttributes.class,
                     LinkOption.NOFOLLOW_LINKS);
             if (directoryAttributes.isSymbolicLink()) {
                 return new Refused(Refused.Kind.SYMBOLIC_LINK,
-                        "the machine unit directory '%s' is a symbolic link".formatted(directory));
+                        "the machine unit directory '%s' is a symbolic link".formatted(storeDirectory));
             }
-            var path = directory.resolve(unitFile).normalize();
-            if (!path.startsWith(directory)) {
+            var path = storeDirectory.resolve(unitFile).normalize();
+            if (!path.startsWith(storeDirectory)) {
                 return new Refused(Refused.Kind.LEAVES_STORE,
                         "the unit file '%s' leaves the machine unit store".formatted(unitFile));
             }
-            BasicFileAttributes attributes;
-            try {
-                attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            } catch (NoSuchFileException _) {
-                return new Absent();
-            }
+            var attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             if (attributes.isSymbolicLink()) {
                 return new Refused(Refused.Kind.SYMBOLIC_LINK,
                         "the unit file '%s' is a symbolic link".formatted(pathOf(unitFile)));

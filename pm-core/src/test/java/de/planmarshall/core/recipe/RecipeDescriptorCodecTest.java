@@ -50,6 +50,10 @@ class RecipeDescriptorCodecTest {
     private static final String PARAMETERS_SCHEMA =
             "{\"type\":\"object\",\"properties\":{\"module\":{\"type\":\"string\"}},\"required\":[\"module\"],"
                     + "\"additionalProperties\":false}";
+    private static final String RAW_HARVESTER = "{\"kind\":\"discovered_modules\"}";
+    private static final String RAW_DELIVERABLE =
+            "{\"granularity\":\"per_module\",\"profile\":\"implementation\",\"title_pattern\":\"Fix {module}\","
+                    + "\"steps\":[\"implement\"]}";
 
     private static RecipeDescriptor descriptor(String recipeKey) {
         return RecipeDescriptor.builder()
@@ -120,19 +124,223 @@ class RecipeDescriptorCodecTest {
     }
 
     @Test
+    @DisplayName("refuses malformed schema members, keyword values and type arrays")
+    void refusesMalformedSchemaMembers() {
+        var base = descriptor("code-review");
+        var title = base.prTitleTemplate();
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class, () -> copy(base, "[]", title),
+                        "a non-object schema is refused at load"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\"} trailing", title),
+                        "trailing schema content is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"items\":1}", title),
+                        "a non-object items schema is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"items\":{\"minLength\":-1}}", title),
+                        "an invalid nested items keyword is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"additionalProperties\":1}", title),
+                        "an invalid additionalProperties value is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"additionalProperties\":{\"minLength\":\"x\"}}",
+                                title),
+                        "an invalid nested additionalProperties is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> copy(base, "{\"properties\":{}}", title),
+                        "a schema without a root type is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> copy(base, "{\"type\":[\"object\"]}", title),
+                        "a root type array is refused at load"),
+                () -> assertThrows(IllegalArgumentException.class, () -> copy(base, "{\"type\":\"string\"}", title),
+                        "a non-object root type is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"properties\":[]}", title),
+                        "a non-object properties member is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"properties\":{\"x\":[]}}", title),
+                        "a non-object property schema is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"enum\":1}", title),
+                        "a non-array enum keyword is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"examples\":1}", title),
+                        "a non-array examples keyword is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base,
+                                "{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"number\","
+                                        + "\"multipleOf\":\"2\"}}}", title),
+                        "a non-numeric multipleOf is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base,
+                                "{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"number\","
+                                        + "\"multipleOf\":0}}}", title),
+                        "a non-positive multipleOf is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base,
+                                "{\"type\":\"object\",\"properties\":{\"s\":{\"type\":\"string\","
+                                        + "\"minLength\":\"x\"}}}", title),
+                        "a non-integer minLength is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base,
+                                "{\"type\":\"object\",\"properties\":{\"s\":{\"type\":\"string\","
+                                        + "\"minLength\":-1}}}", title),
+                        "a negative minLength is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base,
+                                "{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"number\","
+                                        + "\"minimum\":\"5\"}}}", title),
+                        "a string minimum is refused at load"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"deprecated\":\"true\"}", title),
+                        "a string boolean keyword is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"title\":5}", title),
+                        "a numeric string keyword is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base,
+                                "{\"type\":\"object\",\"properties\":{\"s\":{\"type\":\"string\","
+                                        + "\"pattern\":\"[\"}}}", title),
+                        "an invalid pattern is refused at load"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base,
+                                "{\"type\":\"object\",\"properties\":{\"s\":{\"type\":\"bogus\"}}}", title),
+                        "an unsupported nested type is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base,
+                                "{\"type\":\"object\",\"properties\":{\"s\":{\"type\":5}}}", title),
+                        "a numeric type keyword is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base,
+                                "{\"type\":\"object\",\"properties\":{\"s\":{\"type\":[\"string\",2]}}}", title),
+                        "a non-string type array item is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base,
+                                "{\"type\":\"object\",\"properties\":{\"s\":{\"type\":[\"string\",\"bogus\"]}}}",
+                                title),
+                        "an unsupported type array item is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"properties\":{\"s\":{\"type\":[]}}}", title),
+                        "an empty type array is refused at load"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"required\":\"x\"}", title),
+                        "a non-array required keyword is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"required\":[\"a\",1]}", title),
+                        "a non-string required item is refused"));
+    }
+
+    @Test
+    @DisplayName("accepts every keyword of the closed schema subset and all descriptor bounds")
+    void acceptsClosedSchemaSubsetAndMapsRawMembers() {
+        var schema = "{\"type\":\"object\",\"minProperties\":0,\"maxProperties\":8,\"properties\":{"
+                + "\"s\":{\"type\":[\"string\",\"null\"],\"title\":\"S\",\"description\":\"D\",\"$schema\":\"s\","
+                + "\"$id\":\"i\",\"$comment\":\"c\",\"pattern\":\"[a-z]+\",\"minLength\":1,\"maxLength\":5,"
+                + "\"enum\":[\"a\",\"b\"],\"examples\":[\"a\"],\"const\":\"a\",\"default\":\"a\","
+                + "\"x-pm-options\":\"opts\"},"
+                + "\"n\":{\"type\":\"number\",\"minimum\":0,\"maximum\":10,\"exclusiveMinimum\":-1,"
+                + "\"exclusiveMaximum\":11,\"multipleOf\":2.5},"
+                + "\"b\":{\"type\":\"boolean\",\"deprecated\":true,\"readOnly\":false,\"writeOnly\":false,"
+                + "\"default\":true},"
+                + "\"o\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"string\"},\"minProperties\":1,"
+                + "\"maxProperties\":2,\"properties\":{\"inner\":{\"type\":\"object\",\"properties\":{"
+                + "\"x\":{\"type\":\"string\",\"default\":\"d\"}}}}},"
+                + "\"a\":{\"type\":\"array\",\"minItems\":1,\"maxItems\":3,\"uniqueItems\":true,"
+                + "\"items\":{\"type\":\"string\"},\"default\":[\"x\"]},"
+                + "\"z\":{\"type\":\"null\",\"default\":null,\"enum\":[null],\"const\":null}"
+                + "},\"required\":[\"s\"],\"additionalProperties\":false}";
+        var base = descriptor("code-review");
+        var accepted = copy(base, schema, base.prTitleTemplate());
+        var projectHarvester = "{\"kind\":\"project_script\",\"project_script_id\":\"project-script\"}";
+        var projectDescriptor = RecipeDescriptorCodec.read(
+                rawDocument(null, projectHarvester, RAW_DELIVERABLE).getBytes(UTF_8));
+        var written = RecipeDescriptorCodec.write(projectDescriptor);
+        var rewritten = RecipeDescriptorCodec.read(written);
+        var noSchema = copy(base, null, base.prTitleTemplate());
+
+        assertAll(
+                () -> assertEquals(schema, accepted.parametersSchema(),
+                        "the closed schema subset is accepted whole"),
+                () -> assertEquals("project-script", rewritten.targetHarvester().projectScriptId(),
+                        "the project script id round-trips through the codec"),
+                () -> assertEquals(Kind.PROJECT_SCRIPT, rewritten.targetHarvester().kind(),
+                        "the project script kind round-trips through the codec"),
+                () -> assertEquals("pm-dev-java-cui", base.domainId().orElseThrow(),
+                        "the descriptor publishes its domain id"),
+                () -> assertTrue(RecipeDescriptorCodec.read(rawDocument(null).getBytes(UTF_8)).domainId().isEmpty(),
+                        "a descriptor without a domain publishes none"),
+                () -> assertEquals(PARAMETERS_SCHEMA, base.parametersSchemaText().orElseThrow(),
+                        "the descriptor publishes its schema text"),
+                () -> assertTrue(noSchema.parametersSchemaText().isEmpty(),
+                        "a descriptor without a schema publishes none"),
+                () -> assertTrue(Scope.fromWireName("bogus").isEmpty(), "an unknown scope has no value"),
+                () -> assertTrue(Kind.fromWireName("bogus").isEmpty(), "an unknown harvester kind has no value"),
+                () -> assertTrue(Granularity.fromWireName("bogus").isEmpty(), "an unknown granularity has no value"),
+                () -> assertTrue(Profile.fromWireName("bogus").isEmpty(), "an unknown profile has no value"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new TargetHarvester(Kind.PROJECT_SCRIPT, null),
+                        "a project script harvester requires its script id"));
+    }
+
+    @Test
+    @DisplayName("refuses malformed raw descriptor members and bounds")
+    void refusesMalformedRawDescriptorMembers() {
+        var base = descriptor("code-review");
+        var title = base.prTitleTemplate();
+        var harvesterExtra = "{\"kind\":\"discovered_modules\",\"extra\":1}";
+        var harvesterMissing = "{\"kind\":\"project_script\"}";
+        var deliverableExtra = "{\"granularity\":\"per_module\",\"profile\":\"implementation\","
+                + "\"title_pattern\":\"Fix {module}\",\"steps\":[\"implement\"],\"extra\":1}";
+        var formatTwo = rawDocument(null).replace("\"format_version\":1", "\"format_version\":2");
+        var badChangeType = rawDocument(null).replace("\"tech_debt\"", "\"bogus\"");
+        var emptyTitle = rawDocument(null).replace("\"feat(recipe): x\"", "\"\"");
+        var harvester = new TargetHarvester(Kind.DISCOVERED_MODULES, null);
+        var template = DeliverableTemplate.builder().granularity(Granularity.PER_MODULE)
+                .profile(Profile.IMPLEMENTATION).titlePattern("Fix {module}").steps(List.of("implement")).build();
+
+        assertAll(
+                () -> assertTrue(refused(formatTwo).getMessage().contains("format_version"),
+                        "a wrong format version is refused by the codec"),
+                () -> assertTrue(refused(badChangeType).getMessage().contains("default_change_type"),
+                        "an unknown default change type is refused"),
+                () -> assertTrue(refused(emptyTitle).getMessage().contains("pr_title_template"),
+                        "an empty title template is refused at load"),
+                () -> assertTrue(refused(rawDocument(null, harvesterExtra, RAW_DELIVERABLE)).getMessage()
+                                .contains("extra"),
+                        "an unknown harvester member is refused"),
+                () -> assertTrue(refused(rawDocument(null, harvesterMissing, RAW_DELIVERABLE)).getMessage()
+                                .contains("project_script"),
+                        "a project script harvester without id is refused"),
+                () -> assertTrue(refused(rawDocument(null, RAW_HARVESTER, deliverableExtra)).getMessage()
+                                .contains("extra"),
+                        "an unknown deliverable template member is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> copy(base, "   ", title),
+                        "a blank parameters schema is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new RecipeDescriptor(2, "code-review", "Recipe", "A recipe", null, Scope.MODULE,
+                                "tech_debt", null, title, harvester, template),
+                        "a wrong descriptor format version is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new RecipeDescriptor(1, "code-review", "Recipe", "A recipe", null, Scope.MODULE,
+                                "bogus", null, title, harvester, template),
+                        "an unknown descriptor change type is refused"));
+    }
+
+    @Test
     @DisplayName("refuses invalid schema text, literal titles and code-point bound violations")
     void refusesInvalidDescriptorContent() {
         var base = descriptor("code-review");
         var longTitle = copy(base, base.parametersSchema(), "feat: " + "😀".repeat(66));
+        var title = base.prTitleTemplate();
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> copy(base, "not-json", base.prTitleTemplate()),
+                        () -> copy(base, "not-json", title),
                         "non-JSON parameters schema text is refused"),
                 () -> assertEquals(base.parametersSchema(),
-                        copy(base, "  " + base.parametersSchema() + "  ", base.prTitleTemplate()).parametersSchema(),
+                        copy(base, "  " + base.parametersSchema() + "  ", title).parametersSchema(),
                         "padded schema text is stripped by the closed record"),
-                () -> assertEquals(copy(base, base.parametersSchema(), base.prTitleTemplate()),
+                () -> assertEquals(copy(base, base.parametersSchema(), title),
                         RecipeDescriptorCodec.read(RecipeDescriptorCodec.write(base)),
                         "the descriptor round-trips for equality"),
                 () -> assertThrows(IllegalArgumentException.class,
@@ -142,11 +350,7 @@ class RecipeDescriptorCodecTest {
                                 longTitle.prTitleTemplate().length()),
                         "a 72-code-point title is accepted above its UTF-16 length"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> RecipeDescriptor.builder().formatVersion(1).recipeKey("short-name")
-                                .displayName("😀😀").description("x").scope(Scope.MODULE)
-                                .defaultChangeType("tech_debt").prTitleTemplate("feat(recipe): x")
-                                .targetHarvester(new TargetHarvester(Kind.DISCOVERED_MODULES, null))
-                                .deliverableTemplate(base.deliverableTemplate()).build(),
+                        () -> withDisplayName(base, "😀😀"),
                         "a two-code-point display name is refused"));
     }
 
@@ -154,18 +358,19 @@ class RecipeDescriptorCodecTest {
     @DisplayName("refuses a parameters_schema with an unsupported JSON Schema keyword")
     void refusesUnsupportedSchemaKeyword() {
         var base = descriptor("code-review");
+        var title = base.prTitleTemplate();
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> copy(base, "{\"type\":\"object\",\"properties\":{\"x\":{\"anyOf\":"
-                                + "[{\"type\":\"integer\"},{\"type\":\"string\"}]}}}", base.prTitleTemplate()),
+                                + "[{\"type\":\"integer\"},{\"type\":\"string\"}]}}}", title),
                         "unsupported anyOf keyword is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> copy(base, "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"object\","
-                                + "\"not\":{\"type\":\"null\"}}}}", base.prTitleTemplate()),
+                                + "\"not\":{\"type\":\"null\"}}}}", title),
                         "unsupported not keyword is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> copy(base, "{\"type\":\"object\",\"patternProperties\":{}}", base.prTitleTemplate()),
+                        () -> copy(base, "{\"type\":\"object\",\"patternProperties\":{}}", title),
                         "unsupported patternProperties refused"));
     }
 
@@ -173,31 +378,51 @@ class RecipeDescriptorCodecTest {
     @DisplayName("refuses malformed schema keyword values and duplicate schema members")
     void refusesMalformedSchemaKeywords() {
         var base = descriptor("code-review");
+        var title = base.prTitleTemplate();
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> copy(base, "{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"integer\","
-                                + "\"minimum\":\"5\"}}}", base.prTitleTemplate()),
+                                + "\"minimum\":\"5\"}}}", title),
                         "a string minimum is refused at load"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> copy(base, "{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"integer\"},"
-                                + "\"n\":{\"type\":\"string\"}}}", base.prTitleTemplate()),
+                                + "\"n\":{\"type\":\"string\"}}}", title),
                         "a duplicate property schema is refused at load"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> copy(base, "{\"type\":\"object\",\"type\":\"object\"}", base.prTitleTemplate()),
+                        () -> copy(base, "{\"type\":\"object\",\"type\":\"object\"}", title),
                         "a duplicate schema keyword is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> copy(base, "{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"string\","
-                                + "\"pattern\":\"[\"}}}", base.prTitleTemplate()),
+                                + "\"pattern\":\"[\"}}}", title),
                         "an invalid pattern is refused at load"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> copy(base, "{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"string\","
-                                + "\"maxLength\":-1}}}", base.prTitleTemplate()),
+                                + "\"maxLength\":-1}}}", title),
                         "a negative maxLength is refused at load"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> copy(base, "{\"type\":\"object\",\"required\":[\"a\",\"a\"]}",
-                                base.prTitleTemplate()),
+                        () -> copy(base, "{\"type\":\"object\",\"required\":[\"a\",\"a\"]}", title),
                         "a duplicate required member is refused"));
+    }
+
+    private static RecipeDescriptor withDisplayName(RecipeDescriptor base, String displayName) {
+        return RecipeDescriptor.builder().formatVersion(1).recipeKey("short-name")
+                .displayName(displayName).description("x").scope(Scope.MODULE)
+                .defaultChangeType("tech_debt").prTitleTemplate("feat(recipe): x")
+                .targetHarvester(new TargetHarvester(Kind.DISCOVERED_MODULES, null))
+                .deliverableTemplate(base.deliverableTemplate()).build();
+    }
+
+    private static String rawDocument(String parametersSchema) {
+        return rawDocument(parametersSchema, RAW_HARVESTER, RAW_DELIVERABLE);
+    }
+
+    private static String rawDocument(String parametersSchema, String harvester, String deliverable) {
+        var schema = parametersSchema == null ? "" : ",\"parameters_schema\":" + parametersSchema;
+        return "{\"format_version\":1,\"recipe_key\":\"code-review\",\"display_name\":\"Recipe\","
+                + "\"description\":\"A recipe\",\"scope\":\"module\",\"default_change_type\":\"tech_debt\","
+                + "\"pr_title_template\":\"feat(recipe): x\"" + schema + ",\"target_harvester\":" + harvester
+                + ",\"deliverable_template\":" + deliverable + "}";
     }
 
     private static Map<?, ?> schemaProperties(Object schemaOrMember) {
@@ -247,8 +472,10 @@ class RecipeDescriptorCodecTest {
     }
 
     private static StoreRefusal refused(String json) {
+        var file = Path.of("descriptor.json");
+        var bytes = json.getBytes(UTF_8);
         return assertThrows(StoreRefusal.class,
-                () -> RecipeDescriptorCodec.read(Path.of("descriptor.json"), json.getBytes(UTF_8)),
+                () -> RecipeDescriptorCodec.read(file, bytes),
                 "the invalid descriptor document is refused");
     }
 

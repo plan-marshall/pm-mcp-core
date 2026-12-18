@@ -93,12 +93,12 @@ public final class MachineUnitLoader {
                 case MachineUnitStore.Absent _ -> {
                     // absent machine copy defers to the compiled default
                 }
-                case MachineUnitStore.Refused refused -> {
-                    var confinement = switch (refused.kind()) {
+                case MachineUnitStore.Refused(var kind, var reason) -> {
+                    var confinement = switch (kind) {
                         case INVALID_NAME, SYMBOLIC_LINK, LEAVES_STORE -> true;
                         case NOT_REGULAR, TOO_LARGE, UNREADABLE, NOT_UTF8 -> false;
                     };
-                    var code = switch (refused.kind()) {
+                    var code = switch (kind) {
                         case INVALID_NAME, SYMBOLIC_LINK, LEAVES_STORE -> "path_traversal_rejected";
                         case TOO_LARGE -> UnitFinding.UNIT_TOO_LARGE;
                         case NOT_REGULAR, UNREADABLE, NOT_UTF8 -> UnitFinding.UNIT_UNREADABLE;
@@ -108,10 +108,10 @@ public final class MachineUnitLoader {
                             .code(code)
                             .file(path)
                             .line(0)
-                            .message(refused.reason())
+                            .message(reason)
                             .build());
                 }
-                case MachineUnitStore.Present present -> parse(path, present.text(), findings)
+                case MachineUnitStore.Present(var text) -> parse(path, text, findings)
                         .ifPresent(unit -> UnitFinding.putUnique(units, unit, planFile, findings));
             }
         }

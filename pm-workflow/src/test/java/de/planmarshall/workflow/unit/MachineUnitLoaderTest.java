@@ -103,8 +103,10 @@ class MachineUnitLoaderTest {
 
         var result = loader().load();
         var refusal = result.refusal().orElseThrow();
+        var compiled = UnitFixtures.defaultUnits();
+        var project = UnitLoadResult.verified(Map.of());
         var exception = assertThrows(IllegalArgumentException.class,
-                () -> UnitResolver.of(UnitFixtures.defaultUnits(), result, UnitLoadResult.verified(Map.of())),
+                () -> UnitResolver.of(compiled, result, project),
                 "a refused machine load cannot build a resolver");
 
         assertAll(

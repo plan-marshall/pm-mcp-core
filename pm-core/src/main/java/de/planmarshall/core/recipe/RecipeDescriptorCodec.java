@@ -64,15 +64,6 @@ public class RecipeDescriptorCodec {
     /** The descriptor's file format version. */
     public static final int FORMAT_VERSION = RecipeDescriptor.FORMAT_VERSION;
 
-    /** The members the codec reads and writes, in schema order. */
-    static final List<String> FIELDS = List.of(FIELD_FORMAT_VERSION, "recipe_key", "display_name", "description",
-            "domain", "scope", "default_change_type", "pr_title_template", "parameters_schema", "target_harvester",
-            "deliverable_template");
-
-    /** The members the schema requires. */
-    static final List<String> REQUIRED = List.of(FIELD_FORMAT_VERSION, "recipe_key", "display_name", "description",
-            "scope", "default_change_type", "pr_title_template", "target_harvester", "deliverable_template");
-
     private static final String RECIPE_KEY = "recipe_key";
     private static final String DISPLAY_NAME = "display_name";
     private static final String DESCRIPTION = "description";
@@ -91,13 +82,31 @@ public class RecipeDescriptorCodec {
     private static final String STEPS = "steps";
     private static final String LANE = "lane";
     private static final String SKILL_URI = "skill_uri";
+    private static final String SCHEMA_TYPE = "type";
+    private static final String SCHEMA_PROPERTIES = "properties";
+    private static final String SCHEMA_REQUIRED = "required";
+    private static final String SCHEMA_ITEMS = "items";
+    private static final String SCHEMA_ADDITIONAL_PROPERTIES = "additionalProperties";
+    private static final String SCHEMA_PATTERN = "pattern";
+    private static final String SCHEMA_MULTIPLE_OF = "multipleOf";
+    private static final String SCHEMA_EXAMPLES = "examples";
+    private static final String SCHEMA_CONST = "const";
+    private static final String SCHEMA_DEFAULT = "default";
+
+    /** The members the codec reads and writes, in schema order. */
+    static final List<String> FIELDS = List.of(FIELD_FORMAT_VERSION, RECIPE_KEY, DISPLAY_NAME, DESCRIPTION, DOMAIN,
+            SCOPE, DEFAULT_CHANGE_TYPE, PR_TITLE_TEMPLATE, PARAMETERS_SCHEMA, TARGET_HARVESTER, DELIVERABLE_TEMPLATE);
+
+    /** The members the schema requires. */
+    static final List<String> REQUIRED = List.of(FIELD_FORMAT_VERSION, RECIPE_KEY, DISPLAY_NAME, DESCRIPTION, SCOPE,
+            DEFAULT_CHANGE_TYPE, PR_TITLE_TEMPLATE, TARGET_HARVESTER, DELIVERABLE_TEMPLATE);
 
     /** The closed JSON Schema keyword subset the dependency-free parameter validator enforces. */
-    static final Set<String> SUPPORTED_SCHEMA_KEYWORDS = Set.of("$schema", "$id", "$comment", "title", "description",
-            "default", "deprecated", "readOnly", "writeOnly", "examples", "x-pm-options", "type", "properties",
-            "required", "additionalProperties", "minProperties", "maxProperties", "items", "minItems", "maxItems",
-            "uniqueItems", "const", "enum", "minLength", "maxLength", "pattern", "minimum", "maximum",
-            "exclusiveMinimum", "exclusiveMaximum", "multipleOf");
+    static final Set<String> SUPPORTED_SCHEMA_KEYWORDS = Set.of("$schema", "$id", "$comment", "title", DESCRIPTION,
+            SCHEMA_DEFAULT, "deprecated", "readOnly", "writeOnly", SCHEMA_EXAMPLES, "x-pm-options", SCHEMA_TYPE,
+            SCHEMA_PROPERTIES, SCHEMA_REQUIRED, SCHEMA_ADDITIONAL_PROPERTIES, "minProperties", "maxProperties",
+            SCHEMA_ITEMS, "minItems", "maxItems", "uniqueItems", SCHEMA_CONST, "enum", "minLength", "maxLength",
+            SCHEMA_PATTERN, "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", SCHEMA_MULTIPLE_OF);
 
     private static final Set<String> SUPPORTED_SCHEMA_TYPES = Set.of("object", "array", "string", "integer",
             "number", "boolean", "null");
@@ -110,8 +119,8 @@ public class RecipeDescriptorCodec {
 
     private static final Set<String> BOOLEAN_KEYWORDS = Set.of("uniqueItems", "deprecated", "readOnly", "writeOnly");
 
-    private static final Set<String> STRING_KEYWORDS = Set.of("$schema", "$id", "$comment", "title", "description",
-            "pattern", "x-pm-options");
+    private static final Set<String> STRING_KEYWORDS = Set.of("$schema", "$id", "$comment", "title", DESCRIPTION,
+            SCHEMA_PATTERN, "x-pm-options");
 
     /**
      * @param descriptor a descriptor
@@ -217,7 +226,9 @@ public class RecipeDescriptorCodec {
         requireFields(seen, "recipe descriptor", REQUIRED.toArray(String[]::new));
         try {
             requireFormatVersion(formatVersion);
-            requireParametersSchema(parametersSchema);
+            if (parametersSchema != null) {
+                requireParametersSchema(parametersSchema);
+            }
             return RecipeDescriptor.builder().formatVersion(formatVersion).recipeKey(recipeKey)
                     .displayName(displayName).description(description).domain(domain).scope(scope)
                     .defaultChangeType(defaultChangeType).parametersSchema(parametersSchema)
@@ -246,9 +257,6 @@ public class RecipeDescriptorCodec {
     }
 
     static void requireParametersSchema(String parametersSchema) {
-        if (parametersSchema == null) {
-            return;
-        }
         try (var parser = StrictJson.factory().createParser(parametersSchema)) {
             if (parser.nextToken() != JsonToken.START_OBJECT) {
                 throw new IllegalArgumentException("'parameters_schema' must be a JSON object");
@@ -268,126 +276,162 @@ public class RecipeDescriptorCodec {
         var members = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var name = parser.currentName();
-            if (!members.add(name)) {
-                throw new IllegalArgumentException("'parameters_schema' member '%s' occurs twice".formatted(name));
-            }
-            if (!SUPPORTED_SCHEMA_KEYWORDS.contains(name)) {
-                throw new IllegalArgumentException("'parameters_schema' uses unsupported JSON Schema keyword '%s'"
-                        .formatted(name));
-            }
+            requireSchemaMember(members, name);
             var token = parser.nextToken();
-            switch (name) {
-                case "type" -> {
-                    if (root && token != JsonToken.VALUE_STRING) {
-                        throw new IllegalArgumentException("'parameters_schema.type' must be 'object'");
-                    }
-                    var type = schemaType(parser, token, name);
-                    if (root) {
-                        if (!"object".equals(type)) {
-                            throw new IllegalArgumentException("'parameters_schema.type' must be 'object'");
-                        }
-                        sawType = true;
-                    }
-                }
-                case "properties" -> {
-                    if (token != JsonToken.START_OBJECT) {
-                        throw new IllegalArgumentException("'parameters_schema.properties' must be a JSON object");
-                    }
-                    var propertyNames = new HashSet<String>();
-                    while (parser.nextToken() == JsonToken.FIELD_NAME) {
-                        var propertyName = parser.currentName();
-                        if (!propertyNames.add(propertyName)) {
-                            throw new IllegalArgumentException("'parameters_schema.properties' member '%s' occurs twice"
-                                    .formatted(propertyName));
-                        }
-                        parser.nextToken();
-                        if (parser.currentToken() != JsonToken.START_OBJECT) {
-                            throw new IllegalArgumentException(
-                                    "a schema of 'parameters_schema.properties' must be a JSON object");
-                        }
-                        validateSchemaObject(parser, false);
-                    }
-                    if (parser.currentToken() != JsonToken.END_OBJECT) {
-                        throw new IllegalArgumentException("'parameters_schema.properties' is malformed");
-                    }
-                }
-                case "items" -> {
-                    if (token != JsonToken.START_OBJECT) {
-                        throw new IllegalArgumentException("'parameters_schema.items' must be a JSON schema object");
-                    }
-                    validateSchemaObject(parser, false);
-                }
-                case "additionalProperties" -> {
-                    if (token == JsonToken.START_OBJECT) {
-                        validateSchemaObject(parser, false);
-                    } else if (token != JsonToken.VALUE_TRUE && token != JsonToken.VALUE_FALSE) {
-                        throw new IllegalArgumentException(
-                                "'parameters_schema.additionalProperties' must be a boolean or a schema object");
-                    }
-                }
-                case "required" -> requireUniqueStringArray(parser, token, "required");
-                case "enum" -> {
-                    if (token != JsonToken.START_ARRAY) {
-                        throw new IllegalArgumentException("'parameters_schema.enum' must be an array");
-                    }
-                    parser.skipChildren();
-                }
-                case "examples" -> {
-                    if (token != JsonToken.START_ARRAY) {
-                        throw new IllegalArgumentException("'parameters_schema.examples' must be an array");
-                    }
-                    parser.skipChildren();
-                }
-                case "const", "default" -> parser.skipChildren();
-                case "multipleOf" -> {
-                    requireNumber(parser, token, "multipleOf");
-                    if (parser.getDecimalValue().signum() <= 0) {
-                        throw new IllegalArgumentException("'parameters_schema.multipleOf' must be positive");
-                    }
-                }
-                default -> {
-                    if (NON_NEGATIVE_INTEGER_KEYWORDS.contains(name)) {
-                        if (token != JsonToken.VALUE_NUMBER_INT || parser.getLongValue() < 0) {
-                            throw new IllegalArgumentException("'parameters_schema.%s' must be a non-negative integer"
-                                    .formatted(name));
-                        }
-                    } else if (NUMBER_KEYWORDS.contains(name)) {
-                        requireNumber(parser, token, name);
-                    } else if (BOOLEAN_KEYWORDS.contains(name)) {
-                        if (token != JsonToken.VALUE_TRUE && token != JsonToken.VALUE_FALSE) {
-                            throw new IllegalArgumentException("'parameters_schema.%s' must be a boolean"
-                                    .formatted(name));
-                        }
-                    } else if (STRING_KEYWORDS.contains(name)) {
-                        if (token != JsonToken.VALUE_STRING) {
-                            throw new IllegalArgumentException("'parameters_schema.%s' must be a string"
-                                    .formatted(name));
-                        }
-                        if ("pattern".equals(name)) {
-                            try {
-                                Pattern.compile(parser.getText());
-                            } catch (PatternSyntaxException exception) {
-                                throw new IllegalArgumentException(
-                                        "'parameters_schema.pattern' is not a valid pattern", exception);
-                            }
-                        }
-                    } else {
-                        parser.skipChildren();
-                    }
-                }
+            if (SCHEMA_TYPE.equals(name)) {
+                sawType = validateSchemaType(parser, token, root) || sawType;
+            } else if (SCHEMA_PROPERTIES.equals(name)) {
+                validateSchemaProperties(parser, token);
+            } else if (SCHEMA_ITEMS.equals(name)) {
+                validateNestedSchema(parser, token, name);
+            } else if (SCHEMA_ADDITIONAL_PROPERTIES.equals(name)) {
+                validateAdditionalSchema(parser, token);
+            } else {
+                validateScalarSchemaKeyword(parser, name, token);
             }
         }
-        if (parser.currentToken() != JsonToken.END_OBJECT) {
-            throw new IllegalArgumentException("a schema of 'parameters_schema' is malformed");
-        }
+        requireSchemaObjectEnd(parser);
         if (root && !sawType) {
             throw new IllegalArgumentException("'parameters_schema' must declare the member 'type': 'object'");
         }
     }
 
-    private static void requireNumber(JsonParser parser, JsonToken token, String keyword) {
+    private static void requireSchemaMember(Set<String> members, String name) {
+        if (!members.add(name)) {
+            throw new IllegalArgumentException("'parameters_schema' member '%s' occurs twice".formatted(name));
+        }
+        if (!SUPPORTED_SCHEMA_KEYWORDS.contains(name)) {
+            throw new IllegalArgumentException("'parameters_schema' uses unsupported JSON Schema keyword '%s'"
+                    .formatted(name));
+        }
+    }
+
+    private static boolean validateSchemaType(JsonParser parser, JsonToken token, boolean root) throws IOException {
+        if (root && token != JsonToken.VALUE_STRING) {
+            throw new IllegalArgumentException("'parameters_schema.type' must be 'object'");
+        }
+        var type = schemaType(parser, token, SCHEMA_TYPE);
+        if (root && !"object".equals(type)) {
+            throw new IllegalArgumentException("'parameters_schema.type' must be 'object'");
+        }
+        return root;
+    }
+
+    private static void validateSchemaProperties(JsonParser parser, JsonToken token) throws IOException {
+        if (token != JsonToken.START_OBJECT) {
+            throw new IllegalArgumentException("'parameters_schema.properties' must be a JSON object");
+        }
+        var propertyNames = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var propertyName = parser.currentName();
+            if (!propertyNames.add(propertyName)) {
+                throw new IllegalArgumentException("'parameters_schema.properties' member '%s' occurs twice"
+                        .formatted(propertyName));
+            }
+            parser.nextToken();
+            if (parser.currentToken() != JsonToken.START_OBJECT) {
+                throw new IllegalArgumentException("a schema of 'parameters_schema.properties' must be a JSON object");
+            }
+            validateSchemaObject(parser, false);
+        }
+        requireSchemaObjectEnd(parser);
+    }
+
+    private static void validateNestedSchema(JsonParser parser, JsonToken token, String keyword) throws IOException {
+        if (token != JsonToken.START_OBJECT) {
+            throw new IllegalArgumentException("'parameters_schema.%s' must be a JSON schema object".formatted(keyword));
+        }
+        validateSchemaObject(parser, false);
+    }
+
+    private static void validateAdditionalSchema(JsonParser parser, JsonToken token) throws IOException {
+        if (token == JsonToken.START_OBJECT) {
+            validateSchemaObject(parser, false);
+        } else if (token != JsonToken.VALUE_TRUE && token != JsonToken.VALUE_FALSE) {
+            throw new IllegalArgumentException(
+                    "'parameters_schema.additionalProperties' must be a boolean or a schema object");
+        }
+    }
+
+    private static void validateScalarSchemaKeyword(JsonParser parser, String name, JsonToken token)
+            throws IOException {
+        if (SCHEMA_REQUIRED.equals(name)) {
+            requireUniqueStringArray(parser, token, name);
+        } else if ("enum".equals(name) || SCHEMA_EXAMPLES.equals(name)) {
+            requireArray(parser, token, name);
+        } else if (SCHEMA_MULTIPLE_OF.equals(name)) {
+            validatePositiveMultiple(parser, token);
+        } else if (SCHEMA_CONST.equals(name) || SCHEMA_DEFAULT.equals(name)) {
+            parser.skipChildren();
+        } else {
+            validateCategorizedSchemaKeyword(parser, name, token);
+        }
+    }
+
+    private static void requireArray(JsonParser parser, JsonToken token, String keyword) throws IOException {
+        if (token != JsonToken.START_ARRAY) {
+            throw new IllegalArgumentException("'parameters_schema.%s' must be an array".formatted(keyword));
+        }
+        parser.skipChildren();
+    }
+
+    private static void validatePositiveMultiple(JsonParser parser, JsonToken token) throws IOException {
+        requireNumber(token, SCHEMA_MULTIPLE_OF);
+        if (parser.getDecimalValue().signum() <= 0) {
+            throw new IllegalArgumentException("'parameters_schema.multipleOf' must be positive");
+        }
+    }
+
+    private static void validateCategorizedSchemaKeyword(JsonParser parser, String name, JsonToken token)
+            throws IOException {
+        if (NON_NEGATIVE_INTEGER_KEYWORDS.contains(name)) {
+            requireNonNegativeInteger(parser, name, token);
+        } else if (NUMBER_KEYWORDS.contains(name)) {
+            requireNumber(token, name);
+        } else if (BOOLEAN_KEYWORDS.contains(name)) {
+            requireBoolean(name, token);
+        } else if (STRING_KEYWORDS.contains(name)) {
+            validateStringKeyword(parser, name, token);
+        } else {
+            parser.skipChildren();
+        }
+    }
+
+    private static void requireNonNegativeInteger(JsonParser parser, String name, JsonToken token)
+            throws IOException {
+        if (token != JsonToken.VALUE_NUMBER_INT || parser.getLongValue() < 0) {
+            throw new IllegalArgumentException("'parameters_schema.%s' must be a non-negative integer".formatted(name));
+        }
+    }
+
+    private static void requireNumber(JsonToken token, String keyword) {
         if (token != JsonToken.VALUE_NUMBER_INT && token != JsonToken.VALUE_NUMBER_FLOAT) {
             throw new IllegalArgumentException("'parameters_schema.%s' must be a number".formatted(keyword));
+        }
+    }
+
+    private static void requireBoolean(String name, JsonToken token) {
+        if (token != JsonToken.VALUE_TRUE && token != JsonToken.VALUE_FALSE) {
+            throw new IllegalArgumentException("'parameters_schema.%s' must be a boolean".formatted(name));
+        }
+    }
+
+    private static void validateStringKeyword(JsonParser parser, String name, JsonToken token) throws IOException {
+        if (token != JsonToken.VALUE_STRING) {
+            throw new IllegalArgumentException("'parameters_schema.%s' must be a string".formatted(name));
+        }
+        if (SCHEMA_PATTERN.equals(name)) {
+            try {
+                Pattern.compile(parser.getText());
+            } catch (PatternSyntaxException exception) {
+                throw new IllegalArgumentException("'parameters_schema.pattern' is not a valid pattern", exception);
+            }
+        }
+    }
+
+    private static void requireSchemaObjectEnd(JsonParser parser) {
+        if (parser.currentToken() != JsonToken.END_OBJECT) {
+            throw new IllegalArgumentException("a schema of 'parameters_schema' is malformed");
         }
     }
 
@@ -403,7 +447,7 @@ public class RecipeDescriptorCodec {
         if (token != JsonToken.START_ARRAY) {
             throw new IllegalArgumentException("'parameters_schema.type' must be a string or an array of strings");
         }
-        var first = (String) null;
+        String first = null;
         var count = 0;
         while (parser.nextToken() != JsonToken.END_ARRAY) {
             if (parser.currentToken() != JsonToken.VALUE_STRING) {

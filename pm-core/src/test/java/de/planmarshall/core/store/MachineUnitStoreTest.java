@@ -47,7 +47,9 @@ class MachineUnitStoreTest {
         assertAll(
                 () -> assertEquals(new MachineUnitStore.Present(text), reading, "the present unit reads its text"),
                 () -> assertEquals("workflows/fixture.pmwf", store.pathOf("fixture.pmwf"),
-                        "the path names the file below workflows"));
+                        "the path names the file below workflows"),
+                () -> assertEquals(workflows, store.directoryPath(),
+                        "the store publishes its workflows directory"));
     }
 
     @Test
@@ -98,5 +100,29 @@ class MachineUnitStoreTest {
                         "the linked unit file carries the symbolic-link kind"),
                 () -> assertEquals(MachineUnitStore.Refused.Kind.SYMBOLIC_LINK, directoryRefusal.kind(),
                         "the linked directory carries the symbolic-link kind"));
+    }
+
+    @Test
+    @DisplayName("refuses a non-regular file, invalid UTF-8 and a malformed file name")
+    void refusesNonRegularInvalidUtf8AndMalformedName() throws Exception {
+        var base = temp.toRealPath();
+        var workflows = Files.createDirectories(base.resolve(MachineUnitStore.DIRECTORY));
+        Files.createDirectories(workflows.resolve("directory.pmwf"));
+        Files.write(workflows.resolve("utf8.pmwf"), new byte[]{(byte) 0xFF});
+        var store = new MachineUnitStore(base);
+        var notRegular = assertInstanceOf(MachineUnitStore.Refused.class, store.read("directory.pmwf", 1024),
+                "a directory named like a unit file is refused");
+        var invalidUtf8 = assertInstanceOf(MachineUnitStore.Refused.class, store.read("utf8.pmwf", 1024),
+                "a non-UTF-8 unit file is refused");
+        var malformedName = assertInstanceOf(MachineUnitStore.Refused.class, store.read("bad\0name.pmwf", 1024),
+                "a NUL byte in the name is refused");
+
+        assertAll(
+                () -> assertEquals(MachineUnitStore.Refused.Kind.NOT_REGULAR, notRegular.kind(),
+                        "the directory refusal carries the not-regular kind"),
+                () -> assertEquals(MachineUnitStore.Refused.Kind.NOT_UTF8, invalidUtf8.kind(),
+                        "the invalid encoding carries the not-UTF-8 kind"),
+                () -> assertEquals(MachineUnitStore.Refused.Kind.INVALID_NAME, malformedName.kind(),
+                        "the malformed name carries the invalid-name kind"));
     }
 }

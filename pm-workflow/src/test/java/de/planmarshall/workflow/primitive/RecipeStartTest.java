@@ -121,6 +121,7 @@ class RecipeStartTest {
             var planId = RecipeStart.planId("code-review", AT);
             var maxKey = "a".repeat(37);
             var maxPlanId = RecipeStart.planId(maxKey, AT);
+            var tooLongKey = "a".repeat(38);
 
             assertAll(
                     () -> assertEquals("recipe-code-review-2026-12-18-13-14-15", planId,
@@ -129,7 +130,7 @@ class RecipeStartTest {
                     () -> assertEquals(64, maxPlanId.length(), "a 37-character key yields a 64-character id"),
                     () -> assertTrue(RecipeStart.isValidPlanId(maxPlanId), "the longest recipe plan id is valid"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> RecipeStart.planId("a".repeat(38), AT),
+                            () -> RecipeStart.planId(tooLongKey, AT),
                             "a 38-character recipe key is refused"),
                     () -> assertFalse(RecipeStart.isValidPlanId("recipe-bad"), "an incomplete id is refused"),
                     () -> assertEquals("recipe-code-review-2026-12-18-23-30-00",
@@ -354,10 +355,276 @@ class RecipeStartTest {
             var refused = assertInstanceOf(Refused.class,
                     RecipeStart.provideParameters(entry, "{\"x\":1}", Map.of()),
                     "a parameterless recipe refuses parameters");
+            var empty = assertInstanceOf(RecipeChosen.class,
+                    RecipeStart.provideParameters(entry, "{}", Map.of()),
+                    "empty parameters are accepted without a schema");
+            var absent = assertInstanceOf(RecipeChosen.class,
+                    RecipeStart.provideParameters(entry, null, Map.of()),
+                    "absent parameters are accepted without a schema");
 
-            assertEquals(RecipeStart.INVALID_LINK_ARGS, refused.reason(),
-                    "non-empty parameters on a parameterless recipe are invalid");
+            assertAll(
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS, refused.reason(),
+                            "non-empty parameters on a parameterless recipe are invalid"),
+                    () -> assertEquals("{}", empty.params(), "empty parameters stay empty"),
+                    () -> assertEquals("{}", absent.params(), "absent parameters become an empty object"));
         }
+
+        @Test
+        @DisplayName("applies nested defaults and validates nested options, bounds and scalar rules")
+        void appliesDefaultsAndValidatesRules() {
+            var defaultsSchema = "{\"type\":\"object\",\"properties\":{"
+                    + "\"nested\":{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\","
+                    + "\"default\":\"d\"}}},"
+                    + "\"flag\":{\"type\":\"boolean\",\"default\":true},"
+                    + "\"text\":{\"type\":\"string\",\"default\":\"s\"},"
+                    + "\"items\":{\"type\":\"array\",\"default\":[\"a\"]},"
+                    + "\"nothing\":{\"type\":\"null\",\"default\":null}},"
+                    + "\"additionalProperties\":false}";
+            var defaultsEntry = registry(descriptor("defaults-recipe", null, defaultsSchema,
+                    Kind.DISCOVERED_MODULES)).find("defaults-recipe").orElseThrow();
+            var defaulted = assertInstanceOf(RecipeChosen.class,
+                    RecipeStart.provideParameters(defaultsEntry, "{\"nested\":{}}", Map.of()),
+                    "nested defaults are applied to the parameters");
+
+            var itemsSchema = "{\"type\":\"object\",\"properties\":{\"tags\":{\"type\":\"array\","
+                    + "\"items\":{\"type\":\"string\",\"x-pm-options\":\"tags\"}}},"
+                    + "\"additionalProperties\":false}";
+            var itemsEntry = registry(descriptor("items-recipe", null, itemsSchema,
+                    Kind.DISCOVERED_MODULES)).find("items-recipe").orElseThrow();
+            var itemsNoOption = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(itemsEntry, "{}", Map.of()),
+                    "an optionless item schema refuses the recipe");
+
+            var boundsSchema = "{\"type\":\"object\",\"minProperties\":1,\"maxProperties\":1,"
+                    + "\"additionalProperties\":true}";
+            var boundsEntry = registry(descriptor("bounds-recipe", null, boundsSchema,
+                    Kind.DISCOVERED_MODULES)).find("bounds-recipe").orElseThrow();
+            var tooFew = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(boundsEntry, "{}", Map.of()),
+                    "an object below minProperties is refused");
+            var tooMany = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(boundsEntry, "{\"a\":1,\"b\":2}", Map.of()),
+                    "an object above maxProperties is refused");
+            var withinBounds = assertInstanceOf(RecipeChosen.class,
+                    RecipeStart.provideParameters(boundsEntry, "{\"a\":1}", Map.of()),
+                    "an object within bounds is accepted");
+
+            var additionalSchema = "{\"type\":\"object\",\"additionalProperties\":{\"type\":\"string\"}}";
+            var additionalEntry = registry(descriptor("additional-recipe", null, additionalSchema,
+                    Kind.DISCOVERED_MODULES)).find("additional-recipe").orElseThrow();
+            var badAdditional = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(additionalEntry, "{\"extra\":1}", Map.of()),
+                    "an additional property of the wrong type is refused");
+            var goodAdditional = assertInstanceOf(RecipeChosen.class,
+                    RecipeStart.provideParameters(additionalEntry, "{\"extra\":\"ok\"}", Map.of()),
+                    "an additional property of the right type is accepted");
+
+            var limitsSchema = "{\"type\":\"object\",\"properties\":{"
+                    + "\"short\":{\"type\":\"string\",\"minLength\":2},"
+                    + "\"long\":{\"type\":\"string\",\"maxLength\":2},"
+                    + "\"few\":{\"type\":\"array\",\"minItems\":2},"
+                    + "\"many\":{\"type\":\"array\",\"maxItems\":1},"
+                    + "\"validArray\":{\"type\":\"array\"}},\"additionalProperties\":false}";
+            var limitsEntry = registry(descriptor("limits-recipe", null, limitsSchema,
+                    Kind.DISCOVERED_MODULES)).find("limits-recipe").orElseThrow();
+            var tooShort = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(limitsEntry, "{\"short\":\"x\"}", Map.of()),
+                    "a string below minLength is refused");
+            var tooLong = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(limitsEntry, "{\"long\":\"abc\"}", Map.of()),
+                    "a string above maxLength is refused");
+            var tooFewItems = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(limitsEntry, "{\"few\":[\"a\"]}", Map.of()),
+                    "an array below minItems is refused");
+            var tooManyItems = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(limitsEntry, "{\"many\":[\"a\",\"b\"]}", Map.of()),
+                    "an array above maxItems is refused");
+            var unconstrainedArray = assertInstanceOf(RecipeChosen.class,
+                    RecipeStart.provideParameters(limitsEntry, "{\"validArray\":[\"a\"]}", Map.of()),
+                    "an array without items schema is accepted");
+
+            var numberSchema = "{\"type\":\"object\",\"properties\":{"
+                    + "\"low\":{\"type\":\"number\",\"minimum\":1},"
+                    + "\"high\":{\"type\":\"number\",\"maximum\":5},"
+                    + "\"above\":{\"type\":\"number\",\"exclusiveMinimum\":1},"
+                    + "\"below\":{\"type\":\"number\",\"exclusiveMaximum\":5}},"
+                    + "\"additionalProperties\":false}";
+            var numberEntry = registry(descriptor("number-recipe", null, numberSchema,
+                    Kind.DISCOVERED_MODULES)).find("number-recipe").orElseThrow();
+            var belowMinimum = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(numberEntry, "{\"low\":0}", Map.of()),
+                    "a number below minimum is refused");
+            var aboveMaximum = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(numberEntry, "{\"high\":6}", Map.of()),
+                    "a number above maximum is refused");
+            var atExclusiveMinimum = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(numberEntry, "{\"above\":1}", Map.of()),
+                    "a number at exclusiveMinimum is refused");
+            var atExclusiveMaximum = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(numberEntry, "{\"below\":5}", Map.of()),
+                    "a number at exclusiveMaximum is refused");
+            var withinNumbers = assertInstanceOf(RecipeChosen.class,
+                    RecipeStart.provideParameters(numberEntry, "{\"low\":1,\"high\":5,\"above\":2,\"below\":4}",
+                            Map.of()),
+                    "numbers within their bounds are accepted");
+
+            var equalitySchema = "{\"type\":\"object\",\"properties\":{"
+                    + "\"b\":{\"type\":\"boolean\"},"
+                    + "\"obj\":{\"const\":{\"a\":1}},"
+                    + "\"arr\":{\"const\":[1,2]},"
+                    + "\"enumObj\":{\"enum\":[{\"k\":1}]}},\"additionalProperties\":false}";
+            var equalityEntry = registry(descriptor("equality-recipe", null, equalitySchema,
+                    Kind.DISCOVERED_MODULES)).find("equality-recipe").orElseThrow();
+            var equalValues = assertInstanceOf(RecipeChosen.class,
+                    RecipeStart.provideParameters(equalityEntry,
+                            "{\"b\":true,\"obj\":{\"a\":1},\"arr\":[1,2],\"enumObj\":{\"k\":1}}", Map.of()),
+                    "equal objects, arrays and booleans are accepted");
+            var wrongBoolean = RecipeStart.provideParameters(equalityEntry, "{\"b\":\"true\"}", Map.of());
+            var wrongObjectValue = RecipeStart.provideParameters(equalityEntry, "{\"obj\":{\"a\":2}}", Map.of());
+            var missingObjectKey = RecipeStart.provideParameters(equalityEntry, "{\"obj\":{\"b\":1}}", Map.of());
+            var shortObject = RecipeStart.provideParameters(equalityEntry, "{\"obj\":{}}", Map.of());
+            var shortArray = RecipeStart.provideParameters(equalityEntry, "{\"arr\":[1]}", Map.of());
+            var wrongArrayElement = RecipeStart.provideParameters(equalityEntry, "{\"arr\":[1,3]}", Map.of());
+            var wrongEnumObject = RecipeStart.provideParameters(equalityEntry, "{\"enumObj\":{\"k\":2}}", Map.of());
+
+            assertAll(
+                    () -> assertTrue(defaulted.params().contains("\"nested\":{\"x\":\"d\"}"),
+                            "the nested string default is applied"),
+                    () -> assertTrue(defaulted.params().contains("\"flag\":true"),
+                            "the boolean default is applied"),
+                    () -> assertTrue(defaulted.params().contains("\"text\":\"s\""),
+                            "the string default is applied"),
+                    () -> assertTrue(defaulted.params().contains("\"items\":[\"a\"]"),
+                            "the array default is applied"),
+                    () -> assertTrue(defaulted.params().contains("\"nothing\":null"),
+                            "the null default is applied"),
+                    () -> assertEquals(RecipeStart.PARAMETER_NO_OPTION, itemsNoOption.reason(),
+                            "the optionless item schema carries parameter_no_option"),
+                    () -> assertTrue(itemsNoOption.detail().contains("tags"),
+                            "the optionless item refusal names the parameter"),
+                    () -> assertTrue(tooFew.detail().contains("minProperties"),
+                            "the minProperties refusal names its rule"),
+                    () -> assertTrue(tooMany.detail().contains("maxProperties"),
+                            "the maxProperties refusal names its rule"),
+                    () -> assertEquals("bounds-recipe", withinBounds.recipeKey(),
+                            "an object within its bounds is accepted"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS, badAdditional.reason(),
+                            "a wrong additional property is invalid_link_args"),
+                    () -> assertEquals("additional-recipe", goodAdditional.recipeKey(),
+                            "a valid additional property is accepted"),
+                    () -> assertTrue(tooShort.detail().contains("minLength"),
+                            "the minLength refusal names its rule"),
+                    () -> assertTrue(tooLong.detail().contains("maxLength"),
+                            "the maxLength refusal names its rule"),
+                    () -> assertTrue(tooFewItems.detail().contains("minItems"),
+                            "the minItems refusal names its rule"),
+                    () -> assertTrue(tooManyItems.detail().contains("maxItems"),
+                            "the maxItems refusal names its rule"),
+                    () -> assertEquals("limits-recipe", unconstrainedArray.recipeKey(),
+                            "an array without items schema is accepted"),
+                    () -> assertTrue(belowMinimum.detail().contains("minimum"),
+                            "the minimum refusal names its rule"),
+                    () -> assertTrue(aboveMaximum.detail().contains("maximum"),
+                            "the maximum refusal names its rule"),
+                    () -> assertTrue(atExclusiveMinimum.detail().contains("exclusiveMinimum"),
+                            "the exclusiveMinimum refusal names its rule"),
+                    () -> assertTrue(atExclusiveMaximum.detail().contains("exclusiveMaximum"),
+                            "the exclusiveMaximum refusal names its rule"),
+                    () -> assertEquals("number-recipe", withinNumbers.recipeKey(),
+                            "numbers within their bounds are accepted"),
+                    () -> assertEquals("equality-recipe", equalValues.recipeKey(),
+                            "equal objects, arrays and booleans are accepted"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, wrongBoolean, "a non-boolean is refused").reason(),
+                            "a non-boolean value is invalid_link_args"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, wrongObjectValue,
+                                    "a wrong object value is refused").reason(),
+                            "a wrong object const is invalid_link_args"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, missingObjectKey,
+                                    "a missing object key is refused").reason(),
+                            "a missing const key is invalid_link_args"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, shortObject, "a short object is refused").reason(),
+                            "a shorter object const is invalid_link_args"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, shortArray, "a short array is refused").reason(),
+                            "a shorter array const is invalid_link_args"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, wrongArrayElement,
+                                    "a wrong array element is refused").reason(),
+                            "a wrong array const element is invalid_link_args"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, wrongEnumObject,
+                                    "a wrong enum object is refused").reason(),
+                            "a wrong enum object is invalid_link_args"));
+        }
+
+        @Test
+        @DisplayName("refuses malformed parameter JSON, non-objects and duplicate members")
+        void refusesMalformedParameterJson() {
+            var schema = "{\"type\":\"object\",\"additionalProperties\":true}";
+            var entry = registry(descriptor("json-recipe", null, schema, Kind.DISCOVERED_MODULES))
+                    .find("json-recipe").orElseThrow();
+            var empty = RecipeStart.provideParameters(entry, "", Map.of());
+            var trailing = RecipeStart.provideParameters(entry, "{} 1", Map.of());
+            var broken = RecipeStart.provideParameters(entry, "{bad", Map.of());
+            var duplicate = RecipeStart.provideParameters(entry, "{\"a\":1,\"a\":2}", Map.of());
+            var nonObject = RecipeStart.provideParameters(entry, "[]", Map.of());
+            var parameterless = registry(descriptor("plain-json", null, null, Kind.DISCOVERED_MODULES))
+                    .find("plain-json").orElseThrow();
+            var badParameterless = RecipeStart.provideParameters(parameterless, "{", Map.of());
+
+            assertAll(
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, empty, "empty JSON is refused").reason(),
+                            "empty JSON parameters are invalid_link_args"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, trailing, "trailing content is refused").reason(),
+                            "trailing JSON content is invalid_link_args"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, broken, "broken JSON is refused").reason(),
+                            "broken JSON parameters are invalid_link_args"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, duplicate, "duplicate members are refused").reason(),
+                            "duplicate JSON members are invalid_link_args"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, nonObject, "a non-object JSON is refused").reason(),
+                            "non-object JSON parameters are invalid_link_args"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, badParameterless,
+                                    "broken JSON on a parameterless recipe is refused").reason(),
+                            "broken parameterless JSON is invalid_link_args"));
+        }
+    }
+
+    @Test
+    @DisplayName("rejects missing values in the creation port request and outcomes")
+    void rejectsMissingPortValues() {
+        var entry = new EntryId("ent-0123456789abcdef");
+        assertAll(
+                () -> assertThrows(NullPointerException.class,
+                        () -> new RecipePlanCreationPort.Request(null, "key", "{}", "plan-1", "title"),
+                        "a null entry id is refused"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> new RecipePlanCreationPort.Request(entry, null, "{}", "plan-1", "title"),
+                        "a null recipe key is refused"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> new RecipePlanCreationPort.Request(entry, "key", null, "plan-1", "title"),
+                        "null params are refused"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> new RecipePlanCreationPort.Request(entry, "key", "{}", null, "title"),
+                        "a null plan id is refused"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> new RecipePlanCreationPort.Request(entry, "key", "{}", "plan-1", null),
+                        "a null title is refused"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> new RecipePlanCreationPort.Created(null),
+                        "a null created plan id is refused"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> new RecipePlanCreationPort.Refused(null, null),
+                        "a null refused reason is refused"));
     }
 
     @Nested
@@ -511,6 +778,58 @@ class RecipeStartTest {
                             "the port refusal becomes a refusal"),
                     () -> assertEquals("plan_id_taken", ((RecipeStart.CreationRefused) result).reason(),
                             "the port refusal keeps its reason"));
+        }
+
+        @Test
+        @DisplayName("validates schema parameters before handing the creation over")
+        void validSchemaParametersHandedOver() {
+            var descriptor = descriptor("param-recipe", null, PARAMETERS_SCHEMA, Kind.DISCOVERED_MODULES);
+            var registry = registry(descriptor);
+            var entry = registry.find("param-recipe").orElseThrow();
+            var planId = RecipeStart.planId("param-recipe", AT);
+            var params = "{\"modules\":[\"pm-core\"]}";
+            PlanLocationPort location = createMock(PlanLocationPort.class);
+            RecipePlanCreationPort port = createMock(RecipePlanCreationPort.class);
+            Capture<RecipePlanCreationPort.Request> captured = newCapture();
+            expect(location.isFree(planId)).andReturn(true);
+            expect(port.create(capture(captured))).andReturn(new RecipePlanCreationPort.Created(planId));
+            replay(location, port);
+
+            var result = RecipeStart.create(input("param-recipe", RecipeStart.digest(entry), params, location,
+                    new StartGate.Ready(), "title"), registry, port);
+
+            verify(location, port);
+            assertAll(
+                    () -> assertInstanceOf(RecipeStart.Created.class, result,
+                            "valid schema parameters create the plan"),
+                    () -> assertEquals(params, captured.getValue().params(),
+                            "the validated parameters reach the creation port"));
+        }
+
+        @Test
+        @DisplayName("refuses non-empty parameters for a parameterless recipe at creation")
+        void parameterlessCreationRefusesParameters() {
+            var descriptor = descriptor("plain-recipe", null, null, Kind.DISCOVERED_MODULES);
+            var registry = registry(descriptor);
+            var entry = registry.find("plain-recipe").orElseThrow();
+            var planId = RecipeStart.planId("plain-recipe", AT);
+            PlanLocationPort location = createMock(PlanLocationPort.class);
+            RecipePlanCreationPort port = createMock(RecipePlanCreationPort.class);
+            expect(location.isFree(planId)).andReturn(true);
+            replay(location, port);
+
+            var result = RecipeStart.create(input("plain-recipe", RecipeStart.digest(entry), "{\"x\":1}", location,
+                    new StartGate.Ready(), "title"), registry, port);
+
+            verify(location, port);
+            assertAll(
+                    () -> assertInstanceOf(RecipeStart.CreationRefused.class, result,
+                            "non-empty parameters create nothing for a recipe"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            ((RecipeStart.CreationRefused) result).reason(),
+                            "non-empty parameters are invalid_link_args"),
+                    () -> assertTrue(((RecipeStart.CreationRefused) result).detail().contains("recipe_params"),
+                            "the refusal names the recipe_params member"));
         }
     }
 }

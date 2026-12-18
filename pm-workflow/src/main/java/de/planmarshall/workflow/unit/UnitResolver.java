@@ -42,12 +42,16 @@ import lombok.Builder;
  */
 public final class UnitResolver {
 
+    private static final String PROJECT_LEVEL = "project";
+
+    private static final String MACHINE_LEVEL = "machine";
+
     /** The three levels, nearest first. */
     public enum Level {
         /** The project's copy, in {@code .marshall/config/}. */
-        PROJECT("project", UnitOrigin.PROJECT),
+        PROJECT(PROJECT_LEVEL, UnitOrigin.PROJECT),
         /** The machine's copy, in {@code <PM_MCP_BASE>/workflows/}. */
-        MACHINE("machine", UnitOrigin.MACHINE),
+        MACHINE(MACHINE_LEVEL, UnitOrigin.MACHINE),
         /** The compiled default. */
         COMPILED("default", UnitOrigin.DEFAULT);
 
@@ -117,13 +121,13 @@ public final class UnitResolver {
     public static UnitResolver of(Map<String, WorkflowDefinition> compiled, UnitLoadResult machine,
             UnitLoadResult project) {
         Objects.requireNonNull(compiled, "compiled");
-        Objects.requireNonNull(machine, "machine");
-        Objects.requireNonNull(project, "project");
+        Objects.requireNonNull(machine, MACHINE_LEVEL);
+        Objects.requireNonNull(project, PROJECT_LEVEL);
         if (!machine.isVerified()) {
-            throw refusal("machine", machine);
+            throw refusal(MACHINE_LEVEL, machine);
         }
         if (!project.isVerified()) {
-            throw refusal("project", project);
+            throw refusal(PROJECT_LEVEL, project);
         }
         return new UnitResolver(compiled, machine.units(), project.units());
     }
@@ -143,8 +147,8 @@ public final class UnitResolver {
     public UnitResolver(Map<String, WorkflowDefinition> compiled, Map<String, WorkflowDefinition> machine,
             Map<String, WorkflowDefinition> project) {
         Objects.requireNonNull(compiled, "compiled");
-        Objects.requireNonNull(machine, "machine");
-        Objects.requireNonNull(project, "project");
+        Objects.requireNonNull(machine, MACHINE_LEVEL);
+        Objects.requireNonNull(project, PROJECT_LEVEL);
         var byId = new LinkedHashMap<String, Resolved>();
         addLevel(byId, compiled, Level.COMPILED);
         addLevel(byId, machine, Level.MACHINE);

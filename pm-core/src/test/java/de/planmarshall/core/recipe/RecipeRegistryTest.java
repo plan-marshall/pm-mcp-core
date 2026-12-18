@@ -114,16 +114,90 @@ class RecipeRegistryTest {
                         "no domain recipe is offered without its domain"),
                 () -> assertTrue(registry.offered(Set.of(DOMAIN)).stream()
                                 .anyMatch(entry -> "domain-recipe".equals(entry.recipeKey())),
-                        "a domain recipe is offered inside its domain"));
+                        "a domain recipe is offered inside its domain"),
+                () -> assertEquals(Set.of("built-in", "domain-recipe", "machine-only", "project-only", "shared"),
+                        registry.recipes().keySet(), "the recipe map names every recipe in force"),
+                () -> assertEquals("default", Origin.COMPILED.wireName(),
+                        "the compiled origin names the default wire value"),
+                () -> assertEquals("machine", Origin.MACHINE.wireName(),
+                        "the machine origin names the machine wire value"),
+                () -> assertEquals("project", Origin.PROJECT.wireName(),
+                        "the project origin names the project wire value"));
+    }
+
+    @Test
+    @DisplayName("refuses a blank compiled workflow, a mismatched key and unreadable directories")
+    void refusesMalformedRegistrySources() throws Exception {
+        var blankDescriptor = descriptor("blank-workflow", null);
+        var noCompiled = List.<CompiledRecipe>of();
+        var mismatchProject = temp.resolve("mismatch-project");
+        var fileProject = temp.resolve("file-project");
+        var blank = assertThrows(IllegalArgumentException.class,
+                () -> new CompiledRecipe(null, blankDescriptor, "   "),
+                "a compiled recipe with a blank workflow is refused");
+        var mismatchBase = temp.resolve("mismatch-machine");
+        var mismatchDir = Files.createDirectories(mismatchBase.resolve(RecipeRegistry.MACHINE_DIRECTORY));
+        Files.write(mismatchDir.resolve("mismatch.json"),
+                RecipeDescriptorCodec.write(descriptor("other-key", null)));
+        Files.writeString(mismatchDir.resolve("mismatch.pmwf"), "a workflow", UTF_8);
+        var mismatch = assertThrows(IllegalArgumentException.class,
+                () -> RecipeRegistry.of(noCompiled, mismatchBase, mismatchProject),
+                "a descriptor whose key differs from its file name is refused");
+        var regularFileBase = temp.resolve("file-machine");
+        Files.createDirectories(regularFileBase);
+        Files.writeString(regularFileBase.resolve(RecipeRegistry.MACHINE_DIRECTORY), "not a directory", UTF_8);
+        var notDirectory = assertThrows(IllegalArgumentException.class,
+                () -> RecipeRegistry.of(noCompiled, regularFileBase, fileProject),
+                "a recipe directory that is a regular file is refused");
+
+        assertAll(
+                () -> assertTrue(blank.getMessage().contains("workflow"),
+                        "the blank workflow refusal names the workflow"),
+                () -> assertTrue(mismatch.getMessage().contains("other-key"),
+                        "the key mismatch refusal names the declared key"),
+                () -> assertTrue(notDirectory.getMessage().contains("no readable directory"),
+                        "the directory refusal names the unreadable directory"));
+    }
+
+    @Test
+    @DisplayName("refuses a non-regular recipe file and a workflow that is not UTF-8")
+    void refusesNonRegularFileAndInvalidUtf8() throws Exception {
+        var machineBase = temp.resolve("bad-files-machine");
+        var projectRoot = temp.resolve("bad-files-project");
+        var noCompiled = List.<CompiledRecipe>of();
+        var recipes = Files.createDirectories(machineBase.resolve(RecipeRegistry.MACHINE_DIRECTORY));
+        Files.write(recipes.resolve("broken.json"), RecipeDescriptorCodec.write(descriptor("broken", null)));
+        Files.createDirectories(recipes.resolve("broken.pmwf"));
+        var notRegular = assertThrows(IllegalArgumentException.class,
+                () -> RecipeRegistry.of(noCompiled, machineBase, projectRoot),
+                "a non-regular recipe workflow file is refused");
+        Files.delete(recipes.resolve("broken.pmwf"));
+        Files.writeString(recipes.resolve("broken.pmwf"), "a workflow", UTF_8);
+        Files.delete(recipes.resolve("broken.json"));
+        var utfBase = temp.resolve("utf-machine");
+        var utfRecipes = Files.createDirectories(utfBase.resolve(RecipeRegistry.MACHINE_DIRECTORY));
+        Files.write(utfRecipes.resolve("utf.json"), RecipeDescriptorCodec.write(descriptor("utf", null)));
+        Files.write(utfRecipes.resolve("utf.pmwf"), new byte[]{(byte) 0xFF});
+        var invalidUtf8 = assertThrows(IllegalArgumentException.class,
+                () -> RecipeRegistry.of(noCompiled, utfBase, projectRoot),
+                "a non-UTF-8 recipe workflow is refused");
+
+        assertAll(
+                () -> assertTrue(notRegular.getMessage().contains("no regular file"),
+                        "the non-regular refusal names the file kind"),
+                () -> assertTrue(invalidUtf8.getMessage().contains("not UTF-8"),
+                        "the decoding refusal names the encoding"));
     }
 
     @Test
     @DisplayName("fails the build when two compiled recipes carry one key")
     void duplicateCompiledKey() {
         var compiled = List.of(compiled("duplicate", null), compiled("duplicate", null));
+        var machineBase = temp.resolve("machine");
+        var projectRoot = temp.resolve("project");
 
         var exception = assertThrows(IllegalArgumentException.class,
-                () -> RecipeRegistry.of(compiled, temp.resolve("machine"), temp.resolve("project")),
+                () -> RecipeRegistry.of(compiled, machineBase, projectRoot),
                 "two compiled recipes with one key are refused");
 
         assertTrue(exception.getMessage().contains("duplicate"),
@@ -134,16 +208,18 @@ class RecipeRegistryTest {
     @DisplayName("refuses a descriptor without its workflow and a workflow without its descriptor")
     void halfRecipes() throws Exception {
         var machineBase = temp.resolve("machine");
+        var projectRoot = temp.resolve("project");
+        var noCompiled = List.<CompiledRecipe>of();
         var recipes = machineBase.resolve(RecipeRegistry.MACHINE_DIRECTORY);
         Files.createDirectories(recipes);
         Files.write(recipes.resolve("half.json"), RecipeDescriptorCodec.write(descriptor("half", null)));
         var missingWorkflow = assertThrows(IllegalArgumentException.class,
-                () -> RecipeRegistry.of(List.of(), machineBase, temp.resolve("project")),
+                () -> RecipeRegistry.of(noCompiled, machineBase, projectRoot),
                 "a descriptor without its workflow is refused");
         Files.delete(recipes.resolve("half.json"));
         Files.writeString(recipes.resolve("half.pmwf"), "a workflow without a descriptor", UTF_8);
         var missingDescriptor = assertThrows(IllegalArgumentException.class,
-                () -> RecipeRegistry.of(List.of(), machineBase, temp.resolve("project")),
+                () -> RecipeRegistry.of(noCompiled, machineBase, projectRoot),
                 "a workflow without its descriptor is refused");
 
         assertAll(
@@ -191,13 +267,15 @@ class RecipeRegistryTest {
     @DisplayName("refuses a symbolic link and a file above the recipe size bound")
     void refusesLinkAndOversizedFile() throws Exception {
         var machineBase = temp.resolve("machine");
+        var projectRoot = temp.resolve("project");
+        var noCompiled = List.<CompiledRecipe>of();
         var recipes = Files.createDirectories(machineBase.resolve(RecipeRegistry.MACHINE_DIRECTORY));
         var outside = Files.writeString(temp.resolve("outside.json"),
                 new String(RecipeDescriptorCodec.write(descriptor("linked", null)), UTF_8), UTF_8);
         Files.createSymbolicLink(recipes.resolve("linked.json"), outside);
         Files.writeString(recipes.resolve("linked.pmwf"), "a linked workflow", UTF_8);
         var linked = assertThrows(IllegalArgumentException.class,
-                () -> RecipeRegistry.of(List.of(), machineBase, temp.resolve("project")),
+                () -> RecipeRegistry.of(noCompiled, machineBase, projectRoot),
                 "a symbolic link recipe file is refused");
         Files.delete(recipes.resolve("linked.json"));
         Files.delete(recipes.resolve("linked.pmwf"));
@@ -205,7 +283,7 @@ class RecipeRegistryTest {
                 new byte[RecipeRegistry.MAX_RECIPE_FILE_BYTES + 1]);
         Files.write(recipes.resolve("large.json"), RecipeDescriptorCodec.write(descriptor("large", null)));
         var tooLarge = assertThrows(IllegalArgumentException.class,
-                () -> RecipeRegistry.of(List.of(), machineBase, temp.resolve("project")),
+                () -> RecipeRegistry.of(noCompiled, machineBase, projectRoot),
                 "an oversized recipe file is refused");
 
         assertAll(
@@ -219,8 +297,9 @@ class RecipeRegistryTest {
     @Test
     @DisplayName("refuses a compiled domain recipe registered under another domain")
     void compiledDomainMismatch() {
+        var domainDescriptor = descriptor("domain-recipe", DOMAIN);
         var exception = assertThrows(IllegalArgumentException.class,
-                () -> new CompiledRecipe(null, descriptor("domain-recipe", DOMAIN), "a workflow"),
+                () -> new CompiledRecipe(null, domainDescriptor, "a workflow"),
                 "a compiled recipe under another domain is refused");
 
         assertTrue(exception.getMessage().contains(DOMAIN),

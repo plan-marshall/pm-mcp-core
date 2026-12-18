@@ -53,7 +53,7 @@ String prTitleTemplate, TargetHarvester targetHarvester, DeliverableTemplate del
     public static final int MAX_RECIPE_KEY_LENGTH = 37;
 
     /** The grammar of a recipe key. */
-    public static final Pattern RECIPE_KEY = Pattern.compile("^[a-z][a-z0-9]*(-[a-z0-9]+)*$");
+    public static final Pattern RECIPE_KEY = Pattern.compile("^[a-z](?:[a-z0-9]|-[a-z0-9])*$");
 
     private static final Pattern PROJECT_SCRIPT_ID = Pattern.compile("^[a-z][a-z0-9-]{0,63}$");
 
