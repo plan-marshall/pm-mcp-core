@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -127,7 +128,7 @@ class WaiverRequestAnswerTest {
         var links = WaiverRequestAnswer.offeredLinks();
 
         assertAll("A waiver request offers only waive and decline",
-                () -> assertEquals(java.util.Set.of("waive", "decline"), links,
+                () -> assertEquals(Set.of("waive", "decline"), links,
                         "the offered links are waive and decline"),
                 () -> assertFalse(links.contains("chat"), "a waiver request offers no chat"),
                 () -> assertFalse(links.contains("preselect"), "a waiver request offers no preselection"),
