@@ -88,13 +88,21 @@ Five deliverables, one commit per concern, in this order. Each re-reads its poin
 ## Claim Labels
 
 - OBSERVED: `PlanProcessStates.java:52-85` derives a flat list of node states keyed by state id; there is no tree, no run count, no entry and exit time, no `node_id` in `pm-core`, `pm-workflow` or `pm-runtime` main (searched for `node_id`, `nodeId`; the only hit is an unrelated test id in `PyprojectOutputParser`).
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanProcessStates.java:52-90 derive() returns a flat List<NodeState>; no plan node_id
 - OBSERVED: `PlanHistoryLine.java:47` carries `seq`, `event`, `node`, `callPath`, `phase`, `outcome`, `reason`, `instanceVersion`, `at`; the five event kinds (`PlanHistoryLine.java:176-190`) are entered, left, called, returned and an instance line.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanHistoryLine.java:46-47 members; Event ENTERED/LEFT/CALLED/RETURNED/INSTANCE
 - OBSERVED: `metrics.schema.json:118-123` holds the wait rows with their 13 reasons; `JobRecord.java:62` carries `budgetSeconds`.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: metrics.schema.json:116-123 waitRow wait_reason 13 values; JobRecord.java:62,104 budgetSeconds
 - OBSERVED: no timeline, event-derivation or counters-with-caps type exists in `pm-workflow` main at `820d9a5c` (listing of `workflow/plan`).
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: workflow/plan holds no timeline, event-derivation or counter type
 - OBSERVED: `doc/specification/timeouts/02-runtime-leases-operator-web.adoc:122-123` fixes the metrics event interval at one second and one `tokens.changed` per scope per second.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: timeouts/02-runtime-leases-operator-web.adoc:122-123 metrics event interval
 - HYPOTHESIS: the step firings and the caps of the counters are readable from the status members and the limit sources of their owners (`RetryCounters`, `PolicyCounter`, `watch_restarts`, the re-offer count of `QueueTaskRecord`, `outline_loop_backs`, the re-planning budget) — verify-first by reading each owner; a counter with no readable cap is reported `uncapped` with its reason.
-- HYPOTHESIS: the project's `display_name` and the epic's title are read through `core.store` readers (`EnrolmentStore`, `EpicHeaderStore`) — verify-at-outline.
+  - verdict: unverifiable | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: watch_restarts is only a MEMBERS string (WorkflowStatusCodec.java:208) and status.schema.json:321, no Java owner or cap; reading cannot decide it
+- HYPOTHESIS: the epic's title is read through `EpicHeaderStore` (`EpicHeader.java:51`) — holds; the project's `display_name` is NOT in `EnrolmentStore` or `ProjectEnrolment` but in `ProjectStoreIdentity.java:34` (the project's `store.json`, `11-enrolment-store.adoc:48-52`), read through its store reader (re-grounded 2026-12-18 at `a69fa7afc`, cleanup).
+  - verdict: contradicted | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: project display_name is in ProjectStoreIdentity.java:34 (store.json), not ProjectEnrolment/EnrolmentStore; epic title is EpicHeader.java:51 and holds (spec corrected in place)
 - Verify-first clause: the outline reads the history, the status, the job and metrics records at the head of `main` before it scopes; a refutation loops back to re-scope.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanHistoryLine, WorkflowStatus, JobRecord, metrics.schema.json exist
 
 ## Expected Surface
 

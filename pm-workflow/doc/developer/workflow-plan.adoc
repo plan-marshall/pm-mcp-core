@@ -131,7 +131,7 @@ The composed unit has the id `plan`, the version as revision and the header as i
 Its frontmatter is the template's with the type `instance`, the type of a plan instance version, which only the server composes (link:workflow-ast.adoc#unit-types[Workflow AST § Unit Types]); name, description, entries, exits, modification date, release, author and signature are the template's.
 Its start state and entry bindings are the template's as well.
 The printed text of the version therefore opens with that frontmatter, and the verification below checks the type `instance` against the row of its type (scope `plan`, no entries, no exits) and, in `INV-GEN-1`, admits it against a default unit of the type `workflow` or `recipe` (link:workflow-verify.adoc#_inv_gen_1_over_type_and_interface[Workflow Verification § INV-GEN-1 over Type and Interface]).
-. *Verify.* `HeaderSchemaCheck`, the static verification Rules 1-12 (`WorkflowValidator.verify(unit, settledByPrune)` over the compiled units and the request's sub-units, without a released baseline, the outcomes settled by a prune record counted as routed), `FinalizePipelineValidator` over the default descriptors of the kept Phase 6 steps, and `CompiledInvariants` against the default units with the lane the version is composed for (none for `start`), dropping the violations an invariant only re-reports.
+. *Verify.* `HeaderSchemaCheck`, the static verification Rules 1-12 (`WorkflowValidator.verify(unit, settledByPrune)` over the compiled units and the request's sub-units, without a released baseline, the outcomes settled by a prune record counted as routed), `FinalizePipelineValidator` over the default descriptors of the kept Phase 6 steps, and `CompiledInvariants`: a plan template is checked against the default units with the lane the version is composed for (none for `start`), and a recipe template against the recipe template itself with its applicable plan-wide checks (<<_a_recipes_plan_instance>>), dropping the violations an invariant only re-reports.
 Any violation gives `Refused(invariant_failed)` with every violation found, one line each.
 . *Rules 13 and 14.* `RoleComposition` over every role a model state or a consult clause of the reachable units names, `ModelIdentity` over every quorum declaration, and `SkillCatalogue` over every `skill` clause; the first check that fails refuses the composition with its reason (<<_rules_13_and_14_at_composition>>).
 . *Composed.* Otherwise the result is `Composed` with the version and its printed text, the version carrying the `Verified` mark of the composer.
@@ -146,6 +146,31 @@ Event-specific effects are expressed through the facts: the post-run-only forms 
 `CompositionRequest` refuses a request whose event and `post_run` fact disagree, with an `IllegalArgumentException` naming the event and the fact: `fallback` needs `returned` or `handed_back`, `empty_harvest` needs `empty_harvest`, and every other event has no `post_run` fact.
 An `override` is composed like every other event from the facts that carry the changed value; a version that would not contain the plan's position is refused `position_not_contained`, and the version in force stays.
 When a composed version comes into force, server events for the rest of their chain and operator events from the next transition, is the engine's concern, not this package's.
+
+[#_a_recipes_plan_instance]
+=== A Recipe's Plan Instance
+
+A recipe's plan composes the recipe unit in place of the plan unit: the composed unit keeps the id `plan`, its root
+states are the recipe's own harvest and outline phases followed by calls to the plan's shared `plan` (`phase-4-plan`),
+`execute` (`phase-5-execute`), `sanity-check` (`phase-sanity-check`) and `finalize` (`phase-6-finalize`) phases, and
+the plan axes bind at those call sites as for every plan. The request's template reference carries the recipe's level
+(`origin: default`, `machine` or `project`) and its sub-units are the phases the recipe and the shared plan process
+call (ADR `workflow-plan/035`).
+
+`CompiledInvariants.check(unit, reference, ...)` accepts an explicit reference: a recipe instance is checked against
+its recipe template, the general and plan-wide invariants apply to the `plan` instance, and an invariant of a phase
+applies only when the recipe's composed graph actually carries that phase (the phases the recipe replaces, such as
+`init`, `refine` and `outline`, are not required of it); the reference's call graph expands over the request's sub-units
+so the checks compare the same call-resolved graph. The static verifier refuses a call whose callee is a unit of type
+`recipe` (`SUBWORKFLOW_CALL_CONTRACT`: a plan's general workflow routes into no recipe); the shipped default units
+contain no such call. `PlanInstanceComposer` also accepts a `UnitResolver` and resolves every template and sub-unit it
+holds through the project-over-machine-over-compiled precedence with the origin of the level in force (ADR
+`workflow-unit/012`).
+
+An empty harvest composes the post-run-only version with the event `empty_harvest` and the shipped
+`post-run-empty-harvest` rule; every Phase 6 step below order 900 is pruned with the reason `empty_harvest` and the
+post-run band is kept. The rule and the event are the same as those of a `fallback`'s post-run form, with the event and
+reason both named `empty_harvest` (ADR `workflow-plan/035`).
 
 [#_lane_pruning]
 === Lane Pruning
@@ -351,7 +376,10 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 A version is checked in full before anyone may write it (link:../adr/workflow-plan/001-composed-version-verified-before-write.adoc[ADR 001]), and a version that fails is a `CompositionResult.Refused` value, never an exception (link:../adr/workflow-plan/002-refused-composition-is-a-value.adoc[ADR 002]).
 State ids are stable per unit across versions, so the position maps onto the new version unchanged; a version that drops the current `(unit, state)` or a calling `(unit, state)` of the call stack would strand the plan, so it is refused before the header and workflow verification — the landing-compatibility check of a known project and the unresolved-callee refusal precede it (link:../adr/workflow-plan/024-the-position-is-a-pair-of-unit-and-state.adoc[ADR 024]).
 
-The reference of the compiled invariants is the set of verified default units passed to the constructor; the composed unit is checked against them as a project plan unit would be, with the lane of the version as the input of `CompiledInvariants.check`.
+The reference of the compiled invariants is the default units passed to the constructor; a recipe version is the
+exception, checked against the recipe template it is composed from with the general and applicable plan-wide invariants
+(<<_a_recipes_plan_instance>>). The composed unit is checked as a project plan unit would be, with the lane of the
+version as the input of `CompiledInvariants.check`.
 
 == Persistence
 

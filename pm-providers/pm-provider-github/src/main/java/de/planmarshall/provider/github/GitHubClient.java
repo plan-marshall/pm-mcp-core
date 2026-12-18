@@ -144,6 +144,17 @@ public final class GitHubClient {
     private static final Set<Integer> MERGE_REFUSAL_STATUSES = Set.of(405, 409, 422);
     /** The {@code Link} relation carrying GitHub's last comment page (the newest comments). */
     private static final Pattern LAST_LINK = Pattern.compile("<([^>]+)>\\s*;[^,]*rel=\"?last\"?");
+    /** The newest comments one close-retry read covers (one page of 100); a longer list is the cut outcome. */
+    static final int NEWEST_COMMENT_BOUND = 100;
+    /** The check-run conclusions that report a failed required check for the merge refusal. */
+    private static final Set<String> FAILED_CHECK_RUN_CONCLUSIONS =
+            Set.of("FAILURE", "TIMED_OUT", "STARTUP_FAILURE");
+    private static final String JSON_TRUE = "true";
+    private static final String JSON_FALSE = "false";
+    private static final String CHECK_RUN = "CheckRun";
+    private static final String STATUS_CONTEXT = "StatusContext";
+    private static final int REQUIRED_PENDING = 1;
+    private static final int REQUIRED_FAILED = 2;
 
     static final String REVIEW_THREADS = document("review-threads");
     static final String RESOLVE_REVIEW_THREAD = document("resolve-review-thread");
@@ -295,11 +306,19 @@ public final class GitHubClient {
      * @param statusCheckRollupState the combined status of the head commit's check rollup ({@code PENDING},
      *                             {@code EXPECTED}, {@code SUCCESS}, {@code FAILURE} or {@code ERROR});
      *                             {@code null} when the answer carries none
+     * @param requiredCheckPending whether at least one required check of the head commit is pending or expected;
+     *                             {@code null} when the answer does not name the required checks
+     * @param requiredCheckFailed  whether at least one required check of the head commit failed or errored;
+     *                             {@code null} when the answer does not name the required checks (no contexts, an
+     *                             absent or truncated required flag list, a context kind the read does not know, a
+     *                             required check without its status, or a completed required check without its
+     *                             conclusion)
      */
     @Builder
     public record ObservationPayload(PullRequest.State state, String baseBranch, String headSha,
     @Nullable String mergeStateStatus, boolean inMergeQueue, @Nullable String mergeCommitSha,
-    @Nullable String reviewDecision, @Nullable String statusCheckRollupState) {
+    @Nullable String reviewDecision, @Nullable String statusCheckRollupState,
+    @Nullable Boolean requiredCheckPending, @Nullable Boolean requiredCheckFailed) {
 
         /**
          * @return the merge commit; empty unless the pull request is merged
@@ -566,8 +585,11 @@ public final class GitHubClient {
     /**
      * Reads one pull request for the observation ({@code ci.pr-observe}) through the fixed GraphQL document: its
      * state, the base ref, the head commit, GitHub's merge state, the review decision, the head commit's check rollup
-     * state, its merge-queue entry and its merge commit. The REST pull-request read carries neither the merge state
-     * nor the queue entry, which is why the observation is GraphQL (module ADR {@code provider-ci/015}).
+     * state with its contexts and each context's required flag (read into {@code requiredCheckPending} and
+     * {@code requiredCheckFailed}; {@code null} when the source does not name them), its merge-queue entry and its
+     * merge commit. The REST pull-request read carries
+     * neither the merge state nor the queue entry, which is why the observation is GraphQL (module ADR
+     * {@code provider-ci/015}).
      *
      * @param owner  the repository owner
      * @param name   the repository name
@@ -604,14 +626,93 @@ public final class GitHubClient {
         @Nullable String mergeCommitSha = text(pullRequest, "mergeCommit", "oid").orElse(null);
         @Nullable String reviewDecision = Json.string(pullRequest, "reviewDecision")
                 .filter(value -> !value.isBlank()).orElse(null);
-        @Nullable String statusCheckRollupState = Json.list(pullRequest, "commits", NODES).stream()
+        @Nullable Object rollup = Json.list(pullRequest, "commits", NODES).stream()
                 .findFirst()
-                .flatMap(node -> Json.string(node, "commit", "statusCheckRollup", STATE))
-                .filter(value -> !value.isBlank()).orElse(null);
+                .flatMap(node -> Json.at(node, "commit", "statusCheckRollup"))
+                .orElse(null);
+        @Nullable String statusCheckRollupState = rollup == null ? null
+                : Json.string(rollup, STATE).filter(value -> !value.isBlank()).orElse(null);
+        Optional<Integer> requiredFlags = requiredChecksOf(rollup);
+        @Nullable Boolean requiredPending = requiredFlags.map(mask -> (mask & REQUIRED_PENDING) != 0).orElse(null);
+        @Nullable Boolean requiredFailed = requiredFlags.map(mask -> (mask & REQUIRED_FAILED) != 0).orElse(null);
         return Result.ok(ObservationPayload.builder().state(state.get()).baseBranch(baseBranch.get())
                 .headSha(headSha.get()).mergeStateStatus(mergeStateStatus)
                 .inMergeQueue(Json.at(pullRequest, "mergeQueueEntry").isPresent()).mergeCommitSha(mergeCommitSha)
-                .reviewDecision(reviewDecision).statusCheckRollupState(statusCheckRollupState).build());
+                .reviewDecision(reviewDecision).statusCheckRollupState(statusCheckRollupState)
+                .requiredCheckPending(requiredPending).requiredCheckFailed(requiredFailed).build());
+    }
+
+    /**
+     * Reads the required checks of the head commit's check rollup from its contexts into a flag mask: empty when the
+     * source does not name every check's required flag — an absent contexts connection, a truncated page
+     * ({@code hasNextPage: true}), a node without {@code isRequired}, a context kind the read does not know, a
+     * required check without its status, or a completed required check without its conclusion — never a guessed list.
+     */
+    private static Optional<Integer> requiredChecksOf(@Nullable Object rollup) {
+        Optional<List<?>> nodes = contextNodes(rollup);
+        if (nodes.isEmpty()) {
+            return Optional.empty();
+        }
+        int mask = 0;
+        for (Object node : nodes.get()) {
+            int flag = requiredNodeFlag(node);
+            if (flag < 0) {
+                return Optional.empty();
+            }
+            mask |= flag;
+        }
+        return Optional.of(mask);
+    }
+
+    private static Optional<List<?>> contextNodes(@Nullable Object rollup) {
+        Object contexts = Json.at(rollup, "contexts").orElse(null);
+        if (!(contexts instanceof Map<?, ?>)
+                || !JSON_FALSE.equals(Json.string(contexts, PAGE_INFO, HAS_NEXT_PAGE).orElse(""))) {
+            return Optional.empty();
+        }
+        return Json.at(contexts, NODES).orElse(null) instanceof List<?> nodes ? Optional.of(nodes)
+                : Optional.empty();
+    }
+
+    private static int requiredNodeFlag(Object node) {
+        String required = Json.string(node, "isRequired").orElse("");
+        if (!JSON_TRUE.equals(required) && !JSON_FALSE.equals(required)) {
+            return -1;
+        }
+        String type = Json.string(node, "__typename").orElse("");
+        if (!CHECK_RUN.equals(type) && !STATUS_CONTEXT.equals(type)) {
+            return -1;
+        }
+        if (JSON_FALSE.equals(required)) {
+            return 0;
+        }
+        return CHECK_RUN.equals(type) ? requiredCheckRunFlag(node) : requiredStatusContextFlag(node);
+    }
+
+    private static int requiredCheckRunFlag(Object node) {
+        String status = Json.string(node, STATUS).orElse("");
+        if (status.isBlank()) {
+            return -1;
+        }
+        if (!"COMPLETED".equals(status)) {
+            return REQUIRED_PENDING;
+        }
+        String conclusion = Json.string(node, "conclusion").orElse("");
+        if (conclusion.isBlank()) {
+            return -1;
+        }
+        return FAILED_CHECK_RUN_CONCLUSIONS.contains(conclusion) ? REQUIRED_FAILED : 0;
+    }
+
+    private static int requiredStatusContextFlag(Object node) {
+        String state = Json.string(node, STATE).orElse("");
+        if (state.isBlank()) {
+            return -1;
+        }
+        if ("PENDING".equals(state) || "EXPECTED".equals(state)) {
+            return REQUIRED_PENDING;
+        }
+        return "FAILURE".equals(state) || "ERROR".equals(state) ? REQUIRED_FAILED : 0;
     }
 
     /**
@@ -682,17 +783,19 @@ public final class GitHubClient {
     }
 
     /**
-     * Lists recent comments on an issue or pull request newest-first ({@code GET
-     * /repos/{owner}/{repo}/issues/{number}/comments}): GitHub's list has no direction, so the read follows the
-     * {@code Link: rel="last"} page, which carries the newest comments, keeps the already-read first page beside it so
-     * a marker on the first page survives a page rollover, and returns each page in reverse (newest-first) order. A
-     * first page with no last link is the whole list (module ADR {@code provider-ci/021}).
+     * Lists the newest comments on an issue or pull request newest-first ({@code GET
+     * /repos/{owner}/{repo}/issues/{number}/comments}): GitHub's list has no direction, so the first page's
+     * {@code Link: rel="last"} page is read and, when that last page holds fewer than 100 comments, the page before
+     * it as well; the newest 100 comments of the list are returned in reverse (newest-first) order. A first page with
+     * no last link is the whole list (module ADR {@code provider-ci/021}). The read is bounded to the newest 100
+     * comments: a list serving more is the cut outcome ({@link Result#complete()} {@code false}).
      *
      * @param owner  the repository owner
      * @param name   the repository name
      * @param number the issue or pull request number
-     * @return the newest comments, with {@link Result#complete()} {@code true}; {@code FAILED} when the last-page link
-     *         lies outside the origin or a page is not a JSON array or an entry lacks its id
+     * @return the newest comments, with {@link Result#complete()} {@code true} only when the whole list fits the
+     *         bound; {@code FAILED} when the last-page link is malformed or lies outside the origin or a page is not a
+     *         JSON array or an entry lacks its id
      */
     @SuppressWarnings("java:S1075") // GitHub's fixed REST path grammar, not a configurable endpoint
     public Result<List<CommentRow>> issueComments(String owner, String name, int number) {
@@ -705,17 +808,29 @@ public final class GitHubClient {
         if (!firstPage.isOk()) {
             return firstPage;
         }
-        Optional<URI> last = lastPage(first);
-        if (last.isEmpty()) {
-            if (first.header("link").isPresent()) {
-                return Result.of(Result.Outcome.FAILED, "the comment read carries no last page");
-            }
-            return firstPage;
+        Result<Optional<URI>> last = lastPage(first);
+        if (!last.isOk()) {
+            return Result.of(Result.Outcome.FAILED, "the comment read's last link is not a URI");
         }
-        if (!http.endpoint().sameOrigin(last.get())) {
+        if (last.value().isEmpty()) {
+            return first.header("link").isPresent()
+                    ? Result.of(Result.Outcome.FAILED, "the comment read carries no last page")
+                    : firstPage;
+        }
+        URI lastUri = last.value().get();
+        if (!http.endpoint().sameOrigin(lastUri)) {
             return Result.of(Result.Outcome.FAILED, "the comment read's last page lies outside the origin");
         }
-        Response lastResponse = http.get(last.get().toString());
+        Optional<Integer> page = pageNumber(lastUri);
+        if (page.isPresent() && page.get() == 1) {
+            return Result.ok(firstPage.value(), true);
+        }
+        return newestComments(lastUri, page, firstPage.value());
+    }
+
+    private Result<List<CommentRow>> newestComments(URI lastUri, Optional<Integer> page,
+            List<CommentRow> firstPage) {
+        Response lastResponse = http.get(lastUri.toString());
         if (!lastResponse.isOk()) {
             return Result.failed(lastResponse);
         }
@@ -724,43 +839,100 @@ public final class GitHubClient {
             return lastPage;
         }
         var comments = new ArrayList<>(lastPage.value());
-        comments.addAll(firstPage.value());
-        return Result.ok(List.copyOf(comments), coversWholeList(last.get()));
+        if (page.isPresent()) {
+            int previousNumber = page.get() - 1;
+            while (comments.size() < NEWEST_COMMENT_BOUND && previousNumber >= 1) {
+                Result<List<CommentRow>> older = olderComments(lastUri, previousNumber, firstPage);
+                if (!older.isOk()) {
+                    return older;
+                }
+                appendNewestDistinct(comments, older.value());
+                if (older.value().isEmpty()) {
+                    break;
+                }
+                previousNumber--;
+            }
+        }
+        return Result.ok(List.copyOf(comments), false);
     }
 
     /**
-     * @param last the {@code rel="last"} page URI
-     * @return whether the last page is the second page (the first and last pages then cover the whole list); a later
-     *         page, a cursor without a page number or a malformed page number leaves pages omitted and is incomplete
+     * Appends the newest rows of the older page until the newest-comment bound is reached, dropping an id a shifted
+     * page already carries so a comment deleted between the page reads never duplicates a row or crowds out a newer
+     * comment.
      */
-    private static boolean coversWholeList(URI last) {
-        String query = last.getRawQuery();
+    private static void appendNewestDistinct(List<CommentRow> comments, List<CommentRow> older) {
+        for (CommentRow row : older) {
+            if (comments.size() >= NEWEST_COMMENT_BOUND) {
+                return;
+            }
+            if (comments.stream().noneMatch(existing -> existing.id().equals(row.id()))) {
+                comments.add(row);
+            }
+        }
+    }
+
+    private Result<List<CommentRow>> olderComments(URI lastUri, int previousNumber, List<CommentRow> firstPage) {
+        if (previousNumber <= 1) {
+            return Result.ok(firstPage);
+        }
+        Optional<URI> previousUri = withPage(lastUri, previousNumber);
+        if (previousUri.isEmpty()) {
+            return Result.ok(List.of());
+        }
+        Response previousResponse = http.get(previousUri.get().toString());
+        if (!previousResponse.isOk()) {
+            return Result.failed(previousResponse);
+        }
+        return commentRows(previousResponse.body());
+    }
+
+    private static Optional<Integer> pageNumber(URI uri) {
+        String query = uri.getRawQuery();
         if (query == null) {
-            return false;
+            return Optional.empty();
         }
         for (String pair : query.split("&")) {
             if (pair.startsWith("page=")) {
                 try {
-                    return Integer.parseInt(pair.substring("page=".length())) <= 2;
+                    int page = Integer.parseInt(pair.substring("page=".length()));
+                    return page >= 1 ? Optional.of(page) : Optional.empty();
                 } catch (NumberFormatException _) {
-                    return false;
+                    return Optional.empty();
                 }
             }
         }
-        return false;
+        return Optional.empty();
+    }
+
+    private static Optional<URI> withPage(URI uri, int page) {
+        String replaced = uri.toString().replaceAll("([?&])page=\\d+", "$1page=" + page);
+        try {
+            return Optional.of(URI.create(replaced));
+        } catch (IllegalArgumentException _) {
+            return Optional.empty();
+        }
     }
 
     /**
      * @param answer one page answer
-     * @return the {@code rel="last"} URI of the {@code Link} header, empty when the answer carries no last link
+     * @return the {@code rel="last"} URI of the {@code Link} header, empty when the answer carries no last link;
+     *         {@code FAILED} when the target is no URI
      */
-    private static Optional<URI> lastPage(ResponseWithHeaders answer) {
+    private static Result<Optional<URI>> lastPage(ResponseWithHeaders answer) {
         Optional<String> link = answer.header("link");
         if (link.isEmpty()) {
-            return Optional.empty();
+            return Result.ok(Optional.empty());
         }
         Matcher matcher = LAST_LINK.matcher(link.get());
-        return matcher.find() ? Optional.of(URI.create(matcher.group(1))) : Optional.empty();
+        if (!matcher.find()) {
+            return Result.ok(Optional.empty());
+        }
+        try {
+            return Result.ok(Optional.of(URI.create(matcher.group(1))));
+        } catch (IllegalArgumentException _) {
+            return Result.of(Result.Outcome.FAILED, "the comment read's last link is not a URI");
+        }
     }
 
     private static Result<List<CommentRow>> commentRows(String body) {

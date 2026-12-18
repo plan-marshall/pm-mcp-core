@@ -666,11 +666,12 @@ class AstNodeModelTest {
     class Enumerations {
 
         @Test
-        @DisplayName("the origins of a unit are default and project")
+        @DisplayName("the origins of a unit are default, machine and project")
         void unitOrigins() {
             var names = Arrays.stream(UnitOrigin.values()).map(Enum::name).toList();
 
-            assertEquals(List.of("DEFAULT", "PROJECT"), names, "the unit origin names equal the pinned list");
+            assertEquals(List.of("DEFAULT", "MACHINE", "PROJECT"), names,
+                    "the unit origin names equal the pinned list");
         }
 
         @Test

@@ -14,6 +14,7 @@ import static de.planmarshall.workflow.unit.UnitFixtures.PROJECT_STEP;
 import static de.planmarshall.workflow.unit.UnitFixtures.configPath;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -132,6 +133,24 @@ class ProjectStepBindingTest {
                 () -> assertNotEquals(UnitFixtures.redrawnAuthor(),
                         result.units().get(Phase.PLAN_UNIT).frontmatter().author(),
                         "a constant author would repeat across two seeds"));
+    }
+
+    @Test
+    @DisplayName("refuses a declared project step when the plan is inherited with no project unit")
+    void inheritedPlanChecksProjectSteps() {
+        var result = UnitFixtures.load(projectId, project, declared(), Set.of(PROJECT_STEP));
+
+        var unbound = result.findings().stream()
+                .filter(finding -> finding.kind() == UnitFinding.Kind.PROJECT_STEP_UNBOUND).toList();
+        assertAll(
+                () -> assertFalse(result.isVerified(), "the inherited plan still validates project steps"),
+                () -> assertEquals(1, unbound.size(), "exactly one project_step_unbound finding"),
+                () -> assertEquals(UnitFinding.PROJECT_STEP_UNBOUND, unbound.getFirst().code(),
+                        "the finding is project_step_unbound"),
+                () -> assertTrue(unbound.getFirst().message().contains(PROJECT_STEP),
+                        "the finding names the declared project step"),
+                () -> assertEquals(UnitLoadResult.CONFIG_INVALID, result.refusal().orElseThrow().code(),
+                        "the unbound step refuses the lifecycle"));
     }
 
     @Test

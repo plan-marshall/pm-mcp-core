@@ -635,6 +635,10 @@ Guard:: A fixture project with a `pyproject.toml` root whose declared test root 
 reactors with members, and a git-ignored `.opencode/package.json`, yields the root module alone and one diagnostic per
 excluded descriptor; matched control: the same fixture reactor named by a reactor of its build system is a module, a
 tracked descriptor a `.gitignore` matches is a module, and an untracked descriptor git does not ignore is a module.
+`ModuleDiscoveryReactorOnlyTest` covers the in-repository part (the reactor-only trees, the ignored-path seam and the
+unreadable-paths diagnostic). The assembly's call of `git.status` with ignored paths once per crawl, the CLI variant's
+`git status --porcelain --ignored`, and the real-repository check of an ignored descriptor are owed outside to
+`plan-marshall/plan-marshall-mcp` (R24).
 Fixture:: `plan-marshall` tracks 25 fixture descriptors below `test/` (its `pyproject.toml` declares
 `testpaths = ["test"]`; Maven, Gradle and npm fixture reactors among them) and ignores `.opencode/package.json`;
 `ModuleDiscovery.SKIPPED_DIRECTORIES` and `BUILD_OUTPUT_DIRECTORIES` held neither as of `f1b26ec95`.

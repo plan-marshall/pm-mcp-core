@@ -60,7 +60,7 @@ public record CodeScanningAlert(int number, String tool, String ruleId, String p
     }
 
     /**
-     * One instance of a code scanning alert, as the first-instance read uses it: the Git reference and the commit the
+     * One instance of a code scanning alert, as the ownership read uses it: the Git reference and the commit the
      * instance was reported for.
      *
      * @param ref       the Git reference of the instance, non-blank
@@ -83,7 +83,8 @@ public record CodeScanningAlert(int number, String tool, String ruleId, String p
     }
 
     /**
-     * One code scanning analysis of a commit for one tool.
+     * One code scanning analysis of a commit for one tool. The tool is compared with the configured tool, so an
+     * analysis of another tool never counts as the configured tool's report.
      *
      * @param tool      the name of the tool that uploaded the analysis, non-blank
      * @param commitSha the commit the analysis covers, non-blank
