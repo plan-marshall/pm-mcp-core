@@ -495,15 +495,30 @@ class BuildOutputParserTest {
         assertEquals(ParseResult.NOTHING, parse, "a git job parses to nothing");
     }
 
+    @Test
+    @DisplayName("a speech job's success marker follows whether its output is blank")
+    void speechJobMarkerFollowsBlankOutput() {
+        var spoken = uncut(job(JobId.Kind.SPEECH, "speech:transcribe"), words().next() + "\n");
+        var silent = uncut(job(JobId.Kind.SPEECH, "speech:transcribe"), " \n");
+
+        assertAll(
+                () -> assertTrue(spoken.successMarker(), "Non-blank speech output is the success marker"),
+                () -> assertEquals(0, spoken.diagnostics(), "Speech output files no diagnostic"),
+                () -> assertFalse(spoken.contradictingEvidence(), "Speech output contradicts nothing"),
+                () -> assertFalse(silent.successMarker(), "Blank speech output is no success marker"));
+    }
+
     private static Outcome outcome(ParseResult parse, int exitCode) {
         return OutcomeDerivation.derive(new JobEvidence.ProcessEnded(JobId.Kind.BUILD, null,
                 new Exited(exitCode), LogState.READABLE, parse, Set.of(), true));
     }
 
     private static JobRecord job(JobId.Kind kind, String budgetKey) {
+        var scope = kind == JobId.Kind.SPEECH ? new Scope(Scope.Type.MACHINE, null)
+                : new Scope(Scope.Type.PLAN, RuntimeGenerators.planIds().next());
         var build = kind == JobId.Kind.BUILD || kind == JobId.Kind.PROJECT_SCRIPT;
         return JobRecord.builder().jobId(new JobId(RuntimeGenerators.jobIds(kind).next()))
-                .execution(Execution.PROCESS).scope(new Scope(Scope.Type.PLAN, RuntimeGenerators.planIds().next()))
+                .execution(Execution.PROCESS).scope(scope)
                 .budgetKey(budgetKey).budgetSeconds(Generators.integers(10, 3600).next())
                 .budgetDerivation(new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null))
                 .argvDigest(RuntimeGenerators.sha256Digests().next()).status(Status.RUNNING)

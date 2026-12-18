@@ -71,7 +71,8 @@ class UnreadRuntimeSchemaFilesTest {
             BASE + "/launch/harnesses.schema.json",
             BASE + "/credentials/credential-store-move.schema.json",
             BASE + "/job/launch-report.schema.json",
-            BASE + "/job/project-script-input-v1.schema.json");
+            BASE + "/job/project-script-input-v1.schema.json",
+            BASE + "/lsp/language-server-v1.schema.json");
 
     /**
      * The test classes that may name an unread schema file, as paths below {@code src/test/java}: this class lists

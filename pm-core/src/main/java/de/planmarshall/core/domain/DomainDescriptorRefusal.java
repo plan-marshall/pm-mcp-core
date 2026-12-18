@@ -38,7 +38,9 @@ public final class DomainDescriptorRefusal extends RuntimeException {
         /** The document breaks the closed schema or one of its stated cross-member rules. */
         DESCRIPTOR_INVALID("descriptor_invalid"),
         /** The descriptor's identity cannot be resolved: file mismatch, unknown parent, or a cycle. */
-        DESCRIPTOR_UNRESOLVED("descriptor_unresolved");
+        DESCRIPTOR_UNRESOLVED("descriptor_unresolved"),
+        /** A skill or implementation id is not in the registries handed to the validator. */
+        UNKNOWN_IMPLEMENTATION("unknown_implementation");
 
         private final String code;
 
@@ -102,6 +104,16 @@ public final class DomainDescriptorRefusal extends RuntimeException {
      */
     public static DomainDescriptorRefusal unresolved(String document, String pointer, String detail) {
         return new DomainDescriptorRefusal(Outcome.DESCRIPTOR_UNRESOLVED, document, pointer, detail);
+    }
+
+    /**
+     * @param document the descriptor file, as a representation names it
+     * @param pointer  the JSON Pointer of the member that names the unknown id
+     * @param detail   what is unknown, naming the member and the id
+     * @return the refusal
+     */
+    public static DomainDescriptorRefusal unknownImplementation(String document, String pointer, String detail) {
+        return new DomainDescriptorRefusal(Outcome.UNKNOWN_IMPLEMENTATION, document, pointer, detail);
     }
 
     /** @return why the descriptor was refused */

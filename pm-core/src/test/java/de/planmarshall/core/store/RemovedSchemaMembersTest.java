@@ -350,17 +350,17 @@ class RemovedSchemaMembersTest {
     class DomainDescriptorSchema {
 
         @Test
-        @DisplayName("the python edge resolver is gone and pyproject stays")
-        void pythonEdgeResolverIsGone() {
+        @DisplayName("the edge resolvers reference the id grammar with no closed enum")
+        void edgeResolversCarryTheIdGrammar() {
             var descriptor = schema(DOMAIN + "domain-descriptor-v1.schema.json");
             var edgeResolvers = object(properties(descriptor).get("edge_resolvers"));
-            var resolvers = strings(object(edgeResolvers.get("items")), "enum");
+            var items = object(edgeResolvers.get("items"));
 
-            assertAll("The python edge resolver is gone",
-                    () -> assertFalse(resolvers.contains("python"),
-                            "the python resolver should be absent"),
-                    () -> assertTrue(resolvers.contains("pyproject"),
-                            "the pyproject resolver should stay declared"));
+            assertAll("The edge resolvers carry the id grammar",
+                    () -> assertEquals("#/$defs/id", items.get("$ref"),
+                            "the edge resolvers reference the id grammar"),
+                    () -> assertFalse(items.containsKey("enum"),
+                            "the edge resolvers hold no closed enum"));
         }
     }
 

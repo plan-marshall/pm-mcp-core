@@ -1,0 +1,18 @@
+{
+  "format_version": 1,
+  "domain_id": "no-rule",
+  "display_name": "Technology without detection rule",
+  "provides_file_globs": ["**/*.demo"],
+  "skills_by_profile": {
+    "core": {"defaults": ["skill://pm/domain/no-rule/base"], "optionals": []}
+  },
+  "minimal_profiles": ["implementation", "module_testing", "integration_testing", "quality", "security", "documentation"],
+  "applicability_rules": [],
+  "kit": {
+    "ecosystem": "java",
+    "technology": {"name": "undetected", "parent": "java", "concerns": []},
+    "skills": {
+      "base": {"provides": "practice:no-rule-base"}
+    }
+  }
+}

@@ -37,6 +37,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.store.JobRecord.TemplateSource;
 import de.planmarshall.core.store.ProjectEnrolment.ArgumentSchema;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
 import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
@@ -49,7 +50,6 @@ import de.planmarshall.runtime.job.JobRequest.HostToolCall;
 import de.planmarshall.runtime.job.JobRequest.ProjectScriptCall;
 import de.planmarshall.runtime.job.JobRequest.Text;
 import de.planmarshall.runtime.job.JobRequest.WrapperBuild;
-import de.planmarshall.runtime.job.VerifiedJob.TemplateSource;
 
 /**
  * The adversarial confinement suite of the verify-not-resolve pipeline (PM-TEST-5, PM-EXEC-1). The hazard: a job
@@ -164,8 +164,8 @@ class VerifyNotResolveAdversarialTest {
             assertAll(
                     () -> assertEquals(List.of(fixture.root.resolve(MVNW).toString(), "verify", "-pl",
                             fixture.module), job.argv(), "the argv is the wrapper and the template"),
-                    () -> assertEquals(TemplateSource.COMPILED_DEFAULT, job.templateSource(),
-                            "the template source is compiled_default"));
+                    () -> assertEquals(TemplateSource.RELEASE, job.templateSource(),
+                            "the template source is release"));
         }
     }
 

@@ -99,4 +99,11 @@ class ProbeBudgetTest {
                 () -> assertEquals(ProbeBudget.LOGIN_SECONDS, ProbeBudget.of(ProbeCandidate.Kind.LOGIN).seconds(),
                         "the compiled budget stays in force"));
     }
+
+    @Test
+    @DisplayName("the seam refuses a non-positive budget")
+    void theTestSeamRefusesZero() {
+        assertThrows(IllegalArgumentException.class, () -> ProbeBudget.override(ProbeCandidate.Kind.LOGIN, 0L),
+                "a non-positive override is refused");
+    }
 }
