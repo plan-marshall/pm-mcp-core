@@ -416,7 +416,7 @@ class GitHubCodeScanningProviderTest {
                             second.value().stream().map(GitHubCodeScanningProviderTest::issueKey).toList(),
                             "the second poll returns the same issue keys"),
                     () -> assertEquals(second.value().size(), second.value().stream()
-                            .map(GitHubCodeScanningProviderTest::issueKey).distinct().count(),
+                                    .map(GitHubCodeScanningProviderTest::issueKey).distinct().count(),
                             "the second poll files no duplicate issue key"),
                     () -> verify(ci));
         }
@@ -849,8 +849,8 @@ class GitHubCodeScanningProviderTest {
         @DisplayName("excludes an alert with a base-branch instance in both instance orders")
         void baseBranchAlertExcludedInBothOrders(String order) {
             String[] refs = "merge-first".equals(order)
-                    ? new String[] {MERGE_REF, BASE_REF}
-                    : new String[] {BASE_REF, MERGE_REF};
+                    ? new String[]{MERGE_REF, BASE_REF}
+                    : new String[]{BASE_REF, MERGE_REF};
             onJson(alertsTarget(), 200, ONE_TOOL_B_ALERT);
             onJson(instancesTarget(201), 200, instancesOf(refs));
             expectPrObserve();
@@ -1056,8 +1056,8 @@ class GitHubCodeScanningProviderTest {
         @DisplayName("refuses an alert with an instance off the pull request in both orders")
         void baseBranchAlertIsNotDismissed(String order) {
             String[] refs = "merge-first".equals(order)
-                    ? new String[] {MERGE_REF, BASE_REF}
-                    : new String[] {BASE_REF, MERGE_REF};
+                    ? new String[]{MERGE_REF, BASE_REF}
+                    : new String[]{BASE_REF, MERGE_REF};
             onJson(instancesTarget(201), 200, instancesOf(refs));
             replay(ci);
 

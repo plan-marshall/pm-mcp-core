@@ -1,0 +1,83 @@
+= Recipes (`core.recipe`) Developer Guide
+:spec: ../../../doc/specification
+:toc:
+:toclevels: 3
+:nofooter:
+
+|===
+|Module |`pm-core`
+|Specification |link:{spec}/domain-extensions/05-recipes-and-extension-points.adoc#recipe-workflow[Domain Extensions § A Recipe Is a Workflow],
+link:{spec}/domain-extensions/05-recipes-and-extension-points.adoc#recipe-harvest[Domain Extensions § Recipe Workflows: Harvest, Deliverables & Parameters]
+|Decisions |link:../adr/core-recipe/001-the-recipe-descriptor-is-a-closed-record-over-its-schema.adoc[ADR core-recipe/001],
+link:../adr/core-recipe/002-the-recipe-registry-reads-three-fail-closed-sources.adoc[ADR core-recipe/002]
+|===
+
+== Purpose
+
+Package `de.planmarshall.core.recipe` holds the recipe descriptor and its canonical codec, and the registry over the
+three sources of recipes: the compiled recipes of the domains and built-ins, the machine's recipes and the project's.
+The workflow of a recipe is a workflow unit of `pm-workflow`, kept beside the descriptor of the same key; the
+descriptor carries the declarative part and never the workflow text.
+
+The package is framework-free and reads no store through a transaction. Its registry values fail closed with an
+`IllegalArgumentException` naming the file or key for a missing workflow, a key collision or a recipe file that is a
+link or breaks the size bound; a descriptor document that violates its schema is refused by the codec with a
+`StoreRefusal`, which the registry propagates. `RecipeDescriptor` also validates the `parameters_schema` text as a JSON
+object carrying `type: object` and the `pr_title_template` as a Conventional Commit title with code-point bounds. The
+machine unit store (`de.planmarshall.core.store.MachineUnitStore`) is the one reader of `<PM_MCP_BASE>/workflows/` and
+lives in `core.store`.
+
+== The Descriptor and Its Codec
+
+`RecipeDescriptor` is the closed schema `recipe-descriptor-v1.schema.json` as values: `format_version` 1, `recipe_key`
+(at most 37 characters, so the recipe plan id fits the 64-character plan id), `display_name`, `description`, optional
+`domain`, `scope` (`module` or `codebase_wide`), `default_change_type` (a value of the closed change-type enumeration),
+`parameters_schema` (a JSON object as text, optional), `pr_title_template`, `target_harvester` and
+`deliverable_template`. `takesSources()` is true exactly when the harvester kind is `request_scoped`.
+
+`RecipeDescriptorCodec` reads and writes the canonical JSON over `StrictJson`: an unknown member is refused, a member
+twice is refused, every schema bound is checked, and `lane` and `skill_uri` are refused although the shipped schema
+still lists them — a recipe carries no execution-profile seed and no skill of its own. The writer emits the required
+members in schema order and omits an absent `domain` and `parameters_schema`. The descriptor and `RecipeStart`
+validate parameters against a closed JSON Schema 2020-12 subset (`type` including arrays, schema defaults, `required`,
+`additionalProperties`, `enum`/`const` by JSON equality, lengths in code points, unanchored `pattern`, numeric bounds
+and `multipleOf`, array bounds and `uniqueItems`, object bounds and resolved `x-pm-options`); the codec refuses any
+keyword outside that subset at descriptor load, so a constraint is never silently ignored.
+
+== The Registry and Its Sources
+
+`RecipeRegistry.of(compiled, machineBase, projectRoot)` assembles the recipes in force:
+
+* *compiled*: built-in recipes (`domainId == null`) and domain recipes (registered under the bundle's `domain_id`,
+  which must equal the descriptor's `domain`). Two compiled recipes with one key fail the registry's build.
+* *machine*: `<PM_MCP_BASE>/recipes/<recipe_id>.json` with `<recipe_id>.pmwf`, offered in every project.
+* *project*: `.marshall/recipes/<recipe_id>.json` with `<recipe_id>.pmwf`. A project recipe takes the place of the
+  machine recipe of the same key.
+
+A descriptor without its workflow, a workflow without its descriptor, and a machine or project recipe whose key equals
+a compiled recipe's are refused at load. The workflow of a compiled recipe is compiled only and is never resolved by
+level. `offered(activeDomainIds)` returns the built-in, machine and project recipes and the domain recipes whose
+domain is active. Each `RecipeEntry` carries its descriptor, workflow text, origin (`default`, `machine`, `project`),
+domain id and descriptor file.
+
+== The Creation Hand-over Port
+
+`de.planmarshall.core.spi.RecipePlanCreationPort` is the seam through which a recipe's start hands a verified creation
+to the scope-creation sequence. Its request carries the entry id, the recipe key, the validated parameter JSON, the
+derived plan id and the title; its answer is `Created(planId)` or `Refused(reason, detail)`. The start calls it at most
+once and no time after a refusal; the assembly wires the sequence and the workflow tests double the port with
+EasyMock.
+
+== Testing
+
+`RecipeDescriptorCodecTest` proves the round-trip, the schema parity and the refusal of unknown members, `lane`,
+`skill_uri` and a 38-character key. `RecipeRegistryTest` proves the three sources, replacement, duplicate compiled keys,
+half-recipes and the compiled-key collision. `MachineUnitStoreTest` proves the machine store's present, absent and
+refused readings.
+
+== Specification Tracing
+
+* Requirements: link:../../../plan-marshall-documentation/doc/requirements/15-extensions-and-recipes.adoc#PM-EXT-4[PM-EXT-4]
+* Specification: `doc/specification/domain-extensions/05-recipes-and-extension-points.adoc` (A Recipe Is a Workflow,
+  Declarative Recipe Descriptor Schema, Recipe Plan ID, Recipe Parameters)
+* Decisions: `pm-core/doc/adr/core-recipe/001`, `002`

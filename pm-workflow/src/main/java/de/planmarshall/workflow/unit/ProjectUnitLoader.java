@@ -67,8 +67,8 @@ import de.planmarshall.workflow.verify.DeclarationBounds;
  * <ol>
  * <li>Read {@code .marshall/config/<file>} for every project-ownable file; every path is confined to the workspace
  * ({@link PathConfinement}), a file above the value of {@link #MAX_UNIT_FILE_BYTES} bytes is refused before it is read whole, a
- * refused path is a {@link UnitFinding.Kind#CONFINEMENT} finding and a missing file a
- * {@link UnitFinding.Kind#MISSING} finding.</li>
+ * refused path is a {@link UnitFinding.Kind#CONFINEMENT} finding, an absent file defers to the next level with no
+ * finding, and a file that cannot be read is a {@link UnitFinding.Kind#MISSING} finding.</li>
  * <li>Parse as a {@link UnitOrigin#PROJECT} unit and refuse a DSL format other than {@value #COMPILED_FORMAT_VERSION}
  * with {@value UnitFinding#FORMAT_OUTDATED} or {@value UnitFinding#FORMAT_NEWER}; a unit whose frontmatter names the
  * author {@value #RESERVED_AUTHOR} after NFKC normalisation, removal of its format characters, stripping of its
@@ -87,8 +87,9 @@ import de.planmarshall.workflow.verify.DeclarationBounds;
  * type {@code instance} included, is refused; a violation that only re-reports a finding of the earlier stages is not
  * listed again. A project unit is a template whose lane is unknown, so the check runs without a lane and INV-INIT-2
  * requires the {@code light -> deep} ratchet.</li>
- * <li>Report {@value UnitFinding#PROJECT_STEP_UNBOUND} where the unit, the declared steps and the bound step ids
- * disagree.</li>
+ * <li>Report {@value UnitFinding#PROJECT_STEP_UNBOUND} where the effective plan unit, the declared steps, the
+ * resolved units of every level and the bound step ids disagree, whether the plan unit is the project's, the
+ * machine's or the compiled default.</li>
  * </ol>
  * Every finding is logged as WARN {@code PROJECT_UNIT_REFUSED}; a load without findings logs INFO
  * {@code PROJECT_UNITS_VERIFIED}.
@@ -141,6 +142,8 @@ public final class ProjectUnitLoader {
 
     private final List<String> unitFiles;
 
+    private final Map<String, WorkflowDefinition> machineUnits;
+
     /**
      * @param context       the inputs of the static verifier
      * @param defaultUnits  the verified default units by identifier, the reference of the invariants
@@ -152,10 +155,25 @@ public final class ProjectUnitLoader {
      */
     public ProjectUnitLoader(VerificationContext context, Map<String, WorkflowDefinition> defaultUnits,
             List<FinalizeStepDescriptor> defaultRoster, List<String> unitFiles) {
+        this(context, defaultUnits, defaultRoster, unitFiles, Map.of());
+    }
+
+    /**
+     * @param context       the inputs of the static verifier
+     * @param defaultUnits  the verified default units by identifier, the reference of the invariants
+     * @param defaultRoster the descriptors of the default finalize steps
+     * @param unitFiles     the names of the project-ownable unit files
+     * @param machineUnits  the verified machine units by identifier, the level below the project
+     * @throws NullPointerException if an argument or an element is {@code null}
+     */
+    public ProjectUnitLoader(VerificationContext context, Map<String, WorkflowDefinition> defaultUnits,
+            List<FinalizeStepDescriptor> defaultRoster, List<String> unitFiles,
+            Map<String, WorkflowDefinition> machineUnits) {
         this.context = Objects.requireNonNull(context, "context");
         this.defaultUnits = Map.copyOf(defaultUnits);
         this.defaultRoster = List.copyOf(defaultRoster);
         this.unitFiles = List.copyOf(unitFiles);
+        this.machineUnits = Map.copyOf(machineUnits);
     }
 
     /**
@@ -177,29 +195,36 @@ public final class ProjectUnitLoader {
         var bound = Set.copyOf(boundStepIds);
         var findings = new ArrayList<UnitFinding>();
         var units = parseUnits(roots, findings);
-        var subUnits = units.values().stream().filter(unit -> !Phase.PLAN_UNIT.equals(unit.id())).toList();
+        var resolved = new LinkedHashMap<String, WorkflowDefinition>(defaultUnits);
+        resolved.putAll(machineUnits);
+        resolved.putAll(units);
         var invariants = new CompiledInvariants(context.registry(), defaultUnits.values(), defaultRoster,
                 CompiledInvariants.Subject.PROJECT_REPLACEMENT);
         for (var unit : units.values()) {
+            var subUnits = resolved.values().stream().filter(other -> !other.id().equals(unit.id())).toList();
             var rules = context.validator(subUnits, List.of()).verify(unit);
             rules.violations().forEach(violation -> findings.add(UnitFinding.at(UnitFinding.Kind.RULE,
                     violation.rule().name(), violation.location(), violation.message())));
             DeclarationBounds.check(unit).forEach(finding -> findings.add(UnitFinding.at(
                     UnitFinding.Kind.DECLARATION, finding.code(), finding.location(),
                     "'%s' (bound %s): %s".formatted(finding.name(), finding.bound(), finding.message()))));
-            var finalizeUnit = units.getOrDefault(Phase.FINALIZE.unitId(), unit);
-            var pipeline = Phase.PLAN_UNIT.equals(unit.id())
-                    ? FinalizePipelineValidator.validate(roster(finalizeUnit, steps)) : List.<PipelineViolation>of();
-            pipeline.forEach(violation -> findings.add(UnitFinding.at(UnitFinding.Kind.PIPELINE,
-                    violation.rule().name(), completingStateOrHeader(finalizeUnit, violation.stepName()),
-                    "step '%s': %s".formatted(violation.stepName(), violation.message()))));
-            invariants.check(unit, subUnits, rules, pipeline, null).stream()
+            invariants.check(unit, subUnits, rules, List.of(), null).stream()
                     .filter(violation -> !CompiledInvariants.reReports(violation, unit, rules))
                     .forEach(violation -> findings.add(UnitFinding.at(UnitFinding.Kind.INVARIANT,
                             violation.id().wireId(), violation.location(), violation.message())));
-            if (Phase.PLAN_UNIT.equals(unit.id())) {
-                checkProjectSteps(unit, units.values(), steps, bound, findings);
+        }
+        var effectiveFinalize = resolved.get(Phase.FINALIZE.unitId());
+        var pipeline = effectiveFinalize == null ? List.<PipelineViolation>of()
+                : FinalizePipelineValidator.validate(roster(effectiveFinalize, steps));
+        pipeline.forEach(violation -> findings.add(UnitFinding.at(UnitFinding.Kind.PIPELINE,
+                violation.rule().name(), completingStateOrHeader(effectiveFinalize, violation.stepName()),
+                "step '%s': %s".formatted(violation.stepName(), violation.message()))));
+        var effectivePlan = resolved.get(Phase.PLAN_UNIT);
+        if (effectivePlan != null) {
+            if (!units.containsKey(Phase.PLAN_UNIT)) {
+                checkInheritedPlan(effectivePlan, resolved, pipeline, invariants, findings);
             }
+            checkProjectSteps(effectivePlan, resolved.values(), steps, bound, findings);
         }
         if (findings.isEmpty()) {
             LOGGER.info(INFO.PROJECT_UNITS_VERIFIED, projectId, units.size());
@@ -208,6 +233,16 @@ public final class ProjectUnitLoader {
         findings.forEach(finding -> LOGGER.warn(WARN.PROJECT_UNIT_REFUSED, finding.file(), finding.line(),
                 finding.code()));
         return UnitLoadResult.refused(findings);
+    }
+
+    private void checkInheritedPlan(WorkflowDefinition plan, Map<String, WorkflowDefinition> resolved,
+            List<PipelineViolation> pipeline, CompiledInvariants invariants, List<UnitFinding> findings) {
+        var subUnits = resolved.values().stream().filter(other -> !other.id().equals(plan.id())).toList();
+        var rules = context.validator(subUnits, List.of()).verify(plan);
+        invariants.check(plan, subUnits, rules, pipeline, null).stream()
+                .filter(violation -> !CompiledInvariants.reReports(violation, plan, rules))
+                .forEach(violation -> findings.add(UnitFinding.at(UnitFinding.Kind.INVARIANT,
+                        violation.id().wireId(), violation.location(), violation.message())));
     }
 
     /**
@@ -263,13 +298,7 @@ public final class ProjectUnitLoader {
                     }
                     yield Optional.of(decode(bytes));
                 } catch (NoSuchFileException _) {
-                    findings.add(UnitFinding.builder()
-                            .kind(UnitFinding.Kind.MISSING)
-                            .code(UnitFinding.UNIT_MISSING)
-                            .file(path)
-                            .line(0)
-                            .message("the project unit '%s' does not exist".formatted(path))
-                            .build());
+                    // An absent project copy is no finding: the unit resolver defers to the machine or compiled level.
                     yield Optional.empty();
                 } catch (IOException e) {
                     findings.add(UnitFinding.builder()
@@ -338,15 +367,19 @@ public final class ProjectUnitLoader {
      * every other finding of it as well. The author is read from the raw head of the source before the parse, so a
      * unit whose frontmatter is refused for a format character is still reported as naming the reserved author.
      */
-    private static void checkAuthor(String path, String source, List<UnitFinding> findings) {
+    static void checkAuthor(String path, String source, List<UnitFinding> findings) {
+        checkAuthor(path, source, findings, "project");
+    }
+
+    static void checkAuthor(String path, String source, List<UnitFinding> findings, String level) {
         rawAuthor(source).filter(author -> RESERVED_AUTHOR.equals(normalised(author.value())))
                 .ifPresent(author -> findings.add(UnitFinding.builder()
                         .kind(UnitFinding.Kind.RULE)
                         .code(UnitFinding.AUTHOR_RESERVED)
                         .file(path)
                         .line(author.line())
-                        .message("the project unit '%s' names the author '%s', which only a delivered unit carries"
-                                .formatted(path, RESERVED_AUTHOR))
+                        .message("the %s unit '%s' names the author '%s', which only a delivered unit carries"
+                                .formatted(level, path, RESERVED_AUTHOR))
                         .build()));
     }
 

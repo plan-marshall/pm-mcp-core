@@ -21,6 +21,7 @@ import com.networknt.schema.Schema;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.lang.reflect.RecordComponent;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -137,7 +138,7 @@ class ProjectConfigurationSchemaParityTest {
         @Test
         @DisplayName("accepts 64 tool names and refuses 65 in the schema and the reader")
         void boundsTheToolListAtSixtyFour() {
-            var names = new java.util.ArrayList<String>();
+            var names = new ArrayList<String>();
             for (int index = 0; index < 65; index++) {
                 names.add("\"" + Generators.letterStrings(3, 12).next() + index + "\"");
             }

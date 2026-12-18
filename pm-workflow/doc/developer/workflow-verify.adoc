@@ -433,6 +433,16 @@ The class lives in `workflow.verify` because the invariants use it and the loade
 . Add its check to the checker class of its phase or unit kind; `CompiledInvariants` refuses to load without one.
 . Add a refusing case to `CompiledInvariantsTest`: a named mutation of a passing unit of `unit-fixtures/defaults/` refused with the invariant at the file and line of the offending node. The guard test fails for an invariant without one.
 
+=== Recipe Plans and the Explicit Reference
+
+`CompiledInvariants.check(unit, reference, ...)` checks a composed recipe instance against its recipe template rather
+than a default unit of the same identifier: general invariants apply to the `plan` instance, and a phase invariant
+applies only when the recipe's composed graph calls that phase, so a recipe replacing `init`, `refine` or `outline` is
+not required to satisfy their default phase invariants while `plan`, `execute` and `finalize` and the plan-wide
+`INV-REM-5` remain checked (link:workflow-plan.adoc#_a_recipes_plan_instance[Plan Instance § A Recipe's Plan Instance]).
+`WorkflowValidator` refuses any call whose callee has type `recipe` (`SUBWORKFLOW_CALL_CONTRACT`);
+`RecipeRouteRefusalTest` proves the refusal and the shipped defaults as the passing control.
+
 == Testing
 
 `WorkflowValidatorTest` counts the refusing fixtures of `src/test/resources/verify/refused` against an enumerated checklist of atomic checks: every checklist entry names exactly one fixture, no fixture is named twice, the fixtures on disk are exactly the named ones, and each fixture is refused with the rule of its entry. Each fixture states its expected violations in leading `# expect: <RULE> state <state> line <line>` comments and is refused with exactly those. Beside the checklist, the test lists by name the checks no fixture can plant (the language or `PrimitiveRegistry` refuses the input first) and the seams of this guide, each with its ADR, and asserts that the three lists together account for all `VerificationRule` constants (35). The interface rules and the type check have their refusing fixtures (`interface-*.pmwf`, `type-*.pmwf`, <<interface-rules>>), each parseable, and their passing controls below `src/test/resources/verify/passing`; `AdditionalRulesTest` adds the Rule 6 call contract over the callee's declared exits. `every-construct.pmwf` passes every check, and inline units are the matched controls of the exemptions.
