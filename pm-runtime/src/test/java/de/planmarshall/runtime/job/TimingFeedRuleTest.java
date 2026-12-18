@@ -215,7 +215,8 @@ class TimingFeedRuleTest {
     @Test
     @DisplayName("refuses a negative measured duration")
     void refusesANegativeDuration() {
-        assertThrows(IllegalArgumentException.class, () -> TimingFeedFacts.of(Duration.ofSeconds(-1)),
+        var negative = Duration.ofSeconds(-1);
+        assertThrows(IllegalArgumentException.class, () -> TimingFeedFacts.of(negative),
                 "a measured duration is positive");
     }
 
@@ -228,7 +229,8 @@ class TimingFeedRuleTest {
     @Test
     @DisplayName("refuses a fed duration below one second")
     void refusesAFedDurationBelowOneSecond() {
-        assertThrows(IllegalArgumentException.class, () -> Feed.of(Duration.ofMillis(500)),
+        var belowOneSecond = Duration.ofMillis(500);
+        assertThrows(IllegalArgumentException.class, () -> Feed.of(belowOneSecond),
                 "a fed duration is at least one second");
     }
 

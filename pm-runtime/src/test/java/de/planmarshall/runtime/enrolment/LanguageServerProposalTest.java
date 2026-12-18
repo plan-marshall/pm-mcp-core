@@ -140,7 +140,7 @@ class LanguageServerProposalTest {
     @DisplayName("an executable name that is not a bare name is never found")
     void invalidExecutableNameIsNotFound(String executableName, @TempDir Path root) throws Exception {
         executable(root, "jdtls");
-        var record = LanguageServerRecord.builder()
+        var invalidRecord = LanguageServerRecord.builder()
                 .languageId("java")
                 .executable(executableName)
                 .args(List.of())
@@ -149,7 +149,7 @@ class LanguageServerProposalTest {
                 .enabled(true)
                 .build();
 
-        var proposal = LanguageServerProposal.propose(record, List.of(root.toString()));
+        var proposal = LanguageServerProposal.propose(invalidRecord, List.of(root.toString()));
 
         assertInstanceOf(NotFound.class, proposal, "An invalid executable name is not found");
     }
