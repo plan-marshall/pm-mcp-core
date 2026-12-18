@@ -5,3 +5,6 @@ de.planmarshall.workflow.ast.CallFrame=commandId has no placeholder and null is 
 de.planmarshall.workflow.epic.DecompositionChecks$Context=header is nullable and has no placeholder
 de.planmarshall.workflow.epic.EpicRegisters$Submit=trigger is nullable and has no placeholder
 de.planmarshall.workflow.sanity.SanityRun$Input=intent and outline are nullable and have no placeholder
+de.planmarshall.workflow.primitive.StartSources$SourceRequest=planId is nullable and has no placeholder
+de.planmarshall.workflow.primitive.StartSources$PremiseTargets=the branch-scoped stores are nullable and have no placeholder
+de.planmarshall.workflow.primitive.StartSources$StoreOutcome$Failed=detail and resetsAt are nullable and have no placeholder

@@ -9,7 +9,6 @@
  */
 package de.planmarshall.runtime.config;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -22,85 +21,217 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Pins every schema file of {@code pm-runtime} with its format version and SHA-256 (PM-WATCH-STORE-65).
+ * Pins every schema of {@code pm-runtime} as a per-kind table of path, format version and SHA-256
+ * (PM-WATCH-STORE-65): an edit under an unchanged version fails, a schema without a {@code format_version} is listed
+ * with its stated reason or fails, the population is derived from the module's schema files so a schema missing from
+ * the pin fails, and the matched pair runs on a copied schema. A shape change in place under version 1 names the ADR
+ * that decided it in the pin ({@code adr}).
  */
 @DisplayName("pm-runtime configuration file kind pin")
 class ConfigFileKindPinTest {
 
-    private static final String PIN = "b4a525dd45a54f85e7d536137326e754525ea05a050cc9d93787122502fc164d";
+    private static final Map<String, Pin> PINS = pins();
 
-    private static final int COUNT = 16;
+    private static Map<String, Pin> pins() {
+        var pins = new LinkedHashMap<String, Pin>();
+        pins.put("de/planmarshall/runtime/config/machine-config.schema.json",
+                p("5f460dd4677c573627aef454ed80d043ed127bdf28546ec2bcc8b5a4d7ea59e7"));
+        pins.put("de/planmarshall/runtime/config/provider-v1.schema.json",
+                n("a provider record is a type plus codec, not a versioned file kind",
+                        "a79c2969760db4a1822231c93643a9923eb2ca3a1f912a2a0ec695b5a6a6d573"));
+        pins.put("de/planmarshall/runtime/credentials/credential-file.schema.json",
+                p("e19334e86403d32e1c087a8153f889516c5df1ce829995361e721c8d7d888349"));
+        pins.put("de/planmarshall/runtime/credentials/credential-store-move.schema.json",
+                p("052fc6db6d0f342d5c7c44c3760d05a3af25275cbce4f49040d687ab83717587"));
+        pins.put("de/planmarshall/runtime/job/launch-report.schema.json",
+                n("a launch report is a type plus codec, not a versioned file kind",
+                        "bceddcc334e761a5d6355fe32130a19af093d5b1ff5478a8fc9c001c31359283"));
+        pins.put("de/planmarshall/runtime/job/log-parser-facts-v1.schema.json",
+                n("log parser facts are a type plus codec, not a versioned file kind",
+                        "495b67156ee6fae9cd2d2c45975be3018ef294093d025307c0520b3338a34300"));
+        pins.put("de/planmarshall/runtime/job/project-script-input-v1.schema.json",
+                p("df59103fe1192a353a18e7bc3f39149421dabd71b12299ad81137f7a4baab1ef"));
+        pins.put("de/planmarshall/runtime/job/project-script-output-v1.schema.json",
+                p("79c7f289ab25f13d1cfc0cf1922993d15885da633cfd9c751d7a9f3acb289760"));
+        pins.put("de/planmarshall/runtime/launch/harnesses.schema.json",
+                p("f43edc36de1c3d807b466302a48646d878bcd8cdfc7617b1a1a766ec95426ed0"));
+        pins.put("de/planmarshall/runtime/launch/host-tools.schema.json",
+                p("40e82fab2a09630e5b34c43ca1241872b2c00cc3f7e05cc64ae97e1445224b2d"));
+        pins.put("de/planmarshall/runtime/launch/install-records.schema.json",
+                p("fe8937a27a9a083b3eb7269db7f016455980d713e4e050bb77f83c17c3d97b54"));
+        pins.put("de/planmarshall/runtime/lsp/language-server-v1.schema.json",
+                n("a language-server record is a type plus codec, not a versioned file kind",
+                        "685cbcb286200979019d35502f4898416298ddaaa80259a1eecb3c3a0bfbff43"));
+        pins.put("de/planmarshall/runtime/security/web-devices.schema.json",
+                p("8e948e54a42b0679eb33f272986390141a7318ad0d492b168b0d5a90bbc1d63e"));
+        pins.put("de/planmarshall/runtime/start/login-environment.schema.json",
+                p("7b98279fe49eb82db0b11c017fb148397f7cba371edfe784a76a56823540a117"));
+        pins.put("de/planmarshall/runtime/start/runtime.schema.json",
+                p("9f8588fd297598cdd7af2e2d578c5c52d8a8b11ec9e730e9a33b204b6839280e"));
+        pins.put("de/planmarshall/runtime/start/upgrade.schema.json",
+                p("0ca6d98cb22c7c187f073f7441c56a97c77680e701ec4246e327d8c14dbe1218"));
+        return Map.copyOf(pins);
+    }
+
+    private static Pin p(String digest) {
+        return new Pin(1, digest, null, null);
+    }
+
+    private static Pin n(String reason, String digest) {
+        return new Pin(null, digest, reason, null);
+    }
 
     private static final Pattern FORMAT_VERSION = Pattern.compile(
             "\"format_version\"\\s*:\\s*\\{[^}]*?\"const\"\\s*:\\s*(\\d+)", Pattern.DOTALL);
 
     @Test
-    @DisplayName("Should pin every schema file with its version and SHA-256")
-    void shouldPinEverySchemaFile() {
-        var entries = entries();
+    @DisplayName("Should pin every schema kind with its version and digest")
+    void shouldPinEverySchemaKind() {
+        var findings = verify(Path.of("src/main/resources"), PINS);
 
-        assertEquals(COUNT, entries.size(), "The pinned population should hold every schema file");
-        assertEquals(PIN, aggregate(entries), "Every schema file should match its version and digest");
-        assertTrue(entries.keySet().stream().anyMatch(path -> path.endsWith("machine-config.schema.json")),
-                "The population should hold the machine configuration schema");
+        assertTrue(findings.isEmpty(), "Every schema kind should match its pin");
+        assertTrue(PINS.keySet().containsAll(requiredKindSchemas()),
+                "The pin should cover every spec schema");
+    }
+
+    private static Set<String> requiredKindSchemas() {
+        var required = new TreeSet<String>();
+        var pattern = Pattern.compile(Pattern.quote("pm-runtime/src/main/resources/")
+                + "([A-Za-z0-9_./-]+\\.schema\\.json)");
+        try (var documents = Files.walk(Path.of("..", "doc", "specification"))) {
+            documents.filter(path -> path.toString().endsWith(".adoc")).forEach(path -> {
+                try {
+                    var matcher = pattern.matcher(Files.readString(path, StandardCharsets.UTF_8));
+                    while (matcher.find()) {
+                        required.add(matcher.group(1));
+                    }
+                } catch (IOException e) {
+                    throw new UncheckedIOException("A specification document should be readable", e);
+                }
+            });
+        } catch (IOException e) {
+            throw new UncheckedIOException("The specification documents should be readable", e);
+        }
+        return required;
     }
 
     @Test
     @DisplayName("Should fail an edit under an unchanged version and pass the bumped pin")
-    void shouldFailAnEditUnderAnUnchangedVersion() {
-        var pinned = Map.of("machine-config.schema.json@1", "digest-a");
+    void shouldFailAnEditUnderAnUnchangedVersion(@TempDir Path temp) throws Exception {
+        var source = Path.of("src/main/resources/de/planmarshall/runtime/config/machine-config.schema.json");
+        var content = Files.readString(source, StandardCharsets.UTF_8);
+        var copy = temp.resolve("machine-config.schema.json");
+        Files.writeString(copy, content, StandardCharsets.UTF_8);
+        var originalDigest = digest(Files.readAllBytes(copy));
+        var original = Map.of(copy.getFileName().toString(), new Pin(1, originalDigest, null, null));
+        assertTrue(verify(temp, original).isEmpty(), "The copied schema should match its pin");
 
-        assertFalse(matches(pinned, "machine-config.schema.json", 1, "digest-b"),
+        Files.writeString(copy, content + "\n", StandardCharsets.UTF_8);
+        var edited = Map.of(copy.getFileName().toString(), new Pin(1, originalDigest, null, null));
+        assertFalse(verify(temp, edited).isEmpty(),
                 "An edit under an unchanged version should fail the pin");
-        assertTrue(matches(Map.of("machine-config.schema.json@2", "digest-b"), "machine-config.schema.json", 2,
-                "digest-b"),
-                "The same edit with the bumped pin should pass");
+
+        var bumpedContent = content.replace("\"format_version\": { \"type\": \"integer\", \"const\": 1 }",
+                "\"format_version\": { \"type\": \"integer\", \"const\": 2 }") + "\n";
+        Files.writeString(copy, bumpedContent, StandardCharsets.UTF_8);
+        var bumped = Map.of(copy.getFileName().toString(), new Pin(2, digest(Files.readAllBytes(copy)), null,
+                "ADR test-decides-the-in-place-change"));
+        assertTrue(verify(temp, bumped).isEmpty(), "The same edit with the bumped table should pass");
     }
 
-    private static boolean matches(Map<String, String> pinned, String path, int version, String digest) {
-        return digest.equals(pinned.get(path + "@" + version));
+    @Test
+    @DisplayName("Should require a stated reason for a schema without format_version")
+    void shouldRequireAStatedReasonForNoVersion(@TempDir Path temp) throws Exception {
+        var copy = temp.resolve("fixture.schema.json");
+        Files.writeString(copy, "{\"type\":\"object\"}", StandardCharsets.UTF_8);
+        var digest = digest(Files.readAllBytes(copy));
+
+        assertFalse(verify(temp, Map.of("fixture.schema.json", new Pin(null, digest, null, null))).isEmpty(),
+                "A schema without format_version and reason should fail");
+        assertTrue(verify(temp, Map.of("fixture.schema.json", new Pin(null, digest, "a type plus codec", null)))
+                .isEmpty(), "A schema without a version and with a reason passes");
     }
 
-    private static Map<String, String> entries() {
-        var root = Path.of("src/main/resources");
-        var entries = new TreeMap<String, String>();
+    @Test
+    @DisplayName("Should fail a schema missing from the pin and a pin missing its schema")
+    void shouldFailAnIncompletePopulation(@TempDir Path temp) throws Exception {
+        var copy = temp.resolve("fixture.schema.json");
+        Files.writeString(copy, "{\"format_version\":{\"const\":1}}", StandardCharsets.UTF_8);
+        var digest = digest(Files.readAllBytes(copy));
+
+        assertFalse(verify(temp, Map.of()).isEmpty(), "A schema missing from the pin should fail");
+        assertFalse(verify(temp, Map.of("fixture.schema.json", new Pin(1, digest, null, null),
+                        "ghost.schema.json", new Pin(1, digest, null, null))).isEmpty(),
+                "A pin without its schema should fail");
+    }
+
+    private record Pin(@Nullable Integer formatVersion, String digest, @Nullable String reason,
+    @Nullable String adr) {
+    }
+
+    private static List<String> verify(Path root, Map<String, Pin> pins) {
+        var findings = new ArrayList<String>();
+        var present = new LinkedHashMap<String, byte[]>();
         try (Stream<Path> paths = Files.walk(root)) {
             paths.filter(path -> path.toString().endsWith(".schema.json")).sorted().forEach(path -> {
                 var relative = root.relativize(path).toString().replace('\\', '/');
-                var content = read(path);
-                entries.put(relative, versionOf(content) + ":" + digest(content.getBytes(StandardCharsets.UTF_8)));
+                try {
+                    present.put(relative, Files.readAllBytes(path));
+                } catch (IOException e) {
+                    throw new UncheckedIOException("The schema should be readable at " + path, e);
+                }
             });
-        } catch (IOException exception) {
-            throw new UncheckedIOException("The schema resources should be readable", exception);
+        } catch (IOException e) {
+            throw new UncheckedIOException("The schema resources should be readable", e);
         }
-        return entries;
-    }
-
-    private static String aggregate(Map<String, String> entries) {
-        var lines = new ArrayList<String>();
-        entries.forEach((path, value) -> lines.add(path + "=" + value));
-        return digest(String.join("\n", lines).getBytes(StandardCharsets.UTF_8));
-    }
-
-    private static int versionOf(String content) {
-        var matcher = FORMAT_VERSION.matcher(content);
-        return matcher.find() ? Integer.parseInt(matcher.group(1)) : 1;
-    }
-
-    private static String read(Path path) {
-        try {
-            return Files.readString(path, StandardCharsets.UTF_8);
-        } catch (IOException exception) {
-            throw new UncheckedIOException("The schema should be readable at " + path, exception);
+        for (var path : present.keySet()) {
+            if (!pins.containsKey(path)) {
+                findings.add(path + ": missing from the pin");
+            }
         }
+        for (var entry : pins.entrySet()) {
+            var path = entry.getKey();
+            var pin = entry.getValue();
+            var bytes = present.get(path);
+            if (bytes == null) {
+                findings.add(path + ": pinned schema is missing");
+                continue;
+            }
+            var content = new String(bytes, StandardCharsets.UTF_8);
+            var matcher = FORMAT_VERSION.matcher(content);
+            if (matcher.find()) {
+                int version = Integer.parseInt(matcher.group(1));
+                if (pin.formatVersion() == null || pin.formatVersion() != version) {
+                    findings.add(path + ": the schema declares version " + version + ", the pin "
+                            + pin.formatVersion());
+                }
+            } else if (pin.formatVersion() != null) {
+                findings.add(path + ": the schema declares no format_version, the pin names version "
+                        + pin.formatVersion());
+            } else if (pin.reason() == null || pin.reason().isBlank()) {
+                findings.add(path + ": a schema without format_version needs a stated reason");
+            }
+            if (pin.adr() != null && pin.adr().isBlank()) {
+                findings.add(path + ": the in-place change names a blank ADR");
+            }
+            if (!digest(bytes).equals(pin.digest())) {
+                findings.add(path + ": the schema digest differs from its pin");
+            }
+        }
+        return findings;
     }
 
     private static String digest(byte[] content) {

@@ -5,21 +5,26 @@ link:README.adoc[Work packages of `pm-mcp-core`] » `start-from-clients`
 
 [horizontal]
 Roadmap item:: the plan bootstrap with the sources `description`, `issue` and `lesson`; the sources `local_changes`, `pr` and `documents`; the epic bootstrap (link:../../../plan-marshall-documentation/doc/roadmap.adoc[Roadmap])
-Where:: pm-workflow (the bootstrap and source units, the end of the session-driven units, the static verifier); pm-core (the project's value `epic.parallelization_scope`)
+Where:: pm-workflow (the bootstrap and source units, the start gate and source planning logic, the static verifier); pm-core (the project's value `epic.parallelization_scope`)
 Status, milestone and dependencies:: in the link:README.adoc#packages[index], the only place that states them
 
 == Tasks
 
-The specification sections named are the single statement of what each task builds. Where the done packages `entity-addressing`, `plan-instance` or `project-units-and-invariants` built a session-driven bootstrap, these tasks restructure it.
+Built by PLAN-CL-59 (this repository): task 1 (the operator-clients wording and fixture cleanup), the framework-free
+halves of tasks 2–6 and 8: the start gate and the creation re-check (`StartGate`), the source offers and the
+description, issue, pull request, lesson and local-changes sources (`StartSourceOffer`, `StartSources`), the
+pull request's base-branch write (`StartSources.writePullRequestBaseBranch`), the options asked when needed
+(`InitOptionsNeed`) and the project's `settings.epic` (`EpicSettingsStore`). Their `.pmwf` units, the `/api/v1` routes
+and the primitive registration are owed outside to `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`).
 
-. *The operator's clients only*: the session-driven units, the entry session and the answer channel `session` removed from the code (`OutcomeClass`, the static verifier's rules and fixtures): link:../specification/workflow-dsl/02-units-jobs-decisions.adoc#clients-only[Workflow DSL § All Interaction in the Operator's Clients].
-. *The bootstraps* of a plan and an epic as units of operator waits: link:../specification/state-catalogue/09-bootstrap-and-lessons.adoc#start-from-clients[State Catalogue § Starting from the Clients]; link:../specification/state-catalogue/09-bootstrap-and-lessons.adoc#state-catalogue-bootstrap[`bootstrap-plan`]; link:../specification/state-catalogue/09-bootstrap-and-lessons.adoc#state-catalogue-bootstrap-epic[`bootstrap-epic`].
-. *The setup gate* at `start.open`, `start-epic.open` and the re-check of `start.create-scope`: § Starting from the Clients.
-. *Sources as a list* and the source units `source-documents` and `source-issue`: link:../specification/state-catalogue/09-bootstrap-and-lessons.adoc#state-catalogue-source[§ Source Units]; link:../specification/state-catalogue/09-bootstrap-and-lessons.adoc#issues[§ Issues by Number or URL].
-. *The other sources*: pull request, lesson with its premise check, and local changes; for a `pr` start the base branch the pull request has (`ci.pr-view`) written as the plan's `base_branch` into `overrides.json` in the plan's creation transaction: § Source Units; link:../specification/phase-workflows/01-planning-phases-1-2.adoc#_plan_source_contracts[Phase Workflows § Plan Source Contracts] and its base stamp; link:../specification/store-schemas/14-plan-instance-waivers-questions.adoc[Store Schemas § Plan Overrides]; link:../specification/filesystem-layout/03-project-store.adoc[Filesystem Layout § Project Store]; link:../specification/store-schemas/10-job-and-lesson-records.adoc#lesson-record[Store Schemas § Lesson Record].
-. *The start's end*: the local changes under `landing.files` and the re-check at `start.create`: § Starting from the Clients.
-. *Room for the choice Chat* at `start.sources` and `start-epic.sources`, the entry's `chat/` kept: § Starting from the Clients.
-. *Asked when needed*: posture and base branch in `init.options`, the base branch for every plan source except `pr` (the `adopt` lane), whose base the start writes (task 5), the posture with the shipped default `standard` preselected, and `epic.parallelization_scope` as the project's operator value: link:../specification/state-catalogue/09-bootstrap-and-lessons.adoc#options-when-needed[§ Asked When Needed]; link:../specification/store-schemas/08-project-configuration-local.adoc#local-config[Store Schemas § Operator Local Configuration].
+Remaining task 7: *Room for the choice Chat* at `start.sources` and `start-epic.sources`, the entry's `chat/` kept: it
+belongs to PLAN-CL-76 (the chat). The specification sections are those linked below:
+link:../specification/state-catalogue/09-bootstrap-and-lessons.adoc#start-from-clients[State Catalogue § Starting
+from the Clients], link:../specification/state-catalogue/09-bootstrap-and-lessons.adoc#state-catalogue-source[§ Source
+Units], link:../specification/state-catalogue/09-bootstrap-and-lessons.adoc#issues[§ Issues by Number or URL],
+link:../specification/phase-workflows/01-planning-phases-1-2.adoc#_plan_source_contracts[Phase Workflows § Plan Source
+Contracts], link:../specification/store-schemas/08-project-configuration-local.adoc#epic-defaults[Store Schemas § Epic
+Defaults].
 
 Left out: the rate limits, documents copy or move, the source directory, the screening, failing closed and the claimed lesson (link:start-source-intake.adoc[`start-source-intake`]); the landing variants (link:../Traceability.adoc#PM-WF-25[Traceability PM-WF-25]); the chat (link:chat.adoc[`chat`]); _Next plan_ (link:epic-resource-and-release.adoc[`epic-resource-and-release`]); the adoption of a pull request at the finalize entry, `finalize.adopt-pr` (link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]).
 

@@ -24,6 +24,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.store.QualificationSettings;
@@ -92,6 +93,109 @@ class CompiledDefaultsTest {
                 "EffectiveRole's constant should equal the table row");
         assertEquals(400_000, CompiledDefaults.valueOf("local-config.envelope_budget_tokens").orElseThrow()
                 .integerValue().orElseThrow(), "The envelope fallback should be 400000 tokens");
+    }
+
+    @Test
+    @DisplayName("Should carry the schema default of every schema owned row")
+    void shouldCarryTheSchemaDefaultOfEverySchemaOwnedRow() {
+        var defaults = new LinkedHashMap<String, JsonNode>();
+        for (var kind : ConfigFileReader.Kind.values()) {
+            collectDefaults(kind.schemaResource(), kind.stem(), defaults);
+            if (kind == ConfigFileReader.Kind.LOCAL_CONFIG) {
+                collectSettingsDefaults(kind.schemaResource(), kind.stem(), defaults);
+            }
+        }
+        // Rows owned by the machine schema (pm-runtime, not on this module's test classpath) and by prose or code
+        // constants are named here, so every non-schema owner is stated in the test.
+        var namedNonSchemaOwners = new LinkedHashMap<String, String>();
+        namedNonSchemaOwners.put("project.review.operator_paths",
+                "EffectiveConfigKeysSchemaParityTest.PROSE_DEFAULTS");
+        namedNonSchemaOwners.put("project.review.optional_bots",
+                "EffectiveConfigKeysSchemaParityTest.PROSE_DEFAULTS");
+        namedNonSchemaOwners.put("workflow.plan.phase-5-execute.per_deliverable_verbs",
+                "EffectiveConfigKeysSchemaParityTest.PROSE_DEFAULTS");
+        namedNonSchemaOwners.put("local-config.cleanup.plans_after_days", "machine-config.schema.json");
+        namedNonSchemaOwners.put("local-config.cleanup.epics_after_days", "machine-config.schema.json");
+        namedNonSchemaOwners.put("local-config.cleanup.logs_after_days", "machine-config.schema.json");
+        namedNonSchemaOwners.put("local-config.commit_trailer",
+                "EffectiveConfigKeysSchemaParityTest.PROSE_DEFAULTS");
+        namedNonSchemaOwners.put("local-config.envelope_budget_tokens",
+                "EnvelopeBudget.COMPILED_FALLBACK_TOKENS (400000), EffectiveRole.COMPILED_CONTEXT_BUDGET (400000), " +
+                        "EffectiveConfigKeysSchemaParityTest.PROSE_DEFAULTS");
+
+        var expectedNonSchema = new TreeSet<String>();
+        for (var row : CompiledDefaults.rows()) {
+            var key = row.key().key();
+            if (defaults.containsKey(key)) {
+                assertEquals(defaults.get(key), row.value(),
+                        "The row should equal its schema default");
+            } else {
+                expectedNonSchema.add(key);
+                assertTrue(namedNonSchemaOwners.containsKey(key),
+                        "A non-schema row should name its owner");
+                assertEquals(namedNonSchemaOwners.get(key), row.owner(),
+                        "The named non-schema owner should match");
+            }
+        }
+        assertEquals(new TreeSet<>(namedNonSchemaOwners.keySet()), expectedNonSchema,
+                "The named non-schema owners should equal the non-schema rows");
+        for (var key : defaults.keySet()) {
+            assertTrue(CompiledDefaults.holds(key), "Every schema default should have a row");
+        }
+    }
+
+    private static void collectDefaults(String resource, String stem, LinkedHashMap<String, JsonNode> defaults) {
+        var schema = SchemaResource.load(resource);
+        var properties = schema.get("properties");
+        if (properties instanceof Map<?, ?> map) {
+            collectProperties(map, stem, defaults);
+        }
+    }
+
+    private static void collectSettingsDefaults(String resource, String stem,
+            LinkedHashMap<String, JsonNode> defaults) {
+        var schema = SchemaResource.load(resource);
+        var defs = schema.get("$defs");
+        if (defs instanceof Map<?, ?> defsMap && defsMap.get("settings") instanceof Map<?, ?> settings
+                && settings.get("properties") instanceof Map<?, ?> properties) {
+            collectProperties(properties, stem, defaults);
+        }
+    }
+
+    private static void collectProperties(Map<?, ?> properties, String prefix,
+            LinkedHashMap<String, JsonNode> defaults) {
+        for (var entry : properties.entrySet()) {
+            var name = String.valueOf(entry.getKey());
+            var node = (Map<?, ?>) entry.getValue();
+            var key = prefix + "." + name;
+            if (node.containsKey("default")) {
+                defaults.put(key, toJsonNode(node.get("default")));
+            }
+            if (node.get("properties") instanceof Map<?, ?> nested) {
+                collectProperties(nested, key, defaults);
+            }
+        }
+    }
+
+    private static JsonNode toJsonNode(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            var members = new LinkedHashMap<String, JsonNode>();
+            map.forEach((key, element) -> members.put(String.valueOf(key), toJsonNode(element)));
+            return JsonNode.object(members);
+        }
+        if (value instanceof List<?> list) {
+            return JsonNode.array(list.stream().map(CompiledDefaultsTest::toJsonNode).toList());
+        }
+        if (value instanceof Boolean bool) {
+            return JsonNode.bool(bool);
+        }
+        if (value instanceof Number number) {
+            return JsonNode.integer(number.longValue());
+        }
+        if (value instanceof String text) {
+            return JsonNode.string(text);
+        }
+        throw new IllegalArgumentException("A schema default is a JSON value: " + value);
     }
 
     @Test

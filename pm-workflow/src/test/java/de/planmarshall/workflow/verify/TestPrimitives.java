@@ -149,7 +149,7 @@ final class TestPrimitives {
     /** A sub-workflow that holds no link and calls {@link #LINKS_INNER}. */
     static final String LINKS_OUTER = "test.links-outer";
 
-    /** A session-driven sub-workflow with a resting link state. */
+    /** A sub-workflow with a resting link state. */
     static final String LINKS_INNER = "test.links-inner";
 
     /** A plan unit of the test catalog that calls {@link #PLAN_ONLY_OUTER} and {@link #MIXED_CALLERS}. */

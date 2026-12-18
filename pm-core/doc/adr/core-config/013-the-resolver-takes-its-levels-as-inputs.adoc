@@ -22,7 +22,10 @@ The stores that hold those levels belong to different modules: the machine store
 raw members and the plan's own values as parameters. It reads no store, as `PlanAxisLevels` does. The operator's decision
 of 2026-12-15 scoped the machine level to the caller's map: no read of `project_defaults` is added in this plan, and the
 current producers are `plan_defaults.landing` and the cleanup/retention values. `ConfigHash` takes the same inputs and
-computes the SHA-256 over their canonical serialization; the assembly wires the hash, this plan does not.
+computes the SHA-256 over their canonical serialization; the assembly wires the hash, this plan does not. The operator
+reviewed the outline decision on 2026-12-11 (grilling pass G15, "Approve as listed") and the landing of PLAN-CL-86
+recorded it in ADR core-config/012 with the other two outline decisions (the `pm-workflow` pin and the `UnitVerifier`
+port).
 
 == Alternatives Considered
 

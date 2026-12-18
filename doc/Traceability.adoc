@@ -406,6 +406,35 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/ExplorerCodecTest.java[
 Documentation: link:../pm-core/doc/developer/core-store.adoc[Scope Stores Developer Guide] (§ The Operator's Projects),
 link:../pm-core/doc/adr/core-store/073-the-explorer-store-prunes-on-every-write.adoc[ADR core-store/073]
 
+Implementation (the framework-free start logic the operator's two clients drive over the local API: the start gate
+and creation re-check over the shipped `SetupGate` and the `plan-location`, epic-row, grant-check and provider-read
+ports; the source offers and the description, issue, pull request, lesson and local-changes source stores; the
+options asked when needed; the `.pmwf` units, the `/api/v1` routes and the primitive registration are owed to
+`plan-marshall-mcp`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartGate.java[StartGate],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartSourceOffer.java[StartSourceOffer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartSources.java[StartSources],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/InitOptionsNeed.java[InitOptionsNeed],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicSettingsStore.java[EpicSettingsStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicSettingsCodec.java[EpicSettingsCodec]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartGateTest.java[StartGateTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourcesTest.java[StartSourcesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceNetworkTest.java[StartSourceNetworkTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceLessonLocalTest.java[StartSourceLessonLocalTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/InitOptionsNeedTest.java[InitOptionsNeedTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicSettingsStoreTest.java[EpicSettingsStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/CompiledDefaultsTest.java[CompiledDefaultsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigurationResolverTest.java[EffectiveConfigurationResolverTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigHashTest.java[ConfigHashTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigCheckTest.java[ConfigCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.java[ConfigFileKindPinTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/ConfigFileKindPinTest.java[pm-runtime ConfigFileKindPinTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ConfigFileKindPinTest.java[pm-workflow ConfigFileKindPinTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-primitive.adoc[Workflow Primitives Developer Guide],
+link:../pm-workflow/doc/adr/workflow-primitive/001-start-decisions-are-pure-fact-functions-over-ports.adoc[ADR workflow-primitive/001]
+
 == link:../../plan-marshall-documentation/doc/requirements/02-workflow.adoc[Workflow]
 
 [#PM-WF-1]
@@ -703,6 +732,37 @@ link:../pm-core/doc/adr/core-store/083-the-store-level-creation-carries-a-plans-
 link:../pm-core/doc/adr/core-store/084-the-move-carries-the-manifests-files-and-no-other.adoc[ADR core-store/084],
 link:../pm-core/doc/adr/core-store/085-the-pending-entry-record-keeps-format-version-1.adoc[ADR core-store/085],
 link:../pm-core/doc/adr/core-store/086-the-cross-commit-window-belongs-to-the-assembly.adoc[ADR core-store/086]
+
+Implementation (the start gate of `start.open` / `start-epic.open` and the re-check of `start.create-scope`, the
+source offers and the per-kind source logic, and the options asked when needed; the `.pmwf` units and their routes
+are owed to `plan-marshall-mcp`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartGate.java[StartGate],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartSourceOffer.java[StartSourceOffer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartSources.java[StartSources],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/InitOptionsNeed.java[InitOptionsNeed],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/PlanLocationPort.java[PlanLocationPort],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicQueueRowPort.java[EpicQueueRowPort],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/GrantCheckPort.java[GrantCheckPort],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/ProviderReadPort.java[ProviderReadPort],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicSettingsStore.java[EpicSettingsStore]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartGateTest.java[StartGateTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourcesTest.java[StartSourcesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceNetworkTest.java[StartSourceNetworkTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceLessonLocalTest.java[StartSourceLessonLocalTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/InitOptionsNeedTest.java[InitOptionsNeedTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicSettingsStoreTest.java[EpicSettingsStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileReaderTest.java[ConfigFileReaderTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/CompiledDefaultsTest.java[CompiledDefaultsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigurationResolverTest.java[EffectiveConfigurationResolverTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigHashTest.java[ConfigHashTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigCheckTest.java[ConfigCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.java[ConfigFileKindPinTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-primitive.adoc[Workflow Primitives Developer Guide],
+link:../pm-workflow/doc/developer/workflow-setup.adoc[Setup Gate Developer Guide],
+link:../pm-core/doc/developer/core-store.adoc#_epic_settings[Scope Stores Developer Guide § Epic Settings],
+link:../pm-workflow/doc/adr/workflow-primitive/001-start-decisions-are-pure-fact-functions-over-ports.adoc[ADR workflow-primitive/001]
 
 Implementation (the widen-only domain re-merge of Phase 2 and the single narrowing pass of Phase 3, as far as `pm-core`
 carries them as values and pure functions: the tied top candidates under the over-provisioning reason, the `floor_only`
@@ -2249,6 +2309,47 @@ link:../pm-runtime/doc/adr/runtime-config/004-the-settings-are-written-beside-th
 link:../pm-runtime/doc/adr/runtime-config/005-plan-defaults-are-a-written-member-of-the-machine-configuration.adoc[ADR runtime-config/005],
 link:../pm-runtime/doc/adr/runtime-config/006-the-settings-states-run-in-the-runtime-and-drop-derived-tokens-through-a-seam.adoc[ADR runtime-config/006],
 link:../pm-workflow/doc/adr/workflow-onboarding/001-the-auto-run-vocabulary-and-the-router.adoc[ADR workflow-onboarding/001]
+
+[#PM-WF-28]
+=== PM-WF-28: Security Audit
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-28[PM-WF-28]
+
+Implementation (the security audit calibration helper: the severity cap table as the declaration
+`security_severity_caps` of `phase-6-finalize` with its compiled bound, the calibration of a security-audit finding's
+evidence level and severity, the threat-model facts, the security history over the archive reader port, and the
+removed-guard rule that files a blocking `self_review` finding of type `security_guard_removed`; the filing caller
+that applies the calibration to a finding, the security-audit task's text and facts rendering, the shipped
+`security_severity_caps` declaration of `phase-6-finalize.pmwf`, the git read adapter for the threat model, the blame
+adapter over `git.blame`, the round-record adapter where it lies outside `pm-core`, the assembly filing route's
+acceptance of a server-filed removed-guard finding when the head deleted the whole file, and the removed-guard detector
+of the self-review surfacer are owed to `plan-marshall-mcp`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/SecurityCalibration.java[SecurityCalibration],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/DeclarationBounds.java[DeclarationBounds],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ThreatModelFacts.java[ThreatModelFacts],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/SecurityHistory.java[SecurityHistory],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/SecurityGuardRemoved.java[SecurityGuardRemoved],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/DispositionSeam.java[DispositionSeam],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/ArchivedFindingsReader.java[ArchivedFindingsReader],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ArchivedFindingsStoreReader.java[ArchivedFindingsStoreReader]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/SecurityCalibrationTest.java[SecurityCalibrationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/DeclarationBoundsTest.java[DeclarationBoundsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ThreatModelFactsTest.java[ThreatModelFactsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/SecurityHistoryTest.java[SecurityHistoryTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/SecurityGuardRemovedTest.java[SecurityGuardRemovedTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/DispositionSeamTest.java[DispositionSeamTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/ArchivedFindingsReaderTest.java[ArchivedFindingsReaderTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ArchivedFindingsStoreReaderTest.java[ArchivedFindingsStoreReaderTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-verify.adoc#_declaration_bounds[Workflow Verify Developer Guide § Declaration Bounds],
+link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_security_audit_calibration_facts[Workflow Finalize Developer Guide § The Security Audit Calibration Facts],
+link:../pm-core/doc/developer/core-findings.adoc[Core Findings Developer Guide],
+link:../pm-core/doc/adr/core-findings/006-the-transmitted-finding-redisposition-and-the-job-check-at-the-seam.adoc[ADR core-findings/006],
+link:../pm-core/doc/developer/core-spi.adoc#_the_engine_ports[Core SPI Developer Guide § The Engine Ports],
+link:../pm-workflow/doc/adr/workflow-verify/048-the-security-caps-are-a-declaration-table.adoc[ADR workflow-verify/048],
+link:../pm-workflow/doc/adr/workflow-finalize/007-the-security-facts-take-values-through-ports.adoc[ADR workflow-finalize/007],
+link:../pm-workflow/doc/adr/workflow-finalize/008-the-removed-guard-finding-reads-a-blame-port.adoc[ADR workflow-finalize/008]
 
 [#PM-WF-30]
 === PM-WF-30: PR Body & Landing Record
@@ -5452,10 +5553,17 @@ link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileReaderTest.j
 link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigurationResolverTest.java[EffectiveConfigurationResolverTest],
 link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigHashTest.java[ConfigHashTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeBudgetTest.java[EnvelopeBudgetTest],
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/CleanupDurationDefaultPinTest.java[CleanupDurationDefaultPinTest]
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/CleanupDurationDefaultPinTest.java[CleanupDurationDefaultPinTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.java[ConfigFileKindPinTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/ConfigFileKindPinTest.java[pm-runtime ConfigFileKindPinTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ConfigFileKindPinTest.java[pm-workflow ConfigFileKindPinTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigConsequenceClassTest.java[ConfigConsequenceClassTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigCheckTest.java[ConfigCheckTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_derived_facts_store[Developer Guide § Derived Facts Store],
 link:../pm-core/doc/developer/core-config.adoc#_the_effective_configuration_key_table[Developer Guide § The Effective Configuration Key Table],
+link:../pm-core/doc/developer/core-config.adoc#_the_checkout_check_units_consequence_classes_and_pin_tests[Developer Guide § The Checkout Check, Units, Consequence Classes and Pin Tests],
+link:../pm-core/doc/adr/core-config/012-the-compiled-default-table-is-pinned-to-the-key-flags-and-its-owners.adoc[ADR core-config/012],
 link:../pm-core/doc/developer/core-config.adoc#_the_compiled_default_table[Developer Guide § The Compiled Default Table],
 link:../pm-core/doc/developer/core-config.adoc#_the_closed_readers[Developer Guide § The Closed Readers],
 link:../pm-core/doc/developer/core-config.adoc#_the_resolver[Developer Guide § The Resolver],
@@ -5951,14 +6059,15 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-6[PM-WORK-6
 Implementation (in part: the corpus's own items and their validation in Java, the group and the contamination note an overlay row gives its items literally; the import of the public sources is in the repository `pm-mcp-verification`, which no release holds, and the calibration, the validation of the corpus in the build of the release and the local verification itself are not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/ImportedItem.java[ImportedItem],
 link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/CorpusFields.java[CorpusFields],
 link:../pm-core/src/main/java/de/planmarshall/core/role/corpus/CorpusValidator.java[CorpusValidator],
-the corpus's own items, their context files and the item schema as the resources of link:../pm-corpus/README.adoc[`pm-corpus`]
+the item schema as the resource link:../pm-core/src/main/resources/de/planmarshall/core/role/corpus/verification-item.schema.json[verification-item.schema.json] of `pm-core`,
+the corpus's own items and their context files as the resources of link:../pm-corpus/README.adoc[`pm-corpus`]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/CorpusValidatorTest.java[CorpusValidatorTest] (a negative fixture per rule of the own items and a matched valid corpus, the group and the contamination note included),
 link:../pm-corpus/src/test/java/de/planmarshall/corpus/CorpusValidationTest.java[CorpusValidationTest] (every item of the corpus valid with `transient_name` over the group and the contamination note, a broken item refused, and no file of a public set in the artifact),
 link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/ImportedItemCodecTest.java[ImportedItemCodecTest] (the group and the contamination note read, written in schema order and refused outside their format),
-link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/CorpusSchemaResourcesTest.java[CorpusSchemaResourcesTest] (the schema resource with the two members, closed and every patterned string bounded; no source schema in `pm-core`)
+link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/CorpusSchemaResourcesTest.java[CorpusSchemaResourcesTest] (the schema resources: the item schema and the imported item schema name one id in `$schema`, the imported one with the two members, closed and every patterned string bounded; no source schema in `pm-core`)
 
-Documentation: link:../pm-core/doc/developer/core-role-corpus.adoc[The Verification Corpus Developer Guide] (§ Formats, § Validation, § Testing for the group and the contamination note and the bounds of the patterned strings), link:../pm-corpus/README.adoc[Model Verification Corpus], link:../pm-core/doc/adr/core-role-corpus/007-group-and-contamination-written-literally.adoc[ADR 007 of `core.role.corpus`], link:../pm-core/doc/adr/core-role-corpus/009-bounded-patterned-strings.adoc[ADR 009 of `core.role.corpus`], link:../doc/adr/036-corpus-import-in-an-unshipped-module.adoc[repository ADR 036] (superseded by https://github.com/plan-marshall/pm-mcp-verification/blob/main/doc/adr/001-the-corpus-import-and-the-public-sets-in-their-own-repository.adoc[ADR 001 of `pm-mcp-verification`])
+Documentation: link:../pm-core/doc/developer/core-role-corpus.adoc[The Verification Corpus Developer Guide] (§ Formats, § Validation, § Testing for the group and the contamination note and the bounds of the patterned strings), link:../pm-corpus/README.adoc[Model Verification Corpus], link:../pm-core/doc/adr/core-role-corpus/007-group-and-contamination-written-literally.adoc[ADR 007 of `core.role.corpus`], link:../pm-core/doc/adr/core-role-corpus/009-bounded-patterned-strings.adoc[ADR 009 of `core.role.corpus`], link:../pm-core/doc/adr/core-role-corpus/010-the-item-schema-once-in-pm-core.adoc[ADR 010 of `core.role.corpus`], link:../doc/adr/036-corpus-import-in-an-unshipped-module.adoc[repository ADR 036] (superseded by https://github.com/plan-marshall/pm-mcp-verification/blob/main/doc/adr/001-the-corpus-import-and-the-public-sets-in-their-own-repository.adoc[ADR 001 of `pm-mcp-verification`])
 
 The role qualification (the grading of a role's configuration, the record, its invalidation, the constant baseline, the judge instrument check and the conservative fallback of an unqualified role):
 
