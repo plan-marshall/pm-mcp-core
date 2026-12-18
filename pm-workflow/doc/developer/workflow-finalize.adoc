@@ -180,3 +180,17 @@ the surfacer selection by the realized footprint live in `workflow.sanity`; the 
 link:workflow-sanity.adoc[Sanity Check (`workflow.sanity`)]. The team files `.marshall/sanity/<check>.json` are read
 and written by `pm-core` `core.store` (`SanityTeamFiles`), and the ledger text check lives in `pm-core` `core.text`
 (`LedgerTextCheck`).
+
+== The Security Audit Calibration Facts
+
+The facts the security audit task receives beside its findings' calibration (Phase Workflows § Security Audit
+Calibration, item 4; link:../adr/workflow-finalize/007-the-security-facts-take-values-through-ports.adoc[ADR 007]).
+
+`ThreatModelFacts.from(ThreatModel)` takes the threat model as a value its caller read at `HEAD`:
+`ThreatModel.Present(content)`, `ThreatModel.Absent` or `ThreatModel.Unreadable(reason)`. A present content at most
+`ThreatModelFacts.MAX_CONTENT_BYTES` (1 MiB of UTF-8) is handed to the task as given under the fact `threat_model`,
+verbatim; above the bound the facts state `threat_model: oversized: <measured> bytes exceeds the limit of <limit>
+bytes` and the content is not handed over. An absent file states `threat_model: absent`; a present file that cannot be
+read states `threat_model: unreadable: <reason>` and is never rendered as absent. The server parses nothing of the
+document, and `pm-workflow` reads no file: the git read adapter that reads `.marshall/config/threat-model.adoc` at
+`HEAD` is owed to `plan-marshall-mcp`.
