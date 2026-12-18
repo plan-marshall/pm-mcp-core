@@ -1,0 +1,53 @@
+= ADR workflow-primitive/001: Start Decisions Are Pure Fact Functions over Ports
+
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-17.
+
+== Context
+
+The start-from-clients plan (PLAN-CL-59) builds the framework-free logic of the start gate, the source offers, the
+per-kind source stores and the options asked when needed. The `.pmwf` units and their primitive registration live in
+`plan-marshall-mcp`, and `pm-workflow` may not depend on a provider module or a provider type. The work package
+specification (State Catalogue § Starts & Source Units; Workflow DSL § Primitives) allows a primitive of the engine
+that implements `Primitive<P, R>` or a pure plan-domain function the assembly wraps.
+
+== Decision
+
+The start decisions are plain plan-domain functions and store helpers in
+`de.planmarshall.workflow.primitive` (`StartGate`, `StartSourceOffer`, `StartSources`, `InitOptionsNeed`) rather than
+`Primitive` implementations. Provider reads, the plan location, the epic queue rows and the grant check travel as
+`core.spi` port contracts (`ProviderReadPort`, `PlanLocationPort`, `EpicQueueRowPort`, `GrantCheckPort`), with the
+issue view, the pull-request view and the credential identity carried as data. Store writes happen through a
+caller-held `ScopeTransaction` of the workspace or lesson scope; the gate itself writes nothing.
+
+== Alternatives Considered
+
+* *Implement each decision as a `Primitive<P, R>`*: not taken. The gate is called at the start-entry opening and
+  again inside the creation transaction before its first write, and the source helpers are called from several states;
+  a pure fact function serves both without binding the fact shape to the kind table of the `.pmwf` unit the assembly
+  registers.
+* *Let the start read the provider modules directly*: not taken. `pm-workflow` may not depend on a provider module;
+  the port keeps the engine provider-neutral and lets the assembly wire the adapter.
+
+== Consequences
+
+* The assembly wraps these functions as primitives and registers them; the `.pmwf` units stay `plan-marshall-mcp`'s.
+* The ports have no production adapter in this repository except as the assembly wires them; a port without an
+  adapter fails closed (`GrantCheckPort.none()` refuses every grant).
+* The lifecycle gate is passed into `StartGate` as a fact, so the assignment that owns the lifecycle wiring
+  (`PLAN-CL-13`) connects it without a second call site.
+
+== Source
+
+Work package `doc/plans/start-from-clients.adoc`; State Catalogue
+link:../../../../doc/specification/state-catalogue/09-bootstrap-and-lessons.adoc#state-catalogue-bootstrap[09 Starts &
+Source Units]; Phase Workflows
+link:../../../../doc/specification/phase-workflows/01-planning-phases-1-2.adoc#_plan_source_contracts[§ Plan Source
+Contracts].

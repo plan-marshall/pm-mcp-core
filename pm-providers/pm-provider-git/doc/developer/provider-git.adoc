@@ -370,7 +370,7 @@ The CLI variant's `--end-of-options` and `^{commit}` handling and the comparison
 
 _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5], link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6]
 
-The tests need no network.
+The tests need no network and read no git configuration of the machine: `IsolatedGitConfig` (a JUnit extension, registered for the module in `META-INF/services` with auto-detection on) installs a JGit `SystemReader` whose user, system and JGit configuration are files of the test alone, so a machine that signs commits with SSH (`commit.gpgsign=true`, `gpg.format=ssh`) or sets an identity or a default branch changes no fixture. `IsolatedGitConfigTest` pairs a machine that signs, whose commit fails, with the same machine isolated, whose commit succeeds. The production code is unchanged.
 A fixture repository is created by the test on disk with `JGitOperations` itself (`init`, `commit`) and configured with `uploadpack.allowAnySHA1InWant` so it serves a commit by its id, as public hosts do; the test fetches from its `file://` URL under `RemotePolicy.localOnly()`.
 The behaviours of the foundation itself — the cache repository, the transport classification, the identity rules, the
 refusing file system, the linked working trees — are proved in `git-core`'s own test tree
@@ -379,6 +379,7 @@ refusing file system, the linked working trees — are proved in `git-core`'s ow
 module keeps only the tests of its facade and of what it still carries.
 
 [horizontal]
+link:{test}/testing/IsolatedGitConfigTest.java[`IsolatedGitConfigTest`]:: the isolated reader against a machine whose configuration signs every commit with SSH: the control commit fails, the isolated one succeeds, and the user and system scope hold no section.
 link:{test}/GitCoreMappingTest.java[`GitCoreMappingTest`]:: the naming detail of every mapped outcome the library does
 not name itself (eight rows: `UNKNOWN_REVISION`, `ABBREVIATED`, `PATH_NOT_FOUND`, `NO_COMMON_ANCESTOR`, `BINARY_FILE`,
 `RANGE_REFUSED`, `UNBORN_HEAD`, `UNAVAILABLE`), and the credential mapping onto JGit's `CredentialsProvider`, absent

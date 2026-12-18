@@ -146,7 +146,7 @@ class ImportedItemCodecTest {
         void schemaOrder() {
             var text = text(openItem());
 
-            var order = List.of("\"schema_version\" :", "\"id\" :", "\"topic\" :", "\"role\" :", "\"title\" :",
+            var order = List.of("\"$schema\" :", "\"schema_version\" :", "\"id\" :", "\"topic\" :", "\"role\" :", "\"title\" :",
                     "\"tags\" :", "\"group\" :", "\"input\" :", "\"target\" :", "\"grading\" :", "\"provenance\" :",
                     "\"review\" :", "\"contamination\" :", "\"canary\" :");
             for (var index = 1; index < order.size(); index++) {
@@ -201,6 +201,26 @@ class ImportedItemCodecTest {
         void otherSchemaVersion() {
             assertUnreadable(refusalOf(text(closedItem()).replace("\"schema_version\" : 1", "\"schema_version\" : 2")),
                     "'schema_version' 2 is not 1");
+        }
+
+        @Test
+        @DisplayName("the item names the item schema by its id, and a document without $schema is read")
+        void schemaId() {
+            var text = text(closedItem());
+
+            assertAll(
+                    () -> assertTrue(text.contains("\"$schema\" : \"" + CorpusValidator.ITEM_SCHEMA_ID + "\""),
+                            "the document names the item schema by its id"),
+                    () -> assertEquals(closedItem(), ImportedItemCodec.read(FILE,
+                                    text.replaceFirst("\"\\$schema\" : \"[^\"]*\",\\s*", "").getBytes(StandardCharsets.UTF_8)),
+                            "a document without $schema reads back to the item"));
+        }
+
+        @Test
+        @DisplayName("a $schema that is no id of the item schema is refused")
+        void otherSchemaId() {
+            assertUnreadable(refusalOf(text(closedItem()).replace(CorpusValidator.ITEM_SCHEMA_ID,
+                    "../../schema/verification-item.schema.json")), "'$schema' must be");
         }
 
         @Test

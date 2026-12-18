@@ -69,6 +69,13 @@ class DeclarationBoundsTest {
     /** The header of the re-planning unit, where a missing declaration is located. */
     private static final String REPLAN_HEADER = "workflow replan version 1 format 1";
 
+    /** The file of the finalize phase unit, which declares the security severity cap table. */
+    private static final String FINALIZE_FILE = "finalize.pmwf";
+
+    private static final String SHIPPED_CAPS = "declare security_severity_caps = [evidence_level-reasoned-major, "
+            + "privileges_required-low-major, privileges_required-high-minor, attacker_position-adjacent-major, "
+            + "attacker_position-local-major, attacker_position-trusted_operator-minor]";
+
     private static List<DeclarationBounds.Finding> check(String file, String source) {
         return DeclarationBounds.check(InvariantFixtures.parse(file, source, UnitOrigin.PROJECT));
     }
@@ -108,6 +115,42 @@ class DeclarationBoundsTest {
         }
 
         @Test
+        @DisplayName("the finalize unit may lower, raise or remove a cap within the compiled bounds")
+        void finalizeCapTableProjectVariantsPass() {
+            var lowered = SHIPPED_CAPS.replace("evidence_level-reasoned-major", "evidence_level-reasoned-minor")
+                    .replace("privileges_required-high-minor", "privileges_required-high-critical");
+            var removed = SHIPPED_CAPS.substring(0, SHIPPED_CAPS.indexOf('[') + 1) + "]";
+
+            assertAll(
+                    () -> assertEquals(List.of(), check(FINALIZE_FILE, replaceDeclaration(lowered)),
+                            "a lowered or raised cap passes the bound"),
+                    () -> assertEquals(List.of(), check(FINALIZE_FILE, replaceDeclaration(removed)),
+                            "removing every cap passes the bound"));
+        }
+
+        @Test
+        @DisplayName("a cap table outside the compiled bounds is refused at the declaration line")
+        void finalizeCapTableViolationIsRefused() {
+            var findings = check(FINALIZE_FILE,
+                    replaceDeclaration("declare security_severity_caps = [ingress-file-major]"));
+
+            assertAll(
+                    () -> assertEquals(List.of(new Located(DeclarationBounds.SECURITY_SEVERITY_CAPS, FINALIZE_FILE,
+                                    InvariantFixtures.lineOf(InvariantFixtures.read(FINALIZE_FILE),
+                                            "declare security_severity_caps"))),
+                            findings.stream().map(Located::of).toList(),
+                            "the refused cap table is located at the declaration line"),
+                    () -> assertEquals(DeclarationBounds.DECLARATION_INVALID, findings.getFirst().code(),
+                            "the finding code is declaration_invalid"),
+                    () -> assertEquals("cap-table[<field>-<value>-<severity>]", findings.getFirst().bound(),
+                            "the finding names the cap table bound"));
+        }
+
+        private static String replaceDeclaration(String declaration) {
+            return InvariantFixtures.read(FINALIZE_FILE).replace(SHIPPED_CAPS, declaration);
+        }
+
+        @Test
         @DisplayName("a unit without a schema and without declarations passes")
         void unitWithoutSchema() {
             assertAll(
@@ -119,7 +162,7 @@ class DeclarationBoundsTest {
     }
 
     static List<String> schemaUnits() {
-        return List.of(ADJUDICATION_FILE, REPLAN_FILE);
+        return List.of(ADJUDICATION_FILE, REPLAN_FILE, FINALIZE_FILE);
     }
 
     @Nested
@@ -379,7 +422,8 @@ class DeclarationBoundsTest {
             var schemaAxes = EnumSet.of(PlanFacts.Axis.METHOD, PlanFacts.Axis.ASKING);
             var variantSchemaKeys = new TreeSet<>(publishedUnitIds());
             variantSchemaKeys.removeIf(unitId -> DeclarationBounds.schema(unitId).isEmpty());
-            variantSchemaKeys.removeAll(List.of(DeclarationBounds.ADJUDICATION_UNIT, DeclarationBounds.REPLAN_UNIT));
+            variantSchemaKeys.removeAll(List.of(DeclarationBounds.ADJUDICATION_UNIT, DeclarationBounds.REPLAN_UNIT,
+                    DeclarationBounds.FINALIZE_UNIT));
 
             assertAll(axis.wireName(),
                     () -> axis.variants().forEach(variant -> assertTrue(

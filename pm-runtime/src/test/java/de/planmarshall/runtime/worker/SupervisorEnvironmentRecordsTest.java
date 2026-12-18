@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.Optional;
+import java.util.function.Consumer;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.LoadedProfile;
 import de.planmarshall.core.profile.ProfileSetKind;
+import de.planmarshall.core.queue.ActivityEntry;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.testing.generators.CoreGenerators;
@@ -80,9 +82,11 @@ class SupervisorEnvironmentRecordsTest {
                 createMock(SupervisorEnvironment.EligibilityGate.class);
 
         var spacing = new HarnessStartSpacing();
+        Consumer<ActivityEntry.Egress> egressActivity = _ -> {
+        };
         var constructed = new SupervisorEnvironment(projectId, enrolment, base, home, runtimeHome, relaySocket,
                 shimParagraph, skills, profile, harnessVerifier, composer, starter, stateWriter, jobTokens, slots,
-                protocol, audit, clock, timers, locks, startGuard, eligibilityGate, spacing);
+                protocol, audit, clock, timers, locks, startGuard, eligibilityGate, spacing, egressActivity);
         var built = SupervisorEnvironment.builder()
                 .projectId(projectId)
                 .enrolment(enrolment)
@@ -107,6 +111,7 @@ class SupervisorEnvironmentRecordsTest {
                 .startGuard(startGuard)
                 .eligibilityGate(eligibilityGate)
                 .spacing(spacing)
+                .egressActivity(egressActivity)
                 .build();
 
         assertEquals(constructed, built, "the builder builds the same supervisor environment");

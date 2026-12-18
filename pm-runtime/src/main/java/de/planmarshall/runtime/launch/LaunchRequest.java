@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -25,6 +26,8 @@ import de.planmarshall.core.role.EffectiveRole;
  *
  * @param role                the effective configuration of the role
  * @param block               the launch contract of the harness's profile
+ * @param profileSource       the catalogue level the effective profile came from: {@code release}, {@code machine} or
+ *                            {@code project}
  * @param enrolment           the verified enrolment of the harness build
  * @param generationId        the worker's generation, equal to its job id
  * @param runtimeHome         the runtime's installation home, which holds the {@code pm-mcp} binary
@@ -48,8 +51,8 @@ import de.planmarshall.core.role.EffectiveRole;
  * @since 0.1
  */
 @Builder
-public record LaunchRequest(EffectiveRole role, HeadlessBlock block, HarnessEnrolment enrolment, String generationId,
-Path runtimeHome, Path jobPrivateDirectory, WorkdirKind workdirKind, @Nullable String planId,
+public record LaunchRequest(EffectiveRole role, HeadlessBlock block, String profileSource, HarnessEnrolment enrolment,
+String generationId, Path runtimeHome, Path jobPrivateDirectory, WorkdirKind workdirKind, @Nullable String planId,
 @Nullable Path workdir, Path relaySocket, String shimParagraph, SkillSource skills, boolean fresh,
 boolean writesFreeText, List<String> stateSkills, List<String> domainSkills, @Nullable ContractEnvelope envelope,
 int inBandBoundChars, String zeroToolPrompt, @Nullable String resumeSessionId, InstantSource clock) {
@@ -58,6 +61,10 @@ int inBandBoundChars, String zeroToolPrompt, @Nullable String resumeSessionId, I
     public LaunchRequest {
         Objects.requireNonNull(role, "role");
         Objects.requireNonNull(block, "block");
+        profileSource = profileSource == null || profileSource.isBlank() ? "release" : profileSource;
+        if (!Set.of("release", "machine", "project").contains(profileSource)) {
+            throw new IllegalArgumentException("profileSource is release, machine or project: " + profileSource);
+        }
         Objects.requireNonNull(enrolment, "enrolment");
         Objects.requireNonNull(generationId, "generationId");
         Objects.requireNonNull(runtimeHome, "runtimeHome");

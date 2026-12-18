@@ -12,11 +12,14 @@ package de.planmarshall.runtime.enrolment;
 import de.cuioss.tools.logging.CuiLogger;
 import java.io.Serial;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import javax.crypto.SecretKey;
 import lombok.Builder;
@@ -183,17 +186,49 @@ public final class Enrolments {
             transaction.acquire(projectStore.lockKey());
             transaction.acquire(EnrolmentKey.creationLock(store.base()));
             transaction.acquire(store.lockKey(projectId));
+            var wasOpen = buildNetworkOpen(transaction, projectId);
+            var isOpen = written.buildNetwork() == ProjectEnrolment.BuildNetwork.OPEN;
             var sidecar = EnrolmentHmac.sidecar(enrolmentKey(), EnrolmentCodec.write(written));
             var event = AuditEvent.enrolmentWritten(projectId, newTransactionId());
+            AuditEvent networkEvent = null;
+            if (isOpen != wasOpen) {
+                networkEvent = isOpen ? AuditEvent.buildNetworkOpened(projectId, newTransactionId())
+                        : AuditEvent.buildNetworkClosed(projectId, newTransactionId());
+            }
             store.oweAudit(transaction, projectId, event.notConfirmed());
+            if (networkEvent != null) {
+                store.oweAudit(transaction, projectId, networkEvent.notConfirmed());
+            }
             projectStore.writeUnenrolledAt(transaction, null);
             store.write(transaction, written, sidecar);
             store.confirmAudit(transaction, projectId, event);
-            handOverOwed(transaction, projectId,
-                    (String) event.details().get(AuditEvent.DETAIL_TRANSACTION_ID));
+            if (networkEvent != null) {
+                store.confirmAudit(transaction, projectId, networkEvent);
+            }
+            var current = networkEvent == null
+                    ? Set.of((String) event.details().get(AuditEvent.DETAIL_TRANSACTION_ID))
+                    : Set.of((String) event.details().get(AuditEvent.DETAIL_TRANSACTION_ID),
+                    (String) networkEvent.details().get(AuditEvent.DETAIL_TRANSACTION_ID));
+            handOverOwedSet(transaction, projectId, current);
         }
         LOGGER.info(INFO.ENROLMENT_WRITTEN, projectId, pilot);
         return written;
+    }
+
+    /** @return whether the stored enrolment currently opts into the open build network */
+    private boolean buildNetworkOpen(LockTransaction transaction, String projectId) {
+        if (!Files.isRegularFile(store.file(projectId), LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        try {
+            var bytes = store.readFile(transaction, projectId);
+            if (bytes.isEmpty()) {
+                return false;
+            }
+            return store.decode(projectId, bytes.get()).buildNetwork() == ProjectEnrolment.BuildNetwork.OPEN;
+        } catch (StoreRefusal | UncheckedIOException _) {
+            return false;
+        }
     }
 
     /**
@@ -509,11 +544,15 @@ public final class Enrolments {
      * leaves the intent in place. Every record handed over whose transaction is not the current write's (the current
      * id is {@code null} for the recovery) is logged as replayed.
      */
-    private int handOverOwed(LockTransaction transaction, String projectId, String currentId) {
+    private int handOverOwed(LockTransaction transaction, String projectId, @Nullable String currentId) {
+        return handOverOwedSet(transaction, projectId, currentId == null ? Set.of() : Set.of(currentId));
+    }
+
+    private int handOverOwedSet(LockTransaction transaction, String projectId, Set<String> currentIds) {
         var handedOver = store.deliverOwedAudit(transaction, projectId, auditSink);
         for (var event : handedOver) {
             var transactionId = event.details().get(AuditEvent.DETAIL_TRANSACTION_ID);
-            if (!Objects.equals(transactionId, currentId)) {
+            if (transactionId == null || !currentIds.contains(transactionId)) {
                 LOGGER.info(INFO.ENROLMENT_AUDIT_REPLAYED, event.event(), transactionId, projectId);
             }
             if (AuditEvent.OUTCOME_FAILED.equals(event.outcome())) {
@@ -542,6 +581,8 @@ public final class Enrolments {
                 .build(enrolment.build()).providers(enrolment.providers())
                 .projectScripts(enrolment.projectScripts()).languageServers(enrolment.languageServers())
                 .commandBudgets(enrolment.commandBudgets()).writePaths(enrolment.writePaths())
+                .egressHosts(enrolment.egressHosts()).buildNetwork(enrolment.buildNetwork())
+                .buildCredentialFiles(enrolment.buildCredentialFiles())
                 .buildEnvironment(enrolment.buildEnvironment()).sshAgentSocket(enrolment.sshAgentSocket()).build();
     }
 

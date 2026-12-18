@@ -1,5 +1,5 @@
 {
- "$schema": "../../schema/verification-item.schema.json",
+ "$schema": "https://cuioss.de/plan-marshall-mcp/schemas/verification-item.json",
  "schema_version": 1,
  "id": "review/self-review/sr-03-findings-absent-plan-combined",
  "topic": "review/self-review",

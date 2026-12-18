@@ -530,7 +530,8 @@ class StoreResidueSweepTest {
         private JobRecord job(JobId jobId, JobRecord.Scope scope, Instant endedAt) {
             return JobRecord.builder().jobId(jobId).execution(JobRecord.Execution.IN_PROCESS).scope(scope)
                     .status(JobRecord.Status.ENDED).fate(JobRecord.Fate.SUCCEEDED)
-                    .confinement(JobRecord.Confinement.NOT_APPLICABLE).budgetKey("build:maven").budgetSeconds(60)
+                    .confinement(JobRecord.Confinement.NOT_APPLICABLE).egress(JobRecord.Egress.UNENFORCED)
+                    .budgetKey("build:maven").budgetSeconds(60)
                     .budgetDerivation(new JobRecord.BudgetDerivation(
                             JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT, null))
                     .createdAt(endedAt.minusSeconds(60)).endedAt(endedAt).outcomeRow(1).clampedValues(List.of())

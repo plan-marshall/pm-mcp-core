@@ -24,8 +24,6 @@ It outlives the evaluation tooling that created it (https://github.com/plan-mars
 [source]
 ----
 pm-corpus/src/main/resources/corpus/   the corpus root; the module README is this document
-├── schema/
-│   └── verification-item.schema.json
 ├── context/
 │   ├── worker/                     the launch context of a worker: shim, core conduct, task protocol
 │   ├── roles/                      the contract of each role (one file per role)
@@ -64,7 +62,7 @@ The `role` field of an item, not its path, decides which role it grades: a role'
 
 === The item
 
-An item is a JSON object in the format of `schema/verification-item.schema.json`. Its fields:
+An item is a JSON object in the format of the item schema `verification-item.schema.json`, a resource of `pm-core` beside the validator (link:../pm-core/doc/adr/core-role-corpus/010-the-item-schema-once-in-pm-core.adoc[ADR 010 of `core-role-corpus`]); its `$schema` member, when present, is the schema's `$id`, `https://cuioss.de/plan-marshall-mcp/schemas/verification-item.json`. Its fields:
 
 [cols="1,4", options="header"]
 |===
@@ -290,6 +288,6 @@ Format research: https://inspect.aisi.org.uk/datasets.html[Inspect AI datasets],
 
 == Origin
 
-The items, `context/` and `schema/` of this module are the model verification corpus that lived in
+The items and `context/` of this module are the model verification corpus that lived in
 `test/model/verification/` of `plan-marshall-mcp`, taken over without history; the last commit of that place is
 `21033d71d089bd02b8368a0dc95534ee46a44848` of `plan-marshall-mcp`. The history of an item is the `history` of the item.

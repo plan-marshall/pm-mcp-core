@@ -77,6 +77,18 @@ class ConfinementSelfCheckTest {
     }
 
     @Test
+    @DisplayName("the self-check budget is drawn under the fixed probe key probe:self-check")
+    void budgetDrawnUnderProbeKey() {
+        assertAll("the self-check budget names its probe key",
+                () -> assertEquals("probe:self-check", ConfinementSelfCheck.BUDGET_KEY,
+                        "the self-check uses the fixed probe key"),
+                () -> assertEquals("probe:self-check", ProbeBudget.selfCheck().key(),
+                        "the probe budget is keyed probe:self-check"),
+                () -> assertEquals(30L, ProbeBudget.selfCheck().seconds(),
+                        "the self-check budget is the fixed 30 seconds"));
+    }
+
+    @Test
     @DisplayName("a launcher that writes a second result line fails the run")
     void refusesASecondResultLine(@TempDir Path temp) throws Exception {
         var home = FakePmExec.installSelfCheckTwice(temp.resolve("home"));

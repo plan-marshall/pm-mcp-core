@@ -29,6 +29,14 @@ class CleanupDurationDefaultPinTest {
                 CompiledDefaults.valueOf("local-config.cleanup.plans_after_days").orElseThrow()
                         .integerValue().orElseThrow(),
                 "The cleanup duration default should equal its row");
+        assertEquals(CleanupDuration.DEFAULT_DAYS,
+                CompiledDefaults.valueOf("local-config.cleanup.epics_after_days").orElseThrow()
+                        .integerValue().orElseThrow(),
+                "The cleanup epics duration should equal its row");
+        assertEquals(CleanupDuration.DEFAULT_DAYS,
+                CompiledDefaults.valueOf("local-config.cleanup.logs_after_days").orElseThrow()
+                        .integerValue().orElseThrow(),
+                "The cleanup logs duration should equal its row");
         assertEquals(CleanupSettings.DEFAULT_TASK_RECORDS_DAYS,
                 CompiledDefaults.valueOf("local-config.retention.task_records_days").orElseThrow()
                         .integerValue().orElseThrow(),

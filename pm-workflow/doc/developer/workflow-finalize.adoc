@@ -180,3 +180,54 @@ the surfacer selection by the realized footprint live in `workflow.sanity`; the 
 link:workflow-sanity.adoc[Sanity Check (`workflow.sanity`)]. The team files `.marshall/sanity/<check>.json` are read
 and written by `pm-core` `core.store` (`SanityTeamFiles`), and the ledger text check lives in `pm-core` `core.text`
 (`LedgerTextCheck`).
+
+== The Security Audit Calibration Facts
+
+The facts the security audit task receives beside its findings' calibration (Phase Workflows § Security Audit
+Calibration, item 4; link:../adr/workflow-finalize/007-the-security-facts-take-values-through-ports.adoc[ADR 007]).
+
+`ThreatModelFacts.from(ThreatModel)` takes the threat model as a value its caller read at `HEAD`:
+`ThreatModel.Present(content)`, `ThreatModel.Absent` or `ThreatModel.Unreadable(reason)`. A present content at most
+`ThreatModelFacts.MAX_CONTENT_BYTES` (1 MiB of UTF-8) is handed to the task as given under the fact `threat_model`,
+verbatim; above the bound the facts state `threat_model: oversized: <measured> bytes exceeds the limit of <limit>
+bytes` and the content is not handed over. An absent file states `threat_model: absent`; a present file that cannot be
+read states `threat_model: unreadable: <reason>` and is never rendered as absent. Beside `threat_model` the facts carry
+`threat_model_state` (`present`, `absent`, `unreadable` or `oversized`), so a present content that spells one of the
+state words is still told apart from that state; the `Facts` constructor also refuses a directly constructed present
+content above the byte bound. The server parses nothing of the document, and `pm-workflow` reads no file: the git read
+adapter that reads `.marshall/config/threat-model.adoc` at `HEAD` is owed to `plan-marshall-mcp`.
+
+`SecurityHistory.read(footprintFiles, archiveReader)` reads the project's archived plans through the
+`core.spi.ArchivedFindingsReader` port (link:../../../pm-core/doc/developer/core-spi.adoc#_the_engine_ports[`core.spi`
+§ The Engine Ports]): it keeps the `security_audit` findings resolved `fixed` whose `file_path` is a file of the plan
+footprint, newest first by the finding's creation instant, at most `20` entries and the remainder counted. The port
+hands every readable ledger record; each plan's records are folded by finding id with the last record as the current
+one before the selection. Each entry carries the summary, the file, the line, the plan id and the fix commit derived
+from `PLAN-CL-41`'s per-round record of the round that carried the finding (through the same port; the finding record
+has no fix-commit member); a finding whose round record names no fix commit is listed with the commit `unknown`. An
+empty history states `security_history: empty`; an archive that cannot be read is named in
+`security_history_unreadable`, never rendered as no history. The adapter `core.store.ArchivedFindingsStoreReader` reads
+the findings half over `PLAN-CL-15`'s `archive/<plan_id>/findings.jsonl`; the round-record half answers empty until
+`PLAN-CL-41` lands and is reported as waiting.
+
+== The Removed Security Guard
+
+A removed guard that a self-review surfacer reports is judged by `SecurityGuardRemoved` (Phase Workflows § Security
+Audit Calibration, item 6; Domain Extensions § Removed Guards; link:../adr/workflow-finalize/008-the-removed-guard-finding-reads-a-blame-port.adoc[ADR 008]).
+Its `Candidate` carries the file, the plan's base commit, the head commit and the removed lines at their base-commit
+line numbers; `file(candidate, blamePort)` blames the file at the base commit through its own `BlamePort` and reads the
+earlier security findings and their fix commits through `ArchivedFindingsReader`. Each plan's findings are folded by
+finding id with the last ledger record as the current one before the match. When a removed line was added by the fix
+commit of an earlier `security_audit` finding resolved `fixed`, the outcome is `Filed(Finding)`: a blocking
+`self_review` finding of type `security_guard_removed`, with the earlier finding's severity and a summary naming the
+earlier finding, its plan and its fix commit. Any other removed guard yields `Unchanged`, leaving the candidate to
+`review-code`. An unreadable blame yields `Unreadable(reason)` and leaves the candidate unchanged; an archive that
+could not be read yields `Unreadable(reason)` and leaves the candidate unchanged only when no readable archive matched
+an earlier fix (a match in a readable archive wins over an unreadable one). The finding is server-filed and carries
+the candidate's file path at its raised head; the assembly's filing route must accept it when the head deleted the
+whole file, since model-filing grounding refuses a path absent at the head. The blame adapter over `PLAN-PV-01` D4's
+`git.blame` is owed to `plan-marshall-mcp`; `pm-workflow` calls no git code. Detection of the removed guard itself
+stays the surfacer's. `DispositionSeam` refuses `SUPPRESS` and `ACCEPT` of a `security_guard_removed` finding with
+`invalid_link_args` naming the finding; only `FIX` is accepted, and the seam does not restore the guard or mark the
+finding fixed: it returns resolution `PENDING` for a newly filed finding, and restoring the guard and recording the
+finding's later `fixed` resolution are separate steps.

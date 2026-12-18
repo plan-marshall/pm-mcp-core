@@ -1,0 +1,45 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.spi;
+
+import java.util.Optional;
+
+/**
+ * The provider read port of a start's external sources (State Catalogue § Issues by Number or URL; Phase Workflows §
+ * Plan Source Contracts, {@code issue} and {@code pr}). The engine never relies on a provider module: the issue view,
+ * the pull-request view and the identity of the credential travel as data of this contract, and the assembly wires
+ * the adapter over the shipped CI provider ({@code ci.issue-view}, {@code ci.pr-view}, {@code ci.whoami}).
+ *
+ * @since 0.1
+ */
+public interface ProviderReadPort {
+
+    /**
+     * Reads one issue by its URL.
+     *
+     * @param url the issue URL
+     * @return the issue view, or the closed cause of a failed read
+     */
+    ProviderReadResult<IssueView> readIssue(String url);
+
+    /**
+     * Reads one pull request by its URL.
+     *
+     * @param url the pull request URL
+     * @return the pull request view, or the closed cause of a failed read
+     */
+    ProviderReadResult<PullRequestView> readPullRequest(String url);
+
+    /**
+     * @param forge the forge whose credential identity is asked
+     * @return the identity of the credential; empty where the forge has no credential
+     */
+    Optional<CredentialIdentity> credentialIdentity(String forge);
+}
