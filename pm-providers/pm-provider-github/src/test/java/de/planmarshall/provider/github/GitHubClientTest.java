@@ -584,6 +584,27 @@ class GitHubClientTest {
                             client.postComment(owner, repository, withoutId, word()).outcome(),
                             "a post without id is a failure"));
         }
+
+        @Test
+        @DisplayName("reports omitted middle comment pages as an incomplete read")
+        void omittedMiddleCommentPagesAreIncomplete() {
+            int issue = number();
+            String firstPage = issuePath(issue) + "/comments?per_page=100";
+            String lastPage = baseUrl + "repos/" + owner + "/" + repository + "/issues/" + issue
+                    + "/comments?per_page=100&page=3";
+            on("GET", firstPage, new MockResponse.Builder().code(200)
+                    .body("[{\"id\":1,\"body\":\"first\"}]")
+                    .addHeader("Content-Type", "application/json")
+                    .addHeader("Link", "<" + lastPage + ">; rel=\"last\"").build());
+            on("GET", issuePath(issue) + "/comments?per_page=100&page=3", json(200, "[{\"id\":3,\"body\":\"last\"}]"));
+
+            var result = client.issueComments(owner, repository, issue);
+
+            assertAll("the omitted middle pages",
+                    () -> assertTrue(result.isOk(), "the read still answers a comment list"),
+                    () -> assertFalse(result.complete(), "omitted middle pages make the read incomplete"),
+                    () -> assertEquals(2, result.value().size(), "the first and last page rows are returned"));
+        }
     }
 
     @Nested
