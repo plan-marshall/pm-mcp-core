@@ -340,6 +340,19 @@ it:
   diff list cut by the page cap is `PAGE_CAP` and one cut by GitLab's diff limit `PROVIDER_RESULT_CAP`, never presented
   as the whole list.
 
+== The Host Probe and the Newest-First Close Policy
+
+`GitLabHostProbe` implements the shared `HostProbe` of `pm-provider-ci`: the built-in `gitlab.com` answers from the
+host table without a request; another host is asked at `GET https://<host>/api/v4/version` unauthenticated, HTTPS only,
+without following a cross-origin redirect. A `200` or `401` counts only on the GitLab version document (a JSON object
+carrying non-blank `version` and `revision` strings) or, on a `401`, a `WWW-Authenticate` header naming GitLab; a bare
+`200` or `401` is `NotThisProvider`.
+
+`ci.pr-close` reads the merge-request notes newest-first (`GET .../notes?sort=desc&order_by=created_at&per_page=100`,
+bounded by the page cap) so the marker comment is found on the newest page on a retry; a cut newest-first read that
+shows no marker posts the marked note and closes anyway, as the marker could only be among the newest comments
+(ADR `provider-ci/021`).
+
 == Extending the Package
 
 . Add the operation to `GitLabClient` with `Result<T>` and to `GlabCommands` with an `Invocation`, or to one variant only

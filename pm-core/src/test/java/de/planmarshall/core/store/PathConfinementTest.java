@@ -22,10 +22,12 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.text.Normalizer;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -508,6 +510,15 @@ class PathConfinementTest {
 
             assertRejected(Reason.CANONICALIZATION_FAILED, outcome);
         }
+
+        @Test
+        @DisplayName("confines a path through a regular file to a missing name inside the roots")
+        void pathThroughRegularFileIsConfined() {
+            var outcome = confine("README.md/x");
+
+            assertConfinedTo("README.md/x", outcome);
+            assertFalse(Files.exists(assertConfined(outcome)), "The path through the regular file does not exist");
+        }
     }
 
     /**
@@ -550,6 +561,47 @@ class PathConfinementTest {
         @DisplayName("refuses the same path while the worktree is not live")
         void refusesWorktreeNotLive() {
             assertRejected(Reason.OUTSIDE_WORKSPACE, confine(linked.resolve("file.txt").toString()));
+        }
+    }
+
+    @Nested
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "creating a symbolic link needs a privilege there")
+    @DisplayName("with an I/O failure that is no denied probe")
+    class CanonicalizationFailures {
+
+        @Test
+        @DisplayName("reports a name too long as a canonicalization failure")
+        void nameTooLongIsCanonicalizationFailure() {
+            assertRejected(Reason.CANONICALIZATION_FAILED, confine("a".repeat(10_000)));
+        }
+
+        @Test
+        @DisplayName("reports a symlink loop as a canonicalization failure")
+        void symlinkLoopIsCanonicalizationFailure() throws Exception {
+            Files.createSymbolicLink(root.resolve("loop-a"), root.resolve("loop-b"));
+            Files.createSymbolicLink(root.resolve("loop-b"), root.resolve("loop-a"));
+
+            assertRejected(Reason.CANONICALIZATION_FAILED, confine("loop-a"));
+        }
+    }
+
+    @Nested
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("with a denied probe")
+    class DeniedProbes {
+
+        @Test
+        @DisplayName("reports a denied probe as PROBE_DENIED")
+        void deniedProbeIsTyped() throws Exception {
+            var locked = Files.createDirectories(base.resolve("locked"));
+            Files.writeString(locked.resolve("target.txt"), content());
+            Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("---------"));
+            try {
+                Assumptions.assumeFalse(Files.isExecutable(locked), "The test process can bypass permissions");
+                assertRejected(Reason.PROBE_DENIED, confine("../locked/target.txt"));
+            } finally {
+                Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwx------"));
+            }
         }
     }
 

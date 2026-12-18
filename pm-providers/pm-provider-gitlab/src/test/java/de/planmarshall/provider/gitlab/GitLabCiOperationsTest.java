@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -400,7 +399,7 @@ class GitLabCiOperationsTest {
     void closePostsNoteThenCloses() {
         String reason = Generators.nonBlankStrings().next();
         on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"opened\"}"));
-        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?per_page=100", json("[]"));
+        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?sort=desc&order_by=created_at&per_page=100", json("[]"));
         on("POST", PROJECT + "/merge_requests/" + IID + "/notes", json("{\"id\":991}"));
         on("PUT", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"closed\"}"));
 
@@ -426,7 +425,7 @@ class GitLabCiOperationsTest {
         String existingNotes = "[{\"id\":991,\"body\":"
                 + Json.write(PullRequestClosure.markedReason(reason)) + "}]";
         on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"opened\"}"));
-        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?per_page=100", json("[]"));
+        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?sort=desc&order_by=created_at&per_page=100", json("[]"));
         on("POST", PROJECT + "/merge_requests/" + IID + "/notes", json("{\"id\":991}"));
         on("PUT", PROJECT + "/merge_requests/" + IID,
                 Routing.response(closeFailureStatus, "{\"message\":\"close failed\"}",
@@ -435,7 +434,7 @@ class GitLabCiOperationsTest {
         Result<PullRequestClosure> first = provider.closePullRequest(PULL_REQUEST, reason);
 
         on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"opened\"}"));
-        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?per_page=100", json(existingNotes));
+        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?sort=desc&order_by=created_at&per_page=100", json(existingNotes));
         on("PUT", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"closed\"}"));
 
         Result<PullRequestClosure> retry = provider.closePullRequest(PULL_REQUEST, reason);
@@ -453,30 +452,52 @@ class GitLabCiOperationsTest {
     }
 
     @Test
-    @DisplayName("a retry whose notes read is cut posts nothing new and returns unknown comment")
-    void retryWithCutNotesPostsNothingNew() {
+    @DisplayName("a cut newest-first notes read posts the marked note and closes when no marker shows")
+    void cutNewestFirstNotesReadPostsAndCloses() {
+        String reason = Generators.nonBlankStrings().next();
         on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"opened\"}"));
-        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?per_page=100",
+        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?sort=desc&order_by=created_at&per_page=100",
                 Routing.response(200, "[{\"id\":100,\"body\":\"unrelated note\"}]",
                         Map.of("Content-Type", "application/json",
                                 "Link", "<https://other.example/next>; rel=\"next\"")));
+        on("POST", PROJECT + "/merge_requests/" + IID + "/notes", json("{\"id\":991}"));
+        on("PUT", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"closed\"}"));
 
-        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, Generators.nonBlankStrings().next());
+        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, reason);
 
         long notePosts = routing.requests().stream()
                 .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/notes"))
                 .count();
-        long closePuts = routing.requests().stream()
-                .filter(request -> "PUT".equals(request.getMethod()))
+        assertAll("the newest-first cut notes read on close",
+                () -> assertSame(PullRequestClosure.Outcome.CLOSED, result.value().outcome(),
+                        "the cut read posts the marked note and closes"),
+                () -> assertEquals("991", result.value().commentId(), "the posted note id is returned"),
+                () -> assertEquals(1, notePosts, "the marked note is posted once"));
+    }
+
+    @Test
+    @DisplayName("a marker on the newest page of a cut notes read is reused without posting")
+    void cutNewestFirstNotesReadReusesMarker() {
+        String reason = Generators.nonBlankStrings().next();
+        String existingNotes = "[{\"id\":991,\"body\":"
+                + Json.write(PullRequestClosure.markedReason(reason)) + "}]";
+        on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"opened\"}"));
+        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?sort=desc&order_by=created_at&per_page=100",
+                Routing.response(200, existingNotes,
+                        Map.of("Content-Type", "application/json",
+                                "Link", "<https://other.example/next>; rel=\"next\"")));
+        on("PUT", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"closed\"}"));
+
+        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, reason);
+
+        long notePosts = routing.requests().stream()
+                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/notes"))
                 .count();
-        assertAll("the cut notes read on close",
-                () -> assertTrue(result.isOk(), "cut read answers with closure value"),
-                () -> assertSame(PullRequestClosure.Outcome.COMMENT_POSTED_CLOSE_FAILED, result.value().outcome(),
-                        "cut read refuses posting a second note"),
-                () -> assertNull(result.value().commentId(), "unknown note leaves commentId null"),
-                () -> assertFalse(result.complete(), "cut close retry reports incomplete Result"),
-                () -> assertEquals(0, notePosts, "cut read posts no new reason note"),
-                () -> assertEquals(0, closePuts, "cut read does not close on a guess"));
+        assertAll("the marker on the newest cut page",
+                () -> assertSame(PullRequestClosure.Outcome.CLOSED, result.value().outcome(),
+                        "the marker lets the close proceed"),
+                () -> assertEquals("991", result.value().commentId(), "the existing note id is reused"),
+                () -> assertEquals(0, notePosts, "the retry posts no second note"));
     }
 
     @Test
@@ -643,7 +664,7 @@ class GitLabCiOperationsTest {
     @DisplayName("closePullRequest propagates a failed reason note")
     void closeNoteFailurePropagates() {
         on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"opened\"}"));
-        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?per_page=100", json("[]"));
+        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?sort=desc&order_by=created_at&per_page=100", json("[]"));
         on("POST", PROJECT + "/merge_requests/" + IID + "/notes", Routing.json(500, "{}"));
 
         assertAll("the failed note",
@@ -683,7 +704,7 @@ class GitLabCiOperationsTest {
     void closeFailureReturnsCommentPostedCloseFailed() {
         String reason = Generators.nonBlankStrings().next();
         on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"opened\"}"));
-        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?per_page=100", json("[]"));
+        on("GET", PROJECT + "/merge_requests/" + IID + "/notes?sort=desc&order_by=created_at&per_page=100", json("[]"));
         on("POST", PROJECT + "/merge_requests/" + IID + "/notes", json("{\"id\":991}"));
         on("PUT", PROJECT + "/merge_requests/" + IID, Routing.json(500, "{\"message\":\"boom\"}"));
         on("GET", PROJECT + "/merge_requests/" + IID, json("{\"state\":\"closed\"}"));

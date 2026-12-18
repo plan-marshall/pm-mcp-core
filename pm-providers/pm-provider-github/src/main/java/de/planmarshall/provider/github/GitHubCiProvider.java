@@ -523,9 +523,6 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
                 .filter(row -> PullRequestClosure.matchesCloseReason(row.body(), reason))
                 .map(GitHubClient.CommentRow::id)
                 .findFirst();
-        if (existingId.isEmpty() && !existing.complete()) {
-            return Result.ok(PullRequestClosure.commentPostedCloseFailedUnknown(), false);
-        }
         String commentId;
         if (existingId.isPresent()) {
             commentId = existingId.get();
@@ -742,7 +739,8 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
         var bearerToken = new AtomicReference<>(initialToken);
         var scopedHttp = new HttpClient(http.endpoint(), () -> Optional.of(bearerToken.get()),
                 InstallationTokens.HEADERS);
-        return new GrantedTokenClient(bearerToken, scopedHttp, new GitHubClient(scopedHttp, GitHubClient.GRAPHQL_PATH));
+        return new GrantedTokenClient(bearerToken, scopedHttp,
+                new GitHubClient(scopedHttp, GitHubClient.GRAPHQL_PATH, true));
     }
 
     @Override

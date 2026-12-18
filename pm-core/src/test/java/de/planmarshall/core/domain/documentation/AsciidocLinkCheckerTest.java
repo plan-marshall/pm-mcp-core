@@ -19,21 +19,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.io.IOException;
+import java.lang.reflect.RecordComponent;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.domain.BoundedDocumentRead;
 import de.planmarshall.core.domain.DiagnosticText;
@@ -49,7 +55,10 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * receives as a built-in. External URLs are never opened; a clean document yields no finding.
  * <p>
  * The fixture documents below {@code src/test/resources/asciidoc/links} are written for the test: their names and the
- * lines they place each defect on are the fixture contract, and the test says so where it uses one literally.
+ * lines they place each defect on are the fixture contract, and the test says so where it uses one literally. The
+ * absence of any connection-opening type in the checker is proved by the outbound-call guard {@code OutboundCallsArchTest}
+ * of {@code pm-runtime}, whose rule A imports {@code de.planmarshall.core}; no test here scans the checker's source
+ * text for network names.
  */
 @EnableGeneratorController
 @DisplayName("AsciiDoc link checker")
@@ -75,6 +84,29 @@ class AsciidocLinkCheckerTest {
         var outcome = AsciidocLinkChecker.check(roots(directory), directory.resolve(file));
         var findings = assertInstanceOf(Findings.class, outcome, "The checker ends with findings");
         return findings.findings();
+    }
+
+    static Stream<Arguments> recordedSectionIds() throws Exception {
+        var url = Objects.requireNonNull(AsciidocLinkCheckerTest.class.getResource("/asciidoc/section-ids.tsv"),
+                "the recorded Asciidoctor section ids must be on the test classpath");
+        return Files.readAllLines(Path.of(url.toURI()), UTF_8).stream()
+                .filter(line -> !line.startsWith("#"))
+                .filter(line -> !line.isBlank())
+                .map(line -> line.split("\t", -1))
+                .map(parts -> Arguments.of(parts[0], parts[1]));
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @MethodSource("recordedSectionIds")
+    @DisplayName("derives the recorded Asciidoctor section id for each fixture title")
+    void sectionIdAgreesWithRecordedAsciidoctorOutput(String title, String expected) {
+        var anchors = AsciidocLinkChecker.extractAnchors("= Doc\n\n== " + title + "\n");
+
+        assertAll("The recorded Asciidoctor section id",
+                () -> assertEquals(expected, AsciidocLinkChecker.sectionId(title),
+                        "The section id matches the recorded Asciidoctor output"),
+                () -> assertTrue(anchors.contains(expected),
+                        "The heading records the recorded Asciidoctor section id"));
     }
 
     private static DocumentFinding finding(List<DocumentFinding> findings, int line) {
@@ -325,42 +357,70 @@ class AsciidocLinkCheckerTest {
         }
 
         @Test
-        @DisplayName("never fetches an external URL")
-        void externalUrlIsNeverOpened() {
-            var findings = findings(fixtureDirectory(), "broken.adoc");
+        @DisplayName("yields no finding for a document whose targets are all external URLs")
+        void externalUrlsYieldNoFinding(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("source.adoc"), """
+                    See link:http://127.0.0.1:9/never-fetched[external].
+                    image::http://127.0.0.1:9/never-fetched.png[external image]
+                    See xref:https://127.0.0.1:9/never-fetched[external xref].
+                    See link:mailto:someone@example.org[mail].
+                    """, UTF_8);
 
-            assertAll("The external URLs",
-                    () -> assertEquals(6, findings.size(), "Only the six real defects are reported"),
-                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.message().contains("never-fetched")),
-                            "An external URL is never opened or reported"));
+            var findings = findings(root, "source.adoc");
+
+            assertTrue(findings.isEmpty(), "External URLs yield no finding and are never opened");
         }
 
         @Test
-        @DisplayName("contains no network class as the URIBuilder-free seam for external targets")
-        void sourceHasNoNetworkClass() throws Exception {
-            var source = checkerSource();
+        @DisplayName("reports the named findings of the broken fixture and no external-URL finding")
+        void brokenFixtureReportsTheNamedFindings() {
+            var findings = findings(fixtureDirectory(), "broken.adoc");
 
-            assertAll("The network-free source scan",
-                    () -> assertFalse(source.contains("java.net."), "No java.net class is imported"),
-                    () -> assertFalse(source.contains("HttpClient"), "No HttpClient is present"),
-                    () -> assertFalse(source.contains("URLConnection"), "No URL connection is present"),
-                    () -> assertFalse(source.contains("Socket"), "No socket class is present"));
+            assertAll("The named findings of the broken fixture",
+                    () -> assertEquals("asciidoc.xref", finding(findings, 4).rule(),
+                            "The missing xref is the named xref finding"),
+                    () -> assertEquals("asciidoc.anchor", finding(findings, 5).rule(),
+                            "The missing anchor is the named anchor finding"),
+                    () -> assertEquals("asciidoc.target", finding(findings, 6).rule(),
+                            "The missing link is the named target finding"),
+                    () -> assertEquals("asciidoc.target", finding(findings, 7).rule(),
+                            "The missing include is the named target finding"),
+                    () -> assertEquals("asciidoc.target", finding(findings, 8).rule(),
+                            "The missing image is the named target finding"),
+                    () -> assertEquals("asciidoc.attribute", finding(findings, 9).rule(),
+                            "The undefined attribute is the named attribute finding"),
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
+                                    && finding.line() >= 10),
+                            "The external-URL lines yield no finding"));
+        }
+    }
+
+    @Nested
+    @DisplayName("conformance of the internal records")
+    class Conformance {
+
+        @Test
+        @DisplayName("keeps the resolution path nullable and the anchor failure nullable")
+        void internalRecordsCarryNullableMembers() throws Exception {
+            var resolution = Class.forName(
+                    "de.planmarshall.core.domain.documentation.AsciidocLinkChecker$Resolution");
+            var path = Arrays.stream(resolution.getRecordComponents())
+                    .filter(component -> "path".equals(component.getName())).findFirst().orElseThrow();
+            var lookup = Class.forName(
+                    "de.planmarshall.core.domain.documentation.AsciidocLinkChecker$AnchorLookup");
+            var failure = Arrays.stream(lookup.getRecordComponents())
+                    .filter(component -> "failure".equals(component.getName())).findFirst().orElseThrow();
+
+            assertAll("The internal record components",
+                    () -> assertEquals(Path.class, path.getType(), "The resolution path is a Path, not an Optional"),
+                    () -> assertTrue(isNullable(path), "The resolution path carries @Nullable"),
+                    () -> assertEquals(String.class, failure.getType(), "The anchor failure is a String"),
+                    () -> assertTrue(isNullable(failure), "The anchor failure carries @Nullable"));
         }
 
-        private static String checkerSource() throws IOException {
-            var relative = Path.of("src/main/java/de/planmarshall/core/domain/documentation/AsciidocLinkChecker.java");
-            var directory = Path.of("").toAbsolutePath();
-            while (directory != null) {
-                if (Files.isRegularFile(directory.resolve(relative))) {
-                    return Files.readString(directory.resolve(relative), UTF_8);
-                }
-                var moduleRelative = directory.resolve("pm-core").resolve(relative);
-                if (Files.isRegularFile(moduleRelative)) {
-                    return Files.readString(moduleRelative, UTF_8);
-                }
-                directory = directory.getParent();
-            }
-            throw new IllegalStateException("the checker source is not reachable from the test working directory");
+        private static boolean isNullable(RecordComponent component) {
+            return component.getAnnotatedType().isAnnotationPresent(Nullable.class)
+                    || component.isAnnotationPresent(Nullable.class);
         }
     }
 
@@ -520,6 +580,57 @@ class AsciidocLinkCheckerTest {
                             "The sentinel finding names its target");
                 }, "The macro scanning finishes within the stated bound");
             }
+        }
+
+        @Test
+        @DisplayName("scans a one-mebibyte anchor-macro line linearly and keeps its sentinel anchor")
+        void anchorMacroScanIsLinear() {
+            var sentinel = " anchor:sentinel[]";
+            var runLength = BoundedDocumentRead.MAX_BYTES - sentinel.length();
+            var line = "anchor:".repeat(runLength / 7) + sentinel;
+
+            var anchors = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                    () -> AsciidocLinkChecker.extractAnchors(line),
+                    "The one-mebibyte anchor scan finishes in time");
+
+            assertTrue(anchors.contains("sentinel"), "The sentinel anchor is produced after the long run");
+        }
+
+        @Test
+        @DisplayName("scans a one-mebibyte angle-bracket heading linearly and keeps its sentinel anchor")
+        void headingHtmlTagScanIsLinear() {
+            var prefix = "== ";
+            var suffix = " Sentinel";
+            var runLength = BoundedDocumentRead.MAX_BYTES - prefix.length() - suffix.length();
+            var line = prefix + "<".repeat(runLength) + suffix;
+            var text = "= Doc\n\n" + line + "\n";
+
+            var anchors = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                    () -> AsciidocLinkChecker.extractAnchors(text),
+                    "The one-mebibyte heading scan finishes in time");
+
+            assertTrue(anchors.contains("_sentinel"), "The sentinel heading anchor is produced after the run");
+        }
+
+        @Test
+        @DisplayName("records an explicit anchor macro and ignores an empty or whitespace target")
+        void anchorMacrosRecordTheirId() {
+            var anchors = AsciidocLinkChecker.extractAnchors("anchor:macro-id[] anchor: [x] anchor:[]\n");
+
+            assertEquals(Set.of("macro-id"), anchors, "Only the well-formed anchor macro is recorded");
+        }
+
+        @Test
+        @DisplayName("does not open a fence on a line of four backticks")
+        void fourBackticksDoNotOpenFence(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("source.adoc"), "````\nSee xref:missing.adoc[x].\n````\n", UTF_8);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The four-backtick lines",
+                    () -> assertEquals(1, findings.size(), "The xref between four-backtick lines is checked"),
+                    () -> assertEquals(2, findings.getFirst().line(), "The xref on line 2 is reported"),
+                    () -> assertEquals("asciidoc.xref", findings.getFirst().rule(), "The xref keeps its rule"));
         }
 
         @Test
@@ -767,6 +878,60 @@ class AsciidocLinkCheckerTest {
                             "An outside-roots target is a warning"),
                     () -> assertEquals(Severity.ERROR, finding(findings, 4).severity(),
                             "A missing inside target is an error"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("keeps in-root canonicalization failures as missing-target errors")
+        void inRootCanonicalizationFailuresAreMissingTargets(@TempDir Path base) throws Exception {
+            var root = base.resolve("repo");
+            Files.createDirectories(root);
+            Files.writeString(root.resolve("README.md"), CoreGenerators.lowerCaseWords(1, 3).next(), UTF_8);
+            Files.createSymbolicLink(root.resolve("loop-a"), root.resolve("loop-b"));
+            Files.createSymbolicLink(root.resolve("loop-b"), root.resolve("loop-a"));
+            Files.writeString(root.resolve("source.adoc"), "See link:README.md/x[through-file].\nSee link:"
+                    + "a".repeat(10_000) + "[long].\nSee link:loop-a[loop].\n", UTF_8);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The in-root canonicalization failures",
+                    () -> assertEquals("asciidoc.target", finding(findings, 1).rule(),
+                            "A path through a regular file is a missing target"),
+                    () -> assertEquals(Severity.ERROR, finding(findings, 1).severity(),
+                            "A path through a regular file is an error"),
+                    () -> assertEquals("asciidoc.target", finding(findings, 2).rule(),
+                            "A name too long is a missing target"),
+                    () -> assertEquals(Severity.ERROR, finding(findings, 2).severity(),
+                            "A name too long is an error"),
+                    () -> assertEquals("asciidoc.target", finding(findings, 3).rule(),
+                            "A symlink loop is a missing target"),
+                    () -> assertEquals(Severity.ERROR, finding(findings, 3).severity(),
+                            "A symlink loop is an error"));
+        }
+
+        @Test
+        @DisplayName("reports an xref and angle target outside the roots as a warning")
+        void xrefTargetsOutsideTheRootsAreWarnings(@TempDir Path base) throws Exception {
+            var root = base.resolve("repo");
+            Files.createDirectories(root);
+            Files.writeString(base.resolve("outside.adoc"), "= Outside\n\n== Section\n", UTF_8);
+            Files.writeString(root.resolve("source.adoc"), """
+                    See xref:../outside.adoc#missing[missing].
+                    See <<../outside.adoc#missing>>.
+                    """, UTF_8);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The outside xref targets",
+                    () -> assertEquals(2, findings.size(), "Both outside xref forms yield one finding each"),
+                    () -> assertEquals("asciidoc.target-outside-roots", finding(findings, 1).rule(),
+                            "An outside xref target uses the outside-roots rule"),
+                    () -> assertEquals(Severity.WARNING, finding(findings, 1).severity(),
+                            "An outside xref target is a warning"),
+                    () -> assertEquals("asciidoc.target-outside-roots", finding(findings, 2).rule(),
+                            "An outside angle target uses the outside-roots rule"),
+                    () -> assertEquals(Severity.WARNING, finding(findings, 2).severity(),
+                            "An outside angle target is a warning"));
         }
     }
 }

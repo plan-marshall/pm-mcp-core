@@ -53,10 +53,15 @@ below the reported total is exactly the repositories the credential cannot see, 
 make is `NOT_VISIBLE` as well, because the read then cannot show the list to be whole. A rate limit is the exception:
 it is its own outcome and keeps the forge's reset instant, so a rate-limited probe fails the read instead of answering
 `not_visible`. GitHub returns `total_private_repos` to an owner only and omits it for an installation token; where
-`total_private_repos` is absent, the read cannot show that no private repository sits outside the installation and
-therefore answers `NOT_VISIBLE` rather than `COMPLETE` (even for an empty list matching `public_repos == 0`). Only an
-answer carrying both `public_repos` and `total_private_repos` with `listed >= public_repos + total_private_repos`
-proves `COMPLETE`.
+`total_private_repos` is absent, the owner-totals read cannot show that no private repository sits outside the
+installation. An App installation credential has a second proof: its own repository read
+(`GET /installation/repositories`) answers `repository_selection` and `total_count`. Only a selection of `all` whose
+`total_count` the listed repositories reach proves the visible set is the whole set the credential can read; a selected
+subset, an absent `repository_selection`, an absent `total_count` or a total above the list all stay `NOT_VISIBLE`
+(amended by PLAN-PV-08, operator's word of 2026-12-16; the `repository_selection` member is taken as the GitHub App
+installation API's documented shape — no live response is recorded in this repository — and the proof keeps the
+fail-closed answer whenever the member is absent). A token credential other than an App installation token has no such
+proof and stays `NOT_VISIBLE` when `total_private_repos` is absent.
 
 === A path that is no file is a closed refusal
 `ci.repo-file` answers a directory, a symbolic link and a submodule as `REJECTED` with one of the closed
@@ -105,7 +110,10 @@ names `issues: write`, so no new App permission is asked for.
 A consumer that needs the whole population treats every value but `COMPLETE` as unknown; the module's guards
 (`CiOperationListTest`, `CiOperationConformanceTest`) keep the four rows `built`; the completeness type is shared with
 the check read, so a fifth value has to be added deliberately and the type's own test names the closed set. The
-GitLab file read costs one tree read beside the file read, which is the price of classifying the entry at all.
+GitHub App installation credential adds the `repository_selection`/`total_count` proof in `GitHubClient`: `all` with the
+listed count reaching the total is `COMPLETE`; a selected subset and an absent member stay `NOT_VISIBLE`, as does a
+token credential without `total_private_repos`. The GitLab file read costs one tree read beside the file read, which is
+the price of classifying the entry at all.
 
 == Source
 

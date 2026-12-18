@@ -1,0 +1,63 @@
+= ADR 005: The Forgejo Request Shapes Follow the Forge's API
+:nofooter:
+
+== Status
+
+Accepted. The shapes are the documented Forgejo v11.0.0 API shapes; no recorded live Forgejo response is carried in this
+repository, so the ordering and absent-member details remain assumptions of the adapter.
+
+== Date
+
+2026-12-17.
+
+== Context
+
+The Forgejo finalize operations and granted reads were first built against the contract without the forge's exact
+request and response shapes. An API review found six places where the request or the reading of the answer drifted from
+Forgejo v11.0.0: the create-pull-request call has no `draft` member; a branch-wide duplicate lookup can be cut at the
+list page bound; the commit-statuses endpoint returns the status history; the issue-comments endpoint returns all
+comments in ascending creation order and ignores pagination; the contents resource answers a directory with a JSON
+array; and the list reads can carry a `null` entry before the entry validators run.
+
+== Decision
+
+* `ci.pr-create` rejects a draft request before anything is sent and sends no `draft` member: Forgejo's create call has no
+  such member, and a draft exists only through a configured title prefix the adapter does not guess. The existing
+  pull-request lookup must be complete before creating: a lookup cut at the page cap is `FAILED` and no creation request
+  is sent, because the forge checks duplicate head/base pairs only and does not enforce the contract's branch-wide rule.
+* `ci.checks` reads the commit-statuses endpoint and keeps the latest status of each context: the row with the highest
+  `id` when the answer carries ids, otherwise the first seen (the endpoint's newest-first order). The page cap stays a
+  `PAGE_CAP` incompleteness, counted over the raw rows so the total check is not confused with the deduplicated count.
+* The issue-comments read is one unpaged request; Forgejo returns all issue comments and ignores `limit` and `page`. The
+  answer is in ascending creation order, so the client reverses it to newest-first, which is the order the close retry
+  relies on.
+* The contents resource answers a directory as a JSON array; the client reads an array as the directory entry, which the
+  adapter refuses with the closed directory refusal. Path segments are percent-encoded with `%20` (not form `+`), because
+  Forgejo decodes the path with path unescaping; the query ref keeps its query encoding.
+* A list page carrying a `null` entry is `FAILED` before the immutable copy, instead of throwing a
+  `NullPointerException` outside the `Result` contract.
+
+== Alternatives Considered
+
+* *Send `draft` anyway and trust the forge to ignore it.* Rejected: a request with `draft: true` would create a non-draft
+  pull request and report success.
+* *Guess a title prefix for a draft.* Rejected: the prefix is configured per forge instance and no recorded response shows
+  the default; rejecting the unsupported variant is fail-closed.
+* *Create after a cut duplicate lookup.* Rejected: an open pull request of the head beyond the page cap would get a
+  second one, violating the contract.
+* *Keep the first status row per context blindly.* Rejected: the history is not guaranteed to be ordered; the explicit id
+  comparison selects the newest row, with the documented first-seen fallback.
+* *Keep ascending comment order and select the last match.* Rejected: the contract's comment read is newest-first, and
+  the provider reuses the first marker.
+
+== Consequences
+
+The Forgejo finalize operations fail closed where the forge cannot prove the contract's absence of a duplicate, refuse a
+draft request the forge cannot express, read each check's newest status, and read comments newest-first in one request.
+A live Forgejo release whose response shapes differ stays covered by the existing `FAILED` answers and the adapter's
+assumptions are recorded here.
+
+== Source
+
+PLAN-PV-08 deliverable 2 and 3; review findings of PR #1046 on `ForgejoClient` and `ForgejoCiProvider`; Forgejo v11.0.0
+API documentation (create pull request, commit statuses, issue comments, contents, listed answers).

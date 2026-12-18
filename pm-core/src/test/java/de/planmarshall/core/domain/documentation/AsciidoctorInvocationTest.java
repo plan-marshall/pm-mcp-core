@@ -103,6 +103,36 @@ class AsciidoctorInvocationTest {
     }
 
     @Test
+    @DisplayName("refuses a relative executable path of the enrolled asciidoctor script")
+    void relativeScriptPathIsRefused() {
+        var relativeScript = new HostTool(HostToolName.ASCIIDOCTOR, "bin/asciidoctor", ASCIIDOCTOR_DIGEST,
+                Interpreter.RUBY, null);
+        var invocation = AsciidoctorInvocation.prepare(enrolmentWith(List.of(ruby(), relativeScript)), "guide.adoc");
+
+        var missing = assertInstanceOf(Missing.class, invocation, "A relative script path is refused");
+        assertAll("The relative script refusal",
+                () -> assertTrue(missing.outcome().detail().contains("asciidoctor"),
+                        "The detail names the asciidoctor script"),
+                () -> assertTrue(missing.outcome().detail().contains("absolute"),
+                        "The detail names the absolute-path requirement"));
+    }
+
+    @Test
+    @DisplayName("refuses an interpreter path that is not a valid path")
+    void invalidInterpreterPathIsRefused() {
+        var invalidRuby = new HostTool(HostToolName.RUBY, "/opt/fixture/bin/ru\u0000by", RUBY_DIGEST, null, null);
+        var invocation = AsciidoctorInvocation.prepare(
+                enrolmentWith(List.of(invalidRuby, asciidoctor(Interpreter.RUBY))), "guide.adoc");
+
+        var missing = assertInstanceOf(Missing.class, invocation, "An invalid interpreter path is refused");
+        assertAll("The invalid interpreter path",
+                () -> assertTrue(missing.outcome().detail().contains("Ruby interpreter"),
+                        "The detail names the Ruby interpreter"),
+                () -> assertTrue(missing.outcome().detail().contains("absolute"),
+                        "The detail names the absolute-path requirement"));
+    }
+
+    @Test
     @DisplayName("reports capability_missing when asciidoctor is not enrolled")
     void missingAsciidoctorIsCapabilityMissing() {
         var invocation = AsciidoctorInvocation.prepare(enrolmentWith(List.of(ruby())), "guide.adoc");
