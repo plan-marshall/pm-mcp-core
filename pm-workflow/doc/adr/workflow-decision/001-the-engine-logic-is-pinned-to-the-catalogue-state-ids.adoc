@@ -1,0 +1,46 @@
+= ADR 001: The Engine Logic Is Pinned to the Catalogue's State Ids
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-18
+
+== Context
+
+The unit `decision` names its states `decision.interpret`, `decision.read-back`, `decision.clarify`,
+`decision.confirm`, `decision.record`, `decision.answer` and `decision.announce` (State Catalogue § Unit `decision`).
+The engine logic behind them is plain Java in `pm-workflow` (`workflow.decision`) and is called through the primitive
+registry by the assembly's unit; the state ids, the decision point `decision.interpret`, the act names and the wire
+names of results and answers are the contract the catalogue and the decision-log schema state. If the classes named
+their own states or values, the unit text and the engine could drift apart without a build failure.
+
+== Decision
+
+The engine classes of `de.planmarshall.workflow.decision` expose the catalogue's state ids, the decision point, the act
+names and the wire names as constants and return results carrying the state id they enter: `OwnWordsInterpretation`
+pins `decision.interpret` and `decision.clarify`, `ReadBack` `decision.read-back`, `DecisionConfirmation`
+`decision.confirm`, `decision.record` and `decision.answer`, and `NoneFitsAndLater` `decision.answer`,
+`decision.record` and `decision.announce`. Each result answers the state id of the catalogue transition it realises,
+so the unit binds to the same vocabulary and the tests assert against it.
+
+== Alternatives Considered
+
+Passing the state ids from the unit text into every class was rejected: the state ids are compiled into the catalogue and
+the engine, and a free string parameter could carry a state the unit does not have. Repeating the state ids in the unit
+text alone was rejected: the engine tests would then verify a contract that lives nowhere in code.
+
+== Consequences
+
+A new state id or a changed transition in the catalogue must change the constants and the result types of this package in
+the same change. The tests name the state ids as contract; the unit text stays the assembly's.
+
+== Source
+
+Work package `doc/plans/decision-engine.adoc`;
+`doc/specification/state-catalogue/16-decision.adoc` § Unit `decision`;
+`doc/specification/model-work/06-envelopes-questions-deadlines.adoc` § Answers in the Operator's Own Words, § The Decision
+Structure, § Delivery to the Operator.
