@@ -448,46 +448,85 @@ public class OwnWordsInterpretation {
     }
 
     /**
+     * The decision and evidence target of an interpretation's decided line.
+     *
+     * @param decisionId  the allocated decision id
+     * @param questionId  the question id of the part
+     * @param partKind    the decision kind of the part the words answer
+     * @param factsDigest the facts snapshot digest, 64 hex digits
+     * @param uris        the evidence URIs, each starting with {@code pm://}
+     * @since 0.1
+     */
+    @Builder
+    public record Target(String decisionId, String questionId, DecisionPart.DecisionKind partKind, String factsDigest,
+            List<String> uris) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public Target {
+            Objects.requireNonNull(decisionId, "decisionId");
+            Objects.requireNonNull(questionId, "questionId");
+            Objects.requireNonNull(partKind, "partKind");
+            Objects.requireNonNull(factsDigest, "factsDigest");
+            uris = List.copyOf(uris);
+        }
+    }
+
+    /**
+     * The execution identity of the interpreting task.
+     *
+     * @param queueTaskId the interpreting task, {@code qt-} and 16 hex digits
+     * @param harness     the harness of the interpreting task
+     * @param model       the model of the interpreting task
+     * @param effort      the effort of the interpreting task
+     * @since 0.1
+     */
+    @Builder
+    public record TaskIdentity(String queueTaskId, String harness, String model, String effort) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public TaskIdentity {
+            Objects.requireNonNull(queueTaskId, "queueTaskId");
+            Objects.requireNonNull(harness, "harness");
+            Objects.requireNonNull(model, "model");
+            Objects.requireNonNull(effort, "effort");
+        }
+    }
+
+    /**
      * Builds the one {@code decided} line of the decision point {@code decision.interpret} for a checked result. The
      * line is the same whether or not the operator confirms the result at the read-back; a result that failed its
      * check is recorded as {@code unclear}. The decision kind is the question's kind, and the decider names the
      * interpreting task's harness, model and effort beside its queue task.
      *
-     * @param decisionId  the allocated decision id
-     * @param questionId  the question id of the part
-     * @param partKind    the decision kind of the part the words answer
-     * @param checked     the check of the role's result
-     * @param factsDigest the facts snapshot digest, 64 hex digits
-     * @param uris        the evidence URIs, each starting with {@code pm://}
-     * @param queueTaskId the interpreting task, {@code qt-} and 16 hex digits
-     * @param harness     the harness of the interpreting task
-     * @param model       the model of the interpreting task
-     * @param effort      the effort of the interpreting task
-     * @param at          when the decision was taken
+     * @param target  the decision and evidence target of the line
+     * @param checked the check of the role's result
+     * @param task    the execution identity of the interpreting task
+     * @param at      when the decision was taken
      * @return the decided record
      */
-    public static DecisionRecord decidedLine(String decisionId, String questionId, DecisionPart.DecisionKind partKind,
-            Checked checked, String factsDigest, List<String> uris, String queueTaskId, String harness, String model,
-            String effort, Instant at) {
-        Objects.requireNonNull(partKind, "partKind");
+    public static DecisionRecord decidedLine(Target target, Checked checked, TaskIdentity task, Instant at) {
+        Objects.requireNonNull(target, "target");
         Objects.requireNonNull(checked, "checked");
+        Objects.requireNonNull(task, "task");
         var effective = checked.effective();
-        var decisionKind = DecisionRecord.DecisionKind.fromWireName(partKind.wireName())
-                .orElseThrow(() -> new IllegalArgumentException("not a decision kind: " + partKind.wireName()));
+        var decisionKind = DecisionRecord.DecisionKind.fromWireName(target.partKind().wireName())
+                .orElseThrow(() -> new IllegalArgumentException("not a decision kind: " + target.partKind().wireName()));
         var decider = Decider.builder().kind(DeciderKind.ROLE).role(INTERPRET_ROLE)
-                .harness(Objects.requireNonNull(harness, "harness"))
-                .model(Objects.requireNonNull(model, "model"))
-                .effort(Objects.requireNonNull(effort, "effort"))
-                .queueTaskId(queueTaskId).build();
+                .harness(task.harness()).model(task.model()).effort(task.effort())
+                .queueTaskId(task.queueTaskId()).build();
         return DecisionRecord.builder()
                 .event(DecisionRecord.Event.DECIDED)
-                .decisionId(decisionId)
+                .decisionId(target.decisionId())
                 .decisionPoint(DECISION_POINT)
                 .stateId(INTERPRET_STATE)
-                .subject(new Subject(SubjectKind.QUESTION, Objects.requireNonNull(questionId, "questionId")))
+                .subject(new Subject(SubjectKind.QUESTION, target.questionId()))
                 .decisionKind(decisionKind)
                 .decider(decider)
-                .evidence(new Evidence(Objects.requireNonNull(factsDigest, "factsDigest"), uris))
+                .evidence(new Evidence(target.factsDigest(), target.uris()))
                 .measurements(checked.measurements())
                 .choice(effective.kind().wireName())
                 .confidence(effective.confidence())

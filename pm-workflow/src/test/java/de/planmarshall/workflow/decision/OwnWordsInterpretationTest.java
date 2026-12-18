@@ -340,8 +340,12 @@ class OwnWordsInterpretationTest {
             var model = CoreGenerators.lowerCaseWords(3, 10).next();
             var effort = CoreGenerators.lowerCaseWords(3, 10).next();
             var checked = OwnWordsInterpretation.check(part, words, outcome);
-            var line = OwnWordsInterpretation.decidedLine("D-0001", "Q-001", part.decisionKind(), checked,
-                    FACTS_DIGEST, List.of("pm://plan/fix-relay/request"), QUEUE_TASK, harness, model, effort, AT);
+            var target = OwnWordsInterpretation.Target.builder().decisionId("D-0001").questionId("Q-001")
+                    .partKind(part.decisionKind()).factsDigest(FACTS_DIGEST)
+                    .uris(List.of("pm://plan/fix-relay/request")).build();
+            var task = OwnWordsInterpretation.TaskIdentity.builder().queueTaskId(QUEUE_TASK).harness(harness)
+                    .model(model).effort(effort).build();
+            var line = OwnWordsInterpretation.decidedLine(target, checked, task, AT);
 
             assertAll("Each result yields its decided line",
                     () -> assertEquals(DecisionRecord.Event.DECIDED, line.event(),
@@ -372,9 +376,13 @@ class OwnWordsInterpretationTest {
             var effort = CoreGenerators.lowerCaseWords(3, 10).next();
             var checked = OwnWordsInterpretation.check(part, words,
                     result(ResultKind.OPTION, branchKey(), null, words));
+            var target = OwnWordsInterpretation.Target.builder().decisionId("D-0001").questionId("Q-001")
+                    .partKind(part.decisionKind()).factsDigest(FACTS_DIGEST)
+                    .uris(List.of("pm://plan/fix-relay/request")).build();
+            var task = OwnWordsInterpretation.TaskIdentity.builder().queueTaskId(QUEUE_TASK).harness(harness)
+                    .model(model).effort(effort).build();
 
-            var line = OwnWordsInterpretation.decidedLine("D-0001", "Q-001", part.decisionKind(), checked,
-                    FACTS_DIGEST, List.of("pm://plan/fix-relay/request"), QUEUE_TASK, harness, model, effort, AT);
+            var line = OwnWordsInterpretation.decidedLine(target, checked, task, AT);
 
             assertAll("A failed check is recorded unclear",
                     () -> assertEquals("unclear", line.choice(), "the choice is unclear"),
