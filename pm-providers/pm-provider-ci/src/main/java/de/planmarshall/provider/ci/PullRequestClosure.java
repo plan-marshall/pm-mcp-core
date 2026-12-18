@@ -22,7 +22,7 @@ import org.jspecify.annotations.Nullable;
  * checks existing comments before posting on an open pull request, so it posts no second comment (module ADR
  * {@code provider-ci/021}). A cut newest-first comment read that shows no marker posts the marked comment once and
  * closes, as the marker is by construction among the newest comments; every outcome that posted a comment carries its
- * id (the former unknown-id factory was removed by PLAN-PV-18 deliverable 5).
+ * id.
  *
  * @param outcome   the closed outcome
  * @param commentId the id of the posted reason comment; required for {@link Outcome#CLOSED} and

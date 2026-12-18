@@ -630,72 +630,74 @@ public final class GitHubClient {
                 .orElse(null);
         @Nullable String statusCheckRollupState = rollup == null ? null
                 : Json.string(rollup, STATE).filter(value -> !value.isBlank()).orElse(null);
-        @Nullable RequiredChecks requiredChecks = requiredChecksOf(rollup);
+        Optional<RequiredChecks> requiredChecks = requiredChecksOf(rollup);
         return Result.ok(ObservationPayload.builder().state(state.get()).baseBranch(baseBranch.get())
                 .headSha(headSha.get()).mergeStateStatus(mergeStateStatus)
                 .inMergeQueue(Json.at(pullRequest, "mergeQueueEntry").isPresent()).mergeCommitSha(mergeCommitSha)
                 .reviewDecision(reviewDecision).statusCheckRollupState(statusCheckRollupState)
-                .requiredChecks(requiredChecks).build());
+                .requiredChecks(requiredChecks.orElse(null)).build());
     }
 
     /**
      * Reads the required checks of the head commit's check rollup from its contexts: a source that does not name every
      * check's required flag — an absent contexts connection, a truncated page ({@code hasNextPage: true}), a node
-     * without {@code isRequired}, or a context kind the read does not know — answers {@code null}, never a guessed
-     * list.
+     * without {@code isRequired}, a context kind the read does not know, or a required check without its status or
+     * conclusion — is empty, never a guessed list.
      */
-    private static @Nullable RequiredChecks requiredChecksOf(@Nullable Object rollup) {
+    private static Optional<RequiredChecks> requiredChecksOf(@Nullable Object rollup) {
         Object contexts = Json.at(rollup, "contexts").orElse(null);
         if (!(contexts instanceof Map<?, ?>)) {
-            return null;
+            return Optional.empty();
         }
         if (!(Json.at(contexts, "pageInfo", "hasNextPage").orElse(null) instanceof Boolean hasNext) || hasNext) {
-            return null;
+            return Optional.empty();
         }
         if (!(Json.at(contexts, "nodes").orElse(null) instanceof List<?> nodes)) {
-            return null;
+            return Optional.empty();
         }
         boolean pending = false;
         boolean failed = false;
         for (Object node : nodes) {
             if (!(Json.at(node, "isRequired").orElse(null) instanceof Boolean required)) {
-                return null;
+                return Optional.empty();
+            }
+            String type = Json.string(node, "__typename").orElse("");
+            if (!"CheckRun".equals(type) && !"StatusContext".equals(type)) {
+                return Optional.empty();
             }
             if (!required) {
                 continue;
             }
-            String type = Json.string(node, "__typename").orElse("");
-            switch (type) {
-                case "CheckRun" -> {
-                    String status = Json.string(node, "status").orElse("");
-                    if (status.isBlank()) {
-                        return null;
+            if ("CheckRun".equals(type)) {
+                String status = Json.string(node, "status").orElse("");
+                if (status.isBlank()) {
+                    return Optional.empty();
+                }
+                if (!"COMPLETED".equals(status)) {
+                    pending = true;
+                } else {
+                    String conclusion = Json.string(node, "conclusion").orElse("");
+                    if (conclusion.isBlank()) {
+                        return Optional.empty();
                     }
-                    if (!"COMPLETED".equals(status)) {
-                        pending = true;
-                    } else if (FAILED_CHECK_RUN_CONCLUSIONS
-                            .contains(Json.string(node, "conclusion").orElse(""))) {
+                    if (FAILED_CHECK_RUN_CONCLUSIONS.contains(conclusion)) {
                         failed = true;
                     }
                 }
-                case "StatusContext" -> {
-                    String state = Json.string(node, "state").orElse("");
-                    if (state.isBlank()) {
-                        return null;
-                    }
-                    if ("PENDING".equals(state) || "EXPECTED".equals(state)) {
-                        pending = true;
-                    }
-                    if ("FAILURE".equals(state) || "ERROR".equals(state)) {
-                        failed = true;
-                    }
+            } else {
+                String state = Json.string(node, "state").orElse("");
+                if (state.isBlank()) {
+                    return Optional.empty();
                 }
-                default -> {
-                    return null;
+                if ("PENDING".equals(state) || "EXPECTED".equals(state)) {
+                    pending = true;
+                }
+                if ("FAILURE".equals(state) || "ERROR".equals(state)) {
+                    failed = true;
                 }
             }
         }
-        return new RequiredChecks(pending, failed);
+        return Optional.of(new RequiredChecks(pending, failed));
     }
 
     /**
@@ -806,7 +808,7 @@ public final class GitHubClient {
             return Result.of(Result.Outcome.FAILED, "the comment read's last page lies outside the origin");
         }
         Optional<Integer> page = pageNumber(lastUri);
-        if (page.isPresent() && page.get() <= 1) {
+        if (page.isPresent() && page.get() == 1) {
             return Result.ok(firstPage.value(), true);
         }
         Response lastResponse = http.get(lastUri.toString());
@@ -852,7 +854,8 @@ public final class GitHubClient {
         for (String pair : query.split("&")) {
             if (pair.startsWith("page=")) {
                 try {
-                    return Optional.of(Integer.parseInt(pair.substring("page=".length())));
+                    int page = Integer.parseInt(pair.substring("page=".length()));
+                    return page >= 1 ? Optional.of(page) : Optional.empty();
                 } catch (NumberFormatException _) {
                     return Optional.empty();
                 }

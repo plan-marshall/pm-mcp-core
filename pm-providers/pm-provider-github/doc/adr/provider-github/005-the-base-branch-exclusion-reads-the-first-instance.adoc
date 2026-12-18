@@ -1,4 +1,4 @@
-= 005 — The Base-Branch Exclusion Reads the First Instance
+= 005 — The Base-Branch Exclusion Needs Positive Evidence on the Base Reference
 :nofooter:
 
 Status:: Accepted
@@ -50,15 +50,17 @@ documentation. The read and the fixtures make these assumptions, none of them sh
 == Alternatives Considered
 
 * *Use the alert's `ref` or `created_at` to tell a new alert.* Rejected: an alert's creation belongs to the repository,
-  and a base-branch alert can have instances on both references; the first instance is the specification's rule.
+  and a base-branch alert can have instances on both references; an alert is excluded only when a complete instances
+  read carries an instance on the base reference, whatever its list order.
 * *Query the base branch's alerts and subtract by alert number.* Rejected: it doubles the reads and still cannot tell a
   base alert whose alert number a pull request re-used; the instances read answers the decision per alert.
 
 == Consequences
 
-Each configured alert of the pull request costs one instances read, plus one observation read of the pull request
-for the base branch; a base-branch alert costs the same read and is excluded by any instance on the base reference,
-not by its list position. Amended by PLAN-PV-18 deliverable 1 (operator decision of 2026-12-18).
+Each configured alert of the pull request costs one instances read, plus the two reads of one `CiProvider.prObserve`
+call (the GraphQL observation and the base branch's rules) for the base branch; a base-branch alert costs the same
+read and is excluded by any instance on the base reference, not by its list position. Amended by PLAN-PV-18
+deliverable 1 (operator decision of 2026-12-18).
 
 == Source
 

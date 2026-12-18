@@ -1,4 +1,4 @@
-= 007 — The Dismissal Is Refused Unless the First Instance Is on the Pull Request
+= 007 — The Dismissal Is Refused Unless Every Instance Is on the Pull Request
 :nofooter:
 
 Status:: Accepted
@@ -34,9 +34,9 @@ for the assembly that wires the responder (owed outside this repository), which 
 == Alternatives Considered
 
 * *Dismiss without re-reading the alert's instances.* Rejected: the ownership decision would rest on the issue read
-  taken earlier, while GitHub's alert lifetime can move the first instance; a repository-wide dismissal cannot be
-  undone by this adapter.
-* *Treat an incomplete instances read as the first instance seen.* Rejected: fail-closed on an irreversible write; an
+  taken earlier, while GitHub's alert lifetime can add an instance on another reference; a repository-wide dismissal
+  cannot be undone by this adapter.
+* *Treat an incomplete instances read as ownership evidence.* Rejected: fail-closed on an irreversible write; an
   incomplete read is not evidence the list is the whole one.
 * *Decide from the first instance alone.* Rejected (PLAN-PV-18 deliverable 1): GitHub's list order is not a
   contract, and a dismissal is repository-wide; only every instance on the pull request's references proves the

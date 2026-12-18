@@ -658,7 +658,8 @@ class GitHubCiOperationsTest {
 
         assertAll("the 201-comment close retry",
                 () -> assertTrue(result.isOk(), "the close answers with a closure value"),
-                () -> assertSame(PullRequestClosure.Outcome.CLOSED, result.value().outcome(), "the close succeeds"),
+                () -> assertSame(PullRequestClosure.Outcome.CLOSED, result.value().outcome(),
+                        "the close call succeeds with outcome"),
                 () -> assertEquals("991", result.value().commentId(), "comment 200's marker id is reused"),
                 () -> assertEquals(0, commentPosts(), "no second comment is posted"),
                 () -> assertEquals(3, commentReads(), "the first, last and previous pages are requested"));

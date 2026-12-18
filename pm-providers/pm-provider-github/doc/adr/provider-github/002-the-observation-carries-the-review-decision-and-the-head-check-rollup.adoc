@@ -20,8 +20,9 @@ commit's `statusCheckRollup { state }` through `commits(last: 1)`, read into
 that lacks one reads it as absent, never as a default class.
 
 *The widened permission, recorded.* `GitHubOperation.PULL_REQUEST_READ` carries `checks: read` and `statuses: read`
-beside `pull_requests: read`, `contents: read` and `metadata: read`, so the observation's `reviewDecision` and
-`statusCheckRollup { state }` are readable by the same credential that reads the pull request (PLAN-PV-18 deliverable 3).
+beside `pull_requests: read`, `contents: read` and `metadata: read`, so the observation's `statusCheckRollup` (its state
+and required-check contexts) is readable by the same credential that reads the pull request; `reviewDecision` is a
+pull-request field under `pull_requests: read` (PLAN-PV-18 deliverable 3).
 A token without both permissions fails `ci.pr-observe` and every follow-up read that uses `PULL_REQUEST_READ` — not
 only the refusal reading: the operation's read set is fixed per operation, so the failure hits the observation itself
 and the merge/enqueue follow-up reads alike. A GitHub App installation carries both permissions (`checks: read`,

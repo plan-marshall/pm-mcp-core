@@ -112,7 +112,8 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
      * @param reader     the GitHub client authenticated for {@link GitHubOperation#CODE_SCANNING_READ}
      * @param writer     the GitHub client authenticated with the user access token for the dismissal
      *                   ({@link GitHubOperation#CODE_SCANNING_DISMISS})
-     * @param ci         the CI provider of the module, the source of the head's {@code ci.checks} read
+     * @param ci         the CI provider of the module, the source of the head's {@code ci.checks} read and of the
+     *                   pull request observation ({@code prObserve}) that names the base branch reference
      * @param planId     the id of the plan the dismissal comment names, non-blank
      * @param clock      the clock of the observation and finding creation instants
      * @throws NullPointerException     if an argument is {@code null}

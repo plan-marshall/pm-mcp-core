@@ -1075,18 +1075,24 @@ class GitHubClientTest {
                     + "{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"build\","
                     + "\"status\":\"IN_PROGRESS\"}]}}")));
             graphql(json(200, observationBody("{\"state\":\"PENDING\",\"contexts\":{\"pageInfo\":"
-                    + "{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"UnknownCheck\",\"isRequired\":true}]}}")));
+                    + "{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"UnknownCheck\",\"isRequired\":false}]}}")));
+            graphql(json(200, observationBody("{\"state\":\"FAILURE\",\"contexts\":{\"pageInfo\":"
+                    + "{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"build\","
+                    + "\"status\":\"COMPLETED\",\"isRequired\":true}]}}")));
             graphql(json(200, observationBody("{\"state\":\"PENDING\"}")));
 
             var truncated = client.pullRequestObservation(owner, repository, number()).value();
             var missingFlag = client.pullRequestObservation(owner, repository, number()).value();
             var unknownKind = client.pullRequestObservation(owner, repository, number()).value();
+            var missingConclusion = client.pullRequestObservation(owner, repository, number()).value();
             var noContexts = client.pullRequestObservation(owner, repository, number()).value();
 
             assertAll("the unnamed required checks",
                     () -> assertNull(truncated.requiredChecks(), "a truncated context page names no required checks"),
                     () -> assertNull(missingFlag.requiredChecks(), "an absent required flag names no required checks"),
                     () -> assertNull(unknownKind.requiredChecks(), "an unknown context kind names no required checks"),
+                    () -> assertNull(missingConclusion.requiredChecks(),
+                            "a completed check without conclusion names none"),
                     () -> assertNull(noContexts.requiredChecks(), "an absent contexts block names no required checks"));
         }
 

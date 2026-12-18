@@ -410,7 +410,12 @@ class GitHubCodeScanningProviderTest {
                     () -> assertEquals(1, first.value().size(), "tool A's alert is served and read"),
                     () -> assertEquals("101", issueKey(first.value().getFirst()),
                             "the served alert keeps its alert number"),
-                    () -> assertEquals(first.value().size(), second.value().stream()
+                    () -> assertEquals(first.value().size(), second.value().size(),
+                            "the second poll returns the same number of findings"),
+                    () -> assertEquals(first.value().stream().map(GitHubCodeScanningProviderTest::issueKey).toList(),
+                            second.value().stream().map(GitHubCodeScanningProviderTest::issueKey).toList(),
+                            "the second poll returns the same issue keys"),
+                    () -> assertEquals(second.value().size(), second.value().stream()
                             .map(GitHubCodeScanningProviderTest::issueKey).distinct().count(),
                             "the second poll files no duplicate issue key"),
                     () -> verify(ci));
