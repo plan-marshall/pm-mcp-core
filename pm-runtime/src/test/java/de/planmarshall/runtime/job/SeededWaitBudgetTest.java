@@ -127,6 +127,14 @@ class SeededWaitBudgetTest {
     }
 
     @Test
+    @DisplayName("the pure expected duration answers empty for a review-bot wait")
+    void pureReviewBotWaitHasNoExpectedDuration() {
+        var expected = SeededWaitBudget.expectedDuration(WaitKind.REVIEW_BOT, 1000L, 100L);
+
+        assertEquals(Optional.empty(), expected, "a pure review-bot wait is never seeded");
+    }
+
+    @Test
     @DisplayName("refuses a figure below one second")
     void refusesAShortFigure() {
         assertAll(

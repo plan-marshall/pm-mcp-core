@@ -11,6 +11,7 @@ package de.planmarshall.runtime.job;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -63,5 +64,19 @@ class VerifiedJobRecordsTest {
                 "the builder refuses a missing workingDirectory");
 
         assertEquals("workingDirectory", refusal.getMessage(), "the refusal names component workingDirectory");
+    }
+
+    @Test
+    @DisplayName("the builder refuses an empty argument vector")
+    void verifiedJobBuilderRefusesEmptyArgv() {
+        var workingDirectory = Path.of("/tmp", Generators.letterStrings(1, 20).next());
+        var enrolment = CoreGenerators.projectEnrolments().next();
+        var builder = VerifiedJob.builder().workingDirectory(workingDirectory).argv(List.of()).enrolment(enrolment);
+
+        var refusal = assertThrows(IllegalArgumentException.class, builder::build,
+                "the builder refuses an empty argument vector");
+
+        assertTrue(refusal.getMessage().contains("at least the executable"),
+                "The refusal names the missing executable");
     }
 }

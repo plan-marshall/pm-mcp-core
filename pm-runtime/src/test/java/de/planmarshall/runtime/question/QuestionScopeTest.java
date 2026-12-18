@@ -70,6 +70,19 @@ class QuestionScopeTest {
     }
 
     @Test
+    @DisplayName("a blank id and the workspace name are the workspace scope")
+    void blankAndWorkspaceName() {
+        var blank = QuestionScope.resolve(base, DecisionStore.PROJECT, "   ").orElseThrow();
+        var named = QuestionScope.resolve(base, DecisionStore.PROJECT, QuestionScope.WORKSPACE).orElseThrow();
+
+        assertAll(
+                () -> assertEquals(JournalScopeType.WORKSPACE, blank.scope().type(),
+                        "a blank id should be the workspace"),
+                () -> assertEquals(JournalScopeType.WORKSPACE, named.scope().type(),
+                        "the workspace name should be the workspace"));
+    }
+
+    @Test
     @DisplayName("a plan id is the plan scope")
     void plan() throws Exception {
         createPlan(PLAN);

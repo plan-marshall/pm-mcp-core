@@ -62,8 +62,7 @@ public final class BuildOutputParser implements SubprocessJobRunner.OutputParser
 
     private static Optional<BuildSystemRecord> buildSystemRecord(JobRecord job) {
         var key = job.budgetKey();
-        var separator = key.indexOf(':');
-        return separator > 0 ? RECORDS.find(key.substring(0, separator)) : Optional.empty();
+        return RECORDS.find(key.substring(0, key.indexOf(':')));
     }
 
     private static Optional<BuildLogParsers.Parser> parse(BuildSystemRecord buildSystem) {
@@ -73,12 +72,9 @@ public final class BuildOutputParser implements SubprocessJobRunner.OutputParser
         return Optional.of(PARSERS.require(buildSystem.logParser()));
     }
 
-    // The verb of a budget key <build_system>:<verb>[@<module_id>]; the empty string for a key without a separator.
+    // The verb of a budget key <build_system>:<verb>[@<module_id>]; the job record validates the key's grammar.
     private static String verb(String key) {
         var separator = key.indexOf(':');
-        if (separator < 0) {
-            return "";
-        }
         var module = key.indexOf('@', separator + 1);
         return module < 0 ? key.substring(separator + 1) : key.substring(separator + 1, module);
     }

@@ -264,6 +264,78 @@ class LanguageServerRecordValidatorTest {
             assertEquals(Outcome.LANGUAGE_SERVER_RECORD_UNREADABLE, refused("{\"language_id\":").outcome(),
                     "The document is not readable as JSON");
         }
+
+        @Test
+        @DisplayName("a record whose root is not a JSON object is refused")
+        void nonObjectRecordRefused() {
+            assertEquals(Outcome.LANGUAGE_SERVER_RECORD_INVALID, refused("[]").outcome(),
+                    "A non-object record root is invalid");
+        }
+
+        @Test
+        @DisplayName("a catalogue whose root is not a JSON object is refused")
+        void nonObjectCatalogueRefused() {
+            var refusal = assertThrows(LanguageServerRecordRefusal.class,
+                    () -> LanguageServerRecords.parse("[]".getBytes(UTF_8), "language-servers.json"),
+                    "The array catalogue is refused");
+
+            assertAll(
+                    () -> assertEquals(Outcome.LANGUAGE_SERVER_RECORD_INVALID, refusal.outcome(),
+                            "A non-object catalogue is invalid"),
+                    () -> assertEquals("", refusal.pointer(), "The refusal points at the root"));
+        }
+
+        @Test
+        @DisplayName("a catalogue with an unknown member is refused with its name")
+        void unknownCatalogueMemberRefused() {
+            var refusal = assertThrows(LanguageServerRecordRefusal.class,
+                    () -> LanguageServerRecords.parse(
+                            "{\"format_version\": 1, \"records\": [], \"extra\": true}".getBytes(UTF_8),
+                            "language-servers.json"),
+                    "The extra catalogue member is refused");
+
+            assertAll(
+                    () -> assertEquals(Outcome.LANGUAGE_SERVER_RECORD_INVALID, refusal.outcome(),
+                            "The unknown member is invalid"),
+                    () -> assertEquals("/extra", refusal.pointer(), "The refusal points at the member"));
+        }
+
+        @Test
+        @DisplayName("a catalogue of another format version is refused")
+        void otherCatalogueVersionRefused() {
+            var refusal = assertThrows(LanguageServerRecordRefusal.class,
+                    () -> LanguageServerRecords.parse(
+                            "{\"format_version\": 2, \"records\": []}".getBytes(UTF_8),
+                            "language-servers.json"),
+                    "The unsupported catalogue version is refused");
+
+            assertAll(
+                    () -> assertEquals(Outcome.LANGUAGE_SERVER_RECORD_INVALID, refusal.outcome(),
+                            "The other format version is invalid"),
+                    () -> assertEquals("/format_version", refusal.pointer(), "The refusal points at the version"));
+        }
+
+        @Test
+        @DisplayName("a catalogue whose records member is not an array is refused")
+        void nonArrayCatalogueRecordsRefused() {
+            var refusal = assertThrows(LanguageServerRecordRefusal.class,
+                    () -> LanguageServerRecords.parse(
+                            "{\"format_version\": 1, \"records\": {}}".getBytes(UTF_8),
+                            "language-servers.json"),
+                    "The non-array records member is refused");
+
+            assertAll(
+                    () -> assertEquals(Outcome.LANGUAGE_SERVER_RECORD_INVALID, refusal.outcome(),
+                            "The non-array records member is invalid"),
+                    () -> assertEquals("/records", refusal.pointer(), "The refusal points at the records member"));
+        }
+
+        @Test
+        @DisplayName("a null parent pointer starts at the root and escapes the member")
+        void nullParentPointerStartsAtRoot() {
+            assertEquals("/a~1b~0c", LanguageServerRecordRefusal.pointer(null, "a/b~c"),
+                    "The null parent pointer starts at the root");
+        }
     }
 
     @Nested

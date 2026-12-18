@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -51,5 +52,52 @@ class BuildLogParsersTest {
                 "The unknown parser id is refused");
 
         assertTrue(refusal.getMessage().contains("ant"), "The refusal names the unknown parser id");
+    }
+
+    @Test
+    @DisplayName("a second parser under the same id is refused")
+    void duplicateParserIdIsRefused() {
+        var maven = PARSERS.require("maven");
+
+        var refusal = assertThrows(IllegalArgumentException.class,
+                () -> new BuildLogParsers(List.of(maven, maven)), "A duplicate parser id is refused");
+
+        assertTrue(refusal.getMessage().contains("maven"), "The refusal names the duplicate parser id");
+    }
+
+    @Test
+    @DisplayName("an ESLint warning row without a summary is no contradicting evidence")
+    void eslintRowWithoutSummary() {
+        var parse = PARSERS.require("npm").parse("test", "/web/src/a.js\n  1:10  warning  Unexpected var  no-var\n",
+                false);
+
+        assertAll(
+                () -> assertTrue(parse.isPresent(), "The ESLint row selects the ESLint parser"),
+                () -> assertFalse(parse.orElseThrow().contradictingEvidence(),
+                        "A warning without a summary contradicts nothing"));
+    }
+
+    @Test
+    @DisplayName("an ESLint summary with zero errors is no contradicting evidence")
+    void eslintSummaryWithZeroErrors() {
+        var parse = PARSERS.require("npm").parse("test", "✖ 1 problem (0 errors, 1 warning)\n", false);
+
+        assertAll(
+                () -> assertTrue(parse.isPresent(), "The ESLint summary selects the ESLint parser"),
+                () -> assertFalse(parse.orElseThrow().contradictingEvidence(),
+                        "A summary with zero errors contradicts nothing"));
+    }
+
+    @Test
+    @DisplayName("a measured failing Jest summary contradicts a success without a diagnostic")
+    void jestSummaryWithFailingTestsContradicts() {
+        var parse = PARSERS.require("npm").parse("test", "Tests: 1 failed, 1 total\n", false);
+
+        assertAll(
+                () -> assertTrue(parse.isPresent(), "The Jest summary selects the Jest parser"),
+                () -> assertEquals(0, parse.orElseThrow().diagnostics(),
+                        "The summary alone files no diagnostic"),
+                () -> assertTrue(parse.orElseThrow().contradictingEvidence(),
+                        "A measured failing test count contradicts a success"));
     }
 }

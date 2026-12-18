@@ -212,6 +212,26 @@ class TimingFeedRuleTest {
                 "a measured duration is positive");
     }
 
+    @Test
+    @DisplayName("refuses a negative measured duration")
+    void refusesANegativeDuration() {
+        assertThrows(IllegalArgumentException.class, () -> TimingFeedFacts.of(Duration.ofSeconds(-1)),
+                "a measured duration is positive");
+    }
+
+    @Test
+    @DisplayName("refuses a feed without a duration")
+    void refusesAnEmptyFeed() {
+        assertThrows(IllegalArgumentException.class, Feed::of, "a feed carries at least one duration");
+    }
+
+    @Test
+    @DisplayName("refuses a fed duration below one second")
+    void refusesAFedDurationBelowOneSecond() {
+        assertThrows(IllegalArgumentException.class, () -> Feed.of(Duration.ofMillis(500)),
+                "a fed duration is at least one second");
+    }
+
     /** @return the settled record of a process run of that kind, fate and key */
     private static JobRecord processRun(JobId.Kind kind, Fate fate, String key, Instant spawnedAt, Instant endedAt) {
         var pid = Generators.longs(2, 4_000_000).next();
