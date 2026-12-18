@@ -32,7 +32,8 @@ import org.junit.jupiter.api.Test;
  * the schema's conditional requirements, and the members of the nested decider, subject, evidence, measurement and vote
  * are the schema's.
  */
-@SuppressWarnings("java:S5778") // the builder chains inside the assertions are the values under test
+@SuppressWarnings("java:S5778")
+// the builder chains inside the assertions are the values under test
 @DisplayName("Decision record schema parity")
 class DecisionRecordSchemaParityTest {
 

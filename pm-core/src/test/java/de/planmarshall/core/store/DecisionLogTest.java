@@ -56,7 +56,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * and a torn tail, and the log and its counter commit or roll back together.
  */
 @EnableGeneratorController
-@SuppressWarnings("java:S5778") // the builder chains inside the assertions are the values under test
+@SuppressWarnings("java:S5778")
+// the builder chains inside the assertions are the values under test
 @DisplayName("Decision log")
 class DecisionLogTest {
 

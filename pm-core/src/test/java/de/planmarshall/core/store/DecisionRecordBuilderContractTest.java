@@ -28,7 +28,8 @@ import de.planmarshall.core.store.DecisionRecord.Measurement;
  * an absent required component with the same refusal as the constructor.
  */
 @EnableGeneratorController
-@SuppressWarnings("java:S5778") // the builder chains inside the assertions are the values under test
+@SuppressWarnings("java:S5778")
+// the builder chains inside the assertions are the values under test
 @DisplayName("Decision record builders")
 class DecisionRecordBuilderContractTest {
 

@@ -32,7 +32,8 @@ import org.junit.jupiter.api.Test;
  * five kinds, and a record refuses a kind outside its own subset naming the value.
  */
 @EnableGeneratorController
-@SuppressWarnings("java:S5778") // the builder chains inside the assertions are the values under test
+@SuppressWarnings("java:S5778")
+// the builder chains inside the assertions are the values under test
 @DisplayName("Decider kind")
 class DeciderKindTest {
 

@@ -45,7 +45,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * the other form and a missing required member.
  */
 @EnableGeneratorController
-@SuppressWarnings("java:S5778") // the builder chains inside the assertions are the values under test
+@SuppressWarnings("java:S5778")
+// the builder chains inside the assertions are the values under test
 @DisplayName("Decision record codec")
 class DecisionRecordCodecTest {
 
