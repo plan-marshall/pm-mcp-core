@@ -16,13 +16,13 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -110,8 +110,7 @@ class EpicLedgerResolverTest {
                         "the active root is the worktree epics root"),
                 () -> assertEquals(root.resolve(".marshall/archived-epics"), resolver.archivedRoot(),
                         "the archived root is the worktree archived root"),
-                () -> assertFalse(ledger.equals(primary.toRealPath().resolve(".marshall/epics").resolve(epicId)),
-                        "the primary checkout ledger path is never answered"));
+                () -> assertNotEquals(ledger, primary.toRealPath().resolve(".marshall/epics").resolve(epicId), "the primary checkout ledger path is never answered"));
     }
 
     @Test

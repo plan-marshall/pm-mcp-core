@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -42,7 +43,7 @@ class LedgerPathsTest {
     }
 
     @DisplayName("a missing path is refused")
-    @org.junit.jupiter.api.Test
+    @Test
     void missingPathIsRefused() {
         assertThrows(NullPointerException.class, () -> LedgerPaths.isLedgerPath(null, false),
                 "a missing path is refused");

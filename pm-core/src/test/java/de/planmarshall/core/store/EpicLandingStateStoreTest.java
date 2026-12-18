@@ -85,7 +85,7 @@ class EpicLandingStateStoreTest {
 
         var written = store.write(state);
         var restarted = new EpicLandingStateStore(new AtomicStoreFile(
-                projectStore.resolve(EpicLandingStateStore.FILE_NAME), LockKey.epicsWorktree(base, projectId)),
+                        projectStore.resolve(EpicLandingStateStore.FILE_NAME), LockKey.epicsWorktree(base, projectId)),
                 new RecordingLockManager());
         var read = restarted.read();
 
@@ -128,7 +128,7 @@ class EpicLandingStateStoreTest {
 
     @Test
     @DisplayName("an unreadable state document is refused and is never read as absent")
-    void unreadableDocumentRefused() throws IOException {
+    void unreadableDocumentRefused() throws Exception {
         Files.writeString(projectStore.resolve(EpicLandingStateStore.FILE_NAME), "not a record\n",
                 StandardCharsets.UTF_8);
 
