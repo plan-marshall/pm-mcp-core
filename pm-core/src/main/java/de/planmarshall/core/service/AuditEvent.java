@@ -316,6 +316,12 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      */
     public static final String PLAN_STALLED = "plan_stalled";
 
+    /**
+     * The name of the record a plan or epic whose stall-watched wait passed its bound appends once per episode
+     * (PM-ARCH-8; Store Schemas § Audit Log, Stall and overdue records).
+     */
+    public static final String PLAN_OVERDUE = "plan_overdue";
+
     /** The detail of a stall record that names the state the scope rests in. */
     public static final String DETAIL_STATE = "state";
 
@@ -327,6 +333,15 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
 
     /** The detail of a stall record that holds the seconds since that instant. */
     public static final String DETAIL_IDLE_SECONDS = "idle_seconds";
+
+    /** The detail of an overdue record that names the wait's reason from the closed set of Wait Attribution. */
+    public static final String DETAIL_WAIT_REASON = "wait_reason";
+
+    /** The detail of an overdue record that carries what the scope awaits as the hold record carries it. */
+    public static final String DETAIL_AWAITED = "awaited";
+
+    /** The detail of an overdue record that holds the instant the scope became overdue. */
+    public static final String DETAIL_OVERDUE_SINCE = "overdue_since";
 
     /**
      * The detail of a stall record that lists the call-site state ids of the scope's call stack, from the root frame
@@ -503,8 +518,8 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
             @Nullable String transactionId, @Nullable String jobId, @Nullable String queueTaskId,
             @Nullable String generationId) {
         var details = new LinkedHashMap<String, Object>();
-        details.put(DETAIL_SCOPE_TYPE, Objects.requireNonNull(scopeType, "scopeType"));
-        details.put(DETAIL_SCOPE_ID, Objects.requireNonNull(scopeId, "scopeId"));
+        details.put(DETAIL_SCOPE_TYPE, Objects.requireNonNull(scopeType, DETAIL_SCOPE_TYPE));
+        details.put(DETAIL_SCOPE_ID, Objects.requireNonNull(scopeId, DETAIL_SCOPE_ID));
         details.put(DETAIL_STATE, Objects.requireNonNull(state, DETAIL_STATE));
         details.put(DETAIL_CAUSE, Objects.requireNonNull(cause, DETAIL_CAUSE));
         details.put(DETAIL_IDLE_SINCE, Objects.requireNonNull(idleSince, "idleSince").toString());
@@ -519,6 +534,52 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
         putIfPresent(details, DETAIL_QUEUE_TASK_ID, queueTaskId);
         putIfPresent(details, DETAIL_GENERATION_ID, generationId);
         return new AuditEvent(PLAN_STALLED, CATEGORY_TRANSITION, OUTCOME_WARNING, details);
+    }
+
+    /**
+     * The one {@code plan_overdue} record of an overdue episode (PM-ARCH-8; Store Schemas § Audit Log, Stall and
+     * overdue records): a {@code transition} record with outcome {@code warning}, the scope, the state the scope rests
+     * in, the closed cause, the wait's reason, what the scope awaits as the hold record carries it, the instant the
+     * scope became overdue and the correlation ids that apply. It is operator and metrics data only and never part of
+     * a model-facing representation.
+     *
+     * @param scopeType     the type of the scope, {@code plan} or {@code epic}
+     * @param scopeId       the id of the plan or epic
+     * @param state         the state the scope rests in
+     * @param cause         the closed cause: {@code no_change} or {@code long_running}
+     * @param waitReason    the wait's reason from the closed set of Wait Attribution, for a CI wait {@code ci}
+     * @param awaited       what the scope awaits, as the hold record carries it: the wire keys {@code kind},
+     *                      {@code id}, {@code since}, {@code duration} and {@code last_change}, the last two absent
+     *                      where none is known
+     * @param overdueSince  the instant the scope became overdue
+     * @param transactionId the id this one overdue record carries in the audit log, unique per record; {@code null}
+     *                      when the caller issues none. The hold's {@code transaction_id} — the transaction of the
+     *                      scope's last transition — is never written here.
+     * @param jobId         the job the scope awaits, {@code null} when it awaits none
+     * @param queueTaskId   the queue task the scope awaits, {@code null} when it awaits none
+     * @param generationId  the worker generation the scope awaits, {@code null} when it awaits none
+     * @return the record of the overdue episode
+     * @throws NullPointerException if a required component is {@code null}
+     */
+    // java:S107 does not apply: the factory writes one detail per member the specification lists, one argument per
+    // detail, so a grouping type would hide which detail a caller sets.
+    @SuppressWarnings("java:S107")
+    public static AuditEvent planOverdue(String scopeType, String scopeId, String state, String cause,
+            String waitReason, Map<String, Object> awaited, Instant overdueSince, @Nullable String transactionId,
+            @Nullable String jobId, @Nullable String queueTaskId, @Nullable String generationId) {
+        var details = new LinkedHashMap<String, Object>();
+        details.put(DETAIL_SCOPE_TYPE, Objects.requireNonNull(scopeType, DETAIL_SCOPE_TYPE));
+        details.put(DETAIL_SCOPE_ID, Objects.requireNonNull(scopeId, DETAIL_SCOPE_ID));
+        details.put(DETAIL_STATE, Objects.requireNonNull(state, DETAIL_STATE));
+        details.put(DETAIL_CAUSE, Objects.requireNonNull(cause, DETAIL_CAUSE));
+        details.put(DETAIL_WAIT_REASON, Objects.requireNonNull(waitReason, "waitReason"));
+        details.put(DETAIL_AWAITED, Map.copyOf(Objects.requireNonNull(awaited, DETAIL_AWAITED)));
+        details.put(DETAIL_OVERDUE_SINCE, Objects.requireNonNull(overdueSince, "overdueSince").toString());
+        putIfPresent(details, DETAIL_TRANSACTION_ID, transactionId);
+        putIfPresent(details, DETAIL_JOB_ID, jobId);
+        putIfPresent(details, DETAIL_QUEUE_TASK_ID, queueTaskId);
+        putIfPresent(details, DETAIL_GENERATION_ID, generationId);
+        return new AuditEvent(PLAN_OVERDUE, CATEGORY_TRANSITION, OUTCOME_WARNING, details);
     }
 
     /**
@@ -707,8 +768,8 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
             String act, String channel, @Nullable String deviceId, String reason, String outcome,
             String transactionId) {
         var details = new LinkedHashMap<String, Object>();
-        details.put(DETAIL_SCOPE_TYPE, Objects.requireNonNull(scopeType, "scopeType"));
-        details.put(DETAIL_SCOPE_ID, Objects.requireNonNull(scopeId, "scopeId"));
+        details.put(DETAIL_SCOPE_TYPE, Objects.requireNonNull(scopeType, DETAIL_SCOPE_TYPE));
+        details.put(DETAIL_SCOPE_ID, Objects.requireNonNull(scopeId, DETAIL_SCOPE_ID));
         details.put(DETAIL_HOLD_ID, Objects.requireNonNull(holdId, "holdId"));
         details.put(DETAIL_KIND, Objects.requireNonNull(kind, "kind"));
         details.put(DETAIL_CAUSE, Objects.requireNonNull(cause, DETAIL_CAUSE));

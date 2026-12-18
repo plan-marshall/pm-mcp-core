@@ -94,5 +94,5 @@ status it advances and keeps nothing of its own; it holds no merge lease and no 
   Specification § Pausing and Starting a Plan]
 * link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows
   Specification § Merge Path] and its § Cross-Plan Merge Mutex, FIFO Admission Queue & Epic Plan Start, item 3
-* link:../../../../doc/plans/plan-and-epic-control.adoc[Work package `plan-and-epic-control`], task 1
+* the package `plan-and-epic-control` (done), task 1
 * deliverable 3 of `PLAN-CL-14`
