@@ -94,7 +94,12 @@ Schemas § Findings Ledger Record]).
 
 |link:{src}/FindingSource.java[`FindingSource`], link:{src}/FindingResponder.java[`FindingResponder`]
 |The two contracts a provider module implements: fetch the findings of a scope, and answer a finding on its provider
-with a disposition and a reason.
+with a disposition and a reason, answering the `Transmission` of that answer.
+
+|link:{src}/Transmission.java[`Transmission`]
+|The answer of a `FindingResponder`: the closed `TransmitOutcome` and, unless the outcome is `sent` or `pending`, the
+closed `TransmitReason`. Its constructor refuses a reason on `sent` or `pending`, a missing reason on every other
+outcome and a `null` outcome (<<invariants>>, ADR 007).
 
 |link:{src}/FindingRegistry.java[`FindingRegistry`]
 |The sources and responders of one runtime by key.
@@ -128,7 +133,8 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-1[PM-IMPL-1]_
   the normalized findings of the scope in the provider's order. Every finding it returns carries the key's `source`
   and, for `analysis`, the key's `provider`.
 * *An answer to findings* implements `FindingResponder` under the same key as the source whose findings it answers:
-  `respond(finding, disposition, reason)`.
+  `respond(finding, disposition, reason)` returns the `Transmission`; a refused transmission is a value, never
+  silence and never an exception.
 * *A code analysis provider* implements `CodeAnalysisProvider` of `core.analysis` and, where it files its issues in the
   ledger, a `FindingSource` under `FindingSourceKey.analysis(id)` as well
   (link:core-analysis.adoc[`core.analysis`]).
@@ -139,10 +145,15 @@ immutable. A second member under the same key (sources and responders each) and 
 refused with `IllegalArgumentException`. `source(key)` and `responder(key)` answer `Optional`; an unregistered key is
 empty, which is not an outcome of an operation.
 
+[#invariants]
 == Invariants and Failure Modes
 
 * *A nullable provider is tested through its type*: `FindingSourceKey.isProviderId` accepts a `@Nullable String`, and
   a finding's `provider` is `@Nullable` exactly when its source is not `analysis`.
+
+* *A transmission that did not fully succeed names its reason.* A `Transmission` carries a `TransmitReason` exactly
+  when its outcome is neither `sent` nor `pending`; a `sent` or `pending` answer with a reason and every other outcome
+  without one are refused with `IllegalArgumentException`, and a `null` outcome with `NullPointerException`.
 
 * *Register under the store's key, not under a provider name.* A source is found by the `source` value the store
   records and, for `analysis`, by the provider id. A key of its own (a provider name, a review-bot name) would fetch
@@ -175,6 +186,8 @@ which it must fail, so a rule that matches nothing is noticed.
 
 [horizontal]
 link:{test}/FindingTest.java[`FindingTest`]:: one refusing case per rule of the record, and the accepted fixtures.
+link:{test}/TransmissionTest.java[`TransmissionTest`]:: the transmission invariant — a reason on `sent` or `pending`,
+a missing reason on every other outcome and a `null` outcome refused, every outcome accepted with its legal reason.
 link:{test}/FindingScopeTest.java[`FindingScopeTest`]:: the commit and pull-request forms, the length and spelling of
 the commit, the number of a pull request, and the refusals of both.
 link:{test}/FindingSourceKeyTest.java[`FindingSourceKeyTest`]:: the key forms, the provider-id pattern and the invariant
@@ -232,5 +245,7 @@ dependency.
   link:../adr/core-findings/003-finding-record-carries-security-and-triage-members.adoc[ADR 003] the record carries
   the security and triage members and `evidence.class` stays `none`,
   link:../adr/core-findings/004-the-disposition-seam-derives-the-resolution.adoc[ADR 004] the disposition seam derives
-  the resolution by the specification's table
+  the resolution by the specification's table,
+  link:../adr/core-findings/007-the-finding-responder-answers-its-transmission.adoc[ADR 007] the responder answers its
+  transmission
 * The analysis contract: link:core-analysis.adoc[`core.analysis`]
