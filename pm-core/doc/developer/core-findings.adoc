@@ -80,7 +80,7 @@ reports its items as findings (link:../../../doc/specification/store-schemas/03-
 Schemas § Phases as Sub-Workflows]). `FindingType` is the closed `finding_type` member of the record: `surviving_mutant`
 and `not_mutated` of the opt-in mutation step (whose findings carry `source: mutation` and `blocking: false`) and
 `security_guard_removed` of the security audit; the member is nullable for a finding of another producer
-(link:../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#findings-ledger-record-findings-jsonl[Store
+(link:../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store
 Schemas § Findings Ledger Record]).
 
 |link:{src}/Disposition.java[`Disposition`]
