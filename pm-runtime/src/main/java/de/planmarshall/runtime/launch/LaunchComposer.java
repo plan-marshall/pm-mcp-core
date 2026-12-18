@@ -136,6 +136,15 @@ public final class LaunchComposer {
      * @return the worker block
      */
     public static JsonNode refusalBlock(EffectiveRole role, String generationId, Instant now) {
+        return refusalBlock(role, generationId, now, "release", List.of());
+    }
+
+    /**
+     * The {@code worker} block a refused launch is recorded with, naming the profile source and endpoints of the
+     * effective profile.
+     */
+    public static JsonNode refusalBlock(EffectiveRole role, String generationId, Instant now, String profileSource,
+            List<String> endpoints) {
         var members = new LinkedHashMap<String, JsonNode>();
         members.put("role", JsonNode.string(role.artifact().name()));
         members.put("configuration_digest", JsonNode.string(role.configurationDigest()));
@@ -143,6 +152,9 @@ public final class LaunchComposer {
         members.put("form", JsonNode.string(role.form().wireName()));
         members.put("harness", JsonNode.string(role.harness()));
         members.put("harness_version", JsonNode.string("-"));
+        members.put("endpoints", JsonNode.array(endpoints.stream().map(JsonNode::string).toList()));
+        members.put("profile_source", JsonNode.string(profileSource));
+        members.put("profile_digest", JsonNode.string(role.profileDigest()));
         members.put(MEMBER_MODEL, JsonNode.string(role.model()));
         members.put(MEMBER_EFFORT, JsonNode.nullValue());
         members.put("effort_narrowed_from", JsonNode.nullValue());
@@ -457,6 +469,9 @@ public final class LaunchComposer {
         members.put("form", JsonNode.string(request.fresh() ? "fresh" : "warm"));
         members.put("harness", JsonNode.string(role.harness()));
         members.put("harness_version", JsonNode.string(request.enrolment().version()));
+        members.put("endpoints", JsonNode.array(request.block().endpoints().stream().map(JsonNode::string).toList()));
+        members.put("profile_source", JsonNode.string(request.profileSource()));
+        members.put("profile_digest", JsonNode.string(role.profileDigest()));
         members.put(MEMBER_MODEL, JsonNode.string(model));
         members.put(MEMBER_EFFORT, effort.value() == null ? JsonNode.nullValue() : JsonNode.string(effort.value()));
         members.put("effort_narrowed_from", effort.narrowedFrom() == null ? JsonNode.nullValue()

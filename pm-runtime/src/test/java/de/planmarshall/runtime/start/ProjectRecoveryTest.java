@@ -688,6 +688,7 @@ class ProjectRecoveryTest {
                         .budgetDerivation(new JobRecord.BudgetDerivation(
                                 JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT, null))
                         .status(JobRecord.Status.QUEUED).confinement(JobRecord.Confinement.UNAVAILABLE)
+                        .egress(JobRecord.Egress.UNENFORCED)
                         .createdAt(Instant.EPOCH.plusSeconds(Generators.integers(1, 1_000_000).next()))
                         .clampedValues(List.of()).build();
                 store.writeQueued(transaction, job);

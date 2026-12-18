@@ -226,6 +226,7 @@ class GateFactsSchemaParityTest {
                 .argvDigest("0123456789abcdef".repeat(4))
                 .status(Status.QUEUED)
                 .confinement(Confinement.UNAVAILABLE)
+                .egress(JobRecord.Egress.UNENFORCED)
                 .createdAt(Instant.parse("2026-12-12T10:00:00Z"))
                 .clampedValues(List.of())
                 .gateFacts(text)

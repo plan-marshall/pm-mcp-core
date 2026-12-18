@@ -9,9 +9,12 @@
  */
 package de.planmarshall.core.domain.documentation;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -37,6 +40,7 @@ import de.planmarshall.core.store.ConfinementOutcome.Confined;
 import de.planmarshall.core.store.ConfinementOutcome.Reason;
 import de.planmarshall.core.store.ConfinementOutcome.Rejected;
 import de.planmarshall.core.store.PathConfinement;
+import de.planmarshall.core.store.PathConfinement.CanonicalizationFailure;
 import de.planmarshall.core.store.WorkspaceRoots;
 
 /**
@@ -50,13 +54,14 @@ import de.planmarshall.core.store.WorkspaceRoots;
  * local {@code xref:} id is an anchor reference, and an include directive is checked even inside an Asciidoctor
  * delimited listing block as Asciidoctor processes includes before block parsing, while a three-backtick listing fence
  * is skipped whole. The checked document and every anchor target are read through
- * {@link BoundedDocumentRead} confined by {@code PathConfinement}, never through a path check of this class; a target
- * refused because it lies outside the roots or because a filesystem probe was denied (for example a directory the
- * process may not search) is reported as the warning {@code asciidoc.target-outside-roots} and never opened or
- * existence-checked after the refusal — a file target of {@code xref:} or {@code <<file.adoc#id>>} refused the same
- * way is that warning too, its anchor not checked — while an unparseable path, a {@code ..} after a missing component
- * or a canonicalization failure that is no denied probe (a name too long, a symlink loop) stays the target error.
- * Every finding
+ * {@link BoundedDocumentRead} confined by {@code PathConfinement}, never through a path check of this class. A target
+ * refused because it lies outside the roots, or a denied filesystem probe outside the roots, is reported as the
+ * warning {@code asciidoc.target-outside-roots} and never opened or existence-checked after the refusal — a file target
+ * of {@code xref:} or {@code <<file.adoc#id>>} refused the same way is that warning too, its anchor not checked. An
+ * in-root denied probe is the error {@code asciidoc.target} with its own denied-probe message; a canonicalization
+ * failure (a name too long, a symlink loop) names its reason, as an error inside the roots and as the outside-roots
+ * warning outside them; an unparseable path or a {@code ..} after a missing component stays the target error. Every
+ * finding
  * message passes {@link DiagnosticText}, so it is single-line and bounded. The checker starts no process, changes no
  * file and opens no connection; the outbound-call guard {@code OutboundCallsArchTest} of {@code pm-runtime} proves the
  * last for {@code pm-core}.
@@ -74,6 +79,7 @@ public final class AsciidocLinkChecker {
     private static final String RULE_UNREADABLE = "asciidoc.unreadable";
     private static final String ANCHOR_PREFIX = "anchor '";
     private static final String THIS_DOCUMENT = "this document";
+    private static final String TARGET_QUOTED = " target '";
     private static final String KIND_XREF = "xref";
     private static final String KIND_LINK = "link";
     private static final String KIND_IMAGE = "image";
@@ -84,7 +90,12 @@ public final class AsciidocLinkChecker {
     private static final Pattern EXPLICIT_HASH = Pattern.compile("\\[#([^\\]\\s]+)");
     private static final Pattern EXPLICIT_BLOCK = Pattern.compile("\\[\\[([^\\[\\],\\s]+)");
     private static final Pattern HEADING = Pattern.compile("^={1,6}\\s+(\\S.*)$");
-    private static final Pattern INVALID_SECTION_ID = Pattern.compile("[^\\p{L}\\p{N}_\\-. ]");
+    private static final Pattern INVALID_SECTION_ID = Pattern.compile("[^\\p{L}\\p{M}\\p{N}_\\-. ]");
+    private static final Pattern ENTITY_REFERENCE = Pattern.compile(
+            "&(#[xX][\\da-fA-F]+|#\\d+|[a-zA-Z][a-zA-Z\\d]+);");
+    private static final String[] INLINE_MACRO_PREFIXES = {"link:", "xref:", "mailto:", "https:", "http:",
+            "ftp:"};
+    private static final Set<String> URL_MACRO_SCHEMES = Set.of("https:", "http:", "ftp:");
 
     /**
      * The intrinsic attributes Asciidoctor documents (Asciidoctor Document Attributes Reference); the compiled checker
@@ -106,9 +117,17 @@ public final class AsciidocLinkChecker {
     private static final Set<String> EXTERNAL_PREFIXES = Set.of("http://", "https://", "mailto:", "ftp://", "ftps://",
             "//", "data:");
 
+    @FunctionalInterface
+    interface TargetAccess {
+
+        PathConfinement.Detailed access(WorkspaceRoots roots, String rawPath);
+
+        TargetAccess SYSTEM = PathConfinement::confineDetailed;
+    }
+
     @Builder
     private record Scan(WorkspaceRoots roots, Path document, String file, AnchorCache anchors,
-    Map<String, String> defined, List<DocumentFinding> findings) {
+    Map<String, String> defined, List<DocumentFinding> findings, TargetAccess targetAccess) {
 
         private Scan {
             Objects.requireNonNull(roots, "roots");
@@ -117,20 +136,30 @@ public final class AsciidocLinkChecker {
             Objects.requireNonNull(anchors, "anchors");
             Objects.requireNonNull(defined, "defined");
             Objects.requireNonNull(findings, "findings");
+            Objects.requireNonNull(targetAccess, "targetAccess");
         }
     }
 
     private record AttributeEntry(String name, String value, boolean unset) {
     }
 
-    private record Resolution(@Nullable Path path, boolean outsideRoots) {
+    @Builder
+    private record Resolution(@Nullable Path path, @Nullable Reason reason, boolean insideRoots,
+    @Nullable CanonicalizationFailure failure) {
 
         private static Resolution confined(Path path) {
-            return new Resolution(path, false);
+            return new Resolution(path, null, true, null);
         }
 
-        private static Resolution unresolved(boolean outsideRoots) {
-            return new Resolution(null, outsideRoots);
+        private static Resolution rejected(Reason reason, boolean insideRoots,
+                @Nullable CanonicalizationFailure failure) {
+            return new Resolution(null, reason, insideRoots, failure);
+        }
+
+        private boolean outsideRoots() {
+            return reason == Reason.OUTSIDE_WORKSPACE
+                    || reason == Reason.PROBE_DENIED && !insideRoots
+                    || reason == Reason.CANONICALIZATION_FAILED && !insideRoots;
         }
     }
 
@@ -150,6 +179,11 @@ public final class AsciidocLinkChecker {
      * @throws NullPointerException if an argument is {@code null}
      */
     public static DocumentVerbOutcome check(WorkspaceRoots roots, Path document) {
+        return check(roots, document, TargetAccess.SYSTEM);
+    }
+
+    static DocumentVerbOutcome check(WorkspaceRoots roots, Path document, TargetAccess targetAccess) {
+        Objects.requireNonNull(targetAccess, "targetAccess");
         var root = roots.enrolledRoot().toAbsolutePath().normalize();
         var source = document.toAbsolutePath().normalize();
         var file = displayPath(root, source);
@@ -164,7 +198,8 @@ public final class AsciidocLinkChecker {
                     DiagnosticText.sanitize("cannot read the document: " + reason))));
         }
         var text = ((BoundedDocumentRead.Document) read).text();
-        var scan = new Scan(roots, source, file, new AnchorCache(), new LinkedHashMap<>(), new ArrayList<>());
+        var scan = new Scan(roots, source, file, new AnchorCache(), new LinkedHashMap<>(), new ArrayList<>(),
+                targetAccess);
         var lines = text.split("\\R", -1);
         var blocks = new BlockTracker();
         for (int index = 0; index < lines.length; index++) {
@@ -264,14 +299,26 @@ public final class AsciidocLinkChecker {
         }
         var resolved = resolve(scan, targetDocument);
         if (resolved.outsideRoots()) {
-            addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS,
-                    "xref target '" + token + "' is outside the project roots");
+            var message = resolved.reason() == Reason.CANONICALIZATION_FAILED
+                    ? "xref target is outside the project roots: " + failurePhrase(resolved.failure())
+                    + namedTarget(token)
+                    : "xref target '" + token + "' is outside the project roots";
+            addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS, message);
+            return;
+        }
+        if (resolved.reason() == Reason.PROBE_DENIED) {
+            addFinding(scan, line, Severity.ERROR, RULE_TARGET,
+                    "xref target cannot be read inside the project root: the filesystem probe was denied"
+                            + namedTarget(token));
             return;
         }
         var targetPath = resolved.path();
         if (targetPath == null || !Files.isRegularFile(targetPath)) {
-            addFinding(scan, line, Severity.ERROR, RULE_XREF,
-                    "xref target document '" + token + "' does not exist");
+            var message = resolved.reason() == Reason.CANONICALIZATION_FAILED
+                    ? "xref target document does not exist inside the project root: "
+                    + failurePhrase(resolved.failure()) + namedTarget(token)
+                    : "xref target document '" + token + "' does not exist";
+            addFinding(scan, line, Severity.ERROR, RULE_XREF, message);
             return;
         }
         if (!anchor.isEmpty()) {
@@ -433,13 +480,46 @@ public final class AsciidocLinkChecker {
             target = withImagesDirectory(scan.defined(), target);
         }
         var resolved = resolve(scan, target);
-        if (resolved.outsideRoots()) {
-            addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS,
-                    kind + " target '" + token + "' is outside the project roots");
-        } else if (resolved.path() == null || !Files.exists(resolved.path())) {
-            addFinding(scan, line, Severity.ERROR, RULE_TARGET,
-                    kind + " target '" + token + "' does not exist inside the project root");
+        if (resolved.path() != null) {
+            if (!Files.exists(resolved.path())) {
+                addFinding(scan, line, Severity.ERROR, RULE_TARGET,
+                        kind + TARGET_QUOTED + token + "' does not exist inside the project root");
+            }
+            return;
         }
+        if (resolved.outsideRoots()) {
+            var message = resolved.reason() == Reason.CANONICALIZATION_FAILED
+                    ? kind + " target is outside the project roots: " + failurePhrase(resolved.failure())
+                    + namedTarget(token)
+                    : kind + TARGET_QUOTED + token + "' is outside the project roots";
+            addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS, message);
+        } else if (resolved.reason() == Reason.PROBE_DENIED) {
+            addFinding(scan, line, Severity.ERROR, RULE_TARGET,
+                    kind + " target cannot be read inside the project root: the filesystem probe was denied"
+                            + namedTarget(token));
+        } else if (resolved.reason() == Reason.CANONICALIZATION_FAILED) {
+            addFinding(scan, line, Severity.ERROR, RULE_TARGET,
+                    kind + " target does not exist inside the project root: "
+                            + failurePhrase(resolved.failure()) + namedTarget(token));
+        } else {
+            addFinding(scan, line, Severity.ERROR, RULE_TARGET,
+                    kind + TARGET_QUOTED + token + "' does not exist inside the project root");
+        }
+    }
+
+    private static String namedTarget(String token) {
+        return " (target '" + token + "')";
+    }
+
+    private static String failurePhrase(@Nullable CanonicalizationFailure failure) {
+        if (failure == null) {
+            return "the path cannot be resolved";
+        }
+        return switch (failure) {
+            case NAME_TOO_LONG -> "the name is too long";
+            case SYMLINK_LOOP -> "a symbolic link loop prevents resolution";
+            case OTHER -> "the path cannot be resolved";
+        };
     }
 
     private static String withImagesDirectory(Map<String, String> defined, String path) {
@@ -497,15 +577,69 @@ public final class AsciidocLinkChecker {
     private static Resolution resolve(Scan scan, String target) {
         try {
             var candidate = scan.document().getParent().resolve(target);
-            var outcome = PathConfinement.confine(scan.roots(), candidate.toString());
-            if (outcome instanceof Confined(var path)) {
+            var detail = scan.targetAccess().access(scan.roots(), candidate.toString());
+            if (detail.outcome() instanceof Confined(var path)) {
                 return Resolution.confined(path);
             }
-            var outside = outcome instanceof Rejected(var reason)
-                    && (reason == Reason.OUTSIDE_WORKSPACE || reason == Reason.PROBE_DENIED);
-            return Resolution.unresolved(outside);
+            if (detail.outcome() instanceof Rejected(var reason)) {
+                return Resolution.rejected(reason, isInsideRoots(scan.roots(), detail.refusedAt()),
+                        detail.failure());
+            }
+            return Resolution.rejected(Reason.CANONICALIZATION_FAILED, false, null);
         } catch (InvalidPathException _) {
-            return Resolution.unresolved(false);
+            return Resolution.rejected(Reason.UNPARSEABLE_PATH, false, null);
+        }
+    }
+
+    private static boolean isInsideRoots(WorkspaceRoots roots, @Nullable Path refusedAt) {
+        if (refusedAt == null) {
+            return true;
+        }
+        var candidate = canonicalAncestor(refusedAt);
+        if (underRoot(candidate, roots.enrolledRoot())) {
+            return true;
+        }
+        for (var worktree : roots.liveWorktrees()) {
+            if (underRoot(candidate, worktree)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Path canonicalAncestor(Path path) {
+        var normalized = path.toAbsolutePath().normalize();
+        var existing = normalized;
+        var missing = new ArrayDeque<String>();
+        while (existing != null) {
+            try {
+                if (!Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
+                    missing.push(existing.getFileName().toString());
+                    existing = existing.getParent();
+                    continue;
+                }
+                var canonical = existing.toRealPath();
+                for (var name : missing) {
+                    canonical = canonical.resolve(name);
+                }
+                return canonical;
+            } catch (IOException | InvalidPathException _) {
+                var parent = existing.getParent();
+                if (parent == null) {
+                    return normalized;
+                }
+                missing.push(existing.getFileName().toString());
+                existing = parent;
+            }
+        }
+        return normalized;
+    }
+
+    private static boolean underRoot(Path candidate, Path root) {
+        try {
+            return candidate.startsWith(root.toRealPath());
+        } catch (IOException | InvalidPathException _) {
+            return candidate.startsWith(root.toAbsolutePath().normalize());
         }
     }
 
@@ -581,8 +715,9 @@ public final class AsciidocLinkChecker {
             anchors.add(title.toLowerCase(Locale.ROOT));
             var levelZero = isLevelZeroHeading(stripped);
             var documentTitle = levelZero && !state.documentTitleSeen();
-            if (!explicitBlockId && !state.pendingExplicitId() && !documentTitle) {
-                anchors.add(uniqueSectionId(sectionId(title), usedIds, nextSuffixes));
+            var generatedId = sectionId(title);
+            if (!explicitBlockId && !state.pendingExplicitId() && !documentTitle && !generatedId.isEmpty()) {
+                anchors.add(uniqueSectionId(generatedId, usedIds, nextSuffixes));
             }
             return new ScanState(false, state.documentTitleSeen() || levelZero);
         }
@@ -662,23 +797,158 @@ public final class AsciidocLinkChecker {
     }
 
     /**
-     * Derives the section id as Asciidoctor does (Asciidoctor {@code Section#generate_id}): lower case, every
-     * character outside letters, digits, {@code _}, {@code -}, space and {@code .} removed, then space, {@code .} and
-     * {@code -} translated to the separator {@code _}, every run of {@code _} (translated or already present) squeezed
-     * to one, a trailing {@code _} removed, and the result prefixed with {@code _} only when it does not already begin
-     * with {@code _}.
+     * Derives the section id as Asciidoctor does (Asciidoctor {@code Section#generate_id}): HTML tags are stripped,
+     * the common named and numeric entity references are reduced to their character, inline macros of the link, xref,
+     * mailto, http(s) and ftp schemes are reduced to their text, and {@code --} and {@code ...} replacements are
+     * applied; then lower case, every character outside letters, marks ({@code \p{M}}), digits, {@code _}, {@code -},
+     * space and {@code .} removed, space, {@code .} and {@code -} translated to the separator {@code _}, every run of
+     * {@code _} squeezed to one, a trailing {@code _} removed, and the result prefixed with {@code _} only when it is
+     * non-empty and does not already begin with {@code _}; an empty result stays empty.
      *
      * @param title the heading title without its markers
-     * @return the Asciidoctor section id
+     * @return the Asciidoctor section id, or the empty string for an empty title
      */
     static String sectionId(String title) {
-        var cleaned = stripHtmlTags(title.strip()).toLowerCase(Locale.ROOT);
+        var cleaned = reduceTitle(title.strip()).toLowerCase(Locale.ROOT);
         cleaned = INVALID_SECTION_ID.matcher(cleaned).replaceAll("").strip();
         var id = cleaned.replaceAll("[ .\\-]+", "_").replaceAll("_+", "_");
         while (id.endsWith("_")) {
             id = id.substring(0, id.length() - 1);
         }
+        if (id.isEmpty()) {
+            return "";
+        }
         return id.startsWith("_") ? id : "_" + id;
+    }
+
+    private static String reduceTitle(String title) {
+        var macrosReduced = reduceInlineMacros(stripHtmlTags(title));
+        var entity = ENTITY_REFERENCE.matcher(macrosReduced);
+        var entitiesReduced = new StringBuilder();
+        while (entity.find()) {
+            entity.appendReplacement(entitiesReduced, Matcher.quoteReplacement(decodeEntity(entity.group(1))));
+        }
+        entity.appendTail(entitiesReduced);
+        return entitiesReduced.toString()
+                .replace(" -- ", "\u2009\u2014\u2009")
+                .replace("--", "\u2014")
+                .replace("...", "\u2026");
+    }
+
+    private static String reduceInlineMacros(String text) {
+        var reduced = new StringBuilder(text.length());
+        var index = 0;
+        while (index < text.length()) {
+            var match = nextInlineMacro(text, index);
+            if (match == null) {
+                reduced.append(text, index, text.length());
+                break;
+            }
+            reduced.append(text, index, match.start());
+            reduced.append(match.replacement());
+            index = match.end();
+        }
+        return reduced.toString();
+    }
+
+    private static @Nullable InlineMacro nextInlineMacro(String text, int from) {
+        var searchFrom = from;
+        while (searchFrom < text.length()) {
+            var colon = text.indexOf(':', searchFrom);
+            if (colon < 0) {
+                return null;
+            }
+            var scan = scanMacroAt(text, colon);
+            if (scan.macro() != null) {
+                return scan.macro();
+            }
+            searchFrom = scan.nextIndex();
+        }
+        return null;
+    }
+
+    private static MacroScan scanMacroAt(String text, int colon) {
+        var prefix = prefixEndingAt(text, colon);
+        if (prefix == null || !isMacroBoundary(text, colon + 1 - prefix.length())) {
+            return new MacroScan(colon + 1, null);
+        }
+        var targetStart = colon + 1;
+        var open = targetStart;
+        while (open < text.length() && text.charAt(open) != '[' && text.charAt(open) != ']'
+                && !Character.isWhitespace(text.charAt(open))) {
+            open++;
+        }
+        if (open >= text.length()) {
+            return new MacroScan(text.length(), null);
+        }
+        if (text.charAt(open) != '[') {
+            return new MacroScan(open + 1, null);
+        }
+        var close = text.indexOf(']', open + 1);
+        if (close < 0) {
+            return new MacroScan(text.length(), null);
+        }
+        var target = text.substring(targetStart, open);
+        var label = text.substring(open + 1, close);
+        return new MacroScan(close + 1, new InlineMacro(colon + 1 - prefix.length(), close + 1,
+                inlineReplacement(prefix, target, label)));
+    }
+
+    private static String inlineReplacement(String prefix, String target, String label) {
+        if (!label.isEmpty()) {
+            return label;
+        }
+        return URL_MACRO_SCHEMES.contains(prefix) ? prefix + target : target;
+    }
+
+    private static @Nullable String prefixEndingAt(String text, int colon) {
+        for (var prefix : INLINE_MACRO_PREFIXES) {
+            var start = colon + 1 - prefix.length();
+            if (start >= 0 && text.startsWith(prefix, start)) {
+                return prefix;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isMacroBoundary(String text, int index) {
+        if (index == 0) {
+            return true;
+        }
+        var previous = text.charAt(index - 1);
+        return previous != '\\' && !Character.isLetterOrDigit(previous) && previous != '_';
+    }
+
+    private record MacroScan(int nextIndex, @Nullable InlineMacro macro) {
+    }
+
+    private record InlineMacro(int start, int end, String replacement) {
+    }
+
+    private static String decodeEntity(String name) {
+        try {
+            if (name.startsWith("#x") || name.startsWith("#X")) {
+                return codePoint(Integer.parseInt(name.substring(2), 16));
+            }
+            if (name.startsWith("#")) {
+                return codePoint(Integer.parseInt(name.substring(1)));
+            }
+        } catch (NumberFormatException _) {
+            return "";
+        }
+        return switch (name) {
+            case "amp" -> "&";
+            case "lt" -> "<";
+            case "gt" -> ">";
+            case "quot" -> "\"";
+            case "apos" -> "'";
+            case "nbsp" -> "\u00A0";
+            default -> "";
+        };
+    }
+
+    private static String codePoint(int value) {
+        return Character.isValidCodePoint(value) ? new String(Character.toChars(value)) : "";
     }
 
     private static String stripHtmlTags(String text) {

@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -110,6 +111,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     /** The container engine's socket paths that stay out of the read set without the opt-in. */
     private static final List<String> CONTAINER_SOCKETS =
             List.of("/var/run/docker.sock", "/run/docker.sock", "/run/docker/docker.sock");
+
+    /** The socket file name below a session-bus directory. */
+    private static final String DOCKER_SOCKET = "docker.sock";
 
     /**
      * @throws NullPointerException     if a component other than the session bus socket is {@code null}
@@ -209,7 +213,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * <p>
      * The worker's read set is the composition of {@code workerReadSet} plus its job-private directory and the runtime
      * socket ({@link WorkerReadSet}); its {@code --deny-read} list is empty, because nothing is enumerated that a denial
-     * could subtract, and the launcher refuses that combination. Every other kind keeps the enumerated read set.
+     * could subtract, and the launcher refuses that combination. A {@code build} or {@code project_script} job also
+     * composes a listed read set; every other kind keeps the enumerated read set.
      *
      * @param enrolment           the verified enrolment of the job's project
      * @param jobId               the id of the job
@@ -270,6 +275,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                 if (jobId.kind() == JobId.Kind.BUILD) {
                     addEngineSockets(sockets, enrolment);
                 }
+                read.add(jobPrivate);
+                read.addAll(buildReadPaths(enrolment, jobId, projectRoot, writePaths, workerReadSet.home()));
+                listed = true;
             }
             case GIT -> {
                 if (runRepositoryHooks) {
@@ -311,6 +319,123 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         } else {
             read.add(projectRoot);
         }
+    }
+
+    /**
+     * The listed read set of a {@code build} or {@code project_script} job (Job Runtime § Build Egress &amp; Build Read
+     * Set): the system locations, the installations of the enrolled host tools and interpreters, the project root, the
+     * toolchain caches of {@code write_paths}, the project's daemon store, the compiled credential files the enrolment
+     * names, and the container engine's sockets under the opt-in. It is never granted to a worker.
+     */
+    private List<Path> buildReadPaths(ProjectEnrolment enrolment, JobId jobId, Path projectRoot, List<Path> writePaths,
+            Path home) {
+        var executables = new ArrayList<Path>();
+        for (var tool : enrolment.hostTools()) {
+            executables.add(Path.of(tool.executablePath()));
+            if (tool.interpreter() != null) {
+                var interpreter = tool.interpreter().wireName();
+                enrolment.hostTools().stream()
+                        .filter(candidate -> candidate.name().wireName().equals(interpreter))
+                        .map(candidate -> Path.of(candidate.executablePath()))
+                        .forEach(executables::add);
+            }
+        }
+        var composition = WorkerReadSet.builder().home(home).executables(executables).build().compose();
+        var baseRead = new ArrayList<Path>();
+        var refused = new ArrayList<Path>(composition.refused());
+        for (var path : composition.readPaths()) {
+            if (contains(path, base) || contains(base, path)) {
+                refused.add(path);
+            } else {
+                baseRead.add(path);
+            }
+        }
+        if (!refused.isEmpty()) {
+            LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, refused);
+        }
+        var paths = new LinkedHashSet<Path>(baseRead);
+        paths.addAll(readPathsFor(jobId, projectRoot, writePaths, daemonStore(base, systemTemp, deviceRoot, enrolment),
+                home, enrolment));
+        var read = new ArrayList<>(paths);
+        read.sort((left, right) -> left.toString().compareTo(right.toString()));
+        return List.copyOf(read);
+    }
+
+    private List<Path> readPathsFor(JobId jobId, Path projectRoot, List<Path> writePaths, Path daemonStore, Path home,
+            ProjectEnrolment enrolment) {
+        var read = new ArrayList<Path>();
+        addProjectRootRead(read, projectRoot, home, jobId);
+        for (var path : writePaths) {
+            if (CredentialLocations.refuses(path, home)) {
+                LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(path));
+            } else {
+                read.add(path);
+            }
+        }
+        read.add(daemonStore);
+        addCredentialReads(read, enrolment, home, jobId);
+        addJavaHome(read, enrolment, home, jobId);
+        addContainerReadPaths(read, enrolment);
+        return read;
+    }
+
+    private void addCredentialReads(List<Path> read, ProjectEnrolment enrolment, Path home, JobId jobId) {
+        for (var file : enrolment.buildCredentialFiles()) {
+            var path = file.startsWith("~/") ? home.resolve(file.substring(2)) : Path.of(file);
+            var normalized = (path.isAbsolute() ? path : home.resolve(path)).toAbsolutePath().normalize();
+            if (isGrantableCredentialFile(normalized, home)) {
+                read.add(normalized);
+            } else {
+                LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(normalized));
+            }
+        }
+    }
+
+    private static boolean isGrantableCredentialFile(Path normalized, Path home) {
+        if (!Files.exists(normalized)) {
+            return true;
+        }
+        try {
+            var real = normalized.toRealPath();
+            var absoluteHome = home.toAbsolutePath().normalize();
+            if (!normalized.startsWith(absoluteHome)) {
+                return false;
+            }
+            var relative = absoluteHome.relativize(normalized);
+            var realHome = Files.exists(absoluteHome) ? absoluteHome.toRealPath() : absoluteHome;
+            var expected = realHome.resolve(relative).normalize();
+            return real.equals(expected) && Files.isRegularFile(real);
+        } catch (IOException _) {
+            return false;
+        }
+    }
+
+    private void addJavaHome(List<Path> read, ProjectEnrolment enrolment, Path home, JobId jobId) {
+        var javaHome = enrolment.buildEnvironment().get("JAVA_HOME");
+        if (javaHome == null) {
+            return;
+        }
+        var path = optionalAbsolute(javaHome);
+        if (path.isEmpty() || CredentialLocations.refuses(path.get(), home) || contains(path.get(), base)
+                || contains(base, path.get())) {
+            LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId,
+                    List.of(javaHome));
+            return;
+        }
+        read.add(path.get());
+    }
+
+    private void addContainerReadPaths(List<Path> read, ProjectEnrolment enrolment) {
+        if (enrolment.containerEngine() == null) {
+            return;
+        }
+        for (var socket : CONTAINER_SOCKETS) {
+            read.add(Path.of(socket));
+        }
+        if (sessionBusSocket != null && sessionBusSocket.getParent() != null) {
+            read.add(sessionBusSocket.getParent().resolve(DOCKER_SOCKET));
+        }
+        unixDockerHost(enrolment.buildEnvironment()).ifPresent(read::add);
     }
 
     /**
@@ -371,7 +496,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             sockets.add(Path.of(socket));
         }
         if (sessionBusSocket != null && sessionBusSocket.getParent() != null) {
-            sockets.add(sessionBusSocket.getParent().resolve("docker.sock"));
+            sockets.add(sessionBusSocket.getParent().resolve(DOCKER_SOCKET));
         }
         unixDockerHost(enrolment.buildEnvironment()).ifPresent(sockets::add);
     }
@@ -748,7 +873,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             denied.add(Path.of(socket));
         }
         if (sessionBusSocket != null && sessionBusSocket.getParent() != null) {
-            denied.add(sessionBusSocket.getParent().resolve("docker.sock"));
+            denied.add(sessionBusSocket.getParent().resolve(DOCKER_SOCKET));
         }
     }
 

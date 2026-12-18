@@ -114,7 +114,8 @@ class TimingObservationStepTest {
                 .budgetSeconds(budgetSeconds).budgetDerivation(new BudgetDerivation(Kind.LEARNED, 3L))
                 .argvDigest(RuntimeGenerators.sha256Digests().next()).status(Status.ENDED).fate(fate)
                 .outcomeRow(Generators.integers(1, 13).next()).pid(Generators.longs(2, 4_000_000).next())
-                .processStartedAt(startedAt).confinement(Confinement.UNAVAILABLE).createdAt(startedAt)
+                .processStartedAt(startedAt).confinement(Confinement.UNAVAILABLE)
+                .egress(JobRecord.Egress.UNENFORCED).createdAt(startedAt)
                 .spawnedAt(startedAt).endedAt(startedAt.plusMillis(childWallMs)).childWallMs(childWallMs)
                 .exitCode(0L).clampedValues(List.of()).build();
     }
