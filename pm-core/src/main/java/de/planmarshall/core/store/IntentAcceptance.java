@@ -199,6 +199,9 @@ public final class IntentAcceptance {
                 case QUORUM -> answeredRefusal(decision, context, AnswerChannel.QUORUM);
                 case FACT -> evidenceRefusal(decision, context);
                 case ROLE -> Optional.<String>empty();
+                case SERVER_RULE -> throw new IllegalStateException(
+                        "the decision '%s' carries the server_rule decider outside the intent subset"
+                                .formatted(decision.id()));
             };
             if (refusal.isPresent()) {
                 return refusal;

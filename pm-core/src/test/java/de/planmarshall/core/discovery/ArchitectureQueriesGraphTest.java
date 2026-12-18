@@ -253,7 +253,7 @@ class ArchitectureQueriesGraphTest {
 
             assertAll("An unknown module id is closed not-found",
                     () -> assertEquals(unknown, notFound.subject(), "The unknown module id is echoed"),
-                    () -> assertEquals("module_not_found", QueryResult.NotFound.CODE,
+                    () -> assertEquals("module_not_found", notFound.code(),
                             "The closed outcome code is module_not_found"));
         }
     }

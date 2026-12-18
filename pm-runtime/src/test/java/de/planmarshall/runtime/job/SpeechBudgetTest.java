@@ -90,6 +90,8 @@ class SpeechBudgetTest {
                         "the clear restores the compiled budget"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> SpeechBudget.override(SpeechBudget.TRANSCRIBE_SECONDS + 1),
-                        "the seam refuses to raise the budget"));
+                        "the seam refuses to raise the budget"),
+                () -> assertThrows(IllegalArgumentException.class, () -> SpeechBudget.override(0L),
+                        "the seam refuses a non-positive budget"));
     }
 }

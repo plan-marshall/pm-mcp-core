@@ -64,4 +64,13 @@ class JobRequestRecordsTest {
 
         assertEquals("projectId", refusal.getMessage(), "the refusal names the project id");
     }
+
+    @Test
+    @DisplayName("an empty verb is refused by the host-tool build target")
+    void emptyVerbRefused() {
+        var refusal = assertThrows(IllegalArgumentException.class,
+                () -> new JobRequest.HostToolBuild("", null), "An empty verb is refused");
+
+        assertEquals("verb is not empty", refusal.getMessage(), "The refusal names the verb");
+    }
 }

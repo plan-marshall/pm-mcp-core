@@ -69,7 +69,9 @@ bindings of the current state (`active_job`, `active_jobs`, `active_tasks`), the
 overlay (`pending_condition`), the waiver requests of a plan (`waiver_requests`, see <<_waiver_requests>>), the instance
 version in force of a plan (`instance_version`, see <<_the_instance_version_in_force>>), the operator's pause of a plan
 (`pause`, see <<_the_operators_pause_and_the_activity_it_derives>>), the CI-wait records (`ci_waits`, see
-<<_the_ci_wait_record>>) and
+<<_the_ci_wait_record>>), the scope's identifier counters (`counters`, see
+<<_identifier_counters_and_the_allocator>>), the intent amendments (`amendments`, see
+<<_the_decision_log_and_its_decider_kinds>>) and
 `updated_at`. Every other member the codec carries is kept in `retained()` as the raw JSON text it was read with; the
 one member a later plan owns (`outline_review_revisions`) is not carried yet, so a document carrying it is
 refused as an undeclared member (see <<_adding_a_typed_member>>). The engine updates the record through its `with…` and `toBuilder()` copies; the
@@ -4235,6 +4237,43 @@ closed chat minting a new id, one record per subject and round trip, scope misma
 link:../adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR core-store/112]:
 one record per subject at the transcript's location, with one mapping.
 
+=== Chat Turns and the Transcript Store
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-24[PM-WF-24]_
+
+`ChatTurn` is one turn of a chat's transcript, kept in one JSONL file `turns-<chat_id>.jsonl` beside the chat record
+of its subject: `format_version` 1, `turn_id`, `kind` (`message` or `reply`), `status` (`recorded`, `streaming`,
+`answered`, `stopped` or `failed`), `format` (`plain` or `markdown`), `untrusted`, `model`, the `text`, `reason`
+(`infeasible`, `lost` or `too_long` on a failed reply), `steps` (message keys derived from the worker's activity),
+`refs` (an operator act or a hold) and `client_turn_id` on the operator's message alone. The record refuses a message
+that is not plain, an untrusted turn that is not plain, a step that is no message key, a reason on a turn that did not
+fail and a failed turn without a reason. `ChatTurnCodec` reads and writes one line strictly over `StrictJson`; the
+schema is `chat-turn.schema.json` (link:{spec}/store-schemas/19-chat-records.adoc#chat-turn[Store Schemas § Chat
+Records, Chat Turn]).
+
+`ChatTranscriptLocation` is the one transcript-location resolver: it delegates the subject-to-directory mapping to
+`ChatRecordStore.relativeDirectory(Subject, Scope)` (a plan in `plans/<plan_id>/chat`, an epic's tree in
+`epics/<epic_id>/chat`, a decision with its scope, an entry in `pending/<entry_id>/chat`, ended work in
+`archive/<plan_id>/chat` or `epics/<epic_id>/chat`) and names the file `turns-<chat_id>.jsonl` in that directory, so a
+transcript and the chat record of its subject share the chat directory. `ChatTranscriptStore` takes the per-project
+machine store root: `recordMessage` records the operator's message as its own plain turn before any reply starts and
+answers the existing turn when the same `client_turn_id` repeats (recording nothing); `startReply` creates a new
+streaming reply turn and `restartReply` restarts that same attempt's streaming turn clearing its text and steps;
+`writeTurn` replaces a turn; `page` reads at most 50 turns older than a `before` cursor, newest page first, with the
+cursor of the next older page, scanning the JSONL lines from the end so a newest page decodes only its bounded
+window. Turn ids are monotonic within a chat (`t-0001`, `t-0002`, ...); each update rewrites the transcript
+atomically under the same per-file in-process lock and sibling `.lock` file as the chat record store. A blank line in
+the transcript is refused as unreadable.
+
+Tested by `ChatTurnCodecTest` (every member round-trips, malformed documents and record rules refused),
+`ChatTurnSchemaParityTest` (schema parity and the message, reply, untrusted and reason conditionals),
+`ChatTranscriptStoreTest` (the message before the reply, the repeated `client_turn_id`, the plain markdown message,
+the pages and the cursor, the chat record directory, restart and an untrusted reply) and `ChatTranscriptLocationTest`
+(every subject maps to the chat record's directory).
+
+link:../adr/core-store/126-the-chat-turn-is-one-strict-record-per-line-of-the-transcript-file.adoc[ADR core-store/126]
+and link:../adr/core-store/127-the-transcript-location-reuses-the-chat-record-mapping.adoc[ADR core-store/127]: the
+turn record per line and the location that reuses the chat record mapping.
+
 == The Decomposition Draft and the Staged Specification
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-15[PM-WF-15]_
 
@@ -4340,6 +4379,111 @@ the two new schema files with the module's other schemas. `SanityTeamFiles.Coord
 
 The server writes the team file on the operator's `accept_kind` act with the plan's own commit; the workflow side is
 `DependenciesStep.accepted(listing)` in `pm-workflow`'s `workflow.sanity`.
+
+[#_the_decision_log_and_its_decider_kinds]
+== The Decision Log and Its Decider Kinds
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-19[PM-WF-19]_
+
+The decision log `decision-log.jsonl` of a scope is the one format in which every decision taken at a decision point,
+and every later departure from it, is recorded (Store Schemas § Decision Log; Model Work § Decision Log). The record
+has the two forms `decided` and `corrected` with the schema's conditional members and closed values; the codec reads
+one line strictly and writes it in schema order; the log appends lines in the deciding transaction; the facts snapshot
+of a judgment decision is written once per distinct content; and the decider kinds are one closed set shared by the
+log, an intent choice and an intent amendment.
+
+[horizontal]
+`DeciderKind`:: The one closed set of `operator`, `quorum`, `role`, `server_rule` and `fact`
+(<<_one_decider_kind_type_with_subsets>>). `DECISION_LOG_SUBSET` admits every kind but `fact`; `INTENT_SUBSET` admits
+`operator`, `role`, `quorum` and `fact`. `requireIn(subset, record)` refuses a kind outside the subset naming the value.
+`IntentRecord.Decision`, `IntentCodec`, `ClarifiedRequestRenderer`, `BuilderCheck`, `IntentAcceptance` and
+`Amendment.source` name it; the old names `user`, `model` and `refutation` are no kinds and are refused naming the
+value (ADR core-store/081).
+`DecisionRecord` / `DecisionRecordCodec`:: One line of the log: `event` (`decided` or `corrected`), `decision_id`,
+`declaration_digest`, `decision_point`, `state_id`, `subject`, `decision_kind`, `decider` with its kind's members (a
+quorum's `votes` are `DecisionVote`s; the operator answer's channel, device, answer and `after_chat`), `evidence`,
+`options`, `confidence`, `measurements` with comparator, threshold, source, key and unit digest, `choice`, `reason`,
+`rationale`, `head_sha`, `follows`, `cause`, `ref`, `at`. The codec refuses an unknown member, a member of the other
+form, a missing required member and a value outside its grammar or closed set, each naming it. The schema file
+`decision-record.schema.json` stays at format version 1 and is pinned by `DecisionRecordSchemaParityTest`.
+`DecisionLog`:: The append-only log `decision-log.jsonl` of a plan, an epic, the workspace (`workspace/decision-log.jsonl`)
+and a pending entry (`pending/<entry_id>/decision-log.jsonl`, `ofEntry(workspace, entryId)`), modelled on
+`QuestionLog`. `allocateDecisionId(transaction)` takes the next `D-<n>` from the scope's `decision_id` counter through
+`IdentifierCounters.allocate` in the caller's transaction; it first repairs a lagging counter to the highest
+identifier the log holds (reading a copied log staged as a target in the same transaction), then records the
+allocation in the transaction. A pending entry, which has no status and no counters, takes the highest identifier its
+own log holds plus one. `append(transaction, record)` adds the line as an append target of the transaction; a decided
+line requires its identifier to have been allocated by the same transaction, and the append refuses with a `Refusal`
+naming the reason when the log holds a refused line (fail closed), when a `corrected` line or a `follows` names a
+decision the log does not hold, or when a decided line carries no allocation of the transaction; nothing is added to
+the transaction then. A read reports a torn tail and refused lines with their line numbers while the lines around them
+stay readable; that read is the engine read behind the resource `pm://plan/{plan_id}/decision-log`, whose binding is
+`plan-marshall-mcp`'s.
+`DecisionFacts`:: The facts of a judgment decision: `write(transaction, toonValue)` encodes the canonical TOON text
+with `ToonEncoder`, names the file `decision-facts/<facts_digest>.toon` (or
+`workspace/decision-facts/<facts_digest>.toon` in the workspace scope) with the SHA-256 of that text as digest and
+adds it as a create target of the caller's transaction after creating its directory and checking the transaction is
+open. An existing file is never written again, a snapshot already a target is not added twice, and a snapshot of a task
+that closed without a decision is kept. The record's `evidence.facts_digest` names the snapshot.
+`IdentifierCounters`:: The typed status member `counters` (<<_identifier_counters_and_the_allocator>>): the scope's
+identifier counters over every counted kind of `status.schema.json`. `with(kind, value)` refuses a decrease and a
+negative value naming the kind. `allocate(kind, transaction)` computes counter + 1, sets the counter and updates the
+transaction's status target (`WorkflowStatusStore.update` composes it with the caller's state transition), so a
+rolled-back transaction leaves the counter unchanged and a committed identifier is never reused. An unknown kind is
+refused naming it. `amendment_id` and `decision_id` are the kinds this plan allocates.
+`Amendment` / `AmendmentAppender`:: One intent amendment of the typed status member `amendments`: `amendment_id`
+(`A-<n>`), `at`, `phase`, `source` of the intent subset, `question_id`, `text`, `supersedes` and `changes` (the intent
+record's `AC`/`DC`/`CN`/`NG` ids or `null`). `AmendmentAppender.append(transaction, draft)` reads the status under the
+caller's lock (its staged content when the status is a target already), refuses a `supersedes` the status does not
+hold, takes the next `A-<n>` from the `amendment_id` counter and adds the status with the new amendment as a replace
+target of the transaction; every writer of an intent amendment appends through it.
+`PendingEntryCreation`:: The entry's decision store is copied into the plan's `decision-log.jsonl` keeping its lines
+and identifiers; each facts snapshot referenced by the copied decisions is copied from the workspace's
+`workspace/decision-facts/` into the plan's `decision-facts/`; and the plan's `decision_id` counter is set to the
+highest copied identifier when the plan status exists or is staged. Allocation also repairs a lagging counter from the
+copied log, including a staged copied log in the move transaction, so the first append after the copy takes the
+identifier after it.
+
+[#_one_decider_kind_type_with_subsets]
+=== One Decider Kind Type with Subsets
+`DeciderKind` replaces the former `IntentRecord.Decider` without a mapping (ADR core-store/126). Its five kinds are
+the one closed set of the specification; each record that names a decider validates against its subset in its
+constructor and reader, and a value outside the subset is refused naming the value. `IntentCodec` reads only the new
+wire names; a stored document naming an old value or an intent choice naming `server_rule` is refused whole.
+
+[#_identifier_counters_and_the_allocator]
+=== The Identifier Counters and the Allocator
+The status document's `counters` member is read and written strictly over the schema's counted kinds and written in
+schema order; an empty `counters` object is omitted. `IdentifierCounters.allocate(kind, transaction)` is the one
+allocator: it reads the status the transaction would write (its staged content when the status is a target already,
+else the store) under the caller's lock, computes counter + 1, records it in `counters` and updates the transaction's
+status target. `WorkflowStatusStore.update(transaction, change)` is the composition point for a caller's state
+transition and the allocator or amendment appender in one transaction. A transaction that never commits leaves the
+counter as it was, so the next allocation takes the same number; a committed number is never reused.
+`IdentifierCounters.with` refuses a decrease, and a pending entry's copied decision log sets the plan counter to the
+highest copied identifier; a scope whose counter lies behind its log is carried to the highest logged identifier before
+the next allocation.
+
+=== Invariants
+
+* A decision line is appended in the transaction that takes the decision or the correction, under the scope lock and
+  covered by the scope's digest sidecar; no line is rewritten or removed, and a correction is a new `corrected` line.
+* An appended decided line takes its identifier from the scope's counter in the same transaction; a pending entry
+  takes the highest identifier its own log holds plus one; a corrected line carries no identifier of its own.
+* A log that holds a line refused when read refuses every append; the refusal adds no target to the transaction.
+* `decision-facts/<facts_digest>.toon` (and `workspace/decision-facts/<facts_digest>.toon` in the workspace scope) is
+  immutable: an existing file is never written again. A promotion copies each snapshot referenced by the copied
+  decisions into the plan's `decision-facts/`, and the workspace residue sweep keeps a snapshot referenced by a live
+  pending entry's decision log.
+
+=== Failure Modes
+
+* *A rollback leaving a consumed identifier*: the allocation and the log line are targets of one transaction; a
+  transaction that does not commit writes neither, so the next allocation takes the same identifier.
+* *A correction naming an unknown decision*: `DecisionLog.append` refuses it with a `Refusal` naming the decision and
+  adds nothing.
+* *A refused line in the log*: every append is refused fail closed, while the readable lines around the refused line
+  stay readable with the refused line's number reported.
+* *An existing facts snapshot*: `DecisionFacts.write` returns the snapshot with `created=false` and writes nothing.
 
 [#_epic_settings]
 == Epic Settings

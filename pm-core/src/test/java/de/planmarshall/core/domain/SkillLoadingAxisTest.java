@@ -48,7 +48,8 @@ class SkillLoadingAxisTest {
     private static DeclarativeDomainAxisA axis(String domain) {
         var fileName = domain + ".json";
         return new DeclarativeDomainAxisA(DomainDescriptorValidator
-                .validate(SchemaResource.text("domains/" + fileName).getBytes(UTF_8), fileName));
+                .validate(SchemaResource.text("domains/" + fileName).getBytes(UTF_8), fileName,
+                        DomainDescriptorValidatorTest.REGISTRIES));
     }
 
     private static DeclarativeDomainAxisA synthetic(Consumer<DomainDescriptor.DomainDescriptorBuilder> customizer) {

@@ -1,0 +1,18 @@
+{
+  "format_version": 1,
+  "domain_id": "no-provides",
+  "display_name": "Skill without provides",
+  "provides_file_globs": ["**/*.demo"],
+  "skills_by_profile": {
+    "implementation": {"defaults": ["skill://pm/domain/no-provides/base"], "optionals": []},
+    "module_testing": {"defaults": ["skill://pm/domain/no-provides/test"], "optionals": []}
+  },
+  "minimal_profiles": ["integration_testing", "quality", "security", "documentation"],
+  "applicability_rules": [],
+  "kit": {
+    "ecosystem": "java",
+    "skills": {
+      "base": {"provides": "practice:no-provides-base"}
+    }
+  }
+}

@@ -28,12 +28,12 @@ import de.planmarshall.core.spi.validation.BuilderCheck.Question;
 import de.planmarshall.core.spi.validation.BuilderCheck.Refused;
 import de.planmarshall.core.spi.validation.BuilderCheck.Sort;
 import de.planmarshall.core.spi.validation.BuilderCheck.Submission;
+import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.IntentRecord.Constraint;
 import de.planmarshall.core.store.IntentRecord.ConstraintSource;
 import de.planmarshall.core.store.IntentRecord.Criterion;
 import de.planmarshall.core.store.IntentRecord.CriterionKind;
-import de.planmarshall.core.store.IntentRecord.Decider;
 import de.planmarshall.core.store.IntentRecord.Decision;
 import de.planmarshall.core.store.IntentRecord.NonGoal;
 import de.planmarshall.core.store.IntentRecord.SourceClaim;
@@ -108,7 +108,7 @@ class BuilderCheckTest {
                 "the builder's minor call is accepted");
         var decision = accepted.intentRecord().choices().getLast();
         assertEquals("DC-2", decision.id(), "the builder's call takes the next decision id");
-        assertEquals(Decider.ROLE, decision.decider(), "the decision is attributed to the builder role");
+        assertEquals(DeciderKind.ROLE, decision.decider(), "the decision is attributed to the builder role");
         assertTrue(decision.text().startsWith("from the builder check:"),
                 "the decision text is prefixed as a builder call");
         assertFalse(accepted.operatorQuestions().contains(question),
@@ -173,7 +173,7 @@ class BuilderCheckTest {
         var decisions = new ArrayList<Decision>();
         for (var index = 1; index <= 30; index++) {
             decisions.add(new Decision("DC-" + index, Generators.letterStrings(5, 20).next(), List.of(),
-                    Decider.ROLE, null, null, null));
+                    DeciderKind.ROLE, null, null, null));
         }
         var full = new IntentRecord(base.why(), base.goal(), base.criteria(), base.currentBehaviour(),
                 base.repairs(), base.nonGoals(), base.constraints(), decisions, base.assumptions(),
@@ -209,7 +209,7 @@ class BuilderCheckTest {
                 List.of(new NonGoal("NG-1", NON_GOAL)),
                 List.of(new Constraint("CN-1", CONSTRAINT, ConstraintSource.OPERATOR, null)),
                 List.of(new Decision("DC-1", DECISION, List.of(OPTION, OTHER_OPTION),
-                        Decider.ROLE, null, null, null)),
+                        DeciderKind.ROLE, null, null, null)),
                 List.of(), List.of(), List.of(),
                 List.of(new SourceClaim(CLAIM, "goal", null),
                         new SourceClaim(OTHER_CLAIM, "CN-1", null)));

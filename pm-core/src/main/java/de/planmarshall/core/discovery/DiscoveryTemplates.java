@@ -9,24 +9,24 @@
  */
 package de.planmarshall.core.discovery;
 
-import java.util.Map;
 import java.util.Optional;
 import lombok.experimental.UtilityClass;
 
+import de.planmarshall.core.buildsystem.BuildSystemRecord;
+import de.planmarshall.core.buildsystem.BuildSystemRecords;
 import de.planmarshall.core.store.ProjectEnrolment;
 
 /**
- * The compiled default templates of the Maven and Gradle discovery jobs and their resolution against the enrolment
- * (Domain Extensions § Server-Owned Module Discovery).
+ * The default discovery job templates of the build-system records and their resolution against the enrolment (Domain
+ * Extensions § Server-Owned Module Discovery; § Catalogues as Data, Build Systems).
  * <p>
- * The specification table names one template per build system: Maven runs {@code help:all-profiles} and
- * {@code dependency:tree -DoutputType=text}, Gradle {@code properties}, {@code dependencies} and {@code tasks} with
- * {@code --console=plain}. A project's enrolment overrides a template under
- * {@code build.discovery_templates.<build_system>.<name>}; the resolution answers the enrolled argument vector or the
- * compiled one, never an empty vector. The name is {@link #TEMPLATE} — one template per build system is what the
- * specification's table declares, and an entry of the enrolment under another name belongs to no job of this
- * specification. npm and {@code pyproject} own no compiled template, so they resolve to one only when the enrolment
- * names it.
+ * The defaults are the {@code discovery_templates} of {@link BuildSystemRecords#compiled()}: Maven declares
+ * {@code help:all-profiles}, {@code dependency:tree} and {@code -DoutputType=text}, Gradle {@code properties},
+ * {@code dependencies} and {@code tasks} with {@code --console=plain}; npm and {@code pyproject} own no template. A
+ * project's enrolment overrides a template under {@code build.discovery_templates.<build_system>.<name>}; the
+ * resolution answers the enrolled argument vector or the record's one, never an empty vector. The name is
+ * {@link #TEMPLATE} — one template per build system is what the specification's table declares, and an entry of the
+ * enrolment under another name belongs to no job of this specification.
  *
  * @since 0.1
  */
@@ -36,19 +36,16 @@ public final class DiscoveryTemplates {
     /** The name of a discovery template inside {@code build.discovery_templates} and inside a module's job facts. */
     public static final String TEMPLATE = "modules";
 
-    /** The compiled default templates, one per build system that owns a discovery job. */
-    private static final Map<ProjectEnrolment.BuildSystem, ProjectEnrolment.Argv> COMPILED = Map.of(
-            ProjectEnrolment.BuildSystem.MAVEN,
-            ProjectEnrolment.Argv.of("help:all-profiles", "dependency:tree", "-DoutputType=text"),
-            ProjectEnrolment.BuildSystem.GRADLE,
-            ProjectEnrolment.Argv.of("properties", "dependencies", "tasks", "--console=plain"));
+    private static final BuildSystemRecords RECORDS = BuildSystemRecords.compiled();
 
     /**
      * @param buildSystem the build system of the job
-     * @return the compiled default template of the build system; empty for a build system without a discovery job
+     * @return the record's default template of the build system; empty for a build system without a discovery job
      */
     public static Optional<ProjectEnrolment.Argv> compiledDefault(ProjectEnrolment.BuildSystem buildSystem) {
-        return Optional.ofNullable(COMPILED.get(buildSystem));
+        return RECORDS.find(buildSystem.wireName())
+                .map(BuildSystemRecord::discoveryTemplates)
+                .map(templates -> templates.get(TEMPLATE));
     }
 
     /**

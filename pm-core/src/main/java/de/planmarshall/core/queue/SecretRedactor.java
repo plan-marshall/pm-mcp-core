@@ -498,7 +498,11 @@ public class SecretRedactor {
         return set;
     }
 
-    private static boolean isWhiteSpace(char value) {
+    /**
+     * @param value the character to check
+     * @return whether the character is whitespace in the Unicode form the redactor's patterns match
+     */
+    public static boolean isWhiteSpace(char value) {
         return WHITE_SPACE.get(value);
     }
 

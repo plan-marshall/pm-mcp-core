@@ -50,6 +50,9 @@ import org.jspecify.annotations.Nullable;
  * @param edgeResolvers          the Axis-C resolver ids the domain declares
  * @param claimPaths             the Axis-D path claims the domain declares
  * @param domainVerbs            the compiled domain verbs the domain declares
+ * @param enabled                the reserved catalogue switch; {@code false} reports the descriptor as switched off
+ * @param languageServers        the language-server ids the domain names
+ * @param kit                    the kit labels the descriptor declares; {@code null} where it declares none
  * @since 0.1
  */
 @Builder
@@ -57,7 +60,8 @@ public record DomainDescriptor(int formatVersion, String domainId, String displa
 boolean alwaysOn, List<String> providesFileGlobs, Map<String, ProfileSkills> skillsByProfile,
 Set<ActivatableProfile> minimalProfiles, @Nullable String triageSkill, @Nullable ArchGateDeclaration archGate,
 List<ApplicabilityRule> applicabilityRules, List<TechniquePrecondition> techniquePreconditions,
-Set<String> edgeResolvers, List<PathClaim> claimPaths, Set<String> domainVerbs) {
+Set<String> edgeResolvers, List<PathClaim> claimPaths, Set<String> domainVerbs, boolean enabled,
+Set<String> languageServers, @Nullable KitDeclaration kit) {
 
     /** The profile key of the {@code core} profile, which is merged into every activatable profile. */
     public static final String CORE_PROFILE = "core";
@@ -85,6 +89,12 @@ Set<String> edgeResolvers, List<PathClaim> claimPaths, Set<String> domainVerbs) 
         edgeResolvers = Set.copyOf(Objects.requireNonNull(edgeResolvers, "edgeResolvers"));
         claimPaths = List.copyOf(Objects.requireNonNull(claimPaths, "claimPaths"));
         domainVerbs = Set.copyOf(Objects.requireNonNull(domainVerbs, "domainVerbs"));
+        languageServers = languageServers == null ? Set.of() : Set.copyOf(languageServers);
+    }
+
+    /** @return whether the reserved catalogue switch is on; a descriptor with {@code false} is reported as switched off */
+    public boolean active() {
+        return enabled;
     }
 
     /** @return the parent domain of an additive domain; empty for a standalone domain */
