@@ -13,9 +13,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.findings.Finding;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The port over the project's archived plans that answers the archived plans' findings and the per-round records of

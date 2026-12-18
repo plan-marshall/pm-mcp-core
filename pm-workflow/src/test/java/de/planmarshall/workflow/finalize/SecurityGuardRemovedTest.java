@@ -26,6 +26,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.function.Supplier;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -50,7 +51,6 @@ import de.planmarshall.workflow.finalize.SecurityGuardRemoved.BlameRead;
 import de.planmarshall.workflow.finalize.SecurityGuardRemoved.BlamedLine;
 import de.planmarshall.workflow.finalize.SecurityGuardRemoved.Candidate;
 import de.planmarshall.workflow.finalize.SecurityGuardRemoved.Filed;
-import de.planmarshall.workflow.finalize.SecurityGuardRemoved.Outcome;
 import de.planmarshall.workflow.finalize.SecurityGuardRemoved.RemovedLine;
 import de.planmarshall.workflow.finalize.SecurityGuardRemoved.Unchanged;
 import de.planmarshall.workflow.finalize.SecurityGuardRemoved.Unreadable;

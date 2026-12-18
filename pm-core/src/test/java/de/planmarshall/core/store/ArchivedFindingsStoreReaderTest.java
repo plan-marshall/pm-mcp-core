@@ -13,19 +13,18 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingCodec;
 import de.planmarshall.core.spi.ArchivedFindingsReader.Plan;
@@ -79,12 +78,12 @@ class ArchivedFindingsStoreReaderTest {
 
         @Test
         @DisplayName("every archived plan's findings are read in plan id order")
-        void archivedPlansAreReadInPlanIdOrder() throws IOException {
+        void archivedPlansAreReadInPlanIdOrder() throws Exception {
             var firstPlan = planId(1);
             var secondPlan = planId(2);
             var emptyPlan = planId(3);
-            var firstFindings = new Finding[] {CoreGenerators.findings().next(), CoreGenerators.findings().next()};
-            var secondFindings = new Finding[] {CoreGenerators.findings().next()};
+            var firstFindings = new Finding[]{CoreGenerators.findings().next(), CoreGenerators.findings().next()};
+            var secondFindings = new Finding[]{CoreGenerators.findings().next()};
             writeFindings(secondPlan, secondFindings);
             writeFindings(firstPlan, firstFindings);
             planDirectory(emptyPlan);
@@ -115,7 +114,7 @@ class ArchivedFindingsStoreReaderTest {
 
         @Test
         @DisplayName("a refused ledger line or an unreadable ledger names the plan and drops its findings")
-        void unreadableLedgersNameTheirPlans() throws IOException {
+        void unreadableLedgersNameTheirPlans() throws Exception {
             var goodPlan = planId(1);
             var refusedPlan = planId(2);
             var blockedPlan = planId(3);
@@ -155,7 +154,7 @@ class ArchivedFindingsStoreReaderTest {
 
         @Test
         @DisplayName("an archive root that is no directory or cannot be listed is named unreadable")
-        void unreadableArchiveRootIsNamed() throws IOException {
+        void unreadableArchiveRootIsNamed() throws Exception {
             Files.createDirectories(archiveDirectory().getParent());
             Files.writeString(archiveDirectory(), "not a directory", StandardCharsets.UTF_8);
 
@@ -169,7 +168,7 @@ class ArchivedFindingsStoreReaderTest {
 
         @Test
         @DisplayName("a symbolic link at the archive root or a plan entry is named unreadable")
-        void symbolicLinksAreNotFollowed() throws IOException {
+        void symbolicLinksAreNotFollowed() throws Exception {
             var outside = Files.createDirectories(base.resolve("outside"));
             var plansDirectory = Files.createDirectories(store.directory(ProjectStore.Directory.PLANS));
             assertTrue(Files.exists(plansDirectory), "the project store directory exists");

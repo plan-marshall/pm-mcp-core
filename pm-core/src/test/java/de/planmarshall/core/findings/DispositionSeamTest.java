@@ -534,8 +534,8 @@ class DispositionSeamTest {
                         submission(Disposition.FIX, null, null, reply()), ports),
                 "a FIX of a refuted claim is refused");
         var claimControl = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(refuted,
-                        submission(Disposition.SUPPRESS, SuppressReason.CLAIM_REFUTED, "src/App.java:12", reply()),
-                        ports), "a claim_refuted submission of a refuted claim is accepted");
+                submission(Disposition.SUPPRESS, SuppressReason.CLAIM_REFUTED, "src/App.java:12", reply()),
+                ports), "a claim_refuted submission of a refuted claim is accepted");
 
         assertAll(
                 () -> assertTrue(accept.detail().contains(refuted.findingId()),

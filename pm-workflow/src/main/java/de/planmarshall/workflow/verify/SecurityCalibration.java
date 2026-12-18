@@ -10,12 +10,14 @@
 package de.planmarshall.workflow.verify;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingSourceKind;
@@ -77,8 +79,8 @@ public class SecurityCalibration {
         return Map.copyOf(fields);
     }
 
-    private static <E> Set<String> wireNames(E[] values, java.util.function.Function<E, String> wireName) {
-        var names = new java.util.HashSet<String>();
+    private static <E> Set<String> wireNames(E[] values, Function<E, String> wireName) {
+        var names = new HashSet<String>();
         for (var value : values) {
             names.add(wireName.apply(value));
         }

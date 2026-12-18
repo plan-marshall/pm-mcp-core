@@ -14,7 +14,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -104,7 +103,7 @@ public final class SecurityGuardRemoved {
     private Finding finding(Candidate candidate, EarlierFix earlier) {
         var summary = ("security_guard_removed: the removed guard in '%s' was added by fix commit %s of security "
                 + "finding %s in plan %s").formatted(candidate.filePath(), earlier.fixCommit(),
-                        earlier.finding().findingId(), earlier.planId());
+                earlier.finding().findingId(), earlier.planId());
         return Finding.builder()
                 .formatVersion(Finding.FORMAT_VERSION)
                 .findingId(Objects.requireNonNull(findingIds.get(), "findingId"))

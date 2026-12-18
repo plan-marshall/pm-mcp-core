@@ -12,11 +12,13 @@ package de.planmarshall.workflow.finalize;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
+
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -81,7 +83,7 @@ class ThreatModelFactsTest {
                     () -> assertTrue(facts.value().startsWith("unreadable"),
                             "the fact value is named unreadable"),
                     () -> assertTrue(facts.value().contains(reason), "the fact names the read failure"),
-                    () -> assertFalse("absent".equals(facts.value()), "an unreadable file is never absent"),
+                    () -> assertNotEquals("absent", facts.value(), "an unreadable file is never absent"),
                     () -> assertNull(facts.content(), "an unreadable file hands over no content"),
                     () -> assertEquals(facts.value(), facts.asFacts().get(ThreatModelFacts.FACT_NAME),
                             "the fact carries the unreadable value"));

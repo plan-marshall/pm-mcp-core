@@ -24,7 +24,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.jspecify.annotations.Nullable;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -41,6 +41,7 @@ import de.planmarshall.core.spi.ArchivedFindingsReader.RoundRecord;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.finalize.SecurityHistory.Entry;
 import de.planmarshall.workflow.finalize.SecurityHistory.History;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The security history of the security audit task (Phase Workflows § Security Audit Calibration, item 5): the
@@ -294,7 +295,7 @@ class SecurityHistoryTest {
                     reader(new Archive(List.of(), List.of("archive"))));
             var withEntries = SecurityHistory.read(List.of(footprintFile),
                     reader(new Archive(List.of(new Plan(planId(0),
-                            List.of(fixed("F-1", summary(1), footprintFile, AT)), List.of())),
+                                    List.of(fixed("F-1", summary(1), footprintFile, AT)), List.of())),
                             List.of("plan-lost"))));
 
             assertAll(

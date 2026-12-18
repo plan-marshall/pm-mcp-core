@@ -27,7 +27,6 @@ import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.spi.ArchivedFindingsReader;
-import de.planmarshall.core.spi.ArchivedFindingsReader.Archive;
 import de.planmarshall.core.spi.ArchivedFindingsReader.Plan;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;

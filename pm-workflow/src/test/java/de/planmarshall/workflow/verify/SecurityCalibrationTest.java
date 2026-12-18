@@ -18,8 +18,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -67,7 +69,7 @@ class SecurityCalibrationTest {
 
     private static List<Cap> shippedCaps() {
         var declaration = DeclarationBounds.schema(DeclarationBounds.FINALIZE_UNIT).orElseThrow().stream()
-                .filter(candidate -> candidate.name().equals(DeclarationBounds.SECURITY_SEVERITY_CAPS))
+                .filter(candidate -> DeclarationBounds.SECURITY_SEVERITY_CAPS.equals(candidate.name()))
                 .findFirst().orElseThrow();
         return SecurityCalibration.caps(declaration.shipped());
     }
@@ -82,7 +84,7 @@ class SecurityCalibrationTest {
 
         @Test
         @DisplayName("test_reproduced needs a build job of the plan whose run failed a test")
-        void testReproducedNeedsAReproducingJob() {
+        void reproducedNeedsAReproducingJob() {
             var reproduced = audit(security(Finding.Security.AttackerPosition.REMOTE_UNAUTHENTICATED,
                     Finding.Security.PrivilegesRequired.NONE, Finding.Security.EvidenceLevel.TEST_REPRODUCED, null),
                     Severity.BLOCKER);
@@ -137,7 +139,7 @@ class SecurityCalibrationTest {
         void shippedTableIsTheSpecificationTable() {
             var declaration = DeclarationBounds.schema(DeclarationBounds.FINALIZE_UNIT).orElseThrow();
             var shipped = declaration.stream()
-                    .filter(candidate -> candidate.name().equals(DeclarationBounds.SECURITY_SEVERITY_CAPS))
+                    .filter(candidate -> DeclarationBounds.SECURITY_SEVERITY_CAPS.equals(candidate.name()))
                     .findFirst().orElseThrow();
 
             assertAll(
@@ -213,7 +215,7 @@ class SecurityCalibrationTest {
             var calibrated = SecurityCalibration.calibrate(audit(facts, Severity.BLOCKER), shippedCaps(),
                     reproducingJob());
             var reversed = new ArrayList<>(shippedCaps());
-            java.util.Collections.reverse(reversed);
+            Collections.reverse(reversed);
             var reversedCalibrated = SecurityCalibration.calibrate(audit(facts, Severity.BLOCKER), reversed,
                     reproducingJob());
 
@@ -355,7 +357,7 @@ class SecurityCalibrationTest {
                     () -> assertEquals("evidence_level: reasoned", caps.getFirst().rule(),
                             "the first cap rule names its condition"),
                     () -> assertEquals(shipped, new CallValue.EnumList(
-                            caps.stream().map(Cap::token).toList()),
+                                    caps.stream().map(Cap::token).toList()),
                             "the cap tokens round trip through the declaration value"),
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> SecurityCalibration.caps(new CallValue.EnumValue("major")),
@@ -410,7 +412,7 @@ class SecurityCalibrationTest {
                     () -> assertTrue(bound.admits(raised), "a raised cap is within the bound"),
                     () -> assertTrue(bound.admits(removed), "removing every cap is within the bound"),
                     () -> assertFalse(bound.admits(new CallValue.EnumList(
-                            List.of("evidence_level-reasoned-major", "evidence_level-reasoned-minor"))),
+                                    List.of("evidence_level-reasoned-major", "evidence_level-reasoned-minor"))),
                             "a repeated condition is refused"),
                     () -> assertFalse(bound.admits(new CallValue.EnumValue("major")),
                             "a single severity is no cap table"));
