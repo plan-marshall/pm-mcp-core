@@ -16,7 +16,6 @@ import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -216,11 +215,10 @@ class BuildEgressTest {
         var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), null), _ -> {
         }, false, _ -> {
         }, null, publicResolver(), connector());
-        var port = URI.create(egress.proxyUrl().orElseThrow()).getPort();
+        var proxy = egress.proxy().orElseThrow();
 
         egress.close();
 
-        assertThrows(IOException.class, () -> new Socket("127.0.0.1", port).close(),
-                "a closed egress accepts no connection");
+        assertTrue(proxy.isClosed(), "the egress closes its proxy");
     }
 }

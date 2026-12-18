@@ -275,6 +275,11 @@ public final class WorkerEgressProxy implements AutoCloseable {
         return server.getLocalPort();
     }
 
+    /** @return whether the proxy has been closed */
+    boolean isClosed() {
+        return closed;
+    }
+
     /** @return the proxy's URL for {@code HTTPS_PROXY} and {@code HTTP_PROXY} */
     public String proxyUrl() {
         return "http://127.0.0.1:" + port();
