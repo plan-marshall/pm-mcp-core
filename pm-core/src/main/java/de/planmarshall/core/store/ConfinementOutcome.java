@@ -70,13 +70,13 @@ public sealed interface ConfinementOutcome permits ConfinementOutcome.Confined, 
         /** A {@code ..} name follows a part of the path that does not exist, so it cannot be resolved. */
         PARENT_NAME_AFTER_MISSING_PART,
 
-        /** A filesystem probe of the path was denied, for example by a parent directory the process may not search. */
-        PROBE_DENIED,
-
         /** The path or a root could not be canonicalized, for example because a symbolic link is broken. */
         CANONICALIZATION_FAILED,
 
         /** The canonical path lies outside the enrolled repository root and every live linked worktree of it. */
-        OUTSIDE_WORKSPACE
+        OUTSIDE_WORKSPACE,
+
+        /** A filesystem probe of the path was denied, for example by a parent directory the process may not search. */
+        PROBE_DENIED
     }
 }
