@@ -44,6 +44,8 @@ public final class ChatReadBack {
     /** The bound of the operator's message text. */
     public static final int MESSAGE_BOUND = 8000;
 
+    private static final String PROPOSAL_ID = "proposalId";
+
     private final ChatTranscriptStore transcripts;
     private final ChatId chatId;
     private final ChatRecord.Subject subject;
@@ -135,7 +137,7 @@ public final class ChatReadBack {
      * @return the answer
      */
     public Answer accept(String proposalId) {
-        Objects.requireNonNull(proposalId, "proposalId");
+        Objects.requireNonNull(proposalId, PROPOSAL_ID);
         var proposal = proposals.get(proposalId);
         if (proposal == null) {
             return new Answer.Refused("unknown_proposal", "no proposal '%s' in this chat".formatted(proposalId));
@@ -162,7 +164,7 @@ public final class ChatReadBack {
      * @return the answer
      */
     public Answer reject(String proposalId) {
-        Objects.requireNonNull(proposalId, "proposalId");
+        Objects.requireNonNull(proposalId, PROPOSAL_ID);
         var proposal = proposals.get(proposalId);
         if (proposal == null) {
             return new Answer.Refused("unknown_proposal", "no proposal '%s' in this chat".formatted(proposalId));
@@ -189,7 +191,7 @@ public final class ChatReadBack {
      * @return the proposal of that id; empty when the chat holds none
      */
     public Optional<Proposal> proposal(String proposalId) {
-        Objects.requireNonNull(proposalId, "proposalId");
+        Objects.requireNonNull(proposalId, PROPOSAL_ID);
         return Optional.ofNullable(proposals.get(proposalId));
     }
 
@@ -245,7 +247,7 @@ public final class ChatReadBack {
          * @throws IllegalArgumentException if the proposal id or change is blank
          */
         public Proposal {
-            Objects.requireNonNull(proposalId, "proposalId");
+            Objects.requireNonNull(proposalId, PROPOSAL_ID);
             Objects.requireNonNull(turnId, "turnId");
             Objects.requireNonNull(change, "change");
             Objects.requireNonNull(state, "state");

@@ -59,8 +59,8 @@ public record ChatTurn(TurnId turnId, Kind kind, Status status, Format format, b
     /** The longest client turn id a message carries. */
     public static final int CLIENT_TURN_ID_BOUND = 128;
 
-    /** The grammar of a message key, the one vocabulary {@code steps} uses. */
-    public static final Pattern MESSAGE_KEY = Pattern.compile("^[a-z][a-z0-9_-]*(\\.[a-z0-9_:-]+)+$");
+    /** The grammar of a message key, the one vocabulary {@code steps} uses; possessive to keep the match linear. */
+    public static final Pattern MESSAGE_KEY = Pattern.compile("^[a-z][a-z0-9_-]*+(\\.[a-z0-9_:-]++)++$");
 
     /** The longest message key a step carries. */
     public static final int MESSAGE_KEY_BOUND = 128;

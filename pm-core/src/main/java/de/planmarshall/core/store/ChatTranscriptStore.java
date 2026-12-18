@@ -60,6 +60,9 @@ public final class ChatTranscriptStore {
 
     private final Path root;
 
+    /** The system property name of the chat id the store refuses when absent. */
+    private static final String CHAT_ID = "chatId";
+
     /**
      * @param projectStoreRoot the per-project machine store root
      */
@@ -102,7 +105,7 @@ public final class ChatTranscriptStore {
      */
     public ChatTurn recordMessage(ChatId chatId, ChatRecord.Subject subject, ChatRecord.Scope scope, String text,
             @Nullable String clientTurnId) {
-        Objects.requireNonNull(chatId, "chatId");
+        Objects.requireNonNull(chatId, CHAT_ID);
         Objects.requireNonNull(text, "text");
         var path = transcriptPath(chatId, subject, scope);
         return locked(path, () -> {
@@ -146,7 +149,7 @@ public final class ChatTranscriptStore {
      * @throws StoreRefusal if the transcript cannot be read or written
      */
     public ChatTurn startReply(ChatId chatId, ChatRecord.Subject subject, ChatRecord.Scope scope, boolean untrusted) {
-        Objects.requireNonNull(chatId, "chatId");
+        Objects.requireNonNull(chatId, CHAT_ID);
         var path = transcriptPath(chatId, subject, scope);
         return locked(path, () -> {
             var turns = new ArrayList<>(readTurns(path));
@@ -208,7 +211,7 @@ public final class ChatTranscriptStore {
      * @throws StoreRefusal          if the transcript cannot be read or written
      */
     public ChatTurn writeTurn(ChatId chatId, ChatRecord.Subject subject, ChatRecord.Scope scope, ChatTurn turn) {
-        Objects.requireNonNull(chatId, "chatId");
+        Objects.requireNonNull(chatId, CHAT_ID);
         Objects.requireNonNull(turn, "turn");
         var path = transcriptPath(chatId, subject, scope);
         return locked(path, () -> {
@@ -263,7 +266,7 @@ public final class ChatTranscriptStore {
      */
     public Page page(ChatId chatId, ChatRecord.Subject subject, ChatRecord.Scope scope, @Nullable TurnId before,
             int limit) {
-        Objects.requireNonNull(chatId, "chatId");
+        Objects.requireNonNull(chatId, CHAT_ID);
         if (limit < 1) {
             throw new IllegalArgumentException("A page holds at least one turn: " + limit);
         }

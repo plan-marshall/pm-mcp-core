@@ -51,8 +51,6 @@ class ChatReadBackTest {
     private ChatId chatId;
     private ChatRecord.Subject planSubject;
     private ChatRecord.Scope planScope;
-    private ChatRecord.Subject epicSubject;
-    private ChatRecord.Scope epicScope;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -64,8 +62,6 @@ class ChatReadBackTest {
         chatId = CoreGenerators.chatIds().next();
         planSubject = new ChatRecord.Subject(ChatRecord.SubjectKind.PLAN, planId);
         planScope = new ChatRecord.Scope(ChatRecord.ScopeType.PLAN, planId);
-        epicSubject = new ChatRecord.Subject(ChatRecord.SubjectKind.EPIC, epicId);
-        epicScope = new ChatRecord.Scope(ChatRecord.ScopeType.EPIC, epicId);
     }
 
     @Test

@@ -101,14 +101,14 @@ class ChatTranscriptStoreTest {
     @DisplayName("a markdown message of the operator is stored plain")
     void markdownOperatorMessageIsStoredPlain() {
         var message = store.recordMessage(chatId, subject, scope, "**bold** message", null);
+        var markdown = ChatTurn.builder().turnId(TurnId.of(9)).kind(Kind.MESSAGE).status(Status.RECORDED)
+                .format(Format.MARKDOWN).untrusted(false).model(null).text("**bold**").reason(null)
+                .steps(List.of()).refs(List.of()).clientTurnId(null);
 
         assertAll(
                 () -> assertEquals(Format.PLAIN, message.format(),
                         "a markdown operator message stays plain"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> ChatTurn.builder().turnId(TurnId.of(9)).kind(Kind.MESSAGE).status(Status.RECORDED)
-                                .format(Format.MARKDOWN).untrusted(false).model(null).text("**bold**").reason(null)
-                                .steps(List.of()).refs(List.of()).clientTurnId(null).build(),
+                () -> assertThrows(IllegalArgumentException.class, markdown::build,
                         "the record should refuse a markdown message"));
     }
 

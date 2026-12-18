@@ -13,6 +13,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.networknt.schema.Schema;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -22,7 +23,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -97,6 +100,9 @@ class ChatTurnSchemaParityTest {
         var reasons = enumValues(properties.get("reason")).stream().filter(value -> !"null".equals(value))
                 .collect(Collectors.toUnmodifiableSet());
         var refKinds = enumValues(refProperties.get("kind"));
+        var schemaKeyPattern = Pattern.compile(
+                (String) SchemaResource.object(SchemaResource.object(properties.get("steps")).get("items"))
+                        .get("pattern"));
 
         assertAll(
                 () -> assertEquals(wireNames(Kind.values(), Kind::wireName), kinds,
@@ -115,10 +121,17 @@ class ChatTurnSchemaParityTest {
                 () -> assertEquals("^t-[0-9]{4,}$",
                         SchemaResource.object(properties.get("turn_id")).get("pattern"),
                         "the turn id pattern should match the schema"),
-                () -> assertEquals(ChatTurn.MESSAGE_KEY.pattern(),
-                        SchemaResource.object(SchemaResource.object(properties.get("steps")).get("items"))
-                                .get("pattern"),
-                        "the step pattern should be the schema pattern"));
+                () -> assertEquals("^[a-z][a-z0-9_-]*(\\.[a-z0-9_:-]+)+$", schemaKeyPattern.pattern(),
+                        "the step pattern should be the contract grammar"),
+                () -> assertTrue(Stream
+                                .of("chat.step.tool_call", "a.b.c", "onboard.link.change:language")
+                                .allMatch(key -> ChatTurn.MESSAGE_KEY.matcher(key).matches()
+                                        && schemaKeyPattern.matcher(key).matches()),
+                        "the step patterns should accept the same keys"),
+                () -> assertTrue(Stream.of("not a key", "a", "A.b")
+                                .noneMatch(key -> ChatTurn.MESSAGE_KEY.matcher(key).matches()
+                                        || schemaKeyPattern.matcher(key).matches()),
+                        "the step patterns should refuse the same keys"));
     }
 
     @Test

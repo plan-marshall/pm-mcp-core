@@ -113,44 +113,55 @@ class ChatTurnCodecTest {
     @Test
     @DisplayName("the record refuses a message that is not plain and an untrusted markdown turn")
     void recordRefusesWrongFormats() {
+        var turnId = TurnId.of(1);
+        var text = text();
+        List<String> steps = List.of();
+        List<Ref> refs = List.of();
+
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new ChatTurn(TurnId.of(1), Kind.MESSAGE, Status.RECORDED, Format.MARKDOWN, false,
-                                null, text(), null, List.of(), List.of(), null),
+                        () -> new ChatTurn(turnId, Kind.MESSAGE, Status.RECORDED, Format.MARKDOWN, false,
+                                null, text, null, steps, refs, null),
                         "a markdown message should be refused by the record"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new ChatTurn(TurnId.of(1), Kind.REPLY, Status.ANSWERED, Format.MARKDOWN, true,
-                                "model-x", text(), null, List.of(), List.of(), null),
+                        () -> new ChatTurn(turnId, Kind.REPLY, Status.ANSWERED, Format.MARKDOWN, true,
+                                "model-x", text, null, steps, refs, null),
                         "an untrusted markdown reply should be refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new ChatTurn(TurnId.of(1), Kind.MESSAGE, Status.RECORDED, Format.PLAIN, true,
-                                null, text(), null, List.of(), List.of(), null),
+                        () -> new ChatTurn(turnId, Kind.MESSAGE, Status.RECORDED, Format.PLAIN, true,
+                                null, text, null, steps, refs, null),
                         "an untrusted operator message should be refused"));
     }
 
     @Test
     @DisplayName("the record refuses an unknown field value, a bad step and the misplaced members")
     void recordRefusesBadValues() {
+        var turnId = TurnId.of(1);
+        var text = text();
+        List<String> steps = List.of();
+        List<Ref> refs = List.of();
+        List<String> badSteps = List.of("not a key");
+
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new ChatTurn(TurnId.of(1), Kind.REPLY, Status.ANSWERED, Format.MARKDOWN, false,
-                                null, text(), null, List.of("not a key"), List.of(), null),
+                        () -> new ChatTurn(turnId, Kind.REPLY, Status.ANSWERED, Format.MARKDOWN, false,
+                                null, text, null, badSteps, refs, null),
                         "a step that is no message key should be refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new ChatTurn(TurnId.of(1), Kind.REPLY, Status.FAILED, Format.MARKDOWN, false,
-                                null, text(), null, List.of(), List.of(), null),
+                        () -> new ChatTurn(turnId, Kind.REPLY, Status.FAILED, Format.MARKDOWN, false,
+                                null, text, null, steps, refs, null),
                         "a failed turn without a reason should be refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new ChatTurn(TurnId.of(1), Kind.REPLY, Status.ANSWERED, Format.MARKDOWN, false,
-                                null, text(), Reason.LOST, List.of(), List.of(), null),
+                        () -> new ChatTurn(turnId, Kind.REPLY, Status.ANSWERED, Format.MARKDOWN, false,
+                                null, text, Reason.LOST, steps, refs, null),
                         "a reason on an answered turn should be refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new ChatTurn(TurnId.of(1), Kind.MESSAGE, Status.RECORDED, Format.PLAIN, false,
-                                "model-x", text(), null, List.of(), List.of(), null),
+                        () -> new ChatTurn(turnId, Kind.MESSAGE, Status.RECORDED, Format.PLAIN, false,
+                                "model-x", text, null, steps, refs, null),
                         "a model on an operator message should be refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new ChatTurn(TurnId.of(1), Kind.REPLY, Status.ANSWERED, Format.MARKDOWN, false,
-                                "model-x", text(), null, List.of(), List.of(), "client-1"),
+                        () -> new ChatTurn(turnId, Kind.REPLY, Status.ANSWERED, Format.MARKDOWN, false,
+                                "model-x", text, null, steps, refs, "client-1"),
                         "a client turn id on a reply should be refused"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new Ref(Ref.Kind.ACT, "pause", "plan-x", "hold-1"),
