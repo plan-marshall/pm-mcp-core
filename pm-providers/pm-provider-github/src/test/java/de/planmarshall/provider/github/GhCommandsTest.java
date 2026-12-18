@@ -223,16 +223,16 @@ class GhCommandsTest {
 
         assertAll("the read vectors",
                 () -> assertEquals(api("repos/" + owner + "/" + repository
-                                + "/commits/" + sha + "/check-runs?per_page=100", "--paginate"),
+                        + "/commits/" + sha + "/check-runs?per_page=100", "--paginate"),
                         gh.checkRead(sha).argv(), "the check read vector is exact"),
                 () -> assertEquals(api("repos/" + owner + "/" + repository
-                                + "/code-scanning/alerts?state=open&ref=refs%2Fheads%2Fmain", "--paginate"),
+                        + "/code-scanning/alerts?state=open&ref=refs%2Fheads%2Fmain", "--paginate"),
                         gh.codeScanningAlerts(ref).argv(), "the alert read vector is exact"),
                 () -> assertEquals(api("repos/" + owner + "/" + repository + "/code-scanning/alerts/" + alert
-                                + "/instances?per_page=100", "--paginate"), gh.codeScanningAlertInstances(alert).argv(),
+                        + "/instances?per_page=100", "--paginate"), gh.codeScanningAlertInstances(alert).argv(),
                         "the instance read vector is exact"),
                 () -> assertEquals(api("repos/" + owner + "/" + repository
-                                + "/code-scanning/analyses?ref=refs%2Fheads%2Fmain&tool_name=CodeQL", "--paginate"),
+                        + "/code-scanning/analyses?ref=refs%2Fheads%2Fmain&tool_name=CodeQL", "--paginate"),
                         gh.codeScanningAnalyses(ref, "CodeQL").argv(), "the analysis read vector is exact"));
     }
 
