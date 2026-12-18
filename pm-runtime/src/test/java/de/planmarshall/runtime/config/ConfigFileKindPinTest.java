@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -104,7 +105,7 @@ class ConfigFileKindPinTest {
     }
 
     private static Set<String> requiredKindSchemas() {
-        var required = new java.util.TreeSet<String>();
+        var required = new TreeSet<String>();
         var pattern = Pattern.compile(Pattern.quote("pm-runtime/src/main/resources/")
                 + "([A-Za-z0-9_./-]+\\.schema\\.json)");
         try (var documents = Files.walk(Path.of("..", "doc", "specification"))) {
