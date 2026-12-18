@@ -12,9 +12,10 @@ package de.planmarshall.workflow.chat;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.regex.Pattern;
+import java.util.Set;
 
 import de.planmarshall.core.build.BuildLogText;
 import de.planmarshall.core.id.ChatId;
@@ -67,11 +68,10 @@ public final class ChatReply implements ChatReplySink {
     /** The step of a changed worktree file the runtime derives from the activity. */
     public static final String STEP_FILE_CHANGED = "chat.step.file_changed";
 
-    /** A credential label or flag right before a quote, so only credential quotes hold back the stream. */
-    private static final Pattern CREDENTIAL_QUOTE_OPENER = Pattern.compile(
-            "(?i)(?:pass(?:word|wd|phrase|code|key)?|secret|token|(?:api|access|private)[_-]?key|auth|"
-                    + "authorization|bearer|--(?:password|passwd|passphrase|token|secret|auth-token|api-key|"
-                    + "apikey|access-token|client-secret|otp))[\\s:=]*$");
+    /** The credential labels and flags right before a quote, so only credential quotes hold back the stream. */
+    private static final Set<String> CREDENTIAL_LABELS = Set.of(
+            "password", "passwd", "passphrase", "passcode", "passkey", "pass", "secret", "token", "apikey",
+            "accesskey", "privatekey", "auth", "authorization", "bearer");
 
     /**
      * The announcements of the reply's progress to the chat's clients. The assembly implements it; the reply emits
@@ -348,6 +348,25 @@ public final class ChatReply implements ChatReplySink {
         return 0;
     }
 
+    private static boolean isCredentialOpener(String beforeQuote) {
+        var end = beforeQuote.length();
+        while (end > 0 && (Character.isWhitespace(beforeQuote.charAt(end - 1))
+                || beforeQuote.charAt(end - 1) == ':' || beforeQuote.charAt(end - 1) == '=')) {
+            end--;
+        }
+        var start = end;
+        while (start > 0 && !Character.isWhitespace(beforeQuote.charAt(start - 1))
+                && beforeQuote.charAt(start - 1) != ':' && beforeQuote.charAt(start - 1) != '=') {
+            start--;
+        }
+        var label = beforeQuote.substring(start, end).toLowerCase(Locale.ROOT)
+                .replace("-", "").replace("_", "");
+        while (label.startsWith("-")) {
+            label = label.substring(1);
+        }
+        return CREDENTIAL_LABELS.contains(label);
+    }
+
     /**
      * The index of the first ANSI escape sequence the text leaves incomplete, or {@code -1} when every escape is
      * complete (or the text holds none), so a piece split inside an escape stays held and normalizing never removes a
@@ -356,57 +375,65 @@ public final class ChatReply implements ChatReplySink {
     private static int incompleteEscapeStart(String text) {
         var index = 0;
         while (index < text.length()) {
-            var character = text.charAt(index);
-            if (character != '\u001B') {
-                index++;
-                continue;
-            }
-            var next = index + 1;
-            if (next >= text.length()) {
-                return index;
-            }
-            var kind = text.charAt(next);
-            if (kind == ']') {
-                var scan = next + 1;
-                var closed = -1;
-                while (scan < text.length()) {
-                    var candidate = text.charAt(scan);
-                    if (candidate == '\u0007') {
-                        closed = scan + 1;
-                        break;
-                    }
-                    if (candidate == '\u001B') {
-                        if (scan + 1 < text.length() && text.charAt(scan + 1) == '\\') {
-                            closed = scan + 2;
-                            break;
-                        }
-                        break;
-                    }
-                    scan++;
-                }
-                if (closed < 0) {
+            if (text.charAt(index) == '\u001B') {
+                var end = escapeEnd(text, index);
+                if (end < 0) {
                     return index;
                 }
-                index = closed;
-            } else if (kind == '[') {
-                var scan = next + 1;
-                while (scan < text.length() && text.charAt(scan) >= 0x30 && text.charAt(scan) <= 0x3F) {
-                    scan++;
-                }
-                while (scan < text.length() && text.charAt(scan) >= 0x20 && text.charAt(scan) <= 0x2F) {
-                    scan++;
-                }
-                if (scan >= text.length() || text.charAt(scan) < 0x40 || text.charAt(scan) > 0x7E) {
-                    return index;
-                }
-                index = scan + 1;
-            } else if (kind >= '@' && kind <= 'Z' || kind == '\\' || kind >= '^' && kind <= '_') {
-                index = next + 1;
+                index = end;
             } else {
-                return index;
+                index++;
             }
         }
         return -1;
+    }
+
+    private static int escapeEnd(String text, int index) {
+        var next = index + 1;
+        if (next >= text.length()) {
+            return -1;
+        }
+        var kind = text.charAt(next);
+        if (kind == ']') {
+            return oscEnd(text, next + 1);
+        }
+        if (kind == '[') {
+            return csiEnd(text, next + 1);
+        }
+        if (kind >= '@' && kind <= 'Z' || kind == '\\' || kind >= '^' && kind <= '_') {
+            return next + 1;
+        }
+        return -1;
+    }
+
+    private static int oscEnd(String text, int from) {
+        for (var scan = from; scan < text.length(); scan++) {
+            var candidate = text.charAt(scan);
+            if (candidate == '\u0007') {
+                return scan + 1;
+            }
+            if (candidate == '\u001B') {
+                if (scan + 1 < text.length() && text.charAt(scan + 1) == '\\') {
+                    return scan + 2;
+                }
+                return -1;
+            }
+        }
+        return -1;
+    }
+
+    private static int csiEnd(String text, int from) {
+        var scan = from;
+        while (scan < text.length() && text.charAt(scan) >= 0x30 && text.charAt(scan) <= 0x3F) {
+            scan++;
+        }
+        while (scan < text.length() && text.charAt(scan) >= 0x20 && text.charAt(scan) <= 0x2F) {
+            scan++;
+        }
+        if (scan >= text.length() || text.charAt(scan) < 0x40 || text.charAt(scan) > 0x7E) {
+            return -1;
+        }
+        return scan + 1;
     }
 
     /**
@@ -430,7 +457,7 @@ public final class ChatReply implements ChatReplySink {
                 index++;
             } else if (character == '"' || character == '\'') {
                 var lineStart = Math.max(text.lastIndexOf('\n', index - 1) + 1, index - 128);
-                if (CREDENTIAL_QUOTE_OPENER.matcher(text.substring(lineStart, index)).find()) {
+                if (isCredentialOpener(text.substring(lineStart, index))) {
                     open = character;
                     openedAt = index;
                 }
