@@ -335,7 +335,7 @@ public final class ModuleDiscovery {
         }
         for (var ancestor = directory.getParent(); ancestor != null && ancestor.startsWith(root);
              ancestor = ancestor.getParent()) {
-            if (holdsDescriptor(root, ancestor, buildSystem, reactor.unusable())) {
+            if (holdsDescriptor(root, ancestor, buildSystem, reactor.unusable(), descriptors)) {
                 return Optional.of("the descriptor is not a module: no reactor of its build system names it, and an "
                         + "ancestor directory holds a %s descriptor".formatted(buildSystem));
             }
@@ -359,7 +359,7 @@ public final class ModuleDiscovery {
             if (isBelowPyprojectTestRoot(root, ancestor, directory, descriptors, readable)) {
                 return Optional.of("a test root");
             }
-            if (isBelowModuleTestRoot(root, ancestor, directory, unusable)) {
+            if (isBelowModuleTestRoot(root, ancestor, directory, unusable, descriptors)) {
                 return Optional.of("a test root");
             }
         }
@@ -368,6 +368,13 @@ public final class ModuleDiscovery {
 
     private static boolean isBelowPyprojectTestRoot(Path root, Path moduleRoot, Path directory,
             Map<String, Descriptor> descriptors, Readable readable) {
+        for (var ancestor = moduleRoot.getParent(); ancestor != null && ancestor.startsWith(root);
+             ancestor = ancestor.getParent()) {
+            var ancestorPath = repositoryPath(root, ancestor.resolve(PYPROJECT));
+            if (descriptors.containsKey(ancestorPath) && readable.contents().containsKey(ancestorPath)) {
+                return false;
+            }
+        }
         var path = repositoryPath(root, moduleRoot.resolve(PYPROJECT));
         var descriptor = descriptors.get(path);
         if (descriptor == null || !readable.contents().containsKey(path)) {
@@ -400,9 +407,10 @@ public final class ModuleDiscovery {
         }
     }
 
-    private static boolean isBelowModuleTestRoot(Path root, Path moduleRoot, Path directory, Set<String> unusable) {
-        if (!holdsDescriptor(root, moduleRoot, MAVEN, unusable)
-                && !holdsDescriptor(root, moduleRoot, GRADLE, unusable)) {
+    private static boolean isBelowModuleTestRoot(Path root, Path moduleRoot, Path directory, Set<String> unusable,
+            Map<String, Descriptor> descriptors) {
+        if (!holdsDescriptor(root, moduleRoot, MAVEN, unusable, descriptors)
+                && !holdsDescriptor(root, moduleRoot, GRADLE, unusable, descriptors)) {
             return false;
         }
         var segments = moduleRoot.relativize(directory);
@@ -415,10 +423,11 @@ public final class ModuleDiscovery {
         return false;
     }
 
-    private static boolean holdsDescriptor(Path root, Path directory, String buildSystem, Set<String> unusable) {
+    private static boolean holdsDescriptor(Path root, Path directory, String buildSystem, Set<String> unusable,
+            Map<String, Descriptor> descriptors) {
         for (var name : descriptorNames(buildSystem)) {
-            var descriptor = directory.resolve(name);
-            if (Files.isRegularFile(descriptor) && !unusable.contains(repositoryPath(root, descriptor))) {
+            var relative = repositoryPath(root, directory.resolve(name));
+            if (descriptors.containsKey(relative) && !unusable.contains(relative)) {
                 return true;
             }
         }

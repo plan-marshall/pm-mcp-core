@@ -78,7 +78,7 @@ class ConfigFileKindPinTest {
      * and {@code domain-descriptor-v1.schema.json} (kit label and provides grammars, build-system id grammar) changed
      * in place under version 1 by PLAN-AR-15.
      */
-    private static final String PIN = "fd375730afe0cc6215d84e935aa676b359672644db90b255c469130acb96753e";
+    private static final String PIN = "99bb9f8eff28e10f3284d48c9028c670c0cea6cd0ee082491b8a3837b0247f0e";
 
     private static final int COUNT = 75;
 

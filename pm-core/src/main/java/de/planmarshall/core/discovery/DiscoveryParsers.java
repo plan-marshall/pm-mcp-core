@@ -10,6 +10,7 @@
 package de.planmarshall.core.discovery;
 
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Collection;
@@ -134,10 +135,21 @@ public final class DiscoveryParsers {
             List<DiscoveryDiagnostic> diagnostics, Set<String> ignored) {
         var settings = GradleDescriptorParser.parse(content, descriptor.path());
         for (var included : settings.includedProjects()) {
+            if (ignoredInclude(root, descriptor.file().getParent(), included, ignored)) {
+                continue;
+            }
             ConfinedFiles.canonicalUnder(root, descriptor.file().getParent(), included)
                     .filter(directory -> !ThirdPartyTrees.contains(root, directory))
                     .filter(directory -> !ModuleDiscovery.isIgnored(root, ignored, directory))
                     .ifPresent(directory -> ModuleDiscovery.addMember(root, members, GRADLE, directory));
+        }
+    }
+
+    private static boolean ignoredInclude(Path root, Path settingsDirectory, String included, Set<String> ignored) {
+        try {
+            return ModuleDiscovery.isIgnored(root, ignored, settingsDirectory.resolve(included).normalize());
+        } catch (InvalidPathException _) {
+            return true;
         }
     }
 
@@ -233,6 +245,9 @@ public final class DiscoveryParsers {
                 .descriptorHash(ModuleDiscovery.hash(content))
                 .build());
         for (var included : settings.includedProjects()) {
+            if (ignoredInclude(root, directory, included, ignored)) {
+                continue;
+            }
             var projectDirectory = ConfinedFiles.canonicalUnder(root, directory, included)
                     .filter(candidate -> !ThirdPartyTrees.contains(root, candidate))
                     .filter(candidate -> !ModuleDiscovery.isIgnored(root, ignored, candidate));

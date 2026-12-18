@@ -12,7 +12,6 @@ package de.planmarshall.core.buildsystem;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -153,14 +152,10 @@ class BuildSystemRecordsParityTest {
     }
 
     @Test
-    @DisplayName("the Gradle integration-tests default is the standard check task")
-    void gradleIntegrationTestsDefaultIsCheck() {
-        var template = RECORDS.require("gradle").canonicalTemplates().get("integration-tests");
-
-        assertAll(
-                () -> assertNotNull(template, "Gradle declares an integration-tests template"),
-                () -> assertEquals(List.of("check"), arguments(template),
-                        "The Gradle integration-tests default runs check"));
+    @DisplayName("the Gradle record declares no integration-tests default that could skip the suite")
+    void gradleDeclaresNoIntegrationTestsDefault() {
+        assertFalse(RECORDS.require("gradle").canonicalTemplates().containsKey("integration-tests"),
+                "The Gradle record leaves integration-tests to an enrolled template");
     }
 
     @Test

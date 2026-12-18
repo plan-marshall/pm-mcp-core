@@ -505,7 +505,8 @@ public final class ArchitectureQueries {
         closure.addAll(reverseDependents);
         closure.addAll(repositoryWide);
         var tracked = inputs.fileInventorySource().tracked();
-        var paths = footprint != null ? footprint : pathsOf(closure, inputs.owningModule(), tracked);
+        var paths = footprint != null ? footprint
+                : pathsOf(closure, inputs.owningModule(), tracked, inputs.modules());
         var outcome = DeriveVerification.derive(inputs.buildMapReading(), inputs.owningModule(), paths,
                 inputs.widenedDomains(), inputs.validatingVerbs());
         var provenance = provenance(MODULES_FACT, MODULE_DISCOVERY, "reverse_dependents", DERIVATION_MERGE,
@@ -524,8 +525,18 @@ public final class ArchitectureQueries {
         };
     }
 
-    private static List<String> pathsOf(Set<String> modules, OwningModule owningModule, Set<String> trackedPaths) {
+    private static List<String> pathsOf(Set<String> modules, OwningModule owningModule, Set<String> trackedPaths,
+            List<DiscoveredModuleFacts> discovered) {
         var paths = new TreeSet<String>();
+        for (var module : discovered) {
+            if (!modules.contains(module.moduleId())) {
+                continue;
+            }
+            var prefix = ".".equals(module.path()) || module.path().isBlank() ? "" : module.path() + "/";
+            for (var file : module.files()) {
+                paths.add(PathAttributionMerge.normalizeSpelling(prefix + file));
+            }
+        }
         for (var tracked : trackedPaths) {
             var path = PathAttributionMerge.normalizeSpelling(tracked);
             var owner = owningModule.owner(path);
