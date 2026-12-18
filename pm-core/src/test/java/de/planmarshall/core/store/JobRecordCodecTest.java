@@ -218,23 +218,43 @@ class JobRecordCodecTest {
         }
 
         @Test
-        @DisplayName("a worker's egress round-trips for each value")
+        @DisplayName("a worker's egress round-trips for enforced and unenforced")
         void workerEgressRoundTrip() {
             var worker = new JobId("l-00000000000000ff");
             var scope = new Scope(Scope.Type.PROJECT, null);
-            var documents = Stream.of(Egress.values()).map(value -> {
+            var documents = Stream.of(Egress.ENFORCED, Egress.UNENFORCED).map(value -> {
                 var job = workerAhead(worker, scope, "{}").withEgress(value);
                 var document = JobRecordCodec.write(job);
                 assertEquals(job, JobRecordCodec.read(FILE, document), "the record is read back equal");
                 return new String(document, StandardCharsets.UTF_8);
             }).toList();
 
-            assertAll("every egress value round-trips",
-                    () -> assertEquals(Egress.values().length, documents.size(), "every value is covered"),
+            assertAll("every worker egress value round-trips",
+                    () -> assertEquals(2, documents.size(), "both worker values are covered"),
                     () -> assertTrue(documents.get(0).contains("\"egress\":\"enforced\""),
                             "the enforced value is written by its wire name"),
                     () -> assertTrue(documents.get(1).contains("\"egress\":\"unenforced\""),
                             "the unenforced value is written by its wire name"));
+        }
+
+        @Test
+        @DisplayName("a build job's egress round-trips for each value with its admitted hosts")
+        void buildEgressRoundTrip() {
+            var documents = Stream.of(Egress.values()).map(value -> {
+                var job = ended(BUILD_ID, PLAN_SCOPE, Fate.SUCCEEDED, 7).withEgress(value)
+                        .withEgressHosts(List.of("repo.example.com:443"));
+                var document = JobRecordCodec.write(job);
+                assertEquals(job, JobRecordCodec.read(FILE, document), "the record is read back equal");
+                return new String(document, StandardCharsets.UTF_8);
+            }).toList();
+
+            assertAll("every build egress value round-trips",
+                    () -> assertEquals(Egress.values().length, documents.size(), "every value is covered"),
+                    () -> assertTrue(documents.stream().anyMatch(doc -> doc.contains("\"egress\":\"open\"")),
+                            "the open value is written by its wire name"),
+                    () -> assertTrue(documents.stream().allMatch(
+                                    doc -> doc.contains("\"egress_hosts\":[\"repo.example.com:443\"]")),
+                            "the admitted hosts are written on the record"));
         }
 
         @Test
@@ -456,14 +476,25 @@ class JobRecordCodecTest {
         }
 
         @Test
-        @DisplayName("a non-worker record that carries egress is refused")
+        @DisplayName("a non-worker or build record that carries egress is refused")
         void nonWorkerWithEgressRefused() {
-            var document = text(queued(BUILD_ID, PLAN_SCOPE));
+            var speech = ended(new JobId("s-00000000000000ff"), new Scope(Scope.Type.MACHINE, null),
+                    Fate.SUCCEEDED, 7).withBudgetKey("speech:transcribe").withBudgetSeconds(60);
+            var document = text(speech);
             var with = replace(document, "\"egress\":null", "\"egress\":\"unenforced\"");
 
             var refusal = refusalOf(with);
 
             assertTrue(refusal.getMessage().contains("egress"), refusal.getMessage());
+        }
+
+        @Test
+        @DisplayName("a worker refuses the open egress value")
+        void workerRefusesOpenEgress() {
+            assertThrows(IllegalArgumentException.class,
+                    () -> workerAhead(new JobId("l-00000000000000ff"),
+                            new Scope(Scope.Type.PROJECT, null), "{}").withEgress(Egress.OPEN),
+                    "a worker cannot record open egress");
         }
 
         @Test
@@ -498,7 +529,8 @@ class JobRecordCodecTest {
             var machineScope = new Scope(Scope.Type.MACHINE, null);
             var contradiction = new SelfReportContradiction("passed", null, "failed");
             var workerWithEgress = workerAhead(worker, projectScope, "{}");
-            var buildRecord = queued(BUILD_ID, PLAN_SCOPE);
+            var speechRecord = ended(new JobId("s-0000000000000001"), machineScope, Fate.SUCCEEDED, 7)
+                    .withBudgetKey("speech:transcribe").withBudgetSeconds(60);
 
             assertAll("the kind decides the worker block and the scope",
                     () -> assertThrows(IllegalArgumentException.class, () -> writeAhead(worker, projectScope),
@@ -510,8 +542,11 @@ class JobRecordCodecTest {
                     () -> assertThrows(IllegalArgumentException.class, () -> workerWithEgress.withEgress(null),
                             "a worker records whether its egress is enforced"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> buildRecord.withEgress(Egress.UNENFORCED),
-                            "only a worker records egress"),
+                            () -> speechRecord.withEgress(Egress.UNENFORCED),
+                            "only a worker or build job records egress"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> speechRecord.withEgressHosts(List.of("repo.example.com:443")),
+                            "only a build job names admitted egress hosts"),
                     () -> assertThrows(IllegalArgumentException.class, () -> writeAhead(probe, PLAN_SCOPE),
                             "a probe is no plain write-ahead job"),
                     () -> assertDoesNotThrow(() -> writeAhead(probe, machineScope),

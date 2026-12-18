@@ -270,6 +270,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                 if (jobId.kind() == JobId.Kind.BUILD) {
                     addEngineSockets(sockets, enrolment);
                 }
+                read.add(jobPrivate);
+                read.addAll(buildReadPaths(enrolment, jobId, projectRoot, writePaths, workerReadSet.home()));
+                listed = true;
             }
             case GIT -> {
                 if (runRepositoryHooks) {
@@ -311,6 +314,60 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         } else {
             read.add(projectRoot);
         }
+    }
+
+    /**
+     * The listed read set of a {@code build} or {@code project_script} job (Job Runtime § Build Egress &amp; Build Read
+     * Set): the system locations, the installations of the enrolled host tools and interpreters, the project root, the
+     * toolchain caches of {@code write_paths}, the project's daemon store, the compiled credential files the enrolment
+     * names, and the container engine's sockets under the opt-in. It is never granted to a worker.
+     */
+    private List<Path> buildReadPaths(ProjectEnrolment enrolment, JobId jobId, Path projectRoot, List<Path> writePaths,
+            Path home) {
+        var executables = new ArrayList<Path>();
+        for (var tool : enrolment.hostTools()) {
+            executables.add(Path.of(tool.executablePath()));
+            if (tool.interpreter() != null) {
+                var interpreter = tool.interpreter().wireName();
+                enrolment.hostTools().stream()
+                        .filter(candidate -> candidate.name().wireName().equals(interpreter))
+                        .map(candidate -> Path.of(candidate.executablePath()))
+                        .forEach(executables::add);
+            }
+        }
+        var baseRead = WorkerReadSet.builder().home(home).executables(executables).build().compose().readPaths();
+        var paths = new java.util.LinkedHashSet<Path>(baseRead);
+        paths.addAll(readPathsFor(jobId, projectRoot, writePaths, daemonStore(base, systemTemp, deviceRoot, enrolment),
+                home, enrolment));
+        var read = new ArrayList<>(paths);
+        read.sort((left, right) -> left.toString().compareTo(right.toString()));
+        return List.copyOf(read);
+    }
+
+    private List<Path> readPathsFor(JobId jobId, Path projectRoot, List<Path> writePaths, Path daemonStore, Path home,
+            ProjectEnrolment enrolment) {
+        var read = new ArrayList<Path>();
+        if (CredentialLocations.refuses(projectRoot, home)) {
+            LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(projectRoot));
+        } else {
+            read.add(projectRoot);
+        }
+        read.addAll(writePaths);
+        read.add(daemonStore);
+        for (var file : enrolment.buildCredentialFiles()) {
+            var path = file.startsWith("~/") ? home.resolve(file.substring(2)) : Path.of(file);
+            read.add((path.isAbsolute() ? path : home.resolve(path)).toAbsolutePath().normalize());
+        }
+        if (enrolment.containerEngine() != null) {
+            for (var socket : CONTAINER_SOCKETS) {
+                read.add(Path.of(socket));
+            }
+            if (sessionBusSocket != null && sessionBusSocket.getParent() != null) {
+                read.add(sessionBusSocket.getParent().resolve("docker.sock"));
+            }
+            unixDockerHost(enrolment.buildEnvironment()).ifPresent(read::add);
+        }
+        return read;
     }
 
     /**

@@ -38,6 +38,7 @@ import de.planmarshall.core.store.JobRecord.Seccomp;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.WorkerState.EndReason;
 import de.planmarshall.core.store.WorkerState.Form;
+import de.planmarshall.core.store.WorkerState.ProfileSource;
 import de.planmarshall.core.store.WorkerState.RoleClass;
 import de.planmarshall.core.store.WorkerState.State;
 import de.planmarshall.core.store.WorkerState.Workdir;
@@ -157,7 +158,7 @@ class JobRecordSchemaParityTest {
         var speechThen = SchemaResource.object(speech.get("then"));
 
         assertAll("the kind rules are the schema's",
-                () -> assertEquals(5, allOf.size(), "the schema declares three kind and two ABI rules"),
+                () -> assertEquals(7, allOf.size(), "the schema declares five kind and two ABI rules"),
                 () -> assertEquals("llm", constOf(llm, "if", "kind"), "the first rule is the llm kind"),
                 () -> assertEquals("probe", constOf(probe, "if", "kind"), "the second rule is the probe kind"),
                 () -> assertEquals("speech", constOf(speech, "if", "kind"), "the third rule is the speech kind"),
@@ -169,8 +170,14 @@ class JobRecordSchemaParityTest {
                 () -> assertEquals("string", typeOf(llmThen, "git_metadata"),
                         "an llm job carries a git metadata value"),
                 () -> assertEquals("null", typeOf(llmElse, "worker"), "another kind carries no worker block"),
-                () -> assertEquals("null", typeOf(llmElse, "egress"), "another kind carries no egress value"),
                 () -> assertEquals("null", typeOf(llmElse, "git_metadata"), "another kind carries no git metadata"),
+                () -> assertEquals(Set.of("enforced", "open", "unenforced"),
+                        enumOf(SchemaResource.object(SchemaResource.object(
+                                SchemaResource.object(allOf.get(5)).get("then")).get("properties")), "egress"),
+                        "build jobs admit enforced, open and unenforced egress"),
+                () -> assertEquals("null", typeOf(
+                                SchemaResource.object(SchemaResource.object(allOf.get(6)).get("then")), "egress"),
+                        "a ci, git, probe or speech job carries no egress value"),
                 () -> assertEquals("process", constOf(probe, "then", "execution"), "a probe job runs as a process"),
                 () -> assertEquals(Set.of("machine", "entry"), enumAt(probeThen, "scope", "type"),
                         "a probe job is scoped to the machine or an entry"),
@@ -272,6 +279,9 @@ class JobRecordSchemaParityTest {
                         "the role classes are the schema's classes"),
                 () -> assertEquals(enumOf(workerProperties, "form"), wireNames(Form.values(), Form::wireName),
                         "the forms are the schema's forms"),
+                () -> assertEquals(enumOf(workerProperties, "profile_source"),
+                        wireNames(ProfileSource.values(), ProfileSource::wireName),
+                        "the profile sources are the schema's sources"),
                 () -> assertEquals(enumOf(workerProperties, "state"), wireNames(State.values(), State::wireName),
                         "the states are the schema's states"),
                 () -> assertEquals(enumOf(workerProperties, "end_reason"),

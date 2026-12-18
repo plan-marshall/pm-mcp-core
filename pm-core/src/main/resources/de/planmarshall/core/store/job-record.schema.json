@@ -3,7 +3,7 @@
   "$id": "https://cuioss.de/plan-marshall-mcp/schemas/job-record.json",
   "title": "JobRecord",
   "type": "object",
-  "required": ["format_version", "job_id", "kind", "execution", "scope", "worker", "budget_key", "budget_seconds", "budget_derivation", "argv_digest", "status", "fate", "pid", "process_started_at", "confinement", "landlock_abi", "seccomp", "egress", "git_metadata", "created_at", "spawned_at", "ended_at", "child_wall_ms", "exit_code", "signal", "outcome_row", "refusal_reason", "cancel_before_group", "self_report_contradiction", "clamped_values", "gate_facts"],
+  "required": ["format_version", "job_id", "kind", "execution", "scope", "worker", "budget_key", "budget_seconds", "budget_derivation", "argv_digest", "status", "fate", "pid", "process_started_at", "confinement", "landlock_abi", "seccomp", "egress", "egress_hosts", "git_metadata", "created_at", "spawned_at", "ended_at", "child_wall_ms", "exit_code", "signal", "outcome_row", "refusal_reason", "cancel_before_group", "self_report_contradiction", "clamped_values", "gate_facts"],
   "additionalProperties": false,
   "properties": {
     "format_version": { "type": "integer", "const": 1 },
@@ -22,7 +22,7 @@
     "worker": {
       "type": ["object", "null"],
       "description": "Required (non-null) iff kind == llm: the launch contract, the job-bound connection, and the protocol state of a worker; null for every other kind.",
-      "required": ["role", "configuration_digest", "class", "form", "harness", "harness_version", "model", "effort", "generation_id", "workdir", "prompt_digest", "job_token_sha256", "connected_at", "state", "state_at", "task", "served_tasks", "worktree_mark", "idle_wakeups", "context_tokens", "delivered_skills", "end_reason", "start_failure", "harness_error"],
+      "required": ["role", "configuration_digest", "class", "form", "harness", "harness_version", "endpoints", "profile_source", "profile_digest", "model", "effort", "generation_id", "workdir", "prompt_digest", "job_token_sha256", "connected_at", "state", "state_at", "task", "served_tasks", "worktree_mark", "idle_wakeups", "context_tokens", "delivered_skills", "end_reason", "start_failure", "harness_error"],
       "additionalProperties": false,
       "properties": {
         "role": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "The role the worker serves (identifiers.adoc, role name)." },
@@ -31,6 +31,9 @@
         "form": { "type": "string", "enum": ["warm", "fresh"], "description": "fresh: one task, then the job ends; warm: tasks until the supervisor recycles or ends it." },
         "harness": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "harness_id of the harness of the role's effective configuration (an enrolled harness with a headless template, Harness Enrolment Store, an operator-added one included); its harness profile marks it worker-eligible and serves the worker's connection." },
         "harness_version": { "type": "string", "minLength": 1, "description": "Version probed at spawn; within the profile's supported version range of the enrolled harness (Harness Enrolment Store)." },
+        "endpoints": { "type": "array", "description": "The admitted endpoints (headless.endpoints) at spawn, as host:port (job-runtime.adoc, Worker Egress Proxy).", "items": { "type": "string", "minLength": 3, "maxLength": 259 } },
+        "profile_source": { "type": "string", "enum": ["release", "machine", "project"], "description": "The catalogue level the effective harness profile came from (job-runtime.adoc, Worker Egress Proxy)." },
+        "profile_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "The digest of the canonical JSON of the loaded harness profile document, the value a verification record binds (job-runtime.adoc, Worker Egress Proxy)." },
         "model": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Model passed to the harness, the role's effective model (model-work/01, Role Assignment)." },
         "effort": { "type": ["string", "null"], "description": "Effort passed after narrowing to the nearest value the harness and model support; null when none was passed." },
         "effort_narrowed_from": { "type": ["string", "null"], "description": "The role's effective effort when it was narrowed; null otherwise." },
@@ -90,7 +93,8 @@
     "signal": { "type": ["string", "null"], "description": "Terminating signal, if any." },
     "landlock_abi": { "type": ["integer", "null"], "minimum": 2, "description": "Landlock ABI version of the ruleset applied to the job (Linux, confinement confined or partial(container_engine)); null when no ruleset was applied (seatbelt, unavailable, not_applicable)." },
     "seccomp": { "type": ["string", "null"], "enum": ["enforced", "unavailable", null], "description": "enforced when the launcher's system call filter confines the job, as its launch report states or the runtime's self-check established; unavailable when the platform offers none or the self-check found it refusing nothing; null when no filter applies or the launch report states none (job-runtime.adoc, Confinement Self-Check)." },
-    "egress": { "type": ["string", "null"], "enum": ["enforced", "unenforced", null], "description": "llm only: enforced when the platform makes the worker's egress proxy its only route out; unenforced when no platform mechanism does; null for every other kind, which keeps the network its operation needs. Until the launch report of pm-exec states the enforcement (it does not today) the runtime records unenforced. The values of a build and a project_script job (job-runtime.adoc#build-egress) join the member with their own implementation." },
+    "egress": { "type": ["string", "null"], "enum": ["enforced", "unenforced", "open", null], "description": "The job's route out: for a worker enforced when the platform makes its egress proxy its only route out, unenforced when no platform mechanism does; for a build or project_script job enforced, open (the project's build_network: open) or unenforced; null for every other kind, which keeps the network its operation needs (job-runtime.adoc, Worker Egress Proxy, Build Egress)." },
+    "egress_hosts": { "type": "array", "description": "The admitted hosts of a build or project_script job's egress proxy, as host:port; empty for every other kind and for a job without a proxy (job-runtime.adoc, Build Egress).", "items": { "type": "string", "minLength": 3, "maxLength": 259 } },
     "git_metadata": { "type": ["string", "null"], "enum": ["enforced", "unenforced", null], "description": "enforced when the launcher's report states the git directory and every link file are unwritable for the job; unenforced when it does not or no report states it; null for every other kind." },
     "outcome_row": { "type": ["integer", "null"], "minimum": 1, "maximum": 13, "description": "Row of the closed outcome derivation table (job-runtime.adoc#outcome-derivation) that decided the fate; null iff status is queued or running." },
     "refusal_reason": { "type": ["string", "null"], "pattern": "^[a-z][a-z0-9_]*$", "description": "The refusal reason (for example enrolment_tampered, build_config_changed, path_traversal_rejected, harness_not_enrolled, harness_update_unverified, harness_version_unsupported); non-null iff fate == refused." },
@@ -227,10 +231,12 @@
     }
   },
   "allOf": [
-    { "if": { "properties": { "kind": { "const": "llm" } } }, "then": { "properties": { "worker": { "type": "object" }, "execution": { "const": "process" }, "scope": { "properties": { "type": { "enum": ["project", "machine"] } } }, "egress": { "type": "string" }, "git_metadata": { "type": "string" } } }, "else": { "properties": { "worker": { "type": "null" }, "egress": { "type": "null" }, "git_metadata": { "type": "null" } } } },
+    { "if": { "properties": { "kind": { "const": "llm" } } }, "then": { "properties": { "worker": { "type": "object" }, "execution": { "const": "process" }, "scope": { "properties": { "type": { "enum": ["project", "machine"] } } }, "egress": { "type": "string", "enum": ["enforced", "unenforced"] }, "git_metadata": { "type": "string" } } }, "else": { "properties": { "worker": { "type": "null" }, "git_metadata": { "type": "null" } } } },
     { "if": { "properties": { "kind": { "const": "probe" } } }, "then": { "properties": { "execution": { "const": "process" }, "scope": { "properties": { "type": { "enum": ["machine", "entry"] } } } } } },
     { "if": { "properties": { "kind": { "const": "speech" } } }, "then": { "properties": { "execution": { "const": "process" }, "scope": { "properties": { "type": { "const": "machine" } } } } } },
     { "if": { "properties": { "confinement": { "const": "confined" } } }, "then": { "properties": { "landlock_abi": { "type": "integer", "minimum": 3 } } } },
-    { "if": { "properties": { "confinement": { "const": "partial(abi=2)" } } }, "then": { "properties": { "landlock_abi": { "const": 2 } } } }
+    { "if": { "properties": { "confinement": { "const": "partial(abi=2)" } } }, "then": { "properties": { "landlock_abi": { "const": 2 } } } },
+    { "if": { "properties": { "kind": { "enum": ["build", "project_script"] } } }, "then": { "properties": { "egress": { "enum": ["enforced", "open", "unenforced", null] }, "egress_hosts": { "type": "array" } } }, "else": { "properties": { "egress_hosts": { "maxItems": 0 } } } },
+    { "if": { "properties": { "kind": { "enum": ["ci", "git", "probe", "speech"] } } }, "then": { "properties": { "egress": { "type": "null" } } } }
   ]
 }

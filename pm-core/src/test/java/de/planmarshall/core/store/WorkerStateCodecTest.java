@@ -38,6 +38,7 @@ import de.planmarshall.core.store.WorkerState.ContextTokens;
 import de.planmarshall.core.store.WorkerState.DeliveredSkill;
 import de.planmarshall.core.store.WorkerState.EndReason;
 import de.planmarshall.core.store.WorkerState.Form;
+import de.planmarshall.core.store.WorkerState.ProfileSource;
 import de.planmarshall.core.store.WorkerState.RoleClass;
 import de.planmarshall.core.store.WorkerState.State;
 import de.planmarshall.core.store.WorkerState.Workdir;
@@ -126,6 +127,24 @@ class WorkerStateCodecTest {
     /** @return a queue task id of the grammar of the block, {@code qt-} and 16 hex digits */
     private static String taskId() {
         return "qt-" + hex(8);
+    }
+
+    @Test
+    @DisplayName("the worker endpoints, profile source and profile digest round-trip")
+    void endpointsProfileSourceAndDigestRoundTrip() {
+        var state = base().endpoints(List.of("api.example.com:443")).profileSource(ProfileSource.MACHINE)
+                .profileDigest("sha256:" + DIGEST).build();
+
+        var document = WorkerStateCodec.write(state);
+
+        assertAll("the network and profile members round-trip",
+                () -> assertEquals(state, WorkerStateCodec.read(FILE, document), "the worker state reads back equal"),
+                () -> assertTrue(document.contains("\"endpoints\":[\"api.example.com:443\"]"),
+                        "the endpoints are written"),
+                () -> assertTrue(document.contains("\"profile_source\":\"machine\""),
+                        "the profile source is written by its wire name"),
+                () -> assertTrue(document.contains("\"profile_digest\":\"sha256:" + DIGEST + "\""),
+                        "the profile digest is written"));
     }
 
     /** The builder of a worker that connected and waits for its first offer, every optional member absent. */

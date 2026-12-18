@@ -1,0 +1,84 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.job;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.role.RoleClass;
+import de.planmarshall.core.store.JobId;
+import de.planmarshall.core.store.ProjectEnrolment;
+import de.planmarshall.core.store.ProjectEnrolment.Build;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
+
+/**
+ * The build read set (Job Runtime § Build Egress &amp; Build Read Set): a build job's listed read set adds the credential
+ * files the enrolment names, and a worker of the same project never reads them.
+ */
+@EnableGeneratorController
+@DisplayName("Build read set")
+class BuildReadSetTest {
+
+    @TempDir
+    Path temp;
+
+    private Path base;
+    private Path project;
+    private Path home;
+    private JobConfinementComposer composer;
+    private ProjectEnrolment enrolment;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        base = Files.createDirectories(temp.resolve("base"));
+        project = Files.createDirectories(temp.resolve("project"));
+        home = Files.createDirectories(temp.resolve("home"));
+        composer = new JobConfinementComposer(base, Files.createDirectories(temp.resolve("system-temp")),
+                Files.createDirectories(temp.resolve("dev")), null);
+        enrolment = new ProjectEnrolment("project-one", project.toString(), Instant.parse("2026-12-15T10:00:00Z"),
+                false, null, null, List.of(), List.of(), Build.defaults(), Map.of(), new TreeMap<>(), new TreeMap<>(),
+                new TreeMap<>(), List.of(), List.of(), null, List.of("~/.m2/settings.xml"), new TreeMap<>(), null);
+    }
+
+    @Test
+    @DisplayName("a build job reads the named credential file and a worker of the same project does not")
+    void buildReadsNamedCredentialFileAndWorkerDoesNot() {
+        var build = composer.forJob(enrolment,
+                new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next()),
+                WorkerReadSet.builder().home(home).build(), List.of(), null, null, false);
+        var worker = composer.forJob(enrolment,
+                new JobId(RuntimeGenerators.jobIds(JobId.Kind.LLM).next()),
+                WorkerReadSet.builder().home(home).build(), List.of(), RoleClass.WRITER, null, false);
+        var credential = home.resolve(".m2/settings.xml").toAbsolutePath().normalize();
+
+        assertAll("the credential grant is build-only",
+                () -> assertTrue(build.listedReadSet(), "the build read set is listed"),
+                () -> assertTrue(build.readPaths().contains(credential), "the build reads the named credential file"),
+                () -> assertFalse(build.readPaths().contains(home.resolve(".ssh").toAbsolutePath().normalize()),
+                        "the build does not read an unnamed credential location"),
+                () -> assertTrue(worker.listedReadSet(), "the worker read set stays listed"),
+                () -> assertFalse(worker.readPaths().contains(credential),
+                        "the worker never reads the build credential file"));
+    }
+}
