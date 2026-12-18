@@ -76,6 +76,22 @@ class AsciidocFormatterTest {
         }
     }
 
+    static Stream<Arguments> asciidoctorBlockCases() throws Exception {
+        var url = Objects.requireNonNull(
+                AsciidocFormatterTest.class.getResource("/asciidoc/asciidoctor-block-cases.tsv"),
+                "the recorded Asciidoctor block cases must be on the test classpath");
+        return Files.readAllLines(Path.of(url.toURI()), UTF_8).stream()
+                .filter(line -> !line.startsWith("#"))
+                .filter(line -> !line.isBlank())
+                .map(line -> line.split("\t", -1))
+                .map(parts -> Arguments.of(parts[0], parts[2]));
+    }
+
+    static Stream<String> blockFollowers() {
+        return Stream.of("----\ncode\n----\n", "....\nliteral\n....\n", "====\nexample\n====\n",
+                "|===\n|Cell\n|===\n");
+    }
+
     static Stream<Arguments> nonParagraphLines() {
         var lines = new ArrayList<Arguments>();
         lines.add(Arguments.of("|===\n2+|A |B", "|===\n"));
@@ -207,6 +223,179 @@ class AsciidocFormatterTest {
                     () -> assertEquals(source, result.text(), "The indented delimiter gets no blank line"),
                     () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
                             "No blank-line finding is reported for the indented delimiter"));
+        }
+
+        @ParameterizedTest(name = "continuation before {0}")
+        @MethodSource("de.planmarshall.core.domain.documentation.AsciidocFormatterTest#blockFollowers")
+        @DisplayName("keeps a list continuation attached before a delimited block")
+        void listContinuationBeforeDelimitedBlockNeedsNoBlankLine(String block) {
+            var source = "* item\n+\n" + block;
+            var result = AsciidocFormatter.format(source, "continuation.adoc");
+
+            assertAll("The list continuation",
+                    () -> assertEquals(source, result.text(), "The continuation stays attached to its block"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No blank-line finding is reported after the continuation"));
+        }
+
+        @ParameterizedTest(name = "paragraph before {0}")
+        @MethodSource("de.planmarshall.core.domain.documentation.AsciidocFormatterTest#blockFollowers")
+        @DisplayName("still inserts a blank line after a paragraph before the same block")
+        void paragraphBeforeDelimitedBlockStillGainsBlankLine(String block) {
+            var source = "A real paragraph.\n" + block;
+            var result = AsciidocFormatter.format(source, "paragraph-control.adoc");
+
+            assertAll("The matched paragraph control",
+                    () -> assertEquals(1, findingsWithRule(result.findings(), "format.blank-line").size(),
+                            "The paragraph-to-block boundary is reported"),
+                    () -> assertTrue(result.text().startsWith("A real paragraph.\n\n"),
+                            "The blank line is inserted before the block"));
+        }
+
+        @Test
+        @DisplayName("keeps a multi-line table cell before the closing table delimiter")
+        void multiLineTableCellBeforeClosingTableNeedsNoBlankLine() {
+            var source = "|===\n|foo\ncontinued text\n|===\n";
+            var result = AsciidocFormatter.format(source, "table-cell-closing.adoc");
+
+            assertAll("The multi-line table cell",
+                    () -> assertEquals(source, result.text(), "The closing table delimiter stays attached"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No blank-line finding is reported before the table closer"));
+        }
+
+        @Test
+        @DisplayName("still inserts a blank line before an opening table outside a table")
+        void paragraphBeforeOpeningTableGainsBlankLine() {
+            var source = "A paragraph before a table.\n|===\n|Cell\n|===\n";
+            var result = AsciidocFormatter.format(source, "opening-table.adoc");
+
+            assertAll("The opening table control",
+                    () -> assertEquals(1, findingsWithRule(result.findings(), "format.blank-line").size(),
+                            "The paragraph-to-table boundary is reported"),
+                    () -> assertTrue(result.text().contains("A paragraph before a table.\n\n|===\n"),
+                            "The blank line is inserted before the opening table"));
+        }
+
+        @Test
+        @DisplayName("keeps a nested table unchanged while protecting its closing delimiter")
+        void nestedTableClosingDelimiterControl() {
+            var source = "|===\na|\n!===\n!continued\n!===\n|===\n";
+            var result = AsciidocFormatter.format(source, "nested-closing.adoc");
+
+            assertAll("The nested table control",
+                    () -> assertEquals(source, result.text(), "The nested table stays unchanged"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No blank-line finding is reported for the nested table"));
+        }
+
+        @ParameterizedTest(name = "quoted separator {0}")
+        @ValueSource(strings = {"¦", "##"})
+        @DisplayName("reads a quoted multi-character or non-ASCII table separator")
+        void quotedTableSeparatorIsReadCorrectly(String separator) {
+            var source = "[separator=\"" + separator + "\"]\n|===\n" + separator + "Cell\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "quoted-separator.adoc");
+
+            assertAll("The quoted table separator",
+                    () -> assertEquals(source, result.text(), "The table with the quoted separator is unchanged"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No blank-line finding for the quoted table"));
+        }
+
+        @Test
+        @DisplayName("does not leak a table separator attribute to a later table")
+        void separatorAttributeNotFollowedByTableDoesNotLeak() {
+            var source = "A paragraph.\n\n[separator=;]\nNot a table.\n\n|===\na|b\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "separator-leak.adoc");
+
+            assertAll("The separator attribute scope",
+                    () -> assertEquals(source, result.text(), "The later table keeps its default separator"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No blank-line finding is reported for the later table"));
+        }
+
+        @Test
+        @DisplayName("clears CSV handling when an explicit format overrides it")
+        void explicitFormatOverridesCsv() {
+            var source = "[format=csv]\n[format=psv]\n|===\n|foo\nparagraph\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "csv-overridden.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The overridden CSV format",
+                    () -> assertEquals(1, blanks.size(), "The table paragraph regains its list blank line"),
+                    () -> assertTrue(result.text().contains("paragraph\n\n* item"),
+                            "The override leaves the paragraph outside CSV handling"));
+        }
+
+        @Test
+        @DisplayName("does not leak a separator attribute line from inside a table")
+        void separatorAttributeInsideTableDoesNotLeak() {
+            var source = "|===\n|foo\n[separator=\"##\"]\n|===\n|===\na|b\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "separator-inside-table.adoc");
+
+            assertAll("The separator attribute inside a table",
+                    () -> assertEquals(source, result.text(), "The next table keeps its default separator"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No blank-line finding is reported for the next table"));
+        }
+
+        @Test
+        @DisplayName("ignores a separator attribute name inside another attribute value")
+        void separatorInsideAttributeValueIsIgnored() {
+            var source = "[caption=\"a separator=; b\"]\n|===\na|b\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "separator-in-value.adoc");
+
+            assertAll("The separator text inside an attribute value",
+                    () -> assertEquals(source, result.text(), "The table keeps its default separator"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No blank-line finding is reported for the table"));
+        }
+
+        @ParameterizedTest(name = "format {0}")
+        @ValueSource(strings = {"csv", "dsv"})
+        @DisplayName("does not read a CSV or DSV table's row lines as paragraphs")
+        void csvAndDsvTableLinesAreNotParagraphs(String format) {
+            var separator = "csv".equals(format) ? "," : ":";
+            var source = "[format=" + format + "]\n|===\na" + separator + "b\nx" + separator + "y\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, format + "-table.adoc");
+
+            assertAll("The " + format + " table",
+                    () -> assertEquals(source, result.text(), "The table row lines stay unchanged"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No blank-line finding inside the table"));
+        }
+
+        @ParameterizedTest(name = "{0} is {1}")
+        @MethodSource("de.planmarshall.core.domain.documentation.AsciidocFormatterTest#asciidoctorBlockCases")
+        @DisplayName("classifies the recorded Asciidoctor block line cases")
+        void asciidoctorBlockLineCases(String line, String classification) {
+            var source = line + "\n----\ncode\n----\n";
+            var result = AsciidocFormatter.format(source, "asciidoctor-block.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The recorded Asciidoctor case", () -> {
+                if ("paragraph".equals(classification)) {
+                    assertEquals(1, blanks.size(), "A paragraph line needs its blank line");
+                    assertEquals(line + "\n\n----\ncode\n----\n", result.text(),
+                            "The paragraph line gains a blank line before the block");
+                } else {
+                    assertTrue(blanks.isEmpty(), "A non-paragraph line needs no blank line");
+                    assertEquals(source, result.text(), "The non-paragraph line stays unchanged");
+                }
+            });
+        }
+
+        @Test
+        @DisplayName("does not treat four-backtick lines as a listing fence in the formatter")
+        void formatterFourBackticksDoNotOpenFence() {
+            var source = "````\nA paragraph.\n----\ncode\n----\n````\n";
+            var result = AsciidocFormatter.format(source, "four-backticks.adoc");
+
+            assertAll("The four-backtick lines in the formatter",
+                    () -> assertEquals(1, findingsWithRule(result.findings(), "format.blank-line").size(),
+                            "The paragraph before the listing gains its blank line"),
+                    () -> assertTrue(result.text().contains("A paragraph.\n\n----\n"),
+                            "The listing boundary stays visible inside four backticks"));
         }
 
         @Test

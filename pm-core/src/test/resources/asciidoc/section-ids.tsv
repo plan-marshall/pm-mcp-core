@@ -5,3 +5,13 @@ Foo_ Bar	_foo_bar
 Pre-1.0 Notes	_pre_1_0_notes
 Three-Layer Analysis	_three_layer_analysis
 Intro.	_intro
+A &amp; B	_a_b
+!!!	
+See link:a.html[docs] now	_see_docs_now
+Foo -- bar	_foobar
+café	_café
+Under_	_under
+Dash-	_dash
+See \link:a.html[docs] now	_see_linka_htmldocs_now
+See https://example.org[] now	_see_httpsexample_org_now
+See link:a.html[] now	_see_a_html_now
