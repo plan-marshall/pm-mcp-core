@@ -459,7 +459,7 @@ public class OwnWordsInterpretation {
      */
     @Builder
     public record Target(String decisionId, String questionId, DecisionPart.DecisionKind partKind, String factsDigest,
-            List<String> uris) {
+    List<String> uris) {
 
         /**
          * @throws NullPointerException if a component is {@code null}
