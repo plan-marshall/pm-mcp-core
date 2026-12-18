@@ -56,12 +56,14 @@ class LaunchRequestRecordsTest {
         var zeroToolPrompt = Generators.letterStrings(1, 40).next();
         var resumeSessionId = Generators.letterStrings(1, 40).next();
 
-        var constructed = new LaunchRequest(role, block, enrolment, generationId, runtimeHome, jobPrivateDirectory,
-                workdirKind, null, null, relaySocket, shimParagraph, skills, fresh, writesFreeText, stateSkills,
-                domainSkills, null, inBandBoundChars, zeroToolPrompt, resumeSessionId, clock);
+        var profileSource = "machine";
+        var constructed = new LaunchRequest(role, block, profileSource, enrolment, generationId, runtimeHome,
+                jobPrivateDirectory, workdirKind, null, null, relaySocket, shimParagraph, skills, fresh, writesFreeText,
+                stateSkills, domainSkills, null, inBandBoundChars, zeroToolPrompt, resumeSessionId, clock);
         var built = LaunchRequest.builder()
                 .role(role)
                 .block(block)
+                .profileSource(profileSource)
                 .enrolment(enrolment)
                 .generationId(generationId)
                 .runtimeHome(runtimeHome)

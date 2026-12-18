@@ -55,14 +55,15 @@ class HeadlessBlockRecordsTest {
                 "/headless/supported_versions");
         var versionProbeArgv = List.of("--version");
         var versionPattern = "version ([0-9.]+)";
+        var endpoints = List.of("api.example.com:443");
         var writablePaths = List.of("~/.claude.json");
         var readablePaths = List.of("~/.config/" + Generators.letterStrings(3, 8).next());
         var usagePointers = Map.of("input_tokens", "/usage/input_tokens");
 
         var constructed = new HeadlessBlock(executable, argv, classArgs, agentMode, mcpConfig, env, outputFormat,
                 modelTiers, modelEfforts, resourceTools, dataHome, sessionResidue, resumeArgv, capabilities,
-                updateEvidence, supportedVersions, versionProbeArgv, versionPattern, writablePaths, readablePaths,
-                usagePointers, null, null);
+                updateEvidence, supportedVersions, versionProbeArgv, versionPattern, endpoints, writablePaths,
+                readablePaths, usagePointers, null, null);
         var built = HeadlessBlock.builder()
                 .executable(executable)
                 .argv(argv)
@@ -82,6 +83,7 @@ class HeadlessBlockRecordsTest {
                 .supportedVersions(supportedVersions)
                 .versionProbeArgv(versionProbeArgv)
                 .versionPattern(versionPattern)
+                .endpoints(endpoints)
                 .writablePaths(writablePaths)
                 .readablePaths(readablePaths)
                 .usagePointers(usagePointers)
@@ -125,6 +127,7 @@ class HeadlessBlockRecordsTest {
                         "/headless/supported_versions"))
                 .versionProbeArgv(List.of())
                 .versionPattern(null)
+                .endpoints(List.of())
                 .writablePaths(List.of())
                 .readablePaths(readablePaths)
                 .usagePointers(Map.of())

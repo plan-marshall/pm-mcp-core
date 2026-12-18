@@ -24,14 +24,17 @@ its own, and what the member means for the other job kinds.
 
 == Decision
 
-`JobRecord.Egress` is a nested enumeration with the two wire names `enforced` and `unenforced`, each with `wireName()`
-and `fromWireName` in the pattern of `Confinement`. The record carries it as a `@Nullable Egress egress` component
-directly after `landlockAbi`, non-null exactly for kind `llm` (`requireKindRules`), `null` for every other kind; the rule
-makes the property required in the schema file and `string` in the `llm` branch of its first `allOf` entry, `null` in
-the `else` branch. `JobRecordCodec` writes the nullable member and reads it strictly: a record without the member is
-refused like every missing member (format version stays 1). `SubprocessJobRunner.newRecord` sets `unenforced` for a
-worker and `null` otherwise; the post-spawn and fate replaces derive from that record and keep it. No code path writes
-`enforced`: the value exists for the codec and for the `pm-exec` follow-up.
+`JobRecord.Egress` is a nested enumeration with the wire names `enforced`, `unenforced` and, since PLAN-CL-73, `open`
+(Job Runtime § Build Egress: the project's `build_network: open`), each with `wireName()` and `fromWireName` in the
+pattern of `Confinement`. The record carries it as a `@Nullable Egress egress` component directly after `landlockAbi`;
+`requireKindRules` requires a non-null value for kind `llm` (`enforced` or `unenforced`), accepts the three values for
+`build` and `project_script`, and keeps `null` for every other kind. The schema file requires the property, restricts the
+`llm` branch to `enforced` or `unenforced`, allows `open` only for a `build` or `project_script` job, and keeps it `null`
+for `ci`, `git`, `probe` and `speech`. `JobRecordCodec` writes the nullable member and reads it strictly: a record without
+the member is refused like every missing member (format version stays 1). `SubprocessJobRunner` sets `unenforced` for a
+worker, `open` or `unenforced` for a build or project script job, and `null` otherwise; the post-spawn and fate replaces
+derive from that record and keep it. No code path writes `enforced`: the value exists for the codec and for the `pm-exec`
+follow-up.
 
 == Alternatives Considered
 
@@ -52,12 +55,11 @@ partial enforcement) would change the type.
 `format_version` stays 1 (R13): the member replaces version 1 in place, and no reader for an older record is written. A
 record written before this change is refused rather than read with an absent member. The schema-parity test pins the
 property, its place in `required` and the enumeration; the codec test pins the round trip, the strict read and the rule
-per kind; `EgressJobTest` pins the runner's honest value at every write point and for a refused worker, `SubprocessJobRunnerTest`
-pins that a `git` and a `build` job record none, and `ProbeJobTest` that a probe does. A `build` and a `project_script`
-job record `null` today: the values the Build Egress section names for them join the member with their own
-implementation, which is why the schema description and that section say so. The enforcement, the launch-report member
-that would state `enforced`, the production start of `WorkerEgressProxy`, the operator's acceptance of unenforced egress
-and the runtime status line remain outside this repository and are listed in
+per kind; `EgressJobTest` pins the runner's honest value at every write point and for a refused worker,
+`SubprocessJobRunnerTest` pins a build job's value, and `ProbeJobTest` that a probe records none. PLAN-CL-73 added
+`open`, `egress_hosts` for build and project script jobs, and the worker block's `endpoints`, `profile_source` and
+`profile_digest`; the enforcement, the launch-report member that would state `enforced`, the operator's acceptance of
+unenforced egress and the runtime status line remain outside this repository and are listed in
 link:../../../../doc/plans/job-confinement-and-environment.adoc[the package file].
 
 == Source

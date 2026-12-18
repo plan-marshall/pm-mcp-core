@@ -51,6 +51,9 @@ import de.planmarshall.core.id.RoleName;
  * @param form               whether the worker serves one task or many
  * @param harness            the harness id of the harness of the role's effective configuration
  * @param harnessVersion     the harness version probed at spawn
+ * @param endpoints          the admitted endpoints of the harness profile at spawn, as {@code host:port}
+ * @param profileSource      the catalogue level the effective harness profile came from
+ * @param profileDigest      the {@code sha256:} digest of the canonical JSON of the loaded profile document
  * @param model              the model passed to the harness
  * @param effort             the effort passed after narrowing; {@code null} when none was passed
  * @param effortNarrowedFrom the role's effective effort when it was narrowed; {@code null} otherwise
@@ -75,7 +78,8 @@ import de.planmarshall.core.id.RoleName;
 @With
 @Builder(toBuilder = true)
 public record WorkerState(String role, String configurationDigest, RoleClass roleClass, Form form, String harness,
-String harnessVersion, String model, @Nullable String effort, @Nullable String effortNarrowedFrom, JobId generationId,
+String harnessVersion, List<String> endpoints, ProfileSource profileSource, String profileDigest, String model,
+@Nullable String effort, @Nullable String effortNarrowedFrom, JobId generationId,
 Workdir workdir, String promptDigest, @Nullable String jobTokenSha256, @Nullable Instant connectedAt, State state,
 Instant stateAt, @Nullable String task, List<String> servedTasks, @Nullable WorktreeMark worktreeMark,
 long idleWakeups, ContextTokens contextTokens, List<DeliveredSkill> deliveredSkills, @Nullable EndReason endReason,
@@ -87,7 +91,15 @@ boolean startFailure, @Nullable String harnessError) {
     /** The longest harness error text the schema admits, in characters. */
     public static final int MAX_HARNESS_ERROR = 2048;
 
+    /** The shortest endpoint entry the schema admits. */
+    private static final int MIN_ENDPOINT = 3;
+
+    /** The longest endpoint entry the schema admits. */
+    private static final int MAX_ENDPOINT = 259;
+
     private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
+    private static final Pattern PROFILE_DIGEST = Pattern.compile("sha256:[0-9a-f]{64}");
+    private static final String DEFAULT_PROFILE_DIGEST = "sha256:" + "0".repeat(64);
     private static final Pattern PLAN_ID = Pattern.compile("[a-z0-9][a-z0-9-]{1,62}[a-z0-9]");
     private static final Pattern TASK_ID = Pattern.compile("qt-[0-9a-f]{16}");
     private static final Pattern HEAD = Pattern.compile("[0-9a-f]{40,64}");
@@ -157,6 +169,39 @@ boolean startFailure, @Nullable String harnessError) {
          * @return the value of that name; empty if no value has it
          */
         public static Optional<Form> fromWireName(String wireName) {
+            return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
+        }
+    }
+
+    /**
+     * The catalogue level the effective harness profile came from.
+     *
+     * @since 0.1
+     */
+    public enum ProfileSource {
+        /** The profiles compiled into the release. */
+        RELEASE("release"),
+        /** The profiles the operator installed for the machine. */
+        MACHINE("machine"),
+        /** The profiles the operator installed for the project. */
+        PROJECT("project");
+
+        private final String wireName;
+
+        ProfileSource(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the name of the value in a record */
+        public String wireName() {
+            return wireName;
+        }
+
+        /**
+         * @param wireName the name of a value in a record
+         * @return the value of that name; empty if no value has it
+         */
+        public static Optional<ProfileSource> fromWireName(String wireName) {
             return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
         }
     }
@@ -421,6 +466,12 @@ boolean startFailure, @Nullable String harnessError) {
         Objects.requireNonNull(form, "form");
         requireName(HarnessId.PATTERN, harness, "worker.harness");
         requireNonEmpty(harnessVersion, "worker.harness_version");
+        endpoints = requireEndpoints(endpoints);
+        profileSource = profileSource == null ? ProfileSource.RELEASE : profileSource;
+        profileDigest = profileDigest == null ? DEFAULT_PROFILE_DIGEST : profileDigest;
+        if (!PROFILE_DIGEST.matcher(profileDigest).matches()) {
+            throw new IllegalArgumentException("'worker.profile_digest' is not a sha256: digest: " + profileDigest);
+        }
         requireBounded(model, "worker.model", MAX_MODEL);
         requireNarrowing(effort, effortNarrowedFrom);
         Objects.requireNonNull(generationId, "generationId");
@@ -459,6 +510,16 @@ boolean startFailure, @Nullable String harnessError) {
             throw new IllegalArgumentException("A start failure exited before its first call");
         }
         requireHarnessError(startFailure, harnessError);
+    }
+
+    private static List<String> requireEndpoints(@Nullable List<String> endpoints) {
+        var copied = endpoints == null ? List.<String>of() : List.copyOf(endpoints);
+        for (var endpoint : copied) {
+            if (endpoint.length() < MIN_ENDPOINT || endpoint.length() > MAX_ENDPOINT) {
+                throw new IllegalArgumentException("A worker endpoint is 3 to 259 characters: " + endpoint);
+            }
+        }
+        return copied;
     }
 
     private static void requireName(Pattern pattern, String value, String name) {

@@ -42,13 +42,39 @@ class CredentialLocationsTest {
     /** The list the specification names, in its order: a contract literal, not a derivation of the code. */
     private static final List<String> SPECIFICATION = List.of(
             ".ssh", ".gnupg", ".aws", ".azure", ".config/gcloud", ".kube", ".docker", ".netrc",
-            ".git-credentials", ".npmrc", ".pypirc", ".m2/settings.xml", ".m2/settings-security.xml",
-            ".gradle/gradle.properties", ".config/gh", ".config/glab-cli", "Library/Keychains");
+            ".git-credentials", ".npmrc", ".pypirc", ".config/pip/pip.conf", ".pip/pip.conf", ".m2/settings.xml",
+            ".m2/settings-security.xml", ".gradle/gradle.properties", ".config/gh", ".config/glab-cli",
+            "Library/Keychains", "Library/Application Support/pip/pip.conf");
+
+    /** The pip configuration files of every platform: a contract literal of the specification. */
+    private static final List<String> PIP_FILES = List.of(
+            ".config/pip/pip.conf", ".pip/pip.conf", "Library/Application Support/pip/pip.conf");
 
     @Test
     @DisplayName("the compiled list is the specification's list")
     void compiledListIsTheSpecification() {
         assertEquals(SPECIFICATION, CredentialLocations.HOME_RELATIVE, "the compiled list is the specification's");
+    }
+
+    @Test
+    @DisplayName("each platform's pip configuration file is compiled and refused as a worker grant")
+    void pipFilesAreCompiledAndRefused() {
+        assertAll("every pip configuration file is compiled and refused",
+                () -> assertTrue(PIP_FILES.stream().allMatch(CredentialLocations.HOME_RELATIVE::contains),
+                        "every pip path is in the compiled list"),
+                () -> assertTrue(PIP_FILES.stream().allMatch(path -> CredentialLocations.refusesHomeRelative(
+                                "~/" + path)),
+                        "a grant naming a pip path is refused"),
+                () -> assertTrue(PIP_FILES.stream().allMatch(path -> CredentialLocations.refuses(
+                                Path.of("/home/dev").resolve(path).toAbsolutePath(), Path.of("/home/dev"))),
+                        "an absolute pip path is refused"),
+                () -> assertTrue(PIP_FILES.stream().allMatch(path -> CredentialLocations.isCompiledFile(
+                                "~/" + path, Path.of("/home/dev"))),
+                        "every pip path is a compiled credential file"),
+                () -> assertFalse(CredentialLocations.isCompiledFile("~/.ssh", Path.of("/home/dev")),
+                        "a credential directory is not a compiled file"),
+                () -> assertFalse(CredentialLocations.isCompiledFile(".m2/settings.xml", Path.of("/home/dev")),
+                        "a bare relative credential entry is refused"));
     }
 
     @Nested

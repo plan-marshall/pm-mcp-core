@@ -43,7 +43,20 @@ public class ProbeBudget {
     /** The budget of a script probe, {@code probe:script}, in seconds (PM-EXEC-4). */
     public static final long SCRIPT_SECONDS = 600;
 
+    /** The budget key of the confinement self-check, {@code probe:self-check}. */
+    public static final String SELF_CHECK_KEY = "probe:self-check";
+
+    /** The budget of the confinement self-check, {@code probe:self-check}, in seconds. */
+    public static final long SELF_CHECK_SECONDS = 30;
+
     private static final BudgetDerivation FIXED = new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null);
+
+    /**
+     * @return the fixed budget of the confinement self-check under the probe key {@code probe:self-check}
+     */
+    public static JobBudget selfCheck() {
+        return new JobBudget(SELF_CHECK_KEY, SELF_CHECK_SECONDS, FIXED);
+    }
 
     /**
      * The budgets a test lowers, so a probe-timeout test does not wait the compiled seconds; empty in production.

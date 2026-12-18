@@ -75,6 +75,20 @@ class LeaseOwnerSchemaParityTest {
     }
 
     @Test
+    @DisplayName("the scope entry description names the recording build and its budget key")
+    void entryDescriptionNamesRecordingBuild() {
+        var scopeType = SchemaResource.object(
+                SchemaResource.object(SchemaResource.load(SCHEMA).get("properties")).get("scope_type"));
+        var description = String.valueOf(scopeType.get("description"));
+
+        assertAll("the entry description names the recording build",
+                () -> assertTrue(description.contains("recording build"),
+                        "the description names the onboarding's recording build"),
+                () -> assertTrue(description.contains("<build_system>:verify"),
+                        "the description names the recording build's budget key"));
+    }
+
+    @Test
     @DisplayName("the holder instance has the schema's members, both required")
     void holderMembers() {
         var holder = SchemaResource.object(

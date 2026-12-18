@@ -97,6 +97,8 @@ class EnrolmentCodecTest {
             + "\",\"args\":[\"--stdio\"]}},"
             + "\"command_budgets\":{\"git:fetch\":60,\"maven:verify@pm-core\":900},"
             + "\"write_paths\":[\"/home/dev/.m2/repository\"],"
+            + "\"egress_hosts\":[\"repo.example.com:443\"],\"build_network\":\"open\","
+            + "\"build_credential_files\":[\"~/.m2/settings.xml\"],"
             + "\"build_environment\":{\"JAVA_HOME\":\"/opt/jdk-25\",\"MAVEN_OPTS\":\"-Xmx2g\"}}";
 
     private static final String MINIMAL = "{\"format_version\":1,\"project_id\":\"pm-mcp-core\","
@@ -105,8 +107,13 @@ class EnrolmentCodecTest {
             + "\"providers\":{},\"project_scripts\":{},\"language_servers\":{},\"command_budgets\":{},"
             + "\"write_paths\":[],\"build_environment\":{}}";
 
-    private static final String MINIMAL_CANONICAL = MINIMAL.replace("\"enrolled_at\":\"2026-10-11T08:00:00Z\",",
-            "\"enrolled_at\":\"2026-10-11T08:00:00Z\",\"pilot\":false,\"container_engine\":null,\"released_at\":null,");
+    private static final String MINIMAL_CANONICAL = MINIMAL
+            .replace("\"enrolled_at\":\"2026-10-11T08:00:00Z\",",
+                    "\"enrolled_at\":\"2026-10-11T08:00:00Z\",\"pilot\":false,\"container_engine\":null,"
+                            + "\"released_at\":null,")
+            .replace("\"write_paths\":[],\"build_environment\":{}",
+                    "\"write_paths\":[],\"egress_hosts\":[],\"build_network\":null,\"build_credential_files\":[],"
+                            + "\"build_environment\":{}");
 
     private static final Path FILE = Path.of("/base/enrolments/pm-mcp-core.json");
 
@@ -169,6 +176,12 @@ class EnrolmentCodecTest {
                             "The script binding should name its worker kind"),
                     () -> assertEquals(900L, enrolment.commandBudgets().get("maven:verify@pm-core"),
                             "The command budget should be read as its number"),
+                    () -> assertEquals(List.of("repo.example.com:443"), enrolment.egressHosts(),
+                            "The egress hosts should be read in order"),
+                    () -> assertEquals(ProjectEnrolment.BuildNetwork.OPEN, enrolment.buildNetwork(),
+                            "The open build network should be read as open"),
+                    () -> assertEquals(List.of("~/.m2/settings.xml"), enrolment.buildCredentialFiles(),
+                            "The named credential files should be read in order"),
                     () -> assertEquals("-Xmx2g", enrolment.buildEnvironment().get("MAVEN_OPTS"),
                             "The build environment should keep its value"));
         }
@@ -221,7 +234,8 @@ class EnrolmentCodecTest {
             var rebuilt = new ProjectEnrolment(full.projectId(), full.projectRoot(), full.enrolledAt(), full.pilot(),
                     full.containerEngine(), full.releasedAt(), full.wrappers(), full.hostTools(), full.build(),
                     full.providers(), full.projectScripts(), full.languageServers(), budgets, full.writePaths(),
-                    full.buildEnvironment());
+                    full.egressHosts(), full.buildNetwork(), full.buildCredentialFiles(),
+                    full.buildEnvironment(), full.sshAgentSocket());
 
             assertEquals(FULL, text(EnrolmentCodec.write(rebuilt)),
                     "The same enrolment should be written as the same bytes");
@@ -237,6 +251,76 @@ class EnrolmentCodecTest {
                             "An enrolment with a release should be released"),
                     () -> assertEquals(Instant.parse("2026-10-12T09:30:00Z"), enrolment.releasedAt(),
                             "The release instant should be read as given"));
+        }
+    }
+
+    @Nested
+    @DisplayName("egress host acceptance")
+    class EgressHosts {
+
+        static Stream<Arguments> accepted() {
+            return Stream.of(
+                    Arguments.of("repo.example.com:443"),
+                    Arguments.of("repo.example.com.:443"),
+                    Arguments.of("93.184.216.34:443"),
+                    Arguments.of("100.128.0.1:443"),
+                    Arguments.of("172.32.0.1:443"),
+                    Arguments.of("[2606:2800:220:1:248:1893:25c8:1946]:443"),
+                    Arguments.of("[2002:5db8:d822::1]:443"),
+                    Arguments.of("[2001:0:0:0:0:0:a247:27dd]:443"),
+                    Arguments.of("[64:ff9b::5db8:d822]:443"),
+                    Arguments.of("[64:ff9b:1:5db8:d822::1]:443"),
+                    Arguments.of("[::ffff:93.184.216.34]:443"),
+                    Arguments.of("[::93.184.216.34]:443"));
+        }
+
+        static Stream<Arguments> refused() {
+            return Stream.of(
+                    Arguments.of(":443"),
+                    Arguments.of("repo.example.com:"),
+                    Arguments.of("repo.example.com:abc"),
+                    Arguments.of("repo.example.com:0"),
+                    Arguments.of("repo.example.com:65536"),
+                    Arguments.of(" :443"),
+                    Arguments.of("bad:ipv6:443"),
+                    Arguments.of("[fe80::1%eth0]:443"),
+                    Arguments.of("0.0.0.0:443"),
+                    Arguments.of("10.0.0.1:443"),
+                    Arguments.of("127.0.0.1:443"),
+                    Arguments.of("224.0.0.1:443"),
+                    Arguments.of("100.64.0.1:443"),
+                    Arguments.of("169.254.1.1:443"),
+                    Arguments.of("172.16.0.1:443"),
+                    Arguments.of("192.168.1.1:443"),
+                    Arguments.of("[::]:443"),
+                    Arguments.of("[::1]:443"),
+                    Arguments.of("[fe80::1]:443"),
+                    Arguments.of("[fec0::1]:443"),
+                    Arguments.of("[fc00::1]:443"),
+                    Arguments.of("[ff02::1]:443"),
+                    Arguments.of("[64:ff9b::7f00:1]:443"),
+                    Arguments.of("[2002:7f00:1::443]"),
+                    Arguments.of("a".repeat(253) + ".:65535"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("accepted")
+        @DisplayName("a public host:port is accepted")
+        void acceptedHost(String host) {
+            var document = mutate(FULL, "\"egress_hosts\":[\"repo.example.com:443\"]",
+                    "\"egress_hosts\":[\"" + host + "\"]");
+
+            assertEquals(List.of(host), read(document).egressHosts(), "the accepted egress host is kept");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("refused")
+        @DisplayName("a non-public or malformed host:port is refused")
+        void refusedHost(String host) {
+            var document = mutate(FULL, "\"egress_hosts\":[\"repo.example.com:443\"]",
+                    "\"egress_hosts\":[\"" + host + "\"]");
+
+            assertThrows(StoreRefusal.class, () -> read(document), "the refused egress host is rejected");
         }
     }
 
@@ -337,6 +421,31 @@ class EnrolmentCodecTest {
                     Arguments.of("budget a string", "\"git:fetch\":60", "\"git:fetch\":\"60\""),
                     Arguments.of("environment name in lower case", "\"JAVA_HOME\"", "\"java_home\""),
                     Arguments.of("environment value a number", "\"MAVEN_OPTS\":\"-Xmx2g\"", "\"MAVEN_OPTS\":2"),
+                    Arguments.of("build_network undeclared", "\"build_network\":\"open\"", "\"build_network\":\"closed\""),
+                    Arguments.of("egress host outside host:port", "\"egress_hosts\":[\"repo.example.com:443\"]",
+                            "\"egress_hosts\":[\"repo.example.com\"]"),
+                    Arguments.of("egress host port out of range", "\"egress_hosts\":[\"repo.example.com:443\"]",
+                            "\"egress_hosts\":[\"repo.example.com:70000\"]"),
+                    Arguments.of("egress host port zero", "\"egress_hosts\":[\"repo.example.com:443\"]",
+                            "\"egress_hosts\":[\"repo.example.com:0\"]"),
+                    Arguments.of("egress host blank", "\"egress_hosts\":[\"repo.example.com:443\"]",
+                            "\"egress_hosts\":[\" :443\"]"),
+                    Arguments.of("egress host private literal", "\"egress_hosts\":[\"repo.example.com:443\"]",
+                            "\"egress_hosts\":[\"10.0.0.1:443\"]"),
+                    Arguments.of("egress host loopback literal", "\"egress_hosts\":[\"repo.example.com:443\"]",
+                            "\"egress_hosts\":[\"127.0.0.1:443\"]"),
+                    Arguments.of("egress host malformed dotted quad", "\"egress_hosts\":[\"repo.example.com:443\"]",
+                            "\"egress_hosts\":[\"999.1.1.1:443\"]"),
+                    Arguments.of("egress host embedded private IPv6", "\"egress_hosts\":[\"repo.example.com:443\"]",
+                            "\"egress_hosts\":[\"64:ff9b::7f00:1:443\"]"),
+                    Arguments.of("egress host mapped loopback", "\"egress_hosts\":[\"repo.example.com:443\"]",
+                            "\"egress_hosts\":[\"[::ffff:127.0.0.1]:443\"]"),
+                    Arguments.of("credential file outside compiled list",
+                            "\"build_credential_files\":[\"~/.m2/settings.xml\"]",
+                            "\"build_credential_files\":[\"~/.ssh/id_ed25519\"]"),
+                    Arguments.of("credential directory",
+                            "\"build_credential_files\":[\"~/.m2/settings.xml\"]",
+                            "\"build_credential_files\":[\"~/.ssh\"]"),
                     Arguments.of("required field missing", ",\"write_paths\":[\"/home/dev/.m2/repository\"]", ""),
                     Arguments.of("content after the document", "\"-Xmx2g\"}}", "\"-Xmx2g\"}}{}"));
         }
@@ -421,6 +530,9 @@ class EnrolmentCodecTest {
             assertAll("every closed enum is found by its wire name",
                     () -> assertEquals(ContainerEngine.DOCKER, ContainerEngine.fromWireName("docker").orElseThrow(),
                             "The docker wire name should find its enum"),
+                    () -> assertEquals(ProjectEnrolment.BuildNetwork.OPEN,
+                            ProjectEnrolment.BuildNetwork.fromWireName("open").orElseThrow(),
+                            "The open build network wire name should find its enum"),
                     () -> assertEquals(WrapperName.GRADLEW, WrapperName.fromWireName("gradlew").orElseThrow(),
                             "The gradlew wire name should find its enum"),
                     () -> assertEquals(HostToolName.NPX, HostToolName.fromWireName("npx").orElseThrow(),

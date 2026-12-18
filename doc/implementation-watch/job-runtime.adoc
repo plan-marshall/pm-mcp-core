@@ -286,7 +286,8 @@ so a grant or a write-set entry that holds a package index token is not left out
 Guard:: A test compares the compiled list per platform with the specified list, entry by entry. A worker fixture on
 Linux and on macOS reads a decoy at each `pip` location and fails with a permission error; a grant that contains one is
 left out and logged with the job; profile validation refuses a readable path that holds one. Matched control: a `build`
-job whose `build_credential_files` names the `pip` configuration file reads it.
+job whose `build_credential_files` names the `pip` configuration file reads it. Still owed: the worker's activity entry
+that names a refused grant joins the activity journal's producer.
 Source:: design review.
 
 [#PM-WATCH-JOB-40]

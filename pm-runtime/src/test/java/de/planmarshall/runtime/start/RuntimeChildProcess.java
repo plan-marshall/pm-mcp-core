@@ -261,6 +261,7 @@ final class RuntimeChildProcess {
                     .budgetKey(budgetKey()).budgetSeconds(Generators.integers(300, 3_600).next())
                     .budgetDerivation(new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null))
                     .argvDigest(argvDigest()).status(Status.RUNNING).confinement(Confinement.UNAVAILABLE)
+                    .egress(JobRecord.Egress.UNENFORCED)
                     .createdAt(Instant.now()).clampedValues(List.of()).build();
             store.writeAhead(transaction, ahead);
         }
