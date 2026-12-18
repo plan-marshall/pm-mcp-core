@@ -367,6 +367,9 @@ Anchor:: link:../specification/phase-workflows/06-finalize-re-entry-and-merge.ad
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-7[PM-WF-7]
 Hazard:: Loop-backs were spent on findings whose cited passage was already gone.
 Guard:: A scenario with findings whose cited passage no longer exists yields no loop-back.
+Remaining:: The stale-finding re-anchor before a remediation unit offers its `fix` (re-reading every open finding of its
+class against `HEAD` and resolving a vanished passage as `stale`) is not built here; the typed step records and
+completion rules (`StepRecordTest`, `StepCompletionTest`) leave this rule to the remediation-unit remediation path.
 Fixture:: 5 findings (`087589`, `a79fd5`, `4f314a`, `67f697`, `934b8d`) resolved "cited passage no longer present";
 self-review 13×, 10 loop-backs, `loop_back_iteration: 11`.
 Source:: plan-marshall lesson 2026-09-22-07-003.
@@ -674,6 +677,9 @@ from the path taken; a step with pending findings cannot record `done` unless th
 step's `head_at_completion` equals the head of its last firing; the archive firing is written before or with the
 move. The step's facts publish per-bot yield. The review chain has a terminus: exactly one self-review pass over
 the residual delta since the last reviewed head, whose findings are filed, not fixed.
+Remaining:: `StepRecordTest` covers the typed record and its codec round trip, and `StepCompletionTest` covers one
+completion per firing, the current firing's settled outcome and the server-derived anchor; the findings-ledger outcome
+derivation, the per-bot yield facts, the review-chain terminus and the archive firing order are not built here.
 Fixture:: `6f47cd` (hardcoded paths in `analyze.py`) never fixed; record head `d08dc56e` with `firing_count: 5` while
 the sixth round ran over `c57a294c`; 8 of 8 dispatch rows `step_complete` vs 5 findings rounds; 22 of 23 step
 records written; per-bot yield PRs #1425, #1473. The last remediation commit shipped unreviewed (`30b325984`,
@@ -691,51 +697,14 @@ Guard:: A step recorded `done`, re-fired by `RE_FIRE`, that ends `failed` has th
 flag exists), and the Phase 6 exit with that step refuses; a re-fire is additive (every firing recorded) and a
 refused outcome change never silently keeps the prior outcome. Negative control: a re-fire ending `done` on the new
 `HEAD` passes.
+Remaining:: `StepCompletionTest` covers the re-fire outcome `unverified`, the additive second firing, the refusal of a
+second completion per firing and the stale lower-order `done` blocking the position; appending a refused outcome change
+as a firing and the negative control of a re-fire ending `done` at the new head are not built here.
 Fixture:: `existing_outcome: done`, `requested_outcome: failed`, "already marked as 'done'; use --force to overwrite
 with 'failed'"; `phase_steps_complete` satisfied by the stale `done`. `loop_back` survived two green ci-verify runs
 (API-Sheriff plan-28-closeout-residual-hardening).
 Source:: plan-marshall defects process-compliance inbox module-budget-campaign-completion-007 (§ Observation);
 truthful-signals PLAN-TRUTH-170 D1.
-
-[#PM-WATCH-PHASE-22]
-=== PM-WATCH-PHASE-22: A fabricated head SHA re-fires forever
-
-Anchor:: link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_fail_closed_head_at_completion_anchor_obligation[Phase Workflows § Fail-Closed `head_at_completion` Anchor Obligation]
-Hazard:: A caller-supplied `head_at_completion` was fabricated by padding a short hash; an invented SHA never
-matches `HEAD`, so the re-entry gate re-fired forever.
-Guard:: Test that the recorded commit identity is derived by the server from the worktree and a supplied value is
-never adopted; replay the fixture below.
-Fixture:: PLAN-TRUTH-139 / PR #1479: 9 of 20 terminal steps carried the field, 1 fabricated: short hash `1e2fddb7b`
-padded to `1e2fddb7b1b3b1d7eb6b8c2c9c8b0f8e3e1a0b5c` (real `1e2fddb7b814755abd0b765e0bc519099a86b14d`).
-Source:: plan-marshall defect truthful-signals PLAN-TRUTH-156 D1.
-
-[#PM-WATCH-PHASE-23]
-=== PM-WATCH-PHASE-23: Re-fire reductions keep merged-tree gate coverage
-
-Anchor:: link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_deterministic_verdict_currency_algorithm_verdictcurrencyevaluator[Phase Workflows § Deterministic Verdict Currency Algorithm],
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-13[PM-WF-13]
-Hazard:: The re-fire cycle was load-bearing for gate coverage over the merged tree; the documented alternative
-channel was dead (0 of 3 vs 3 of 3).
-Guard:: Any verdict-currency optimisation is proven not to drop a gate over the merged tree.
-Source:: plan-marshall defect code-intelligence-substrate epic D24.
-
-[#PM-WATCH-PHASE-62]
-=== PM-WATCH-PHASE-62: Verdict currency neither over-fires nor under-fires across a rebase
-
-Anchor:: link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_deterministic_verdict_currency_algorithm_verdictcurrencyevaluator[Phase Workflows § Deterministic Verdict Currency Algorithm] (Path-Derived Re-Fire After a Replaying Rebase, Footprint-Scoped Inputs, Skip Basis),
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-13[PM-WF-13]
-Hazard:: A blanket re-stale on every replaying rebase re-fired every head-dependent step (over-fire), while a
-pre-fix `HEAD` kept `done` for steps whose inputs had changed (under-fire); footprint-scoped steps without inputs
-re-fired on every `HEAD` move, and skips left no record.
-Guard:: `VerdictCurrencyEvaluator` table tests in both directions: a step recorded before a fix whose inputs the fix
-touched re-fires; an unrelated upstream change pulled in by a rebase re-fires no `declared` or `plan_footprint` step; an
-upstream change to an input re-fires that step; a remote-state step re-fires on every replaying rebase; every
-decision leaves a `skip_basis`.
-Fixture:: under-fire: PR #1609 loop-back 4, four steps kept `done` at `3a8bed617`; over-fire: PLAN-PR-067, 9
-loop-backs (simplify 10×, plugin-doctor 9×, self-review 7×, pre-push quality gate 4×, automatic-review 5×), finalize
-6.30M of 12.33M tokens (51%), 6.2× the anchor; 47 firings of footprint-scoped steps without declared inputs.
-Source:: plan-marshall lesson 2026-09-24-09-005 (with an opposite-direction recurrence); plan-marshall defect
-post-run-quality PLAN-PRQ-10 D1.
 
 [#PM-WATCH-PHASE-63]
 === PM-WATCH-PHASE-63: An exhausted loop-back budget says whether the loops were productive
@@ -850,9 +819,9 @@ remainder is computed from the persisted `reset_at`, resuming after a reopen; th
 `(repository, pr_number, bot_kind)` resolves the bot `unproven` without counting another pull request's attempts;
 `auto_on_push` is never triggered; a contended claim returns its holder and remainder; and a waited-out window
 hands one `review_bot_window` wait slice with a stable hand-over id to the `ReviewBotWaitSlices` port (at least once,
-the adapter idempotent per id) while an open wait hands none. Owed to
-`plan-marshall-mcp`: the matrix's `refused_awaitable` routing where `PLAN-CL-54` deliverable 3 has not covered it, the
-posting of a trigger against the window claim, the record of a wait past the ETA with its reason, and the wiring of
+the adapter idempotent per id) while an open wait hands none. The matrix's `refused_awaitable` routing is built and
+tested here by `CompositeWaitEvaluatorTest` (`PLAN-CL-54` deliverable 3). Owed to `plan-marshall-mcp`: the posting of a
+trigger against the window claim, the record of a wait past the ETA with its reason, and the wiring of
 `ReviewBotWaitSlices` onto `PLAN-CL-23` deliverable 5's wait-slice writer seam.
 
 Hazard:: Six triggers over ~12 h and five waits produced nothing, because each trigger inside a closed window
@@ -1393,6 +1362,10 @@ Guard:: Both states resolve the same `PhaseExitCompleteness` instance (an archit
 implementation); scenario: a step of order `20` made stale by a new commit makes `merge.gate-entry` end
 `incomplete{missing_steps: [..20]}` and `finalize.next-step` re-fire step `20`, never order `70`; property test over
 generated step records: `finalize.next-step` never selects order `70` while a lower-order step is unmet.
+Remaining:: `StepCompletionTest` covers the one shared `StepCompletion.shared()` instance and the stale lower-order
+`done` blocking the position; the `merge.gate-entry` and `finalize.next-step` call-site wiring, the architecture test
+forbidding a second implementation and the property test over generated records are owned by `PLAN-CL-55` deliverable
+4(b), which deletes this item.
 Source:: design review.
 
 [#PM-WATCH-PHASE-80]

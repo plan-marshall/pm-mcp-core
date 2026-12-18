@@ -202,6 +202,24 @@ whose `observed_at + 3600 s` cap would overflow, as an `IllegalArgumentException
 `observe` refuses the same overflow rather than leaking a `DateTimeException`. This package stores and reads the record
 and builds no writer; the writer that opens and observes it is `PLAN-CL-55` deliverable 5.
 
+=== Typed Step Records
+
+`steps` is the typed top-level member of the workflow state store holding one `StepRecord` per step id (Phase Workflows
+§ Step Records, Re-Fire & Loop-Back Rules; link:../adr/core-store/128-step-records-are-typed-over-the-status-member.adoc[ADR
+core-store/128]). A `StepRecord` carries the current outcome, `head_at_completion`, `work_performed`,
+`landing_delivery`, `skip_reason`, `waiver_ref` (required exactly for a `waived` outcome), the last currency decision
+`skip_basis` (`verdict`, `h_rec`, `h_cur`, `changed_paths_count`, `inputs_touched`), the assurance verdict and the
+non-empty `firings[]` list. A `Firing` carries `fired_at`, `cause` (`first`, `loop_back`, `failure`, `error`,
+`input_changed`), `loop_back_iteration`, `job_id`, `queue_task_ids`, the firing outcome, its optional completion head,
+`productive`, `refused` and the simplify `proposals`. The compact constructors own the schema's closed enumerations,
+patterns, proposal bounds and the forty-or-sixty-four lowercase hex head form.
+
+`WorkflowStatus` holds `steps` as an ordered map (empty when absent) and `watchRestarts` as a non-negative count (0 when
+absent); the codec reads both strictly, writes a non-empty map and a non-zero count in schema order, and omits an empty
+map and a zero count, so a document written before the members still round-trips byte for byte. Format version 1 is
+replaced in place (R13). `StepRecordTest` covers the generated round trip through the codec, the canonical write and the
+schema rule refusals; `StepRecordGenerator` and `CoreGenerators.stepRecords()` provide the test data.
+
 === The Scope's Title, Its Instants and the Epic's Terminal Reason
 
 Five of the members the codec types are scope properties rather than position (PLAN-CL-22):

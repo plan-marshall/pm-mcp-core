@@ -150,6 +150,10 @@ one row matches first and names one declared outcome of `finalize.watch-ci-and-b
 value; an externally cancelled CI run settles `ci_failed`, an engine cancellation of the composite job (an
 operator act that ends the plan) `cancelled`, and the plan then enters `plan.aborted`, never `finalize.restart-watch`
 (matched control: the same act on a plan resting in another wait).
+Remaining:: `CompositeWaitEvaluatorTest` covers the matrix rows, the totality of the cross product, the closed per-bot
+table enumeration test, an externally cancelled CI settling `ci_failed` and an engine cancel settling `cancelled`; the
+engine's operator-cancel transition into `plan.aborted` (never `finalize.restart-watch`) and the matched control of the
+same act on a plan resting in another wait are owed to the engine unit text.
 Source:: design review.
 
 [#PM-WATCH-HYP-4]

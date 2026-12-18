@@ -1,0 +1,60 @@
+= ADR workflow-finalize 009: Verdict Currency Is a Pure Evaluator With a Build-Neutrality Port
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-18.
+
+== Context
+
+Phase 6 re-enters after a loop-back, settle commit, rebase or restart and must decide per step whether its recorded
+verdict is current (Phase Workflows § Deterministic Verdict Currency Algorithm and § Fail-Closed `head_at_completion`
+Anchor Obligation). The input scope is closed (`remote_state`, `open_ended`, `plan_footprint`, `declared`), the six
+verdict values are closed, and every decision persists a `skip_basis` record. The `open_ended` exception reads the
+build-neutral derivation of the freshness gate, carried by `PLAN-AR-09` D1; the realized footprint for `plan_footprint`
+is resolved by the caller through the footprint resolver, and `pm-workflow` reads no git.
+
+== Decision
+
+`CurrencyVerdict` holds the six values and preserves a verdict only for `CURRENT_SAME_HEAD` and
+`PRESERVED_INPUTS_UNAFFECTED`. `VerdictCurrencyEvaluator` is a pure instance class whose constructor takes the
+`BuildNeutralPort` functional interface behind the `open_ended` exception. `evaluate(step, recordedHead, currentHead,
+rebaseReplayedCommits, changedPaths, realizedFootprint)` follows the specification's algorithm: a missing or malformed
+anchor is `STALE_MISSING_ANCHOR`; an equal head without a replaying rebase is `CURRENT_SAME_HEAD`; `remote_state` is
+stale on every change; `open_ended` is stale except when every changed path is build-neutral per the port; a `declared`
+step matches its verdict-input globs and a `plan_footprint` step matches its resolved realized footprint, whose
+`Unresolvable` value is the fail-closed stale verdict. The result carries the verdict and one `SkipBasis` for every
+decision (verdict, `h_rec`, `h_cur`, changed path count and touched inputs).
+
+The anchor obligation is the static `requireCompletionAnchor(step, outcome, serverHead)`: for a `done` of a
+head-dependent step the head is derived from the server supplier - never accepted as a parameter - and a missing or
+malformed value (not forty or sixty-four lowercase hex digits) is refused `missing_head_at_completion`.
+
+== Alternatives Considered
+
+1. *Calling `core.build.FreshnessGate.isBuildNeutral` directly.* _Rejected_: the rule is the port H1 of the plan,
+   because the derivation belongs to another epic and the evaluator must be tested over EasyMock without depending on a
+   concrete build map.
+2. *Resolving the realized footprint inside the evaluator.* _Rejected_: footprint resolution reads the plan's store
+   and worktree; the evaluator takes the resolved footprint or `Unresolvable` as a value (G4, no edge to `PLAN-CL-87`).
+3. *Re-stamping `head_at_completion` on a preserved verdict.* _Rejected_: the specification's No Re-Stamp on Preserve
+   Invariant keeps the recorded anchor so later commits are diffed against the cumulative range.
+
+== Consequences
+
+* The evaluator is pure and reads no git, clock or store; callers hand in the changed paths, the footprint value and a
+  port implementation.
+* `VerdictCurrencyEvaluatorTest` covers one case per verdict, one fixture per input scope, the replaying rebase in both
+  directions, the `open_ended` build-neutral exception and the anchor refusals; the stale line of
+  `finalize/package-info.java` now names a real class.
+* `StepCompletion` uses the anchor in its completion path; the server's head derivation stays the assembly's adapter.
+
+== Source
+
+* Work package: `doc/plans/finalize-pipeline-and-merge.adoc`, task 1.
+* Specification: link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_fail_closed_head_at_completion_anchor_obligation[Phase Workflows § Fail-Closed `head_at_completion` Anchor Obligation], link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_deterministic_verdict_currency_algorithm_verdictcurrencyevaluator[§ Deterministic Verdict Currency Algorithm].
+* Developer guide: link:../../developer/workflow-finalize.adoc#_verdict_currency_and_the_anchor_obligation[Finalize Pipeline Developer Guide § Verdict Currency and the Anchor Obligation].

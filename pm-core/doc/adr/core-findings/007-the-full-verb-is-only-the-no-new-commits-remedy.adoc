@@ -1,0 +1,47 @@
+= ADR core-findings 007: A Bot's Full Trigger Verb Is Reachable Only as the No-New-Commits Remedy
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-18.
+
+== Context
+
+Phase Workflows § Refusals & Rate Windows item 11 and Domain Extensions § Review Bots state that a bot's
+`no_new_commits_patterns` notice is never participation: it resolves `refused` with mode `no_unreviewed_commit`, and the
+remedy for a bot whose record declares a `full` trigger verb is that verb posted once; no `no_new_commits_class` member
+is read. `ReviewBotCatalogue` and its shipped records (`coderabbit` with `@coderabbitai full review`, `sourcery` without a
+`full` verb) landed in `PLAN-CL-93`; no production code called `ReviewBotCatalogue.require` yet.
+
+== Decision
+
+`ReviewBotRemedy.noNewCommitsRemedy(catalogue, botKind)` in `de.planmarshall.core.findings` is the first production
+caller of `ReviewBotCatalogue.require`. It returns `FullReviewRemedy(botKind, trigger)` when `trigger_verbs.full` is
+present and non-blank, and otherwise `Refused("no_unreviewed_commit")`. The remedy API is the only path that reads the
+`full` verb; the record's incremental `trigger_token` is never selected as the remedy, and no record member encodes a
+no-new-commits class. `ReviewBotRemedyTest` covers the coderabbit full verb, sourcery's refusal, a record with only an
+incremental verb, and the unregistered-token failure of the shared reader.
+
+== Alternatives Considered
+
+1. *Exposing the full verb through a general trigger lookup.* _Rejected_: the specification says the full verb is used
+   only as the remedy of a no-new-commits notice; a general getter would let any trigger path select it.
+2. *Falling back to the incremental trigger when no full verb exists.* _Rejected_: a bot without a `full` verb has no
+   remedy and resolves `refused` with mode `no_unreviewed_commit` (D10).
+
+== Consequences
+
+* The catalogue guards that `PLAN-CL-93` removed with `PM-WATCH-EXT-45` and `PM-WATCH-EXT-47` are rebuilt by
+  `ReviewBotCatalogueTest` (implementation ids, schema parity and mention bound) and its entries name those tests.
+* The assembly owes the production call of the five-argument `ConfigHash.compute` with the catalogue digests and the
+  population of `EffectiveConfiguration.catalogues`; they are recorded in `doc/plans/owed-outside.adoc`.
+
+== Source
+
+* Work package: `doc/plans/finalize-pipeline-and-merge.adoc`, tasks 8 and the catalogue-guard task.
+* Specification: link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#_refusals_rate_windows[Phase Workflows § Refusals & Rate Windows], link:../../../../doc/specification/domain-extensions/07-catalogues.adoc#catalogue-review-bots[Domain Extensions § Review Bots].
+* Related ADR: link:005-the-review-bot-catalogue-reads-through-the-mechanism.adoc[ADR core-findings/005].

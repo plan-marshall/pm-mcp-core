@@ -1,0 +1,57 @@
+= ADR core-store 128: Step Records and Firings Are Typed Over the Existing Status Member
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-18.
+
+== Context
+
+The workflow state store's status schema (`status.schema.json`) already declares the `steps` member with one record per
+step id, its `outcome`, `head_at_completion`, `work_performed`, `landing_delivery`, `skip_reason`, `waiver_ref`,
+`skip_basis`, `assurance_verdict` and non-empty `firings[]` (Phase Workflows § Step Records, Re-Fire & Loop-Back Rules).
+`WorkflowStatus` carried no `steps` component and `WorkflowStatusCodec` kept the whole member as retained raw JSON
+text; `watch_restarts` was likewise retained. A plan needs the records validated and round-tripped as values without a
+format change (R13).
+
+== Decision
+
+`StepRecord` and `Firing` (with nested `SkipBasis` and `Proposal` types) live in `de.planmarshall.core.store` and
+carry the schema's closed enumerations, patterns and bounds in their compact constructors: outcomes and causes,
+`head_at_completion` as forty or sixty-four lowercase hexadecimal digits, the job and queue-task-id patterns, the
+proposal id/bounds/dispositions, the assurance and landing values, the waiver reference `W-<n>` required exactly for a
+`waived` record, and a non-empty firing list. `WorkflowStatus` gains the ordered `Map<String, StepRecord> steps`
+(empty by default) and the non-negative `long watchRestarts` (0 by default).
+
+`WorkflowStatusCodec` moves both members from the retained set to the typed set. It reads them strictly, refusing an
+unknown or duplicated member and an absent required one, and writes every present member in schema order; absent
+optional members are omitted, an empty `steps` map and a zero `watch_restarts` are omitted, so documents written before
+the members existed still round-trip byte for byte. The schema and the format version stay unchanged in place.
+
+== Alternatives Considered
+
+1. *Keeping `steps` as a retained text and parsing it at each consumer.* _Rejected_: a malformed outcome, pattern or
+   firing would enter the store unseen and every consumer would read a second shape.
+2. *Raising the format version.* _Rejected_: R13 keeps every versioned artifact at version 1 and replaces the format in
+   place.
+3. *Writing optional `null` members always.* _Rejected_: the canonical writer omits absent optional members and the
+   empty map/zero count, so an existing document is not rewritten when an engine update leaves it untouched.
+
+== Consequences
+
+* `WorkflowStatus` constructors gain the two components; the builder defaults an absent `steps` to an empty map and
+  `watchRestarts` to 0, so existing builder callers stay valid.
+* `StepRecordTest` covers the generated round trip through the codec, the canonical write and the schema rule
+  refusals; `StepRecordGenerator` and `CoreGenerators.stepRecords()` provide test data for consumers.
+* The firing lifecycle and Phase-Exit Completeness over these records live in `pm-workflow`'s `StepCompletion`
+  (`workflow-finalize/010`).
+
+== Source
+
+* Work package: `doc/plans/finalize-pipeline-and-merge.adoc`, task 2.
+* Specification: link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_step_records_re_fire_loop_back_rules[Phase Workflows § Step Records, Re-Fire & Loop-Back Rules], link:../../../../doc/specification/store-schemas/02-workflow-state-store.adoc#_workflow_state_store_mcpstatus_json[Store Schemas § Workflow State Store].
+* Developer guide: link:../../developer/core-store.adoc#_typed_step_records[Scope Stores Developer Guide § Typed Step Records].

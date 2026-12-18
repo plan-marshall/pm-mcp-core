@@ -103,6 +103,11 @@ with a disposition and a reason.
 |The one shared reader of the effective review-bot catalogue `review-bots` through `core.catalogue`: the shipped
 records `classpath:/catalogues/review-bots.json`, the descriptor and the validator of
 `review-bot-registry.schema.json`; an unregistered token fails loud as `unregistered_kind`.
+
+|link:{src}/ReviewBotRemedy.java[`ReviewBotRemedy`]
+|The no-new-commits remedy over the shared reader (`ReviewBotCatalogue.require`): a bot whose record declares a `full`
+trigger verb answers `FullReviewRemedy(botKind, trigger)`, and a bot without one resolves `refused` with mode
+`no_unreviewed_commit`; the full verb is reachable through this remedy only (ADR 007).
 |===
 
 [#scope-and-key]
@@ -209,6 +214,9 @@ on exactly the two exempt constants, and the controls.
 link:../../src/test/java/de/planmarshall/core/guard/AnalysisBoundaryArchTest.java[`AnalysisBoundaryArchTest`]:: the
 boundary rule on `core.findings` and `core.analysis`, with control fixtures for an HTTP call, a file write and a store
 dependency.
+link:{test}/ReviewBotRemedyTest.java[`ReviewBotRemedyTest`]:: the coderabbit full verb as the no-new-commits remedy,
+sourcery's refusal with mode `no_unreviewed_commit`, a record with only an incremental verb, and the shared reader's
+failure on an unregistered token.
 
 == Pitfalls
 
@@ -232,5 +240,7 @@ dependency.
   link:../adr/core-findings/003-finding-record-carries-security-and-triage-members.adoc[ADR 003] the record carries
   the security and triage members and `evidence.class` stays `none`,
   link:../adr/core-findings/004-the-disposition-seam-derives-the-resolution.adoc[ADR 004] the disposition seam derives
-  the resolution by the specification's table
+  the resolution by the specification's table,
+  link:../adr/core-findings/007-the-full-verb-is-only-the-no-new-commits-remedy.adoc[ADR 007] the full trigger verb is
+  reachable only as the no-new-commits remedy
 * The analysis contract: link:core-analysis.adoc[`core.analysis`]
