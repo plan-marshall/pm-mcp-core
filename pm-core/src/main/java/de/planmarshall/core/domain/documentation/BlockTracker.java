@@ -11,6 +11,7 @@ package de.planmarshall.core.domain.documentation;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -267,7 +268,7 @@ final class BlockTracker {
     }
 
     private static char tableFormatAttribute(String stripped) {
-        var value = attributeValue(stripped, TABLE_FORMAT_ATTRIBUTE).toLowerCase(java.util.Locale.ROOT);
+        var value = attributeValue(stripped, TABLE_FORMAT_ATTRIBUTE).toLowerCase(Locale.ROOT);
         if ("csv".equals(value)) {
             return FORMAT_CSV;
         }

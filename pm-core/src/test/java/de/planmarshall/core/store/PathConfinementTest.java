@@ -612,7 +612,7 @@ class PathConfinementTest {
             assertRejected(Reason.PROBE_DENIED, detailed.outcome());
             assertAll("in-root probe refusal",
                     () -> assertEquals(denied.normalize(), Objects.requireNonNull(detailed.refusedAt(),
-                            "The outcome carries a refused path").normalize(),
+                                    "The outcome carries a refused path").normalize(),
                             "The refused path is the in-root probed path"));
         }
 
@@ -626,7 +626,7 @@ class PathConfinementTest {
             assertRejected(Reason.PROBE_DENIED, detailed.outcome());
             assertAll("outside probe refusal",
                     () -> assertEquals(denied.normalize(), Objects.requireNonNull(detailed.refusedAt(),
-                            "The outcome carries a refused path").normalize(),
+                                    "The outcome carries a refused path").normalize(),
                             "The refused path is the outside probed path"));
         }
     }

@@ -138,6 +138,7 @@ public final class AsciidocLinkChecker {
     private record AttributeEntry(String name, String value, boolean unset) {
     }
 
+    @Builder
     private record Resolution(@Nullable Path path, @Nullable Reason reason, boolean insideRoots,
     @Nullable CanonicalizationFailure failure) {
 
@@ -295,7 +296,7 @@ public final class AsciidocLinkChecker {
         if (resolved.outsideRoots()) {
             var message = resolved.reason() == Reason.CANONICALIZATION_FAILED
                     ? "xref target is outside the project roots: " + failurePhrase(resolved.failure())
-                            + namedTarget(token)
+                    + namedTarget(token)
                     : "xref target '" + token + "' is outside the project roots";
             addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS, message);
             return;
@@ -310,7 +311,7 @@ public final class AsciidocLinkChecker {
         if (targetPath == null || !Files.isRegularFile(targetPath)) {
             var message = resolved.reason() == Reason.CANONICALIZATION_FAILED
                     ? "xref target document does not exist inside the project root: "
-                            + failurePhrase(resolved.failure()) + namedTarget(token)
+                    + failurePhrase(resolved.failure()) + namedTarget(token)
                     : "xref target document '" + token + "' does not exist";
             addFinding(scan, line, Severity.ERROR, RULE_XREF, message);
             return;
@@ -484,7 +485,7 @@ public final class AsciidocLinkChecker {
         if (resolved.outsideRoots()) {
             var message = resolved.reason() == Reason.CANONICALIZATION_FAILED
                     ? kind + " target is outside the project roots: " + failurePhrase(resolved.failure())
-                            + namedTarget(token)
+                    + namedTarget(token)
                     : kind + " target '" + token + "' is outside the project roots";
             addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS, message);
         } else if (resolved.reason() == Reason.PROBE_DENIED) {

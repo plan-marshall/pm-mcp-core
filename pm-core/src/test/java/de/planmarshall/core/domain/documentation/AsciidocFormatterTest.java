@@ -299,7 +299,7 @@ class AsciidocFormatterTest {
             assertAll("The quoted table separator",
                     () -> assertEquals(source, result.text(), "The table with the quoted separator is unchanged"),
                     () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
-                            "No blank-line finding is reported for the quoted separator table"));
+                            "No blank-line finding for the quoted table"));
         }
 
         @Test

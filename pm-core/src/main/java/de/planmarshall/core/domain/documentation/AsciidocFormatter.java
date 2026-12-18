@@ -247,7 +247,7 @@ public final class AsciidocFormatter {
 
     private static boolean isParagraph(String line, String tableSeparator, boolean csvTable) {
         var stripped = line.strip();
-        return !(stripped.isEmpty() || stripped.equals("+") || startsBlock(line) || isBlockTitle(stripped)
+        return !(stripped.isEmpty() || "+".equals(stripped) || startsBlock(line) || isBlockTitle(stripped)
                 || stripped.startsWith("[") || stripped.startsWith(":") || stripped.startsWith("//")
                 || stripped.startsWith("=") || stripped.startsWith("|")
                 || !tableSeparator.isEmpty() && BlockTracker.isTableCellLine(stripped, tableSeparator, csvTable)
@@ -320,8 +320,8 @@ public final class AsciidocFormatter {
     private static boolean isBlockMacroName(String name) {
         return switch (name) {
             case "image", "include", "video", "audio", "toc", "float", "icons", "preface", "colophon",
-                    "appendix", "glossary", "bibliography", "index", "anchor", "link", "xref", "pass",
-                    "stem", "latexmath", "asciimath", "ifdef", "ifndef", "ifeval", "endif" -> true;
+                "appendix", "glossary", "bibliography", "index", "anchor", "link", "xref", "pass",
+                "stem", "latexmath", "asciimath", "ifdef", "ifndef", "ifeval", "endif" -> true;
             default -> false;
         };
     }
