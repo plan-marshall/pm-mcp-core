@@ -35,9 +35,6 @@ import org.jspecify.annotations.Nullable;
 @UtilityClass
 public class NoneFitsAndLater {
 
-    /** The state an answer enters before it is recorded. */
-    public static final String ANSWER_STATE = "decision.answer";
-
     /** The state a <em>none fits</em> answer enters. */
     public static final String RECORD_STATE = "decision.record";
 
@@ -60,17 +57,6 @@ public class NoneFitsAndLater {
     }
 
     /**
-     * What a <em>none fits</em> answer leads to.
-     *
-     * @since 0.1
-     */
-    public sealed interface Answer permits WorkerContinues, QuorumRevision, Refused {
-
-        /** @return the state the answer enters */
-        String stateId();
-    }
-
-    /**
      * A worker's question closed with {@code none_fits}: the continuing task carries the answer in
      * {@code facts.answers}, and its {@code ask} link is offered again when the question bound leaves room.
      *
@@ -79,7 +65,7 @@ public class NoneFitsAndLater {
      * @param askOfferedAgain whether the {@code ask} link is offered again within the question bound
      * @since 0.1
      */
-    public record WorkerContinues(String stateId, AnswerFact fact, boolean askOfferedAgain) implements Answer {
+    public record WorkerContinues(String stateId, AnswerFact fact, boolean askOfferedAgain) {
 
         /**
          * @throws NullPointerException if the state id or the fact is {@code null}
@@ -104,7 +90,7 @@ public class NoneFitsAndLater {
      * @param lines    the revised lines of the open parts, the decision on the first part's line only
      * @since 0.1
      */
-    public record QuorumRevision(String stateId, int revision, List<QuestionRecord> lines) implements Answer {
+    public record QuorumRevision(String stateId, int revision, List<QuestionRecord> lines) {
 
         /**
          * @throws NullPointerException     if the state id or the lines are {@code null}
@@ -119,24 +105,6 @@ public class NoneFitsAndLater {
             if (lines.isEmpty()) {
                 throw new IllegalArgumentException("A quorum revision revises at least one open part");
             }
-        }
-    }
-
-    /**
-     * The <em>none fits</em> answer was refused.
-     *
-     * @param stateId the state the decision stays in
-     * @param reason  the reason shown
-     * @since 0.1
-     */
-    public record Refused(String stateId, String reason) implements Answer {
-
-        /**
-         * @throws NullPointerException if a component is {@code null}
-         */
-        public Refused {
-            Objects.requireNonNull(stateId, "stateId");
-            Objects.requireNonNull(reason, "reason");
         }
     }
 

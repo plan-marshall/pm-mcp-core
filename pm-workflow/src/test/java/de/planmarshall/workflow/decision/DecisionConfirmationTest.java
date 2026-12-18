@@ -12,6 +12,7 @@ package de.planmarshall.workflow.decision;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -73,6 +74,13 @@ class DecisionConfirmationTest {
                 () -> assertEquals(2, confirmation.parts().size(), "both parts are shown"),
                 () -> assertEquals(first, confirmation.parts().getFirst(), "the first part stays in order"),
                 () -> assertEquals(second, confirmation.parts().get(1), "the second part stays in order"));
+    }
+
+    @Test
+    @DisplayName("a confirmation with no part is refused")
+    void refusesEmptyParts() {
+        assertThrows(IllegalArgumentException.class, () -> DecisionConfirmation.show(List.of()),
+                "a confirmation without parts is refused");
     }
 
     @Test

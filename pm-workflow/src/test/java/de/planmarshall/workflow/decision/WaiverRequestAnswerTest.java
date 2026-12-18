@@ -122,12 +122,16 @@ class WaiverRequestAnswerTest {
     }
 
     @Test
-    @DisplayName("a waiver request offers no preselection, interpretation or chat")
+    @DisplayName("a waiver request offers only waive and decline, never preselect, interpret or chat")
     void noOverrideShortcuts() {
+        var links = WaiverRequestAnswer.offeredLinks();
+
         assertAll("A waiver request offers only waive and decline",
-                () -> assertFalse(WaiverRequestAnswer.offersPreselection(), "there is no preselection"),
-                () -> assertFalse(WaiverRequestAnswer.offersInterpretation(), "there is no interpretation"),
-                () -> assertFalse(WaiverRequestAnswer.offersChat(), "a waiver request offers no chat"));
+                () -> assertEquals(java.util.Set.of("waive", "decline"), links,
+                        "the offered links are waive and decline"),
+                () -> assertFalse(links.contains("chat"), "a waiver request offers no chat"),
+                () -> assertFalse(links.contains("preselect"), "a waiver request offers no preselection"),
+                () -> assertFalse(links.contains("interpret"), "a waiver request offers no interpretation"));
     }
 
     @Test

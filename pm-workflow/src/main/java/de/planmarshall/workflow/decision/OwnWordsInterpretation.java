@@ -19,6 +19,7 @@ import java.util.Optional;
 
 import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.DecisionPart;
+import de.planmarshall.core.store.DecisionPart.AnswerType;
 import de.planmarshall.core.store.DecisionPart.PartOption;
 import de.planmarshall.core.store.DecisionRecord;
 import de.planmarshall.core.store.DecisionRecord.Decider;
@@ -112,11 +113,11 @@ public class OwnWordsInterpretation {
     }
 
     /**
-     * The facts the interpreting task receives: the question, its options with their labels, and the operator's words.
-     * The recommendation and the votes are no member of it.
+     * The facts the interpreting task receives: the question, its options with their labels, descriptions and
+     * consequences, and the operator's words. The recommendation and the votes are no member of it.
      *
      * @param question the part's question
-     * @param options  the options of the part with their labels
+     * @param options  the options of the part with their descriptions and consequences
      * @param words    the operator's words, verbatim
      * @since 0.1
      */
@@ -250,17 +251,12 @@ public class OwnWordsInterpretation {
     }
 
     /**
-     * The result is unclear within the bound: one question of the role about the words follows.
+     * The result is unclear within the bound: one question of the role about the words follows. The question's wording
+     * is the role's content and is owed outside this module.
      *
-     * @param question the one question of the interpreting role
      * @since 0.1
      */
-    public record Clarify(String question) implements Step {
-
-        /** @throws NullPointerException if the question is {@code null} */
-        public Clarify {
-            Objects.requireNonNull(question, "question");
-        }
+    public record Clarify() implements Step {
 
         @Override
         public String stateId() {
@@ -326,8 +322,8 @@ public class OwnWordsInterpretation {
 
     /**
      * Checks one result against the part and the operator's words. A result that names an option the part does not
-     * offer, a delegation where the part allows none, an own option where the part allows no own words, a condition
-     * without words or a passage that does not occur verbatim in the words counts as unclear.
+     * offer, a delegation where the part allows none, an own option where the part allows no own words or is of the
+     * answer type value, or a passage that does not occur verbatim in the words counts as unclear.
      *
      * @param part   the part the words answer
      * @param words  the operator's words, verbatim
@@ -347,12 +343,10 @@ public class OwnWordsInterpretation {
                 measurements.add(measurement("option_exists", optionExists));
                 if (!optionExists) {
                     refusal = "option_not_in_part";
-                } else if (result.kind() == ResultKind.OPTION_WITH_CONDITION && result.condition() == null) {
-                    refusal = "condition_missing";
                 }
             }
             case OWN_OPTION -> {
-                var ownWords = part.ownWords();
+                var ownWords = part.ownWords() && part.answerType() != AnswerType.VALUE;
                 measurements.add(measurement("own_words_allowed", ownWords));
                 if (!ownWords) {
                     refusal = "own_words_not_allowed";
@@ -398,7 +392,7 @@ public class OwnWordsInterpretation {
             return new ReadBack(effective);
         }
         if (clarificationsUsed < clarifyMax) {
-            return new Clarify("What did you mean by your words?");
+            return new Clarify();
         }
         return new Unanswered("unclear_bound");
     }

@@ -35,7 +35,6 @@ import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.testing.generators.CoreGenerators;
-import de.planmarshall.workflow.decision.NoneFitsAndLater.QuorumRevision;
 import de.planmarshall.workflow.hypermedia.AnswerFact;
 import de.planmarshall.workflow.question.QuestionBound;
 import de.planmarshall.workflow.question.QuestionBound.Axis;
@@ -85,6 +84,7 @@ class NoneFitsAndLaterTest {
 
         var withinBound = NoneFitsAndLater.workerContinues("Q-001", "TASK-001", questionText, note,
                 NoneFitsAndLater.askOfferedAgain(bound, entry, planTask));
+        var stateOnly = NoneFitsAndLater.askOfferedAgain(bound, entry, null);
         bound.count(entry, planTask);
         var boundSpent = NoneFitsAndLater.askOfferedAgain(bound, entry, planTask);
 
@@ -96,7 +96,8 @@ class NoneFitsAndLaterTest {
                 () -> assertEquals(note, withinBound.fact().text(), "the fact carries the note"),
                 () -> assertEquals(1, withinBound.answers().items().size(), "the answer fact is carried"),
                 () -> assertTrue(withinBound.askOfferedAgain(), "the ask link is offered within the bound"),
-                () -> assertFalse(boundSpent, "the ask link is withheld once the bound is spent"));
+                () -> assertFalse(boundSpent, "the ask link is withheld once the bound is spent"),
+                () -> assertTrue(stateOnly, "the state entry bound still offers the ask link"));
     }
 
     @Test
@@ -145,9 +146,7 @@ class NoneFitsAndLaterTest {
                 () -> assertEquals(decision, lines.current("Q-001").orElseThrow().decision(),
                         "the decision rides on the first question only"),
                 () -> assertNull(lines.current("Q-002").orElseThrow().decision(),
-                        "the second part carries no decision"),
-                () -> assertEquals(QuorumRevision.class, revision.getClass(),
-                        "the result is a quorum revision"));
+                        "the second part carries no decision"));
     }
 
     @Test

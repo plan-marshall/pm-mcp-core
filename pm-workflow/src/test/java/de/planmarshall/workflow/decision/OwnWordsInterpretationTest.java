@@ -64,18 +64,22 @@ class OwnWordsInterpretationTest {
 
     private static DecisionPart partWith(boolean ownWords, boolean delegation, Recommendation recommendation,
             String option) {
-        var label = CoreGenerators.lowerCaseWords(2, 10).next();
         return DecisionPart.builder()
                 .partKey("part")
                 .questionText(Generators.letterStrings(12, 40).next())
                 .decisionKind(DecisionKind.APPROACH)
                 .answerType(AnswerType.ONE)
-                .options(List.of(new PartOption(option, label), new PartOption(branchKey(), label)))
+                .options(List.of(option(option), option(branchKey())))
                 .recommendation(recommendation)
                 .ownWords(ownWords)
                 .note(false)
                 .delegation(delegation)
                 .build();
+    }
+
+    private static PartOption option(String branchKey) {
+        return new PartOption(branchKey, CoreGenerators.lowerCaseWords(2, 10).next(),
+                CoreGenerators.lowerCaseWords(5, 12).next(), CoreGenerators.lowerCaseWords(5, 12).next());
     }
 
     private static Recommendation recommendation(String branchKey) {
@@ -94,15 +98,14 @@ class OwnWordsInterpretationTest {
     class TaskFactsTests {
 
         @Test
-        @DisplayName("the interpreting task receives the question, options and words, never the recommendation")
+        @DisplayName("the interpreting task receives the question, options with descriptions, words, never the recommendation")
         void factsCarryNoRecommendation() {
             var option = branchKey();
             var rationale = Generators.letterStrings(15, 40).next();
             var part = DecisionPart.builder().partKey("part")
                     .questionText(Generators.letterStrings(12, 40).next()).decisionKind(DecisionKind.APPROACH)
                     .answerType(AnswerType.ONE)
-                    .options(List.of(new PartOption(option, CoreGenerators.lowerCaseWords(2, 10).next()),
-                            new PartOption(branchKey(), CoreGenerators.lowerCaseWords(2, 10).next())))
+                    .options(List.of(option(option), option(branchKey())))
                     .recommendation(new Recommendation(option, 77, rationale)).ownWords(true).note(false)
                     .delegation(false).build();
             var words = Generators.letterStrings(20, 50).next();
@@ -111,7 +114,11 @@ class OwnWordsInterpretationTest {
 
             assertAll("The task facts exclude the recommendation",
                     () -> assertEquals(part.questionText(), facts.question(), "the facts carry the question"),
-                    () -> assertEquals(part.options(), facts.options(), "the facts carry the options"),
+                    () -> assertEquals(part.options(), facts.options(), "the facts carry the full options"),
+                    () -> assertFalse(facts.options().getFirst().description().isBlank(),
+                            "the option description is carried"),
+                    () -> assertFalse(facts.options().getFirst().consequences().isBlank(),
+                            "the option consequences are carried"),
                     () -> assertEquals(words, facts.words(), "the facts carry the operator words"),
                     () -> assertFalse(facts.toString().contains(rationale), "no recommendation leaks into facts"));
         }
@@ -201,17 +208,25 @@ class OwnWordsInterpretationTest {
         }
 
         @Test
-        @DisplayName("an own option is unclear where the part allows no own words")
+        @DisplayName("an own option is unclear where the part allows no own words or takes a value")
         void ownOptionNotAllowed() {
             var words = Generators.letterStrings(20, 50).next();
+            var valuePart = DecisionPart.builder().partKey("cap")
+                    .questionText(Generators.letterStrings(12, 40).next()).decisionKind(DecisionKind.ASSURANCE)
+                    .answerType(AnswerType.VALUE)
+                    .valueSchema(new DecisionPart.ValueSchema.IntegerRange(1, 5)).options(List.of())
+                    .ownWords(true).note(false).delegation(false).build();
 
             var refused = OwnWordsInterpretation.check(part(false, false, null), words,
                     result(ResultKind.OWN_OPTION, null, null, words));
+            var valueRefused = OwnWordsInterpretation.check(valuePart, words,
+                    result(ResultKind.OWN_OPTION, null, null, words));
 
-            assertAll("An own option needs the part's allowance",
+            assertAll("An own option needs an allowed option part",
                     () -> assertFalse(refused.passed(), "forbidden own words should fail"),
                     () -> assertEquals("own_words_not_allowed", refused.refusal(),
-                            "the refusal names the own words rule"));
+                            "the refusal names the own words rule"),
+                    () -> assertFalse(valueRefused.passed(), "own words on a value part should fail"));
         }
     }
 

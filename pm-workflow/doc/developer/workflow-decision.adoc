@@ -24,16 +24,18 @@ Words]. The decision record, the revisions and the answer endpoint live beside i
 
 [horizontal]
 `OwnWordsInterpretation`:: The states `decision.interpret` and `decision.clarify`. `taskFacts(part, words)` builds the
-facts the interpreting task receives — the question, the option labels and the operator's words, never the
-recommendation or the votes. `Result` is the closed result of the task (`option`, `option_with_condition`, `own_option`,
-`delegation`, `unclear`) with its passages, reading and confidence. `check(part, words, result)` validates that the
-option exists, a delegation is allowed, an own option is allowed and every passage occurs verbatim in the words; a
-result that fails counts as `unclear`, and the checks ride as decision-log measurements. `next(checked, used, bound)`
-answers the next state: the read-back for an understood result, `decision.clarify` with one question while the bound
-allows one, and `decision.answer` with `unclear_bound` once the bound (shipped `2`, bounds `0` to `3`) is reached;
-`taskEnded(INFEASIBLE|LOST)` returns the part unanswered with the reason shown. `decidedLine(...)` builds the one
-`decided` line of the decision point `decision.interpret` for every checked result, whether or not the operator later
-confirms it.
+facts the interpreting task receives — the question, the options with their labels, descriptions and consequences, and
+the operator's words, never the recommendation or the votes. `Result` is the closed result of the task (`option`,
+`option_with_condition`, `own_option`, `delegation`, `unclear`) with its passages, reading and confidence.
+`check(part, words, result)` validates that the option exists, a delegation is allowed, an own option is allowed on a
+part of the answer type other than `value` and every passage occurs verbatim in the words; a result that fails counts
+as `unclear`, and the checks ride as decision-log measurements. `next(checked, used, bound)` answers the next state:
+the read-back for an understood result, `decision.clarify` with one question of the role (its wording is role content,
+owed outside) while the bound allows one, and `decision.answer` with `unclear_bound` once the bound (shipped `2`,
+bounds `0` to `3`) is reached; `taskEnded(INFEASIBLE|LOST)` returns the part unanswered with the reason shown.
+`decidedLine(...)` builds the one `decided` line of the decision point `decision.interpret` for every checked result,
+whether or not the operator later confirms it; the assembly appends it in the transaction that ends the interpreting
+task.
 `ReadBack`:: The state `decision.read-back`. `show(words, result)` returns the prompt "I understood: ..." beside the
 operator's words; a result that is the operator's own option carries the words verbatim and never the closest option.
 `act(part, prompt, result, CONFIRM|EDIT|CHOOSE, newWords, branchKey)` answers the transition: `confirm` enters
@@ -41,9 +43,9 @@ operator's words; a result that is the operator's own option carries the words v
 nothing, `choose` enters `decision.answer` with an offered option instead.
 `DecisionConfirmation`:: The states `decision.confirm`, `decision.answer` and `decision.record`.
 `requiresConfirmation(reversibility, partCount)` is true for more than one part or a reversibility other than
-`reversible`; `stateAfterAnswer` answers `decision.confirm` or `decision.record`. `show(parts)` composes the whole
-answer part by part with what follows from each; `act(CONFIRM|BACK)` records the answer on confirm and returns to the
-answer unrecorded on back.
+`reversible`; `stateAfterAnswer` answers `decision.confirm` or `decision.record`. `show(parts)` carries the whole
+answer part by part with the consequences the runtime supplied for each; `act(CONFIRM|BACK)` records the answer on
+confirm and returns to the answer unrecorded on back.
 `NoneFitsAndLater`:: The states `decision.answer`, `decision.record` and `decision.announce`. `noneFitsOffered` is true
 only where a role can ask anew or a declared quorum can vote again and has not voted again yet. `workerContinues`
 builds the `none_fits` answer fact the continuing task carries in `facts.answers`, with `askOfferedAgain` answering
@@ -51,18 +53,19 @@ whether the question bound still offers the `ask` link; `quorumRevision` prepare
 the open parts, the decision on the first part's line only; `later` returns to `decision.announce`, leaves the
 decision open and writes no line.
 `WaiverRequestAnswer`:: A waiver request is answered only by `waive` or `decline`, both operator overrides with no
-preselection, no interpretation and no chat. `attempt(Waive|Decline|OwnWords|Chat)` answers the updated
-`WaiverRequest` (outcome `waived` or `raised` with its waiver id, or `declined` and the remediation unit going on) or a
-refusal; an own-words answer, a chat and an answer to an answered request are refused. The outcome never carries a
-decision-log line because a waiver request is never a decision.
+preselection, no interpretation and no chat; `offeredLinks()` answers that closed set. `answer(request, attempt)` takes
+an `Attempt` (`Waive`, `Decline`, `OwnWords` or `Chat`) and answers the updated `WaiverRequest` (outcome `waived` or
+`raised` with its waiver id, or `declined` and the remediation unit going on) or a refusal; an own-words answer, a chat
+and an answer to an answered request are refused. The outcome never carries a decision-log line because a waiver
+request is never a decision.
 
 == How to Use It
 
 The assembly's compiled unit calls these pure functions from the states the state ids name: the interpreting task
 submits its closed result to `OwnWordsInterpretation.check`, the result of a successful check enters `ReadBack.show`,
 the operator's act calls `ReadBack.act`, a completed answer goes through `DecisionConfirmation.stateAfterAnswer` and
-`DecisionConfirmation.act`, and `decision.record` writes `OwnWordsInterpretation.decidedLine` in the transaction that
-ends the interpreting task. `NoneFitsAndLater.later()` and `NoneFitsAndLater.workerContinues(...)` answer the
+`DecisionConfirmation.act`, and the assembly appends `OwnWordsInterpretation.decidedLine` in the transaction that ends
+the interpreting task, before the read-back. `NoneFitsAndLater.later()` and `NoneFitsAndLater.workerContinues(...)` answer the
 whole-decision links; `WaiverRequestAnswer` is the override wait's answer rule. No class here reads a clock, a store or
 a model request; the caller supplies the instants, the ids and the facts digest.
 
@@ -73,8 +76,8 @@ a model request; the caller supplies the instants, the ids and the facts digest.
 * The unit text and the assembly wiring stay outside this module
   ([ADR 002](../adr/workflow-decision/002-the-unit-text-and-wiring-are-the-assemblies.adoc)).
 * The interpreting task's facts carry no recommendation and no vote; the check refuses an option the part does not
-  offer, a delegation where the part allows none, an own option where it allows no own words and a passage that does
-  not occur verbatim in the words, each as `unclear`.
+  offer, a delegation where the part allows none, an own option where the part allows no own words or is of the answer
+  type `value` and a passage that does not occur verbatim in the words, each as `unclear`.
 * The clarification bound is the unit's declaration; this package validates `0` to `3` and the shipped default `2`. A
   negative used count and a bound outside the range are refused with an exception.
 * The read-back records nothing before the operator acts; `edit` records nothing and `back` leaves the answer

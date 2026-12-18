@@ -51,9 +51,13 @@ class ReadBackTest {
         return DecisionPart.builder().partKey("part")
                 .questionText(Generators.letterStrings(12, 40).next()).decisionKind(DecisionKind.APPROACH)
                 .answerType(AnswerType.ONE)
-                .options(List.of(new PartOption(option, CoreGenerators.lowerCaseWords(2, 10).next()),
-                        new PartOption(second, CoreGenerators.lowerCaseWords(2, 10).next())))
-                .ownWords(true).note(false).delegation(false).build();
+                .options(List.of(option(option), option(second)))
+                .ownWords(true).note(false).delegation(true).build();
+    }
+
+    private static PartOption option(String branchKey) {
+        return new PartOption(branchKey, CoreGenerators.lowerCaseWords(2, 10).next(),
+                CoreGenerators.lowerCaseWords(5, 12).next(), CoreGenerators.lowerCaseWords(5, 12).next());
     }
 
     private static Result result(ResultKind kind, String branchKey, String reading) {
@@ -81,16 +85,17 @@ class ReadBackTest {
     @Test
     @DisplayName("words that fit no option are offered as the operator's own option verbatim")
     void ownOptionInTheOperatorsWords() {
-        var part = part(branchKey(), branchKey());
-        var words = Generators.letterStrings(20, 50).next();
+        var option = branchKey();
+        var part = part(option, branchKey());
+        var words = option;
         var reading = Generators.letterStrings(5, 25).next();
 
         var prompt = ReadBack.show(words, result(ResultKind.OWN_OPTION, null, reading));
 
         assertAll("Own words become the operator's own option verbatim",
                 () -> assertEquals(words, prompt.ownOption(), "the own option is the operator words"),
-                () -> assertFalse(part.optionKeys().contains(prompt.ownOption()),
-                        "the own option is never the closest option"));
+                () -> assertEquals(option, prompt.ownOption(),
+                        "own option words matching an option key stay own words"));
     }
 
     @Test
@@ -111,6 +116,29 @@ class ReadBackTest {
                 () -> assertEquals(option, transition.value(), "confirm keeps the interpreted option"),
                 () -> assertEquals(AnswerKind.INTERPRETED, ReadBack.answerKind(result.kind()),
                         "an option is recorded as interpreted"));
+    }
+
+    @Test
+    @DisplayName("confirm records the own option in the operator's words and a delegation as delegated")
+    void confirmRecordsOwnOptionAndDelegation() {
+        var part = part(branchKey(), branchKey());
+        var words = Generators.letterStrings(20, 50).next();
+        var reading = Generators.letterStrings(5, 25).next();
+        var ownResult = result(ResultKind.OWN_OPTION, null, reading);
+        var ownPrompt = ReadBack.show(words, ownResult);
+        var delegationResult = result(ResultKind.DELEGATION, null, reading);
+        var delegationPrompt = ReadBack.show(words, delegationResult);
+
+        var own = ReadBack.act(part, ownPrompt, ownResult, Act.CONFIRM, null, null);
+        var delegated = ReadBack.act(part, delegationPrompt, delegationResult, Act.CONFIRM, null, null);
+
+        assertAll("Confirm records the own option and delegation",
+                () -> assertEquals(words, own.value(), "the own option keeps the operator words"),
+                () -> assertEquals(AnswerKind.OWN_OPTION, ReadBack.answerKind(ResultKind.OWN_OPTION),
+                        "an own option is recorded as own option"),
+                () -> assertEquals("delegated", delegated.value(), "a delegation is recorded as delegated"),
+                () -> assertEquals(AnswerKind.DELEGATED, ReadBack.answerKind(ResultKind.DELEGATION),
+                        "a delegation is recorded as delegated kind"));
     }
 
     @Test

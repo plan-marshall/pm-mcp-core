@@ -78,6 +78,10 @@ class DecisionPartReaderTest {
                 () -> assertEquals(AnswerType.ONE, part.answerType(), "the part should be of the type one"),
                 () -> assertEquals(List.of("light", "deep"), part.optionKeys(),
                         "the part should offer both options"),
+                () -> assertEquals("The light lane", part.options().getFirst().description(),
+                        "the option should carry its description"),
+                () -> assertEquals("A short outline", part.options().getFirst().consequences(),
+                        "the option should carry its consequences"),
                 () -> assertTrue(part.ownWords(), "the part should allow own words"),
                 () -> assertFalse(part.note(), "the part should allow no note"));
     }
@@ -133,6 +137,13 @@ class DecisionPartReaderTest {
                  "options":[{"branch_key":"light","label":"Light","description":"The light lane","consequences":"A short outline"}],
                  "recommendation":{"branch_key":"light","confidence":80,"rationale":"few files are touched"},
                  "own_words":false,"note":false,"delegation":false}""";
+        var nullRecommendation = """
+                {"part_key":"lane","question_text":"Which planning lane does this work take?",
+                 "decision_kind":"approach","answer_type":"one",
+                 "options":[{"branch_key":"light","label":"Light","description":"The light lane","consequences":"A short outline"},
+                 {"branch_key":"deep","label":"Deep","description":"The deep lane","consequences":"A narrowed domain set"}],
+                 "recommendation":null,
+                 "own_words":false,"note":false,"delegation":false}""";
         var sixOptions = """
                 {"part_key":"lane","question_text":"Which planning lane does this work take?",
                  "decision_kind":"approach","answer_type":"one",
@@ -156,6 +167,8 @@ class DecisionPartReaderTest {
                         "the part should be refused without its recommendation"),
                 () -> assertTrue(DecisionPartReader.read("Q-007", oneOption).part().isEmpty(),
                         "the part should be refused with only one option"),
+                () -> assertTrue(DecisionPartReader.read("Q-007", nullRecommendation).part().isEmpty(),
+                        "the part should be refused with a null recommendation"),
                 () -> assertTrue(DecisionPartReader.read("Q-007", sixOptions).part().isEmpty(),
                         "the part should be refused with six options"),
                 () -> assertTrue(DecisionPartReader.read("Q-007", valueWithRecommendation).part().isEmpty(),

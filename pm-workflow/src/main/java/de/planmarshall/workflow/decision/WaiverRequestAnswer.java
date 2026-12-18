@@ -11,6 +11,7 @@ package de.planmarshall.workflow.decision;
 
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import de.planmarshall.core.store.DecisionRecord;
 import de.planmarshall.core.store.WaiverRequest;
@@ -181,19 +182,9 @@ public class WaiverRequestAnswer {
         }
     }
 
-    /** @return whether a waiver request offers a preselection */
-    public static boolean offersPreselection() {
-        return false;
-    }
-
-    /** @return whether a waiver request offers an interpretation of own words */
-    public static boolean offersInterpretation() {
-        return false;
-    }
-
-    /** @return whether a waiver request offers a chat */
-    public static boolean offersChat() {
-        return false;
+    /** @return the links a waiver request offers: only {@code waive} and {@code decline} */
+    public static Set<String> offeredLinks() {
+        return Set.of(WAIVE, DECLINE);
     }
 
     /**

@@ -11,12 +11,15 @@ Accepted
 
 == Context
 
-The unit `decision` names its states `decision.interpret`, `decision.read-back`, `decision.clarify`,
-`decision.confirm`, `decision.record`, `decision.answer` and `decision.announce` (State Catalogue § Unit `decision`).
-The engine logic behind them is plain Java in `pm-workflow` (`workflow.decision`) and is called through the primitive
-registry by the assembly's unit; the state ids, the decision point `decision.interpret`, the act names and the wire
-names of results and answers are the contract the catalogue and the decision-log schema state. If the classes named
-their own states or values, the unit text and the engine could drift apart without a build failure.
+The unit `decision` names its states `decision.open`, `decision.announce`, `decision.answer`, `decision.interpret`,
+`decision.read-back`, `decision.clarify`, `decision.chat`, `decision.withdraw`, `decision.confirm`, `decision.record`
+and the two terminals (State Catalogue § Unit `decision`). The engine logic this package carries pins the states it
+implements — `decision.interpret`, `decision.read-back`, `decision.clarify`, `decision.confirm`, `decision.record`,
+`decision.answer` and `decision.announce` — while `decision.open`, `decision.chat` and `decision.withdraw` stay outside
+it. The engine logic is plain Java in `pm-workflow` (`workflow.decision`) and is called through the primitive registry
+by the assembly's unit; the state ids, the decision point `decision.interpret`, the act names and the wire names of
+results and answers are the contract the catalogue and the decision-log schema state. If the classes named their own
+states or values, the unit text and the engine could drift apart without a build failure.
 
 == Decision
 

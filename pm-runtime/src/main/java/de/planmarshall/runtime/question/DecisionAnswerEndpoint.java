@@ -55,8 +55,10 @@ import de.planmarshall.runtime.question.AnswerOutcome.Reason;
  * <p>
  * The endpoint writes into the caller's {@link ScopeTransaction}, which holds the lock of the scope: the read of the log
  * and the append of the answered lines happen under that lock, so the first valid answer of either channel wins, also when
- * two answers arrive at once. The caller commits the transaction — it appends the decision-log record of the answer to
- * the same transaction, so the record of the decision taken and the answered lines are one write.
+ * two answers arrive at once. In the same append it closes every dependent part the answer did not take as
+ * {@code withdrawn} with the reason {@code dependency_not_taken}, so no part stays open and unanswerable. The caller
+ * commits the transaction — it appends the decision-log record of the answer to the same transaction, so the record of
+ * the decision taken and the answered lines are one write.
  *
  * @since 0.1
  */
@@ -90,7 +92,8 @@ public final class DecisionAnswerEndpoint {
     }
 
     /**
-     * Validates one answer and adds its answered lines to the transaction of the decision's scope.
+     * Validates one answer and adds its answered lines, and the withdrawn lines of the dependent parts it did not take,
+     * to the transaction of the decision's scope.
      *
      * @param scope       the scope or entry the decision belongs to
      * @param transaction an open transaction of that scope, opened by the caller's lock transaction

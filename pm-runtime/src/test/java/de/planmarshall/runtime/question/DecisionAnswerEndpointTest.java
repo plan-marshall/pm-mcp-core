@@ -394,7 +394,12 @@ class DecisionAnswerEndpointTest {
                 () -> assertEquals("dependency_not_taken", log().read().current(SECOND).orElseThrow().reason(),
                         "the withdrawn part names dependency_not_taken"),
                 () -> assertTrue(log().read().isClosed(SECOND),
-                        "no part stays open and unanswerable"));
+                        "no part stays open and unanswerable"),
+                () -> assertEquals(2, outcome.answeredLines().orElseThrow().size(),
+                        "the outcome carries answered and withdrawn lines"),
+                () -> assertEquals(QuestionEvent.WITHDRAWN,
+                        outcome.answeredLines().orElseThrow().get(1).event(),
+                        "the outcome carries the withdrawn closing line"));
     }
 
     @Test
