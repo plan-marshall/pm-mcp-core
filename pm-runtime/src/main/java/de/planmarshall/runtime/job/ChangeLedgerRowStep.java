@@ -82,6 +82,8 @@ public final class ChangeLedgerRowStep implements SettlementStep {
 
     private static final String STAMPED = "stamped";
     private static final String ALREADY_PRESENT = "already present";
+    private static final String BUILD_ROW = "; build row ";
+    private static final String FOR = " for ";
     private static final BuildLogParsers PARSERS = BuildLogParsers.compiled();
 
     private final JobRecordStore records;
@@ -261,10 +263,10 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         }
         try {
             boolean stamped = appendGateRowNow(input, outcomeOf(job.fate()));
-            return new Outcome.Failed(message + "; build row " + (stamped ? STAMPED : ALREADY_PRESENT)
+            return new Outcome.Failed(message + BUILD_ROW + (stamped ? STAMPED : ALREADY_PRESENT)
                     + " recorded for " + input.gateKind());
         } catch (RuntimeException rowFailure) {
-            return new Outcome.Failed(message + "; build row could not be recorded: " + rowFailure.getMessage());
+            return new Outcome.Failed(message + BUILD_ROW + "could not be recorded: " + rowFailure.getMessage());
         }
     }
 
@@ -433,7 +435,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 appendIn(transaction, maybeRow.get());
             }
             return new Outcome.Done("gate_facts persisted; baseline_red row "
-                    + (maybeRow.isPresent() ? STAMPED : ALREADY_PRESENT) + " for " + input.gateKind()
+                    + (maybeRow.isPresent() ? STAMPED : ALREADY_PRESENT) + FOR + input.gateKind()
                     + " at " + input.worktreeSha() + "; assurance_verdict: degraded; baseline diagnostics: "
                     + verdict.baseline().size() + "; " + baselineDebtReport(verdict) + "; " + factsText);
         }
@@ -469,7 +471,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 appendIn(transaction, buildGateRow(input, outcome));
             }
             return new Outcome.Done("gate_facts persisted; interrupted gate recorded without baseline attribution: "
-                    + fate.wireName() + "; build row " + (alreadyStamped ? ALREADY_PRESENT : STAMPED) + " for "
+                    + fate.wireName() + BUILD_ROW + (alreadyStamped ? ALREADY_PRESENT : STAMPED) + FOR
                     + input.gateKind() + " at " + input.worktreeSha());
         }
     }
@@ -483,13 +485,13 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         var outcome = outcomeOf(fate);
         var latest = latestGateRow(snapshot.rows(), input.gateKind());
         if (alreadyStampedGateRow(latest, input, outcome)) {
-            return new Outcome.Failed(reason + "; build row " + ALREADY_PRESENT + " for " + input.gateKind());
+            return new Outcome.Failed(reason + BUILD_ROW + ALREADY_PRESENT + FOR + input.gateKind());
         }
         try {
             appendIn(transaction, buildGateRow(input, outcome));
-            return new Outcome.Failed(reason + "; build row " + STAMPED + " for " + input.gateKind());
+            return new Outcome.Failed(reason + BUILD_ROW + STAMPED + FOR + input.gateKind());
         } catch (RuntimeException rowFailure) {
-            return new Outcome.Failed(reason + "; build row could not be recorded: "
+            return new Outcome.Failed(reason + BUILD_ROW + "could not be recorded: "
                     + rowFailure.getMessage());
         }
     }

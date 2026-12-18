@@ -268,7 +268,7 @@ public class BaselineWorktreePlan {
 
     private static String existingPath(String planId, Observation observation, String requestedPath) {
         if (observation.existingPath() != null) {
-            return observation.existingPath();
+            return Objects.requireNonNull(observation.existingPath());
         }
         return observation.mergeBase() == null ? requestedPath : path(planId, observation.mergeBase());
     }
