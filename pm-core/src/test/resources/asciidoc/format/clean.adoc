@@ -10,7 +10,7 @@ A paragraph with text.
 
 .Table title
 |===
-|A |B
+2+|A |B
 |===
 
 .Steps
@@ -34,3 +34,18 @@ def tabbed
 	puts "literal tab kept"
 end
 ----
+
+Term::
+* following item
+
+image::x.png[]
+----
+literal after macro
+----
+
+include::p.adoc[]
+* included item
+
+ifdef::x[]
+* conditional item
+endif::[]

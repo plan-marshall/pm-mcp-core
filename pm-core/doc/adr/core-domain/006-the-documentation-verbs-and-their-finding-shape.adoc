@@ -34,17 +34,27 @@ and `severity` is the closed `DocumentFinding.Severity` enumeration `WARNING`/`E
 and `error`. The rule vocabulary is stable and belongs to the verb: `asciidoc.xref`, `asciidoc.anchor`,
 `asciidoc.target`, `asciidoc.target-outside-roots`, `asciidoc.attribute` and `asciidoc.unreadable` for the link
 checker, `format.<rule>` for the formatter, and `asciidoctor` and `asciidoc.unparsed` for the diagnostics parser. A
-`link:`, `image::` or `include::` target whose confined resolution is refused because it lies outside the project
-roots or through a failed canonicalization (a denied probe, for example) is the warning
-`asciidoc.target-outside-roots`, naming the target as written and never opened or existence-checked after the
-refusal, while a missing target inside the roots, an unparseable path or a `..` after a missing component stays the
-error `asciidoc.target` (PLAN-AR-16).
+`link:`, `image::` or `include::` target whose confined resolution is refused because it lies outside the project roots
+(`OUTSIDE_WORKSPACE`) or because a filesystem probe was denied (`PROBE_DENIED`, for example a directory the process may
+not search) is the warning `asciidoc.target-outside-roots`, naming the target as written and never opened or
+existence-checked after the refusal; a file target of `xref:` and of the `<<file.adoc#id>>` form that the confinement
+refuses the same way is that warning as well, never opened and its anchor not checked. A missing target inside the
+roots, an unparseable path, a `..` after a missing component and a canonicalization failure that is no denied probe (a
+name too long, a symlink loop), or a path through a regular file such as `link:README.md/x[]` (which confines to a
+name that does not exist), stay the error `asciidoc.target` (the `xref:` forms the error `asciidoc.xref` for a missing
+document) (PLAN-AR-16, PLAN-AR-17).
 
-The hardening decisions of PLAN-AR-16 are:
+The hardening decisions of PLAN-AR-16 and PLAN-AR-17 are:
 
 * *One block tracker.* The link checker and the formatter share `BlockTracker`. A delimiter starts in column 0; an
-  indented run of four or more `-`, `.`, `+` or `/` is a literal paragraph and flips nothing; and a Markdown-style
-  fence of three or more backticks is a listing block whose `{attr}` and macros are not checked. The built-in attribute
+  indented run of four or more `-`, `.`, `+` or `/` is a literal paragraph and flips nothing; exactly three backticks
+  open a Markdown-style listing fence whose `{attr}` and macros are not checked, and a line of four or more backticks
+  opens none; the tracker also tracks the compound blocks (`====`, `****`, `____`, `--`) and the table delimiters, and
+  the formatter's blank-line rule takes its delimiter grammar from it. The formatter's `isParagraph` treats no table
+  cell line (including a cell specifier before the closing `|===`), no description-list term line (`Term::`) and no
+  block-macro or conditional line (`image::x.png[]`, `include::p.adoc[]`, `ifdef::x[]`) as a paragraph. A literal
+  (`....`), listing (`----`), passthrough (`++++`) or backtick-fence block keeps its trailing whitespace verbatim and is
+  reported by no finding; comment (`////`) content is stripped. The built-in attribute
   list was checked against the Asciidoctor Document Attributes Reference: the intrinsic attributes `blank`, `deg`, `pp`
   and `cxx` are present, and `copy`, `reg`, `trade`, `mdash`, `ndash`, `ellipsis` and `cpp-version` are removed because
   Asciidoctor documents no such intrinsic attributes.
@@ -55,14 +65,22 @@ The hardening decisions of PLAN-AR-16 are:
   and never carries an absolute path from an I/O message; `data:` is an external prefix, so a `data:` image is no
   missing target.
 * *Asciidoctor's section id.* `AsciidocLinkChecker.sectionId` derives the heading id as Asciidoctor's
-  `Section#generate_id` does in its Ruby source (asciidoctor/asciidoctor: `lib/asciidoctor/section.rb`): lower case,
+  `Section#generate_id` does in its Ruby source (asciidoctor/asciidoctor: `lib/asciidoctor/section.rb`), verified
+  against a real Asciidoctor 2.0.26 run recorded in `pm-core/src/test/resources/asciidoc/section-ids.tsv`: lower case,
   every character outside letters, digits, `_`, `-`, space and `.` removed, then space, `.` and `-` translated to the
-  separator `_`, a run squeezed to one, a trailing separator removed, and the result prefixed with `_`. `Pre-1.0 Notes`
-  gives `_pre_1_0_notes`, `Three-Layer Analysis` gives `_three_layer_analysis` and `Intro.` gives `_intro`; a repeated
-  heading takes the next free `_<n>` suffix (`_intro`, `_intro_2`), explicit IDs reserve their values in document order,
-  a heading with an explicit ID and the document header (`= Title`) get no generated ID. The same function serves the
-  heading anchors `extractAnchors` records.
-* *Bounded, non-backtracking macros and the `--` marker.* The macro scanner is linear in the line length, requires a
+  separator `_`, every run of `_` (translated or already present) squeezed to one, a trailing `_` removed, and the
+  result prefixed with `_` only when it does not already begin with `_`. The recorded titles give `_private fields` →
+  `_private_fields`, `a__b` → `_a_b`, `Foo_ Bar` → `_foo_bar`, `Pre-1.0 Notes` → `_pre_1_0_notes`,
+  `Three-Layer Analysis` → `_three_layer_analysis` and `Intro.` → `_intro`; a repeated heading takes the next free
+  `_<n>` suffix (`_intro`, `_intro_2`), explicit IDs reserve their values in document order, a heading with an explicit
+  ID and the document header (`= Title`) get no generated ID. The same function serves the heading anchors
+  `extractAnchors` records. The verb derives the id with Asciidoctor's default id settings and from the literal title:
+  the document attributes `idprefix`, `idseparator` and `sectids` and attribute references inside a heading title
+  (`== The {product} guide`) are outside its scope, so a document that sets `:idseparator: -` (or another `idprefix`,
+  or unsets `sectids`) or whose heading carries an attribute reference gets an id different from Asciidoctor's and can
+  be reported as a false `asciidoc.anchor` error; reading those attributes is left to a later plan.
+* *Bounded, non-backtracking macros and the `--` marker.* Every pattern of the checker is linear in the line length —
+  the macro scanner, the `anchor:` macro scan and the HTML-tag scan of the section id — and the macro scanner requires a
   word boundary before `xref:` and `image:` and a non-whitespace target, accepts an opening bracket inside the
   attribute list and a closing bracket inside a target before the attribute list, and skips an escaped `\xref:`. The
   `asciidoctor` argument vector ends with `--` before the file (`<ruby> <asciidoctor> -v --failure-level=WARN -o
@@ -106,6 +124,7 @@ the tool's `stderr`; running the confined job is the assembly's. No dependency i
 == Source
 
 PLAN-AR-03 (`doc/plans/domain-extensions-and-architecture.adoc`, task 6), deliverable 1; PLAN-AR-16
-(`plans/PLAN-AR-16-documentation-verbs-hardening.md`), deliverables 1 to 3 hardening decisions; Domain Extensions §
+(`plans/PLAN-AR-16-documentation-verbs-hardening.md`), deliverables 1 to 3 hardening decisions; PLAN-AR-17
+(`plans/PLAN-AR-17-documentation-verbs-second-leftovers.md`), deliverables 1 to 5; Domain Extensions §
 Documentation Domain Verbs (`doc/specification/domain-extensions/01-four-axis-architecture.adoc`); Core Domain
 Developer Guide (`pm-core/doc/developer/core-domain.adoc`).

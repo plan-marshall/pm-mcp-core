@@ -10,6 +10,7 @@
 package de.planmarshall.core.store;
 
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
@@ -42,7 +43,9 @@ import de.planmarshall.core.store.ConfinementOutcome.Rejected;
  * to ({@link #linkedMainCheckout(Path)}); both read the same pointer files under the same checks.
  * <p>
  * The check takes the path as text, so that a text that is no path is a refusal like any other, and it never
- * throws for a path it refuses: an I/O failure during canonicalization is a refusal too.
+ * throws for a path it refuses: an I/O failure during canonicalization is a refusal too. A denied filesystem probe is
+ * refused with {@link Reason#PROBE_DENIED}; any other I/O failure during canonicalization with
+ * {@link Reason#CANONICALIZATION_FAILED}.
  * <p>
  * The result holds for the moment of the check. A caller works on the canonical path of the outcome, never
  * on the text it passed in; a link that is replaced between the check and the file operation is not seen
@@ -99,6 +102,8 @@ public final class PathConfinement {
             return new Rejected(Reason.OUTSIDE_WORKSPACE);
         } catch (InvalidPathException _) {
             return new Rejected(Reason.UNPARSEABLE_PATH);
+        } catch (AccessDeniedException _) {
+            return new Rejected(Reason.PROBE_DENIED);
         } catch (IOException _) {
             return new Rejected(Reason.CANONICALIZATION_FAILED);
         }
