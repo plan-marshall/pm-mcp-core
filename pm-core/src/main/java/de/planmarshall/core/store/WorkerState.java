@@ -466,12 +466,7 @@ boolean startFailure, @Nullable String harnessError) {
         Objects.requireNonNull(form, "form");
         requireName(HarnessId.PATTERN, harness, "worker.harness");
         requireNonEmpty(harnessVersion, "worker.harness_version");
-        endpoints = endpoints == null ? List.of() : List.copyOf(endpoints);
-        for (var endpoint : endpoints) {
-            if (endpoint.length() < MIN_ENDPOINT || endpoint.length() > MAX_ENDPOINT) {
-                throw new IllegalArgumentException("A worker endpoint is 3 to 259 characters: " + endpoint);
-            }
-        }
+        endpoints = requireEndpoints(endpoints);
         profileSource = profileSource == null ? ProfileSource.RELEASE : profileSource;
         profileDigest = profileDigest == null ? DEFAULT_PROFILE_DIGEST : profileDigest;
         if (!PROFILE_DIGEST.matcher(profileDigest).matches()) {
@@ -515,6 +510,16 @@ boolean startFailure, @Nullable String harnessError) {
             throw new IllegalArgumentException("A start failure exited before its first call");
         }
         requireHarnessError(startFailure, harnessError);
+    }
+
+    private static List<String> requireEndpoints(@Nullable List<String> endpoints) {
+        var copied = endpoints == null ? List.<String>of() : List.copyOf(endpoints);
+        for (var endpoint : copied) {
+            if (endpoint.length() < MIN_ENDPOINT || endpoint.length() > MAX_ENDPOINT) {
+                throw new IllegalArgumentException("A worker endpoint is 3 to 259 characters: " + endpoint);
+            }
+        }
+        return copied;
     }
 
     private static void requireName(Pattern pattern, String value, String name) {

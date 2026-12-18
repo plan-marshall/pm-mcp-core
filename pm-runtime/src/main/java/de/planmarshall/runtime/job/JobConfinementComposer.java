@@ -369,7 +369,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         read.add(daemonStore);
         addCredentialReads(read, enrolment, home, jobId);
         addJavaHome(read, enrolment, home, jobId);
-        addContainerReadPaths(read, enrolment, jobId);
+        addContainerReadPaths(read, enrolment);
         return read;
     }
 
@@ -419,7 +419,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         read.add(path.get());
     }
 
-    private void addContainerReadPaths(List<Path> read, ProjectEnrolment enrolment, JobId jobId) {
+    private void addContainerReadPaths(List<Path> read, ProjectEnrolment enrolment) {
         if (enrolment.containerEngine() == null) {
             return;
         }

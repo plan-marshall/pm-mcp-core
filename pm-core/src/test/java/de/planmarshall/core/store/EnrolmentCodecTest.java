@@ -255,6 +255,75 @@ class EnrolmentCodecTest {
     }
 
     @Nested
+    @DisplayName("egress host acceptance")
+    class EgressHosts {
+
+        static Stream<Arguments> accepted() {
+            return Stream.of(
+                    Arguments.of("repo.example.com:443"),
+                    Arguments.of("repo.example.com.:443"),
+                    Arguments.of("93.184.216.34:443"),
+                    Arguments.of("100.128.0.1:443"),
+                    Arguments.of("172.32.0.1:443"),
+                    Arguments.of("[2606:2800:220:1:248:1893:25c8:1946]:443"),
+                    Arguments.of("[2002:5db8:d822::1]:443"),
+                    Arguments.of("[2001:0:0:0:0:0:a247:27dd]:443"),
+                    Arguments.of("[64:ff9b::5db8:d822]:443"),
+                    Arguments.of("[64:ff9b:1:5db8:d822::1]:443"),
+                    Arguments.of("[::ffff:93.184.216.34]:443"),
+                    Arguments.of("[::93.184.216.34]:443"));
+        }
+
+        static Stream<Arguments> refused() {
+            return Stream.of(
+                    Arguments.of(":443"),
+                    Arguments.of("repo.example.com:"),
+                    Arguments.of("repo.example.com:abc"),
+                    Arguments.of("repo.example.com:0"),
+                    Arguments.of("repo.example.com:65536"),
+                    Arguments.of(" :443"),
+                    Arguments.of("bad:ipv6:443"),
+                    Arguments.of("[fe80::1%eth0]:443"),
+                    Arguments.of("0.0.0.0:443"),
+                    Arguments.of("10.0.0.1:443"),
+                    Arguments.of("127.0.0.1:443"),
+                    Arguments.of("224.0.0.1:443"),
+                    Arguments.of("100.64.0.1:443"),
+                    Arguments.of("169.254.1.1:443"),
+                    Arguments.of("172.16.0.1:443"),
+                    Arguments.of("192.168.1.1:443"),
+                    Arguments.of("[::]:443"),
+                    Arguments.of("[::1]:443"),
+                    Arguments.of("[fe80::1]:443"),
+                    Arguments.of("[fec0::1]:443"),
+                    Arguments.of("[fc00::1]:443"),
+                    Arguments.of("[ff02::1]:443"),
+                    Arguments.of("[64:ff9b::7f00:1]:443"),
+                    Arguments.of("[2002:7f00:1::443]"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("accepted")
+        @DisplayName("a public host:port is accepted")
+        void acceptedHost(String host) {
+            var document = mutate(FULL, "\"egress_hosts\":[\"repo.example.com:443\"]",
+                    "\"egress_hosts\":[\"" + host + "\"]");
+
+            assertEquals(List.of(host), read(document).egressHosts(), "the accepted egress host is kept");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("refused")
+        @DisplayName("a non-public or malformed host:port is refused")
+        void refusedHost(String host) {
+            var document = mutate(FULL, "\"egress_hosts\":[\"repo.example.com:443\"]",
+                    "\"egress_hosts\":[\"" + host + "\"]");
+
+            assertThrows(StoreRefusal.class, () -> read(document), "the refused egress host is rejected");
+        }
+    }
+
+    @Nested
     @DisplayName("closed schema")
     class ClosedSchema {
 

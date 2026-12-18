@@ -531,6 +531,8 @@ class JobRecordCodecTest {
             var contradiction = new SelfReportContradiction("passed", null, "failed");
             var workerWithEgress = workerAhead(worker, projectScope, "{}");
             var hosts = List.of("repo.example.com:443");
+            var shortHosts = List.of("ab");
+            var buildWithHosts = queued(BUILD_ID, PLAN_SCOPE);
             var speechRecord = ended(new JobId("s-0000000000000001"), machineScope, Fate.SUCCEEDED, 7)
                     .withBudgetKey("speech:transcribe").withBudgetSeconds(60);
 
@@ -549,10 +551,10 @@ class JobRecordCodecTest {
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> speechRecord.withEgressHosts(hosts), "only a build job names admitted egress hosts"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> queued(BUILD_ID, PLAN_SCOPE).withEgress(null),
+                            () -> buildWithHosts.withEgress(null),
                             "a build job records one of the three egress values"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> queued(BUILD_ID, PLAN_SCOPE).withEgressHosts(List.of("ab")),
+                            () -> buildWithHosts.withEgressHosts(shortHosts),
                             "a build egress host lies in the schema bounds"),
                     () -> assertThrows(IllegalArgumentException.class, () -> writeAhead(probe, PLAN_SCOPE),
                             "a probe is no plain write-ahead job"),

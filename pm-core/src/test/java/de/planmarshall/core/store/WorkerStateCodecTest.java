@@ -68,10 +68,12 @@ class WorkerStateCodecTest {
     @DisplayName("a worker endpoint lies in the schema bounds")
     void endpointBounds() {
         var state = base().endpoints(List.of("a::b")).build();
+        var shortEndpoint = List.of("ab");
+        var longEndpoint = List.of("a".repeat(260));
 
-        assertThrows(IllegalArgumentException.class, () -> state.withEndpoints(List.of("ab")),
+        assertThrows(IllegalArgumentException.class, () -> state.withEndpoints(shortEndpoint),
                 "a short endpoint is refused");
-        assertThrows(IllegalArgumentException.class, () -> state.withEndpoints(List.of("a".repeat(260))),
+        assertThrows(IllegalArgumentException.class, () -> state.withEndpoints(longEndpoint),
                 "a long endpoint is refused");
     }
 

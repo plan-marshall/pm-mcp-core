@@ -487,8 +487,8 @@ class WorkerSupervisorStartTest {
     }
 
     private static void connect(int port) throws IOException {
-        try (var ignored = new Socket("127.0.0.1", port)) {
-            // connects or throws
+        try (var socket = new Socket("127.0.0.1", port)) {
+            assertTrue(socket.isConnected(), "the closed proxy refuses the connection");
         }
     }
 
