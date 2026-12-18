@@ -77,9 +77,9 @@ class HarnessProfileRendererTest {
     @DisplayName("the claude column resolves to the normative resolution table")
     void resolvesTheNormativeClaudeColumn() {
         // The measured claude column of Harness Profiles § Normative Placeholder Syntax, which the shipped document
-        // matches; the antigravity and codex columns are provisional, and opencode.ask_user drifts (pinned by
-        // resolvesTheNormativeOpencodeColumn); see the PR body.
-        var normative = Map.of(
+        // matches; the antigravity and codex columns are provisional and drift in named cells, as does
+        // opencode.ask_user (pinned by the resolvesTheNormative* tests); see the PR body.
+        var table = Map.of(
                 ToolPlaceholder.READ_FILE, "Read",
                 ToolPlaceholder.WRITE_FILE, "Write",
                 ToolPlaceholder.EDIT_FILE, "Edit",
@@ -87,13 +87,7 @@ class HarnessProfileRendererTest {
                 ToolPlaceholder.FIND_FILES, "Glob",
                 ToolPlaceholder.RUN_SHELL, "Bash",
                 ToolPlaceholder.ASK_USER, "AskUserQuestion");
-        var profile = shipped("claude");
-        var checks = new ArrayList<Executable>();
-        normative.forEach((placeholder, expected) -> checks.add(() -> assertEquals(expected,
-                text(HarnessProfileRenderer.render(TEMPLATE, "{{tool:" + placeholder.member() + "}}", profile,
-                        TechniqueStates.none())),
-                "the claude column resolves as the specification states")));
-        assertAll(checks);
+        assertColumnMatchesTable("claude", table, Map.of());
     }
 
     @Test
@@ -102,22 +96,77 @@ class HarnessProfileRendererTest {
         // The measured opencode column of Harness Profiles § Normative Placeholder Syntax. The shipped pm-api profile
         // names `ask` for ask_user where the table (and the ask-user-withheld table) says `question`; that data cell is
         // owed to pm-mcp-clients/pm-api and is pinned here, so this test flips when the profile is corrected.
-        var normative = Map.of(
+        var table = Map.of(
                 ToolPlaceholder.READ_FILE, "read",
                 ToolPlaceholder.WRITE_FILE, "write",
                 ToolPlaceholder.EDIT_FILE, "edit",
                 ToolPlaceholder.SEARCH_CODE, "grep",
                 ToolPlaceholder.FIND_FILES, "glob",
                 ToolPlaceholder.RUN_SHELL, "bash");
-        var profile = shipped("opencode");
+        assertColumnMatchesTable("opencode", table, Map.of(ToolPlaceholder.ASK_USER, "ask"));
+    }
+
+    @Test
+    @DisplayName("the antigravity column matches the provisional table but for the known pm-api drift")
+    void resolvesTheNormativeAntigravityColumn() {
+        // The provisional antigravity column of Harness Profiles § Normative Placeholder Syntax. The shipped pm-api
+        // profile names `write_file` and `ask_user` where the table says `write_to_file` and `ask_question`; those
+        // two cells are owed to pm-mcp-clients/pm-api and are pinned here.
+        var table = Map.of(
+                ToolPlaceholder.READ_FILE, "view_file",
+                ToolPlaceholder.EDIT_FILE, "replace_file_content",
+                ToolPlaceholder.SEARCH_CODE, "grep_search",
+                ToolPlaceholder.FIND_FILES, "find_by_name",
+                ToolPlaceholder.RUN_SHELL, "run_command");
+        var drift = Map.of(ToolPlaceholder.WRITE_FILE, "write_file", ToolPlaceholder.ASK_USER, "ask_user");
+        assertColumnMatchesTable("antigravity", table, drift);
+    }
+
+    @Test
+    @DisplayName("the codex column matches the provisional table but for the known pm-api drift")
+    void resolvesTheNormativeCodexColumn() {
+        // The provisional codex column of Harness Profiles § Normative Placeholder Syntax. The shipped pm-api profile
+        // drifts in five cells: write_file (table apply_patch for write_file), grep (table grep_files), list_files
+        // (table list_dir), shell (table exec_command) and ask_user (table request_user_input); those cells are owed
+        // to pm-mcp-clients/pm-api and are pinned here.
+        var table = Map.of(
+                ToolPlaceholder.READ_FILE, "read_file",
+                ToolPlaceholder.EDIT_FILE, "apply_patch");
+        var drift = Map.of(
+                ToolPlaceholder.WRITE_FILE, "write_file",
+                ToolPlaceholder.SEARCH_CODE, "grep",
+                ToolPlaceholder.FIND_FILES, "list_files",
+                ToolPlaceholder.RUN_SHELL, "shell",
+                ToolPlaceholder.ASK_USER, "ask_user");
+        assertColumnMatchesTable("codex", table, drift);
+    }
+
+    /**
+     * Asserts one profile's column against the golden table values and its explicit drift entries; every
+     * {@link ToolPlaceholder} member must be named by exactly one of the two maps.
+     */
+    private static void assertColumnMatchesTable(String harnessId, Map<ToolPlaceholder, String> table,
+            Map<ToolPlaceholder, String> drift) {
+        var profile = shipped(harnessId);
+        var tools = profile.document().member("tools").orElseThrow();
         var checks = new ArrayList<Executable>();
-        normative.forEach((placeholder, expected) -> checks.add(() -> assertEquals(expected,
-                text(HarnessProfileRenderer.render(TEMPLATE, "{{tool:" + placeholder.member() + "}}", profile,
-                        TechniqueStates.none())),
-                "the opencode column resolves as the specification states")));
-        var askUser = profile.document().member("tools").flatMap(node -> node.member("ask_user"))
-                .flatMap(JsonNode::text).orElseThrow();
-        checks.add(() -> assertEquals("ask", askUser, "the ask_user cell is the known pm-api drift"));
+        for (var placeholder : ToolPlaceholder.values()) {
+            var tableValue = table.get(placeholder);
+            var driftValue = drift.get(placeholder);
+            var member = placeholder.member();
+            checks.add(() -> assertNotEquals(tableValue == null, driftValue == null,
+                    "the cell is named once: " + member));
+            if (tableValue != null) {
+                checks.add(() -> assertEquals(tableValue,
+                        text(HarnessProfileRenderer.render(TEMPLATE, "{{tool:" + member + "}}", profile,
+                                TechniqueStates.none())),
+                        "the table column matches: " + member));
+            } else if (driftValue != null) {
+                checks.add(() -> assertEquals(driftValue,
+                        tools.member(member).flatMap(JsonNode::text).orElseThrow(),
+                        "the known drift holds: " + member));
+            }
+        }
         assertAll(checks);
     }
 
@@ -338,6 +387,19 @@ class HarnessProfileRendererTest {
                 TechniqueStates.of(Map.of("java-25", true))));
 
         assertEquals("A Read BCD", rendered, "a template without an idiom span renders as it did");
+    }
+
+    @Test
+    @DisplayName("the technique and idiom span forms still render as recognised tokens")
+    void rendersRecognisedSpanForms() {
+        var profile = loaded(ProfileFixtures.valid()
+                .set("/tools/idioms", Map.of("greet", Map.of("disposition", "preserve"))));
+
+        var rendered = text(HarnessProfileRenderer.render(TEMPLATE,
+                "{{#technique:java-25}}T{{/technique}} {{#idiom:greet}}canonical{{/idiom}}", profile,
+                TechniqueStates.of(Map.of("java-25", true))));
+
+        assertEquals("T canonical", rendered, "both recognised span forms still render");
     }
 
     @Test

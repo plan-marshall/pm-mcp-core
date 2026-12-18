@@ -1,0 +1,75 @@
+= ADR workflow-finalize 006: The Mutation Step Is Non-Blocking and Files Through the Seam
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-17
+
+== Context
+
+The opt-in mutation step of the end-of-phase verification sweep (Phase Workflows § Mutation Step) runs only where the
+project lists `default:mutation` in `final_verification` and after the other steps of the sweep passed. It starts the
+build verb `mutation` through the existing engine port `JobStarter`, which deliverable 4 of the plan widens with an
+argument map; a domain without the verb records `not_run`. The step is non-blocking, files each surviving mutant as a
+non-blocking finding through the findings write seam, offers the mutants as a value for the `review-code` facts and
+renders them in `## Surviving Mutants`. Beside the survivors it must list the changed code no mutant judged
+(`not_mutated`), including timed-out mutants, excluded changed code and an underivable member set.
+
+== Decision
+
+1. *The step is a pure decision over recorded values.* `MutationStep` in `de.planmarshall.workflow.finalize` holds the
+   decision (`NOT_CONFIGURED`, `EARLIER_STEP_FAILED`, `NOT_RUN` with wire name `not_run`, `RUN`), the start request
+   (`build.mutation`, scope id, arguments `verb=mutation` and `classes` as the sorted changed production classes; the
+   server selects no tests), and the completion over the parsed `MutationRun`. It never reads a store and never fails
+   the sweep: `Result.blocking()` and `Result.sweepFailed()` are always `false`, and a failed or indeterminate run files
+   nothing.
+2. *Findings are filed through a port over the findings write seam.* `MutationStep.FindingFiler` is the step's seam;
+   the assembly binds it to `FindingLedger.append` of `core.store`, allocating the finding ids it supplies through the
+   scope's counter. The step files every surviving mutant with source `mutation` and `finding_type: surviving_mutant`,
+   and every changed code no mutant judged with source `mutation` and `finding_type: not_mutated`, each non-blocking
+   (`blocking: false`, severity `minor`), carrying its class, line, mutator or setting in its summary.
+3. *The mutants are a value for `review-code`.* `Result.reviewCodeFacts()` offers the surviving mutants, the
+   not-mutated entries and a `not_derived` reason to the `review-code` half of the self-review.
+4. *The not-mutated classes are explicit.* A changed method with no generated mutant is `no_mutant`, one with generated
+   mutants and none viable is `no_viable_mutant`, a timed-out mutant is `timed_out` and is never counted as killed (the
+   tool's killed count is reduced by the timed-out count), and a changed class or method the project's mutation
+   configuration excluded is `excluded`, naming the setting; known exclusions are listed even when the changed members
+   cannot be derived. `ChangedMember` and `MethodRun` carry an optional declaration signature so overloads sharing a
+   method name match their own method run; when either side names no signature, class and method name match. A
+   `NO_MUTANT` or `NO_VIABLE_MUTANT` entry preserves the signature and start line in `NotMutated`, the finding and the
+   rendered section. Where the
+   changed members cannot be derived (no language server, incomplete index), the result carries a `NOT_DERIVED` marker
+   entry (`not_mutated: not_derived`) with its reason, never an empty list, and files no finding for the marker.
+5. *`SurvivingMutantsSection` is a pure renderer.* It renders the `## Surviving Mutants` heading, each surviving mutant
+   with its class, line and mutator, each not-mutated entry with its marker and setting, and a `not_derived` line with
+   its reason; it returns empty (omits the section) when there is nothing to state.
+
+== Alternatives Considered
+
+1. *Let the step write the `FindingLedger` itself.*
+   _Rejected_: `MutationStep` lives in `pm-workflow` and is a pure decision over recorded values; the ledger needs an
+   open scope transaction and the plan's lock, which the assembly's filing route owns.
+2. *Count a timed-out mutant as killed as the build tool may report it.*
+   _Rejected_: the specification states a timed-out mutant is never counted as killed; the step subtracts the timed-out
+   count from the tool's killed figure.
+3. *Reuse `rule_id` for the finding type.*
+   _Rejected_: `rule_id` and `domain` are the triage grouping key; a finding's type is a separate closed member
+   (`finding_type`, with `surviving_mutant`, `not_mutated` and `security_guard_removed`) carried beside `source`.
+
+== Consequences
+
+* The mutation step is built as a decision, a start request and a result value; the assembly still owes the unit text,
+  the mutation build verb mapping in its `PrimitiveJobs` and the canonical PIT template.
+* A surviving mutant or not-mutated entry is always a non-blocking finding; no mutation result can fail the sweep.
+* `PLAN-CL-58` writes `security_guard_removed` into the finding-type member the schema and `FindingType` already declare.
+
+== Source
+
+* The plan `PLAN-CL-52` (`cl-52-finalize-prune-and-step-order`), deliverable 3
+* link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#mutation-step[Phase Workflows § Mutation Step]
+* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#findings-ledger-record-findings-jsonl[Store Schemas § Findings Ledger Record]
+* link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#pr-body-sections[Phase Workflows § Pull-Request Body Sections]

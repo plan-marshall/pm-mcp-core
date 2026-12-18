@@ -222,12 +222,11 @@ Source:: design review.
 Anchor:: link:../specification/workflow-dsl/09-plan-instance.adoc#_versions_composition_events[Workflow DSL § Versions & Composition Events]
 Hazard:: A fallback or outline version that takes effect only from the next transition lets the chain that follows its
 composition still run steps the new version pruned (a post-run-only fallback still entering a finalize step below
-order `900`).
+order `900`). The `realized` composition's prunes, the unreadable-footprint case, the re-composition after a loop-back
+and the `replan` case are covered by `PlanInstanceComposerTest`, `NoProductionDeltaPruneTest`, `CompositionRulesTest`
+and `FinalizeStepOrderTest`.
 Guard:: Scenario per route: `finalize.next-step` after `plan.return` and after `finalize.hand-back` selects only
-post-run steps, over a fixture plan whose composed version prunes a finalize step below order `900`. The `realized`
-version evaluates `no_code_delta` and `no_production_delta` against the realized footprint (the diff against the plan's
-base), keeps the steps when the footprint cannot be read, and is composed again when a loop-back added tasks; a
-`replan` version prunes nothing that reads the plan's change.
+post-run steps, over a fixture plan whose composed version prunes a finalize step below order `900`.
 Source:: design review.
 
 [#PM-WATCH-DSL-22]

@@ -527,6 +527,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * The parser of a job's log: what it finds in the output of an ended job, the launch report stripped. It receives
      * the job record, because the build tool that wrote a log is known from its budget key, not from the log alone, and
      * whether the read cut the log, because a figure the lost middle can falsify is no measurement of the run.
+     * <p>
+     * An implementation may fail with any runtime exception or error; the runner settles the job from the same
+     * observation without the parser's finding, logs the fault and passes it on.
      *
      * @since 0.1
      */
@@ -1645,15 +1648,18 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var cancelBeforeGroup = terminateByHandle(job.latest.jobId(), launched);
         var exit = waitFor(launched.process());
         var endedAt = clock.instant();
-        auditSurvivors(job, job.sweepTree());
-        // the end of the process is observed: the cancel door closes here and the cause it returns is the one read
-        settleEnded(job, Ended.builder()
-                .spawnedAt(spawnedAt)
-                .endedAt(endedAt)
-                .exitValue(exit.value())
-                .termination(job.closeCancelDoor().orElse(null))
-                .cancelBeforeGroup(cancelBeforeGroup)
-                .build(), observedLength);
+        try {
+            auditSurvivors(job, job.sweepTree());
+        } finally {
+            // the end of the process is observed: the cancel door closes here and the cause it returns is the one read
+            settleEnded(job, Ended.builder()
+                    .spawnedAt(spawnedAt)
+                    .endedAt(endedAt)
+                    .exitValue(exit.value())
+                    .termination(job.closeCancelDoor().orElse(null))
+                    .cancelBeforeGroup(cancelBeforeGroup)
+                    .build(), observedLength);
+        }
         return exit.interrupted();
     }
 
@@ -1685,9 +1691,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException | Error e) {
             // The failure can be a PID the protocol refuses, a failed signal call (ProcessGroupSignals), or an error of
-            // the primitive; this last-resort catch and the one of the descendant audit below are recorded in ADR 035
-            // class (c) and listed under
-            // PLAN-V2-94 (its residue)
+            // the primitive; this last-resort catch is recorded in ADR 035 class (c). The descendant audit below is
+            // not this catch's pair: its catch is narrowed to UncheckedIOException because AuditSink.append declares
+            // that failure only (ADR 035, PLAN-CL-52).
             LOGGER.warn(e, WARN.JOB_TERMINATION_FAILED, jobId, e.getMessage());
         } finally {
             if (!reached) {
@@ -1734,12 +1740,11 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /**
      * Writes the security audit record {@value #JOB_DESCENDANT_SURVIVED} of every descendant that outlived the sweep of
-     * a job's process tree, with its PID and executable. A record the sink refuses is logged and does not stop the
-     * settlement.
+     * a job's process tree, with its PID and executable. A record the sink refuses with the {@link UncheckedIOException}
+     * of its contract, or the anchored log refuses with {@link StoreRefusal} while repairing its intent, is logged and
+     * does not stop the settlement; any other runtime fault of a sink outside those refuses propagates (ADR 035 class
+     * (c), narrowed).
      */
-    // java:S1181 does not apply: the audit sink is the caller's and a fault of it must not abort the settlement;
-    // the failure is logged.
-    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); Job Runtime § Process Termination & Cancellation Protocol is context only
     void auditSurvivors(RunningJob job, List<ProcessTreeTracker.Survivor> survivors) {
         for (var survivor : survivors) {
             var details = new HashMap<String, Object>();
@@ -1752,9 +1757,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 audit.append(AuditEvent.builder().event(JOB_DESCENDANT_SURVIVED)
                         .category(AuditEvent.CATEGORY_SECURITY).outcome(AuditEvent.OUTCOME_FAILED).details(details)
                         .build());
-                // cui-rewrite:disable InvalidExceptionUsageRecipe
-            } catch (RuntimeException | Error e) {
-                // an audit sink that fails must not stop the descendant sweep; the catch is listed under PLAN-V2-94
+            } catch (UncheckedIOException | StoreRefusal e) {
+                // UncheckedIOException is the sink contract; the anchored log's repair may refuse with StoreRefusal
                 LOGGER.warn(e, WARN.JOB_DESCENDANT_AUDIT_FAILED, job.latest.jobId(), e.getMessage());
             }
         }
@@ -1867,15 +1871,18 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             var exit = waitFor(process);
             interrupted |= exit.interrupted();
             var endedAt = clock.instant();
-            auditSurvivors(job, job.sweepTree());
-            ended = true;
-            settleEnded(job, Ended.builder()
-                    .spawnedAt(spawnedAt)
-                    .endedAt(endedAt)
-                    .exitValue(exit.value())
-                    .termination(cause)
-                    .cancelBeforeGroup(report != null && report.cancelBeforeGroup())
-                    .build(), observedLength);
+            try {
+                auditSurvivors(job, job.sweepTree());
+            } finally {
+                ended = true;
+                settleEnded(job, Ended.builder()
+                        .spawnedAt(spawnedAt)
+                        .endedAt(endedAt)
+                        .exitValue(exit.value())
+                        .termination(cause)
+                        .cancelBeforeGroup(report != null && report.cancelBeforeGroup())
+                        .build(), observedLength);
+            }
         } finally {
             try {
                 if (!ended) {
@@ -2198,16 +2205,18 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /**
      * Reports a difference of a project's git metadata: the security audit record, the WARN, the sink and the
-     * {@code git_metadata_changed} breach on every plan of the project. A failure of any part — the audit record, the
-     * sink or the raise — is logged and never stops the settlement or the refusal.
+     * {@code git_metadata_changed} breach on every plan of the project. A refusal of the audit sink ({@link
+     * UncheckedIOException} or the anchored log's {@link StoreRefusal}), a failure of the change sink or a failure of
+     * the raise is logged and never stops the settlement or the refusal; an undeclared runtime fault of the audit sink
+     * propagates (ADR 035).
      *
      * @param projectRoot the project whose metadata differed
      * @param point       where the comparison found it
      * @param jobId       the job that ended, or the {@code git} job that was refused
      * @param parts       the names of the parts that differ, never their contents
      */
-    // java:S1181 does not apply: the audit sink and the change sink are the caller's, and a fault of either must not
-    // abort the settlement; the failure is logged.
+    // java:S1181 does not apply: the change sink is the assembly's and may fail any runtime way; its fault must not
+    // abort the settlement or the refusal that reported the change, and the failure is logged.
     @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); Job Runtime § Outcome Derivation is context only
     void reportChange(String projectId, Path projectRoot, GitMetadataChangeSink.Point point, JobId jobId,
             Set<String> parts) {
@@ -2219,8 +2228,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         try {
             audit.append(AuditEvent.builder().event(GIT_METADATA_CHANGED).category(AuditEvent.CATEGORY_SECURITY)
                     .outcome(AuditEvent.OUTCOME_FAILED).details(details).build());
-            // cui-rewrite:disable InvalidExceptionUsageRecipe
-        } catch (RuntimeException | Error e) {
+        } catch (UncheckedIOException | StoreRefusal e) {
+            // UncheckedIOException is the sink contract; the anchored log's repair may refuse with StoreRefusal
             LOGGER.warn(e, WARN.GIT_METADATA_CHANGE_NOT_REPORTED, projectRoot, e.getMessage());
         }
         LOGGER.warn(WARN.GIT_METADATA_CHANGED, projectRoot, point.wireName(), parts.size());
@@ -2364,8 +2373,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (recorded) {
             LOGGER.info(INFO.JOB_SETTLED, settled.jobId(), settled.fate().wireName(), settled.outcomeRow());
         }
-        report.stoppedAt().ifPresent(step -> LOGGER.error(ERROR.JOB_SETTLEMENT_STEP_FAILED, settled.jobId(), step,
-                ((Outcome.Failed) steps.getLast().outcome()).reason()));
+        report.steps().stream().filter(step -> step.outcome() instanceof Outcome.Failed)
+                .forEach(step -> LOGGER.error(ERROR.JOB_SETTLEMENT_STEP_FAILED, settled.jobId(), step.name(),
+                        ((Outcome.Failed) step.outcome()).reason()));
         return recorded;
     }
 

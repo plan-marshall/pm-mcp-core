@@ -17,7 +17,8 @@ import java.util.Set;
 /**
  * The shape rule a description is held to, with the runtimes and models it was reasoned about (Harness Profiles §
  * Harness-Resident Surface Inventory, Named Runtimes): a shape rule is only a rule for the runtimes and models it names,
- * so a rule that names none is refused.
+ * so a rule that names none is refused. The enforced bound carries it: {@link SurfaceBound.ShapeBound} and
+ * {@link SurfaceBound.Derivation} refuse to be built without it.
  * <p>
  * The rule states one invariant: {@link #BYTE_IDENTICAL} — every runtime reads the descriptions byte-identically, so a
  * bound measured over one runtime's reading holds for all of them. The invalidity of an unnamed rule is the reason the

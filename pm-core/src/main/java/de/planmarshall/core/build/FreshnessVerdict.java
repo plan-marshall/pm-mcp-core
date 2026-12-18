@@ -150,12 +150,46 @@ List<String> modifyingPaths) {
         }
     }
 
+    /**
+     * The assurance verdict of a fresh gate: an ordinary passing build or a build-neutral derivation is a full pass,
+     * while a {@code baseline_red} row accepted for the same tree completes the gate step as degraded.
+     *
+     * @since 0.1
+     */
+    public enum AssuranceVerdict {
+        /** The gate passed through an ordinary build row. */
+        FULL("full"),
+        /** The gate passed through a baseline-red row for the same tree. */
+        DEGRADED("degraded");
+
+        private final String wireName;
+
+        AssuranceVerdict(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the wire name of the assurance verdict */
+        public String wireName() {
+            return wireName;
+        }
+    }
+
+    /**
+     * @return the assurance verdict of this fresh gate: {@link AssuranceVerdict#DEGRADED} only when a baseline-red row
+     *         was accepted, {@link AssuranceVerdict#FULL} otherwise
+     */
+    public AssuranceVerdict assuranceVerdict() {
+        return basis == Basis.BASELINE_RED ? AssuranceVerdict.DEGRADED : AssuranceVerdict.FULL;
+    }
+
     /** How a {@link Status#FRESH} verdict was established. */
     public enum Basis {
         /** A passing build row matches the live {@code worktree_sha} and hash version. */
         WORKTREE_SHA_MATCH("worktree_sha_match"),
         /** Only build-neutral paths changed since the latest succeeded build row. */
-        BUILD_NEUTRAL_SINCE_BUILD("build_neutral_since_build");
+        BUILD_NEUTRAL_SINCE_BUILD("build_neutral_since_build"),
+        /** A {@code baseline_red} row of the same {@code worktree_sha} and hash version proves the gate. */
+        BASELINE_RED("baseline_red");
 
         private final String wireName;
 

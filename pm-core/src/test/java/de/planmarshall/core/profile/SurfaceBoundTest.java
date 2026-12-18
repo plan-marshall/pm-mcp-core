@@ -18,6 +18,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,8 @@ import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The derived-bound contract (Harness Profiles § Harness-Resident Surface Inventory, Derived Bounds): the length bound
@@ -44,10 +47,15 @@ class SurfaceBoundTest {
     private static final int MEASURED_MINIMUM = 29;
     private static final int MEASURED_MAXIMUM = 480;
 
+    private static DescriptionShapeRule rule() {
+        return DescriptionShapeRule.of(Set.of(CoreGenerators.lowerCaseWords(3, 12).next()),
+                Set.of(CoreGenerators.lowerCaseWords(3, 12).next()));
+    }
+
     @Test
     @DisplayName("the length bound is four times the median rounded up to sixteen")
     void derivesTheLengthBoundFromTheMedian() {
-        var bound = SurfaceBound.derive(MEASURED);
+        var bound = SurfaceBound.derive(MEASURED, rule());
 
         assertAll(
                 () -> assertEquals(MEASURED_MINIMUM, bound.minimumBytes(), "the minimum is a quarter of the median"),
@@ -68,7 +76,7 @@ class SurfaceBoundTest {
     @DisplayName("the shape bound comes from the measured shape of the set")
     void derivesTheShapeBoundFromTheDistribution(String label, SurfaceBound.SurfaceDistribution distribution,
             int expectedLines, boolean expectedPrintable) {
-        var bound = SurfaceBound.derive(distribution);
+        var bound = SurfaceBound.derive(distribution, rule());
 
         assertAll(
                 () -> assertEquals(expectedLines, bound.shape().maximumLines(),
@@ -80,7 +88,8 @@ class SurfaceBoundTest {
     @Test
     @DisplayName("the bound carries the distribution and the rule it came by")
     void recordsTheDerivation() {
-        var bound = SurfaceBound.derive(MEASURED);
+        var rule = rule();
+        var bound = SurfaceBound.derive(MEASURED, rule);
 
         assertAll(
                 () -> assertEquals(MEASURED, bound.derivation().distribution(),
@@ -88,13 +97,50 @@ class SurfaceBoundTest {
                 () -> assertEquals(SurfaceBound.LENGTH_RULE, bound.derivation().lengthRule(),
                         "the derivation names the length rule"),
                 () -> assertEquals(SurfaceBound.SHAPE_RULE, bound.derivation().shapeRule(),
-                        "the derivation names the shape rule"));
+                        "the derivation names the shape rule"),
+                () -> assertEquals(rule, bound.shape().rule(),
+                        "the shape bound carries the naming rule"),
+                () -> assertEquals(rule, bound.derivation().rule(),
+                        "the derivation carries the naming rule"));
+    }
+
+    @Test
+    @DisplayName("a shape bound or derivation without a naming rule is refused")
+    void refusesARulelessShapeBoundOrDerivation() {
+        var rule = rule();
+
+        assertAll(
+                () -> assertThrows(NullPointerException.class,
+                        () -> new SurfaceBound.ShapeBound(1, true, null),
+                        "a shape bound without a naming rule is refused"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> new SurfaceBound.Derivation(MEASURED, SurfaceBound.LENGTH_RULE,
+                                SurfaceBound.SHAPE_RULE, null),
+                        "a derivation without a naming rule is refused"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> SurfaceBound.derive(MEASURED, null),
+                        "a derived bound without a naming rule is refused"),
+                () -> assertEquals(rule, SurfaceBound.derive(MEASURED, rule).shape().rule(),
+                        "a derived bound carries the naming rule"));
+    }
+
+    @Test
+    @DisplayName("a bound whose shape bound and derivation name different rules is refused")
+    void refusesABoundWithTwoNamingRules() {
+        var rule = rule();
+        var otherRule = rule();
+        var shape = new SurfaceBound.ShapeBound(1, true, rule);
+        var derivation = new SurfaceBound.Derivation(MEASURED, SurfaceBound.LENGTH_RULE, SurfaceBound.SHAPE_RULE,
+                otherRule);
+
+        assertThrows(IllegalArgumentException.class, () -> new SurfaceBound(1, 10, shape, derivation),
+                "differing shape and derivation rules are refused");
     }
 
     @Test
     @DisplayName("a bound handed in without its derivation is refused")
     void refusesABoundWithoutItsDerivation() {
-        var shape = new SurfaceBound.ShapeBound(1, true);
+        var shape = new SurfaceBound.ShapeBound(1, true, rule());
 
         var thrown = assertThrows(IllegalArgumentException.class,
                 () -> new SurfaceBound(1, 10, shape, null), "a bound without a derivation is refused");
@@ -106,12 +152,14 @@ class SurfaceBoundTest {
     @Test
     @DisplayName("a derivation with a blank rule is refused")
     void refusesADerivationWithABlankRule() {
+        var rule = rule();
+
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SurfaceBound.Derivation(MEASURED, "", SurfaceBound.SHAPE_RULE),
+                        () -> new SurfaceBound.Derivation(MEASURED, "", SurfaceBound.SHAPE_RULE, rule),
                         "a blank length rule is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SurfaceBound.Derivation(MEASURED, SurfaceBound.LENGTH_RULE, " "),
+                        () -> new SurfaceBound.Derivation(MEASURED, SurfaceBound.LENGTH_RULE, " ", rule),
                         "a blank shape rule is refused"));
     }
 
@@ -133,15 +181,25 @@ class SurfaceBoundTest {
     @MethodSource("boundVerdicts")
     @DisplayName("a description over its bound is refused and one under it is accepted")
     void checksAgainstTheDerivedBound(String label, String description, SurfaceBound.DescriptionVerdict expected) {
-        var bound = SurfaceBound.derive(MEASURED);
+        var bound = SurfaceBound.derive(MEASURED, rule());
 
         assertEquals(expected, bound.check(description), "the description verdict matches the bound");
     }
 
     @Test
+    @DisplayName("the distribution's own maximum exceeds the derived bound and is refused")
+    void refusesTheDistributionsOwnMaximum() {
+        var bound = SurfaceBound.derive(MEASURED, rule());
+
+        assertEquals(SurfaceBound.DescriptionVerdict.Reason.TOO_LONG,
+                refused(bound, "a".repeat(MEASURED.maximum())).reason(),
+                "the distribution's own maximum is over the derived bound");
+    }
+
+    @Test
     @DisplayName("the shape bound refuses more than one line")
     void refusesMoreThanOneLine() {
-        var bound = SurfaceBound.derive(MEASURED);
+        var bound = SurfaceBound.derive(MEASURED, rule());
         var twoLines = "first line of text\nsecond line of text";
 
         assertEquals(SurfaceBound.DescriptionVerdict.Reason.MULTIPLE_LINES, refused(bound, twoLines).reason(),
@@ -151,7 +209,7 @@ class SurfaceBoundTest {
     @Test
     @DisplayName("a trailing line terminator exceeds a one-line bound")
     void refusesATrailingLineTerminator() {
-        var bound = SurfaceBound.derive(MEASURED);
+        var bound = SurfaceBound.derive(MEASURED, rule());
         var trailing = "a".repeat(MEASURED_MINIMUM) + "\n";
 
         assertEquals(SurfaceBound.DescriptionVerdict.Reason.MULTIPLE_LINES, refused(bound, trailing).reason(),
@@ -161,7 +219,8 @@ class SurfaceBoundTest {
     @Test
     @DisplayName("a two-line description is accepted where the measured shape admits two lines")
     void acceptsTwoLinesWithinTheMeasuredShape() {
-        var bound = SurfaceBound.derive(new SurfaceBound.SurfaceDistribution(157, 174, 119, 721, 0.184, 2, 0));
+        var bound = SurfaceBound.derive(new SurfaceBound.SurfaceDistribution(157, 174, 119, 721, 0.184, 2, 0),
+                rule());
 
         assertInstanceOf(SurfaceBound.DescriptionVerdict.Accepted.class,
                 bound.check("first line of text\nsecond line of text"),
@@ -171,7 +230,7 @@ class SurfaceBoundTest {
     @Test
     @DisplayName("the shape bound refuses a control character")
     void refusesAControlCharacter() {
-        var bound = SurfaceBound.derive(MEASURED);
+        var bound = SurfaceBound.derive(MEASURED, rule());
         var tabbed = "a\t" + "a".repeat(40);
 
         assertEquals(SurfaceBound.DescriptionVerdict.Reason.CONTROL_CHARACTER, refused(bound, tabbed).reason(),
@@ -181,7 +240,7 @@ class SurfaceBoundTest {
     @Test
     @DisplayName("every fixture description at the bound is accepted")
     void acceptsTheFixtureSetAtTheBound() {
-        var bound = SurfaceBound.derive(MEASURED);
+        var bound = SurfaceBound.derive(MEASURED, rule());
         var checks = new ArrayList<Executable>();
         for (var length : fixtureLengths()) {
             checks.add(() -> assertInstanceOf(SurfaceBound.DescriptionVerdict.Accepted.class,

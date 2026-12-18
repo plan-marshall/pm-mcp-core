@@ -11,6 +11,7 @@ package de.planmarshall.core.store;
 
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,6 +31,13 @@ import org.jspecify.annotations.Nullable;
  * {@code change} row names the commit and the changed paths, a {@code commit} row names the commit that was made and
  * the paths it carried, a {@code task_diff} row names its task, and a {@code baseline_red} row carries the proof that
  * a red gate is red through failures on the base only.
+ * <p>
+ * The four build-only members — {@code head}, {@code dirty_paths}, {@code test_files} and {@code failed_tests} — are
+ * refused on every kind but {@code build}: a non-build row that carries one is refused. On a build row a malformed
+ * {@code head} (anything but a 40-hex commit id) and a malformed {@code test_files.diff_digest} (anything but a 64-hex
+ * SHA-256) are refused, as are a blank or duplicate path in {@code dirty_paths}, {@code test_files} or
+ * {@code failed_tests}; two {@code test_files} rows naming one path are refused whatever their digests. The same bounds
+ * are declared in {@code change-ledger-record.schema.json}.
  *
  * @param kind               the kind of the row
  * @param worktreeSha        the working-tree digest, or {@code unavailable} when a git invocation failed
@@ -48,6 +56,7 @@ import org.jspecify.annotations.Nullable;
  * @param dirtyPaths         the paths dirty when a build row ran
  * @param testFiles          the test files a build row's plan changed, with their diff digests
  * @param failedTests        the identities of the failed tests of a build row
+ * @param modules            the module scope of a build row; empty for a whole-tree run and every other kind
  * @param baseline           the baseline proof of a {@code baseline_red} row; {@code null} for every other kind
  * @param deliverableId      the deliverable a row belongs to, or {@code null}
  * @param taskId             the task of a {@code task_diff} row, or {@code null}
@@ -60,7 +69,8 @@ public record ChangeLedgerRecord(Kind kind, String worktreeSha, int worktreeShaV
 @Nullable Long durationMs, @Nullable String jobId, @Nullable String commitSha, List<String> changedPaths,
 @Nullable ChangeOrigin changeOrigin, @Nullable Expect expect, @Nullable ExpectResult expectResult,
 @Nullable String head, List<String> dirtyPaths, List<TestFile> testFiles, List<String> failedTests,
-@Nullable Baseline baseline, @Nullable String deliverableId, @Nullable String taskId, Instant recordedAt) {
+List<String> modules, @Nullable Baseline baseline, @Nullable String deliverableId, @Nullable String taskId,
+Instant recordedAt) {
 
     /** The format version of a change-ledger record that is read and written. */
     public static final int FORMAT_VERSION = 1;
@@ -371,10 +381,13 @@ public record ChangeLedgerRecord(Kind kind, String worktreeSha, int worktreeShaV
 
         /**
          * @throws NullPointerException     if a component is {@code null}
-         * @throws IllegalArgumentException if the digest is no SHA-256
+         * @throws IllegalArgumentException if the path is blank or the digest is no SHA-256
          */
         public TestFile {
             Objects.requireNonNull(path, "test_files.path");
+            if (path.isBlank()) {
+                throw new IllegalArgumentException("'test_files.path' must not be blank");
+            }
             requirePattern(diffDigest, SHA256, "test_files.diff_digest");
         }
     }
@@ -415,11 +428,43 @@ public record ChangeLedgerRecord(Kind kind, String worktreeSha, int worktreeShaV
         dirtyPaths = dirtyPaths == null ? List.of() : List.copyOf(dirtyPaths);
         testFiles = testFiles == null ? List.of() : List.copyOf(testFiles);
         failedTests = failedTests == null ? List.of() : List.copyOf(failedTests);
+        modules = modules == null ? List.of() : List.copyOf(modules);
+        if (kind != Kind.BUILD) {
+            if (head != null) {
+                throw new IllegalArgumentException("Only a 'build' row carries 'head'");
+            }
+            if (!dirtyPaths.isEmpty()) {
+                throw new IllegalArgumentException("Only a 'build' row carries 'dirty_paths'");
+            }
+            if (!testFiles.isEmpty()) {
+                throw new IllegalArgumentException("Only a 'build' row carries 'test_files'");
+            }
+            if (!failedTests.isEmpty()) {
+                throw new IllegalArgumentException("Only a 'build' row carries 'failed_tests'");
+            }
+        }
+        if (kind != Kind.BUILD && kind != Kind.BASELINE_RED && !modules.isEmpty()) {
+            throw new IllegalArgumentException("Only a 'build' or 'baseline_red' row carries 'modules'");
+        }
+        requireDistinctNonBlank(dirtyPaths, "dirty_paths");
+        requireDistinctNonBlank(failedTests, "failed_tests");
+        requireDistinctNonBlank(modules, "modules");
+        var testPaths = new HashSet<String>();
+        for (var testFile : testFiles) {
+            if (!testPaths.add(testFile.path())) {
+                throw new IllegalArgumentException("'test_files' names the path twice: " + testFile.path());
+            }
+        }
         if (durationMs != null && durationMs < 0) {
             throw new IllegalArgumentException("'duration_ms' must not be negative: " + durationMs);
         }
         if ((kind == Kind.BASELINE_RED) != (baseline != null)) {
             throw new IllegalArgumentException("'baseline' is set exactly for the kind 'baseline_red'");
+        }
+        if (kind == Kind.BASELINE_RED && !Objects.equals(gateKind, baseline.gateKind())) {
+            throw new IllegalArgumentException(
+                    "A 'baseline_red' row's 'gate_kind' must match 'baseline.gate_kind': " + gateKind + " != "
+                            + baseline.gateKind());
         }
         if (kind == Kind.TASK_DIFF && taskId == null) {
             throw new IllegalArgumentException("A 'task_diff' row carries its 'task_id'");
@@ -429,6 +474,18 @@ public record ChangeLedgerRecord(Kind kind, String worktreeSha, int worktreeShaV
         }
         if (kind == Kind.COMMIT && commitSha == null) {
             throw new IllegalArgumentException("A 'commit' row carries its 'commit_sha'");
+        }
+    }
+
+    private static void requireDistinctNonBlank(List<String> paths, String name) {
+        var seen = new HashSet<String>();
+        for (String path : paths) {
+            if (path == null || path.isBlank()) {
+                throw new IllegalArgumentException("'%s' carries a blank path".formatted(name));
+            }
+            if (!seen.add(path)) {
+                throw new IllegalArgumentException("'%s' names the path twice: %s".formatted(name, path));
+            }
         }
     }
 

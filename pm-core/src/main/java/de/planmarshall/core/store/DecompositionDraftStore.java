@@ -21,7 +21,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
-import de.planmarshall.core.text.HiddenCharacters;
+import de.planmarshall.core.text.LedgerTextCheck;
 
 /**
  * The writer and reader of an epic's decomposition draft {@code epics/<epic_id>/decomposition.json} in the per-project
@@ -32,7 +32,8 @@ import de.planmarshall.core.text.HiddenCharacters;
  * of the scope. A read takes no lock: an absent file is an empty result, an unreadable one a {@link StoreRefusal}.
  * <p>
  * Every free text of the draft — including the declared surfaces — is checked against the hidden-character table
- * ({@link HiddenCharacters}) before one byte is written; a text carrying one is refused naming its field and position.
+ * ({@link LedgerTextCheck}, the hidden-character table with no exception) before one byte is written; a text carrying
+ * one is refused naming its field and position.
  *
  * @since 0.1
  */
@@ -41,7 +42,6 @@ public final class DecompositionDraftStore {
     /** The name of the draft document below the epic's machine directory. */
     public static final String FILE_NAME = "decomposition.json";
 
-    private static final String HIDDEN_CHARACTERS = "hidden_characters";
 
     private final JournalScope scope;
     private final LockManager lockManager;
@@ -167,10 +167,6 @@ public final class DecompositionDraftStore {
         if (value == null) {
             return;
         }
-        var occurrence = HiddenCharacters.first(value);
-        if (occurrence.isPresent()) {
-            throw new IllegalArgumentException("%s in '%s' at position %d".formatted(HIDDEN_CHARACTERS, field,
-                    occurrence.get().position()));
-        }
+        LedgerTextCheck.requireClean(field, value);
     }
 }

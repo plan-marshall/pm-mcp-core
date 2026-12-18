@@ -280,8 +280,10 @@ specification is silent on a domain below the top score), or when the detection 
 over-provisioned; `DomainDetector.globMatches(domainId, paths)` is the one glob-count function both the detector and
 the narrowing call, and it answers zero for a disabled domain or one whose additive chain has a disabled link. The
 provenance rows of a retained domain are the deliverable evidence of that domain beside the plan's recorded rows; a
-domain kept only on the non-over-provisioned detection evidence carries its detected matched evidence row, so a
-non-floor domain kept on evidence never leaves a floor-only result marked. The result carries
+domain kept only on the non-over-provisioned detection evidence carries its detected matched evidence rows beside its
+`always_on` row when it is on the floor, so a floor domain kept on narrative or glob evidence keeps its floor row and a
+non-floor domain kept on evidence never leaves a floor-only result marked; a recorded row with a positive count is
+recorded once. The result carries
 `over_provisioned_resolve` exactly where the deliverables' footprint supports no selection — so a deliverables'
 footprint that matches nothing leaves the set marked, never looking like a selection.
 
@@ -413,14 +415,22 @@ package and the finding shape and states the alternatives that were not taken.
 a cross-reference whose target document does not exist (`asciidoc.xref`), an anchor no target document defines
 (`asciidoc.anchor`, covering explicit `[#id]`, `[[id]]` and `anchor:id[]` anchors and the `_`-prefixed section ids
 Asciidoctor derives through `Section#generate_id`: lower case, every character outside letters, digits, `_`, `-`,
-space and `.` removed, space, `.` and `-` translated to `_`, a run squeezed to one and the `_` prefix, so `Pre-1.0
-Notes` gives `_pre_1_0_notes` and `Three-Layer Analysis` gives `_three_layer_analysis`, and a repeated heading takes the
-next free `_<n>` suffix such as `_intro_2`), a `link:`, `image::` or
+space and `.` removed, space, `.` and `-` translated to `_`, every run of `_` squeezed to one, a trailing `_` removed,
+and the `_` prefix only when the id does not already begin with `_`, so `_private fields` gives `_private_fields`,
+`a__b` gives `_a_b`, `Foo_ Bar` gives `_foo_bar`, `Pre-1.0 Notes` gives `_pre_1_0_notes`, `Three-Layer Analysis`
+gives `_three_layer_analysis` and `Intro.` gives `_intro`, as a real Asciidoctor 2.0.26 run recorded in
+`pm-core/src/test/resources/asciidoc/section-ids.tsv` confirms; a repeated heading takes the next free `_<n>` suffix
+such as `_intro_2`; the document attributes `idprefix`, `idseparator` and `sectids` and attribute references in a
+heading title are outside the checker's scope, as ADR core-domain/006 records), a `link:`, `image::` or
 `include::` target missing inside the project root (`asciidoc.target`), a target whose confined resolution lies
-refused by confinement because it lies outside the roots or through a failed canonicalization (such as a denied probe)
-reported as the warning `asciidoc.target-outside-roots` naming the target as written, never opened and with no
-existence check after the refusal, while a missing inside target, an unparseable path or a `..` after a missing
-component stays the target error, and an attribute reference neither defined in the document nor a built-in attribute
+refused by confinement because it lies outside the roots or because a filesystem probe was denied (such as a directory
+the process may not search) reported as the warning `asciidoc.target-outside-roots` naming the target as written, never
+opened and with no existence check after the refusal — for a file target of `xref:` and of `<<file.adoc#id>>` as well,
+whose anchor is then not checked — while a missing inside target, an unparseable path, a `..` after a missing component
+and a canonicalization failure that is no denied probe (a name too long, a symlink loop) stay the error
+`asciidoc.target`, and a path through a regular file confines to a missing name inside the roots and stays that error
+too (the `xref:` forms the error `asciidoc.xref` for a missing document), and an attribute
+reference neither defined in the document nor a built-in attribute
 (`asciidoc.attribute`). The
 built-in list follows the Asciidoctor Document Attributes Reference (`blank`, `deg`, `pp` and `cxx` are present;
 `copy`, `reg`, `trade`, `mdash`, `ndash`, `ellipsis` and `cpp-version` are absent). The checked document and anchor
@@ -428,21 +438,24 @@ targets are read through `BoundedDocumentRead` confined by `PathConfinement`; an
 `asciidoc.unreadable` error naming the limit, an oversized anchor target is reported as `oversized` rather than
 `unreadable` here and in `CrossRefDocuments`, every finding message passes `DiagnosticText` and stays single-line and
 bounded without an absolute path from an I/O message, and `data:` is an external prefix so a `data:` image is no
-missing target. The macro
-patterns are linear in the line length, require a word boundary before `xref:` and `image:`, reject a whitespace
-target and skip an escaped `\xref:`. `BlockTracker` serves the checker and the formatter: a delimiter starts in column
-0, an indented run of four or more `-`, `.`, `+` or `/` is a literal paragraph that flips nothing, and a three-backtick
-fence is a listing block whose `{attr}` and macros are not checked. Every target path is confined through
+missing target. Every pattern of the checker is linear in the line length — the macro scanner, the `anchor:` macro scan
+and the HTML-tag scan of the section id; the macro scanner requires a word boundary before `xref:` and `image:`, rejects
+a whitespace target and skips an escaped `\xref:`. `BlockTracker` serves the checker and the formatter: a delimiter starts in column
+0, an indented run of four or more `-`, `.`, `+` or `/` is a literal paragraph that flips nothing, an exactly-three-backtick
+fence is a listing block whose `{attr}` and macros are not checked (four or more backticks open none), and compound
+and table delimiters are tracked in the same grammar the formatter's blank-line rule uses. Every target path is confined through
 `PathConfinement`, never by a second check; external `http`/`https`/`data` targets are skipped and never fetched.
 
 `AsciidocFormatter.format(text, file)` is a pure function from text to formatted text and findings over the closed
 house-rule list: `format.trailing-whitespace`, `format.final-newline`, `format.blank-line`, `format.tab-indent` and
-`format.line-ending`. Every changed content line is a warning finding with its rule; literal and listing blocks keep
-their tabs and trailing whitespace verbatim, CRLF and lone CR line endings yield one `format.line-ending` finding per
-changed file naming the first line, and `format` and `check` report the same findings. A clean file is returned
-unchanged: a
-block title (`.Steps`, `.Table title`) is no paragraph, no blank line is inserted before the closing delimiter of a
-compound block (`====`, `****`, `____`, `--`) or between a wrapped list-item continuation line and the next item.
+`format.line-ending`. Every changed content line is a warning finding with its rule; literal, listing and passthrough
+blocks keep their tabs and trailing whitespace verbatim, CRLF and lone CR line endings yield one `format.line-ending`
+finding per changed file naming the first line, and `format` and `check` report the same findings. A clean file is
+returned unchanged: a
+block title (`.Steps`, `.Table title`), a table cell line (including a cell specifier before the closing `|===`), a
+description-list term line (`Term::`) and a block-macro or conditional line (`image::x.png[]`, `include::p.adoc[]`,
+`ifdef::x[]`) are no paragraph, no blank line is inserted before the closing delimiter of a compound block (`====`,
+`****`, `____`, `--`) or between a wrapped list-item continuation line and the next item.
 `AsciidocFormatter.check(text, file)` is the `check` form: it returns the findings outcome and no formatted text, and
 writes nothing.
 

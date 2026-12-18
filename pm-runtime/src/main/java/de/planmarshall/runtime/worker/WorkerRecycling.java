@@ -44,7 +44,7 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * wake-ups, the context of its latest turn and the tasks it closed — and the recycling bounds of its role. A fresh
  * generation is never recycled: it ends after its one task. The token budget reads the context of the latest turn only
  * (never a run total) and recycles a generation only after it closed at least one task and only once it no longer
- * leases a task, unless it holds its task for an answer. The host's {@code worker.idle_wakeups} bounds the idle trigger
+ * leases a task, unless it holds its task for an answer. The harness's {@code worker.idle_wakeups} bounds the idle trigger
  * and the role's {@code recycling.idle_wakeups} can only lower it.
  *
  * @since 0.1
@@ -300,7 +300,7 @@ public final class WorkerRecycling {
         return roleBounds.apply(role);
     }
 
-    /** @return the idle wake-ups that recycle a generation of the role: the host's value, lowered by the role's */
+    /** @return the idle wake-ups that recycle a generation of the role: the harness's value, lowered by the role's */
     private long idleWakeupsBound(String role) {
         var declared = bounds(role).map(RoleArtifact.Recycling::idleWakeups).orElse(null);
         return declared == null ? parameters.idleWakeups() : Math.min(parameters.idleWakeups(), declared);

@@ -28,6 +28,7 @@ import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -218,7 +219,7 @@ class GitMetadataJobTest {
                 .parser((kind, output, cut) -> new JobEvidence.ParseResult(true, 0, false, null, null))
                 .primitives(request -> Optional.empty()).jobTokens(tokens)
                 .audit(_ -> {
-                    throw new IllegalStateException("the audit sink refused the record");
+                    throw new UncheckedIOException(new IOException("the audit sink refused the record"));
                 })
                 .gitMetadataGuard(guard).gitMetadataSink(changes::add).build();
 

@@ -1,0 +1,15 @@
+[
+  {
+    "ref": "refs/heads/main",
+    "commit_sha": "2222222222222222222222222222222222222222",
+    "analysis_key": "refs/heads/main:tool-b",
+    "environment": "production",
+    "error": "",
+    "results_count": 0,
+    "rules_count": 4,
+    "id": 9002,
+    "tool": { "name": "tool-b", "version": "0.9.1" },
+    "deletable": false,
+    "warning": ""
+  }
+]

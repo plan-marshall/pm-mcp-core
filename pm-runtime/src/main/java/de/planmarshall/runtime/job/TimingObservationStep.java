@@ -40,8 +40,9 @@ import de.planmarshall.runtime.job.TimingFeedDecision.Ignore;
  * {@link JobSettlement#of(de.planmarshall.core.store.JobRecordStore, de.planmarshall.core.service.LockManager,
  * java.util.Map)}, so {@code JobSettlement} and {@link SettlementStep} are not edited:
  * {@code JobSettlement.of(store, lockManager, Map.of(Name.TIMING_OBSERVATION, step))}. The {@link Outcome} of the step
- * reports what it did; a failure of its store that it can name is an {@link Outcome.Failed}, which stops the
- * settlement, and a fault it cannot name is turned into a {@code Failed} by the settlement itself.
+ * reports what it did; a failure of its store that it can name is an {@link Outcome.Failed}, the slot release and
+ * job-private cleanup still run after it, and a fault it cannot name is turned into a {@code Failed} by the settlement
+ * itself.
  * <p>
  * The step reads its two facts through the seams: the {@link TimingFeedFacts} of the run from the caller's
  * {@code facts} function (the attempts of a warm worker and the deferral of an in-process operation, which the

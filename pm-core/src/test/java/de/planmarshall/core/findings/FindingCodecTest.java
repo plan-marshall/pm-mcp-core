@@ -228,6 +228,26 @@ class FindingCodecTest {
     }
 
     @Test
+    @DisplayName("a mutant finding round-trips with its producer and type and validates")
+    void mutantFindingRoundTrips() {
+        var finding = CoreGenerators.findings().next().toBuilder()
+                .source(FindingSourceKind.MUTATION)
+                .findingType(FindingType.SURVIVING_MUTANT)
+                .security(null)
+                .submittedSeverity(null)
+                .blocking(false)
+                .build();
+        var document = new String(FindingCodec.write(finding), UTF_8);
+
+        assertAll(
+                () -> assertEquals(finding, FindingCodec.read(document.getBytes(UTF_8)),
+                        "the mutant finding round-trips with its producer and type"),
+                () -> assertEquals(List.of(), violations(schema, document),
+                        "the mutant finding validates against the schema"),
+                () -> assertFalse(finding.blocking(), "the mutant finding is non-blocking"));
+    }
+
+    @Test
     @DisplayName("a claim_refuted suppression round-trips and validates")
     void claimRefutedSuppressedRoundTrips() {
         var finding = CoreGenerators.findings().next().toBuilder()

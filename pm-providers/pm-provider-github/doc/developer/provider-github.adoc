@@ -58,6 +58,15 @@ from the response headers; a GitHub App's bot identity beside the operator login
 refused), `ci.issue-comment`, `ci.pr-view` (<<_the_pull_request_read>>), `ci.pr-observe`
 (<<_the_pull_request_observation>>), and the merge path `ci.merge`, `ci.enqueue` and `ci.queue-membership`
 (<<_the_merge_the_enqueue_and_the_membership>>).
+
+|link:{src}/GitHubCodeScanningProvider.java[`GitHubCodeScanningProvider`]
+|The code analysis provider `github-code-scanning`: `analysis.status` and `analysis.issues` over the GitHub code
+scanning reads (<<_the_code_scanning_provider>>).
+
+|link:{src}/CodeScanningAlert.java[`CodeScanningAlert`], link:{src}/CodeScanningRead.java[`CodeScanningRead`]
+|The code scanning read model: an open alert of a pull request's reference with its tool, rule, most recent location,
+severities and untrusted message and help; an alert instance and an analysis; and the read answer that keeps "code
+scanning not enabled" apart from an empty list.
 |===
 
 == Authentication
@@ -379,6 +388,104 @@ falling back to the project repository token; when minting returns `NOT_FOUND` (
 installation is invalidated and resolved once again, while rate limits and credential failures are preserved without
 sending an unauthenticated read. A user-token provider (`forToken`) keeps its own token.
 
+[#_the_code_scanning_provider]
+== The GitHub Code Scanning Provider
+
+`GitHubCodeScanningProvider` implements the code analysis contract of `pm-core` under the id `github-code-scanning`.
+It is bound to one GitHub repository, the configured tool names (`project.json`
+`integrations.github-code-scanning.tools`), the read client authenticated with the installation token of
+`GitHubOperation.CODE_SCANNING_READ` (`security_events: read`), the module's `CiProvider` and a clock. It never runs a
+tool, and the only write it performs is the dismissal of a finding in a later section.
+
+*The reads.* `GitHubClient` reads the open alerts of a pull request's reference
+(`codeScanningAlerts(owner, name, ref, tools)`, querying `state=open&ref=refs/pull/<n>/merge`; alerts whose
+`tool.name` is not one of `tools` are skipped before their remaining members are validated), the instances of one
+alert (`codeScanningAlertInstances(owner, name, alertNumber)`) and the analyses of a commit for one tool
+(`codeScanningAnalyses(owner, name, ref, toolName)`). Each read follows the shared `Link` pagination up to
+`MAX_CODE_SCANNING_PAGES` (10) pages; a cut list is `CodeScanningRead.Available` with `complete=false` and the result
+incomplete. A `403` whose message says GitHub Advanced Security or code scanning is not enabled is
+`CodeScanningRead.NotEnabled`, its own answer and never an empty list; a `404` saying that no analysis was found is an
+empty complete list. A page that is not a JSON array, or an alert, instance or analysis without a required member
+(alert number, tool, rule id, location and message for a configured alert; ref and commit for an instance; tool,
+commit and the error member for an analysis), is `FAILED`; an alert without a `tool.name` cannot be matched to the
+configured tools and is also `FAILED`.
+
+*Issues.* `analysis.issues` reads the alerts of the pull request's reference for the configured tools and keeps only
+alerts whose first instance lies on the pull request
+(`refs/pull/<n>/merge` or `refs/pull/<n>/head`); a base-branch alert and an unconfigured tool's alert are absent from
+the issue set. Each kept alert becomes a finding of the source `analysis` and the provider `github-code-scanning`:
+`ruleId` is `<tool>/<rule id>`, `providerRef.prNumber` the pull request and `providerRef.issueKey` the alert number
+(so `findingId` is `F-<alert number>` and a re-run that keeps the alert number returns the same finding), `filePath`
+and `line` the most recent instance's path and start line, and `severity` mapped from the security severity
+(`critical` to `critical`, `high` to `major`, `medium` to `minor`, `low` to `info`) and else from the rule level
+(`error` to `major`, `warning` to `minor`, `note` to `info`), falling back to `info`. The alert's message is the
+summary and the rule's help the body: the finding's untrusted text fields, which the server's screening that precedes
+any model covers; the provider fabricates no screen verdict (the server writes `batch_id` and `screen`).
+
+*Status.* `analysis.status` reads the analyses of the head commit for every configured tool. An analysis that reports
+errors makes the status `undecidable`, naming the tool in `analysis_ref`; so does a repository without code scanning
+enabled (`code-scanning-not-enabled`). A tool with no analysis of the head commit keeps the status `running` until
+`CiProvider.checks` answers a complete read whose checks all completed; a read that is incomplete is never CI complete.
+Once CI completed, a missing tool makes the status `undecidable` naming the tool in `analysis_ref`
+(`missing-analysis:<tool>`), never `passed`. With every tool reported and the issue read complete, an open issue makes
+the status `findings` with a measured count and a zero count makes it `passed`; an incomplete issue read is
+`undecidable`. The provider never answers `not_run`.
+
+=== The Dismissal
+
+As a `FindingResponder` registered under the same key as its findings (`FindingSourceKey.analysis("github-code-scanning")`),
+the adapter transmits only a finding whose disposition is `SUPPRESS` with a transmittable suppression reason, as a
+GitHub code scanning alert dismissal carrying the plan id and the reason: `claim_refuted` as `false positive`;
+`rule_exception`, `generated_code` and `tool_limitation` as `won't fix`; `duplicate` is not transmitted, and a `FIX` or
+`ACCEPT` disposition transmits nothing. The dismissal is a `PATCH /repos/{owner}/{repo}/code-scanning/alerts/{n}`
+through the writer client authenticated with the operator's user access token and the permission set
+`GitHubOperation.CODE_SCANNING_DISMISS` (`security_events: write`); every read uses the read client's installation token
+and `GitHubOperation.CODE_SCANNING_READ`. A dismissal closes the alert for the whole repository, so before sending,
+the adapter re-reads the alert's instances with the read client and dismisses only an alert whose first instance lies
+on the finding's pull request (`refs/pull/<n>/merge` or `/head`); any other first instance is refused as
+`BELONGS_TO_OTHER_PR` without a request, and a failed, incomplete or not-enabled instances read refuses the dismissal
+too. The dismissal comment is `plan <plan-id>: <reason>`, bounded to GitHub's 280 characters. The void
+`FindingResponder.respond` delegates to `GitHubCodeScanningProvider.transmit`, which answers the `Dismissal(outcome,
+reason)` record: `SENT` with no reason on acceptance, `NOT_SENT` or `SKIPPED_NO_ADDRESS` with the closed
+`TransmitReason` otherwise — a refused dismissal is its transmit outcome, never a silent success.
+
+*Decisions.* Module ADRs
+link:../adr/provider-github/003-a-configured-tool-that-did-not-report-is-never-clean.adoc[003] (the status rules),
+link:../adr/provider-github/004-the-severity-map-follows-the-security-severity-then-the-rule-level.adoc[004] (the
+severity map),
+link:../adr/provider-github/005-the-base-branch-exclusion-reads-the-first-instance.adoc[005] (the first-instance
+exclusion and its recorded assumptions),
+link:../adr/provider-github/006-the-rule-id-carrier-is-the-findings-rule-id-member.adoc[006] (the rule id carrier) and
+link:../adr/provider-github/007-the-dismissal-is-refused-unless-the-first-instance-is-on-the-pull-request.adoc[007]
+(the dismissal rule).
+
+== The `gh` CLI Variant, the Host Probe and PLAN-PV-08 Policies
+
+`GhCommands` composes the `gh` argument vectors (REST and GraphQL) for the CLI variant: the vectors mirror
+`GlabCommands` (merge with the head bound by `--match-head-commit` and the strategy flag of the requested `MergeMethod`,
+enqueue with `--auto`, the strategy flag and the same bind, the review threads read with `$endCursor` pagination and
+`pageInfo` on threads and nested comments, reply and resolve, the job log read, the token identity, `gh pr create` with
+the body on stdin) and add
+`gh pr view` with the supported observation fields, `gh pr list --head` with its `--limit` bound, `gh pr close
+--comment`, `gh run cancel`, the check read and the code-scanning reads (`alerts`, `alert instances`, `analyses`). Every
+GraphQL vector carries the configured `--hostname`; `pr list` names the branch alone (the CLI rejects `owner:branch`) and
+returns `headRepositoryOwner` for the caller's head-owner filter, and `pr view` omits the unsupported `isInMergeQueue`
+field. Every value is validated before it enters the vector: no argument value starts with `-`, the repository is
+exactly one `owner/name` pair, numbers are positive and overlong text is refused. The class runs nothing; the assembly
+executes a chosen CLI job and the variant is exclusive with the native one (ADR `provider-github/008`, requirement
+PM-EXEC-5).
+
+`GitHubHostProbe` implements the shared `HostProbe`: the built-in `github.com` answers from the host table, another host
+is probed at `https://<host>/api/v3/meta` unauthenticated, HTTPS only, without following a cross-origin redirect, with a
+`200` or `401` accepted only on the meta document (`installed_version`) or the `X-GitHub-Enterprise-Version` header.
+
+`ci.pr-close` reads the comments newest-first through the `Link` `rel="last"` page (the newest 100 comments) and keeps
+the already-read first page beside it, so a marker on the first page survives a page rollover; a cut newest-first read
+that shows no marker posts the marked comment and closes (ADR `provider-ci/021`). `ci.org-repos` with a GitHub App installation credential is `COMPLETE` only when the read
+proves the visible set is the whole set: the owner totals (both `public_repos` and `total_private_repos`) reach the list,
+or the installation's `GET /installation/repositories` answers `repository_selection: all` and its `total_count` is
+reached; a selected subset, an absent member and a list below the total stay `NOT_VISIBLE` (ADR `provider-ci/023`).
+
 == Extending the Client
 
 . Add the operation to `GitHubOperation` with the narrowest permission set it needs.
@@ -419,7 +526,18 @@ fresh mint after it, the key read per mint, the redaction registration, and a fa
 link:{test}/GitHubAppJwtTest.java[`GitHubAppJwtTest`]:: the JWT header and claims, the RS256 signature verified with the
 public key of the test key, and the expiry window. `TestKeys` holds the test key pair; no key of a product is used.
 link:{test}/GitHubOperationTest.java[`GitHubOperationTest`]:: the permission set of every operation and the
-comment-endpoint rule.
+comment-endpoint rule, the code scanning read's `security_events: read` without a write and the dismissal class's
+`security_events: write`.
+link:{test}/GitHubCodeScanningProviderTest.java[`GitHubCodeScanningProviderTest`]:: the code scanning fixture of two
+tools (hand-authored to the REST documentation wire shapes; no live capture) over the mock GitHub API: the missing
+tool's `undecidable` after CI completed and the `running` status
+while CI is in progress or the check read incomplete, the passed and findings controls, the severity map, the
+base-branch exclusion, the ignored unconfigured tool, the second poll without a duplicate, analysis errors, code
+scanning not enabled, and the dismissal scenarios of `== The GitHub Code Scanning Provider`.
+link:{test}/GitHubClientTest.java[`GitHubClientTest`] among them the code scanning reads: the recorded-shape alerts of
+two tools and an unconfigured tool, the instances in GitHub's order, the analyses and their error member, the refusals of
+a response without a required member, the distinction of code scanning not enabled from no alerts, and a page cap
+reported incomplete.
 
 == Pitfalls
 
@@ -437,7 +555,9 @@ comment-endpoint rule.
   `pm-provider-github`], link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#agent-credentials[Credentials
   & Enrolment § Agent Credentials of the Native Variant],
   link:{spec}/credentials-and-enrolment/03-audit-and-outbound-https.adoc[Credentials & Enrolment § Outbound HTTPS],
-  link:{spec}/phase-workflows/06-finalize-re-entry-and-merge.adoc[Phase Workflows § Finalize Re-Entry and Merge]
+  link:{spec}/phase-workflows/06-finalize-re-entry-and-merge.adoc[Phase Workflows § Finalize Re-Entry and Merge],
+  link:{spec}/phase-workflows/05-finalize-review-metrics-descriptor.adoc#code-scanning-provider[Phase Workflows § Code
+  Scanning Alerts as a Code Analysis Provider]
 * The shared base: link:../../../pm-provider-http/doc/developer/provider-http.adoc[`provider.http`]
 * The CI contract: link:../../../pm-provider-ci/doc/developer/provider-ci.adoc[`provider.ci`]
 * Decisions: link:../../../pm-provider-http/doc/adr/provider-http/001-neutral-class-names.adoc[`provider.http` ADR 001],

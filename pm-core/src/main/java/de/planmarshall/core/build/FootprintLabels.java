@@ -30,8 +30,9 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
  * Family mapping contract:
  * <ul>
  * <li>{@link BuildFamily#MAVEN} &rarr; the Maven POM project {@code <name>} ({@code labelSource});</li>
- * <li>{@link BuildFamily#GRADLE} &rarr; the last segment of the Gradle project path ({@code :a:core} or {@code a/core}
- * &rarr; {@code core}; {@code :} &rarr; {@code root});</li>
+ * <li>{@link BuildFamily#GRADLE} &rarr; the full Gradle project path with the leading colon removed ({@code :a:core}
+ * or {@code a/core} &rarr; {@code a:core}; {@code :} &rarr; {@code root}), the one rule `GradleOutputParser` prints
+ * its examined module labels by (ADR {@code core-build/019});</li>
  * <li>{@link BuildFamily#JEST} and {@link BuildFamily#PYTEST} &rarr; the first non-empty path segment of a test path
  * via {@link SkippedTest#moduleOf(String)}.</li>
  * </ul>
@@ -58,7 +59,7 @@ public class FootprintLabels {
     public enum BuildFamily {
         /** Maven reactor project names. */
         MAVEN,
-        /** Gradle subproject paths (mapped to the last project segment). */
+        /** Gradle subproject paths (the full project path with the leading colon removed). */
         GRADLE,
         /** Jest test suite paths (mapped to the first path segment). */
         JEST,
@@ -270,13 +271,13 @@ public class FootprintLabels {
         }
         Optional<String> candidate = switch (module.buildFamily()) {
             case MAVEN -> nonBlank(module.labelSource());
-            case GRADLE -> gradleLastSegment(module);
+            case GRADLE -> gradleProjectPath(module);
             case JEST, PYTEST -> firstTestSegment(module.labelSource());
         };
-        return candidate.map(String::strip).filter(FootprintLabels::isMatchableLabel);
+        return candidate.map(String::strip).filter(label -> isMatchableLabel(module, label));
     }
 
-    private static Optional<String> gradleLastSegment(ModuleInput module) {
+    private static Optional<String> gradleProjectPath(ModuleInput module) {
         String raw = nonBlank(module.labelSource()).orElse(module.modulePath().strip());
         if (!isValidGradleToken(raw)) {
             return Optional.empty();
@@ -289,9 +290,7 @@ public class FootprintLabels {
         if (path.isEmpty()) {
             return Optional.of("root");
         }
-        int sep = path.lastIndexOf('/');
-        String last = sep < 0 ? path : path.substring(sep + 1);
-        return last.isBlank() ? Optional.empty() : Optional.of(last);
+        return Optional.of(path.replace('/', ':'));
     }
 
     private static Optional<String> firstTestSegment(@Nullable String testPath) {
@@ -373,8 +372,15 @@ public class FootprintLabels {
         return true;
     }
 
-    private static boolean isMatchableLabel(String label) {
-        return !label.isBlank() && !".".equals(label) && !"..".equals(label) && !label.startsWith("/")
-                && label.indexOf('\\') < 0 && !WINDOWS_DRIVE_ANY.matcher(label).matches();
+    private static boolean isMatchableLabel(ModuleInput module, String label) {
+        boolean basic = !label.isBlank() && !".".equals(label) && !"..".equals(label) && !label.startsWith("/")
+                && label.indexOf('\\') < 0;
+        if (!basic) {
+            return false;
+        }
+        if (module.buildFamily() == BuildFamily.GRADLE) {
+            return !label.contains("::") && label.chars().noneMatch(Character::isWhitespace);
+        }
+        return !WINDOWS_DRIVE_ANY.matcher(label).matches();
     }
 }

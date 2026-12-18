@@ -60,7 +60,7 @@ class UncoveredChangesTest {
         var changed = ChangedLineSet.of(Map.of(
                 "pm-core/src/main/java/com/example/Service.java", Set.of(10, 11, 12, 13, 14, 15)));
 
-        var joined = UncoveredChanges.join(report, changed);
+        var joined = UncoveredChanges.join(report.lineRecords(), changed, false);
 
         assertAll(
                 () -> assertEquals(Status.DERIVED, joined.status(), "join should derive uncovered ranges"),
@@ -108,10 +108,12 @@ class UncoveredChangesTest {
                 """;
         var lcovReport = CoverageReportFixtures.reportOf(LcovReportParser.parse(lcov));
         var coberturaReport = CoverageReportFixtures.reportOf(CoberturaReportParser.parse(cobertura));
-        var withUncovered = UncoveredChanges.join(lcovReport, ChangedLineSet.of(Map.of("src/app.js", Set.of(5, 6, 7))));
-        var allCovered = UncoveredChanges.join(lcovReport, ChangedLineSet.of(Map.of("src/app.js", Set.of(5, 7))));
-        var coberturaJoined = UncoveredChanges.join(
-                coberturaReport, ChangedLineSet.of(Map.of("pkg/mod.py", Set.of(10, 11))));
+        var withUncovered = UncoveredChanges.join(lcovReport.lineRecords(),
+                ChangedLineSet.of(Map.of("src/app.js", Set.of(5, 6, 7))), false);
+        var allCovered = UncoveredChanges.join(lcovReport.lineRecords(),
+                ChangedLineSet.of(Map.of("src/app.js", Set.of(5, 7))), false);
+        var coberturaJoined = UncoveredChanges.join(coberturaReport.lineRecords(),
+                ChangedLineSet.of(Map.of("pkg/mod.py", Set.of(10, 11))), false);
 
         assertAll(
                 () -> assertEquals(Status.DERIVED, withUncovered.status(), "LCOV DA lines yield derived status"),
@@ -158,11 +160,12 @@ class UncoveredChangesTest {
         var noDataReport = CoverageReportFixtures.reportOf(LcovReportParser.parse(lcovNoDa));
         var withDataReport = CoverageReportFixtures.reportOf(LcovReportParser.parse(lcovWithDa));
 
-        var notReported = UncoveredChanges.join(withDataReport,
-                ChangedLineSet.of(Map.of("src/b.js", Set.of(1), "src/missing.js", Set.of(3))));
+        var notReported = UncoveredChanges.join(withDataReport.lineRecords(),
+                ChangedLineSet.of(Map.of("src/b.js", Set.of(1), "src/missing.js", Set.of(3))), false);
         var istanbulNoLineData = UncoveredChanges.join(
-                istanbulReport, ChangedLineSet.of(Map.of("src/istanbul.js", Set.of(2))));
-        var noLineData = UncoveredChanges.join(noDataReport, ChangedLineSet.of(Map.of("src/a.js", Set.of(1))));
+                istanbulReport.lineRecords(), ChangedLineSet.of(Map.of("src/istanbul.js", Set.of(2))), false);
+        var noLineData = UncoveredChanges.join(noDataReport.lineRecords(),
+                ChangedLineSet.of(Map.of("src/a.js", Set.of(1))), false);
         var stale = UncoveredChanges.join(withDataReport.lineRecords(),
                 ChangedLineSet.of(Map.of("src/b.js", Set.of(2))), true);
 
@@ -196,8 +199,8 @@ class UncoveredChangesTest {
                 end_of_record
                 """);
         var report = CoverageReportFixtures.reportOf(lcov);
-        var sharedSuffix = UncoveredChanges.join(report,
-                ChangedLineSet.of(Map.of("a/src/app.js", Set.of(7), "b/src/app.js", Set.of(7))));
+        var sharedSuffix = UncoveredChanges.join(report.lineRecords(),
+                ChangedLineSet.of(Map.of("a/src/app.js", Set.of(7), "b/src/app.js", Set.of(7))), false);
         ChangedLineSet unnormalizedAlias = mock(ChangedLineSet.class);
         expect(unnormalizedAlias.changedLinesByFile()).andReturn(Map.of(
                 "src/app.js", new TreeSet<>(Set.of(7)),
@@ -216,6 +219,56 @@ class UncoveredChangesTest {
                         "aliased path keys merge rather than overwriting"),
                 () -> assertEquals(List.of(new FileRanges("src/app.js", List.of(new LineRange(8, 8)))),
                         mergedAlias.files(), "uncovered line from merged alias key is preserved"));
+    }
+
+    @Test
+    @DisplayName("joins distinct exact report keys and keeps shared suffix competition ambiguous")
+    void joinsDistinctExactKeysAndRejectsSharedSuffixCompetition() {
+        var repoRoot = Path.of("/workspace/repo").toAbsolutePath().normalize();
+        var rootSlash = repoRoot.toString().replace('\\', '/');
+        var bothLcov = LcovReportParser.parse("""
+                SF:%s/src/app.js
+                LF:2
+                LH:1
+                DA:7,1
+                DA:8,0
+                end_of_record
+                SF:%s/module/src/app.js
+                LF:2
+                LH:1
+                DA:3,1
+                DA:4,0
+                end_of_record
+                """.formatted(rootSlash, rootSlash));
+        var rootOnlyLcov = LcovReportParser.parse("""
+                SF:%s/src/app.js
+                LF:2
+                LH:1
+                DA:7,1
+                DA:8,0
+                end_of_record
+                """.formatted(rootSlash));
+        var bothReports = CoverageReportFixtures.reportOf(bothLcov).lineRecords();
+        var rootOnlyReport = CoverageReportFixtures.reportOf(rootOnlyLcov).lineRecords();
+        var bothChanged = Map.<String, Set<Integer>>of(
+                "src/app.js", Set.of(8), "module/src/app.js", Set.of(4));
+
+        var distinctExact = UncoveredChanges.join(bothReports, ChangedLineSet.of(bothChanged), repoRoot, false);
+        var competing = UncoveredChanges.join(rootOnlyReport, ChangedLineSet.of(bothChanged), repoRoot, false);
+
+        assertAll(
+                () -> assertEquals(Status.DERIVED, distinctExact.status(),
+                        "distinct exact report keys both resolve"),
+                () -> assertEquals(List.of(
+                                new FileRanges("module/src/app.js", List.of(new LineRange(4, 4))),
+                                new FileRanges("src/app.js", List.of(new LineRange(8, 8)))),
+                        distinctExact.files(), "both files keep their uncovered ranges"),
+                () -> assertEquals(Status.NOT_DERIVED, competing.status(),
+                        "one exact key claimed by two paths is ambiguous"),
+                () -> assertEquals(NotDerivedReason.FILE_NOT_REPORTED, competing.reason(),
+                        "shared suffix competition reports file_not_reported"),
+                () -> assertEquals(List.of("module/src/app.js", "src/app.js"), competing.unresolvedFiles(),
+                        "both competing changed paths are listed"));
     }
 
     @Test
@@ -248,13 +301,14 @@ class UncoveredChangesTest {
 
         var lcovReport = CoverageReportFixtures.reportOf(lcov);
         var istanbulReport = CoverageReportFixtures.reportOf(istanbul);
-        var withRoot = UncoveredChanges.join(lcovReport, ChangedLineSet.of(Map.of("src/app.js", Set.of(4, 5))),
-                repoRoot);
-        var withoutRoot = UncoveredChanges.join(lcovReport, ChangedLineSet.of(Map.of("src/app.js", Set.of(4, 5))));
-        var wrongRoot = UncoveredChanges.join(lcovReport, ChangedLineSet.of(Map.of("src/app.js", Set.of(4, 5))),
-                Path.of("/other/root"));
-        var istanbulWithRoot = UncoveredChanges.join(istanbulReport,
-                ChangedLineSet.of(Map.of("src/inst.js", Set.of(1))), repoRoot);
+        var withRoot = UncoveredChanges.join(lcovReport.lineRecords(),
+                ChangedLineSet.of(Map.of("src/app.js", Set.of(4, 5))), repoRoot, false);
+        var withoutRoot = UncoveredChanges.join(lcovReport.lineRecords(),
+                ChangedLineSet.of(Map.of("src/app.js", Set.of(4, 5))), false);
+        var wrongRoot = UncoveredChanges.join(lcovReport.lineRecords(),
+                ChangedLineSet.of(Map.of("src/app.js", Set.of(4, 5))), Path.of("/other/root"), false);
+        var istanbulWithRoot = UncoveredChanges.join(istanbulReport.lineRecords(),
+                ChangedLineSet.of(Map.of("src/inst.js", Set.of(1))), repoRoot, false);
 
         assertAll(
                 () -> assertEquals(Status.DERIVED, withRoot.status(), "repoRoot relativizes absolute LCOV keys"),
@@ -266,6 +320,42 @@ class UncoveredChangesTest {
                         "mismatched repoRoot fails closed"),
                 () -> assertEquals(NotDerivedReason.NO_LINE_DATA, istanbulWithRoot.reason(),
                         "relativized Istanbul summary entry resolves to no_line_data"));
+    }
+
+    @Test
+    @DisplayName("GateFacts.derive defaults uncovered_changes to not_derived with reason not_computed")
+    void deriveDefaultsToNotComputed() {
+        var facts = GateFacts.derive(List.of("coverage(production)"), List.of(), List.of(), null, Set.of("coverage"));
+
+        assertAll("default uncovered_changes",
+                () -> assertEquals(Status.NOT_DERIVED, facts.uncoveredChanges().status(),
+                        "the default is not_derived, never a derived empty result"),
+                () -> assertEquals(NotDerivedReason.NOT_COMPUTED, facts.uncoveredChanges().reason(),
+                        "the default reason is not_computed"),
+                () -> assertEquals(UncoveredChanges.notComputed(), facts.uncoveredChanges(),
+                        "the default equals the notComputed factory"));
+    }
+
+    @Test
+    @DisplayName("the join requires a report entry only for production or test source changes")
+    void joinRequiresReportOnlyForSourceChanges() {
+        var records = new CoverageLineRecords(Map.of(
+                "src/App.java",
+                new CoverageLineRecords.FileLines(new TreeSet<>(Set.of(7, 8)), new TreeSet<>())), Set.of());
+        var withDoc = ChangedLineSet.of(Map.of("src/App.java", Set.of(7), "doc/guide.adoc", Set.of(1)));
+        var withUnreportedSource = ChangedLineSet.of(Map.of("src/App.java", Set.of(7), "src/Other.java", Set.of(1)));
+
+        var derived = UncoveredChanges.join(records, withDoc, false,
+                path -> path.startsWith("src/") && path.endsWith(".java"));
+        var missingSource = UncoveredChanges.join(records, withUnreportedSource, false,
+                path -> path.startsWith("src/") && path.endsWith(".java"));
+
+        assertAll("predicate filters required changed files",
+                () -> assertEquals(Status.DERIVED, derived.status(),
+                        "a doc change beside a covered source change derives"),
+                () -> assertTrue(missingSource.status() == Status.NOT_DERIVED
+                        && missingSource.reason() == NotDerivedReason.FILE_NOT_REPORTED,
+                        "an unreported source file stays file_not_reported"));
     }
 
     @Test

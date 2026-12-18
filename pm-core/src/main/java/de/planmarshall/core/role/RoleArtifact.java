@@ -106,7 +106,7 @@ String harness, String model, EffortValue effort, RoleForm form, int count, List
      * The recycling bounds of a warm role (PM-WORK-1).
      *
      * @param idleWakeups         consecutive wait answers without a task after which the worker is recycled; {@code null}
-     *                            takes the host's value
+     *                            takes the harness's value
      * @param tokenBudget         the token budget of one generation
      * @param tasksPerGeneration  the tasks a generation takes before it is recycled; {@code null} unbounded
      * @since 0.1

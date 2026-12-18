@@ -1,0 +1,3 @@
+[INFO] --- compiler:compile ---
+[ERROR] /worktree/two/src/main/java/App.java:[3,10] cannot find symbol
+[INFO] BUILD FAILURE

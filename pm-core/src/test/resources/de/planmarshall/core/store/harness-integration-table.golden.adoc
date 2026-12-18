@@ -1,0 +1,34 @@
+// Golden copy of the Harness Integration Table, committed so the pinning test reads no sibling checkout at test time.
+// Source: doc/specification/harness-integration/01-harness-detection.adoc (pm-mcp-clients)
+// Commit: 49b0029d120b68bad3405b501021471b58d213db (origin/main)
+//
+// Re-pin this file when pm-mcp-clients changes the table (PLAN-CL-01's owed-outside register).
+
+[cols="1,4,3,3,2"]
+|===
+|Profile |Detection signals |Skill directories (user / project) |Project configuration (protected in a plan) |Instruction files (at every level)
+
+|`claude`
+|`CLAUDE_CODE_SESSION_ID` present (set in the shell and in the environment of its MCP servers; its value is the session id); secondary: `CLAUDECODE=1`, `AI_AGENT` with the prefix `claude-code`; process-id marker `CLAUDE_PID` _(provisional)_; `detection.reaches: ["command", "serve"]`
+|`~/.claude/skills` / `.claude/skills`
+|`.claude/**`, `.mcp.json`
+|`CLAUDE.md`, `CLAUDE.local.md` _(provisional)_; `AGENTS.md` only where no `CLAUDE.md` and no `CLAUDE.local.md` exists in the working directory or above _(provisional)_; every `.md` file below `.claude/rules/` (at launch, or when a file its `paths` match is read) _(provisional)_; the files these import with `@<path>`, up to four hops, a relative path resolved from the importing file _(provisional)_
+
+|`opencode`
+|`OPENCODE` or `OPENCODE_PID` present (the harness also sets a generic `AGENT=1`, which is no signal); process-id marker `OPENCODE_PID`; `detection.reaches: ["command", "serve"]`
+|`~/.config/opencode/skills/` _(provisional)_ / `.opencode/skills/` (the harness also reads `.claude/skills/` and `.agents/skills/`)
+|`.opencode/**`, `opencode.json`, `opencode.jsonc` _(provisional)_
+|`AGENTS.md`, `CLAUDE.md` where no `AGENTS.md` exists _(provisional)_
+
+|`antigravity`
+|`ANTIGRAVITY_AGENT` present, visible to the commands the harness runs only (`detection.reaches: ["command"]`; <<antigravity-environment>>)
+|`~/.gemini/config/plugins/plan-marshall-mcp/skills` _(provisional)_ / `.agents/skills/`
+|`.agents/**` _(provisional)_
+|`GEMINI.md`, `AGENTS.md` _(provisional)_
+
+|`codex`
+|`CODEX_THREAD_ID`, `CODEX_CI=1`, or `CODEX_SANDBOX` (`seatbelt` when sandboxed) present, visible to the commands the harness runs only (`detection.reaches: ["command"]`; <<codex-environment>>) _(provisional)_
+|Skills, invoked as `$<name>`: `~/.agents/skills/` / `.agents/skills/` _(provisional)_
+|`.codex/**`, `.agents/**` _(provisional)_
+|`AGENTS.md`, `AGENTS.override.md` _(provisional)_
+|===

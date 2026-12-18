@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -24,7 +25,7 @@ import org.junit.jupiter.api.Test;
 /**
  * The side state of a worktree's ignored listing (Job Runtime § Gate Honesty Verification, item 5): a worker-created file
  * below an ignored path is recorded, the artifact table's directories and the runtime's own store are not, and the record
- * is bounded at 100 paths while the total count names the rest. The record blocks nothing and changes no
+ * is sorted, bounded at 100 paths while the total count names the rest. The record blocks nothing and changes no
  * {@code gate_coverage}.
  *
  * @since 0.1
@@ -33,11 +34,13 @@ import org.junit.jupiter.api.Test;
 @DisplayName("The untracked side state filter")
 class SideStateFilterTest {
 
+    private static final List<String> MODULES = List.of("pm-core");
+
     @Test
     @DisplayName("a worker-created fixture is recorded while build output is dropped")
     void workerFixtureIsRecorded() {
         var state = SideStateFilter.filter(List.of("src/test/resources/local.properties", "target/",
-                "node_modules/", "app/node_modules/leaf/index.js", "pm-core/target/classes/App.class"));
+                "node_modules/", "app/node_modules/leaf/index.js", "pm-core/target/classes/App.class"), MODULES);
 
         assertAll("the recorded side state",
                 () -> assertEquals(List.of("src/test/resources/local.properties"), state.paths(),
@@ -46,33 +49,41 @@ class SideStateFilterTest {
     }
 
     @Test
-    @DisplayName("a path under the runtime's own store is dropped")
+    @DisplayName("a path under the runtime's own store is dropped, a nested .marshall is recorded")
     void marshallPathIsDropped() {
         var state = SideStateFilter.filter(
-                List.of(".marshall/local/plans/x/work", ".marshall/", ".marshall-backup/kept"));
+                List.of(".marshall/local/plans/x/work", ".marshall/", ".marshall-backup/kept", "sub/.marshall/x"),
+                MODULES);
 
         assertAll("the runtime store",
-                () -> assertEquals(List.of(".marshall-backup/kept"), state.paths(),
-                        "the store is dropped, a prefixed name is kept"),
-                () -> assertEquals(1, state.total(), "the total counts the kept path only"));
+                () -> assertEquals(List.of(".marshall-backup/kept", "sub/.marshall/x"), state.paths(),
+                        "the root store is dropped, a nested one recorded"),
+                () -> assertEquals(2, state.total(), "the total counts the kept paths only"));
     }
 
     @Test
-    @DisplayName("150 ignored paths give 100 recorded paths and a total of 150")
-    void listingIsBoundedAtOneHundred() {
+    @DisplayName("150 ignored paths give the sorted first 100 and a total of 150 regardless of source order")
+    void listingIsBoundedAndSorted() {
         var ignored = new ArrayList<String>();
         for (int index = 0; index < 150; index++) {
-            ignored.add("local/" + index + "-" + Generators.letterStrings(3, 8).next() + ".bin");
+            ignored.add("local/" + "%03d".formatted(index) + "-" + Generators.letterStrings(3, 8).next() + ".bin");
         }
+        var reversed = new ArrayList<>(ignored);
+        Collections.reverse(reversed);
+        var sorted = new ArrayList<>(ignored);
+        Collections.sort(sorted);
 
-        var state = SideStateFilter.filter(ignored);
+        var forward = SideStateFilter.filter(ignored, MODULES);
+        var backward = SideStateFilter.filter(reversed, MODULES);
 
         assertAll("the bounded record",
-                () -> assertEquals(GateFacts.SideState.MAX_PATHS, state.paths().size(),
+                () -> assertEquals(GateFacts.SideState.MAX_PATHS, forward.paths().size(),
                         "the record is bounded at the schema's 100 paths"),
-                () -> assertEquals(150, state.total(), "the total names every path beyond the bound"),
-                () -> assertEquals(ignored.getFirst(), state.paths().getFirst(),
-                        "the listing's order is kept up to the bound"));
+                () -> assertEquals(150, forward.total(), "the total names every path beyond the bound"),
+                () -> assertEquals(sorted.subList(0, GateFacts.SideState.MAX_PATHS), forward.paths(),
+                        "the recorded first 100 are the sorted first 100"),
+                () -> assertEquals(forward.paths(), backward.paths(),
+                        "two source orders give the same recorded first 100"));
     }
 
     @Test
@@ -82,7 +93,7 @@ class SideStateFilterTest {
         ignored.add(null);
         ignored.add("conf/application.yaml");
 
-        var state = SideStateFilter.filter(ignored);
+        var state = SideStateFilter.filter(ignored, MODULES);
 
         assertEquals(List.of("conf/application.yaml"), state.paths(), "the null element names no path");
     }
@@ -90,7 +101,7 @@ class SideStateFilterTest {
     @Test
     @DisplayName("a path beyond the schema's bound is cut, never thrown")
     void longPathIsCut() {
-        var state = SideStateFilter.filter(List.of("deep/" + "a".repeat(GateFacts.SideState.MAX_PATH)));
+        var state = SideStateFilter.filter(List.of("deep/" + "a".repeat(GateFacts.SideState.MAX_PATH)), MODULES);
 
         assertAll("the long path",
                 () -> assertEquals(1, state.paths().size(), "the long path is recorded, not thrown"),
@@ -103,7 +114,7 @@ class SideStateFilterTest {
     @DisplayName("a supplementary character at the bound is dropped, never split")
     void surrogateAtTheBoundIsNotSplit() {
         var state = SideStateFilter.filter(
-                List.of("a".repeat(GateFacts.SideState.MAX_PATH - 1) + "\uD83D\uDE00tail"));
+                List.of("a".repeat(GateFacts.SideState.MAX_PATH - 1) + "\uD83D\uDE00tail"), MODULES);
         var recorded = state.paths().getFirst();
 
         assertAll("the surrogate bound",
@@ -118,8 +129,8 @@ class SideStateFilterTest {
     @DisplayName("a long path is classified and counted before it is cut")
     void longPathIsClassifiedBeforeTheCut() {
         var prefix = "a/".repeat(GateFacts.SideState.MAX_PATH / 2);
-        var kept = SideStateFilter.filter(List.of(prefix + "target-extra"));
-        var control = SideStateFilter.filter(List.of(prefix + "target/x"));
+        var kept = SideStateFilter.filter(List.of(prefix + "target-extra"), MODULES);
+        var control = SideStateFilter.filter(List.of(prefix + "target/x"), MODULES);
 
         assertAll("the classification order",
                 () -> assertEquals(1, kept.total(), "the complete path matches no artifact entry"),
@@ -131,7 +142,7 @@ class SideStateFilterTest {
     void distinctLongPathsStayDistinct() {
         var prefix = "a/".repeat(GateFacts.SideState.MAX_PATH / 2);
 
-        var state = SideStateFilter.filter(List.of(prefix + "q123456A", prefix + "q123456B"));
+        var state = SideStateFilter.filter(List.of(prefix + "q123456A", prefix + "q123456B"), MODULES);
 
         assertAll("the distinct long paths",
                 () -> assertEquals(2, state.total(), "the total counts the complete paths"),
@@ -141,7 +152,7 @@ class SideStateFilterTest {
     @Test
     @DisplayName("a path that normalises to blank is dropped, never thrown")
     void normalisedBlankIsDropped() {
-        var state = SideStateFilter.filter(List.of(" /", "conf/application.yaml"));
+        var state = SideStateFilter.filter(List.of(" /", "conf/application.yaml"), MODULES);
 
         assertEquals(List.of("conf/application.yaml"), state.paths(),
                 "the separator-only path names nothing after normalisation");
@@ -150,7 +161,7 @@ class SideStateFilterTest {
     @Test
     @DisplayName("a path that begins with a space keeps it")
     void leadingWhitespaceIsPreserved() {
-        var state = SideStateFilter.filter(List.of(" .marshall/"));
+        var state = SideStateFilter.filter(List.of(" .marshall/"), MODULES);
 
         assertEquals(List.of(" .marshall"), state.paths(),
                 "a space-led directory is outside the runtime store");
@@ -159,17 +170,29 @@ class SideStateFilterTest {
     @Test
     @DisplayName("a collapsed directory and a prefixed path are normalised, blank paths dropped")
     void pathsAreNormalised() {
-        var state = SideStateFilter.filter(List.of("./conf/", "data/local.bin", " ", "data/local.bin"));
+        var state = SideStateFilter.filter(List.of("./conf/", "data/local.bin", " ", "data/local.bin"), MODULES);
 
         assertEquals(List.of("conf", "data/local.bin"), state.paths(),
                 "the separator, the prefix and the duplicate are removed");
     }
 
     @Test
+    @DisplayName("build and dist below a module directory are dropped while worker paths are recorded")
+    void anchoredBuildAndDist() {
+        var state = SideStateFilter.filter(List.of("docs/build/local.cfg", "src/main/dist/seed.json",
+                "pm-core/build/classes", "pm-core/dist/app.js", "target", "target/"), MODULES);
+
+        assertAll("anchored build and dist",
+                () -> assertEquals(List.of("docs/build/local.cfg", "src/main/dist/seed.json", "target"),
+                        state.paths(), "worker paths and a file named target are recorded"),
+                () -> assertEquals(3, state.total(), "the total counts the recorded paths"));
+    }
+
+    @Test
     @DisplayName("the record changes no gate_coverage")
     void coverageIsUnchanged() {
         var facts = GateFacts.derive(List.of("mypy(production)"), List.of(), List.of(), null, null);
-        var withState = facts.withSideState(SideStateFilter.filter(List.of("conf/application.yaml")));
+        var withState = facts.withSideState(SideStateFilter.filter(List.of("conf/application.yaml"), MODULES));
 
         assertAll("the coverage verdict",
                 () -> assertEquals(facts.gateCoverage(), withState.gateCoverage(),
@@ -182,7 +205,7 @@ class SideStateFilterTest {
     @DisplayName("the record keeps its paths when the side state is attached")
     void sideStateIsAttached() {
         var facts = GateFacts.derive(List.of(), List.of(), List.of(), null, null);
-        var state = SideStateFilter.filter(List.of("conf/application.yaml"));
+        var state = SideStateFilter.filter(List.of("conf/application.yaml"), MODULES);
 
         var withState = facts.withSideState(state);
 

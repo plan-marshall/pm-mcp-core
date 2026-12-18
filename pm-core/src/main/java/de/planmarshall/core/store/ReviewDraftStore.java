@@ -25,7 +25,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
-import de.planmarshall.core.text.HiddenCharacters;
+import de.planmarshall.core.text.LedgerTextCheck;
 
 /**
  * The writer and reader of an epic's review draft {@code epics/<epic_id>/review.json} in the per-project machine store
@@ -37,7 +37,8 @@ import de.planmarshall.core.text.HiddenCharacters;
  * <p>
  * Every free text of the draft — the proposal rationales, the disposition's reason, statement and rules, the drafted
  * row's texts and declared surface and the trigger's paths — is checked against the hidden-character table
- * ({@link HiddenCharacters}) before one byte is written; a text carrying one is refused naming its field.
+ * ({@link LedgerTextCheck}, the hidden-character table with no exception) before one byte is written; a text carrying
+ * one is refused naming its field.
  *
  * @since 0.1
  */
@@ -46,7 +47,6 @@ public final class ReviewDraftStore {
     /** The name of the review draft document below the epic's machine directory. */
     public static final String FILE_NAME = "review.json";
 
-    private static final String HIDDEN_CHARACTERS = "hidden_characters";
 
     private final JournalScope scope;
     private final LockManager lockManager;
@@ -210,10 +210,6 @@ public final class ReviewDraftStore {
         if (value == null) {
             return;
         }
-        var occurrence = HiddenCharacters.first(value);
-        if (occurrence.isPresent()) {
-            throw new IllegalArgumentException("%s in '%s' at position %d".formatted(HIDDEN_CHARACTERS, field,
-                    occurrence.get().position()));
-        }
+        LedgerTextCheck.requireClean(field, value);
     }
 }

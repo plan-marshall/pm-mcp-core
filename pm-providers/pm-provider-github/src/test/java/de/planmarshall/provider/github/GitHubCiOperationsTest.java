@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -29,6 +28,13 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import mockwebserver3.MockResponse;
 import mockwebserver3.RecordedRequest;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.mockwebserver.EnableMockWebServer;
+import de.cuioss.test.mockwebserver.URIBuilder;
+import de.cuioss.test.mockwebserver.dispatcher.HttpMethodMapper;
+import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
+import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
 import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.PullRequest;
@@ -42,13 +48,6 @@ import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
 import de.planmarshall.provider.http.Result;
 import de.planmarshall.provider.http.testing.generators.HttpGenerators;
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
-import de.cuioss.test.mockwebserver.EnableMockWebServer;
-import de.cuioss.test.mockwebserver.URIBuilder;
-import de.cuioss.test.mockwebserver.dispatcher.HttpMethodMapper;
-import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
-import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -532,27 +531,87 @@ class GitHubCiOperationsTest {
     }
 
     @Test
-    @DisplayName("a retry whose comment read is cut posts nothing new and returns unknown comment")
-    void retryWithCutCommentsPostsNothingNew() {
+    @DisplayName("a cut newest-first comment read posts the marked comment and closes")
+    void cutNewestFirstCommentReadPostsAndCloses() {
+        String reason = "closing the plan";
+        String lastUrl = baseUri + "repos/" + OWNER + "/" + NAME + "/issues/" + NUMBER
+                + "/comments?per_page=100&page=12";
         on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
         on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100",
                 Routing.response(200, "[{\"id\":100,\"body\":\"unrelated comment\"}]",
                         Map.of("Content-Type", "application/json",
-                                "Link", "<https://other.example/next>; rel=\"next\"")));
+                                "Link", "<" + lastUrl + ">; rel=\"last\"")));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100&page=12",
+                json("[{\"id\":101,\"body\":\"an older comment\"}]"));
+        on("POST", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments", json("{\"id\":991}"));
+        patches.put(PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
 
-        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, "closing the plan");
+        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, reason);
 
         long commentPosts = routing.requests().stream()
                 .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/comments"))
                 .count();
-        assertAll("the cut comment read on close",
-                () -> assertTrue(result.isOk(), "cut read answers with closure value"),
-                () -> assertSame(PullRequestClosure.Outcome.COMMENT_POSTED_CLOSE_FAILED, result.value().outcome(),
-                        "cut read refuses posting a second comment"),
-                () -> assertNull(result.value().commentId(), "unknown comment leaves commentId null"),
-                () -> assertFalse(result.complete(), "cut close retry reports incomplete Result"),
-                () -> assertEquals(0, commentPosts, "cut read posts no new reason comment"),
-                () -> assertTrue(patchRequests.isEmpty(), "cut read does not close on a guess"));
+        assertAll("the newest-first cut comment read on close",
+                () -> assertTrue(result.isOk(), "the close answers with a closure value"),
+                () -> assertSame(PullRequestClosure.Outcome.CLOSED, result.value().outcome(),
+                        "the newest page without a marker posts and closes"),
+                () -> assertEquals("991", result.value().commentId(), "the posted comment id is returned"),
+                () -> assertEquals(1, commentPosts, "the marked comment is posted once"));
+    }
+
+    @Test
+    @DisplayName("a marker on the first page survives a page rollover without a second post")
+    void firstPageMarkerSurvivesPageRollover() {
+        String reason = "closing the plan";
+        String lastUrl = baseUri + "repos/" + OWNER + "/" + NAME + "/issues/" + NUMBER
+                + "/comments?per_page=100&page=2";
+        String marker = "[{\"id\":991,\"body\":" + Json.write(PullRequestClosure.markedReason(reason)) + "}]";
+        on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100",
+                Routing.response(200, marker,
+                        Map.of("Content-Type", "application/json",
+                                "Link", "<" + lastUrl + ">; rel=\"last\"")));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100&page=2",
+                json("[{\"id\":992,\"body\":\"a newer comment\"}]"));
+        patches.put(PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
+
+        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, reason);
+
+        long commentPosts = routing.requests().stream()
+                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/comments"))
+                .count();
+        assertAll("the rollover marker",
+                () -> assertSame(PullRequestClosure.Outcome.CLOSED, result.value().outcome(),
+                        "the close proceeds after the marker"),
+                () -> assertEquals("991", result.value().commentId(), "the first-page marker id is reused"),
+                () -> assertEquals(0, commentPosts, "the retry posts no second comment"));
+    }
+
+    @Test
+    @DisplayName("a marker on the newest page of a cut comment read is reused without posting")
+    void cutNewestFirstCommentReadReusesMarker() {
+        String reason = "closing the plan";
+        String lastUrl = baseUri + "repos/" + OWNER + "/" + NAME + "/issues/" + NUMBER
+                + "/comments?per_page=100&page=12";
+        String existing = "[{\"id\":991,\"body\":" + Json.write(PullRequestClosure.markedReason(reason)) + "}]";
+        on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100",
+                Routing.response(200, "[{\"id\":100,\"body\":\"unrelated comment\"}]",
+                        Map.of("Content-Type", "application/json",
+                                "Link", "<" + lastUrl + ">; rel=\"last\"")));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100&page=12", json(existing));
+        patches.put(PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
+
+        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, reason);
+
+        long commentPosts = routing.requests().stream()
+                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/comments"))
+                .count();
+        assertAll("the marker on the newest page",
+                () -> assertSame(PullRequestClosure.Outcome.CLOSED, result.value().outcome(),
+                        "the marker lets the close proceed"),
+                () -> assertEquals("991", result.value().commentId(), "the existing comment id is reused"),
+                () -> assertEquals(0, commentPosts, "the retry posts no second comment"));
     }
 
     @Test

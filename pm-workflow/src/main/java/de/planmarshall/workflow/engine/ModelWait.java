@@ -79,7 +79,7 @@ public sealed interface ModelWait permits ModelWait.Bounded, ModelWait.Progress 
 
     /**
      * The progress-reset wait: it holds the call for its window and emits a progress frame at every interval after the
-     * start that falls before the answer, so that no gap the host reads as idle is longer than the interval.
+     * start that falls before the answer, so that no gap the harness reads as idle is longer than the interval.
      *
      * @param call      the call
      * @param startedAt the instant the wait started at

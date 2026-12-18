@@ -36,6 +36,8 @@ import de.planmarshall.provider.git.GitOperations.CommitInput;
 import de.planmarshall.provider.git.GitOperations.Identity;
 import de.planmarshall.provider.git.primitive.CommitMessages.Appended;
 import de.planmarshall.provider.git.primitive.CommitMessages.Refused;
+import de.planmarshall.provider.git.primitive.FootprintBoundary.Kind;
+import de.planmarshall.provider.git.primitive.FootprintBoundary.ProtectedPathInputs;
 import de.planmarshall.provider.git.primitive.FootprintBoundary.Violated;
 import de.planmarshall.provider.git.primitive.FootprintBoundary.Within;
 import de.planmarshall.provider.git.primitive.StagingSets.StagingSet;
@@ -46,9 +48,9 @@ import de.planmarshall.provider.git.primitive.StagingSets.StagingSet;
  * <p>
  * The order of work is fixed:
  * <ol>
- * <li>the footprint check ({@link FootprintBoundary}) over the staging set of the scope ({@link StagingSets}) and the
- * breaches the {@link CommitSite} observes; a breach is {@code failed} with the reason {@code footprint_violation}
- * before anything is staged;</li>
+ * <li>the footprint check ({@link FootprintBoundary}) over the staging set of the scope ({@link StagingSets}), the
+ * breaches the {@link CommitSite} observes and — for a plan — the changed paths against the protected paths; a breach
+ * is {@code failed} with the reason {@code footprint_violation} before anything is staged;</li>
  * <li>the staging set narrowed by the bound {@code files}; an empty set is {@code nothing_to_commit} without a git
  * call. The narrowing never refuses: a bound entry inside the staging set is committed and one outside it is dropped,
  * because the bind owns the rule that a {@code files} entry names a path of the staging set
@@ -116,6 +118,15 @@ public final class GitStageAndCommitPrimitive
 
     /** The fact of {@code footprint_violation}: the number of all offending files. */
     public static final String OFFENDING_COUNT_FACT = "offending_count";
+
+    /** The fact of a protected-path {@code footprint_violation}: the breach kind, {@code protected_path}. */
+    public static final String KIND_FACT = "kind";
+
+    /**
+     * The fact of a protected-path {@code footprint_violation}: the diff digest of each named protected path, bounded
+     * like the offending files.
+     */
+    public static final String PROTECTED_PATH_DIFFS_FACT = "protected_path_diffs";
 
     /** The fact of {@code message_refused}: the key of the refused rule. */
     public static final String RULE_FACT = "rule";
@@ -234,14 +245,31 @@ public final class GitStageAndCommitPrimitive
         Objects.requireNonNull(context, "context");
         Objects.requireNonNull(parameters, "parameters");
         var worktree = site.worktreeRoot(context);
-        var stagingSet = StagingSets.derive(site.scopeType(context), worktree, site.dirtyPaths(context),
-                site.archiving(context));
+        var scopeType = site.scopeType(context);
+        var stagingSet = StagingSets.derive(scopeType, worktree, site.dirtyPaths(context), site.archiving(context));
+        var protectedPaths = ProtectedPathInputs.builder().changedPathDiffs(site.changedPathDiffs(context))
+                .changedPathContentDigests(site.changedPathContentDigests(context))
+                .acceptedProtectedDiffs(site.acceptedProtectedDiffs(context))
+                .effectiveHooksDirectory(site.effectiveHooksDirectory(context).orElse(null))
+                .admittedServerFiles(site.admittedServerFiles(context)).build();
         return switch (FootprintBoundary.check(stagingSet, site.pinnedFilesChanged(context),
-                site.mainCheckoutBreaches(context))) {
-            case Violated(var offendingFiles, var offendingCount) -> failed(Reason.FOOTPRINT_VIOLATION,
-                    Map.of(OFFENDING_FILES_FACT, offendingFiles, OFFENDING_COUNT_FACT, offendingCount));
+                site.mainCheckoutBreaches(context), scopeType, protectedPaths)) {
+            case Violated(var offendingFiles, var offendingCount, var kind, var pathDiffs) -> failed(
+                    Reason.FOOTPRINT_VIOLATION, footprintFacts(offendingFiles, offendingCount, kind, pathDiffs));
             case Within _ -> stageAndCommit(context, parameters, worktree, stagingSet);
         };
+    }
+
+    private static Map<String, Object> footprintFacts(List<String> offendingFiles, int offendingCount, Kind kind,
+            Map<String, String> pathDiffs) {
+        var facts = new LinkedHashMap<String, Object>();
+        facts.put(OFFENDING_FILES_FACT, offendingFiles);
+        facts.put(OFFENDING_COUNT_FACT, offendingCount);
+        if (kind == Kind.PROTECTED_PATH || !pathDiffs.isEmpty()) {
+            facts.put(KIND_FACT, kind.wireName());
+            facts.put(PROTECTED_PATH_DIFFS_FACT, pathDiffs);
+        }
+        return facts;
     }
 
     /**
@@ -491,9 +519,11 @@ public final class GitStageAndCommitPrimitive
      */
     public enum Reason implements OutcomeReason {
         /**
-         * A dirty path lies outside the staging set, a pinned build file changed, or — where the commit site reports
+         * A dirty path lies outside the staging set, a pinned build file changed, — where the commit site reports
          * main-checkout breaches, which it does only on a platform that confines no job — a plan changed the main
-         * checkout; nothing was staged. The facts name the offending files.
+         * checkout, or a plan's commit touches a protected path without an accepted diff; nothing was staged. The
+         * facts name the offending files, and for a protected-path breach the kind {@code protected_path} and the diff
+         * digest of each named path.
          */
         FOOTPRINT_VIOLATION("footprint_violation") {
 

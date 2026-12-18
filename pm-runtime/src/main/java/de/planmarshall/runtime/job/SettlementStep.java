@@ -38,8 +38,10 @@ import de.planmarshall.core.store.WorkerStateCodec;
  * reads the settled record ({@code WorkerEnding}). The runner revokes the worker's token once the settlement has
  * recorded the fate, and the end path revokes it once more.
  * <p>
- * A step reports what it did as an {@link Outcome}; a failure of its store it can name is a {@link Outcome.Failed},
- * and the settlement stops there.
+ * A step reports what it did as an {@link Outcome}; a failure of its store it can name is a {@link Outcome.Failed}.
+ * After the fate is recorded, {@code SLOT_RELEASE} and {@code JOB_PRIVATE_DIRECTORY} run even when an earlier step
+ * ({@code WORKER_QUEUE_TASK}, {@code METRICS_ROW}, {@code CHANGE_LEDGER_ROW}, {@code TIMING_OBSERVATION}) failed or
+ * threw, and the report names every failed step; a failed {@code FATE} still stops every later step.
  *
  * @since 0.1
  */
@@ -96,7 +98,9 @@ public interface SettlementStep {
         }
 
         /**
-         * The step failed; the settlement stops, and no later step runs.
+         * The step failed; a failed fate stops every later step, while after the fate is recorded only the remaining
+         * cleanup steps ({@code SLOT_RELEASE}, {@code JOB_PRIVATE_DIRECTORY}) still run and the report names every
+         * failed step.
          *
          * @param reason why the step failed
          * @since 0.1
@@ -156,11 +160,11 @@ public interface SettlementStep {
     /**
      * Runs the step for one settled job.
      * <p>
-     * A step after the fate never throws. A failure of its store that it can name is an {@link Outcome.Failed}; the
-     * settlement turns a runtime fault it could not report as a value into a {@code Failed} as well, so a later step
-     * never hides a durable end from the settlement wait. The fate step is the exception: a fault it does not report as
-     * a {@code Failed} propagates so the runner can retry the record write; a store fault it names is a {@code Failed}
-     * step and the record stays for the recovery.
+     * A step after the fate may fail with any runtime exception; a failure of its store that it can name is an
+     * {@link Outcome.Failed}, and a runtime fault it could not report as a value is turned into a {@code Failed} by
+     * the settlement as well, so a later step never hides a durable end from the settlement wait. The fate step is the
+     * exception: a fault it does not report as a {@code Failed} propagates so the runner can retry the record write; a
+     * store fault it names is a {@code Failed} step and the record stays for the recovery.
      *
      * @param settled the job and its slot
      * @return what the step did

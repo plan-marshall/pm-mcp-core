@@ -4,6 +4,8 @@
 # validates its components and the placeholders are no valid value). Only refusal parity is proved for
 # these records; an entry here is not a substitute for the equality assertion of a record it carried.
 de.planmarshall.core.analysis.AnalysisResult=null
+de.planmarshall.core.build.BaseResultSource$Result=validated
+de.planmarshall.core.build.BaselineWorktreePlan$Decision=validated
 de.planmarshall.core.build.BuildRowMembers$Derived=validated
 de.planmarshall.core.build.CoverageReport=null
 de.planmarshall.core.build.FreshnessVerdict=validated
@@ -64,6 +66,7 @@ de.planmarshall.core.service.JobRunner$ProbeRequest=null
 de.planmarshall.core.service.JobRunner$StartRequest=null
 de.planmarshall.core.spi.Command=null
 de.planmarshall.core.spi.CommandSettlement=null
+de.planmarshall.core.spi.JobStarter$StartRequest=validated
 de.planmarshall.core.spi.PrimitiveResult=null
 de.planmarshall.core.spi.ScopeEnd$PlanCancel=validated
 de.planmarshall.core.spi.ScopeEnd$PlanEnd=validated
