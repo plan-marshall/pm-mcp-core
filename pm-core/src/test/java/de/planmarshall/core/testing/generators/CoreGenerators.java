@@ -31,6 +31,7 @@ import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ReportEvent;
 import de.planmarshall.core.store.ReviewDraft;
+import de.planmarshall.core.store.StepRecord;
 
 /**
  * Registers the generator artifact of {@code pm-core} in one place: one factory method per
@@ -143,6 +144,11 @@ public class CoreGenerators {
      */
     public static TypedGenerator<LandingEnvelope> landingEnvelopes(String planId) {
         return new LandingEnvelopeGenerator(planId);
+    }
+
+    /** @return a generator of valid step records with every optional member set */
+    public static TypedGenerator<StepRecord> stepRecords() {
+        return new StepRecordGenerator();
     }
 
     /** @return a generator of valid commands */

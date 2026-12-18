@@ -445,15 +445,15 @@ class WorkflowStatusCodecTest {
         void retainedVerbatim() {
             var status = read(DOCUMENT);
 
-            assertEquals(List.of("main_sha", "metadata", "steps", "facts"),
+            assertEquals(List.of("main_sha", "metadata", "facts"),
                     List.copyOf(status.retained().keySet()), "the retained members should keep schema order");
             assertAll(
                     () -> assertEquals(7, status.counters().counter(IdentifierCounters.Kind.FINDING_ID),
                             "the counters should be read typed"),
                     () -> assertEquals(METADATA, "\"metadata\":" + status.retained().get("metadata"),
                             "the metadata should be kept as their text"),
-                    () -> assertEquals(STEPS, "\"steps\":" + status.retained().get("steps"),
-                            "the steps should be kept as their text"),
+                    () -> assertEquals("done", status.steps().get("default:verify").outcome().wireName(),
+                            "the steps should be read as typed records"),
                     () -> assertEquals(FACTS, "\"facts\":" + status.retained().get("facts"),
                             "the facts should be kept as their text"));
         }
