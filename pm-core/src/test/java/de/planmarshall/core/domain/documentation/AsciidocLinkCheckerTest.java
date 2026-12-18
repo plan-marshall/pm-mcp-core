@@ -45,6 +45,9 @@ import de.planmarshall.core.domain.BoundedDocumentRead;
 import de.planmarshall.core.domain.DiagnosticText;
 import de.planmarshall.core.domain.documentation.DocumentFinding.Severity;
 import de.planmarshall.core.domain.documentation.DocumentVerbOutcome.Findings;
+import de.planmarshall.core.store.ConfinementOutcome.Reason;
+import de.planmarshall.core.store.ConfinementOutcome.Rejected;
+import de.planmarshall.core.store.PathConfinement;
 import de.planmarshall.core.store.WorkspaceRoots;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
@@ -84,6 +87,18 @@ class AsciidocLinkCheckerTest {
         var outcome = AsciidocLinkChecker.check(roots(directory), directory.resolve(file));
         var findings = assertInstanceOf(Findings.class, outcome, "The checker ends with findings");
         return findings.findings();
+    }
+
+    private static List<DocumentFinding> findings(Path directory, String file,
+            AsciidocLinkChecker.TargetAccess access) {
+        var outcome = AsciidocLinkChecker.check(roots(directory), directory.resolve(file), access);
+        var findings = assertInstanceOf(Findings.class, outcome, "The checker ends with findings");
+        return findings.findings();
+    }
+
+    private static AsciidocLinkChecker.TargetAccess deniedTargetAt(Path refusedAt) {
+        return (roots, rawPath) -> new PathConfinement.Detailed(new Rejected(Reason.PROBE_DENIED),
+                refusedAt, null);
     }
 
     static Stream<Arguments> recordedSectionIds() throws Exception {
@@ -833,27 +848,44 @@ class AsciidocLinkCheckerTest {
         }
 
         @Test
-        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("reports an in-root denied probe as a target error with its own message")
+        void inRootDeniedProbeIsTargetError(@TempDir Path base) throws Exception {
+            var root = base.resolve("repo");
+            Files.createDirectories(root);
+            Files.writeString(root.resolve("source.adoc"), "See link:locked/target.txt[x].\n", UTF_8);
+            var refused = root.resolve("locked/target.txt");
+
+            var findings = findings(root, "source.adoc", deniedTargetAt(refused));
+            var finding = finding(findings, 1);
+
+            assertAll("The in-root denied probe",
+                    () -> assertEquals("asciidoc.target", finding.rule(),
+                            "An in-root denied probe is the target error"),
+                    () -> assertEquals(Severity.ERROR, finding.severity(),
+                            "An in-root denied probe is an error"),
+                    () -> assertTrue(finding.message().contains("cannot be read inside the project root"),
+                            "The message says the target cannot be read"),
+                    () -> assertTrue(finding.message().contains("filesystem probe was denied"),
+                            "The message names the denied probe"),
+                    () -> assertFalse(finding.message().contains(root.toString()),
+                            "The message names no absolute path"));
+        }
+
+        @Test
         @DisplayName("reports an outside target whose probe is denied as outside the roots")
         void deniedOutsideTargetProbeIsOutsideTheRoots(@TempDir Path base) throws Exception {
             var root = base.resolve("repo");
             Files.createDirectories(root);
-            var locked = base.resolve("locked");
-            Files.createDirectories(locked);
-            Files.writeString(locked.resolve("target.txt"), "x", UTF_8);
             Files.writeString(root.resolve("source.adoc"), "See link:../locked/target.txt[x].\n", UTF_8);
-            Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("---------"));
-            try {
-                assumeFalse(Files.isExecutable(locked), "The test process can bypass directory permissions");
-                var findings = findings(root, "source.adoc");
-                assertAll("The denied outside probe",
-                        () -> assertEquals("asciidoc.target-outside-roots", finding(findings, 1).rule(),
-                                "A denied outside probe uses the outside-roots rule"),
-                        () -> assertEquals(Severity.WARNING, finding(findings, 1).severity(),
-                                "The outside target is a warning"));
-            } finally {
-                Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwx------"));
-            }
+            var refused = base.resolve("locked/target.txt");
+
+            var findings = findings(root, "source.adoc", deniedTargetAt(refused));
+
+            assertAll("The denied outside probe",
+                    () -> assertEquals("asciidoc.target-outside-roots", finding(findings, 1).rule(),
+                            "A denied outside probe uses the outside-roots rule"),
+                    () -> assertEquals(Severity.WARNING, finding(findings, 1).severity(),
+                            "The outside target is a warning"));
         }
 
         @Test
@@ -909,10 +941,43 @@ class AsciidocLinkCheckerTest {
                             "A name too long is a missing target"),
                     () -> assertEquals(Severity.ERROR, finding(findings, 2).severity(),
                             "A name too long is an error"),
+                    () -> assertTrue(finding(findings, 2).message().contains("the name is too long"),
+                            "The message names the over-long name reason"),
                     () -> assertEquals("asciidoc.target", finding(findings, 3).rule(),
                             "A symlink loop is a missing target"),
                     () -> assertEquals(Severity.ERROR, finding(findings, 3).severity(),
-                            "A symlink loop is an error"));
+                            "A symlink loop is an error"),
+                    () -> assertTrue(finding(findings, 3).message().contains("symbolic link loop"),
+                            "The message names the symlink loop reason"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("reports a long name and a symlink loop outside the roots as warnings naming the reason")
+        void outsideCanonicalizationFailuresAreOutsideRootWarnings(@TempDir Path base) throws Exception {
+            var root = base.resolve("repo");
+            Files.createDirectories(root);
+            var outside = Files.createDirectories(base.resolve("outside"));
+            Files.createSymbolicLink(outside.resolve("loop-a"), outside.resolve("loop-b"));
+            Files.createSymbolicLink(outside.resolve("loop-b"), outside.resolve("loop-a"));
+            Files.writeString(root.resolve("source.adoc"), "See link:../" + "a".repeat(10_000)
+                    + "[long].\nSee link:../outside/loop-a[loop].\n", UTF_8);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The outside canonicalization failures",
+                    () -> assertEquals("asciidoc.target-outside-roots", finding(findings, 1).rule(),
+                            "An outside long name uses the outside-roots rule"),
+                    () -> assertEquals(Severity.WARNING, finding(findings, 1).severity(),
+                            "An outside long name is a warning"),
+                    () -> assertTrue(finding(findings, 1).message().contains("the name is too long"),
+                            "The outside long-name message names the reason"),
+                    () -> assertEquals("asciidoc.target-outside-roots", finding(findings, 2).rule(),
+                            "An outside symlink loop uses the outside-roots rule"),
+                    () -> assertEquals(Severity.WARNING, finding(findings, 2).severity(),
+                            "An outside symlink loop is a warning"),
+                    () -> assertTrue(finding(findings, 2).message().contains("symbolic link loop"),
+                            "The outside loop message names the reason"));
         }
 
         @Test

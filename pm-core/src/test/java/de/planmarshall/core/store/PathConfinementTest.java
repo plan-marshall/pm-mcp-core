@@ -20,14 +20,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.text.Normalizer;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -586,22 +588,46 @@ class PathConfinementTest {
     }
 
     @Nested
-    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("with a denied probe")
     class DeniedProbes {
 
+        private static PathConfinement.ProbeAccess deniedProbe(Path denied) {
+            return path -> {
+                if (path.normalize().equals(denied.normalize())) {
+                    throw new AccessDeniedException(path.toString());
+                }
+                return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            };
+        }
+
         @Test
-        @DisplayName("reports a denied probe as PROBE_DENIED")
-        void deniedProbeIsTyped() throws Exception {
-            var locked = Files.createDirectories(base.resolve("locked"));
+        @DisplayName("reports an in-root denied probe as PROBE_DENIED with its refused location")
+        void inRootDeniedProbeIsTyped() throws Exception {
+            var locked = Files.createDirectories(root.resolve("locked"));
             Files.writeString(locked.resolve("target.txt"), content());
-            Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("---------"));
-            try {
-                Assumptions.assumeFalse(Files.isExecutable(locked), "The test process can bypass permissions");
-                assertRejected(Reason.PROBE_DENIED, confine("../locked/target.txt"));
-            } finally {
-                Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwx------"));
-            }
+            var denied = locked.resolve("target.txt");
+
+            var detailed = PathConfinement.confineDetailed(roots, "locked/target.txt", deniedProbe(denied));
+
+            assertRejected(Reason.PROBE_DENIED, detailed.outcome());
+            assertAll("in-root probe refusal",
+                    () -> assertEquals(denied.normalize(), Objects.requireNonNull(detailed.refusedAt(),
+                            "The outcome carries a refused path").normalize(),
+                            "The refused path is the in-root probed path"));
+        }
+
+        @Test
+        @DisplayName("reports an outside denied probe as PROBE_DENIED with its refused location")
+        void outsideDeniedProbeIsTyped() {
+            var denied = outside.resolve("secret.txt");
+
+            var detailed = PathConfinement.confineDetailed(roots, "../outside/secret.txt", deniedProbe(denied));
+
+            assertRejected(Reason.PROBE_DENIED, detailed.outcome());
+            assertAll("outside probe refusal",
+                    () -> assertEquals(denied.normalize(), Objects.requireNonNull(detailed.refusedAt(),
+                            "The outcome carries a refused path").normalize(),
+                            "The refused path is the outside probed path"));
         }
     }
 
@@ -638,6 +664,15 @@ class PathConfinementTest {
                             "A missing canonical path should be a programming error"),
                     () -> assertThrows(NullPointerException.class, () -> new Rejected(null),
                             "A missing reason should be a programming error"));
+        }
+
+        @Test
+        @DisplayName("appends PROBE_DENIED as the last reason without an ordinal contract")
+        void probeDeniedIsTheLastReason() {
+            var reasons = Reason.values();
+
+            assertEquals(Reason.PROBE_DENIED, reasons[reasons.length - 1],
+                    "PROBE_DENIED should be appended as the last reason");
         }
 
         @Test

@@ -11,6 +11,8 @@ package de.planmarshall.core.store;
 
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
+import java.nio.file.FileSystemLoopException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
@@ -18,9 +20,11 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayDeque;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.ConfinementOutcome.Confined;
 import de.planmarshall.core.store.ConfinementOutcome.Reason;
@@ -73,6 +77,47 @@ public final class PathConfinement {
     /** A pointer file holds one path; a larger file is none. */
     private static final long POINTER_FILE_LIMIT = 8192;
 
+    /** How a canonicalization failure is classified for a diagnostic. */
+    public enum CanonicalizationFailure {
+
+        /** A path component exceeds the platform's name limit. */
+        NAME_TOO_LONG,
+
+        /** A symbolic link loop prevents resolution. */
+        SYMLINK_LOOP,
+
+        /** Any other I/O failure during canonicalization. */
+        OTHER
+    }
+
+    /**
+     * The detailed outcome of one confinement: the outcome, the path at which a probe was refused when known
+     * and the canonicalization failure class when canonicalization failed.
+     *
+     * @param outcome    the confinement outcome, never {@code null}
+     * @param refusedAt  the path where a denied probe or canonicalization failure occurred, or {@code null}
+     * @param failure    the canonicalization failure class, or {@code null}
+     * @since 0.1
+     */
+    public record Detailed(ConfinementOutcome outcome, @Nullable Path refusedAt,
+    @Nullable CanonicalizationFailure failure) {
+
+        /** @param outcome the confinement outcome */
+        public Detailed {
+            Objects.requireNonNull(outcome, "outcome");
+        }
+    }
+
+    /** The filesystem probe seam of the confinement; the default reads the platform filesystem. */
+    interface ProbeAccess {
+
+        /** @return the attributes of {@code path} without following a final symbolic link */
+        BasicFileAttributes readAttributes(Path path) throws IOException;
+
+        /** The platform probe used by the public confinement. */
+        ProbeAccess SYSTEM = path -> Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+    }
+
     /**
      * Decides whether a path lies inside the workspace.
      * <p>
@@ -85,28 +130,77 @@ public final class PathConfinement {
      * @return {@link Confined} with the canonical path, or {@link Rejected} with the reason
      */
     public static ConfinementOutcome confine(WorkspaceRoots roots, String rawPath) {
+        return confineDetailed(roots, rawPath).outcome();
+    }
+
+    /**
+     * Decides whether a path lies inside the workspace and reports where a denied probe or canonicalization
+     * failure occurred.
+     *
+     * @param roots   the enrolled root and the live linked worktrees, must not be {@code null}
+     * @param rawPath the path as text, absolute or relative to the enrolled root, must not be {@code null}
+     * @return the detailed outcome
+     */
+    public static Detailed confineDetailed(WorkspaceRoots roots, String rawPath) {
+        return confineDetailed(roots, rawPath, ProbeAccess.SYSTEM);
+    }
+
+    static Detailed confineDetailed(WorkspaceRoots roots, String rawPath, ProbeAccess probe) {
         Objects.requireNonNull(roots, "roots");
         Objects.requireNonNull(rawPath, "rawPath");
+        Objects.requireNonNull(probe, "probe");
         if (rawPath.indexOf('\0') >= 0) {
-            return new Rejected(Reason.UNPARSEABLE_PATH);
+            return rejected(Reason.UNPARSEABLE_PATH);
         }
         try {
             var root = roots.enrolledRoot().toRealPath();
-            var canonical = canonicalize(root.resolve(rawPath));
+            var canonical = canonicalize(root.resolve(rawPath), probe);
             if (canonical.isEmpty()) {
-                return new Rejected(Reason.PARENT_NAME_AFTER_MISSING_PART);
+                return rejected(Reason.PARENT_NAME_AFTER_MISSING_PART);
             }
             if (canonical.get().startsWith(root) || insideLinkedWorktree(canonical.get(), roots, root)) {
-                return new Confined(canonical.get());
+                return new Detailed(new Confined(canonical.get()), null, null);
             }
-            return new Rejected(Reason.OUTSIDE_WORKSPACE);
+            return rejected(Reason.OUTSIDE_WORKSPACE);
         } catch (InvalidPathException _) {
-            return new Rejected(Reason.UNPARSEABLE_PATH);
-        } catch (AccessDeniedException _) {
-            return new Rejected(Reason.PROBE_DENIED);
-        } catch (IOException _) {
-            return new Rejected(Reason.CANONICALIZATION_FAILED);
+            return rejected(Reason.UNPARSEABLE_PATH);
+        } catch (AccessDeniedException denied) {
+            return new Detailed(new Rejected(Reason.PROBE_DENIED), refusedPath(denied), null);
+        } catch (IOException failure) {
+            return new Detailed(new Rejected(Reason.CANONICALIZATION_FAILED), refusedPath(failure),
+                    canonicalizationFailure(failure));
         }
+    }
+
+    private static Detailed rejected(Reason reason) {
+        return new Detailed(new Rejected(reason), null, null);
+    }
+
+    private static @Nullable Path refusedPath(IOException exception) {
+        if (exception instanceof FileSystemException fileException && fileException.getFile() != null) {
+            try {
+                return Path.of(fileException.getFile());
+            } catch (InvalidPathException _) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static CanonicalizationFailure canonicalizationFailure(IOException exception) {
+        if (exception instanceof FileSystemLoopException) {
+            return CanonicalizationFailure.SYMLINK_LOOP;
+        }
+        var text = exception instanceof FileSystemException fileException && fileException.getReason() != null
+                ? fileException.getReason() : exception.getMessage();
+        var lower = text == null ? "" : text.toLowerCase(Locale.ROOT);
+        if (lower.contains("too many levels") || lower.contains("symbolic link") || lower.contains("loop")) {
+            return CanonicalizationFailure.SYMLINK_LOOP;
+        }
+        if (lower.contains("too long") || lower.contains("name too long")) {
+            return CanonicalizationFailure.NAME_TOO_LONG;
+        }
+        return CanonicalizationFailure.OTHER;
     }
 
     /**
@@ -116,10 +210,10 @@ public final class PathConfinement {
      *
      * @return the canonical path, or empty when a {@code ..} name follows the part that does not exist
      */
-    private static Optional<Path> canonicalize(Path path) throws IOException {
+    private static Optional<Path> canonicalize(Path path, ProbeAccess probe) throws IOException {
         var missing = new ArrayDeque<String>();
         var existing = path;
-        while (!exists(existing)) {
+        while (!exists(existing, probe)) {
             var parent = existing.getParent();
             if (parent == null) {
                 throw new NoSuchFileException(existing.toString());
@@ -142,9 +236,9 @@ public final class PathConfinement {
     /**
      * @return {@code false} only when nothing has this name; any other failure to look is passed on
      */
-    private static boolean exists(Path path) throws IOException {
+    private static boolean exists(Path path, ProbeAccess probe) throws IOException {
         try {
-            Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            probe.readAttributes(path);
             return true;
         } catch (NoSuchFileException _) {
             return false;

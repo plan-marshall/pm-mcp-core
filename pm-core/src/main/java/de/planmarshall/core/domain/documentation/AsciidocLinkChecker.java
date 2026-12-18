@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.domain.documentation;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -37,6 +38,7 @@ import de.planmarshall.core.store.ConfinementOutcome.Confined;
 import de.planmarshall.core.store.ConfinementOutcome.Reason;
 import de.planmarshall.core.store.ConfinementOutcome.Rejected;
 import de.planmarshall.core.store.PathConfinement;
+import de.planmarshall.core.store.PathConfinement.CanonicalizationFailure;
 import de.planmarshall.core.store.WorkspaceRoots;
 
 /**
@@ -110,9 +112,17 @@ public final class AsciidocLinkChecker {
     private static final Set<String> EXTERNAL_PREFIXES = Set.of("http://", "https://", "mailto:", "ftp://", "ftps://",
             "//", "data:");
 
+    @FunctionalInterface
+    interface TargetAccess {
+
+        PathConfinement.Detailed access(WorkspaceRoots roots, String rawPath);
+
+        TargetAccess SYSTEM = PathConfinement::confineDetailed;
+    }
+
     @Builder
     private record Scan(WorkspaceRoots roots, Path document, String file, AnchorCache anchors,
-    Map<String, String> defined, List<DocumentFinding> findings) {
+    Map<String, String> defined, List<DocumentFinding> findings, TargetAccess targetAccess) {
 
         private Scan {
             Objects.requireNonNull(roots, "roots");
@@ -121,20 +131,29 @@ public final class AsciidocLinkChecker {
             Objects.requireNonNull(anchors, "anchors");
             Objects.requireNonNull(defined, "defined");
             Objects.requireNonNull(findings, "findings");
+            Objects.requireNonNull(targetAccess, "targetAccess");
         }
     }
 
     private record AttributeEntry(String name, String value, boolean unset) {
     }
 
-    private record Resolution(@Nullable Path path, boolean outsideRoots) {
+    private record Resolution(@Nullable Path path, @Nullable Reason reason, boolean insideRoots,
+    @Nullable CanonicalizationFailure failure) {
 
         private static Resolution confined(Path path) {
-            return new Resolution(path, false);
+            return new Resolution(path, null, true, null);
         }
 
-        private static Resolution unresolved(boolean outsideRoots) {
-            return new Resolution(null, outsideRoots);
+        private static Resolution rejected(Reason reason, boolean insideRoots,
+                @Nullable CanonicalizationFailure failure) {
+            return new Resolution(null, reason, insideRoots, failure);
+        }
+
+        private boolean outsideRoots() {
+            return reason == Reason.OUTSIDE_WORKSPACE
+                    || reason == Reason.PROBE_DENIED && !insideRoots
+                    || reason == Reason.CANONICALIZATION_FAILED && !insideRoots;
         }
     }
 
@@ -154,6 +173,11 @@ public final class AsciidocLinkChecker {
      * @throws NullPointerException if an argument is {@code null}
      */
     public static DocumentVerbOutcome check(WorkspaceRoots roots, Path document) {
+        return check(roots, document, TargetAccess.SYSTEM);
+    }
+
+    static DocumentVerbOutcome check(WorkspaceRoots roots, Path document, TargetAccess targetAccess) {
+        Objects.requireNonNull(targetAccess, "targetAccess");
         var root = roots.enrolledRoot().toAbsolutePath().normalize();
         var source = document.toAbsolutePath().normalize();
         var file = displayPath(root, source);
@@ -168,7 +192,8 @@ public final class AsciidocLinkChecker {
                     DiagnosticText.sanitize("cannot read the document: " + reason))));
         }
         var text = ((BoundedDocumentRead.Document) read).text();
-        var scan = new Scan(roots, source, file, new AnchorCache(), new LinkedHashMap<>(), new ArrayList<>());
+        var scan = new Scan(roots, source, file, new AnchorCache(), new LinkedHashMap<>(), new ArrayList<>(),
+                targetAccess);
         var lines = text.split("\\R", -1);
         var blocks = new BlockTracker();
         for (int index = 0; index < lines.length; index++) {
@@ -268,14 +293,26 @@ public final class AsciidocLinkChecker {
         }
         var resolved = resolve(scan, targetDocument);
         if (resolved.outsideRoots()) {
-            addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS,
-                    "xref target '" + token + "' is outside the project roots");
+            var message = resolved.reason() == Reason.CANONICALIZATION_FAILED
+                    ? "xref target is outside the project roots: " + failurePhrase(resolved.failure())
+                            + namedTarget(token)
+                    : "xref target '" + token + "' is outside the project roots";
+            addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS, message);
+            return;
+        }
+        if (resolved.reason() == Reason.PROBE_DENIED) {
+            addFinding(scan, line, Severity.ERROR, RULE_TARGET,
+                    "xref target cannot be read inside the project root: the filesystem probe was denied"
+                            + namedTarget(token));
             return;
         }
         var targetPath = resolved.path();
         if (targetPath == null || !Files.isRegularFile(targetPath)) {
-            addFinding(scan, line, Severity.ERROR, RULE_XREF,
-                    "xref target document '" + token + "' does not exist");
+            var message = resolved.reason() == Reason.CANONICALIZATION_FAILED
+                    ? "xref target document does not exist inside the project root: "
+                            + failurePhrase(resolved.failure()) + namedTarget(token)
+                    : "xref target document '" + token + "' does not exist";
+            addFinding(scan, line, Severity.ERROR, RULE_XREF, message);
             return;
         }
         if (!anchor.isEmpty()) {
@@ -437,13 +474,46 @@ public final class AsciidocLinkChecker {
             target = withImagesDirectory(scan.defined(), target);
         }
         var resolved = resolve(scan, target);
+        if (resolved.path() != null) {
+            if (!Files.exists(resolved.path())) {
+                addFinding(scan, line, Severity.ERROR, RULE_TARGET,
+                        kind + " target '" + token + "' does not exist inside the project root");
+            }
+            return;
+        }
         if (resolved.outsideRoots()) {
-            addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS,
-                    kind + " target '" + token + "' is outside the project roots");
-        } else if (resolved.path() == null || !Files.exists(resolved.path())) {
+            var message = resolved.reason() == Reason.CANONICALIZATION_FAILED
+                    ? kind + " target is outside the project roots: " + failurePhrase(resolved.failure())
+                            + namedTarget(token)
+                    : kind + " target '" + token + "' is outside the project roots";
+            addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS, message);
+        } else if (resolved.reason() == Reason.PROBE_DENIED) {
+            addFinding(scan, line, Severity.ERROR, RULE_TARGET,
+                    kind + " target cannot be read inside the project root: the filesystem probe was denied"
+                            + namedTarget(token));
+        } else if (resolved.reason() == Reason.CANONICALIZATION_FAILED) {
+            addFinding(scan, line, Severity.ERROR, RULE_TARGET,
+                    kind + " target does not exist inside the project root: "
+                            + failurePhrase(resolved.failure()) + namedTarget(token));
+        } else {
             addFinding(scan, line, Severity.ERROR, RULE_TARGET,
                     kind + " target '" + token + "' does not exist inside the project root");
         }
+    }
+
+    private static String namedTarget(String token) {
+        return " (target '" + token + "')";
+    }
+
+    private static String failurePhrase(@Nullable CanonicalizationFailure failure) {
+        if (failure == null) {
+            return "the path cannot be resolved";
+        }
+        return switch (failure) {
+            case NAME_TOO_LONG -> "the name is too long";
+            case SYMLINK_LOOP -> "a symbolic link loop prevents resolution";
+            case OTHER -> "the path cannot be resolved";
+        };
     }
 
     private static String withImagesDirectory(Map<String, String> defined, String path) {
@@ -501,15 +571,44 @@ public final class AsciidocLinkChecker {
     private static Resolution resolve(Scan scan, String target) {
         try {
             var candidate = scan.document().getParent().resolve(target);
-            var outcome = PathConfinement.confine(scan.roots(), candidate.toString());
-            if (outcome instanceof Confined(var path)) {
+            var detail = scan.targetAccess().access(scan.roots(), candidate.toString());
+            if (detail.outcome() instanceof Confined(var path)) {
                 return Resolution.confined(path);
             }
-            var outside = outcome instanceof Rejected(var reason)
-                    && (reason == Reason.OUTSIDE_WORKSPACE || reason == Reason.PROBE_DENIED);
-            return Resolution.unresolved(outside);
+            if (detail.outcome() instanceof Rejected(var reason)) {
+                return Resolution.rejected(reason, isInsideRoots(scan.roots(), detail.refusedAt()),
+                        detail.failure());
+            }
+            return Resolution.rejected(Reason.CANONICALIZATION_FAILED, false, null);
         } catch (InvalidPathException _) {
-            return Resolution.unresolved(false);
+            return Resolution.rejected(Reason.UNPARSEABLE_PATH, false, null);
+        }
+    }
+
+    private static boolean isInsideRoots(WorkspaceRoots roots, @Nullable Path refusedAt) {
+        if (refusedAt == null) {
+            return false;
+        }
+        var candidate = refusedAt.toAbsolutePath().normalize();
+        if (underRoot(candidate, roots.enrolledRoot())) {
+            return true;
+        }
+        for (var worktree : roots.liveWorktrees()) {
+            if (underRoot(candidate, worktree)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean underRoot(Path candidate, Path root) {
+        if (candidate.startsWith(root.toAbsolutePath().normalize())) {
+            return true;
+        }
+        try {
+            return candidate.startsWith(root.toRealPath());
+        } catch (IOException | InvalidPathException _) {
+            return false;
         }
     }
 
