@@ -42,16 +42,21 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The candidate's removed lines are blamed at the plan's base commit through the {@link BlamePort} this class
  * declares. The blame port is the only route to git blame; its adapter over {@code PLAN-PV-01} D4's {@code git.blame}
- * is owed to {@code plan-marshall-mcp} (H1, F-21), because {@code pm-workflow} cannot call {@code GitOperations}. The
- * earlier security finding and its fix commit are read through {@link ArchivedFindingsReader} (deliverable 3's port):
- * a per-round record names the findings its round carried and its fix commit, and the finding must be a
- * {@code security_audit} finding resolved {@code fixed}. No edge exists to {@code PLAN-CL-41}.
+ * is owed to {@code plan-marshall-mcp} (H1, F-21), because {@code pm-workflow} cannot call {@code GitOperations}.
+ * The earlier security finding and its fix commit are read through {@link ArchivedFindingsReader} (deliverable 3's
+ * port):
+ * the reader hands every ledger version of a plan's findings, and the last record of a finding id is its current
+ * record ({@code FindingLedger.current}); a per-round record names the findings its round carried and its fix commit,
+ * and the current finding must be a {@code security_audit} finding resolved {@code fixed}. No edge exists to
+ * {@code PLAN-CL-41}.
  * <p>
  * The filed finding is blocking, names the earlier finding, its plan and its fix commit in its summary, and carries the
  * earlier finding's severity. Detection of the removed guard itself stays the surfacer's; when no earlier security fix
- * added the removed lines the candidate is unchanged ({@link Unchanged}); an unreadable blame, or an archive
- * that could not be read when no earlier fix matched, leaves the candidate unchanged and reports the reason
- * ({@link Unreadable}). The caller files the returned finding through its findings write seam.
+ * added the removed lines the candidate is unchanged ({@link Unchanged}); an unreadable blame leaves the candidate
+ * unchanged and reports the reason ({@link Unreadable}), and an unreadable archive does so only when no readable archive
+ * matched an earlier fix (a match wins). The caller files the returned finding through its findings write seam; the
+ * finding is server-filed, not model-filed, and carries the candidate's file path at its raised head, so the assembly's
+ * filing route must accept it when the head deleted the whole file (model-filing grounding refuses an absent path).
  *
  * @since 0.1
  */
@@ -158,7 +163,7 @@ public final class SecurityGuardRemoved {
     private static void addPlanFixes(Plan plan, List<EarlierFix> fixes) {
         var findingsById = new HashMap<String, Finding>();
         for (var finding : plan.findings()) {
-            findingsById.putIfAbsent(finding.findingId(), finding);
+            findingsById.put(finding.findingId(), finding);
         }
         for (var round : plan.roundRecords()) {
             addRoundFixes(plan, round, findingsById, fixes);

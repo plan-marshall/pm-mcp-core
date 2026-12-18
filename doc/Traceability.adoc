@@ -2255,13 +2255,15 @@ link:../pm-workflow/doc/adr/workflow-onboarding/001-the-auto-run-vocabulary-and-
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-28[PM-WF-28]
 
-Implementation (the security audit calibration: the severity cap table as the declaration `security_severity_caps` of
-`phase-6-finalize` with its compiled bound, the calibration of a security-audit finding's evidence level and severity at
-filing, the threat-model facts, the security history over the archive reader port, and the removed-guard rule that
-files a blocking `self_review` finding of type `security_guard_removed`; the security-audit task's text and facts
-rendering, the shipped `security_severity_caps` declaration of `phase-6-finalize.pmwf`, the git read adapter for the
-threat model, the blame adapter over `git.blame` and the round-record adapter where it lies outside `pm-core` are owed
-to `plan-marshall-mcp`):
+Implementation (the security audit calibration helper: the severity cap table as the declaration
+`security_severity_caps` of `phase-6-finalize` with its compiled bound, the calibration of a security-audit finding's
+evidence level and severity, the threat-model facts, the security history over the archive reader port, and the
+removed-guard rule that files a blocking `self_review` finding of type `security_guard_removed`; the filing caller
+that applies the calibration to a finding, the security-audit task's text and facts rendering, the shipped
+`security_severity_caps` declaration of `phase-6-finalize.pmwf`, the git read adapter for the threat model, the blame
+adapter over `git.blame`, the round-record adapter where it lies outside `pm-core`, the assembly filing route's
+acceptance of a server-filed removed-guard finding when the head deleted the whole file, and the removed-guard detector
+of the self-review surfacer are owed to `plan-marshall-mcp`):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/SecurityCalibration.java[SecurityCalibration],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/DeclarationBounds.java[DeclarationBounds],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ThreatModelFacts.java[ThreatModelFacts],

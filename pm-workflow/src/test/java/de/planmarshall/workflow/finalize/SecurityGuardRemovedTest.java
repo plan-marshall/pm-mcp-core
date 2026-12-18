@@ -208,6 +208,31 @@ class SecurityGuardRemovedTest {
             verify(archive);
             verify(blame);
         }
+
+        @Test
+        @DisplayName("the current version of an earlier finding decides the fix")
+        void currentVersionOfEarlierFindingDecidesTheFix() {
+            var fixCommit = sha();
+            var earlierPlan = planId(1);
+            var earlierId = findingId(11);
+            var base = sha();
+            var head = sha();
+            var file = "src/App.java";
+            var plan = new Plan(earlierPlan,
+                    List.of(earlierFinding(earlierId, Severity.MAJOR, Resolution.PENDING),
+                            earlierFinding(earlierId, Severity.MINOR, Resolution.FIXED)),
+                    List.of(new RoundRecord(1, List.of(earlierId), fixCommit)));
+            var archive = archiveReader(new Archive(List.of(plan), List.of()));
+            var blame = blamePort(base, file, new BlameRead.Lines(List.of(new BlamedLine(12, fixCommit))));
+            var candidate = candidate(file, base, head, 12);
+
+            var outcome = rule(archive, findingId(99), Instant.EPOCH).file(candidate, blame);
+
+            var filed = assertInstanceOf(Filed.class, outcome, "the current fixed finding files the guard");
+            assertEquals(Severity.MINOR, filed.finding().severity(), "the current version's severity is carried");
+            verify(archive);
+            verify(blame);
+        }
     }
 
     @Nested

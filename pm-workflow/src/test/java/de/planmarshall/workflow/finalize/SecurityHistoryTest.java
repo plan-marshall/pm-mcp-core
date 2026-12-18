@@ -220,6 +220,37 @@ class SecurityHistoryTest {
         }
 
         @Test
+        @DisplayName("repeated ledger records fold to each finding's current version")
+        void repeatedLedgerRecordsFoldToCurrentVersion() {
+            var footprintFile = file("App");
+            var planId = planId(0);
+            var pendingSummary = summary(1);
+            var firstFixedSummary = summary(2);
+            var currentSummary = summary(3);
+            var otherSummary = summary(4);
+            var findings = List.of(
+                    finding("F-1", Resolution.PENDING, FindingSourceKind.SECURITY_AUDIT, footprintFile, 10,
+                            pendingSummary, AT.plusSeconds(1)),
+                    finding("F-1", Resolution.FIXED, FindingSourceKind.SECURITY_AUDIT, footprintFile, 10,
+                            firstFixedSummary, AT.plusSeconds(2)),
+                    finding("F-1", Resolution.FIXED, FindingSourceKind.SECURITY_AUDIT, footprintFile, 10,
+                            currentSummary, AT.plusSeconds(3)),
+                    finding("F-2", Resolution.FIXED, FindingSourceKind.SECURITY_AUDIT, footprintFile, 20,
+                            otherSummary, AT));
+            var reader = reader(new Archive(List.of(new Plan(planId, findings, List.of())), List.of()));
+
+            var history = SecurityHistory.read(List.of(footprintFile), reader);
+
+            assertAll(
+                    () -> assertEquals(2, history.total(), "a repeated finding counts once only"),
+                    () -> assertEquals(2, history.entries().size(), "only current versions enter the history"),
+                    () -> assertEquals(List.of(currentSummary, otherSummary),
+                            history.entries().stream().map(Entry::summary).toList(),
+                            "the last record of a finding is current"));
+            verify(reader);
+        }
+
+        @Test
         @DisplayName("the fix commit comes from the per-round record and is unknown otherwise")
         void fixCommitComesFromTheRoundRecord() {
             var fixedSha = sha();
@@ -331,8 +362,10 @@ class SecurityHistoryTest {
                     () -> assertTrue(valid.value().contains(":3"), "the rendered entry names the line"));
             assertThrows(NullPointerException.class, () -> new Entry(null, file("App"), 3, planId(0), sha),
                     "an entry needs a summary");
-            assertThrows(IllegalArgumentException.class, () -> new Entry(" ", file("App"), 3, planId(0), sha),
-                    "a blank summary is refused");
+            assertThrows(IllegalArgumentException.class, () -> new Entry("", file("App"), 3, planId(0), sha),
+                    "an empty summary is refused");
+            assertEquals(" ", new Entry(" ", file("App"), 3, planId(0), sha).summary(),
+                    "a whitespace summary matches the finding contract");
             assertThrows(IllegalArgumentException.class, () -> new Entry(summary(1), file("App"), 0, planId(0), sha),
                     "a line below one is refused");
             assertThrows(IllegalArgumentException.class,

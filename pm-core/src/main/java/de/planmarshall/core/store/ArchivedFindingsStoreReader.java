@@ -12,8 +12,10 @@ package de.planmarshall.core.store;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -31,9 +33,10 @@ import de.planmarshall.core.spi.ArchivedFindingsReader;
  * versioned line reader ({@link JsonlStoreFile}).
  * <p>
  * A missing archive directory is an empty archive, never an unreadable one. An archive root that is a symbolic link, is
- * no directory or cannot be listed is named {@code archive} in the unreadable list; a plan directory that is a symbolic
- * link, whose ledger exists and cannot be read, or whose ledger holds a refused line is named by its plan id and
- * contributes no findings (never a partial history). An archive entry that is no directory is no plan and is skipped.
+ * no directory or cannot be inspected or listed is named {@code archive} in the unreadable list; a plan directory that
+ * is a symbolic link, cannot be inspected, whose ledger exists and cannot be read, or whose ledger holds a refused
+ * line is named by its plan id and contributes no findings (never a partial history). An archive entry that is no
+ * directory is no plan and is skipped.
  * <p>
  * The per-round record of {@code PLAN-CL-41} deliverable 5 has not landed yet, so the reader answers no round records;
  * a finding without a round record is listed by {@code SecurityHistory} with its fix commit stated as unknown. The
@@ -71,11 +74,20 @@ public final class ArchivedFindingsStoreReader implements ArchivedFindingsReader
 
     private Optional<Plan> readPlan(Path entry, List<String> unreadable) {
         var planId = entry.getFileName().toString();
-        if (Files.isSymbolicLink(entry)) {
+        BasicFileAttributes attributes;
+        try {
+            attributes = Files.readAttributes(entry, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        } catch (NoSuchFileException _) {
+            return Optional.empty();
+        } catch (IOException _) {
             unreadable.add(planId);
             return Optional.empty();
         }
-        if (!Files.isDirectory(entry)) {
+        if (attributes.isSymbolicLink()) {
+            unreadable.add(planId);
+            return Optional.empty();
+        }
+        if (!attributes.isDirectory()) {
             return Optional.empty();
         }
         var findings = readFindings(planId, entry);
@@ -87,14 +99,16 @@ public final class ArchivedFindingsStoreReader implements ArchivedFindingsReader
     }
 
     private static List<Path> entries(Path archiveDirectory, List<String> unreadable) {
-        if (Files.isSymbolicLink(archiveDirectory)) {
+        BasicFileAttributes attributes;
+        try {
+            attributes = Files.readAttributes(archiveDirectory, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        } catch (NoSuchFileException _) {
+            return List.of();
+        } catch (IOException _) {
             unreadable.add(ARCHIVE_NAME);
             return List.of();
         }
-        if (!Files.exists(archiveDirectory)) {
-            return List.of();
-        }
-        if (!Files.isDirectory(archiveDirectory)) {
+        if (attributes.isSymbolicLink() || !attributes.isDirectory()) {
             unreadable.add(ARCHIVE_NAME);
             return List.of();
         }

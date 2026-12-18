@@ -46,9 +46,11 @@ import org.jspecify.annotations.Nullable;
  * empty history states {@code security_history: empty}.
  * <p>
  * The order is newest first by the finding's creation instant ({@link Finding#createdAt()}), with the plan id and the
- * finding id as deterministic tie-breakers. Only a finding of source {@link FindingSourceKind#SECURITY_AUDIT} with
- * resolution {@link Resolution#FIXED} whose {@code file_path} is one of the footprint files enters the history; a
- * finding without a file path, of another source or of another resolution is left out.
+ * finding id as deterministic tie-breakers. The port hands every readable record of a plan's findings ledger; the last
+ * record of a finding id is its current record ({@code FindingLedger.current}), and only the current record is
+ * selected. Only a finding of source {@link FindingSourceKind#SECURITY_AUDIT} with resolution
+ * {@link Resolution#FIXED} whose {@code file_path} is one of the footprint files enters the history; a finding
+ * without a file path, of another source or of another resolution is left out.
  *
  * @since 0.1
  */
@@ -95,15 +97,15 @@ public class SecurityHistory {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}
-         * @throws IllegalArgumentException if the summary, file or plan id is blank, the line is below 1, or the fix
-         *                                  commit is set and is not a 40-digit lower-case SHA
+         * @throws IllegalArgumentException if the summary is empty, the file or plan id is blank, the line is below 1,
+         *                                  or the fix commit is set and is not a 40-digit lower-case SHA
          */
         public Entry {
             Objects.requireNonNull(summary, "summary");
             Objects.requireNonNull(filePath, "filePath");
             Objects.requireNonNull(planId, "planId");
-            if (summary.isBlank() || filePath.isBlank() || planId.isBlank()) {
-                throw new IllegalArgumentException("summary, filePath and planId must not be blank");
+            if (summary.isEmpty() || filePath.isBlank() || planId.isBlank()) {
+                throw new IllegalArgumentException("the summary must not be empty and the file and plan id not blank");
             }
             if (line != null && line < 1) {
                 throw new IllegalArgumentException("line must be at least 1");
@@ -214,7 +216,7 @@ public class SecurityHistory {
         var candidates = new ArrayList<Candidate>();
         for (var plan : archive.plans()) {
             var fixes = fixCommits(plan);
-            for (var finding : plan.findings()) {
+            for (var finding : currentFindings(plan)) {
                 if (qualifies(finding, footprint)) {
                     var fixCommit = fixes.getOrDefault(finding.findingId(), Optional.empty()).orElse(null);
                     candidates.add(new Candidate(finding.createdAt(), finding.findingId(),
@@ -234,6 +236,14 @@ public class SecurityHistory {
                 && finding.resolution() == Resolution.FIXED
                 && finding.filePath() != null
                 && footprint.contains(finding.filePath());
+    }
+
+    private static Collection<Finding> currentFindings(Plan plan) {
+        var current = new LinkedHashMap<String, Finding>();
+        for (var finding : plan.findings()) {
+            current.put(finding.findingId(), finding);
+        }
+        return current.values();
     }
 
     private static Map<String, Optional<String>> fixCommits(Plan plan) {

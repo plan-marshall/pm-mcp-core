@@ -31,10 +31,12 @@ and the `security_guard_removed`-only-`FIX` rule of `DispositionSeam` (`Security
 `DeclarationBoundsTest`, `ThreatModelFactsTest`, `SecurityHistoryTest`, `SecurityGuardRemovedTest`,
 `DispositionSeamTest`, `ArchivedFindingsReaderTest`, `ArchivedFindingsStoreReaderTest`). Still owed: the adapter of
 the grounding port over `GitOperations.readFile` with `commonDir` and its wiring into the filing path
-(`plan-marshall-mcp`), the remainder of `PM-WATCH-STORE-57`; the security-audit task text and the rendering of its
-facts, the shipped `security_severity_caps` declaration of `phase-6-finalize.pmwf`, the git read adapter of the threat
-model, the blame adapter over `git.blame`, the round-record adapter if it lies outside `pm-core`, and the
-removed-guard detector of the self-review surfacer (`plan-marshall-mcp`).
+(`plan-marshall-mcp`), the remainder of `PM-WATCH-STORE-57`; the caller that applies `SecurityCalibration` to a
+finding at filing, the security-audit task text and the rendering of its facts, the shipped
+`security_severity_caps` declaration of `phase-6-finalize.pmwf`, the git read adapter of the threat model, the blame
+adapter over `git.blame`, the round-record adapter if it lies outside `pm-core`, the assembly filing route's
+acceptance of a server-filed removed-guard finding when the head deleted the whole file, and the removed-guard detector
+of the self-review surfacer (`plan-marshall-mcp`).
 
 Left out: the finalize pipeline and the barrier (link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]).
 

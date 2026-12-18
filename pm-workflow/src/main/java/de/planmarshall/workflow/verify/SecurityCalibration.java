@@ -27,8 +27,9 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The security-audit calibration at filing (Phase Workflows § Security Audit Calibration, items 2 and 3): the
- * evidence level a finding earns and the severity its calibration facts allow.
+ * The pure security-audit calibration helper (Phase Workflows § Security Audit Calibration, items 2 and 3): the
+ * evidence level a finding earns and the severity its calibration facts allow. The caller that applies it to a finding
+ * at filing is owed to {@code plan-marshall-mcp}.
  * <p>
  * The calibration is pure: the finding, the cap table and the plan's build jobs arrive as values. Only a
  * {@code security_audit} finding is calibrated; every other finding keeps its mapped severity unchanged.
@@ -198,7 +199,7 @@ public class SecurityCalibration {
     }
 
     /**
-     * Calibrates one finding at filing: the effective evidence level and the severity the cap table allows.
+     * Calibrates one finding: the effective evidence level and the severity the cap table allows.
      *
      * @param finding       the finding as submitted
      * @param caps          the cap table in declaration order
