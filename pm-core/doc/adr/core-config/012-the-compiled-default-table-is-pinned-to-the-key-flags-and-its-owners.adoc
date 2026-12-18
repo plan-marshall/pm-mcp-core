@@ -29,6 +29,13 @@ specification-pinned constant that is no effective key: the review rate-window f
 row. `CompiledDefaultsTest` pins the key set in both directions, every value to its owner, the one pinned constant and
 the digest's behaviour. The row's digest is the SHA-256 over its canonical serialization and enters `config_hash`.
 
+The operator reviewed the table at the outline of PLAN-CL-86 (operator decision 2026-12-11, grilling pass G15) and
+answered "Approve as listed"; no value was changed. The three outline decisions of that landing are recorded here:
+the resolver takes the machine-level values as caller input, not by reading a store (ADR 013); the format-version pin
+covers `pm-workflow` beside `pm-core` and `pm-runtime`; and the checkout check is a `pm-core` port for `project.json`
+and `workflow.json` whose `UnitVerifier` no production class implements yet (owed to `plan-marshall-mcp`, which
+wires it and supplies the unit verification of the checkout's workflow units).
+
 == Alternatives Considered
 
 * *Add a default value to `EffectiveConfigKey`*: not taken. The record and its callers stay unchanged, and a value beside
@@ -39,10 +46,14 @@ the digest's behaviour. The row's digest is the SHA-256 over its canonical seria
 == Consequences
 
 * A new compiled default needs a row, its owner and the owner's pin test.
-* A changed owner constant fails the pin test until the row changes, and a changed row fails the digest test.
-* The table's second part stays closed at the one floor constant; the review-bot rate-window store reads that
-  constant (`ReviewBotWindows.compiledFloorSeconds()`), and the attempt ceiling and window decisions live in
-  `core.store` beside the review-bot windows; the re-review completion allowance and timeout are not built there.
+* A changed owner constant fails the pin test until the row changes. A changed row changes `CompiledDefaults.digest()`
+  and the computed `config_hash`; `CompiledDefaultsTest` compares constructed copies of the table and pins no literal
+  digest, so the literal digest of a row is not fixed by a test here — the value and owner pins and the hash behaviour
+  are.
+* The table's second part stays closed at the one floor constant, declared in `CompiledDefaults` itself
+  (`REVIEW_RATE_WINDOW_FLOOR_SECONDS`) and read by `ReviewBotWindows.compiledFloorSeconds()`; no other plan declares
+  it. The attempt ceiling and window decisions live in `core.store` beside the review-bot windows; the re-review
+  completion allowance and timeout are not built there.
 
 == Source
 

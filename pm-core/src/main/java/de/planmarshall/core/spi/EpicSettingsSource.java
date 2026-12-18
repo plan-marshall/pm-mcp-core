@@ -19,12 +19,20 @@ package de.planmarshall.core.spi;
  */
 public interface EpicSettingsSource {
 
-    /** @return the resolved {@code epic.parallelization_scope}, at least 1 */
-    int parallelizationScope();
+    /**
+     * The three settings resolved from one snapshot, so an edit between two reads can never mix values of two
+     * revisions into one epic header.
+     *
+     * @param parallelizationScope the resolved {@code epic.parallelization_scope}, at least 1
+     * @param autoStart            the resolved {@code epic.auto_start}
+     * @param overlapMaxFiles      the resolved {@code epic.overlap_max_files}, 0 to 20
+     * @since 0.1
+     */
+    record Values(int parallelizationScope, boolean autoStart, int overlapMaxFiles) {
+    }
 
-    /** @return the resolved {@code epic.auto_start} */
-    boolean autoStart();
-
-    /** @return the resolved {@code epic.overlap_max_files}, 0 to 20 */
-    int overlapMaxFiles();
+    /**
+     * @return the three resolved settings from one snapshot
+     */
+    Values values();
 }

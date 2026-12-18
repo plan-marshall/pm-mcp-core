@@ -11,6 +11,7 @@ package de.planmarshall.core.store;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -151,6 +152,103 @@ public final class PendingEntryStore {
     }
 
     /**
+     * Creates the parent directories of one file of the entry's source directory, refusing a path that passes through
+     * a symbolic link below the source directory. Every directory is created one component at a time without following
+     * links, so an intermediate symbolic link cannot make the caller create a directory outside the workspace.
+     *
+     * @param entryId          the entry
+     * @param relativeToSources the file's path relative to the source directory, normalized
+     * @throws IllegalArgumentException if the path is not normalized, lies outside the source directory, or an
+     *                                  existing component is a symbolic link or not a directory
+     * @throws UncheckedIOException     if a directory cannot be created
+     */
+    public void createSourceParent(EntryId entryId, String relativeToSources) {
+        Objects.requireNonNull(entryId, ENTRY_ID_ARGUMENT);
+        Objects.requireNonNull(relativeToSources, "relativeToSources");
+        if (!JournalScope.isStorePath(relativeToSources)) {
+            throw new IllegalArgumentException("'relativeToSources' is not a normalized source path: "
+                    + relativeToSources);
+        }
+        var base = scope.resolve(entryPath(entryId, SOURCES));
+        var store = scope.resolveWithoutLinks(entryPath(entryId, SOURCES + "/" + relativeToSources));
+        var target = Objects.requireNonNull(store.getParent(), "parent");
+        if (!target.startsWith(base)) {
+            throw new IllegalArgumentException(
+                    "The source parent %s leaves the source directory %s".formatted(target, base));
+        }
+        try {
+            var current = base;
+            var baseReal = ensureSourceBase(base);
+            for (var segment : base.relativize(target)) {
+                current = ensureSourceSegment(current.resolve(segment), baseReal, relativeToSources);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("The source directory cannot be created: " + target, e);
+        }
+    }
+
+    private Path ensureSourceBase(Path base) throws IOException {
+        var created = false;
+        if (!Files.exists(base, LinkOption.NOFOLLOW_LINKS)) {
+            created = createDirectory(base);
+        } else if (Files.isSymbolicLink(base)) {
+            throw new JournalScope.SymbolicLinkRefusal(
+                    "The source base is a symbolic link: " + base);
+        } else if (!Files.isDirectory(base, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IllegalArgumentException("The source base %s is not a directory".formatted(base));
+        }
+        var baseReal = base.toRealPath();
+        if (!baseReal.startsWith(scope.pathBase().toRealPath())) {
+            if (created) {
+                deleteCreatedDirectory(base);
+            }
+            throw new JournalScope.SymbolicLinkRefusal(
+                    "The source base %s lies outside the workspace".formatted(base));
+        }
+        return baseReal;
+    }
+
+    private static Path ensureSourceSegment(Path current, Path baseReal, String relativeToSources) throws IOException {
+        if (Files.isSymbolicLink(current)) {
+            throw new JournalScope.SymbolicLinkRefusal(
+                    "Source path '%s' passes through the symbolic link %s".formatted(relativeToSources, current));
+        }
+        var created = false;
+        if (!Files.exists(current, LinkOption.NOFOLLOW_LINKS)) {
+            created = createDirectory(current);
+        } else if (!Files.isDirectory(current, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IllegalArgumentException("The source parent %s is not a directory".formatted(current));
+        }
+        if (!current.toRealPath().startsWith(baseReal)) {
+            if (created) {
+                deleteCreatedDirectory(current);
+            }
+            throw new JournalScope.SymbolicLinkRefusal(
+                    "The source parent %s lies outside the source base".formatted(current));
+        }
+        return current;
+    }
+
+    private static void deleteCreatedDirectory(Path directory) throws IOException {
+        if (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+            Files.deleteIfExists(directory);
+        }
+    }
+
+    private static boolean createDirectory(Path directory) throws IOException {
+        try {
+            Files.createDirectory(directory);
+            return true;
+        } catch (FileAlreadyExistsException _) {
+            if (Files.isSymbolicLink(directory) || !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+                throw new JournalScope.SymbolicLinkRefusal(
+                        "The source parent is not a directory or is a symbolic link: " + directory);
+            }
+            return false;
+        }
+    }
+
+    /**
      * @param entryId an entry
      * @return the manifest of the entry's source directory, absolute and normalized
      */
@@ -248,7 +346,10 @@ public final class PendingEntryStore {
     }
 
     /**
-     * Adds the new content of an existing entry's manifest as a replace target to a transaction of the workspace.
+     * Adds the new content of an existing entry's manifest as a replace target to a transaction of the workspace. A
+     * caller composing more than one manifest mutation reads, stages and commits one transaction at a time: two
+     * transactions staged from one manifest snapshot would each replace the whole file and the later commit would drop
+     * the earlier entry.
      *
      * @param transaction an open transaction of the workspace scope
      * @param entryId     the entry

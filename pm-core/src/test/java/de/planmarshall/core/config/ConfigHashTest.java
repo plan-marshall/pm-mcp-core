@@ -10,6 +10,7 @@
 package de.planmarshall.core.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -118,25 +119,42 @@ class ConfigHashTest {
                 "A reordered map and file input should keep the hash");
     }
 
+    /**
+     * No production class builds {@link EffectiveConfiguration} from a resolution, the files and the units today:
+     * {@code pm://project/config} is owed outside. This test therefore builds the record itself and asserts its content
+     * against the resolution and the readings rather than its size only; what it does not prove is that any production
+     * producer lists the entries and findings in that order.
+     */
     @Test
     @DisplayName("Should list every entry with its source and every finding with its location")
     void shouldListEveryEntryAndFinding() {
         var files = files("{\"format_version\":1,\"branch_prefix\":\"feature/\"}", "{\"format_version\":1}",
                 "{\"format_version\":1,\"revision\":0,\"qualification\":{\"agreement_level\":101}}");
         var resolution = resolution(files, Map.of());
-        var findings = new ArrayList<ConfigFinding>();
-        files.forEach(reading -> findings.addAll(reading.findings()));
-        findings.addAll(resolution.findings());
+        var expectedFindings = new ArrayList<ConfigFinding>();
+        files.forEach(reading -> expectedFindings.addAll(reading.findings()));
+        expectedFindings.addAll(resolution.findings());
         var configuration = EffectiveConfiguration.builder().configHash(ConfigHash.compute(resolution,
                 units("d".repeat(64)), Map.of(), files))
-                .entries(resolution.entries()).units(units("d".repeat(64))).findings(findings).build();
+                .entries(resolution.entries()).units(units("d".repeat(64))).findings(expectedFindings).build();
 
-        assertEquals(resolution.entries().size(), configuration.entries().size(),
-                "The read model should list every resolved entry");
+        assertTrue(files.get(2).findings().stream().anyMatch(finding -> finding.code() == ConfigFinding.Code.VALUE_OUT_OF_DOMAIN
+                        && "local-config.json".equals(finding.file())
+                        && "/qualification/agreement_level".equals(finding.pointer())),
+                "The fixture should raise the out-of-domain operator finding");
+        assertTrue(resolution.findings().stream().anyMatch(finding -> finding.code() == ConfigFinding.Code.REDUNDANT_CONFIG_KEY
+                        && "project.json".equals(finding.file())
+                        && "/branch_prefix".equals(finding.pointer())),
+                "The fixture should raise the redundant project finding");
+        assertFalse(configuration.findings().isEmpty(), "The read model should carry the findings");
+        assertEquals(resolution.entries(), configuration.entries(),
+                "The read model should list the resolved entries in order");
+        assertEquals(expectedFindings, configuration.findings(),
+                "The read model should list every file and resolution finding");
         assertTrue(configuration.entries().stream().allMatch(entry -> entry.source() != null),
                 "Every entry should carry its source");
-        assertTrue(configuration.findings().stream().anyMatch(finding -> finding.pointer() != null
-                        && "local-config.json".equals(finding.file())),
+        assertTrue(configuration.findings().stream().allMatch(finding -> finding.file() != null
+                        && finding.pointer() != null),
                 "Every finding should carry its file and pointer");
     }
 }
