@@ -201,11 +201,14 @@ until it flips (link:../adr/core-profile/021-the-credential-locations-are-a-clos
 
 `CredentialLocations` is the closed list of the Job Runtime Specification (Worker Read Set, *Credential locations are
 never granted*): `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.config/gcloud`, `~/.kube`, `~/.docker`, `~/.netrc`,
-`~/.git-credentials`, `~/.npmrc`, `~/.pypirc`, `~/.m2/settings.xml`, `~/.m2/settings-security.xml`,
-`~/.gradle/gradle.properties`, `~/.config/gh`, `~/.config/glab-cli` and `~/Library/Keychains`. The class reads the
+`~/.git-credentials`, `~/.npmrc`, `~/.pypirc`, the pip configuration files `~/.config/pip/pip.conf`, `~/.pip/pip.conf`
+and `~/Library/Application Support/pip/pip.conf`, `~/.m2/settings.xml`, `~/.m2/settings-security.xml`,
+`~/.gradle/gradle.properties`, `~/.config/gh`, `~/.config/glab-cli`, `~/Library/Keychains`. The class reads the
 list in two forms: `refusesHomeRelative(entry)` for a profile entry, which is the document's own `~/…` text and is
 therefore lexical, and `refuses(candidate, home)` for an absolute path, which also refuses the home itself and resolves
-the links of both sides through their longest existing ancestors. The runtime applies `refuses` to the write and the
+the links of both sides through their longest existing ancestors. `isCompiledFile(entry, home)` is the exact-match
+check an enrolment's `build_credential_files` passes: only a compiled location itself, as an absolute or `~/`-relative
+path, is admitted. The runtime applies `refuses` to the write and the
 read paths it composes, so an entry that is a symbolic link into a credential location is refused there even where
 profile validation could not see the link.
 

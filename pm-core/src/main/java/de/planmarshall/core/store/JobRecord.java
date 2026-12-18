@@ -79,8 +79,11 @@ import org.jspecify.annotations.Nullable;
  *                                applied
  * @param seccomp                 whether the launcher's system call filter is applied; {@code null} when no filter
  *                                applies or the launch report states none
- * @param egress                  whether the worker's egress proxy is the platform-enforced only route out; {@code null}
- *                                for every kind but a worker
+ * @param egress                  the job's route out: for a worker {@code enforced} or {@code unenforced}; for a build
+ *                                or project script job {@code enforced}, {@code open} or {@code unenforced}; {@code null}
+ *                                for every other kind
+ * @param egressHosts             the hosts the build job's egress proxy admitted; empty for every other kind and with
+ *                                no proxy
  * @param gitMetadata             whether the git metadata of the project is unwritable for the job; {@code null} for
  *                                every kind but a worker
  * @param outcomeRow              the row 1 to 13 of the outcome derivation that decided the fate; {@code null} while
@@ -102,7 +105,7 @@ String budgetKey, long budgetSeconds, BudgetDerivation budgetDerivation, @Nullab
 Status status, @Nullable Fate fate, @Nullable Long pid, @Nullable Instant processStartedAt, Confinement confinement,
 Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Nullable Long childWallMs,
 @Nullable Long exitCode, @Nullable String signal, @Nullable Integer landlockAbi, @Nullable Seccomp seccomp,
-@Nullable Egress egress, @Nullable GitMetadata gitMetadata, @Nullable Integer outcomeRow,
+@Nullable Egress egress, List<String> egressHosts, @Nullable GitMetadata gitMetadata, @Nullable Integer outcomeRow,
 @Nullable String refusalReason, boolean cancelBeforeGroup,
 @Nullable SelfReportContradiction selfReportContradiction, List<ClampedValue> clampedValues,
 @Nullable String gateFacts, @Nullable TemplateSource templateSource) {
@@ -118,6 +121,12 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
 
     /** The longest budget key the schema admits. */
     public static final int MAX_BUDGET_KEY = 155;
+
+    /** The shortest host:port entry the schema admits in {@code egress_hosts}. */
+    private static final int MIN_EGRESS_HOST = 3;
+
+    /** The longest host:port entry the schema admits in {@code egress_hosts}. */
+    private static final int MAX_EGRESS_HOST = 259;
 
     private static final Pattern BUDGET_KEY = Pattern.compile(
             "[a-z][a-z0-9_]{0,31}:[a-z][a-z0-9.-]{0,63}(@[A-Za-z0-9][A-Za-z0-9_.-]{0,56})?");
@@ -289,17 +298,19 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
     }
 
     /**
-     * Whether a worker's egress proxy is the platform-enforced only route out (PM-SEC-5, Job Runtime § Worker Egress
-     * Proxy), as the launch report of {@code pm-exec} states it. The value is {@code unenforced} until a report says
-     * otherwise; the runtime never records {@code enforced} on its own.
+     * The job's route out (PM-SEC-5, Job Runtime § Worker Egress Proxy, § Build Egress), as the launch report of
+     * {@code pm-exec} states it. A worker's value is {@code enforced} or {@code unenforced}; a build or project script
+     * job also records {@code open} under the project's open-build-network opt-in. Every other kind keeps {@code null}.
      *
      * @since 0.1
      */
     public enum Egress {
-        /** The platform makes the worker's egress proxy its only route out. */
+        /** The platform makes the job's egress proxy its only route out. */
         ENFORCED(JobRecord.ENFORCED),
-        /** No platform mechanism makes the egress proxy the worker's only route out. */
-        UNENFORCED("unenforced");
+        /** No platform mechanism makes the egress proxy the job's only route out. */
+        UNENFORCED("unenforced"),
+        /** The build job of a project with {@code build_network: open} reaches every host without a proxy. */
+        OPEN("open");
 
         private final String wireName;
 
@@ -652,11 +663,18 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
         Objects.requireNonNull(confinement, "confinement");
         Objects.requireNonNull(createdAt, "createdAt");
         clampedValues = List.copyOf(Objects.requireNonNull(clampedValues, "clampedValues"));
+        egressHosts = egressHosts == null ? List.of() : List.copyOf(egressHosts);
+        for (var host : egressHosts) {
+            if (host.length() < MIN_EGRESS_HOST || host.length() > MAX_EGRESS_HOST) {
+                throw new IllegalArgumentException("An egress host is 3 to 259 characters: " + host);
+            }
+        }
         requireForms(argvDigest, pid, landlockAbi, refusalReason, childWallMs);
         requireConfinement(confinement, landlockAbi);
         requireRawObject(worker, "worker");
         requireRawObject(gateFacts, "gate_facts");
-        requireKindRules(jobId.kind(), execution, scope, worker, selfReportContradiction, gateFacts, egress, gitMetadata);
+        requireKindRules(jobId.kind(), execution, scope, worker, selfReportContradiction, gateFacts, egress,
+                egressHosts, gitMetadata);
         requireSettlement(status, fate, outcomeRow, refusalReason);
         requireProcessFields(execution, argvDigest, pid, processStartedAt, spawnedAt, exitCode, signal, confinement);
         if ((pid == null) != (processStartedAt == null)) {
@@ -727,19 +745,9 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
 
     private static void requireKindRules(JobId.Kind kind, Execution execution, Scope scope, @Nullable String worker,
             @Nullable SelfReportContradiction contradiction, @Nullable String gateFacts, @Nullable Egress egress,
-            @Nullable GitMetadata gitMetadata) {
+            List<String> egressHosts, @Nullable GitMetadata gitMetadata) {
         Objects.requireNonNull(kind, "kind");
-        if (kind == JobId.Kind.LLM) {
-            requireWorker(execution, scope, worker, egress, gitMetadata);
-        } else if (worker != null) {
-            throw new IllegalArgumentException("Only a worker carries a worker block, not a job of kind "
-                    + kind.wireName());
-        } else if (egress != null) {
-            throw new IllegalArgumentException("Only a worker carries egress, not a job of kind " + kind.wireName());
-        } else if (gitMetadata != null) {
-            throw new IllegalArgumentException("Only a worker carries git_metadata, not a job of kind "
-                    + kind.wireName());
-        }
+        requireKindBlock(kind, execution, scope, worker, egress, egressHosts, gitMetadata);
         if (kind == JobId.Kind.PROBE) {
             requireProbe(execution, scope);
         }
@@ -754,6 +762,53 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
         }
     }
 
+    private static void requireKindBlock(JobId.Kind kind, Execution execution, Scope scope, @Nullable String worker,
+            @Nullable Egress egress, List<String> egressHosts, @Nullable GitMetadata gitMetadata) {
+        if (kind == JobId.Kind.LLM) {
+            requireWorker(execution, scope, worker, egress, gitMetadata);
+            if (!egressHosts.isEmpty()) {
+                throw new IllegalArgumentException("Only a build job names egress hosts");
+            }
+            return;
+        }
+        if (worker != null) {
+            throw new IllegalArgumentException("Only a worker carries a worker block, not a job of kind "
+                    + kind.wireName());
+        }
+        if (kind == JobId.Kind.BUILD || kind == JobId.Kind.PROJECT_SCRIPT) {
+            requireBuildKind(kind, egress, gitMetadata);
+            return;
+        }
+        requireOtherKind(kind, egress, egressHosts, gitMetadata);
+    }
+
+    private static void requireBuildKind(JobId.Kind kind, @Nullable Egress egress,
+            @Nullable GitMetadata gitMetadata) {
+        if (gitMetadata != null) {
+            throw new IllegalArgumentException("Only a worker carries git_metadata, not a job of kind "
+                    + kind.wireName());
+        }
+        if (egress == null || egress != Egress.ENFORCED && egress != Egress.UNENFORCED && egress != Egress.OPEN) {
+            throw new IllegalArgumentException("A build job's egress is enforced, open or unenforced");
+        }
+    }
+
+    private static void requireOtherKind(JobId.Kind kind, @Nullable Egress egress, List<String> egressHosts,
+            @Nullable GitMetadata gitMetadata) {
+        if (egress != null) {
+            throw new IllegalArgumentException("Only a worker or build job carries egress, not a job of kind "
+                    + kind.wireName());
+        }
+        if (!egressHosts.isEmpty()) {
+            throw new IllegalArgumentException("Only a build job names egress hosts, not a job of kind "
+                    + kind.wireName());
+        }
+        if (gitMetadata != null) {
+            throw new IllegalArgumentException("Only a worker carries git_metadata, not a job of kind "
+                    + kind.wireName());
+        }
+    }
+
     private static void requireWorker(Execution execution, Scope scope, @Nullable String worker, @Nullable Egress egress,
             @Nullable GitMetadata gitMetadata) {
         if (worker == null || execution != Execution.PROCESS
@@ -761,8 +816,8 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
             throw new IllegalArgumentException(
                     "A worker carries its worker block, runs as a process and belongs to a project or the machine");
         }
-        if (egress == null) {
-            throw new IllegalArgumentException("A worker records whether its egress is enforced");
+        if (egress == null || egress == Egress.OPEN) {
+            throw new IllegalArgumentException("A worker records whether its egress is enforced or unenforced");
         }
         if (gitMetadata == null) {
             throw new IllegalArgumentException("A worker records whether its git metadata is unwritable");

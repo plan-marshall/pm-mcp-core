@@ -17,6 +17,7 @@ It runs in parallel with the closure epic `pm-mcp-core-closure` and the architec
 
 ## Queue annotations
 
+- **PLAN-PV-18 running (operator-confirmed 2026-12-18, emitted at `f484f031f`).** PLAN-PV-17 is not paired with it (3 shared files: `GitLabCiProviderTest.java`, `provider-ci.adoc`, the Traceability append) and follows its merge; PLAN-PV-19 depends on it.
 - **PLAN-PV-20 staged 2026-12-18, EMIT HELD** (WS-01, the git fetch at a pin with an optional credential): the library `git-document-repository` must first accept a credential on `GitFetchCommitInput`; the tool reads the plan as `admitted` because that prerequisite is no row of this epic, so `next` must not emit it until the operator confirms the library `SNAPSHOT` carries it.
 
 - **Lane and land:** every emit uses the runbook lane (`/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-providers/plans/PLAN-PV-NN-<slug>.md`). The ledger is landed before an emit. `parallelization_scope` is 2.

@@ -516,12 +516,14 @@ class BuildOutputParserTest {
     private static JobRecord job(JobId.Kind kind, String budgetKey) {
         var scope = kind == JobId.Kind.SPEECH ? new Scope(Scope.Type.MACHINE, null)
                 : new Scope(Scope.Type.PLAN, RuntimeGenerators.planIds().next());
+        var build = kind == JobId.Kind.BUILD || kind == JobId.Kind.PROJECT_SCRIPT;
         return JobRecord.builder().jobId(new JobId(RuntimeGenerators.jobIds(kind).next()))
                 .execution(Execution.PROCESS).scope(scope)
                 .budgetKey(budgetKey).budgetSeconds(Generators.integers(10, 3600).next())
                 .budgetDerivation(new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null))
                 .argvDigest(RuntimeGenerators.sha256Digests().next()).status(Status.RUNNING)
                 .confinement(Confinement.CONFINED).landlockAbi(Generators.integers(3, 6).next())
+                .egress(build ? JobRecord.Egress.UNENFORCED : null)
                 .createdAt(Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next()))
                 .clampedValues(List.of()).build();
     }

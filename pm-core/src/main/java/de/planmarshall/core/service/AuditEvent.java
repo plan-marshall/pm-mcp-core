@@ -65,6 +65,12 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
     /** The name of the event that records a worker egress proxy refusal (PM-SEC-5). */
     public static final String EGRESS_REFUSED = "egress_refused";
 
+    /** The name of the event that records an enrolment setting the open build network opt-in. */
+    public static final String BUILD_NETWORK_OPENED = "build_network_opened";
+
+    /** The name of the event that records an enrolment clearing the open build network opt-in. */
+    public static final String BUILD_NETWORK_CLOSED = "build_network_closed";
+
     /** The detail of an egress refusal that names the worker generation. */
     public static final String DETAIL_GENERATION_ID = "generation_id";
 
@@ -598,6 +604,71 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
                 Map.of(DETAIL_GENERATION_ID, Objects.requireNonNull(generationId, "generationId"), DETAIL_DESTINATION,
                         Objects.requireNonNull(destination, DETAIL_DESTINATION), DETAIL_REASON,
                         Objects.requireNonNull(reason, DETAIL_REASON)));
+    }
+
+    /**
+     * The record of a destination a build or project-script job's egress proxy refused, naming the job.
+     *
+     * @param jobId       the job id
+     * @param destination the refused destination, as requested
+     * @param reason      the closed reason
+     * @return the record of the refusal
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static AuditEvent egressRefusedJob(String jobId, String destination, String reason) {
+        return new AuditEvent(EGRESS_REFUSED, CATEGORY_SECURITY, OUTCOME_REFUSED,
+                Map.of(DETAIL_JOB_ID, Objects.requireNonNull(jobId, "jobId"), DETAIL_DESTINATION,
+                        Objects.requireNonNull(destination, DETAIL_DESTINATION), DETAIL_REASON,
+                        Objects.requireNonNull(reason, DETAIL_REASON)));
+    }
+
+    /**
+     * @param projectId the enrolled project whose build network is opened
+     * @return the operator record of the open build network opt-in
+     * @throws NullPointerException if the project id is {@code null}
+     */
+    public static AuditEvent buildNetworkOpened(String projectId) {
+        return buildNetwork(BUILD_NETWORK_OPENED, projectId, null);
+    }
+
+    /**
+     * @param projectId     the enrolled project whose build network is opened
+     * @param transactionId the transaction id of the enrolment write that opened it
+     * @return the operator record of the open build network opt-in, owed with its enrolment write
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static AuditEvent buildNetworkOpened(String projectId, String transactionId) {
+        return buildNetwork(BUILD_NETWORK_OPENED, projectId,
+                Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT));
+    }
+
+    /**
+     * @param projectId the enrolled project whose build network is closed again
+     * @return the operator record of the cleared open build network opt-in
+     * @throws NullPointerException if the project id is {@code null}
+     */
+    public static AuditEvent buildNetworkClosed(String projectId) {
+        return buildNetwork(BUILD_NETWORK_CLOSED, projectId, null);
+    }
+
+    /**
+     * @param projectId     the enrolled project whose build network is closed again
+     * @param transactionId the transaction id of the enrolment write that closed it
+     * @return the operator record of the cleared open build network opt-in, owed with its enrolment write
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static AuditEvent buildNetworkClosed(String projectId, String transactionId) {
+        return buildNetwork(BUILD_NETWORK_CLOSED, projectId,
+                Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT));
+    }
+
+    private static AuditEvent buildNetwork(String event, String projectId, @Nullable String transactionId) {
+        var details = new LinkedHashMap<String, Object>();
+        details.put(DETAIL_PROJECT_ID, Objects.requireNonNull(projectId, PROJECT_ID_ARGUMENT));
+        if (transactionId != null) {
+            details.put(DETAIL_TRANSACTION_ID, transactionId);
+        }
+        return new AuditEvent(event, CATEGORY_OPERATOR, OUTCOME_SUCCEEDED, Map.copyOf(details));
     }
 
     /**

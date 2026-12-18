@@ -17,6 +17,7 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -27,6 +28,8 @@ import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.Socket;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -460,6 +463,33 @@ class WorkerSupervisorStartTest {
                         INFO.WORKER_GENERATION_STARTED.resolveIdentifierString()),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
                         "started on harness '" + SupervisorTestFixture.CLIENT + "'"));
+    }
+
+    @Test
+    @DisplayName("a generation with endpoints starts an egress proxy and stops it with the terminal generation")
+    void generationWithEndpointsStartsAndStopsProxy() throws Exception {
+        fixture = new SupervisorTestFixture(base, true);
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        var supervisor = supervisor(OPEN_GUARD, OPEN_GATE);
+
+        var outcomes = supervisor.start(List.of(fixture.freshRequest(role)));
+        var generation = ((StartOutcome.Started) outcomes.getFirst()).generation();
+        var proxyUrl = fixture.starts.getFirst().egressProxy();
+        assertNotNull(proxyUrl, "the start carries the proxy's loopback URL");
+        var port = URI.create(proxyUrl).getPort();
+        try (var connected = new Socket("127.0.0.1", port)) {
+            assertTrue(connected.isConnected(), "the generation has a listening proxy");
+        }
+
+        supervisor.replaced(generation.withLifecycle(WorkerLifecycle.LOST));
+
+        assertThrows(IOException.class, () -> connect(port), "the terminal generation stops its proxy");
+    }
+
+    private static void connect(int port) throws IOException {
+        try (var socket = new Socket("127.0.0.1", port)) {
+            assertTrue(socket.isConnected(), "the closed proxy refuses the connection");
+        }
     }
 
     private WorkerSupervisor supervisor(SupervisorEnvironment.StartGuard guard,

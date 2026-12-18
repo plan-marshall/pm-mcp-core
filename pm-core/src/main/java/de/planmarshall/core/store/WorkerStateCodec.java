@@ -42,6 +42,7 @@ import de.planmarshall.core.store.WorkerState.ContextTokens;
 import de.planmarshall.core.store.WorkerState.DeliveredSkill;
 import de.planmarshall.core.store.WorkerState.EndReason;
 import de.planmarshall.core.store.WorkerState.Form;
+import de.planmarshall.core.store.WorkerState.ProfileSource;
 import de.planmarshall.core.store.WorkerState.RoleClass;
 import de.planmarshall.core.store.WorkerState.State;
 import de.planmarshall.core.store.WorkerState.Workdir;
@@ -74,6 +75,9 @@ public class WorkerStateCodec {
     private static final String FORM = "form";
     private static final String HARNESS = "harness";
     private static final String HARNESS_VERSION = "harness_version";
+    private static final String ENDPOINTS = "endpoints";
+    private static final String PROFILE_SOURCE = "profile_source";
+    private static final String PROFILE_DIGEST = "profile_digest";
     private static final String MODEL = "model";
     private static final String EFFORT = "effort";
     private static final String EFFORT_NARROWED_FROM = "effort_narrowed_from";
@@ -106,9 +110,9 @@ public class WorkerStateCodec {
 
     /** The members of the worker block, in the order of the schema; every one of them is declared. */
     static final List<String> MEMBERS = List.of(ROLE, CONFIGURATION_DIGEST, CLASS, FORM, HARNESS, HARNESS_VERSION,
-            MODEL, EFFORT, EFFORT_NARROWED_FROM, GENERATION_ID, WORKDIR, PROMPT_DIGEST, JOB_TOKEN_SHA256, CONNECTED_AT,
-            STATE, STATE_AT, TASK, SERVED_TASKS, WORKTREE_MARK, IDLE_WAKEUPS, CONTEXT_TOKENS, DELIVERED_SKILLS,
-            END_REASON, START_FAILURE, HARNESS_ERROR);
+            ENDPOINTS, PROFILE_SOURCE, PROFILE_DIGEST, MODEL, EFFORT, EFFORT_NARROWED_FROM, GENERATION_ID, WORKDIR,
+            PROMPT_DIGEST, JOB_TOKEN_SHA256, CONNECTED_AT, STATE, STATE_AT, TASK, SERVED_TASKS, WORKTREE_MARK,
+            IDLE_WAKEUPS, CONTEXT_TOKENS, DELIVERED_SKILLS, END_REASON, START_FAILURE, HARNESS_ERROR);
 
     /**
      * The members the schema requires, in the order of the schema: {@link #MEMBERS} without the one optional member,
@@ -172,6 +176,9 @@ public class WorkerStateCodec {
                 case FORM -> state.form(closed(parser, field, Form::fromWireName));
                 case HARNESS -> state.harness(string(parser, field));
                 case HARNESS_VERSION -> state.harnessVersion(string(parser, field));
+                case ENDPOINTS -> state.endpoints(stringList(parser, field));
+                case PROFILE_SOURCE -> state.profileSource(closed(parser, field, ProfileSource::fromWireName));
+                case PROFILE_DIGEST -> state.profileDigest(string(parser, field));
                 case MODEL -> state.model(string(parser, field));
                 case EFFORT -> state.effort(nullableString(parser, field).orElse(null));
                 case EFFORT_NARROWED_FROM -> state.effortNarrowedFrom(nullableString(parser, field).orElse(null));
@@ -314,6 +321,9 @@ public class WorkerStateCodec {
         members.put(FORM, JsonNode.string(state.form().wireName()));
         members.put(HARNESS, JsonNode.string(state.harness()));
         members.put(HARNESS_VERSION, JsonNode.string(state.harnessVersion()));
+        members.put(ENDPOINTS, JsonNode.array(state.endpoints().stream().map(JsonNode::string).toList()));
+        members.put(PROFILE_SOURCE, JsonNode.string(state.profileSource().wireName()));
+        members.put(PROFILE_DIGEST, JsonNode.string(state.profileDigest()));
         members.put(MODEL, JsonNode.string(state.model()));
         members.put(EFFORT, nullable(state.effort()));
         members.put(EFFORT_NARROWED_FROM, nullable(state.effortNarrowedFrom()));

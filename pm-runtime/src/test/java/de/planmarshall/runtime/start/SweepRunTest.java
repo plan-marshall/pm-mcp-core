@@ -196,7 +196,7 @@ class SweepRunTest {
         var job = JobRecord.builder().jobId(jobId).execution(JobRecord.Execution.IN_PROCESS)
                 .scope(new JobRecord.Scope(JobRecord.Scope.Type.MACHINE, null))
                 .status(JobRecord.Status.ENDED).fate(JobRecord.Fate.SUCCEEDED)
-                .confinement(JobRecord.Confinement.NOT_APPLICABLE)
+                .confinement(JobRecord.Confinement.NOT_APPLICABLE).egress(JobRecord.Egress.UNENFORCED)
                 .budgetKey(budgetKey).budgetSeconds(Generators.longs(1, 3600).next())
                 .budgetDerivation(new JobRecord.BudgetDerivation(JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT, null))
                 .createdAt(createdAt).endedAt(endedAt)

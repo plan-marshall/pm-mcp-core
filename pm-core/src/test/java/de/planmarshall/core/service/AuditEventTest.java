@@ -88,6 +88,27 @@ class AuditEventTest {
     }
 
     @Test
+    @DisplayName("the build network records name the project and carry the write's transaction when known")
+    void buildNetworkEvents() {
+        var project = CoreGenerators.lowerCaseWords(3, 8).next();
+        var opened = AuditEvent.buildNetworkOpened(project, TRANSACTION_ID);
+        var closed = AuditEvent.buildNetworkClosed(project, TRANSACTION_ID);
+        var plain = AuditEvent.buildNetworkOpened(project);
+
+        assertAll("the build network records name their project",
+                () -> assertEquals("build_network_opened", opened.event(), "the open event has its name"),
+                () -> assertEquals("build_network_closed", closed.event(), "the close event has its name"),
+                () -> assertEquals(Map.of("project_id", project, "transaction_id", TRANSACTION_ID),
+                        opened.details(), "the opened event names its transaction"),
+                () -> assertEquals(Map.of("project_id", project, "transaction_id", TRANSACTION_ID),
+                        closed.details(), "the closed event names its transaction"),
+                () -> assertEquals(Map.of("project_id", project), plain.details(),
+                        "an event without a transaction carries the project only"),
+                () -> assertThrows(NullPointerException.class, () -> AuditEvent.buildNetworkClosed(project, null),
+                        "a null transaction id is refused"));
+    }
+
+    @Test
     @DisplayName("a cross-scope reconciliation names the rule, the store it wrote and the id of the record")
     void crossScopeReconciled() {
         var event = AuditEvent.crossScopeReconciled("plan_end", "lessons/2026-10-10-01.md", TRANSACTION_ID);

@@ -202,11 +202,12 @@ class JobRecoveryStepTest {
     }
 
     private JobRecord.JobRecordBuilder processJob(JobId jobId, Scope scope) {
+        var build = jobId.kind() == JobId.Kind.BUILD || jobId.kind() == JobId.Kind.PROJECT_SCRIPT;
         return JobRecord.builder().jobId(jobId).execution(Execution.PROCESS).scope(scope)
                 .budgetKey("maven:" + CoreGenerators.lowerCaseWords(3, 12).next()).budgetSeconds(Generators.integers(300, 3_600).next())
                 .budgetDerivation(new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null))
                 .argvDigest(hex(64)).confinement(Confinement.UNAVAILABLE).createdAt(createdAt)
-                .clampedValues(List.of());
+                .egress(build ? JobRecord.Egress.UNENFORCED : null).clampedValues(List.of());
     }
 
     /** Writes the first record of a job, built from its allocated id, in one transaction. */
