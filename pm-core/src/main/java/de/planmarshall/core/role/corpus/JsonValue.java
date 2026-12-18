@@ -145,6 +145,8 @@ public sealed interface JsonValue {
             return value;
         } catch (JsonParseException e) {
             throw new MalformedJson(e.getOriginalMessage(), e);
+        } catch (NumberFormatException e) {
+            throw new MalformedJson("a number is outside the representable decimal range", e);
         } catch (IOException e) {
             throw new MalformedJson("the document cannot be read: " + e.getMessage(), e);
         }

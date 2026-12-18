@@ -32,7 +32,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 
-import de.planmarshall.core.text.HiddenCharacters;
+import de.planmarshall.core.text.LedgerTextCheck;
 
 /**
  * Reads and writes the staged plan sections of an epic's {@code spec.md} by anchor and parses each staged section's
@@ -67,7 +67,6 @@ public class EpicSpec {
     /** The greatest length of one staged section. */
     public static final int MAX_SECTION_LENGTH = 65536;
 
-    private static final String HIDDEN_CHARACTERS = "hidden_characters";
     private static final String SPEC_FILE = "specFile";
     private static final String SECTION_TEXT = "sectionText";
 
@@ -459,10 +458,6 @@ public class EpicSpec {
     }
 
     private static void requireNoHiddenCharacters(String field, String text) {
-        var occurrence = HiddenCharacters.first(text);
-        if (occurrence.isPresent()) {
-            throw new IllegalArgumentException("%s in '%s' at position %d".formatted(HIDDEN_CHARACTERS, field,
-                    occurrence.get().position()));
-        }
+        LedgerTextCheck.requireClean(field, text);
     }
 }

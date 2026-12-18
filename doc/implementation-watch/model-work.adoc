@@ -948,12 +948,14 @@ Guard:: Scenario tests: an `outbox:send` body and a `spec_section` text holding 
 `spec.md` byte-identical; a re-submit without the characters is written. Matched controls: an emoji sequence joined by U+200D is refused with the `hidden_characters` code, while an ASCII
 `\u200B` escape in a code block is written unchanged. Covered here: `OutboxSendTest` refuses U+200B and
 U+202E with the field, names the summary and the body and asserts the summary character's position, writes nothing, and delivers the same texts without the characters;
-`HiddenCharactersTest` pins every class of the table with line feed and tab kept. One half stays open: the submit's own
-`hidden_characters` refusal (`PLAN-CL-57`). The guard's ZWJ control is recorded by the operator's decision of
-2026-12-14 (proposal A: keep the refusal): U+200D is `Cf`, so an emoji sequence joined by it is refused with
-`hidden_characters`; a hidden joiner can disguise text in an operator-facing summary; an emoji sequence containing
-U+200D is refused whether or not it is in a code block, and the only form the guard accepts is an ASCII `\u200D` escape,
-which displays the escape text and not the emoji.
+`HiddenCharactersTest` pins every class of the table with line feed and tab kept. The submit's own
+`hidden_characters` refusal is built by `PLAN-CL-57`: `LedgerTextCheck` in `pm-core` `core.text` applies the table with
+no exception and is wired into the `pm-core` ledger writers (`EpicSpec`, `DecompositionDraftStore`, `ReviewDraftStore`),
+refusing with `hidden_characters`, field and position and writing nothing (`LedgerTextCheckTest`). The guard's ZWJ
+control is recorded by the operator's decision of 2026-12-14 (proposal A: keep the refusal): U+200D is `Cf`, so an
+emoji sequence joined by it is refused with `hidden_characters`; a hidden joiner can disguise text in an
+operator-facing summary; an emoji sequence containing U+200D is refused whether or not it is in a code block, and the
+only form the guard accepts is an ASCII `\u200D` escape, which displays the escape text and not the emoji.
 Source:: `secure-architecture-for-ai-agents`.
 
 [#PM-WATCH-DISP-74]

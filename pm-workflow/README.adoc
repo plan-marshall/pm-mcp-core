@@ -31,6 +31,7 @@ All packages lie below `de.planmarshall.workflow`. Each line is the first senten
 * `primitive`: the plan-domain primitives, which implement the SPI of `pm-core`.
 * `question`: the question records, their adjudication and their deadlines.
 * `report`: the operator reports' read side and the completion report of an ended plan.
+* `sanity`: the sanity check's run engine, item model, shipped steps and the surfacer selection by the realized footprint.
 * `screening`: the screening of untrusted text and the triage states.
 * `setup`: the state machine of the project setup.
 * `spend`: the completion of a task and its usage.
@@ -79,6 +80,7 @@ artifact.
 * link:doc/developer/workflow-plan.adoc[Plan Instance (`workflow.plan`)]
 * link:doc/developer/workflow-question.adoc[Question Continuation and Question Bound (`workflow.question`)]
 * link:doc/developer/workflow-report.adoc[Operator Reports and the Completion Report (`workflow.report`)]
+* link:doc/developer/workflow-sanity.adoc[Sanity Check (`workflow.sanity`)]
 * link:doc/developer/workflow-scenario.adoc[Scenario Replay Harness (`workflow.scenario`)]
 * link:doc/developer/workflow-setup.adoc[Setup Gate, Onboarding Start and Setup Run (`workflow.setup`)]
 * link:doc/developer/workflow-task.adoc[Task Protocol (`workflow.task`)]
