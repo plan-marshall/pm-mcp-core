@@ -248,8 +248,9 @@ every changed path is build-neutral through the port; `declared` matches the ste
 verdict never re-stamps `head_at_completion`; the caller keeps the recorded anchor.
 
 The anchor obligation is `VerdictCurrencyEvaluator.requireCompletionAnchor(step, outcome, serverHead)`: a `done` of a
-head-dependent step derives the head from the server supplier - never from a parameter - accepts only forty lowercase
-hex digits (the status schema's pattern), and refuses an absent or malformed value as `missing_head_at_completion`.
+head-dependent step derives the head from the server supplier - never from a parameter - accepts only forty or
+sixty-four lowercase hex digits (the status schema's pattern), and refuses an absent or malformed value as
+`missing_head_at_completion`.
 `plan_footprint` compares the changed paths literally with the resolved footprint paths; `declared` matches the globs
 with `fnmatch`, including backslash escapes. `VerdictCurrencyEvaluatorTest` covers one case per verdict, one fixture per
 input scope, the replaying rebase in both directions, the `open_ended` exception over an EasyMock port, the skip basis
@@ -265,7 +266,7 @@ completes the open firing exactly once; an outcome in `UNSETTLED_OUTCOMES` (`fix
 `reauthor`, `asked`) emits no completion; `refire` sets the outcome `unverified` so a prior `done` never survives; the
 public `complete` overloads apply the server-derived anchor obligation and carry the waiver id of a `waived`
 completion. A re-fire, a new open firing and a non-waived completion clear or move the step-level head with the last
-firing; a head-dependent `skipped` completion records the server-derived head when it is a valid forty-hex commit id,
+firing; a head-dependent `skipped` completion records the server-derived head when it is a valid full commit id,
 so the positional currency check can evaluate it and a missing anchor keeps it missing. One shared instance,
 `StepCompletion.shared()`, is the Phase-Exit Completeness evaluator: `evaluatePosition(targetOrder, steps, records,
 currencyContext)` requires every lower-order step to be satisfied - `done` or `skipped` with a preserving currency

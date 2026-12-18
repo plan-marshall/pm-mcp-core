@@ -355,18 +355,28 @@ class VerdictCurrencyEvaluatorTest {
         }
 
         @Test
-        @DisplayName("a short or non-hex derived head is refused")
+        @DisplayName("a short, non-hex or wrong-length derived head is refused and a 64-digit head admitted")
         void malformedDerivedHeadIsRefused() {
             var shortHead = Generators.strings("0123456789abcdef", 7, 7).next();
+            var nonHexHead = Generators.strings("ghijklmnopqrstuv", 40, 40).next();
+            var wrongLengthHead = Generators.strings("0123456789abcdef", 41, 41).next();
             var longHead = Generators.strings("0123456789abcdef", 64, 64).next();
 
             var shortResult = VerdictCurrencyEvaluator.requireCompletionAnchor(remoteState(), "done", () -> shortHead);
+            var nonHexResult = VerdictCurrencyEvaluator.requireCompletionAnchor(remoteState(), "done",
+                    () -> nonHexHead);
+            var wrongResult = VerdictCurrencyEvaluator.requireCompletionAnchor(remoteState(), "done",
+                    () -> wrongLengthHead);
             var longResult = VerdictCurrencyEvaluator.requireCompletionAnchor(remoteState(), "done", () -> longHead);
 
-            assertAll("Malformed derived heads",
+            assertAll("Malformed and long derived heads",
                     () -> assertInstanceOf(AnchorRefused.class, shortResult, "a short derived head is refused"),
-                    () -> assertInstanceOf(AnchorRefused.class, longResult,
-                            "a 64-digit head is no schema 40-digit head"));
+                    () -> assertInstanceOf(AnchorRefused.class, nonHexResult, "a non-hex derived head is refused"),
+                    () -> assertInstanceOf(AnchorRefused.class, wrongResult,
+                            "a wrong-length derived head is refused"),
+                    () -> assertEquals(longHead, assertInstanceOf(Anchored.class, longResult,
+                            "a 64-digit derived head is admitted").headAtCompletion(),
+                            "the 64-digit derived head is carried unchanged"));
         }
 
         @Test

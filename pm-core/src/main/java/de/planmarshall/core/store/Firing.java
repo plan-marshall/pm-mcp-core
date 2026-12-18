@@ -50,7 +50,7 @@ List<String> queueTaskIds, Outcome outcome, @Nullable String headAtCompletion, @
 
     private static final Pattern JOB_ID = Pattern.compile("^[bcgp]-[0-9a-f]{16}$");
     private static final Pattern QUEUE_TASK_ID = Pattern.compile("^qt-[0-9a-f]{16}$");
-    private static final Pattern HEAD = Pattern.compile("^[0-9a-f]{40}$");
+    private static final Pattern HEAD = Pattern.compile("^[0-9a-f]{40}([0-9a-f]{24})?$");
 
     /**
      * @throws NullPointerException     if a required component or element is {@code null}

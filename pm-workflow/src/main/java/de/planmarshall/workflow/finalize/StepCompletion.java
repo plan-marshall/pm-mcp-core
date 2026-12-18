@@ -56,7 +56,7 @@ public final class StepCompletion {
     public static final Set<String> UNSETTLED_OUTCOMES = Set.of("fix_requested", "loop_back", "reentered", "reauthor",
             "asked");
 
-    private static final Pattern HEAD = Pattern.compile("^[0-9a-f]{40}$");
+    private static final Pattern HEAD = Pattern.compile("^[0-9a-f]{40}([0-9a-f]{24})?$");
 
     private StepCompletion() {
     }
@@ -152,7 +152,7 @@ public final class StepCompletion {
      * Completes an open firing from a workflow outcome name. An unsettled outcome ({@link #UNSETTLED_OUTCOMES}) emits
      * no completion and returns the record unchanged.
      *
-     * @param record        the current step record
+     * @param record          the current step record
      * @param workflowOutcome the workflow state's outcome name
      * @return the record unchanged for an unsettled outcome, otherwise with the completed firing
      * @throws IllegalArgumentException if the outcome is unknown or names {@code waived} without a waiver id
@@ -225,7 +225,7 @@ public final class StepCompletion {
             return new Completed(completeFiring(record, Firing.Outcome.WAIVED, waiverRef));
         }
         if (waiverRef != null) {
-            return new CompletionRefused("waiver_ref_required",
+            return new CompletionRefused("waiver_ref_unexpected",
                     "a waiver id belongs to a waived completion only");
         }
         if (outcome == Firing.Outcome.DONE) {

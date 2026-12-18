@@ -718,7 +718,8 @@ Guard:: Test that the recorded commit identity is derived by the server from the
 never adopted; replay the fixture below.
 Remaining:: `VerdictCurrencyEvaluatorTest` covers the server-derived anchor: `doneAdoptsServerDerivedHead` takes the
 value from the supplier, `doneWithoutHeadIsRefused` and `malformedDerivedHeadIsRefused` refuse absent, short, non-hex or
-64-digit derived heads, and the API takes no head parameter, so no supplied value can be adopted. Replaying the padded
+wrong-length derived heads (and admit a 64-digit head), and the API takes no head parameter, so no supplied value can be
+adopted. Replaying the padded
 short-hash fixture at the transition that records `done`, and the same rule for the other recorded commit identities
 (`reviewed_commit_sha`, `commit_sha`, `branch_pushed_at.head_sha`, `pr_number`), are owed to the assembly and the
 transition wiring.
@@ -735,8 +736,8 @@ Hazard:: The re-fire cycle was load-bearing for gate coverage over the merged tr
 channel was dead (0 of 3 vs 3 of 3).
 Guard:: Any verdict-currency optimisation is proven not to drop a gate over the merged tree.
 Remaining:: The deterministic `VerdictCurrencyEvaluator` is built and tested (`VerdictCurrencyEvaluatorTest`); no
-verdict-currency optimisation is built here, and the merged-tree gate-coverage proof over the merge path belongs to
-`PLAN-CL-55` and `PLAN-CL-56`.
+verdict-currency optimisation is built here, and a future optimisation owes the merged-tree gate-coverage proof over
+the merge path in its own plan.
 Source:: plan-marshall defect code-intelligence-substrate epic D24.
 
 [#PM-WATCH-PHASE-63]

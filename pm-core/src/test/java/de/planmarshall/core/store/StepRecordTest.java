@@ -208,12 +208,14 @@ class StepRecordTest {
         }
 
         @Test
-        @DisplayName("proposal bounds count code points and a 64-digit head is no schema head")
+        @DisplayName("proposal bounds count code points and heads accept forty or sixty-four digits")
         void proposalBoundsAndHeadForm() {
             // Contract: one supplementary code point counts as one Unicode code point.
             var atChangeBound = "😀".repeat(4000);
             var tooLongChange = atChangeBound + "😀";
             var longHead = hex(64);
+            var wrongLengthHead = hex(41);
+            var nonHexHead = Generators.strings("ghijklmnopqrstuv", 40, 40).next();
             var at = Instant.parse("2026-10-12T09:00:00Z");
 
             assertAll("Proposal bounds and head form",
@@ -225,15 +227,28 @@ class StepRecordTest {
                             () -> new Firing.Proposal("SP-1", "a.java", tooLongChange, "why",
                                     Firing.Proposal.Disposition.OPEN),
                             "4001 code points exceed the proposal bound"),
-                    () -> assertThrows(IllegalArgumentException.class,
+                    () -> assertDoesNotThrow(
                             () -> StepRecord.builder().outcome(StepRecord.Outcome.DONE).headAtCompletion(longHead)
                                     .firings(List.of(firing())).build(),
-                            "a 64-digit step head is refused by the schema pattern"),
-                    () -> assertThrows(IllegalArgumentException.class,
+                            "a 64-digit step head is accepted by the schema"),
+                    () -> assertDoesNotThrow(
                             () -> Firing.builder().firedAt(at).cause(Firing.Cause.FIRST).loopBackIteration(0)
                                     .queueTaskIds(List.of()).outcome(Firing.Outcome.RUNNING).headAtCompletion(longHead)
                                     .proposals(List.of()).build(),
-                            "a 64-digit firing head is refused by the schema pattern"));
+                            "a 64-digit firing head is accepted by the schema"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> StepRecord.builder().outcome(StepRecord.Outcome.DONE)
+                                    .headAtCompletion(wrongLengthHead).firings(List.of(firing())).build(),
+                            "a 41-digit step head is refused by the schema"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> Firing.builder().firedAt(at).cause(Firing.Cause.FIRST).loopBackIteration(0)
+                                    .queueTaskIds(List.of()).outcome(Firing.Outcome.RUNNING)
+                                    .headAtCompletion(wrongLengthHead).proposals(List.of()).build(),
+                            "a 41-digit firing head is refused by the schema"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> StepRecord.builder().outcome(StepRecord.Outcome.DONE).headAtCompletion(nonHexHead)
+                                    .firings(List.of(firing())).build(),
+                            "a non-hex step head is refused by the schema"));
         }
 
         @Test

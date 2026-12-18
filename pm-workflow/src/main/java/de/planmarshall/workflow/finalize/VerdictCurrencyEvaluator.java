@@ -43,7 +43,7 @@ public final class VerdictCurrencyEvaluator {
     /** The refusal code of a {@code done} of a head-dependent step without a valid {@code head_at_completion}. */
     public static final String MISSING_HEAD_AT_COMPLETION = "missing_head_at_completion";
 
-    private static final Pattern HEAD = Pattern.compile("^[0-9a-f]{40}$");
+    private static final Pattern HEAD = Pattern.compile("^[0-9a-f]{40}([0-9a-f]{24})?$");
 
     private final BuildNeutralPort buildNeutral;
 
@@ -309,7 +309,7 @@ public final class VerdictCurrencyEvaluator {
      * Applies the fail-closed anchor obligation to a step completion (Phase Workflows § Fail-Closed
      * {@code head_at_completion} Anchor Obligation). A {@code done} of a head-dependent step derives the head from the
      * server supplier - never from a parameter - and is refused {@value #MISSING_HEAD_AT_COMPLETION} when the derived
-     * value is absent or is no full commit id (40 lowercase hexadecimal digits, the status schema's object name). Every
+     * value is absent or is no full commit id (40 or 64 lowercase hexadecimal digits, the status schema's object name). Every
      * other completion, and
      * every completion of a step that is not head-dependent, is admitted without a head.
      *
@@ -453,7 +453,8 @@ public final class VerdictCurrencyEvaluator {
     private static void requireHead(String value, String name) {
         Objects.requireNonNull(value, name);
         if (!HEAD.matcher(value).matches()) {
-            throw new IllegalArgumentException("'%s' is no 40-digit lowercase commit id: %s".formatted(name, value));
+            throw new IllegalArgumentException(
+                    "'%s' is no full lowercase commit id (40 or 64 hex digits): %s".formatted(name, value));
         }
     }
 

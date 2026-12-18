@@ -22,7 +22,8 @@ format change (R13).
 
 `StepRecord` and `Firing` (with nested `SkipBasis` and `Proposal` types) live in `de.planmarshall.core.store` and
 carry the schema's closed enumerations, patterns and bounds in their compact constructors: outcomes and causes,
-`head_at_completion` as forty lowercase hexadecimal digits (the status schema's pattern), the job and queue-task-id patterns, the
+`head_at_completion` as forty or sixty-four lowercase hexadecimal digits (the status schema's pattern matching the
+Identifier Registry's commit-id form), the job and queue-task-id patterns, the
 proposal id/bounds/dispositions, the assurance and landing values, the waiver reference `W-<n>` required exactly for a
 `waived` record, and a non-empty firing list. `WorkflowStatus` gains the ordered `Map<String, StepRecord> steps`
 (empty by default) and the non-negative `long watchRestarts` (0 by default).
@@ -30,7 +31,11 @@ proposal id/bounds/dispositions, the assurance and landing values, the waiver re
 `WorkflowStatusCodec` moves both members from the retained set to the typed set. It reads them strictly, refusing an
 unknown or duplicated member and an absent required one, and writes every present member in schema order; absent
 optional members are omitted, an empty `steps` map and a zero `watch_restarts` are omitted, so documents written before
-the members existed still round-trip byte for byte. The schema and the format version stay unchanged in place.
+the members existed still round-trip byte for byte. The format version stays 1 in place. The status schema's four head
+patterns (`steps.*.head_at_completion`, `steps.*.skip_basis.h_rec`, `steps.*.skip_basis.h_cur` and
+`firings[].head_at_completion`) take the Identifier Registry's commit-id form `^[0-9a-f]{40}([0-9a-f]{24})?$`, so the
+codec accepts the forty- and the sixty-four-digit object id as the specification requires; `ConfigFileKindPinTest`
+pins the updated schema digest.
 
 == Alternatives Considered
 

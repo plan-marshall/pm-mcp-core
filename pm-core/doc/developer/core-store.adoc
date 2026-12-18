@@ -213,7 +213,8 @@ core-store/128]). A `StepRecord` carries the current outcome, `head_at_completio
 non-empty `firings[]` list. A `Firing` carries `fired_at`, `cause` (`first`, `loop_back`, `failure`, `error`,
 `input_changed`), `loop_back_iteration`, `job_id`, `queue_task_ids`, the firing outcome, its optional completion head,
 `productive`, `refused` and the simplify `proposals`. The compact constructors own the schema's closed enumerations,
-patterns, proposal bounds and the schema's forty lowercase hex digit head form.
+patterns, proposal bounds and the schema's forty-or-sixty-four lowercase hex head form (the Identifier Registry's
+commit-id form, shared by `head_at_completion`, `h_rec` and `h_cur`).
 
 `WorkflowStatus` holds `steps` as an ordered map (empty when absent) and `watchRestarts` as a non-negative count (0 when
 absent); the codec reads both strictly, writes a non-empty map and a non-zero count in schema order, and omits an empty

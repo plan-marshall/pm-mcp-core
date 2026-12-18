@@ -16,6 +16,7 @@ When Phase 6 re-enters after a loop-back from Phase 5, an in-branch settle commi
 *Remediation inside the Wait Region*: The composite wait `finalize.concurrent-wait` stays the single joint observation of CI, the review bots, and the analysis providers. When several classes fail, one remediation unit runs at a time in the fixed order CI (`remediation.ci-failure`), analysis (`remediation.analysis`), review findings (`remediation.review-findings`), because a code fix for one class invalidates the others' evidence. A unit's await state watches only its own class at the new `HEAD`. After `resolved` or `waived` the caller re-enters `finalize.next-step`, and verdict currency re-fires the wait region for every class that is stale at the new `HEAD`, so a CI fix is followed by a fresh review and analysis observation. The merge path follows the same pattern (<<merge-path>>).
 
 === Fail-Closed `head_at_completion` Anchor Obligation
+_Implementation watch: link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-22[PM-WATCH-PHASE-22]_
 
 * Every step with `headDependent == true` must record `head_at_completion: "<commit-sha>"` (the full commit id, 40 or 64 lowercase hex, link:../identifiers/02-registry-stores-to-web.adoc#id-commit-sha[Identifier Registry, Git commit identifier]) in `mcp/status.json` when transitioning to `done`.
 * Any attempt to record `done` for a `headDependent == true` step without a valid `head_at_completion` SHA is **refused** (`error: "missing_head_at_completion"`).
@@ -23,6 +24,7 @@ When Phase 6 re-enters after a loop-back from Phase 5, an in-branch settle commi
 * On re-entry, if a step's persisted record lacks `head_at_completion`, the engine reports the prior record as `unverified` and unconditionally re-fires the step.
 
 === Deterministic Verdict Currency Algorithm (`VerdictCurrencyEvaluator`)
+_Implementation watch: link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-23[PM-WATCH-PHASE-23]_
 
 [[verdict-input-scope]]*Verdict Input Scope (`input_scope`)*: Every `headDependent == true` step descriptor declares `input_scope` from a closed enum, validated by `FinalizePipelineValidator` rule 6 (a missing value is a validation error, never a default):
 
