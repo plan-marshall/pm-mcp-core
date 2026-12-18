@@ -12,6 +12,7 @@ package de.planmarshall.core.buildsystem;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -157,7 +158,7 @@ class BuildSystemRecordsParityTest {
         var template = RECORDS.require("gradle").canonicalTemplates().get("integration-tests");
 
         assertAll(
-                () -> assertTrue(template != null, "Gradle declares an integration-tests template"),
+                () -> assertNotNull(template, "Gradle declares an integration-tests template"),
                 () -> assertEquals(List.of("check"), arguments(template),
                         "The Gradle integration-tests default runs check"));
     }
