@@ -56,6 +56,7 @@ public record EpicSettings(int parallelizationScope, boolean autoStart, int over
      */
     public static EpicSettings resolve(EpicSettingsSource source) {
         Objects.requireNonNull(source, "source");
-        return new EpicSettings(source.parallelizationScope(), source.autoStart(), source.overlapMaxFiles());
+        var values = source.values();
+        return new EpicSettings(values.parallelizationScope(), values.autoStart(), values.overlapMaxFiles());
     }
 }

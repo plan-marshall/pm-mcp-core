@@ -1,0 +1,440 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.primitive;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+import de.planmarshall.core.spi.EpicQueueRowPort;
+import de.planmarshall.core.spi.PlanLocationPort;
+import de.planmarshall.core.store.LessonFrontMatter;
+import de.planmarshall.core.store.LessonResolution;
+import de.planmarshall.core.store.SourceManifest;
+import de.planmarshall.workflow.setup.MachineOnboarding;
+import de.planmarshall.workflow.setup.SetupGate;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The start gate of {@code start.open} and {@code start-epic.open}, and the re-check of
+ * {@code start.create-scope} before its first write (State Catalogue § Starting from the Clients; Phase Workflows §
+ * Plan Source Contracts; Domain Extensions § Integration Variants). The gate is a pure decision over the facts the
+ * caller gathered: it writes nothing, so a refused re-check leaves the entry and the stores exactly as they were and a
+ * repeated check changes nothing.
+ * <p>
+ * The gate decides the reasons {@value #MACHINE_NOT_ONBOARDED}, {@value #PROJECT_NOT_READY}, {@value #CONFIG_DIRTY},
+ * {@value #CONFIG_INVALID}, {@value #FORMAT_OUTDATED} and {@value #FORMAT_NEWER} for a start, and the re-check adds
+ * the identifier, lifecycle, epic-pointer, epic-row launchability, source, lesson, pull-request, local-changes and
+ * landing causes. The row launchability fact is read by the caller for an epic-row start and is refused as
+ * {@value #ROW_NOT_LAUNCHABLE}; the assembly's {@code start.launch} unit maps that refusal to the row being marked
+ * {@code held}. The machine's onboarding is always decided through the shipped {@link SetupGate}; this class adds no
+ * second onboarding rule. The lifecycle gate ({@code lifecycle_closed}) is passed in as a fact, so the assignment that
+ * owns the lifecycle wiring ({@code PLAN-CL-13}) connects {@code LifecycleGate} to this gate without a second call
+ * site.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class StartGate {
+
+    /** The machine's first onboarding has not reached its resting state. */
+    public static final String MACHINE_NOT_ONBOARDED = SetupGate.MACHINE_NOT_ONBOARDED;
+
+    /** The project is not enrolled, not set up, or a checked integration has no valid variant. */
+    public static final String PROJECT_NOT_READY = "project_not_ready";
+
+    /** A file under {@code .marshall/config/} is dirty. */
+    public static final String CONFIG_DIRTY = "config_dirty";
+
+    /** A team configuration file fails validation or cannot be read. */
+    public static final String CONFIG_INVALID = "config_invalid";
+
+    /** A team configuration file declares an older format version. */
+    public static final String FORMAT_OUTDATED = "format_outdated";
+
+    /** A team configuration file declares a newer format version. */
+    public static final String FORMAT_NEWER = "format_newer";
+
+    /** The lifecycle gate is closed for the project. */
+    public static final String LIFECYCLE_CLOSED = "lifecycle_closed";
+
+    /** The candidate plan id already names a live, archived or deleted plan. */
+    public static final String PLAN_ID_TAKEN = "plan_id_taken";
+
+    /** The candidate plan id equals a non-terminal queue row of an epic. */
+    public static final String EPIC_POINTER_MISMATCH = "epic_pointer_mismatch";
+
+    /** The staged epic row of an epic-row start is no longer launchable. */
+    public static final String ROW_NOT_LAUNCHABLE = "row_not_launchable";
+
+    /** A stored source is no longer present in the source directory. */
+    public static final String SOURCE_MISSING = "source_missing";
+
+    /** An external source has not been screened yet. */
+    public static final String SOURCE_UNSCREENED = "source_unscreened";
+
+    /** An external source is flagged and not accepted. */
+    public static final String SOURCE_SUSPICIOUS = "source_suspicious";
+
+    /** A lesson of the plan is claimed, retired or does not resolve {@code found}. */
+    public static final String LESSON_UNAVAILABLE = "lesson_unavailable";
+
+    /** The pull request's head is not writable by the plan's credential. */
+    public static final String HEAD_NOT_WRITABLE = "head_not_writable";
+
+    /** The local-changes source has an empty capture. */
+    public static final String NO_LOCAL_CHANGES = "no_local_changes";
+
+    /** The project's landing in force is {@code landing.files}, which does not commit. */
+    public static final String LANDING_NOT_COMMITTING = "landing_not_committing";
+
+    /**
+     * The operator's requested start.
+     *
+     * @since 0.1
+     */
+    public enum Act {
+        /** Open a start of a plan. */
+        START_PLAN,
+        /** Open a start of an epic. */
+        START_EPIC
+    }
+
+    /**
+     * The state of the lifecycle gate for the project, passed in as a fact.
+     *
+     * @since 0.1
+     */
+    public enum LifecycleState {
+        /** A plan or an epic may be created. */
+        ADMITTED,
+        /** No plan and no epic may be created. */
+        LIFECYCLE_CLOSED
+    }
+
+    /**
+     * One checkable integration and whether its effective variant is valid (Domain Extensions § Integration Variants).
+     *
+     * @param name  the integration's name
+     * @param valid whether a valid variant is in force
+     * @since 0.1
+     */
+    public record Integration(String name, boolean valid) {
+
+        /** @throws NullPointerException if the name is {@code null} */
+        public Integration {
+            Objects.requireNonNull(name, "name");
+        }
+    }
+
+    /**
+     * The project's readiness facts: enrolled, set up, and every checked integration with a valid variant.
+     *
+     * @param enrolled      whether the project is enrolled
+     * @param setupComplete whether the project's onboarding and setup completed
+     * @param integrations  the checked integrations
+     * @since 0.1
+     */
+    @Builder
+    public record ProjectFacts(boolean enrolled, boolean setupComplete, List<Integration> integrations) {
+
+        /** @throws NullPointerException if the integrations are {@code null} */
+        public ProjectFacts {
+            integrations = List.copyOf(Objects.requireNonNull(integrations, "integrations"));
+        }
+
+        /** @return whether the project is ready for a start */
+        public boolean ready() {
+            return enrolled && setupComplete && integrations.stream().allMatch(Integration::valid);
+        }
+
+        /** @return the first integration whose variant is invalid, if any */
+        public Optional<String> invalidIntegration() {
+            return integrations.stream().filter(integration -> !integration.valid())
+                    .map(Integration::name).findFirst();
+        }
+    }
+
+    /**
+     * The state of the team configuration under {@code .marshall/config/}.
+     *
+     * @since 0.1
+     */
+    public enum ConfigState {
+        /** The configuration files are valid and committed. */
+        CLEAN,
+        /** A file under {@code .marshall/config/} has uncommitted changes. */
+        DIRTY,
+        /** A team file fails validation or cannot be read. */
+        INVALID,
+        /** A team file declares an older format version. */
+        FORMAT_OUTDATED,
+        /** A team file declares a newer format version. */
+        FORMAT_NEWER
+    }
+
+    /**
+     * The configuration state and the file it names.
+     *
+     * @param state the state
+     * @param file  the file the state names; {@code null} when clean
+     * @since 0.1
+     */
+    public record ConfigFacts(ConfigState state, @Nullable String file) {
+
+        /** @throws NullPointerException if the state is {@code null} */
+        public ConfigFacts {
+            Objects.requireNonNull(state, "state");
+        }
+
+        /** @return the clean configuration facts */
+        public static ConfigFacts clean() {
+            return new ConfigFacts(ConfigState.CLEAN, null);
+        }
+
+        /**
+         * @param state the state
+         * @param file  the file the state names
+         * @return the facts of that state
+         */
+        public static ConfigFacts of(ConfigState state, String file) {
+            return new ConfigFacts(state, Objects.requireNonNull(file, "file"));
+        }
+    }
+
+    /**
+     * The gate's decision.
+     *
+     * @since 0.1
+     */
+    public sealed interface Decision permits Ready, Refused {
+    }
+
+    /** The start or the re-check holds. */
+    public record Ready() implements Decision {
+    }
+
+    /**
+     * The start or the re-check is refused with its reason.
+     *
+     * @param reason  the closed reason code
+     * @param file    the configuration file the refusal names; {@code null} where the cause names none
+     * @param detail  the detail the operator or the caller reads; {@code null} where the reason is enough
+     * @since 0.1
+     */
+    @Builder
+    public record Refused(String reason, @Nullable String file, @Nullable String detail) implements Decision {
+
+        /** @throws NullPointerException if the reason is {@code null} */
+        public Refused {
+            Objects.requireNonNull(reason, "reason");
+        }
+    }
+
+    /**
+     * Decides {@code start.open} or {@code start-epic.open}: the machine's onboarding through the shipped
+     * {@link SetupGate}, the project's readiness, and the team configuration's state.
+     *
+     * @param act        the start the operator opened
+     * @param onboarding the machine's onboarding
+     * @param project    the project's readiness facts
+     * @param config     the team configuration's state
+     * @return ready or refused with its reason
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static Decision open(Act act, MachineOnboarding onboarding, ProjectFacts project, ConfigFacts config) {
+        Objects.requireNonNull(act, "act");
+        Objects.requireNonNull(onboarding, "onboarding");
+        Objects.requireNonNull(project, "project");
+        Objects.requireNonNull(config, "config");
+        var machine = SetupGate.decide(act == Act.START_PLAN ? SetupGate.Act.START_PLAN : SetupGate.Act.START_EPIC,
+                onboarding);
+        if (machine instanceof SetupGate.Refused refused) {
+            return Refused.builder().reason(refused.reason()).detail(refused.missingStep()).build();
+        }
+        return projectAndConfig(project, config, false);
+    }
+
+    /**
+     * Decides the re-check of {@code start.create-scope} before its first write.
+     *
+     * @param input the facts gathered at creation time
+     * @return ready or refused with its reason
+     * @throws NullPointerException if a required input is {@code null}
+     */
+    public static Decision recheck(RecheckInput input) {
+        Objects.requireNonNull(input, "input");
+        var machine = SetupGate.decide(input.act() == Act.START_PLAN ? SetupGate.Act.START_PLAN
+                : SetupGate.Act.START_EPIC, input.onboarding());
+        if (machine instanceof SetupGate.Refused refused) {
+            return Refused.builder().reason(refused.reason()).detail(refused.missingStep()).build();
+        }
+        var projectAndConfig = projectAndConfig(input.project(), input.config(), input.fromLocalChanges());
+        if (projectAndConfig instanceof Refused) {
+            return projectAndConfig;
+        }
+        var identifier = input.planId() == null ? null : input.planId();
+        if (identifier != null && !input.planLocation().isFree(identifier)) {
+            return Refused.builder().reason(PLAN_ID_TAKEN).detail(identifier).build();
+        }
+        if (input.lifecycle() == LifecycleState.LIFECYCLE_CLOSED) {
+            return Refused.builder().reason(LIFECYCLE_CLOSED).build();
+        }
+        if (identifier != null && !input.fromEpicRow()
+                && input.epicQueueRows().nonTerminalPlanIds().contains(identifier)) {
+            return Refused.builder().reason(EPIC_POINTER_MISMATCH).detail(identifier).build();
+        }
+        if (input.fromEpicRow() && !input.epicRowLaunchable()) {
+            return Refused.builder().reason(ROW_NOT_LAUNCHABLE).build();
+        }
+        var sources = sourceRefusal(input.manifest(), input.missingSourceIds());
+        if (sources != null) {
+            return sources;
+        }
+        if (input.lessonRefusal() != null) {
+            return Refused.builder().reason(LESSON_UNAVAILABLE).detail(input.lessonRefusal()).build();
+        }
+        if (input.prHeadRefusal() != null) {
+            return Refused.builder().reason(input.prHeadRefusal()).detail("pull_request").build();
+        }
+        var localChanges = localChangesRefusal(input);
+        if (localChanges != null) {
+            return localChanges;
+        }
+        return projectAndConfig;
+    }
+
+    @Nullable
+    private static Refused localChangesRefusal(RecheckInput input) {
+        if (!input.fromLocalChanges()) {
+            return null;
+        }
+        if (input.localChangesEmpty()) {
+            return Refused.builder().reason(NO_LOCAL_CHANGES).build();
+        }
+        if ("landing.files".equals(input.landing())) {
+            return Refused.builder().reason(LANDING_NOT_COMMITTING).detail("landing").build();
+        }
+        return null;
+    }
+
+    private static Decision projectAndConfig(ProjectFacts project, ConfigFacts config, boolean fromLocalChanges) {
+        if (!project.ready()) {
+            var detail = project.invalidIntegration().orElse(project.enrolled() ? "setup" : "enrolled");
+            return Refused.builder().reason(PROJECT_NOT_READY).detail(detail).build();
+        }
+        return switch (config.state()) {
+            case CLEAN -> new Ready();
+            case DIRTY -> fromLocalChanges ? new Ready()
+                    : Refused.builder().reason(CONFIG_DIRTY).file(config.file()).build();
+            case INVALID -> Refused.builder().reason(CONFIG_INVALID).file(config.file()).build();
+            case FORMAT_OUTDATED -> Refused.builder().reason(FORMAT_OUTDATED).file(config.file()).build();
+            case FORMAT_NEWER -> Refused.builder().reason(FORMAT_NEWER).file(config.file()).build();
+        };
+    }
+
+    @Nullable
+    private static Refused sourceRefusal(SourceManifest manifest, Set<String> missingSourceIds) {
+        for (var source : manifest.sources()) {
+            if (missingSourceIds.contains(source.sourceId())) {
+                return Refused.builder().reason(SOURCE_MISSING).detail(source.sourceId()).build();
+            }
+            if (source.trust() == SourceManifest.Trust.UNTRUSTED) {
+                if (source.verdict() == SourceManifest.Verdict.UNSCREENED) {
+                    return Refused.builder().reason(SOURCE_UNSCREENED).detail(source.sourceId()).build();
+                }
+                if (source.verdict() == SourceManifest.Verdict.SUSPICIOUS) {
+                    return Refused.builder().reason(SOURCE_SUSPICIOUS).detail(source.sourceId()).build();
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Maps a lesson's resolution to the re-check's refusal reason, from the shipped refusals of
+     * {@code LessonStore.claim}: {@code RETIRED}, {@code CLAIMED}, and every resolution state that is not
+     * {@code found}. No new refusal state is added.
+     *
+     * @param resolution the lesson's resolution
+     * @return the refusal reason, or empty when the lesson is found and unclaimed
+     */
+    public static Optional<String> lessonRefusal(
+            LessonResolution resolution) {
+        Objects.requireNonNull(resolution, "resolution");
+        return switch (resolution) {
+            case LessonResolution.Found found -> frontMatterRefusal(found.lesson().frontMatter());
+            case LessonResolution.EmptyShell _ -> Optional.of("empty_shell");
+            default -> Optional.of(resolution.state().wireName());
+        };
+    }
+
+    private static Optional<String> frontMatterRefusal(LessonFrontMatter frontMatter) {
+        if (frontMatter.status() == LessonFrontMatter.Status.RETIRED) {
+            return Optional.of("retired");
+        }
+        if (frontMatter.claim() != null) {
+            return Optional.of("claimed");
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The facts gathered for the re-check before the first write of {@code start.create-scope}.
+     *
+     * @param act               the start kind
+     * @param onboarding        the machine's onboarding
+     * @param project           the project's readiness facts
+     * @param config            the team configuration state
+     * @param fromLocalChanges  whether the plan starts from the local-changes source
+     * @param planId            the candidate plan id; {@code null} for an epic
+     * @param planLocation      the plan-location port
+     * @param epicQueueRows     the non-terminal epic-row port
+     * @param fromEpicRow       whether the plan starts from an epic row
+     * @param epicRowLaunchable whether the epic row is still launchable; read only for an epic-row start
+     * @param lifecycle         the lifecycle gate's fact
+     * @param manifest          the entry's source manifest
+     * @param missingSourceIds  the ids of stored sources whose files are no longer present
+     * @param lessonRefusal     the mapped lesson refusal, or {@code null} when the lesson is available
+     * @param prHeadRefusal     the pull-request head's refusal, or {@code null} when writable
+     * @param localChangesEmpty whether the local-changes capture is empty
+     * @param landing           the project's landing in force, for example {@code landing.files}
+     * @since 0.1
+     */
+    @Builder
+    public record RecheckInput(Act act, MachineOnboarding onboarding, ProjectFacts project, ConfigFacts config,
+    boolean fromLocalChanges, @Nullable String planId, PlanLocationPort planLocation,
+    EpicQueueRowPort epicQueueRows, boolean fromEpicRow, boolean epicRowLaunchable, LifecycleState lifecycle,
+    SourceManifest manifest, Set<String> missingSourceIds, @Nullable String lessonRefusal,
+    @Nullable String prHeadRefusal, boolean localChangesEmpty, String landing) {
+
+        /**
+         * @throws NullPointerException if a required component is {@code null}
+         */
+        public RecheckInput {
+            Objects.requireNonNull(act, "act");
+            if (act == Act.START_PLAN && (planId == null || planId.isBlank())) {
+                throw new IllegalArgumentException("A plan start requires a candidate plan id");
+            }
+            Objects.requireNonNull(onboarding, "onboarding");
+            Objects.requireNonNull(project, "project");
+            Objects.requireNonNull(config, "config");
+            Objects.requireNonNull(planLocation, "planLocation");
+            Objects.requireNonNull(epicQueueRows, "epicQueueRows");
+            Objects.requireNonNull(lifecycle, "lifecycle");
+            Objects.requireNonNull(manifest, "manifest");
+            missingSourceIds = Set.copyOf(Objects.requireNonNull(missingSourceIds, "missingSourceIds"));
+            Objects.requireNonNull(landing, "landing");
+        }
+    }
+}
