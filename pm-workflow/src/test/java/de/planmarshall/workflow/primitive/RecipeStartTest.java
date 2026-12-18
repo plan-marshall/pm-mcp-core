@@ -1,0 +1,359 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.primitive;
+
+import static org.easymock.EasyMock.capture;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.newCapture;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Path;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+
+import org.easymock.Capture;
+import org.easymock.EasyMock;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.recipe.RecipeDescriptor;
+import de.planmarshall.core.recipe.RecipeDescriptor.DeliverableTemplate;
+import de.planmarshall.core.recipe.RecipeDescriptor.DeliverableTemplate.Granularity;
+import de.planmarshall.core.recipe.RecipeDescriptor.DeliverableTemplate.Profile;
+import de.planmarshall.core.recipe.RecipeDescriptor.Scope;
+import de.planmarshall.core.recipe.RecipeDescriptor.TargetHarvester;
+import de.planmarshall.core.recipe.RecipeDescriptor.TargetHarvester.Kind;
+import de.planmarshall.core.recipe.RecipeRegistry;
+import de.planmarshall.core.recipe.RecipeRegistry.CompiledRecipe;
+import de.planmarshall.core.spi.PlanLocationPort;
+import de.planmarshall.core.spi.RecipePlanCreationPort;
+import de.planmarshall.core.store.EntryId;
+import de.planmarshall.workflow.primitive.RecipeStart.CreateInput;
+import de.planmarshall.workflow.primitive.RecipeStart.NeedsParameters;
+import de.planmarshall.workflow.primitive.RecipeStart.RecipeChosen;
+import de.planmarshall.workflow.primitive.RecipeStart.Refused;
+import de.planmarshall.workflow.primitive.RecipeStart.RequestScoped;
+
+/**
+ * The recipe choice and {@code start.recipe-create}: parameters validated against the recipe's own schema, optionless
+ * parameters refused with their reason, the unchangeable recipe plan id, the recipe still unchanged at creation and the
+ * single hand-over through the creation port.
+ */
+@EnableGeneratorController
+@DisplayName("RecipeStart")
+class RecipeStartTest {
+
+    private static final String PARAMETERS_SCHEMA =
+            "{\"type\":\"object\",\"properties\":{\"modules\":{\"type\":\"array\",\"minItems\":1,"
+                    + "\"items\":{\"type\":\"string\"}}},\"required\":[\"modules\"],\"additionalProperties\":false}";
+    private static final String OPTIONS_SCHEMA =
+            "{\"type\":\"object\",\"properties\":{\"domain\":{\"type\":\"string\",\"x-pm-options\":\"domains\"}},"
+                    + "\"required\":[\"domain\"],\"additionalProperties\":false}";
+    private static final Instant AT = Instant.parse("2026-12-18T13:14:15Z");
+
+    @TempDir
+    Path temp;
+
+    private static RecipeDescriptor descriptor(String key, String domain, String parametersSchema, Kind kind) {
+        return RecipeDescriptor.builder()
+                .formatVersion(RecipeDescriptor.FORMAT_VERSION)
+                .recipeKey(key)
+                .displayName(Generators.letterStrings(3, 30).next())
+                .description(Generators.letterStrings(5, 40).next())
+                .domain(domain)
+                .scope(kind == Kind.REQUEST_SCOPED ? Scope.CODEBASE_WIDE : Scope.MODULE)
+                .defaultChangeType("tech_debt")
+                .parametersSchema(parametersSchema)
+                .prTitleTemplate(Generators.letterStrings(3, 30).next())
+                .targetHarvester(new TargetHarvester(kind, null))
+                .deliverableTemplate(DeliverableTemplate.builder().granularity(Granularity.PER_MODULE)
+                        .profile(Profile.IMPLEMENTATION).titlePattern("Fix {module}")
+                        .steps(List.of("implement")).build())
+                .build();
+    }
+
+    private RecipeRegistry registry(RecipeDescriptor descriptor, String workflowText) {
+        return RecipeRegistry.of(List.of(new CompiledRecipe(descriptor.domain(), descriptor, workflowText)),
+                temp.resolve("machine"), temp.resolve("project"));
+    }
+
+    private RecipeRegistry registry(RecipeDescriptor descriptor) {
+        return registry(descriptor, "a workflow for " + descriptor.recipeKey());
+    }
+
+    @Nested
+    @DisplayName("Plan id")
+    class PlanId {
+
+        @Test
+        @DisplayName("renders recipe-{key}-{UTC timestamp} and pins the grammar")
+        void grammar() {
+            var planId = RecipeStart.planId("code-review", AT);
+            var maxKey = "a".repeat(37);
+            var maxPlanId = RecipeStart.planId(maxKey, AT);
+
+            assertAll(
+                    () -> assertEquals("recipe-code-review-2026-12-18-13-14-15", planId,
+                            "the plan id carries the recipe key and UTC timestamp"),
+                    () -> assertTrue(RecipeStart.isValidPlanId(planId), "the rendered plan id fits the grammar"),
+                    () -> assertEquals(64, maxPlanId.length(), "a 37-character key yields a 64-character id"),
+                    () -> assertTrue(RecipeStart.isValidPlanId(maxPlanId), "the longest recipe plan id is valid"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> RecipeStart.planId("a".repeat(38), AT),
+                            "a 38-character recipe key is refused"),
+                    () -> assertFalse(RecipeStart.isValidPlanId("recipe-bad"), "an incomplete id is refused"),
+                    () -> assertEquals("recipe-code-review-2026-12-18-23-30-00",
+                            RecipeStart.planId("code-review", OffsetDateTime.parse("2026-12-19T01:30:00+02:00")
+                                    .toInstant()), "the timestamp is rendered in UTC"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Recipe choice")
+    class ChoiceTests {
+
+        @Test
+        @DisplayName("chooses a parameterless recipe, asks parameters and pauses for request-scoped sources")
+        void chooses() {
+            var plain = registry(descriptor("plain-recipe", null, null, Kind.DISCOVERED_MODULES));
+            var parameterized = registry(descriptor("param-recipe", null, PARAMETERS_SCHEMA,
+                    Kind.DISCOVERED_MODULES));
+            var requestScoped = registry(descriptor("surgical-fix", null, null, Kind.REQUEST_SCOPED));
+            var domainRecipe = registry(descriptor("domain-recipe", "pm-dev-java-cui", null,
+                    Kind.DISCOVERED_MODULES));
+
+            var chosen = assertInstanceOf(RecipeChosen.class,
+                    RecipeStart.choose(plain, Set.of(), "plain-recipe"), "a plain recipe is chosen at once");
+            var needs = assertInstanceOf(NeedsParameters.class,
+                    RecipeStart.choose(parameterized, Set.of(), "param-recipe"), "a parameterized recipe asks");
+            var scoped = assertInstanceOf(RequestScoped.class,
+                    RecipeStart.choose(requestScoped, Set.of(), "surgical-fix"), "a request-scoped recipe gathers");
+            var unavailable = assertInstanceOf(Refused.class,
+                    RecipeStart.choose(domainRecipe, Set.of(), "domain-recipe"), "domain recipe is hidden");
+            var offered = assertInstanceOf(RecipeChosen.class,
+                    RecipeStart.choose(domainRecipe, Set.of("pm-dev-java-cui"), "domain-recipe"),
+                    "domain recipe is offered in its domain");
+
+            assertAll(
+                    () -> assertEquals("plain-recipe", chosen.recipeKey(), "the chosen recipe names its key"),
+                    () -> assertFalse(chosen.chatOffered(), "a recipe start offers no chat"),
+                    () -> assertEquals("param-recipe", needs.recipeKey(), "the parameter step names the recipe"),
+                    () -> assertEquals("surgical-fix", scoped.recipeKey(), "the request-scoped step names it"),
+                    () -> assertFalse(scoped.chatOffered(), "a request-scoped recipe start offers no chat"),
+                    () -> assertEquals(RecipeStart.RECIPE_UNAVAILABLE, unavailable.reason(),
+                            "an unoffered domain recipe is refused"),
+                    () -> assertEquals("domain-recipe", offered.recipeKey(), "the domain recipe is chosen"));
+        }
+
+        @Test
+        @DisplayName("validates parameters against the recipe schema and names the parameter and rule")
+        void validatesParameters() {
+            var registry = registry(descriptor("param-recipe", null, PARAMETERS_SCHEMA, Kind.DISCOVERED_MODULES));
+            var entry = registry.find("param-recipe").orElseThrow();
+            var valid = "{\"modules\":[\"pm-core\"]}";
+
+            var accepted = assertInstanceOf(RecipeChosen.class,
+                    RecipeStart.provideParameters(entry, valid, Map.of()), "valid parameters are accepted");
+            var missing = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(entry, "{}", Map.of()), "a missing required parameter is refused");
+            var wrongType = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(entry, "{\"modules\":\"pm-core\"}", Map.of()),
+                    "a parameter of another type is refused");
+            var undeclared = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(entry, "{\"modules\":[\"pm-core\"],\"x\":1}", Map.of()),
+                    "an undeclared parameter is refused");
+
+            assertAll(
+                    () -> assertEquals(valid, accepted.params(), "the accepted parameters are kept"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS, missing.reason(),
+                            "a missing parameter is invalid_link_args"),
+                    () -> assertTrue(missing.detail().contains("modules"), "the detail names the parameter"),
+                    () -> assertTrue(missing.detail().contains("required"), "the detail names the rule"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS, wrongType.reason(),
+                            "a wrong type is invalid_link_args"),
+                    () -> assertTrue(wrongType.detail().contains("modules"), "the detail names the parameter"),
+                    () -> assertTrue(wrongType.detail().contains("type"), "the detail names the type rule"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS, undeclared.reason(),
+                            "an undeclared parameter is invalid_link_args"));
+        }
+
+        @Test
+        @DisplayName("refuses a parameter whose x-pm-options resolved no option with its reason")
+        void refusesParameterWithoutOption() {
+            var registry = registry(descriptor("options-recipe", null, OPTIONS_SCHEMA, Kind.DISCOVERED_MODULES));
+            var entry = registry.find("options-recipe").orElseThrow();
+            var params = "{\"domain\":\"java\"}";
+
+            var noOption = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(entry, params, Map.of()),
+                    "an empty option list refuses the recipe");
+            var valid = assertInstanceOf(RecipeChosen.class,
+                    RecipeStart.provideParameters(entry, params, Map.of("domains", List.of("java", "kotlin"))),
+                    "an offered option is accepted");
+            var notOffered = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(entry, "{\"domain\":\"python\"}",
+                            Map.of("domains", List.of("java", "kotlin"))),
+                    "a value outside the resolved option list is refused");
+
+            assertAll(
+                    () -> assertEquals(RecipeStart.PARAMETER_NO_OPTION, noOption.reason(),
+                            "an optionless parameter carries the no-option reason"),
+                    () -> assertTrue(noOption.detail().contains("domain"), "the detail names the parameter"),
+                    () -> assertTrue(noOption.detail().contains("domains"), "the detail names the option set"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS, notOffered.reason(),
+                            "a value outside the options is invalid_link_args"),
+                    () -> assertEquals("options-recipe", valid.recipeKey(), "the recipe is chosen"));
+        }
+
+        @Test
+        @DisplayName("refuses non-empty parameters for a recipe without a parameters schema")
+        void parameterlessRecipeRefusesParameters() {
+            var registry = registry(descriptor("plain-recipe", null, null, Kind.DISCOVERED_MODULES));
+            var entry = registry.find("plain-recipe").orElseThrow();
+
+            var refused = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(entry, "{\"x\":1}", Map.of()),
+                    "a parameterless recipe refuses parameters");
+
+            assertEquals(RecipeStart.INVALID_LINK_ARGS, refused.reason(),
+                    "non-empty parameters on a parameterless recipe are invalid");
+        }
+    }
+
+    @Nested
+    @DisplayName("Creation re-check")
+    class Creation {
+
+        private static final EntryId ENTRY = new EntryId("ent-0123456789abcdef");
+
+        private CreateInput input(String key, String digest, String params, PlanLocationPort location,
+                StartGate.Decision gate, String title) {
+            return CreateInput.builder().entryId(ENTRY).recipeKey(key).recipeDigest(digest).params(params)
+                    .title(title).at(AT).planLocation(location).gate(gate).optionLists(Map.of()).build();
+        }
+
+        @Test
+        @DisplayName("hands an unchanged start over through the port once with the derived plan id")
+        void unchangedStartHandsOverOnce() {
+            var descriptor = descriptor("code-review", null, null, Kind.DISCOVERED_MODULES);
+            var registry = registry(descriptor);
+            var entry = registry.find("code-review").orElseThrow();
+            var planId = RecipeStart.planId("code-review", AT);
+            var title = Generators.letterStrings(5, 30).next();
+            PlanLocationPort location = createMock(PlanLocationPort.class);
+            RecipePlanCreationPort port = createMock(RecipePlanCreationPort.class);
+            Capture<RecipePlanCreationPort.Request> captured = newCapture();
+            expect(location.isFree(planId)).andReturn(true);
+            expect(port.create(capture(captured))).andReturn(new RecipePlanCreationPort.Created(planId));
+            replay(location, port);
+
+            var result = RecipeStart.create(input("code-review", RecipeStart.digest(entry), "{}", location,
+                    new StartGate.Ready(), title), registry, port);
+
+            var created = assertInstanceOf(RecipeStart.Created.class, result, "the start creates the plan");
+            verify(location, port);
+            assertAll(
+                    () -> assertEquals(planId, created.planId(), "the created plan carries the derived id"),
+                    () -> assertEquals(planId, captured.getValue().planId(), "the port gets the derived id"),
+                    () -> assertEquals("code-review", captured.getValue().recipeKey(), "the port gets the key"),
+                    () -> assertEquals(title, captured.getValue().title(), "the port gets the operator's title"),
+                    () -> assertEquals(ENTRY, captured.getValue().entryId(), "the port gets the entry id"));
+        }
+
+        @Test
+        @DisplayName("refuses a recipe gone or changed, a taken id and a closed gate without calling the port")
+        void refusalsDoNotCallPort() {
+            var descriptor = descriptor("code-review", null, null, Kind.DISCOVERED_MODULES);
+            var current = registry(descriptor);
+            var entry = current.find("code-review").orElseThrow();
+            var planId = RecipeStart.planId("code-review", AT);
+
+            RecipePlanCreationPort port = createMock(RecipePlanCreationPort.class);
+            replay(port);
+            PlanLocationPort location = createMock(PlanLocationPort.class);
+            replay(location);
+            var gone = RecipeStart.create(input("code-review", "digest", "{}", location, new StartGate.Ready(),
+                    "title"), registry(descriptor("other", null, null, Kind.DISCOVERED_MODULES)), port);
+            var changed = RecipeStart.create(input("code-review", RecipeStart.digest(entry), "{}", location,
+                    new StartGate.Ready(), "title"), registry(descriptor, "a changed workflow"), port);
+
+            PlanLocationPort takenLocation = createMock(PlanLocationPort.class);
+            expect(takenLocation.isFree(planId)).andReturn(false);
+            replay(takenLocation);
+            var taken = RecipeStart.create(input("code-review", RecipeStart.digest(entry), "{}", takenLocation,
+                    new StartGate.Ready(), "title"), current, port);
+
+            PlanLocationPort gateLocation = createMock(PlanLocationPort.class);
+            expect(gateLocation.isFree(planId)).andReturn(true);
+            replay(gateLocation);
+            var gate = RecipeStart.create(input("code-review", RecipeStart.digest(entry), "{}", gateLocation,
+                    StartGate.Refused.builder().reason(StartGate.CONFIG_DIRTY)
+                            .file(".marshall/config/workflow.json").build(), "title"), current, port);
+
+            verify(port);
+            assertAll(
+                    () -> assertInstanceOf(RecipeStart.CreationRefused.class, gone, "a gone recipe is refused"),
+                    () -> assertEquals(RecipeStart.RECIPE_GONE, ((RecipeStart.CreationRefused) gone).reason(),
+                            "a gone recipe names recipe_gone"),
+                    () -> assertInstanceOf(RecipeStart.CreationRefused.class, changed, "a changed recipe is refused"),
+                    () -> assertEquals(RecipeStart.RECIPE_CHANGED, ((RecipeStart.CreationRefused) changed).reason(),
+                            "a changed recipe names recipe_changed"),
+                    () -> assertEquals(RecipeStart.PLAN_ID_TAKEN,
+                            ((RecipeStart.CreationRefused) taken).reason(), "a taken id names plan_id_taken"),
+                    () -> assertEquals(StartGate.CONFIG_DIRTY,
+                            ((RecipeStart.CreationRefused) gate).reason(), "a closed gate keeps its reason"),
+                    () -> assertTrue(((RecipeStart.CreationRefused) gate).detail()
+                                    .contains(".marshall/config/workflow.json"),
+                            "the gate refusal keeps its file detail"));
+        }
+
+        @Test
+        @DisplayName("hands the port's refusal back and calls it only once")
+        void portRefusalReturned() {
+            var descriptor = descriptor("code-review", null, null, Kind.DISCOVERED_MODULES);
+            var registry = registry(descriptor);
+            var entry = registry.find("code-review").orElseThrow();
+            var planId = RecipeStart.planId("code-review", AT);
+            PlanLocationPort location = createMock(PlanLocationPort.class);
+            RecipePlanCreationPort port = createMock(RecipePlanCreationPort.class);
+            expect(location.isFree(planId)).andReturn(true);
+            expect(port.create(EasyMock.anyObject(RecipePlanCreationPort.Request.class)))
+                    .andReturn(new RecipePlanCreationPort.Refused("plan_id_taken", planId));
+            replay(location, port);
+
+            var result = RecipeStart.create(input("code-review", RecipeStart.digest(entry), "{}", location,
+                    new StartGate.Ready(), "title"), registry, port);
+
+            verify(location, port);
+            assertAll(
+                    () -> assertInstanceOf(RecipeStart.CreationRefused.class, result,
+                            "the port refusal becomes a refusal"),
+                    () -> assertEquals("plan_id_taken", ((RecipeStart.CreationRefused) result).reason(),
+                            "the port refusal keeps its reason"));
+        }
+    }
+}
