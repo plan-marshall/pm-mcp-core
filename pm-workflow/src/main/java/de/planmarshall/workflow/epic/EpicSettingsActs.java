@@ -126,10 +126,11 @@ public final class EpicSettingsActs {
     }
 
     /**
-     * Changes the epic's identity mark in its settings. An ended epic (its header lifecycle terminal or its machine
-     * scope recording a terminal reason) refuses the act with {@code act_not_available} and its stored mark stays
-     * untouched; a live epic reaches {@link EpicIdentityActs#changeInSettings}, which refuses a pair in use among the
-     * active epics of the project and, when accepted, writes the epic's machine-side record and announces the change.
+     * Changes the epic's identity mark in its settings. The guard of an ended epic (its header lifecycle terminal or
+     * its machine scope recording a terminal reason), the pair check among the active epics of the project and the
+     * write of the epic's machine-side record are one atomic step under the epic lock in
+     * {@link EpicIdentityActs#changeInSettings}; an ended epic refuses with {@code act_not_available} and keeps its
+     * stored mark.
      *
      * @param identity    the store of the epic's machine-side identity record
      * @param requested   the new identity mark
@@ -145,12 +146,7 @@ public final class EpicSettingsActs {
         Objects.requireNonNull(requested, "requested");
         Objects.requireNonNull(activeEpics, "activeEpics");
         Objects.requireNonNull(events, "events");
-        var header = store.read()
-                .orElseThrow(() -> StoreRefusal.absent(store.store(), EpicHeader.FORMAT_VERSION));
-        if (!EpicActGuard.offers(header, machineTerminalReason, EpicAct.SETTINGS)) {
-            return new EpicIdentityActs.ActRefused(EpicActGuard.ACT_NOT_AVAILABLE);
-        }
-        return EpicIdentityActs.changeInSettings(identity, header.epicId(), header.title(), requested, activeEpics,
+        return EpicIdentityActs.changeInSettings(identity, store, machineTerminalReason, requested, activeEpics,
                 events);
     }
 

@@ -147,6 +147,26 @@ class ProjectOnboardingStartTest {
         verify(events);
     }
 
+    @Test
+    @DisplayName("Should delegate the restore act with the stored previous mark")
+    void restoreIdentityMarkDelegates() {
+        var previous = new ProjectMark("AB", IdentityColour.OCEAN, null);
+        var requested = new ProjectMark("CR", IdentityColour.PLUM, null);
+        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
+        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, "pm-mcp-clients", "AB", "CR");
+        expectLastCall();
+        replay(events);
+
+        var applied = assertInstanceOf(ProjectMarkActs.Applied.class,
+                ProjectOnboardingStart.restoreIdentityMark("pm-mcp-clients", requested, previous, List.of(), events),
+                "The restore wrapper should carry the previous mark");
+
+        assertAll("the restored previous pair",
+                () -> assertEquals(requested, applied.mark(), "The requested mark should be returned"),
+                () -> assertEquals(previous, applied.previous(), "The stored previous mark should be carried"));
+        verify(events);
+    }
+
     private static WorkflowStatus machineStatus(String state, String onboardRun, String steps) {
         var retained = new LinkedHashMap<String, String>();
         if (onboardRun != null) {

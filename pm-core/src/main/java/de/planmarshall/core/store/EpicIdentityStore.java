@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
@@ -73,6 +74,24 @@ public final class EpicIdentityStore {
     public Optional<EpicIdentity> read() {
         return StoreSnapshot.read(store()).content()
                 .map(document -> EpicIdentityCodec.read(store(), document));
+    }
+
+    /**
+     * Runs an action while the epic's lock is held, so a read of another store of the same epic and a write of this
+     * store form one serialised step; the store's own {@link #write(EpicIdentity)} re-enters the same lock. The
+     * action must not block.
+     *
+     * @param action the action to run under the epic lock
+     * @param <T>    the result type of the action
+     * @return the action's result
+     * @throws NullPointerException if the action is {@code null}
+     */
+    public <T> T underLock(Supplier<T> action) {
+        Objects.requireNonNull(action, "action");
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            return action.get();
+        }
     }
 
     /**

@@ -15,6 +15,7 @@ import java.util.Optional;
 
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.IdentityMarkAnnouncer;
 import de.planmarshall.core.store.ProjectMark;
@@ -154,7 +155,7 @@ public final class ProjectOnboardingStart {
 
     /**
      * Restores an archived project's identity mark, delegating to {@link ProjectMarkActs#restoreArchived} with the
-     * same refusal as {@link #setIdentityMark}.
+     * same refusal as {@link #setIdentityMark} and no stored previous mark.
      *
      * @param projectId      the archived project being restored
      * @param requested      the mark to restore
@@ -165,7 +166,25 @@ public final class ProjectOnboardingStart {
      */
     public static ProjectMarkActs.Result restoreIdentityMark(String projectId, ProjectMark requested,
             List<ProjectMarkActs.ActiveProject> activeProjects, IdentityMarkAnnouncer events) {
-        return ProjectMarkActs.restoreArchived(projectId, requested, activeProjects, events);
+        return restoreIdentityMark(projectId, requested, null, activeProjects, events);
+    }
+
+    /**
+     * Restores an archived project's identity mark with the mark its record carried before archival, delegating to
+     * {@link ProjectMarkActs#restoreArchived} with the same refusal as {@link #setIdentityMark}.
+     *
+     * @param projectId      the archived project being restored
+     * @param requested      the mark to restore
+     * @param previous       the mark the archived record carried; {@code null} when it carried none
+     * @param activeProjects the currently active projects of the machine
+     * @param events         where the change is announced
+     * @return the applied mark or the refusal
+     * @throws NullPointerException if an argument other than {@code previous} or an element is {@code null}
+     */
+    public static ProjectMarkActs.Result restoreIdentityMark(String projectId, ProjectMark requested,
+            @Nullable ProjectMark previous, List<ProjectMarkActs.ActiveProject> activeProjects,
+            IdentityMarkAnnouncer events) {
+        return ProjectMarkActs.restoreArchived(projectId, requested, previous, activeProjects, events);
     }
 
     /** Asks the machine onboarding's one guard; the start builds no second gate. */

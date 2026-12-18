@@ -19,19 +19,22 @@ import de.planmarshall.core.config.IdentityMarkRules;
 import de.planmarshall.core.service.IdentityMarkAnnouncer;
 import de.planmarshall.core.service.IdentityMarkEvent;
 import de.planmarshall.core.store.EpicColour;
+import de.planmarshall.core.store.EpicHeader;
+import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.EpicIdentity;
 import de.planmarshall.core.store.EpicIdentityStore;
 import de.planmarshall.core.store.EpicMark;
 import de.planmarshall.core.store.IdentityMarkRefusal;
+import de.planmarshall.core.store.StoreRefusal;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The acts that set an epic's identity mark (Provenance items 2, 4, 5 and 7; deliverable 3(c) for the event): the
  * read the form calls for the proposal, the act {@value #ACT_NAME} at {@code start-epic.ready} and in the epic's
- * settings, and the event {@code epic.mark_changed} each accepted change announces. The settings act of a live epic
- * reaches {@link #changeInSettings} through {@link EpicSettingsActs#setIdentityMark}, which guards an ended epic
- * before this method writes anything.
+ * settings, and the event {@code epic.mark_changed} each accepted change announces. {@link #changeInSettings} takes
+ * the epic lock, reads the header and refuses an ended epic before it reads or writes the identity record, so the
+ * ended-epic guard and the mark write are one atomic step; {@link EpicSettingsActs#setIdentityMark} delegates to it.
  * <p>
  * The mark is kept on the epic's machine-side record {@code epics/<epic_id>/identity.json}; the pair of the letters
  * is unique among the active epics of the project, and a used pair is refused with the free alternatives and
@@ -165,41 +168,56 @@ public final class EpicIdentityActs {
     }
 
     /**
-     * Changes the epic's mark in its settings: the epic's own pair is not a conflict with itself; another active
-     * epic's pair is refused with the free alternatives and nothing is written. The accepted change writes the
-     * epic's machine-side record and announces {@code epic.mark_changed} with the old and the new pair.
+     * Changes the epic's mark in its settings under the epic lock: it reads the epic's header, refuses an ended epic
+     * with {@code act_not_available} before touching the record, checks the pair in use among the other active epics
+     * of the project (the epic's own pair is not a conflict with itself), writes the epic's machine-side record
+     * when accepted and announces {@code epic.mark_changed} once with the old and new pair.
      *
-     * @param store        the store of the epic's machine-side record
-     * @param epicId       the epic whose mark changes
-     * @param title        the epic's title
-     * @param requested    the new mark
-     * @param activeEpics  the active epics of the project, including the epic when it is active
-     * @param events       where the change is announced
+     * @param store                the store of the epic's machine-side record
+     * @param headers              the store of the epic's header
+     * @param machineTerminalReason the machine scope's terminal reason, or {@code null} while the epic lives
+     * @param requested            the new mark
+     * @param activeEpics          the active epics of the project, including this epic
+     * @param events               where the change is announced
      * @return the applied mark or the refusal
-     * @throws NullPointerException if an argument or an element is {@code null}
+     * @throws NullPointerException if an argument other than {@code machineTerminalReason} or an element is
+     *                              {@code null}
+     * @throws StoreRefusal         if the epic's header is absent or unreadable
      */
-    public static Result changeInSettings(EpicIdentityStore store, String epicId, String title, EpicMark requested,
-            List<ActiveEpic> activeEpics, IdentityMarkAnnouncer events) {
+    public static Result changeInSettings(EpicIdentityStore store, EpicHeaderStore headers,
+            @Nullable String machineTerminalReason, EpicMark requested, List<ActiveEpic> activeEpics,
+            IdentityMarkAnnouncer events) {
         Objects.requireNonNull(store, "store");
-        Objects.requireNonNull(epicId, "epicId");
-        Objects.requireNonNull(title, "title");
+        Objects.requireNonNull(headers, "headers");
         Objects.requireNonNull(requested, "requested");
         Objects.requireNonNull(activeEpics, "activeEpics");
         Objects.requireNonNull(events, "events");
+        return store.underLock(
+                () -> changeInSettingsLocked(store, headers, machineTerminalReason, requested, activeEpics, events));
+    }
+
+    private static Result changeInSettingsLocked(EpicIdentityStore store, EpicHeaderStore headers,
+            @Nullable String machineTerminalReason, EpicMark requested, List<ActiveEpic> activeEpics,
+            IdentityMarkAnnouncer events) {
+        var header = headers.read()
+                .orElseThrow(() -> StoreRefusal.absent(headers.store(), EpicHeader.FORMAT_VERSION));
+        if (!EpicActGuard.offers(header, machineTerminalReason, EpicAct.SETTINGS)) {
+            return new ActRefused(EpicActGuard.ACT_NOT_AVAILABLE);
+        }
         var others = new ArrayList<ActiveEpic>();
         for (var active : activeEpics) {
             Objects.requireNonNull(active, "activeEpics element");
-            if (!epicId.equals(active.epicId())) {
+            if (!header.epicId().equals(active.epicId())) {
                 others.add(active);
             }
         }
-        var refusal = IdentityMarkRules.pairInUse(title, requested.letters(), identities(others));
+        var refusal = IdentityMarkRules.pairInUse(header.title(), requested.letters(), identities(others));
         if (refusal.isPresent()) {
             return new Refused(refusal.get());
         }
         var previous = store.read().map(EpicIdentity::mark).orElse(null);
         store.write(new EpicIdentity(requested));
-        events.announce(IdentityMarkEvent.EPIC_MARK_CHANGED, epicId,
+        events.announce(IdentityMarkEvent.EPIC_MARK_CHANGED, header.epicId(),
                 previous == null ? null : previous.letters(), requested.letters());
         return new Applied(requested, previous);
     }

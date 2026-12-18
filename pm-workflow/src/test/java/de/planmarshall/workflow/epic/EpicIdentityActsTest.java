@@ -39,11 +39,15 @@ import de.planmarshall.core.service.IdentityMarkAnnouncer;
 import de.planmarshall.core.service.IdentityMarkEvent;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.EpicColour;
+import de.planmarshall.core.store.EpicHeader;
+import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.EpicIdentity;
 import de.planmarshall.core.store.EpicIdentityStore;
 import de.planmarshall.core.store.EpicMark;
 import de.planmarshall.core.store.IdentityMarkRefusal;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.LockKey;
+import de.planmarshall.workflow.epic.EpicIdentityActs.ActRefused;
 import de.planmarshall.workflow.epic.EpicIdentityActs.ActiveEpic;
 import de.planmarshall.workflow.epic.EpicIdentityActs.Applied;
 import de.planmarshall.workflow.epic.EpicIdentityActs.Refused;
@@ -66,6 +70,7 @@ class EpicIdentityActsTest {
     private String projectId;
     private String epicId;
     private EpicIdentityStore store;
+    private EpicHeaderStore headers;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -80,10 +85,31 @@ class EpicIdentityActsTest {
         AuditSink auditSink = createNiceMock(AuditSink.class);
         replay(auditSink);
         store = new EpicIdentityStore(scope, locks, auditSink, CLOCK);
+        var ledger = base.resolve("ledger").resolve(epicId);
+        Files.createDirectories(ledger);
+        headers = new EpicHeaderStore(ledger, LockKey.epic(base, projectId, epicId), locks);
+        headers.create(header(EpicHeader.Lifecycle.ACTIVE));
     }
 
     private static EpicMark mark(String letters, EpicColour colour) {
         return new EpicMark(letters, colour);
+    }
+
+    private EpicHeader header(EpicHeader.Lifecycle lifecycle) {
+        return EpicHeader.builder()
+                .formatVersion(EpicHeader.FORMAT_VERSION)
+                .epicId(epicId)
+                .title("Identity marks")
+                .createdAt(AT)
+                .sources(List.of())
+                .workstreams(List.of())
+                .parallelizationScope(2)
+                .autoStart(false)
+                .overlapMaxFiles(3)
+                .lifecycle(lifecycle)
+                .terminalReason(lifecycle == EpicHeader.Lifecycle.TERMINAL
+                        ? EpicHeader.TerminalReason.COMPLETED : null)
+                .build();
     }
 
     @Test
@@ -151,7 +177,7 @@ class EpicIdentityActsTest {
         expectLastCall();
         replay(events);
 
-        var result = EpicIdentityActs.changeInSettings(store, epicId, "Identity marks", requested, active, events);
+        var result = EpicIdentityActs.changeInSettings(store, headers, null, requested, active, events);
 
         var applied = assertInstanceOf(Applied.class, result, "The free mark is applied in the settings");
         assertAll("the applied epic mark change",
@@ -173,8 +199,8 @@ class EpicIdentityActsTest {
         replay(events);
 
         var refused = assertInstanceOf(Refused.class,
-                EpicIdentityActs.changeInSettings(store, epicId, "Identity marks", mark("EO", EpicColour.TONE_3),
-                        active, events),
+                EpicIdentityActs.changeInSettings(store, headers, null, mark("EO", EpicColour.TONE_3), active,
+                        events),
                 "The pair in use among the active epics is refused");
 
         var refusal = refused.refusal();
@@ -193,21 +219,33 @@ class EpicIdentityActsTest {
     void endedEpicPairIsFreeAndKept() {
         var stored = mark("IM", EpicColour.TONE_1);
         store.write(new EpicIdentity(stored));
-        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
-        events.announce(IdentityMarkEvent.EPIC_MARK_CHANGED, "epic-new", null, "IM");
-        expectLastCall();
-        replay(events);
+        headers.replace(header(EpicHeader.Lifecycle.TERMINAL));
+        IdentityMarkAnnouncer endedEvents = createMock(IdentityMarkAnnouncer.class);
+        replay(endedEvents);
 
-        var applied = assertInstanceOf(Applied.class,
-                EpicIdentityActs.setAtStart("epic-new", "Other epic", mark("IM", EpicColour.TONE_1), List.of(),
-                        events),
-                "The ended epic's pair is free among the active epics");
+        var refused = assertInstanceOf(ActRefused.class,
+                EpicIdentityActs.changeInSettings(store, headers, null, mark("I2", EpicColour.INDIGO),
+                        List.of(new ActiveEpic(epicId, "Identity marks", stored)), endedEvents),
+                "An ended epic should refuse the standing settings change");
 
-        assertAll("the ended epic keeps its pair",
-                () -> assertEquals("IM", applied.mark().letters(), "The free pair is applied to the new epic"),
+        assertAll("the ended epic keeps its stored pair",
+                () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, refused.refusal(),
+                        "The refusal should be act_not_available"),
                 () -> assertEquals(stored, store.read().orElseThrow().mark(),
                         "The ended epic keeps its stored pair"));
-        verify(events);
+        verify(endedEvents);
+
+        IdentityMarkAnnouncer startEvents = createMock(IdentityMarkAnnouncer.class);
+        startEvents.announce(IdentityMarkEvent.EPIC_MARK_CHANGED, "epic-new", null, "IM");
+        expectLastCall();
+        replay(startEvents);
+        var applied = assertInstanceOf(Applied.class,
+                EpicIdentityActs.setAtStart("epic-new", "Other epic", mark("IM", EpicColour.TONE_1), List.of(),
+                        startEvents),
+                "The ended epic's pair is free among the active epics");
+
+        assertEquals("IM", applied.mark().letters(), "The free pair is applied to the new epic");
+        verify(startEvents);
     }
 
     @Test
@@ -222,8 +260,8 @@ class EpicIdentityActsTest {
         replay(events);
 
         var applied = assertInstanceOf(Applied.class,
-                EpicIdentityActs.changeInSettings(store, epicId, "Identity marks", mark("IM", EpicColour.OCEAN),
-                        active, events),
+                EpicIdentityActs.changeInSettings(store, headers, null, mark("IM", EpicColour.OCEAN), active,
+                        events),
                 "The epic's own pair is not a conflict with itself");
 
         assertEquals(EpicColour.OCEAN, applied.mark().colour(), "The colour change is accepted");
