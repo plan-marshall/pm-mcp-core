@@ -46,7 +46,8 @@ wires the sequence and tests double it with EasyMock.
 
 A refused start writes nothing and calls the port no time. The plan id and title are separated: the id is derived and
 unchangeable, the title arrives from the operator. The schema walk is a closed, dependency-free subset sufficient for
-the recipe parameter schemas the server admits.
+the recipe parameter schemas the server admits; `RecipeDescriptorCodec` refuses any keyword outside the subset at
+descriptor load, so no constraint is silently ignored.
 
 == Source
 

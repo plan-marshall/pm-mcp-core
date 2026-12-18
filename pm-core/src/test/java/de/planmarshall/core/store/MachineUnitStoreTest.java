@@ -67,11 +67,36 @@ class MachineUnitStoreTest {
         var workflows = Files.createDirectories(base.resolve(MachineUnitStore.DIRECTORY));
         Files.writeString(workflows.resolve("large.pmwf"), "x".repeat(64), StandardCharsets.UTF_8);
         var store = new MachineUnitStore(base);
+        var escape = assertInstanceOf(MachineUnitStore.Refused.class, store.read("../escape.pmwf", 1024),
+                "a name with a parent segment is refused");
+        var large = assertInstanceOf(MachineUnitStore.Refused.class, store.read("large.pmwf", 10),
+                "a file above the byte bound is refused");
 
         assertAll(
-                () -> assertInstanceOf(MachineUnitStore.Refused.class, store.read("../escape.pmwf", 1024),
-                        "a name with a parent segment is refused"),
-                () -> assertInstanceOf(MachineUnitStore.Refused.class, store.read("large.pmwf", 10),
-                        "a file above the byte bound is refused"));
+                () -> assertEquals(MachineUnitStore.Refused.Kind.INVALID_NAME, escape.kind(),
+                        "the parent segment is an invalid name refusal"),
+                () -> assertEquals(MachineUnitStore.Refused.Kind.TOO_LARGE, large.kind(),
+                        "the oversized file is a too-large refusal"));
+    }
+
+    @Test
+    @DisplayName("refuses symbolic links at the directory and at the unit file")
+    void refusesSymbolicLinks() throws Exception {
+        var base = temp.toRealPath();
+        var workflows = Files.createDirectories(base.resolve(MachineUnitStore.DIRECTORY));
+        var outside = Files.writeString(temp.toRealPath().resolve("outside.pmwf"), "outside", StandardCharsets.UTF_8);
+        Files.createSymbolicLink(workflows.resolve("linked.pmwf"), outside);
+        var linkedBase = Files.createDirectories(base.resolve("linked-base"));
+        Files.createSymbolicLink(linkedBase.resolve(MachineUnitStore.DIRECTORY), workflows);
+        var fileRefusal = assertInstanceOf(MachineUnitStore.Refused.class,
+                new MachineUnitStore(base).read("linked.pmwf", 1024), "a linked unit file is refused");
+        var directoryRefusal = assertInstanceOf(MachineUnitStore.Refused.class,
+                new MachineUnitStore(linkedBase).read("fixture.pmwf", 1024), "a linked directory is refused");
+
+        assertAll(
+                () -> assertEquals(MachineUnitStore.Refused.Kind.SYMBOLIC_LINK, fileRefusal.kind(),
+                        "the linked unit file carries the symbolic-link kind"),
+                () -> assertEquals(MachineUnitStore.Refused.Kind.SYMBOLIC_LINK, directoryRefusal.kind(),
+                        "the linked directory carries the symbolic-link kind"));
     }
 }

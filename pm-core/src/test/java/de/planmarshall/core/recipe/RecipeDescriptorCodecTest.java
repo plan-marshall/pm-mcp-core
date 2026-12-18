@@ -150,6 +150,25 @@ class RecipeDescriptorCodecTest {
                         "a two-code-point display name is refused"));
     }
 
+    @Test
+    @DisplayName("refuses a parameters_schema with an unsupported JSON Schema keyword")
+    void refusesUnsupportedSchemaKeyword() {
+        var base = descriptor("code-review");
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"properties\":{\"x\":{\"anyOf\":"
+                                + "[{\"type\":\"integer\"},{\"type\":\"string\"}]}}}", base.prTitleTemplate()),
+                        "unsupported anyOf keyword is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"object\","
+                                + "\"not\":{\"type\":\"null\"}}}}", base.prTitleTemplate()),
+                        "unsupported not keyword is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"patternProperties\":{}}", base.prTitleTemplate()),
+                        "unsupported patternProperties refused"));
+    }
+
     private static Map<?, ?> schemaProperties(Object schemaOrMember) {
         return SchemaResource.object(SchemaResource.object(schemaOrMember).get("properties"));
     }

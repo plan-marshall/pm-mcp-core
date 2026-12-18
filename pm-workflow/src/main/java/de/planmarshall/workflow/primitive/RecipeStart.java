@@ -52,7 +52,11 @@ import org.jspecify.annotations.Nullable;
  * project's recipe taking the place of the machine's of the same key. A recipe with a {@code parameters_schema} asks
  * for its parameters first; the parameters are validated against that schema, against the server-resolved option lists
  * ({@code x-pm-options}) where the schema names them, and a violation is {@value #INVALID_LINK_ARGS} naming the
- * parameter and the rule. A parameter whose option list resolves no option is refused {@value #PARAMETER_NO_OPTION}
+ * parameter and the rule. The schema is the closed JSON Schema subset of {@link RecipeDescriptorCodec} (type and type
+ * arrays, defaults, required, additional properties, enum/const by JSON equality, lengths in code points, unanchored
+ * patterns, numeric bounds and multipleOf, array bounds and uniqueItems, object bounds and resolved x-pm-options);
+ * {@code RecipeDescriptorCodec} refuses any keyword outside that subset at descriptor load, so no constraint is
+ * silently ignored. A parameter whose option list resolves no option is refused {@value #PARAMETER_NO_OPTION}
  * with its reason, so the recipe cannot run. A request-scoped recipe takes the sources of a request like a plan and
  * offers no chat.
  * <p>
@@ -489,7 +493,8 @@ public class RecipeStart {
         if (schema.get("properties") instanceof Map<?, ?> properties) {
             for (var entry : properties.entrySet()) {
                 if (entry.getValue() instanceof Map<?, ?> propertySchema) {
-                    var childPath = path.isEmpty() ? String.valueOf(entry.getKey()) : path + "/" + entry.getKey();
+                    var segment = escapeSegment(String.valueOf(entry.getKey()));
+                    var childPath = path.isEmpty() ? segment : path + "/" + segment;
                     var violation = checkDeclaredOptions(propertySchema, optionLists, childPath);
                     if (violation != null) {
                         return violation;
@@ -539,7 +544,8 @@ public class RecipeStart {
         var closed = additional instanceof Boolean allowed && !allowed;
         for (var entry : value.entrySet()) {
             var name = String.valueOf(entry.getKey());
-            var childPath = path.isEmpty() ? name : path + "/" + name;
+            var segment = escapeSegment(name);
+            var childPath = path.isEmpty() ? segment : path + "/" + segment;
             if (!properties.containsKey(name)) {
                 if (closed) {
                     return new Violation(INVALID_LINK_ARGS,
@@ -768,7 +774,11 @@ public class RecipeStart {
     }
 
     private static String pointer(String path) {
-        return path.isEmpty() ? "/recipe_params" : "/recipe_params/" + path.replace("~", "~0").replace("/", "~1");
+        return path.isEmpty() ? "/recipe_params" : "/recipe_params/" + path;
+    }
+
+    private static String escapeSegment(String segment) {
+        return segment.replace("~", "~0").replace("/", "~1");
     }
 
     private static boolean isBlankObject(String json) {

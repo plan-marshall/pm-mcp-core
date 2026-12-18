@@ -306,6 +306,7 @@ class RecipeStartTest {
             var undeclared = RecipeStart.provideParameters(entry, "{\"closed\":{\"x\":1}}", Map.of());
             var badConst = RecipeStart.provideParameters(entry, "{\"flag\":true}", Map.of());
             var badEnum = RecipeStart.provideParameters(entry, "{\"number\":2}", Map.of());
+            var badItem = RecipeStart.provideParameters(entry, "{\"tags\":[1]}", Map.of());
 
             assertAll(
                     () -> assertEquals("extended-recipe", validChosen.recipeKey(),
@@ -338,7 +339,10 @@ class RecipeStartTest {
                             "const null refuses a non-null value"),
                     () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
                             assertInstanceOf(Refused.class, badEnum, "numeric enum mismatch is refused").reason(),
-                            "enum compares numbers by mathematical value"));
+                            "enum compares numbers by mathematical value"),
+                    () -> assertTrue(assertInstanceOf(Refused.class, badItem, "invalid array item is refused")
+                                    .detail().contains("/recipe_params/tags/0"),
+                            "the nested pointer names the array element"));
         }
 
         @Test

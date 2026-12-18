@@ -29,6 +29,8 @@ request-scoped harvester kind.
 
 `RecipeDescriptorCodec` reads and writes the canonical JSON over `StrictJson`, emits the required members in schema
 order, omits absent optional members and refuses any undeclared member, `lane` and `skill_uri` before a value is used.
+`parameters_schema` is validated as a JSON object over the closed JSON Schema subset the dependency-free recipe
+validator enforces; a keyword outside that subset is refused at descriptor load instead of being silently ignored.
 
 == Alternatives Considered
 

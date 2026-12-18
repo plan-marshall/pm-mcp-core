@@ -38,7 +38,11 @@ lives in `core.store`.
 `RecipeDescriptorCodec` reads and writes the canonical JSON over `StrictJson`: an unknown member is refused, a member
 twice is refused, every schema bound is checked, and `lane` and `skill_uri` are refused although the shipped schema
 still lists them — a recipe carries no execution-profile seed and no skill of its own. The writer emits the required
-members in schema order and omits an absent `domain` and `parameters_schema`.
+members in schema order and omits an absent `domain` and `parameters_schema`. The descriptor and `RecipeStart`
+validate parameters against a closed JSON Schema 2020-12 subset (`type` including arrays, schema defaults, `required`,
+`additionalProperties`, `enum`/`const` by JSON equality, lengths in code points, unanchored `pattern`, numeric bounds
+and `multipleOf`, array bounds and `uniqueItems`, object bounds and resolved `x-pm-options`); the codec refuses any
+keyword outside that subset at descriptor load, so a constraint is never silently ignored.
 
 == The Registry and Its Sources
 

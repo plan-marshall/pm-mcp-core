@@ -94,11 +94,18 @@ public final class MachineUnitLoader {
                     // absent machine copy defers to the compiled default
                 }
                 case MachineUnitStore.Refused refused -> {
-                    var traversal = refused.reason().contains("symbolic link")
-                            || refused.reason().contains("leaves");
+                    var confinement = switch (refused.kind()) {
+                        case INVALID_NAME, SYMBOLIC_LINK, LEAVES_STORE -> true;
+                        case NOT_REGULAR, TOO_LARGE, UNREADABLE, NOT_UTF8 -> false;
+                    };
+                    var code = switch (refused.kind()) {
+                        case INVALID_NAME, SYMBOLIC_LINK, LEAVES_STORE -> "path_traversal_rejected";
+                        case TOO_LARGE -> UnitFinding.UNIT_TOO_LARGE;
+                        case NOT_REGULAR, UNREADABLE, NOT_UTF8 -> UnitFinding.UNIT_UNREADABLE;
+                    };
                     findings.add(UnitFinding.builder()
-                            .kind(traversal ? UnitFinding.Kind.CONFINEMENT : UnitFinding.Kind.MISSING)
-                            .code(traversal ? "path_traversal_rejected" : UnitFinding.UNIT_UNREADABLE)
+                            .kind(confinement ? UnitFinding.Kind.CONFINEMENT : UnitFinding.Kind.MISSING)
+                            .code(code)
                             .file(path)
                             .line(0)
                             .message(refused.reason())

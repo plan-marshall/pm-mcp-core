@@ -80,17 +80,20 @@ public final class MachineUnitStore {
     public Reading read(String unitFile, int maxBytes) {
         Objects.requireNonNull(unitFile, "unitFile");
         if (!isSimpleName(unitFile)) {
-            return new Refused("the unit file '%s' names no file of the machine unit store".formatted(unitFile));
+            return new Refused(Refused.Kind.INVALID_NAME,
+                    "the unit file '%s' names no file of the machine unit store".formatted(unitFile));
         }
         try {
             var directoryAttributes = Files.readAttributes(directory, BasicFileAttributes.class,
                     LinkOption.NOFOLLOW_LINKS);
             if (directoryAttributes.isSymbolicLink()) {
-                return new Refused("the machine unit directory '%s' is a symbolic link".formatted(directory));
+                return new Refused(Refused.Kind.SYMBOLIC_LINK,
+                        "the machine unit directory '%s' is a symbolic link".formatted(directory));
             }
             var path = directory.resolve(unitFile).normalize();
             if (!path.startsWith(directory)) {
-                return new Refused("the unit file '%s' leaves the machine unit store".formatted(unitFile));
+                return new Refused(Refused.Kind.LEAVES_STORE,
+                        "the unit file '%s' leaves the machine unit store".formatted(unitFile));
             }
             BasicFileAttributes attributes;
             try {
@@ -99,10 +102,12 @@ public final class MachineUnitStore {
                 return new Absent();
             }
             if (attributes.isSymbolicLink()) {
-                return new Refused("the unit file '%s' is a symbolic link".formatted(pathOf(unitFile)));
+                return new Refused(Refused.Kind.SYMBOLIC_LINK,
+                        "the unit file '%s' is a symbolic link".formatted(pathOf(unitFile)));
             }
             if (!attributes.isRegularFile()) {
-                return new Refused("the unit file '%s' is not a regular file".formatted(pathOf(unitFile)));
+                return new Refused(Refused.Kind.NOT_REGULAR,
+                        "the unit file '%s' is not a regular file".formatted(pathOf(unitFile)));
             }
             if (attributes.size() > maxBytes) {
                 return tooLarge(unitFile, maxBytes);
@@ -119,16 +124,17 @@ public final class MachineUnitStore {
         } catch (NoSuchFileException _) {
             return new Absent();
         } catch (CharacterCodingException _) {
-            return new Refused("the unit file '%s' is not UTF-8".formatted(pathOf(unitFile)));
+            return new Refused(Refused.Kind.NOT_UTF8,
+                    "the unit file '%s' is not UTF-8".formatted(pathOf(unitFile)));
         } catch (IOException exception) {
-            return new Refused("the unit file '%s' cannot be read: %s".formatted(pathOf(unitFile),
+            return new Refused(Refused.Kind.UNREADABLE, "the unit file '%s' cannot be read: %s".formatted(pathOf(unitFile),
                     exception.getMessage()));
         }
     }
 
     private static Refused tooLarge(String unitFile, int maxBytes) {
-        return new Refused("the unit file '%s' holds more than %d bytes".formatted(DIRECTORY + "/" + unitFile,
-                maxBytes));
+        return new Refused(Refused.Kind.TOO_LARGE, "the unit file '%s' holds more than %d bytes"
+                .formatted(DIRECTORY + "/" + unitFile, maxBytes));
     }
 
     private static boolean isSimpleName(String name) {
@@ -179,13 +185,39 @@ public final class MachineUnitStore {
     /**
      * The file exists but cannot be used; the unit resolver never falls back to another level.
      *
+     * @param kind   the closed refusal kind
      * @param reason what is wrong with the file
      * @since 0.1
      */
-    public record Refused(String reason) implements Reading {
+    public record Refused(Kind kind, String reason) implements Reading {
 
-        /** @throws NullPointerException if the reason is {@code null} */
+        /**
+         * The closed kind of a refused machine unit reading.
+         *
+         * @since 0.1
+         */
+        public enum Kind {
+            /** The file name is not a simple name of the store. */
+            INVALID_NAME,
+            /** The directory or the file is a symbolic link. */
+            SYMBOLIC_LINK,
+            /** The file path leaves the machine unit store. */
+            LEAVES_STORE,
+            /** The path is not a regular file. */
+            NOT_REGULAR,
+            /** The file is larger than the caller's bound. */
+            TOO_LARGE,
+            /** The file cannot be read. */
+            UNREADABLE,
+            /** The file is not strict UTF-8. */
+            NOT_UTF8
+        }
+
+        /**
+         * @throws NullPointerException if the kind or reason is {@code null}
+         */
         public Refused {
+            Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(reason, "reason");
         }
     }

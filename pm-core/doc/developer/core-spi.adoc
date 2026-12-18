@@ -533,7 +533,7 @@ Its request carries `entryId`, `recipeKey`, the validated `params` JSON, the der
 `title`; its answer is `Created(planId)` or `Refused(reason, detail)`. The start validates and re-checks the recipe,
 the free plan id and the gate before calling `create` at most once and never after a refusal; the assembly wires the
 sequence and `RecipeStartTest` doubles the port with EasyMock (link:../../../pm-workflow/doc/developer/workflow-primitive.adoc#_the_recipe_start[Workflow Primitive § The Recipe Start],
-link:../adr/core-recipe/002-the-recipe-registry-reads-three-fail-closed-sources.adoc[ADR core-recipe/002]).
+link:../../../pm-workflow/doc/adr/workflow-primitive/002-the-recipe-start-validates-parameters-and-hands-creation-over.adoc[ADR workflow-primitive/002]).
 
 == Testing
 

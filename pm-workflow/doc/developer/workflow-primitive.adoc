@@ -88,8 +88,10 @@ carry no provider type.
 `workflow-primitive/002`). `choose(registry, activeDomains, recipeKey)` resolves only an offered recipe and returns
 `RecipeChosen`, `RequestScoped` (sources gathered like a plan, no chat), `NeedsParameters` when the descriptor declares
 a `parameters_schema`, or `Refused(recipe_unavailable)`. `provideParameters` validates the JSON object against that
-schema and the resolved `x-pm-options` lists: a violation is `invalid_link_args` naming the parameter and the rule;
-an option list resolving nothing is `parameter_no_option` naming the parameter and the option set. `planId(recipeKey,
+schema — the closed JSON Schema subset `RecipeDescriptorCodec` admits and refuses any other keyword at descriptor
+load — and the resolved `x-pm-options` lists: schema defaults are applied, a violation is `invalid_link_args` naming
+the parameter and the rule; an option list resolving nothing is `parameter_no_option` naming the parameter and the
+option set. `planId(recipeKey,
 instant)` renders `recipe-{recipe_key}-{yyyy-mm-dd-hh-mm-ss}` in UTC and pins the grammar; a 38-character key and a
 malformed id are refused. `create(input, registry, port)` re-checks the recipe digest over the descriptor and workflow
 text (gone `recipe_gone`, changed `recipe_changed`), the free plan id through `PlanLocationPort` (`plan_id_taken`), the

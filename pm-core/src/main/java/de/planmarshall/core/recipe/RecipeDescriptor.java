@@ -154,8 +154,8 @@ String prTitleTemplate, TargetHarvester targetHarvester, DeliverableTemplate del
      * The deterministic target harvester of a recipe.
      *
      * @param kind             the harvester kind
-     * @param projectScriptId  the enrolled project script id; required for {@code project_script}, {@code null}
-     *                         otherwise
+     * @param projectScriptId  an enrolled project script id; required for {@code project_script} and optional,
+     *                         {@code null} when absent, for the other kinds
      * @since 0.1
      */
     public record TargetHarvester(Kind kind, @Nullable String projectScriptId) {

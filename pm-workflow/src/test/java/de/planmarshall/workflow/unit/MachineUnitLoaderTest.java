@@ -122,4 +122,21 @@ class MachineUnitLoaderTest {
                 () -> assertTrue(exception.getMessage().contains(":" + refusal.line()),
                         "the resolver refusal names the line"));
     }
+
+    @Test
+    @DisplayName("refuses a symbolic-link machine unit as a confinement finding")
+    void symbolicLinkRefused() throws Exception {
+        var workflows = Files.createDirectories(machineBase.resolve(MachineUnitStore.DIRECTORY));
+        var outside = Files.writeString(machineBase.resolve("outside.pmwf"), "outside", StandardCharsets.UTF_8);
+        Files.createSymbolicLink(workflows.resolve(InvariantFixtures.REPLAN_FILE), outside);
+
+        var result = loader().load();
+
+        assertAll(
+                () -> assertFalse(result.isVerified(), "a linked machine unit refuses the load"),
+                () -> assertTrue(result.findings().stream().anyMatch(finding ->
+                                finding.kind() == UnitFinding.Kind.CONFINEMENT
+                                        && "path_traversal_rejected".equals(finding.code())),
+                        "the linked machine unit is a confinement finding"));
+    }
 }

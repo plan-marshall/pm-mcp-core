@@ -32,6 +32,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import lombok.experimental.UtilityClass;
 
@@ -88,6 +89,16 @@ public class RecipeDescriptorCodec {
     private static final String STEPS = "steps";
     private static final String LANE = "lane";
     private static final String SKILL_URI = "skill_uri";
+
+    /** The closed JSON Schema keyword subset the dependency-free parameter validator enforces. */
+    static final Set<String> SUPPORTED_SCHEMA_KEYWORDS = Set.of("$schema", "$id", "$comment", "title", "description",
+            "default", "deprecated", "readOnly", "writeOnly", "examples", "x-pm-options", "type", "properties",
+            "required", "additionalProperties", "minProperties", "maxProperties", "items", "minItems", "maxItems",
+            "uniqueItems", "const", "enum", "minLength", "maxLength", "pattern", "minimum", "maximum",
+            "exclusiveMinimum", "exclusiveMaximum", "multipleOf");
+
+    private static final Set<String> SUPPORTED_SCHEMA_TYPES = Set.of("object", "array", "string", "integer",
+            "number", "boolean", "null");
 
     /**
      * @param descriptor a descriptor
@@ -229,29 +240,133 @@ public class RecipeDescriptorCodec {
             if (parser.nextToken() != JsonToken.START_OBJECT) {
                 throw new IllegalArgumentException("'parameters_schema' must be a JSON object");
             }
-            var sawType = false;
-            while (parser.nextToken() == JsonToken.FIELD_NAME) {
-                var name = parser.currentName();
-                parser.nextToken();
-                if ("type".equals(name)) {
-                    if (parser.currentToken() != JsonToken.VALUE_STRING
-                            || !"object".equals(parser.getText())) {
-                        throw new IllegalArgumentException("'parameters_schema.type' must be 'object'");
-                    }
-                    sawType = true;
-                } else {
-                    parser.skipChildren();
-                }
-            }
-            if (!sawType) {
-                throw new IllegalArgumentException("'parameters_schema' must declare the member 'type': 'object'");
-            }
+            validateSchemaObject(parser, true);
             if (parser.nextToken() != null) {
                 throw new IllegalArgumentException("'parameters_schema' carries content after its object");
             }
         } catch (IOException exception) {
             throw new IllegalArgumentException("'parameters_schema' is not JSON: " + exception.getMessage(),
                     exception);
+        }
+    }
+
+    private static void validateSchemaObject(JsonParser parser, boolean root) throws IOException {
+        var sawType = false;
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var name = parser.currentName();
+            if (!SUPPORTED_SCHEMA_KEYWORDS.contains(name)) {
+                throw new IllegalArgumentException("'parameters_schema' uses unsupported JSON Schema keyword '%s'"
+                        .formatted(name));
+            }
+            var token = parser.nextToken();
+            switch (name) {
+                case "type" -> {
+                    if (root && token != JsonToken.VALUE_STRING) {
+                        throw new IllegalArgumentException("'parameters_schema.type' must be 'object'");
+                    }
+                    var type = schemaType(parser, token, name);
+                    if (root) {
+                        if (!"object".equals(type)) {
+                            throw new IllegalArgumentException("'parameters_schema.type' must be 'object'");
+                        }
+                        sawType = true;
+                    }
+                }
+                case "properties" -> {
+                    if (token != JsonToken.START_OBJECT) {
+                        throw new IllegalArgumentException("'parameters_schema.properties' must be a JSON object");
+                    }
+                    while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                        parser.nextToken();
+                        if (parser.currentToken() != JsonToken.START_OBJECT) {
+                            throw new IllegalArgumentException("a schema of 'parameters_schema.properties' must be a JSON object");
+                        }
+                        validateSchemaObject(parser, false);
+                    }
+                    if (parser.currentToken() != JsonToken.END_OBJECT) {
+                        throw new IllegalArgumentException("'parameters_schema.properties' is malformed");
+                    }
+                }
+                case "items" -> {
+                    if (token != JsonToken.START_OBJECT) {
+                        throw new IllegalArgumentException("'parameters_schema.items' must be a JSON schema object");
+                    }
+                    validateSchemaObject(parser, false);
+                }
+                case "additionalProperties" -> {
+                    if (token == JsonToken.START_OBJECT) {
+                        validateSchemaObject(parser, false);
+                    } else if (token != JsonToken.VALUE_TRUE && token != JsonToken.VALUE_FALSE) {
+                        throw new IllegalArgumentException(
+                                "'parameters_schema.additionalProperties' must be a boolean or a schema object");
+                    }
+                }
+                case "required" -> requireStringArray(parser, token, "required");
+                case "enum" -> {
+                    if (token != JsonToken.START_ARRAY) {
+                        throw new IllegalArgumentException("'parameters_schema.enum' must be an array");
+                    }
+                    parser.skipChildren();
+                }
+                case "x-pm-options" -> {
+                    if (token != JsonToken.VALUE_STRING) {
+                        throw new IllegalArgumentException("'parameters_schema.x-pm-options' must be a string");
+                    }
+                }
+                case "const", "default", "examples" -> parser.skipChildren();
+                default -> parser.skipChildren();
+            }
+        }
+        if (parser.currentToken() != JsonToken.END_OBJECT) {
+            throw new IllegalArgumentException("a schema of 'parameters_schema' is malformed");
+        }
+        if (root && !sawType) {
+            throw new IllegalArgumentException("'parameters_schema' must declare the member 'type': 'object'");
+        }
+    }
+
+    private static String schemaType(JsonParser parser, JsonToken token, String keyword) throws IOException {
+        if (token == JsonToken.VALUE_STRING) {
+            var type = parser.getText();
+            if (!SUPPORTED_SCHEMA_TYPES.contains(type)) {
+                throw new IllegalArgumentException("'parameters_schema.%s' names the unsupported type '%s'"
+                        .formatted(keyword, type));
+            }
+            return type;
+        }
+        if (token != JsonToken.START_ARRAY) {
+            throw new IllegalArgumentException("'parameters_schema.type' must be a string or an array of strings");
+        }
+        var first = (String) null;
+        var count = 0;
+        while (parser.nextToken() != JsonToken.END_ARRAY) {
+            if (parser.currentToken() != JsonToken.VALUE_STRING) {
+                throw new IllegalArgumentException("'parameters_schema.type' must contain only strings");
+            }
+            var type = parser.getText();
+            if (!SUPPORTED_SCHEMA_TYPES.contains(type)) {
+                throw new IllegalArgumentException("'parameters_schema.type' names the unsupported type '%s'"
+                        .formatted(type));
+            }
+            if (first == null) {
+                first = type;
+            }
+            count++;
+        }
+        if (count == 0) {
+            throw new IllegalArgumentException("'parameters_schema.type' must not be an empty array");
+        }
+        return first;
+    }
+
+    private static void requireStringArray(JsonParser parser, JsonToken token, String keyword) throws IOException {
+        if (token != JsonToken.START_ARRAY) {
+            throw new IllegalArgumentException("'parameters_schema.%s' must be an array of strings".formatted(keyword));
+        }
+        while (parser.nextToken() != JsonToken.END_ARRAY) {
+            if (parser.currentToken() != JsonToken.VALUE_STRING) {
+                throw new IllegalArgumentException("'parameters_schema.%s' must contain only strings".formatted(keyword));
+            }
         }
     }
 
