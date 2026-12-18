@@ -1131,7 +1131,7 @@ public class StartSources {
 
     private static String slug(String value) {
         var slug = value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-")
-                .replaceAll("(^-+)|(-+$)", "");
+                .replaceAll("^-+", "").replaceAll("-+$", "");
         return slug.isEmpty() ? "source" : slug;
     }
 

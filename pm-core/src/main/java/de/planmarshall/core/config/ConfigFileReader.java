@@ -225,19 +225,26 @@ public class ConfigFileReader {
                 .findings(List.of(finding)).build();
     }
 
+    @Builder
+    private record WalkContext(Kind kind, String file, String path, String pointer,
+    Map<String, JsonNode> values, List<ConfigFinding> findings) {
+    }
+
     private static void walk(Kind kind, String file, JsonNode object, String path, String pointer,
             Map<String, JsonNode> values, List<ConfigFinding> findings) {
+        var context = new WalkContext(kind, file, path, pointer, values, findings);
         for (var member : object.members().entrySet()) {
-            walkMember(kind, file, member.getKey(), member.getValue(), path, pointer, values, findings);
+            walkMember(context, member.getKey(), member.getValue());
         }
     }
 
-    private static void walkMember(Kind kind, String file, String name, JsonNode child, String path,
-            String pointer, Map<String, JsonNode> values, List<ConfigFinding> findings) {
-        var childPath = path + "." + name;
-        var childPointer = pointer + "/" + name.replace("~", "~0").replace("/", "~1");
+    private static void walkMember(WalkContext context, String name, JsonNode child) {
+        var kind = context.kind();
+        var childPath = context.path() + "." + name;
+        var childPointer = context.pointer() + "/" + name.replace("~", "~0").replace("/", "~1");
         if (name.indexOf('.') >= 0) {
-            addFinding(findings, kind, file, childPointer, ConfigFinding.Code.UNKNOWN_CONFIG_KEY,
+            addFinding(context.findings(), kind, context.file(), childPointer,
+                    ConfigFinding.Code.UNKNOWN_CONFIG_KEY,
                     "%s: the member name '%s' contains a dot and names no key"
                             .formatted(ConfigFinding.Code.UNKNOWN_CONFIG_KEY.wireName(), name));
             return;
@@ -247,14 +254,16 @@ public class ConfigFileReader {
         }
         var registered = EffectiveConfigKeys.find(childPath);
         if (registered.isEmpty()) {
-            addFinding(findings, kind, file, childPointer, ConfigFinding.Code.UNKNOWN_CONFIG_KEY,
+            addFinding(context.findings(), kind, context.file(), childPointer,
+                    ConfigFinding.Code.UNKNOWN_CONFIG_KEY,
                     "%s: the file declares '%s', which no configuration key of '%s' declares"
                             .formatted(ConfigFinding.Code.UNKNOWN_CONFIG_KEY.wireName(), childPath, kind.stem()));
             return;
         }
         var key = registered.get();
         if (!admits(key.domain(), child, childPath)) {
-            addFinding(findings, kind, file, childPointer, ConfigFinding.Code.VALUE_OUT_OF_DOMAIN,
+            addFinding(context.findings(), kind, context.file(), childPointer,
+                    ConfigFinding.Code.VALUE_OUT_OF_DOMAIN,
                     "%s: '%s' has the value %s, which lies outside %s"
                             .formatted(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN.wireName(), childPath, child,
                                     key.domain()));
@@ -262,14 +271,15 @@ public class ConfigFileReader {
         }
         if ("project.integrations.github-code-scanning".equals(childPath) && child.isObject()
                 && child.member("tools").isEmpty()) {
-            addFinding(findings, kind, file, childPointer, ConfigFinding.Code.VALUE_OUT_OF_DOMAIN,
+            addFinding(context.findings(), kind, context.file(), childPointer,
+                    ConfigFinding.Code.VALUE_OUT_OF_DOMAIN,
                     "%s: '%s' requires the 'tools' list"
                             .formatted(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN.wireName(), childPath));
             return;
         }
-        values.put(childPath, child);
+        context.values().put(childPath, child);
         if (child.isObject() && !OPEN_OBJECT_KEYS.contains(key.key())) {
-            walk(kind, file, child, childPath, childPointer, values, findings);
+            walk(kind, context.file(), child, childPath, childPointer, context.values(), context.findings());
         }
     }
 
