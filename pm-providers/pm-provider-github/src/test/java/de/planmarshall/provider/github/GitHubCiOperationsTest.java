@@ -208,6 +208,34 @@ class GitHubCiOperationsTest {
         return Json.parse(request.getBody().utf8()).orElseThrow();
     }
 
+    /** Contract: GitHub's comment page wire shape, 100 per page, ascending id within a page. */
+    private static String commentPage(int fromInclusive, int toInclusive) {
+        var rows = new java.util.ArrayList<String>();
+        for (int id = fromInclusive; id <= toInclusive; id++) {
+            rows.add("{\"id\":" + id + ",\"body\":\"comment-" + id + "\"}");
+        }
+        return "[" + String.join(",", rows) + "]";
+    }
+
+    private static MockResponse pageWithLast(String body, String lastUrl) {
+        return new MockResponse.Builder().code(200).body(body)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Link", "<" + lastUrl + ">; rel=\"last\"").build();
+    }
+
+    private long commentReads() {
+        return routing.requests().stream()
+                .filter(request -> "GET".equals(request.getMethod())
+                        && request.getTarget().contains("/comments?"))
+                .count();
+    }
+
+    private long commentPosts() {
+        return routing.requests().stream()
+                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/comments"))
+                .count();
+    }
+
     @Test
     @DisplayName("checks reads a complete check-run answer as green")
     void checksCompleteIsGreen() {
@@ -538,25 +566,26 @@ class GitHubCiOperationsTest {
                 + "/comments?per_page=100&page=12";
         on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
         on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100",
-                Routing.response(200, "[{\"id\":100,\"body\":\"unrelated comment\"}]",
-                        Map.of("Content-Type", "application/json",
-                                "Link", "<" + lastUrl + ">; rel=\"last\"")));
+                pageWithLast("[{\"id\":100,\"body\":\"unrelated comment\"}]", lastUrl));
         on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100&page=12",
-                json("[{\"id\":101,\"body\":\"an older comment\"}]"));
+                json("[{\"id\":1201,\"body\":\"an older comment\"}]"));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100&page=11",
+                json(commentPage(1101, 1200)));
         on("POST", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments", json("{\"id\":991}"));
         patches.put(PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
 
         Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, reason);
 
-        long commentPosts = routing.requests().stream()
-                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/comments"))
-                .count();
         assertAll("the newest-first cut comment read on close",
                 () -> assertTrue(result.isOk(), "the close answers with a closure value"),
                 () -> assertSame(PullRequestClosure.Outcome.CLOSED, result.value().outcome(),
                         "the newest page without a marker posts and closes"),
                 () -> assertEquals("991", result.value().commentId(), "the posted comment id is returned"),
-                () -> assertEquals(1, commentPosts, "the marked comment is posted once"));
+                () -> assertEquals(1, commentPosts(), "the marked comment is posted once"),
+                () -> assertEquals(3, commentReads(), "the first, last and previous pages are requested"),
+                () -> assertEquals(3, routing.requests().stream().filter(request -> "GET".equals(request.getMethod())
+                        && request.getTarget().contains("/comments?")).map(RecordedRequest::getTarget).distinct()
+                        .count(), "a twelve-page listing costs three page requests"));
     }
 
     @Test
@@ -568,23 +597,19 @@ class GitHubCiOperationsTest {
         String marker = "[{\"id\":991,\"body\":" + Json.write(PullRequestClosure.markedReason(reason)) + "}]";
         on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
         on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100",
-                Routing.response(200, marker,
-                        Map.of("Content-Type", "application/json",
-                                "Link", "<" + lastUrl + ">; rel=\"last\"")));
+                pageWithLast(marker, lastUrl));
         on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100&page=2",
                 json("[{\"id\":992,\"body\":\"a newer comment\"}]"));
         patches.put(PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
 
         Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, reason);
 
-        long commentPosts = routing.requests().stream()
-                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/comments"))
-                .count();
         assertAll("the rollover marker",
                 () -> assertSame(PullRequestClosure.Outcome.CLOSED, result.value().outcome(),
                         "the close proceeds after the marker"),
                 () -> assertEquals("991", result.value().commentId(), "the first-page marker id is reused"),
-                () -> assertEquals(0, commentPosts, "the retry posts no second comment"));
+                () -> assertEquals(0, commentPosts(), "the retry posts no second comment"),
+                () -> assertEquals(2, commentReads(), "the first page serves as the previous page without re-read"));
     }
 
     @Test
@@ -596,22 +621,48 @@ class GitHubCiOperationsTest {
         String existing = "[{\"id\":991,\"body\":" + Json.write(PullRequestClosure.markedReason(reason)) + "}]";
         on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
         on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100",
-                Routing.response(200, "[{\"id\":100,\"body\":\"unrelated comment\"}]",
-                        Map.of("Content-Type", "application/json",
-                                "Link", "<" + lastUrl + ">; rel=\"last\"")));
+                pageWithLast("[{\"id\":100,\"body\":\"unrelated comment\"}]", lastUrl));
         on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100&page=12", json(existing));
+        on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100&page=11",
+                json(commentPage(1101, 1200)));
         patches.put(PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
 
         Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, reason);
 
-        long commentPosts = routing.requests().stream()
-                .filter(request -> "POST".equals(request.getMethod()) && request.getTarget().endsWith("/comments"))
-                .count();
         assertAll("the marker on the newest page",
                 () -> assertSame(PullRequestClosure.Outcome.CLOSED, result.value().outcome(),
                         "the marker lets the close proceed"),
                 () -> assertEquals("991", result.value().commentId(), "the existing comment id is reused"),
-                () -> assertEquals(0, commentPosts, "the retry posts no second comment"));
+                () -> assertEquals(0, commentPosts(), "the retry posts no second comment"),
+                () -> assertEquals(3, commentReads(), "the first, last and previous pages are requested"));
+    }
+
+    @Test
+    @DisplayName("finds the close marker as comment 200 with one later comment and posts no second comment")
+    void markerAsComment200WithOneLaterCommentIsFound() {
+        String reason = "closing the plan";
+        String commentsPath = REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100";
+        String lastUrl = baseUri + "repos/" + OWNER + "/" + NAME + "/issues/" + NUMBER
+                + "/comments?per_page=100&page=3";
+        String page2Rows = commentPage(101, 199);
+        String page2WithMarker = page2Rows.substring(0, page2Rows.length() - 1)
+                + ",{\"id\":991,\"body\":" + Json.write(PullRequestClosure.markedReason(reason)) + "}]";
+        on("GET", PULL_PATH, json("{\"state\":\"open\",\"merged\":false}"));
+        on("GET", commentsPath, pageWithLast(commentPage(1, 100), lastUrl));
+        on("GET", commentsPath + "&page=3", json(commentPage(201, 201)));
+        on("GET", commentsPath + "&page=2", json(page2WithMarker));
+        on("POST", commentsPath, json("{\"id\":555}"));
+        patches.put(PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
+
+        Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, reason);
+
+        assertAll("the 201-comment close retry",
+                () -> assertTrue(result.isOk(), "the close answers with a closure value"),
+                () -> assertSame(PullRequestClosure.Outcome.CLOSED, result.value().outcome(),
+                        "the close call succeeds with outcome"),
+                () -> assertEquals("991", result.value().commentId(), "comment 200's marker id is reused"),
+                () -> assertEquals(0, commentPosts(), "no second comment is posted"),
+                () -> assertEquals(3, commentReads(), "the first, last and previous pages are requested"));
     }
 
     @Test
