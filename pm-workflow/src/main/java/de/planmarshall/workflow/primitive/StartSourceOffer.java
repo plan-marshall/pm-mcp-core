@@ -142,13 +142,22 @@ public class StartSourceOffer {
         Objects.requireNonNull(landing, "landing");
         var stored = Set.copyOf(storedKinds);
         var offers = new ArrayList<KindOffer>();
-        offers.add(new KindOffer(Kind.DESCRIPTION, true, null));
-        offers.add(new KindOffer(Kind.DOCUMENTS, true, null));
-        offers.add(offer(Kind.ISSUE, issueOffered(stored), incompatibleReason(stored)));
-        offers.add(offer(Kind.LESSON, issueOffered(stored), incompatibleReason(stored)));
-        offers.add(offer(Kind.PR, prOffered(stored), prReason(stored)));
-        offers.add(localChangesOffer(stored, landing));
+        for (var kind : Kind.values()) {
+            if (kind != Kind.EPIC_ROW) {
+                offers.add(offerFor(kind, stored, landing));
+            }
+        }
         return new Offers(offers, back(!storedKinds.isEmpty()));
+    }
+
+    private static KindOffer offerFor(Kind kind, Set<Kind> stored, String landing) {
+        return switch (kind) {
+            case DESCRIPTION, DOCUMENTS -> new KindOffer(kind, true, null);
+            case ISSUE, LESSON -> offer(kind, issueOffered(stored), incompatibleReason(stored));
+            case PR -> offer(kind, prOffered(stored), prReason(stored));
+            case LOCAL_CHANGES -> localChangesOffer(stored, landing);
+            case EPIC_ROW -> throw new IllegalStateException("epic_row is never offered by start.sources");
+        };
     }
 
     private static boolean issueOffered(Set<Kind> stored) {

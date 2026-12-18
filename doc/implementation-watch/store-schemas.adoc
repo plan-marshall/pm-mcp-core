@@ -490,9 +490,11 @@ Guard:: Readers of the team configuration files, of `local-config.json`, and of 
 file at an older `format_version` (a key retired by a format change) with `format_outdated{file, found, current}`,
 and report a key the current schema does not declare as `unknown_config_key`, never as empty; `setup.reconcile-config`
 enters `setup.needs-repair` on `format_refused`.
-Reason:: Restored by PLAN-CL-59 deliverable 8: the reader half is built and covered by `ConfigFileReaderTest`
-(`format_outdated`, `unknown_config_key`); the setup half (`setup.reconcile-config` entering `setup.needs-repair` on
-`format_refused`) and the server-owned stores' format refusal are not built here and stay owed.
+Reason:: Restored by PLAN-CL-59 deliverable 8: the reader half is built for the three `ConfigFileReader.Kind` files
+(`project.json`, `workflow.json`, `local-config.json`) and covered by `ConfigFileReaderTest` (`format_outdated`,
+`unknown_config_key`); the setup half (`setup.reconcile-config` entering `setup.needs-repair` on `format_refused`), the
+server-owned stores' format refusal and the remaining team readers' diagnostic mapping (`build-map.json` and the other
+team kinds) are not built here and stay owed.
 Source:: plan-marshall code-intelligence-substrate PLAN-CIS-052 D6b.
 
 == Lesson Record (project lesson store)

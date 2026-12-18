@@ -376,9 +376,17 @@ The per-kind schema pins live in the three modules as `ConfigFileKindPinTest` (`
 package and the plan does not edit `pom.xml`); each differs only in its module's schema table. Each pins one
 `(path, format_version, digest)` per schema: an edit under an unchanged version fails the digest check, a schema
 without a `format_version` is listed with its stated reason or fails, the population is every `*.schema.json` of the
-module plus named required kinds of the kind table (a schema missing from the pin or a pinned schema missing from disk
-fails), and the matched pair runs on a copied schema (an unchanged version fails, a bumped table passes). A shape
-change in place under version 1 records the ADR that decided it in the pin's `adr` field; a blank one fails.
+module plus a test-owned list of required kinds named by the kind table (a schema missing from the pin or a pinned
+schema missing from disk fails), and the matched pair runs on a copied schema (an unchanged version fails, a bumped
+table passes). A pin's optional `adr` field names the ADR that decided an in-place change under version 1; a blank
+`adr` fails, and a same-version digest update names its ADR in review, because the table stores only the current
+digest and has no earlier baseline to compare against. `ConfigFileReaderTest` compares the reader's open object key set
+with the workflow schema's one open object node.
+
+An older reader that predates the open object node reports `unknown_config_key` for a `workflow.json` whose
+`steps.<step>.params` carries members; a shared checkout must keep `workflow.json` compatible with the oldest reader
+that still reads it, and roll back the file to a compatible revision before rolling a reader back (the format version
+stays 1, as the schema is byte-stable in this plan).
 
 *Kinds this configuration model does not build.* `domains.json` and `build-map.json` (the team files of the domain
 descriptors and the build map) belong to the domain-extensions and architecture package (`PLAN-AR-07` /

@@ -124,10 +124,8 @@ class EffectiveConfigurationResolverTest {
             var concrete = key.key().replace("*", "example");
             if (concrete.startsWith("local-config.")) {
                 operator.put(concrete, JsonNode.string("operator"));
-                team.put(concrete, JsonNode.string("team"));
             } else {
                 team.put(concrete, JsonNode.string("team"));
-                operator.put(concrete, JsonNode.string("operator"));
             }
         }
         var projectReading = ConfigFileReader.Reading.builder().kind(ConfigFileReader.Kind.PROJECT)
@@ -164,6 +162,38 @@ class EffectiveConfigurationResolverTest {
                         "A team key should carry the team value: " + concrete);
             }
         }
+    }
+
+    @Test
+    @DisplayName("Should ignore a value that sits in the other chain's reading")
+    void shouldIgnoreAValueFromTheOtherChain() {
+        var projectReading = ConfigFileReader.Reading.builder().kind(ConfigFileReader.Kind.PROJECT)
+                .file("project.json").status(ConfigFileReader.Status.VALID)
+                .values(Map.of("local-config.epic.auto_start", JsonNode.bool(false),
+                        "local-config.epic.parallelization_scope", JsonNode.integer(9)))
+                .findings(List.of()).build();
+        var workflowReading = ConfigFileReader.Reading.builder().kind(ConfigFileReader.Kind.WORKFLOW)
+                .file("workflow.json").status(ConfigFileReader.Status.VALID).values(Map.of())
+                .findings(List.of()).build();
+        var operatorReading = ConfigFileReader.Reading.builder().kind(ConfigFileReader.Kind.LOCAL_CONFIG)
+                .file("local-config.json").status(ConfigFileReader.Status.VALID)
+                .values(Map.of("project.branch_prefix", JsonNode.string("operator")))
+                .findings(List.of()).build();
+
+        var resolution = EffectiveConfigurationResolver.resolve(List.of(projectReading, workflowReading),
+                operatorReading, Map.of(), Map.of(), Map.of());
+
+        assertTrue(entry(resolution, "local-config.epic.auto_start").source()
+                        == EffectiveConfigurationResolver.Source.DEFAULT,
+                "A local key should ignore the team reading");
+        assertTrue(entry(resolution, "local-config.epic.parallelization_scope").source()
+                        == EffectiveConfigurationResolver.Source.DEFAULT,
+                "A local key should not read the team chain");
+        assertTrue(entry(resolution, "project.branch_prefix").source()
+                        == EffectiveConfigurationResolver.Source.DEFAULT,
+                "A team key should ignore the operator reading");
+        assertEquals("feature/", entry(resolution, "project.branch_prefix").value().text().orElseThrow(),
+                "A team key should keep its compiled default");
     }
 
     @Test

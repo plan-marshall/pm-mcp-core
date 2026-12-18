@@ -94,6 +94,10 @@ public class ConfigCheck {
             return List.of();
         }
         if (!Files.exists(config)) {
+            if (Files.isSymbolicLink(config)) {
+                return directoryRefusal(realRoot, verifier,
+                        "the .marshall/config symbolic link has no target");
+            }
             return verifier.verify(realRoot);
         }
         Path realConfig;

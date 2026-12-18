@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.Instant;
 import java.util.List;
@@ -170,10 +171,21 @@ class StartGateTest {
     }
 
     @Test
+    @DisplayName("Should require a candidate plan id for a plan re-check")
+    void requiresPlanIdForPlanRecheck() {
+        assertThrows(IllegalArgumentException.class, () -> recheck().planId(null).build(),
+                "A plan re-check without a plan id should be rejected");
+        var epic = StartGate.recheck(recheck().act(Act.START_EPIC).planId(null).build());
+
+        assertInstanceOf(StartGate.Ready.class, epic,
+                "An epic re-check has no candidate plan id");
+    }
+
+    @Test
     @DisplayName("Should refuse a deleted plan id through the plan-location port")
     void refusesDeletedPlanId() {
         PlanLocationPort location = createMock(PlanLocationPort.class);
-        expect(location.locate("plan-gone")).andReturn(PlanLocationPort.State.DELETED);
+        expect(location.isFree("plan-gone")).andReturn(false);
         replay(location);
 
         var refusedDeleted = refused(StartGate.recheck(recheck().planId("plan-gone").planLocation(location)

@@ -178,4 +178,18 @@ class ConfigCheckTest {
         assertTrue(findings.stream().anyMatch(finding -> finding.reason().contains("symbolic link")),
                 "A dangling .marshall link should be a finding");
     }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("Should report a dangling configuration directory link as a finding")
+    void shouldReportADanglingConfigurationDirectoryLink() throws Exception {
+        Files.createDirectories(root.resolve(".marshall"));
+        Files.createSymbolicLink(root.resolve(".marshall/config"), root.resolve("missing-config"));
+
+        var findings = ConfigCheck.check(root);
+
+        assertTrue(findings.stream().anyMatch(finding -> finding.file().contains(".marshall/config")
+                        && finding.reason().contains("symbolic link")),
+                "A dangling configuration directory link should be a finding");
+    }
 }

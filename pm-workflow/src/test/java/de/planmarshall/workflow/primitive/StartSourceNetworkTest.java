@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
@@ -127,6 +128,15 @@ class StartSourceNetworkTest {
                 "https://gitlab.com/team/repo/-/issues/9", OWN);
         var gitlabMerge = (Resolved) StartSources.resolvePullRequestReference(
                 "https://gitlab.com/team/repo/-/merge_requests/9", OWN);
+        var gitlabOwn = new Repository("gitlab.com", "team", "repo");
+        var gitlabNumber = (Resolved) StartSources.resolveIssueReference("42", gitlabOwn);
+        var gitlabMergeNumber = (Resolved) StartSources.resolvePullRequestReference("42", gitlabOwn);
+        var codeberg = (Resolved) StartSources.resolvePullRequestReference("7",
+                new Repository("codeberg.org", "team", "repo"));
+        var subgroup = (Resolved) StartSources.resolveIssueReference(
+                "https://gitlab.com/team/sub/repo/-/issues/42", OWN);
+        var withQuery = (Resolved) StartSources.resolveIssueReference(
+                "https://github.com/plan-marshall/pm-mcp-core/issues/42?view=full", OWN);
 
         assertEquals("https://github.com/plan-marshall/pm-mcp-core/issues/42", number.reference().url(),
                 "A number should become the project issue URL");
@@ -141,6 +151,18 @@ class StartSourceNetworkTest {
                 "A GitLab issue URL should stay its URL");
         assertEquals("https://gitlab.com/team/repo/-/merge_requests/9", gitlabMerge.reference().url(),
                 "A GitLab merge request URL should stay its URL");
+        assertEquals("https://gitlab.com/team/repo/-/issues/42", gitlabNumber.reference().url(),
+                "A GitLab issue number should use the GitLab path");
+        assertEquals("https://gitlab.com/team/repo/-/merge_requests/42", gitlabMergeNumber.reference().url(),
+                "A GitLab merge request number should use the GitLab path");
+        assertEquals("https://codeberg.org/team/repo/pulls/7", codeberg.reference().url(),
+                "A Codeberg pull request number should use the pulls path");
+        assertEquals("team/sub", subgroup.reference().owner(),
+                "A GitLab subgroup URL should keep its full namespace");
+        assertEquals("https://gitlab.com/team/sub/repo", subgroup.reference().target(),
+                "A GitLab subgroup target should include the full namespace");
+        assertEquals("https://github.com/plan-marshall/pm-mcp-core/issues/42", withQuery.reference().url(),
+                "A query string should not stay in the canonical source URL");
         assertInstanceOf(StartSources.ReferenceRefused.class,
                 StartSources.resolveIssueReference("https://github.com/o/r/issues/0", OWN),
                 "An issue number of zero should be refused");
@@ -149,6 +171,13 @@ class StartSourceNetworkTest {
         assertTrue(other.reference().otherRepository(), "Another forge repository should be another one");
         assertEquals("https://gitlab.example.test/team/repo", other.reference().target(),
                 "The target should name the other repository");
+    }
+
+    @Test
+    @DisplayName("Should refuse an unknown provider failure cause at construction")
+    void refusesUnknownProviderFailureCause() {
+        assertThrows(IllegalArgumentException.class, () -> ProviderReadResult.failed("timeout"),
+                "A cause outside the closed set should be refused");
     }
 
     @Test
@@ -187,7 +216,7 @@ class StartSourceNetworkTest {
 
     @Test
     @DisplayName("Should trust a pull request authored under the operator login or operator login of an App")
-    void trustsOperatorAuthoredPullRequests() {
+    void trustsOperatorAuthoredPullRequests() throws Exception {
         var url = "https://github.com/plan-marshall/pm-mcp-core/pull/8";
         ProviderReadPort provider = createMock(ProviderReadPort.class);
         expect(provider.readPullRequest(url)).andReturn(ProviderReadResult.ok(PullRequestView.builder().url(url)
@@ -202,8 +231,17 @@ class StartSourceNetworkTest {
                 GrantCheckPort.none(), provider, NOW));
 
         var stored = assertInstanceOf(StoreOutcome.Stored.class, outcome, "The owned PR should store");
-        assertEquals(SourceManifest.Trust.TRUSTED,
-                stored.source().trust(), "An operator-authored PR should be trusted");
+        assertEquals(SourceManifest.Trust.UNTRUSTED,
+                stored.source().trust(), "The PR title and body should stay untrusted");
+        assertEquals(SourceManifest.Verdict.UNSCREENED,
+                stored.source().verdict(), "The PR title and body should await screening");
+        var json = stored.source().files().stream().filter(file -> file.path().endsWith(".json"))
+                .findFirst().orElseThrow();
+        var text = Files.readString(entries.sourcesDirectory(entryId).resolve(json.path()), StandardCharsets.UTF_8);
+        assertTrue(text.contains("\"operator_authored\":true"),
+                "The sidecar should record the operator authorship");
+        assertTrue(text.contains("\"changed_files_trusted\":true"),
+                "The authored changed files should be marked trusted");
     }
 
     @Test

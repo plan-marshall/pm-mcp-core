@@ -13,48 +13,28 @@ package de.planmarshall.core.spi;
  * The port through which the start re-checks whether a plan identifier is free (State Catalogue § Starting from the
  * Clients, {@code start.create-scope}; Phase Workflows § Plan Source Contracts, No Reuse While Live, Archived, or
  * Staged). The production adapter wraps {@code core.store.PlanLocation} over the project's stores; the start's
- * re-check reads only the contract, so a started plan's identifier is decided against the location and not against a
- * second copy of the resolution rules.
+ * re-check reads only whether the resolver answers the identifier free, never guessing a location state of its own.
  * <p>
- * A tombstone ({@code archive/<id>/deleted.json}) answers {@link State#DELETED}: the identifier stays taken. An
- * unreadable or contradictory location is refused as not free as well, because the re-check fails closed.
+ * Only a plan location that answers absent is free. A live, archived or deleted plan (a tombstone, {@code
+ * archive/<id>/deleted.json}) is taken, and an unreadable or contradictory location is refused as not free as well,
+ * because the re-check fails closed.
  *
  * @since 0.1
  */
 public interface PlanLocationPort {
 
     /**
-     * Where a plan id is located.
-     *
-     * @since 0.1
-     */
-    enum State {
-        /** The plan is live under {@code plans/}. */
-        LIVE,
-        /** The plan is archived under {@code archive/}. */
-        ARCHIVED,
-        /** Only the tombstone remains: the identifier stays taken. */
-        DELETED,
-        /** Neither directory exists: the identifier is free. */
-        ABSENT,
-        /** The location cannot be read. */
-        UNREADABLE,
-        /** The plan is present under both directories. */
-        FAULT
-    }
-
-    /**
      * @param planId the candidate plan id
-     * @return where the id is located
+     * @return whether the plan location resolves the identifier free
      */
-    State locate(String planId);
+    boolean isFree(String planId);
 
     /**
      * The port of a store without plans: every valid identifier is free.
      *
-     * @return the port that answers {@link State#ABSENT} for every id
+     * @return the port that answers free for every id
      */
     static PlanLocationPort free() {
-        return planId -> State.ABSENT;
+        return planId -> true;
     }
 }

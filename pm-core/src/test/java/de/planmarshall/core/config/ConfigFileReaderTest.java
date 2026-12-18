@@ -13,7 +13,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,6 +25,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.profile.JsonNode;
 
 /**
@@ -189,6 +193,45 @@ class ConfigFileReaderTest {
                         ConfigConsequenceClass.DEGRADE),
                 Stream.of(ConfigFileReader.Kind.values()).map(ConfigFileReader.Kind::consequenceClass).toList(),
                 "The kinds should carry the consequence class of their row");
+    }
+
+    @Test
+    @DisplayName("Should equal the open object keys the workflow schema declares")
+    void shouldEqualTheOpenObjectKeysTheSchemaDeclares() {
+        var schema = SchemaResource.load("de/planmarshall/core/config/config-workflow.schema.json");
+        var open = new LinkedHashSet<String>();
+        collectOpenObjects(schema, "workflow", open);
+
+        assertEquals(Set.of("workflow.plan.phase-6-finalize.steps.*.params"), open,
+                "The workflow schema should declare one open object node");
+        assertEquals(open, ConfigFileReader.openObjectKeys(),
+                "The reader's open object keys should equal the schema's");
+    }
+
+    private static void collectOpenObjects(Map<?, ?> node, String prefix, Set<String> open) {
+        if (node.get("properties") instanceof Map<?, ?> properties) {
+            for (var entry : properties.entrySet()) {
+                if (entry.getValue() instanceof Map<?, ?> child) {
+                    var key = prefix + "." + entry.getKey();
+                    if (isOpenObject(child)) {
+                        open.add(key);
+                    }
+                    collectOpenObjects(child, key, open);
+                }
+            }
+        }
+        if (node.get("additionalProperties") instanceof Map<?, ?> additional) {
+            var key = prefix + ".*";
+            if (isOpenObject(additional)) {
+                open.add(key);
+            }
+            collectOpenObjects(additional, key, open);
+        }
+    }
+
+    private static boolean isOpenObject(Map<?, ?> node) {
+        return "object".equals(node.get("type")) && !node.containsKey("additionalProperties")
+                && !node.containsKey("properties") && !node.containsKey("patternProperties");
     }
 
     @Test

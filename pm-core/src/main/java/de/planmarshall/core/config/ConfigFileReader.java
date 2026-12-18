@@ -64,6 +64,13 @@ public class ConfigFileReader {
     private static final Set<String> OPEN_OBJECT_KEYS =
             Set.of("workflow.plan.phase-6-finalize.steps.*.params");
 
+    /**
+     * @return the registered object keys whose schema node is open; compared with the schema by the tests
+     */
+    static Set<String> openObjectKeys() {
+        return OPEN_OBJECT_KEYS;
+    }
+
     /** The three configuration files whose nodes are configuration values. */
     public enum Kind {
 

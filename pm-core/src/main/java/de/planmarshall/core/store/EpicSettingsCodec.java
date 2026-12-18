@@ -78,11 +78,12 @@ public class EpicSettingsCodec {
     public static Document read(Path file, byte[] document) {
         Objects.requireNonNull(file, "file");
         Objects.requireNonNull(document, "document");
+        StrictJson.requireCurrentVersion(file, document, EpicSettingsStore.FORMAT_VERSION);
         var reader = new DocumentReader(file);
         try {
             reader.read(document);
         } catch (StrictJson.Malformed e) {
-            throw StoreRefusal.unreadable(file, 1, String.valueOf(e.getMessage()), e);
+            throw StoreRefusal.unreadable(file, EpicSettingsStore.FORMAT_VERSION, String.valueOf(e.getMessage()), e);
         }
         return new Document(reader.revision, reader.scope, reader.autoStart, reader.overlap);
     }
@@ -101,8 +102,15 @@ public class EpicSettingsCodec {
         Objects.requireNonNull(document, "document");
         Objects.requireNonNull(settings, "settings");
         var current = read(file, document);
+        long nextRevision;
+        try {
+            nextRevision = Math.addExact(current.revision(), 1);
+        } catch (ArithmeticException e) {
+            throw StoreRefusal.unreadable(file, EpicSettingsStore.FORMAT_VERSION,
+                    "'revision' cannot be incremented: " + current.revision(), e);
+        }
         var raw = new String(document, StandardCharsets.UTF_8);
-        var spliced = splice(raw, current.revision() + 1, settings);
+        var spliced = splice(raw, nextRevision, settings);
         return spliced.getBytes(StandardCharsets.UTF_8);
     }
 
@@ -131,7 +139,7 @@ public class EpicSettingsCodec {
                 throw unreadable("the local configuration is not a JSON object");
             }
             var keyEnd = stringEnd(raw, p);
-            var key = raw.substring(p + 1, keyEnd - 1);
+            var key = decodeKey(raw.substring(p + 1, keyEnd - 1));
             p = skipWhitespace(raw, keyEnd);
             if (p >= raw.length() || raw.charAt(p) != ':') {
                 throw unreadable("the local configuration is not a JSON object");
@@ -179,7 +187,7 @@ public class EpicSettingsCodec {
         int p = skipWhitespace(settingsText, 1);
         while (p < settingsText.length() && settingsText.charAt(p) != '}') {
             var keyEnd = stringEnd(settingsText, p);
-            var key = settingsText.substring(p + 1, keyEnd - 1);
+            var key = decodeKey(settingsText.substring(p + 1, keyEnd - 1));
             p = skipWhitespace(settingsText, keyEnd) + 1;
             p = skipWhitespace(settingsText, p);
             var valueStart = p;
@@ -215,6 +223,44 @@ public class EpicSettingsCodec {
             p++;
         }
         return p;
+    }
+
+    private static String decodeKey(String encoded) {
+        var out = new StringBuilder(encoded.length());
+        for (int index = 0; index < encoded.length(); index++) {
+            char character = encoded.charAt(index);
+            if (character != '\\') {
+                out.append(character);
+                continue;
+            }
+            if (++index >= encoded.length()) {
+                throw unreadable("a string in the local configuration is not closed");
+            }
+            switch (encoded.charAt(index)) {
+                case '"' -> out.append('"');
+                case '\\' -> out.append('\\');
+                case '/' -> out.append('/');
+                case 'b' -> out.append('\b');
+                case 'f' -> out.append('\f');
+                case 'n' -> out.append('\n');
+                case 'r' -> out.append('\r');
+                case 't' -> out.append('\t');
+                case 'u' -> {
+                    if (index + 4 >= encoded.length()) {
+                        throw unreadable("a unicode escape in the local configuration is incomplete");
+                    }
+                    var hex = encoded.substring(index + 1, index + 5);
+                    try {
+                        out.append((char) Integer.parseInt(hex, 16));
+                    } catch (NumberFormatException e) {
+                        throw unreadable("a unicode escape in the local configuration is invalid", e);
+                    }
+                    index += 4;
+                }
+                default -> throw unreadable("an escape in the local configuration is invalid");
+            }
+        }
+        return out.toString();
     }
 
     private static int stringEnd(String text, int start) {
@@ -290,10 +336,13 @@ public class EpicSettingsCodec {
                     var field = nextField(parser, seen);
                     switch (field) {
                         case FIELD_FORMAT_VERSION -> readFormatVersion(parser);
-                        case FIELD_REVISION -> revision = integer(parser, FIELD_REVISION);
+                        case FIELD_REVISION -> revision = readRevision(parser);
                         case FIELD_SETTINGS -> readSettings(parser);
                         default -> parser.skipChildren();
                     }
+                }
+                if (parser.nextToken() != null) {
+                    throw unreadable("content after the local configuration");
                 }
                 requireVersionAndRevision(seen);
             } catch (IOException e) {
@@ -302,9 +351,18 @@ public class EpicSettingsCodec {
         }
 
         private static void readFormatVersion(JsonParser parser) throws IOException {
-            if (parser.currentToken() != JsonToken.VALUE_NUMBER_INT || parser.getIntValue() != 1) {
+            if (parser.currentToken() != JsonToken.VALUE_NUMBER_INT
+                    || parser.getIntValue() != EpicSettingsStore.FORMAT_VERSION) {
                 throw unreadable("'format_version' is not 1");
             }
+        }
+
+        private static long readRevision(JsonParser parser) throws IOException {
+            var value = integer(parser, FIELD_REVISION);
+            if (value < 0) {
+                throw unreadable("'revision' must not be negative: " + value);
+            }
+            return value;
         }
 
         private void readSettings(JsonParser parser) throws IOException {

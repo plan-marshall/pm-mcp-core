@@ -10,6 +10,7 @@
 package de.planmarshall.core.spi;
 
 import java.util.Objects;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -51,9 +52,18 @@ public sealed interface ProviderReadResult<T> permits ProviderReadResult.Ok, Pro
     record Failed<T>(String reason, @Nullable String detail, @Nullable String resetsAt)
             implements ProviderReadResult<T> {
 
-        /** @throws NullPointerException if the reason is {@code null} */
+        private static final Set<String> CAUSES = Set.of("not_found", "not_readable", "no_credential", "rate_limited",
+                "provider_unavailable", "cancelled");
+
+        /**
+         * @throws NullPointerException     if the reason is {@code null}
+         * @throws IllegalArgumentException if the reason is not one of the closed provider failure causes
+         */
         public Failed {
             Objects.requireNonNull(reason, "reason");
+            if (!CAUSES.contains(reason)) {
+                throw new IllegalArgumentException("Unknown provider failure cause: " + reason);
+            }
         }
     }
 

@@ -180,18 +180,9 @@ public final class EpicSettingsStore implements EpicSettingsSource {
     }
 
     @Override
-    public int parallelizationScope() {
-        return read().settings().parallelizationScope();
-    }
-
-    @Override
-    public boolean autoStart() {
-        return read().settings().autoStart();
-    }
-
-    @Override
-    public int overlapMaxFiles() {
-        return read().settings().overlapMaxFiles();
+    public Values values() {
+        var settings = read().settings();
+        return new Values(settings.parallelizationScope(), settings.autoStart(), settings.overlapMaxFiles());
     }
 
     /** @return the document file, absolute and normalized */

@@ -278,7 +278,7 @@ public class StartGate {
             return projectAndConfig;
         }
         var identifier = input.planId() == null ? null : input.planId();
-        if (identifier != null && input.planLocation().locate(identifier) != PlanLocationPort.State.ABSENT) {
+        if (identifier != null && !input.planLocation().isFree(identifier)) {
             return Refused.builder().reason(PLAN_ID_TAKEN).detail(identifier).build();
         }
         if (input.lifecycle() == LifecycleState.LIFECYCLE_CLOSED) {
@@ -401,6 +401,9 @@ public class StartGate {
          */
         public RecheckInput {
             Objects.requireNonNull(act, "act");
+            if (act == Act.START_PLAN && (planId == null || planId.isBlank())) {
+                throw new IllegalArgumentException("A plan start requires a candidate plan id");
+            }
             Objects.requireNonNull(onboarding, "onboarding");
             Objects.requireNonNull(project, "project");
             Objects.requireNonNull(config, "config");

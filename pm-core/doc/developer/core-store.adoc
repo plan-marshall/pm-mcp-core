@@ -4312,5 +4312,6 @@ asked at an epic's start. Each value falls back to the machine's `project_defaul
 of the configuration model's table (`CompiledDefaults`). The store implements the `core.spi.EpicSettingsSource` port
 that `PLAN-CL-08`'s epic reads; a value outside its bound is refused. `EpicSettingsCodec` replaces only the
 `settings.epic` block, copies every other member (including `settings.qualification`) through untouched, and
-increments the document revision; a write against an older revision is refused with `conflict`, and a write of one
-of `settings.epic` or `settings.qualification` leaves the other byte-equal (`EpicSettingsStoreTest`).
+increments the document revision; a write against an older revision is refused with `conflict`. A write of
+`settings.epic` leaves `settings.qualification` byte-equal; a write of `settings.qualification` preserves the epic
+values, while its JSON serializer may normalize whitespace inside the epic object (`EpicSettingsStoreTest`).

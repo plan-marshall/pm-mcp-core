@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -201,13 +202,13 @@ class StartSourcesTest {
 
     @Test
     @DisplayName("Should resolve a number to the project's own issue URL and store it untrusted")
-    void storesIssueByNumber() {
+    void storesIssueByNumber() throws Exception {
         ProviderReadPort provider = createMock(ProviderReadPort.class);
         GrantCheckPort grants = createMock(GrantCheckPort.class);
         var issueUrl = "https://github.com/plan-marshall/pm-mcp-core/issues/42";
         expect(provider.readIssue(issueUrl)).andReturn(ProviderReadResult.ok(IssueView.builder().url(issueUrl)
                 .title("An issue").body("The body").state("open").labels(List.of("bug"))
-                .assignees(List.of()).publicIssue(true).build()));
+                .milestone("1.5").assignees(List.of()).publicIssue(true).build()));
         replay(provider, grants);
 
         var stored = assertInstanceOf(StoreOutcome.Stored.class,
@@ -220,6 +221,8 @@ class StartSourcesTest {
         assertEquals(Trust.UNTRUSTED, stored.source().trust(), "An issue should be stored untrusted");
         assertEquals(Verdict.UNSCREENED, stored.source().verdict(), "An issue should start unscreened");
         assertTrue(Files.exists(entries.sourcesDirectory(entryId).resolve("issues")), "The issue file exists");
+        assertTrue(storedJson(stored).contains("\"milestone\":\"1.5\""),
+                "The issue sidecar should keep the milestone");
     }
 
     @Test
@@ -282,8 +285,58 @@ class StartSourcesTest {
     }
 
     @Test
+    @DisplayName("Should preserve a rate-limit reset and refuse a duplicate source")
+    void preservesResetAndRefusesDuplicateSource() {
+        GrantCheckPort grants = createMock(GrantCheckPort.class);
+        ProviderReadPort resetProvider = createMock(ProviderReadPort.class);
+        var url = "https://github.com/plan-marshall/pm-mcp-core/issues/14";
+        expect(resetProvider.readIssue(url)).andReturn(new ProviderReadResult.Failed<>("rate_limited",
+                "slow down", "2026-12-18T00:00:00Z"));
+        replay(grants, resetProvider);
+
+        var limited = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storeIssue(tx,
+                entries, entryId, "14", OWN, null, grants, resetProvider, NOW)),
+                "A rate-limited issue should fail with its cause");
+        assertEquals("2026-12-18T00:00:00Z", limited.resetsAt(),
+                "The rate-limit reset should travel in the failure");
+
+        ProviderReadPort provider = createMock(ProviderReadPort.class);
+        expect(provider.readIssue(url)).andReturn(ProviderReadResult.ok(IssueView.builder().url(url)
+                .title("issue").body("body").state("open").labels(List.of()).assignees(List.of())
+                .publicIssue(true).build())).anyTimes();
+        replay(provider);
+        inWorkspace(tx -> StartSources.storeIssue(tx, entries, entryId, "14", OWN, null, grants, provider, NOW));
+        var duplicate = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storeIssue(tx,
+                entries, entryId, "14", OWN, null, grants, provider, NOW)),
+                "Storing the same issue twice should fail");
+        assertEquals("duplicate_source", duplicate.cause(), "The duplicate should be refused as duplicate_source");
+        assertEquals(1, manifest().sources().size(), "Only one issue source should be stored");
+    }
+
+    @Test
+    @DisplayName("Should refuse to create a source directory through a symbolic link")
+    void refusesSymbolicLinkSourceParent(@TempDir Path outside) throws Exception {
+        var sources = entries.sourcesDirectory(entryId);
+        Files.createDirectories(sources);
+        Files.createSymbolicLink(sources.resolve("issues"), outside);
+        var url = "https://github.com/plan-marshall/pm-mcp-core/issues/15";
+        ProviderReadPort provider = createMock(ProviderReadPort.class);
+        expect(provider.readIssue(url)).andReturn(ProviderReadResult.ok(IssueView.builder().url(url)
+                .title("issue").body("body").state("open").labels(List.of()).assignees(List.of())
+                .publicIssue(true).build())).anyTimes();
+        replay(provider);
+
+        assertThrows(JournalScope.SymbolicLinkRefusal.class,
+                () -> withoutCommit(tx -> StartSources.storeIssue(tx, entries, entryId, "15", OWN, null,
+                        GrantCheckPort.none(), provider, NOW)),
+                "A symbolic link in the source path should be refused");
+        assertFalse(Files.exists(outside.resolve("github.com-plan-marshall-pm-mcp-core-15")),
+                "No directory should be created outside the workspace");
+    }
+
+    @Test
     @DisplayName("Should refuse a not-writable head and mark changed files by authorship")
-    void storesPullRequestByAuthorship() {
+    void storesPullRequestByAuthorship() throws Exception {
         var url = "https://github.com/plan-marshall/pm-mcp-core/pull/5";
         ProviderReadPort deniedProvider = createMock(ProviderReadPort.class);
         expect(deniedProvider.readPullRequest(url)).andReturn(ProviderReadResult.ok(pullRequest(url, false, "other")));
@@ -320,10 +373,22 @@ class StartSourcesTest {
         verify(ownProvider);
 
         assertTrue(otherManifest.source("pr_5").isPresent(), "The other-authored pull request is stored");
-        assertEquals(Trust.TRUSTED, own.source().trust(),
-                "A pull request authored by the operator should be trusted");
+        assertEquals(Trust.UNTRUSTED, own.source().trust(),
+                "A pull request's title and body should stay untrusted");
+        assertEquals(Verdict.UNSCREENED, own.source().verdict(),
+                "A pull request source should await screening");
         assertNotNull(own.manifest().source(own.source().sourceId()).orElseThrow().files(),
                 "The stored pull request should list its files");
+        assertTrue(storedJson(other).contains("\"changed_files_trusted\":false"),
+                "Another author's changed files should not be trusted");
+        assertTrue(storedJson(own).contains("\"changed_files_trusted\":true"),
+                "The operator's changed files should be marked trusted");
+    }
+
+    private String storedJson(StoreOutcome.Stored stored) throws Exception {
+        var json = stored.source().files().stream().filter(file -> file.path().endsWith(".json"))
+                .findFirst().orElseThrow();
+        return Files.readString(entries.sourcesDirectory(entryId).resolve(json.path()));
     }
 
     private static PullRequestView pullRequest(String url, boolean writable, String author) {

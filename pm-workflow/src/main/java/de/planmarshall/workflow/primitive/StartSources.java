@@ -9,11 +9,9 @@
  */
 package de.planmarshall.workflow.primitive;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -95,7 +93,16 @@ public class StartSources {
     private static final String SOURCES = PendingEntryStore.SOURCES;
     private static final String DESCRIPTION_PREFIX = "description-";
     private static final Pattern NUMBER = Pattern.compile("\\d+");
-    private static final Pattern PULL_MARKER = Pattern.compile("pull|pulls|merge_requests");
+    private static final int MAX_ORIGIN_LENGTH = 512;
+    private static final int MAX_SEGMENTS = 25;
+    private static final int MAX_SEGMENT_LENGTH = 255;
+    private static final int MAX_PATH_LENGTH = 2048;
+    private static final String GITHUB = "github";
+    private static final String GITLAB = "gitlab";
+    private static final String FORGEJO = "forgejo";
+    private static final List<String> GITHUB_TABS = List.of("files", "commits", "checks");
+    private static final List<String> FORGEJO_TABS = List.of("files", "commits");
+    private static final List<String> GITLAB_TABS = List.of("diffs", "commits", "pipelines", "changes");
 
     /**
      * The chat origin of a description proposed by a chat.
@@ -147,10 +154,13 @@ public class StartSources {
          *
          * @param stage  the state that names the failure, for example {@code source-issue.failed}
          * @param cause  the closed cause
-         * @param detail the detail the operator reads; {@code null} where the cause is enough
+         * @param detail   the detail the operator reads; {@code null} where the cause is enough
+         * @param resetsAt the reset instant of a rate limit, as the forge reported it; {@code null} otherwise
          * @since 0.1
          */
-        record Failed(String stage, String cause, @Nullable String detail) implements StoreOutcome {
+        @Builder
+        record Failed(String stage, String cause, @Nullable String detail,
+        @Nullable String resetsAt) implements StoreOutcome {
         }
 
         /**
@@ -189,6 +199,11 @@ public class StartSources {
         /** @return the repository's web base, without a trailing slash */
         public String webBase() {
             return "https://" + host + "/" + owner + "/" + name;
+        }
+
+        /** @return the forge key of the host */
+        public String forge() {
+            return forgeOf(host);
         }
     }
 
@@ -264,7 +279,7 @@ public class StartSources {
      * @param detail the detail the operator reads
      * @since 0.1
      */
-    public record ReferenceRefused(String cause, String detail) implements Referenced {
+    public record ReferenceRefused(String cause, String detail) implements Referenced, Parsed {
     }
 
     private static Referenced resolve(String reference, Repository own, boolean pullRequest) {
@@ -281,49 +296,179 @@ public class StartSources {
             if (number < 1) {
                 return new ReferenceRefused("not_found", "a number starts at 1");
             }
-            var suffix = pullRequest ? "/pull/" : "/issues/";
-            return new Resolved(new ResolvedReference(own.webBase() + suffix + number, own.host(), own.owner(),
-                    own.name(), number, false));
+            var host = own.host().toLowerCase(Locale.ROOT);
+            var url = canonicalUrl(host, own.owner(), own.name(), number, pullRequest, own.forge());
+            return resolved(url, host, own.owner(), own.name(), number, pullRequest, own);
         }
         URI uri;
         try {
-            uri = URI.create(text);
-        } catch (IllegalArgumentException _) {
+            uri = new URI(text);
+        } catch (URISyntaxException _) {
             return new ReferenceRefused("unknown_forge", "the reference is neither a number nor a URL");
         }
-        if (uri.getScheme() == null || uri.getHost() == null || uri.getPath() == null) {
-            return new ReferenceRefused("unknown_forge", "the reference is neither a number nor an absolute URL");
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.isOpaque() || uri.getHost() == null
+                || uri.getUserInfo() != null) {
+            return new ReferenceRefused("unknown_forge", "the reference is neither a number nor an https URL");
         }
-        var segments = List.of(uri.getPath().split("/")).stream().filter(segment -> !segment.isEmpty()).toList();
-        int markerIndex = 2;
-        if (segments.size() > markerIndex && "-".equals(segments.get(markerIndex))) {
-            markerIndex++;
+        var path = uri.getPath();
+        if (path == null || !path.startsWith("/") || path.contains("\\") || path.length() > MAX_PATH_LENGTH) {
+            return new ReferenceRefused("unknown_forge", "the reference URL path is not a plain path");
         }
-        if (segments.size() <= markerIndex + 1) {
+        var segments = pathSegments(path);
+        if (segments == null) {
+            return new ReferenceRefused("unknown_forge", "the reference URL path is not a plain path");
+        }
+        var host = uri.getHost().toLowerCase(Locale.ROOT);
+        var forge = forgeOf(host);
+        var parsed = GITLAB.equals(forge) ? parseGitLab(segments, pullRequest)
+                : parseGitHubOrForgejo(segments, pullRequest, forge);
+        if (parsed instanceof ReferenceRefused refused) {
+            return refused;
+        }
+        var referenceValue = (ParsedUrl) parsed;
+        var url = canonicalUrl(host, referenceValue.owner(), referenceValue.name(), referenceValue.number(),
+                pullRequest, forge);
+        return resolved(url, host, referenceValue.owner(), referenceValue.name(), referenceValue.number(),
+                pullRequest, own);
+    }
+
+    private sealed interface Parsed permits ParsedUrl, ParsedNumber, ReferenceRefused {
+    }
+
+    private record ParsedUrl(String owner, String name, int number) implements Parsed {
+    }
+
+    private static Parsed parseGitLab(List<String> segments, boolean pullRequest) {
+        int operation;
+        boolean tabbed;
+        if (segments.size() >= 5 && "-".equals(segments.get(segments.size() - 3))) {
+            operation = segments.size() - 2;
+            tabbed = false;
+        } else if (segments.size() >= 6 && "-".equals(segments.get(segments.size() - 4))) {
+            operation = segments.size() - 3;
+            tabbed = true;
+        } else {
+            return new ReferenceRefused("not_readable",
+                    "a GitLab URL ends with /-/issues/<n> or /-/merge_requests/<n>");
+        }
+        var marker = segments.get(operation).toLowerCase(Locale.ROOT);
+        var expected = pullRequest ? "merge_requests" : "issues";
+        if (!expected.equals(marker)) {
+            return new ReferenceRefused("not_readable", "the URL names no "
+                    + (pullRequest ? "pull request" : "issue"));
+        }
+        if (tabbed && (!pullRequest || !GITLAB_TABS.contains(segments.getLast()))) {
+            return new ReferenceRefused("not_readable", "the URL names no pull request");
+        }
+        if (segments.size() <= operation + 1) {
             return new ReferenceRefused("not_readable", "the URL names no repository issue or pull request");
         }
-        var marker = segments.get(markerIndex).toLowerCase(Locale.ROOT);
-        var markerMatches = pullRequest ? PULL_MARKER.matcher(marker).matches() : "issues".equals(marker);
-        if (!markerMatches || !NUMBER.matcher(segments.get(markerIndex + 1)).matches()) {
+        var repository = segments.subList(0, operation - 1);
+        if (repository.size() < 2) {
+            return new ReferenceRefused("not_readable", "the URL names no GitLab project");
+        }
+        var number = number(segments.get(operation + 1), pullRequest);
+        if (number instanceof ReferenceRefused refused) {
+            return refused;
+        }
+        var name = repository.getLast();
+        var owner = String.join("/", repository.subList(0, repository.size() - 1));
+        return new ParsedUrl(owner, name, ((ParsedNumber) number).value());
+    }
+
+    private static Parsed parseGitHubOrForgejo(List<String> segments, boolean pullRequest, String forge) {
+        if (segments.size() != 4 && !(pullRequest && segments.size() == 5)) {
+            return new ReferenceRefused("not_readable", "the URL names no repository issue or pull request");
+        }
+        var marker = segments.get(2).toLowerCase(Locale.ROOT);
+        boolean markerMatches;
+        if (pullRequest) {
+            markerMatches = switch (forge) {
+                case GITHUB -> "pull".equals(marker);
+                case FORGEJO -> "pulls".equals(marker);
+                default -> "pull".equals(marker) || "pulls".equals(marker);
+            };
+        } else {
+            markerMatches = "issues".equals(marker);
+        }
+        if (!markerMatches) {
+            return new ReferenceRefused("not_readable", "the URL names no "
+                    + (pullRequest ? "pull request" : "issue"));
+        }
+        if (segments.size() == 5) {
+            var allowed = switch (forge) {
+                case GITHUB -> GITHUB_TABS;
+                case FORGEJO -> FORGEJO_TABS;
+                default -> List.of("files", "commits", "checks");
+            };
+            if (!allowed.contains(segments.get(4))) {
+                return new ReferenceRefused("not_readable", "the URL names no pull request tab");
+            }
+        }
+        var number = number(segments.get(3), pullRequest);
+        if (number instanceof ReferenceRefused refused) {
+            return refused;
+        }
+        return new ParsedUrl(segments.get(0), segments.get(1), ((ParsedNumber) number).value());
+    }
+
+    private record ParsedNumber(int value) implements Parsed {
+    }
+
+    private static Parsed number(String segment, boolean pullRequest) {
+        if (!NUMBER.matcher(segment).matches()) {
             return new ReferenceRefused("not_readable", "the URL names no "
                     + (pullRequest ? "pull request" : "issue"));
         }
         int number;
         try {
-            number = Integer.parseInt(segments.get(markerIndex + 1));
+            number = Integer.parseInt(segment);
         } catch (NumberFormatException e) {
             return new ReferenceRefused("not_found", "the number is outside the forge's range");
         }
         if (number < 1) {
             return new ReferenceRefused("not_found", "a number starts at 1");
         }
-        var host = uri.getHost();
-        var owner = segments.get(0);
-        var name = segments.get(1);
+        return new ParsedNumber(number);
+    }
+
+    private static List<String> pathSegments(String path) {
+        var segments = new ArrayList<>(List.of(path.substring(1).split("/", -1)));
+        if (!segments.isEmpty() && segments.getLast().isEmpty()) {
+            segments.removeLast();
+        }
+        if (segments.isEmpty() || segments.size() > MAX_SEGMENTS) {
+            return null;
+        }
+        for (var segment : segments) {
+            if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment)
+                    || segment.length() > MAX_SEGMENT_LENGTH) {
+                return null;
+            }
+        }
+        return segments;
+    }
+
+    private static Referenced resolved(String url, String host, String owner, String name, int number,
+            boolean pullRequest, Repository own) {
+        if (url.length() > MAX_ORIGIN_LENGTH) {
+            return new ReferenceRefused("not_readable", "the reference URL is longer than 512 characters");
+        }
         boolean other = !host.equalsIgnoreCase(own.host()) || !owner.equalsIgnoreCase(own.owner())
                 || !name.equalsIgnoreCase(own.name());
-        var url = text.endsWith("/") ? text.substring(0, text.length() - 1) : text;
         return new Resolved(new ResolvedReference(url, host, owner, name, number, other));
+    }
+
+    private static String canonicalUrl(String host, String owner, String name, int number, boolean pullRequest,
+            String forge) {
+        var base = "https://" + host + "/" + owner + "/" + name;
+        if (GITLAB.equals(forge)) {
+            return base + (pullRequest ? "/-/merge_requests/" : "/-/issues/") + number;
+        }
+        if (FORGEJO.equals(forge)) {
+            return base + (pullRequest ? "/pulls/" : "/issues/") + number;
+        }
+        return base + (pullRequest ? "/pull/" : "/issues/") + number;
     }
 
     /**
@@ -349,7 +494,7 @@ public class StartSources {
         var length = text.codePointCount(0, text.length());
         if (length < 1 || length > 32768 || text.isBlank()) {
             return new StoreOutcome.Failed("start.store-description", "invalid_description",
-                    "the description is 1 to 32768 characters");
+                    "the description is 1 to 32768 characters", null);
         }
         var manifest = entries.readSources(entryId)
                 .orElseThrow(() -> new IllegalArgumentException("The pending entry %s does not exist"
@@ -426,17 +571,17 @@ public class StartSources {
         Objects.requireNonNull(now, "now");
         var resolved = resolveIssueReference(reference, own);
         if (resolved instanceof ReferenceRefused refused) {
-            return new StoreOutcome.Failed(SOURCE_ISSUE_FAILED, refused.cause(), refused.detail());
+            return new StoreOutcome.Failed(SOURCE_ISSUE_FAILED, refused.cause(), refused.detail(), null);
         }
         var ref = ((Resolved) resolved).reference();
         if (ref.otherRepository() && !granted(ref, planId, entryId, grants)) {
             return new StoreOutcome.Failed(SOURCE_ISSUE_FAILED, GRANT_MISSING,
-                    "no grant covers " + ref.target());
+                    "no grant covers " + ref.target(), null);
         }
         var read = provider.readIssue(ref.url());
         if (read instanceof ProviderReadResult.Failed<?> failed) {
             return new StoreOutcome.Failed(SOURCE_ISSUE_FAILED, failed.reason(),
-                    issueFailureDetail(failed, ref.forge()));
+                    issueFailureDetail(failed, ref.forge()), failed.resetsAt());
         }
         if (!(read instanceof ProviderReadResult.Ok<?> ok) || !(ok.value() instanceof IssueView issue)) {
             throw new IllegalStateException("The provider read answered no issue view");
@@ -444,24 +589,25 @@ public class StartSources {
         var manifest = entries.readSources(entryId)
                 .orElseThrow(() -> new IllegalArgumentException("The pending entry %s does not exist"
                         .formatted(entryId)));
-        var slug = slug(ref.forge() + "-" + ref.owner() + "-" + ref.name() + "-" + ref.number());
-        var directory = "issues/" + slug + "/";
+        var directory = "issues/" + sourceDirectoryKey(ref) + "/";
         if (hasFile(manifest, directory + "issue.md")) {
-            return new StoreOutcome.Failed(SOURCE_ISSUE_FAILED, "duplicate_source", ref.url());
+            return new StoreOutcome.Failed(SOURCE_ISSUE_FAILED, "duplicate_source", ref.url(), null);
         }
         var markdown = "# " + issue.title() + "\n\n" + issue.body() + "\n";
         var markdownBytes = markdown.getBytes(StandardCharsets.UTF_8);
+        var milestone = issue.milestone() == null ? "null" : "\"" + escape(issue.milestone()) + "\"";
         var json = "{\"url\":\"" + escape(issue.url()) + "\",\"title\":\"" + escape(issue.title())
                 + "\",\"state\":\"" + escape(issue.state()) + "\",\"labels\":"
-                + stringArray(issue.labels()) + ",\"assignees\":" + stringArray(issue.assignees()) + "}\n";
+                + stringArray(issue.labels()) + ",\"milestone\":" + milestone + ",\"assignees\":"
+                + stringArray(issue.assignees()) + "}\n";
         var jsonBytes = json.getBytes(StandardCharsets.UTF_8);
         var sourceId = nextSourceId(manifest, "issue_" + ref.number());
         var files = List.of(file(markdownBytes, directory + "issue.md"), file(jsonBytes, directory + "issue.json"));
         var source = Source.builder().sourceId(sourceId).kind(Kind.ISSUE).reference(ref.url()).origin(ref.url())
                 .trust(Trust.UNTRUSTED).files(files).addedAt(now).verdict(Verdict.UNSCREENED).build();
+        entries.createSourceParent(entryId, directory + "issue.md");
         var updated = manifest.withSource(source);
         entries.replaceSources(transaction, entryId, updated);
-        createParent(entries, entryId, directory + "issue.md");
         transaction.create(entryTarget(entryId, directory + "issue.md"), markdownBytes);
         transaction.create(entryTarget(entryId, directory + "issue.json"), jsonBytes);
         return new StoreOutcome.Stored(source, updated);
@@ -496,55 +642,52 @@ public class StartSources {
         Objects.requireNonNull(now, "now");
         var resolved = resolvePullRequestReference(reference, own);
         if (resolved instanceof ReferenceRefused refused) {
-            return new StoreOutcome.Failed(SOURCE_PR_FAILED, refused.cause(), refused.detail());
+            return new StoreOutcome.Failed(SOURCE_PR_FAILED, refused.cause(), refused.detail(), null);
         }
         var ref = ((Resolved) resolved).reference();
         if (ref.otherRepository() && !granted(ref, planId, entryId, grants)) {
-            return new StoreOutcome.Failed(SOURCE_PR_FAILED, GRANT_MISSING, "no grant covers " + ref.target());
+            return new StoreOutcome.Failed(SOURCE_PR_FAILED, GRANT_MISSING, "no grant covers " + ref.target(),
+                    null);
         }
         var read = provider.readPullRequest(ref.url());
         if (read instanceof ProviderReadResult.Failed<?> failed) {
             return new StoreOutcome.Failed(SOURCE_PR_FAILED, failed.reason(),
-                    issueFailureDetail(failed, ref.forge()));
+                    issueFailureDetail(failed, ref.forge()), failed.resetsAt());
         }
         if (!(read instanceof ProviderReadResult.Ok<?> ok) || !(ok.value() instanceof PullRequestView pullRequest)) {
             throw new IllegalStateException("The provider read answered no pull-request view");
         }
         if (pullRequest.state() != PullRequestView.State.OPEN) {
-            return new StoreOutcome.Failed(SOURCE_PR_FAILED, PR_NOT_OPEN, "the pull request is not open");
+            return new StoreOutcome.Failed(SOURCE_PR_FAILED, PR_NOT_OPEN, "the pull request is not open", null);
         }
         if (!pullRequest.headWritable()) {
-            return new StoreOutcome.Failed(SOURCE_PR_FAILED, HEAD_NOT_WRITABLE, pullRequest.headSha());
+            return new StoreOutcome.Failed(SOURCE_PR_FAILED, HEAD_NOT_WRITABLE, pullRequest.headSha(), null);
         }
         var authored = isOperatorAuthored(pullRequest, provider.credentialIdentity(ref.forge()));
         var manifest = entries.readSources(entryId)
                 .orElseThrow(() -> new IllegalArgumentException("The pending entry %s does not exist"
                         .formatted(entryId)));
-        var directory = "pull-request/" + slug(ref.forge() + "-" + ref.owner() + "-" + ref.name() + "-"
-                + ref.number()) + "/";
+        var directory = "pull-request/" + sourceDirectoryKey(ref) + "/";
         if (hasFile(manifest, directory + "pull-request.md")) {
-            return new StoreOutcome.Failed(SOURCE_PR_FAILED, "duplicate_source", ref.url());
+            return new StoreOutcome.Failed(SOURCE_PR_FAILED, "duplicate_source", ref.url(), null);
         }
         var markdown = "# " + pullRequest.title() + "\n\n" + pullRequest.body() + "\n";
         var markdownBytes = markdown.getBytes(StandardCharsets.UTF_8);
         var json = "{\"url\":\"" + escape(pullRequest.url()) + "\",\"head_sha\":\""
                 + escape(pullRequest.headSha()) + "\",\"head_branch\":\"" + escape(pullRequest.headBranch())
                 + "\",\"base_branch\":\"" + escape(pullRequest.baseBranch()) + "\",\"author\":\""
-                + escape(pullRequest.author()) + "\",\"changed_paths\":"
+                + escape(pullRequest.author()) + "\",\"operator_authored\":" + authored
+                + ",\"changed_files_trusted\":" + authored + ",\"changed_paths\":"
                 + stringArray(pullRequest.changedPaths()) + "}\n";
         var jsonBytes = json.getBytes(StandardCharsets.UTF_8);
         var sourceId = nextSourceId(manifest, "pr_" + ref.number());
         var files = List.of(file(markdownBytes, directory + "pull-request.md"),
                 file(jsonBytes, directory + "pull-request.json"));
-        var builder = Source.builder().sourceId(sourceId).kind(Kind.PR).reference(ref.url()).origin(ref.url())
-                .trust(authored ? Trust.TRUSTED : Trust.UNTRUSTED).files(files).addedAt(now);
-        if (!authored) {
-            builder.verdict(Verdict.UNSCREENED);
-        }
-        var source = builder.build();
+        var source = Source.builder().sourceId(sourceId).kind(Kind.PR).reference(ref.url()).origin(ref.url())
+                .trust(Trust.UNTRUSTED).files(files).addedAt(now).verdict(Verdict.UNSCREENED).build();
+        entries.createSourceParent(entryId, directory + "pull-request.md");
         var updated = manifest.withSource(source);
         entries.replaceSources(transaction, entryId, updated);
-        createParent(entries, entryId, directory + "pull-request.md");
         transaction.create(entryTarget(entryId, directory + "pull-request.md"), markdownBytes);
         transaction.create(entryTarget(entryId, directory + "pull-request.json"), jsonBytes);
         return new StoreOutcome.Stored(source, updated);
@@ -760,8 +903,8 @@ public class StartSources {
                 yield retired instanceof LessonResolution.Retired ? new StoreOutcome.None("source-lesson.done")
                         : retired instanceof LessonResolution.Unavailable unavailable
                         ? new StoreOutcome.Failed("source-lesson.choose", unavailable.refusal().wireName(),
-                        unavailable.claimingPlan())
-                        : new StoreOutcome.Failed("source-lesson.choose", "unavailable", null);
+                        unavailable.claimingPlan(), null)
+                        : new StoreOutcome.Failed("source-lesson.choose", "unavailable", null, null);
             }
             case REMOVE -> new StoreOutcome.None("source-lesson.done");
         };
@@ -795,7 +938,7 @@ public class StartSources {
         var lessonId = frontMatter.lessonId();
         var fileName = "lesson-" + lessonId.value() + ".md";
         if (hasFile(manifest, fileName)) {
-            return new StoreOutcome.Failed("source-lesson.choose", "duplicate_source", lessonId.value());
+            return new StoreOutcome.Failed("source-lesson.choose", "duplicate_source", lessonId.value(), null);
         }
         var body = lesson.body();
         var remedy = frontMatter.remedy();
@@ -812,9 +955,9 @@ public class StartSources {
             builder.verdict(Verdict.UNSCREENED);
         }
         var source = builder.build();
+        entries.createSourceParent(entryId, fileName);
         var updated = manifest.withSource(source);
         entries.replaceSources(transaction, entryId, updated);
-        createParent(entries, entryId, fileName);
         transaction.create(entryTarget(entryId, fileName), bytes);
         return new StoreOutcome.Stored(source, updated);
     }
@@ -839,14 +982,15 @@ public class StartSources {
         Objects.requireNonNull(baseBranch, "baseBranch");
         Objects.requireNonNull(now, "now");
         if (!hasChanges) {
-            return new StoreOutcome.Failed(SOURCE_LOCAL_CHANGES_FAILED, NO_LOCAL_CHANGES, "the checkout has no changes");
+            return new StoreOutcome.Failed(SOURCE_LOCAL_CHANGES_FAILED, NO_LOCAL_CHANGES,
+                    "the checkout has no changes", null);
         }
         var manifest = entries.readSources(entryId)
                 .orElseThrow(() -> new IllegalArgumentException("The pending entry %s does not exist"
                         .formatted(entryId)));
         var fileName = "local-changes/capture-request.json";
         if (hasFile(manifest, fileName)) {
-            return new StoreOutcome.Failed(SOURCE_LOCAL_CHANGES_FAILED, "duplicate_source", null);
+            return new StoreOutcome.Failed(SOURCE_LOCAL_CHANGES_FAILED, "duplicate_source", null, null);
         }
         var bytes = ("{\"kind\":\"capture_request\",\"base_branch\":\"" + escape(baseBranch) + "\"}\n")
                 .getBytes(StandardCharsets.UTF_8);
@@ -854,9 +998,9 @@ public class StartSources {
         var source = Source.builder().sourceId(sourceId).kind(Kind.LOCAL_CHANGES)
                 .reference("refs/pm-mcp/captures/pending").origin("local_changes").trust(Trust.TRUSTED)
                 .files(List.of(file(bytes, fileName))).addedAt(now).build();
+        entries.createSourceParent(entryId, fileName);
         var updated = manifest.withSource(source);
         entries.replaceSources(transaction, entryId, updated);
-        createParent(entries, entryId, fileName);
         transaction.create(entryTarget(entryId, fileName), bytes);
         return new StoreOutcome.Stored(source, updated);
     }
@@ -895,9 +1039,9 @@ public class StartSources {
 
     private static String forgeOf(String host) {
         return switch (host.toLowerCase(Locale.ROOT)) {
-            case "github.com" -> "github";
-            case "gitlab.com" -> "gitlab";
-            case "codeberg.org" -> "forgejo";
+            case "github.com" -> GITHUB;
+            case "gitlab.com" -> GITLAB;
+            case "codeberg.org" -> FORGEJO;
             default -> host.toLowerCase(Locale.ROOT);
         };
     }
@@ -982,12 +1126,24 @@ public class StartSources {
         return PendingEntryStore.entryPath(entryId, SOURCES + "/" + relativeToSources);
     }
 
-    private static void createParent(PendingEntryStore entries, EntryId entryId, String relativeToSources) {
-        var target = entries.sourcesDirectory(entryId).resolve(relativeToSources).getParent();
-        try {
-            Files.createDirectories(target);
-        } catch (IOException e) {
-            throw new UncheckedIOException("The source directory cannot be created: " + target, e);
+    private static String sourceDirectoryKey(ResolvedReference ref) {
+        return encodeSegment(ref.forge()) + "-" + encodeSegment(ref.owner()) + "-" + encodeSegment(ref.name())
+                + "-" + ref.number();
+    }
+
+    private static String encodeSegment(String value) {
+        var out = new StringBuilder();
+        for (byte raw : value.getBytes(StandardCharsets.UTF_8)) {
+            int character = raw & 0xff;
+            if ((character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z')
+                    || (character >= '0' && character <= '9') || character == '-' || character == '_'
+                    || character == '.') {
+                out.append((char) character);
+            } else {
+                var hex = "0123456789ABCDEF";
+                out.append('%').append(hex.charAt((character >> 4) & 0xf)).append(hex.charAt(character & 0xf));
+            }
         }
+        return out.isEmpty() ? "source" : out.toString();
     }
 }

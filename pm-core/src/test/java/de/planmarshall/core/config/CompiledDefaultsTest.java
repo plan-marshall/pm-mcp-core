@@ -115,36 +115,28 @@ class CompiledDefaultsTest {
         namedNonSchemaOwners.put("local-config.cleanup.plans_after_days", "machine-config.schema.json");
         namedNonSchemaOwners.put("local-config.cleanup.epics_after_days", "machine-config.schema.json");
         namedNonSchemaOwners.put("local-config.cleanup.logs_after_days", "machine-config.schema.json");
-        namedNonSchemaOwners.put("local-config.qualification.agreement_level",
-                "QualificationSettings.DEFAULT_AGREEMENT_LEVEL (80)");
-        namedNonSchemaOwners.put("local-config.qualification.allowed_gap",
-                "QualificationSettings.DEFAULT_ALLOWED_GAP (5)");
         namedNonSchemaOwners.put("local-config.commit_trailer",
                 "EffectiveConfigKeysSchemaParityTest.PROSE_DEFAULTS");
         namedNonSchemaOwners.put("local-config.envelope_budget_tokens",
                 "EnvelopeBudget.COMPILED_FALLBACK_TOKENS (400000), EffectiveRole.COMPILED_CONTEXT_BUDGET (400000), " +
                         "EffectiveConfigKeysSchemaParityTest.PROSE_DEFAULTS");
-        namedNonSchemaOwners.put("local-config.retention.task_records_days",
-                "CleanupSettings.DEFAULT_TASK_RECORDS_DAYS (5)");
-        namedNonSchemaOwners.put("local-config.retention.retired_lesson_bodies_days",
-                "CleanupSettings.DEFAULT_RETIRED_LESSON_BODIES_DAYS (0)");
-        namedNonSchemaOwners.put("local-config.retention.arch_constraint_quiet_days",
-                "CleanupSettings.DEFAULT_ARCH_CONSTRAINT_QUIET_DAYS (90)");
-        namedNonSchemaOwners.put("local-config.retention.workspace_rows_days",
-                "CleanupSettings.DEFAULT_WORKSPACE_ROWS_DAYS (90)");
 
+        var expectedNonSchema = new TreeSet<String>();
         for (var row : CompiledDefaults.rows()) {
             var key = row.key().key();
             if (defaults.containsKey(key)) {
                 assertEquals(defaults.get(key), row.value(),
                         "The row of " + key + " should equal its schema default");
             } else {
+                expectedNonSchema.add(key);
                 assertTrue(namedNonSchemaOwners.containsKey(key),
                         "A row without a schema default should be named as prose or code: " + key);
                 assertEquals(namedNonSchemaOwners.get(key), row.owner(),
                         "The non-schema owner of " + key + " should be named");
             }
         }
+        assertEquals(new TreeSet<>(namedNonSchemaOwners.keySet()), expectedNonSchema,
+                "The named non-schema owners should equal the non-schema rows");
         for (var key : defaults.keySet()) {
             assertTrue(CompiledDefaults.holds(key), "Every schema default should have a table row: " + key);
         }

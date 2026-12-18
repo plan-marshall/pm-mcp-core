@@ -141,6 +141,47 @@ class EpicSettingsStoreTest {
         assertEquals(2L, store.read().revision(), "A refused write should leave the revision unchanged");
     }
 
+    @Test
+    @DisplayName("Should splice escaped member names without adding a duplicate member")
+    void splicesEscapedMemberNames() throws Exception {
+        Files.writeString(file, "{\"format_version\":1,\"revis\\u0069on\":2,"
+                + "\"sett\\u0069ngs\":{\"ep\\u0069c\":{\"auto_start\":false}}}", UTF_8);
+
+        store.write(new Settings(2, true, 1), 2);
+
+        assertEquals(new Settings(2, true, 1), store.read().settings(),
+                "The escaped epic member should be replaced");
+        assertEquals(3L, store.read().revision(), "The escaped revision member should be incremented");
+    }
+
+    @Test
+    @DisplayName("Should refuse trailing content, a negative revision and another format version")
+    void refusesMalformedDocuments() throws Exception {
+        Files.writeString(file, "{\"format_version\":1,\"revision\":0} {}", UTF_8);
+        assertThrows(StoreRefusal.class, store::read, "Content after the root should be refused");
+        Files.writeString(file, "{\"format_version\":1,\"revision\":-1}", UTF_8);
+        assertThrows(StoreRefusal.class, store::read, "A negative revision should be refused");
+        Files.writeString(file, "{\"format_version\":2,\"revision\":0}", UTF_8);
+        var newer = assertThrows(StoreRefusal.class, store::read, "A newer format version should be refused");
+        assertEquals(StoreRefusal.Outcome.FORMAT_NEWER, newer.outcome(),
+                "Version 2 should be refused as format_newer");
+        Files.writeString(file, "{\"format_version\":0,\"revision\":0}", UTF_8);
+        var outdated = assertThrows(StoreRefusal.class, store::read, "An outdated format version should be refused");
+        assertEquals(StoreRefusal.Outcome.FORMAT_OUTDATED, outdated.outcome(),
+                "Version 0 should be refused as format_outdated");
+    }
+
+    @Test
+    @DisplayName("Should refuse to increment an exhausted revision")
+    void refusesExhaustedRevision() throws Exception {
+        Files.writeString(file, "{\"format_version\":1,\"revision\":" + Long.MAX_VALUE + "}", UTF_8);
+
+        assertThrows(StoreRefusal.class, () -> store.write(new Settings(1, true, 0), Long.MAX_VALUE),
+                "An exhausted revision should be refused before writing");
+        assertEquals("{\"format_version\":1,\"revision\":" + Long.MAX_VALUE + "}", Files.readString(file, UTF_8),
+                "A refused write should leave the document unchanged");
+    }
+
     private static String qualificationBlock(String document) {
         var start = document.indexOf("\"qualification\":");
         var p = document.indexOf('{', start);

@@ -10,6 +10,7 @@
 package de.planmarshall.core.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -137,6 +138,15 @@ class ConfigHashTest {
                 units("d".repeat(64)), Map.of(), files))
                 .entries(resolution.entries()).units(units("d".repeat(64))).findings(expectedFindings).build();
 
+        assertTrue(files.get(2).findings().stream().anyMatch(finding -> finding.code() == ConfigFinding.Code.VALUE_OUT_OF_DOMAIN
+                        && "local-config.json".equals(finding.file())
+                        && "/qualification/agreement_level".equals(finding.pointer())),
+                "The fixture should raise the out-of-domain operator finding");
+        assertTrue(resolution.findings().stream().anyMatch(finding -> finding.code() == ConfigFinding.Code.REDUNDANT_CONFIG_KEY
+                        && "project.json".equals(finding.file())
+                        && "/branch_prefix".equals(finding.pointer())),
+                "The fixture should raise the redundant project finding");
+        assertFalse(configuration.findings().isEmpty(), "The read model should carry the findings");
         assertEquals(resolution.entries(), configuration.entries(),
                 "The read model should list the resolved entries in order");
         assertEquals(expectedFindings, configuration.findings(),

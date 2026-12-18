@@ -11,6 +11,7 @@ package de.planmarshall.core.store;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -148,6 +149,66 @@ public final class PendingEntryStore {
      */
     public Path sourcesDirectory(EntryId entryId) {
         return scope.resolve(directoryPath(entryId) + "/" + SOURCES);
+    }
+
+    /**
+     * Creates the parent directories of one file of the entry's source directory, refusing a path that passes through
+     * a symbolic link below the source directory. Every directory is created one component at a time without following
+     * links, so an intermediate symbolic link cannot make the caller create a directory outside the workspace.
+     *
+     * @param entryId          the entry
+     * @param relativeToSources the file's path relative to the source directory, normalized
+     * @throws IllegalArgumentException if the path is not normalized, lies outside the source directory, or an
+     *                                  existing component is a symbolic link or not a directory
+     * @throws UncheckedIOException     if a directory cannot be created
+     */
+    public void createSourceParent(EntryId entryId, String relativeToSources) {
+        Objects.requireNonNull(entryId, ENTRY_ID_ARGUMENT);
+        Objects.requireNonNull(relativeToSources, "relativeToSources");
+        if (!JournalScope.isStorePath(relativeToSources)) {
+            throw new IllegalArgumentException("'relativeToSources' is not a normalized source path: "
+                    + relativeToSources);
+        }
+        var base = scope.resolve(entryPath(entryId, SOURCES));
+        var store = scope.resolveWithoutLinks(entryPath(entryId, SOURCES + "/" + relativeToSources));
+        var target = Objects.requireNonNull(store.getParent(), "parent");
+        if (!target.startsWith(base)) {
+            throw new IllegalArgumentException(
+                    "The source parent %s leaves the source directory %s".formatted(target, base));
+        }
+        var current = base;
+        try {
+            if (!Files.exists(base, LinkOption.NOFOLLOW_LINKS)) {
+                createDirectory(base);
+            }
+            for (var segment : base.relativize(target)) {
+                current = current.resolve(segment);
+                if (Files.isSymbolicLink(current)) {
+                    throw new JournalScope.SymbolicLinkRefusal(
+                            "Source path '%s' passes through the symbolic link %s".formatted(relativeToSources,
+                                    current));
+                }
+                if (!Files.exists(current, LinkOption.NOFOLLOW_LINKS)) {
+                    createDirectory(current);
+                } else if (!Files.isDirectory(current, LinkOption.NOFOLLOW_LINKS)) {
+                    throw new IllegalArgumentException(
+                            "The source parent %s is not a directory".formatted(current));
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("The source directory cannot be created: " + target, e);
+        }
+    }
+
+    private static void createDirectory(Path directory) throws IOException {
+        try {
+            Files.createDirectory(directory);
+        } catch (FileAlreadyExistsException _) {
+            if (Files.isSymbolicLink(directory) || !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+                throw new JournalScope.SymbolicLinkRefusal(
+                        "The source parent is not a directory or is a symbolic link: " + directory);
+            }
+        }
     }
 
     /**
