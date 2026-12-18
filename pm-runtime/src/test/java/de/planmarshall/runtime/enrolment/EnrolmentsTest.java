@@ -1024,6 +1024,27 @@ class EnrolmentsTest {
         }
     }
 
+    @Test
+    @DisplayName("enrol audits opening the build network once and clearing it once")
+    void buildNetworkAuditedOnTransition() {
+        var open = enrolment(false, null).toBuilder()
+                .buildNetwork(ProjectEnrolment.BuildNetwork.OPEN).build();
+
+        enrolments.enrol(open, false);
+        assertTrue(events.contains(AuditEvent.buildNetworkOpened(PROJECT)),
+                "opening the build network is audited");
+        assertEquals(1, events.stream().filter(AuditEvent.buildNetworkOpened(PROJECT)::equals).count(),
+                "the open event is written once");
+
+        enrolments.enrol(open, false);
+        assertEquals(1, events.stream().filter(AuditEvent.buildNetworkOpened(PROJECT)::equals).count(),
+                "enrolling open again writes no second open event");
+
+        enrolments.enrol(enrolment(false, null), false);
+        assertTrue(events.contains(AuditEvent.buildNetworkClosed(PROJECT)),
+                "clearing the build network is audited");
+    }
+
     /** The audit log of the intent tests: it records into {@link #events} while working. */
     private final class SwitchableSink implements AuditSink {
 

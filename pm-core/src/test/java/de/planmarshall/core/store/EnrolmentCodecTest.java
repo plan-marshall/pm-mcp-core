@@ -97,6 +97,8 @@ class EnrolmentCodecTest {
             + "\",\"args\":[\"--stdio\"]}},"
             + "\"command_budgets\":{\"git:fetch\":60,\"maven:verify@pm-core\":900},"
             + "\"write_paths\":[\"/home/dev/.m2/repository\"],"
+            + "\"egress_hosts\":[\"repo.example.com:443\"],\"build_network\":\"open\","
+            + "\"build_credential_files\":[\"~/.m2/settings.xml\"],"
             + "\"build_environment\":{\"JAVA_HOME\":\"/opt/jdk-25\",\"MAVEN_OPTS\":\"-Xmx2g\"}}";
 
     private static final String MINIMAL = "{\"format_version\":1,\"project_id\":\"pm-mcp-core\","
@@ -105,8 +107,13 @@ class EnrolmentCodecTest {
             + "\"providers\":{},\"project_scripts\":{},\"language_servers\":{},\"command_budgets\":{},"
             + "\"write_paths\":[],\"build_environment\":{}}";
 
-    private static final String MINIMAL_CANONICAL = MINIMAL.replace("\"enrolled_at\":\"2026-10-11T08:00:00Z\",",
-            "\"enrolled_at\":\"2026-10-11T08:00:00Z\",\"pilot\":false,\"container_engine\":null,\"released_at\":null,");
+    private static final String MINIMAL_CANONICAL = MINIMAL
+            .replace("\"enrolled_at\":\"2026-10-11T08:00:00Z\",",
+                    "\"enrolled_at\":\"2026-10-11T08:00:00Z\",\"pilot\":false,\"container_engine\":null,"
+                            + "\"released_at\":null,")
+            .replace("\"write_paths\":[],\"build_environment\":{}",
+                    "\"write_paths\":[],\"egress_hosts\":[],\"build_network\":null,\"build_credential_files\":[],"
+                            + "\"build_environment\":{}");
 
     private static final Path FILE = Path.of("/base/enrolments/pm-mcp-core.json");
 
@@ -169,6 +176,12 @@ class EnrolmentCodecTest {
                             "The script binding should name its worker kind"),
                     () -> assertEquals(900L, enrolment.commandBudgets().get("maven:verify@pm-core"),
                             "The command budget should be read as its number"),
+                    () -> assertEquals(List.of("repo.example.com:443"), enrolment.egressHosts(),
+                            "The egress hosts should be read in order"),
+                    () -> assertEquals(ProjectEnrolment.BuildNetwork.OPEN, enrolment.buildNetwork(),
+                            "The open build network should be read as open"),
+                    () -> assertEquals(List.of("~/.m2/settings.xml"), enrolment.buildCredentialFiles(),
+                            "The named credential files should be read in order"),
                     () -> assertEquals("-Xmx2g", enrolment.buildEnvironment().get("MAVEN_OPTS"),
                             "The build environment should keep its value"));
         }
@@ -221,7 +234,8 @@ class EnrolmentCodecTest {
             var rebuilt = new ProjectEnrolment(full.projectId(), full.projectRoot(), full.enrolledAt(), full.pilot(),
                     full.containerEngine(), full.releasedAt(), full.wrappers(), full.hostTools(), full.build(),
                     full.providers(), full.projectScripts(), full.languageServers(), budgets, full.writePaths(),
-                    full.buildEnvironment());
+                    full.egressHosts(), full.buildNetwork(), full.buildCredentialFiles(),
+                    full.buildEnvironment(), full.sshAgentSocket());
 
             assertEquals(FULL, text(EnrolmentCodec.write(rebuilt)),
                     "The same enrolment should be written as the same bytes");
@@ -337,6 +351,16 @@ class EnrolmentCodecTest {
                     Arguments.of("budget a string", "\"git:fetch\":60", "\"git:fetch\":\"60\""),
                     Arguments.of("environment name in lower case", "\"JAVA_HOME\"", "\"java_home\""),
                     Arguments.of("environment value a number", "\"MAVEN_OPTS\":\"-Xmx2g\"", "\"MAVEN_OPTS\":2"),
+                    Arguments.of("build_network undeclared", "\"build_network\":\"open\"", "\"build_network\":\"closed\""),
+                    Arguments.of("egress host outside host:port", "\"egress_hosts\":[\"repo.example.com:443\"]",
+                            "\"egress_hosts\":[\"repo.example.com\"]"),
+                    Arguments.of("egress host private literal", "\"egress_hosts\":[\"repo.example.com:443\"]",
+                            "\"egress_hosts\":[\"10.0.0.1:443\"]"),
+                    Arguments.of("egress host loopback literal", "\"egress_hosts\":[\"repo.example.com:443\"]",
+                            "\"egress_hosts\":[\"127.0.0.1:443\"]"),
+                    Arguments.of("credential file outside compiled list",
+                            "\"build_credential_files\":[\"~/.m2/settings.xml\"]",
+                            "\"build_credential_files\":[\"~/.ssh/id_ed25519\"]"),
                     Arguments.of("required field missing", ",\"write_paths\":[\"/home/dev/.m2/repository\"]", ""),
                     Arguments.of("content after the document", "\"-Xmx2g\"}}", "\"-Xmx2g\"}}{}"));
         }
@@ -421,6 +445,9 @@ class EnrolmentCodecTest {
             assertAll("every closed enum is found by its wire name",
                     () -> assertEquals(ContainerEngine.DOCKER, ContainerEngine.fromWireName("docker").orElseThrow(),
                             "The docker wire name should find its enum"),
+                    () -> assertEquals(ProjectEnrolment.BuildNetwork.OPEN,
+                            ProjectEnrolment.BuildNetwork.fromWireName("open").orElseThrow(),
+                            "The open build network wire name should find its enum"),
                     () -> assertEquals(WrapperName.GRADLEW, WrapperName.fromWireName("gradlew").orElseThrow(),
                             "The gradlew wire name should find its enum"),
                     () -> assertEquals(HostToolName.NPX, HostToolName.fromWireName("npx").orElseThrow(),

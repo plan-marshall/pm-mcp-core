@@ -10,6 +10,10 @@
 package de.planmarshall.core.store;
 
 import java.math.BigDecimal;
+import java.net.Inet4Address;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -17,6 +21,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -25,6 +30,8 @@ import java.util.TreeMap;
 import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.profile.CredentialLocations;
 
 /**
  * The enrolment of one project (PM-EXEC-2, PM-MIG-1, PM-MIG-2, PM-IMPL-2): the operator-authorized record of what the
@@ -66,11 +73,14 @@ import org.jspecify.annotations.Nullable;
  * @param projectScripts    the approved project scripts by their id
  * @param languageServers   the language servers by their language id
  * @param commandBudgets    the operator budget in seconds per budget key
- * @param writePaths        the build toolchain cache directories added to the write set of the project's jobs
- * @param buildEnvironment  the environment values captured at enrolment, by variable name
- * @param sshAgentSocket    the SSH agent socket `ssh -G` resolved for the remote's host at enrolment, read from its
- *                          output run as a job: the `IdentityAgent` socket where the operator's SSH configuration names
- *                          one, `SSH_AUTH_SOCK` otherwise; {@code null} where none was resolved
+ * @param writePaths           the build toolchain cache directories added to the write set of the project's jobs
+ * @param egressHosts          the {@code host:port} destinations the build jobs' egress proxy admits
+ * @param buildNetwork         the opt-in {@code open} build network; {@code null} when the build network is proxied
+ * @param buildCredentialFiles the compiled credential locations the project's build jobs may read
+ * @param buildEnvironment     the environment values captured at enrolment, by variable name
+ * @param sshAgentSocket       the SSH agent socket `ssh -G` resolved for the remote's host at enrolment, read from its
+ *                             output run as a job: the `IdentityAgent` socket where the operator's SSH configuration names
+ *                             one, `SSH_AUTH_SOCK` otherwise; {@code null} where none was resolved
  * @since 0.1
  */
 @Builder(toBuilder = true)
@@ -89,6 +99,9 @@ SortedMap<String, ProjectScript> projectScripts,
 SortedMap<String, LanguageServer> languageServers,
 SortedMap<String, Long> commandBudgets,
 List<String> writePaths,
+List<String> egressHosts,
+@Nullable BuildNetwork buildNetwork,
+List<String> buildCredentialFiles,
 SortedMap<String, String> buildEnvironment,
 @Nullable String sshAgentSocket) {
 
@@ -118,7 +131,39 @@ SortedMap<String, String> buildEnvironment,
             SortedMap<String, Long> commandBudgets, List<String> writePaths,
             SortedMap<String, String> buildEnvironment) {
         this(projectId, projectRoot, enrolledAt, pilot, containerEngine, releasedAt, wrappers, hostTools, build,
-                providers, projectScripts, languageServers, commandBudgets, writePaths, buildEnvironment, null);
+                providers, projectScripts, languageServers, commandBudgets, writePaths, List.of(), null, List.of(),
+                buildEnvironment, null);
+    }
+
+    /**
+     * The enrolment without the egress members or a recorded SSH agent socket.
+     *
+     * @param projectId see the canonical components
+     * @param projectRoot see the canonical components
+     * @param enrolledAt see the canonical components
+     * @param pilot see the canonical components
+     * @param containerEngine see the canonical components
+     * @param releasedAt see the canonical components
+     * @param wrappers see the canonical components
+     * @param hostTools see the canonical components
+     * @param build see the canonical components
+     * @param providers see the canonical components
+     * @param projectScripts see the canonical components
+     * @param languageServers see the canonical components
+     * @param commandBudgets see the canonical components
+     * @param writePaths see the canonical components
+     * @param buildEnvironment see the canonical components
+     * @param sshAgentSocket see the canonical components
+     */
+    public ProjectEnrolment(String projectId, String projectRoot, Instant enrolledAt, boolean pilot,
+            @Nullable ContainerEngine containerEngine, @Nullable Instant releasedAt, List<Wrapper> wrappers,
+            List<HostTool> hostTools, Build build, Map<Provider, ProviderVerification> providers,
+            SortedMap<String, ProjectScript> projectScripts, SortedMap<String, LanguageServer> languageServers,
+            SortedMap<String, Long> commandBudgets, List<String> writePaths,
+            SortedMap<String, String> buildEnvironment, @Nullable String sshAgentSocket) {
+        this(projectId, projectRoot, enrolledAt, pilot, containerEngine, releasedAt, wrappers, hostTools, build,
+                providers, projectScripts, languageServers, commandBudgets, writePaths, List.of(), null, List.of(),
+                buildEnvironment, sshAgentSocket);
     }
 
     /** The format version of an enrolment file that is read and written. */
@@ -161,6 +206,18 @@ SortedMap<String, String> buildEnvironment,
             }
         }
         writePaths = nonEmptyStrings(writePaths, "write_paths");
+        egressHosts = List.copyOf(Objects.requireNonNull(egressHosts, "egress_hosts"));
+        for (var host : egressHosts) {
+            requireEgressHost(host);
+        }
+        buildCredentialFiles = nonEmptyStrings(buildCredentialFiles, "build_credential_files");
+        var home = Path.of(System.getProperty("user.home"));
+        for (var file : buildCredentialFiles) {
+            if (!CredentialLocations.isCompiledFile(file, home)) {
+                throw new IllegalArgumentException(
+                        "build_credential_files entry is not a compiled credential location: " + file);
+            }
+        }
         buildEnvironment = sortedMap(buildEnvironment, "build_environment", ENVIRONMENT_NAME);
         if (sshAgentSocket != null) {
             requireAbsolutePath(sshAgentSocket, "ssh_agent_socket");
@@ -197,6 +254,35 @@ SortedMap<String, String> buildEnvironment,
          * @return the value of that name; empty if no value has it
          */
         public static Optional<ContainerEngine> fromWireName(String wireName) {
+            return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
+        }
+    }
+
+    /**
+     * The opt-in of an open build network; {@code null} in the record means the proxied build network.
+     *
+     * @since 0.1
+     */
+    public enum BuildNetwork {
+        /** The project's build jobs reach every host; no egress proxy is started. */
+        OPEN("open");
+
+        private final String wireName;
+
+        BuildNetwork(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the name of the value in an enrolment file */
+        public String wireName() {
+            return wireName;
+        }
+
+        /**
+         * @param wireName the name of a value in an enrolment file
+         * @return the value of that name; empty if no value has it
+         */
+        public static Optional<BuildNetwork> fromWireName(String wireName) {
             return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
         }
     }
@@ -857,6 +943,126 @@ SortedMap<String, String> buildEnvironment,
             requireSha256(sha256, FIELD_SHA256);
             args = List.copyOf(Objects.requireNonNull(args, "args"));
         }
+    }
+
+    /**
+     * Refuses a destination that is not a {@code host:port} or whose IP literal lies in a loopback, link-local,
+     * private or otherwise non-public range (Job Runtime § Build Egress).
+     */
+    private static void requireEgressHost(String entry) {
+        Objects.requireNonNull(entry, "egress_hosts entry");
+        var separator = entry.lastIndexOf(':');
+        if (separator <= 0 || separator == entry.length() - 1) {
+            throw new IllegalArgumentException("An egress host is host:port: " + entry);
+        }
+        var portText = entry.substring(separator + 1);
+        if (!portText.matches("[1-9][0-9]{0,4}") || Integer.parseInt(portText) > 65535) {
+            throw new IllegalArgumentException("An egress host port is 1 to 65535: " + entry);
+        }
+        var host = entry.substring(0, separator);
+        if (host.startsWith("[") && host.endsWith("]")) {
+            host = host.substring(1, host.length() - 1);
+        }
+        host = host.toLowerCase(Locale.ROOT);
+        if (host.endsWith(".")) {
+            host = host.substring(0, host.length() - 1);
+        }
+        if (host.isEmpty() || host.chars().anyMatch(Character::isWhitespace)) {
+            throw new IllegalArgumentException("An egress host is not blank: " + entry);
+        }
+        var literal = host.contains(":") || looksLikeIPv4(host);
+        if (!literal) {
+            return;
+        }
+        var address = parseLiteral(host);
+        if (address == null || !isPublic(address)) {
+            throw new IllegalArgumentException("An egress host is no public IP literal: " + entry);
+        }
+    }
+
+    private static boolean looksLikeIPv4(String host) {
+        var parts = host.split("\\.", -1);
+        if (parts.length != 4) {
+            return false;
+        }
+        for (var part : parts) {
+            if (part.isEmpty() || part.length() > 3 || !part.chars().allMatch(Character::isDigit)) {
+                return false;
+            }
+            if (Integer.parseInt(part) > 255) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static InetAddress parseLiteral(String host) {
+        try {
+            if (host.contains("%")) {
+                return null;
+            }
+            var address = InetAddress.getByName(host);
+            return address instanceof Inet4Address || address instanceof Inet6Address ? address : null;
+        } catch (UnknownHostException _) {
+            return null;
+        }
+    }
+
+    private static boolean isPublic(InetAddress address) {
+        if (address instanceof Inet4Address inet4) {
+            return isPublicV4(inet4.getAddress());
+        }
+        if (address instanceof Inet6Address inet6) {
+            return isPublicV6(inet6.getAddress());
+        }
+        return false;
+    }
+
+    private static boolean isPublicV4(byte[] octets) {
+        var first = octets[0] & 0xff;
+        var second = octets[1] & 0xff;
+        if (first == 0 || first == 10 || first == 127 || first >= 224) {
+            return false;
+        }
+        if (first == 100 && (second & 0xc0) == 64) {
+            return false;
+        }
+        if (first == 169 && second == 254) {
+            return false;
+        }
+        if (first == 172 && (second & 0xf0) == 16) {
+            return false;
+        }
+        return !(first == 192 && second == 168);
+    }
+
+    private static boolean isPublicV6(byte[] octets) {
+        var allZero = true;
+        for (var octet : octets) {
+            allZero = allZero && octet == 0;
+        }
+        if (allZero) {
+            return false;
+        }
+        var loopback = true;
+        for (var index = 0; index < 15; index++) {
+            loopback = loopback && octets[index] == 0;
+        }
+        if (loopback && octets[15] == 1) {
+            return false;
+        }
+        var first = octets[0] & 0xff;
+        var second = octets[1] & 0xff;
+        if (first == 0xfe && (second & 0xc0) == 0x80) {
+            return false;
+        }
+        if (first == 0xfe && (second & 0xc0) == 0xc0) {
+            return false;
+        }
+        if ((first & 0xfe) == 0xfc) {
+            return false;
+        }
+        return first != 0xff;
     }
 
     /**

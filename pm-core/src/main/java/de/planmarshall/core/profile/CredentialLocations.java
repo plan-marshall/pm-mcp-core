@@ -10,6 +10,7 @@
 package de.planmarshall.core.profile;
 
 import java.io.IOException;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -42,8 +43,9 @@ public class CredentialLocations {
      */
     public static final List<String> HOME_RELATIVE = List.of(
             ".ssh", ".gnupg", ".aws", ".azure", ".config/gcloud", ".kube", ".docker", ".netrc",
-            ".git-credentials", ".npmrc", ".pypirc", ".m2/settings.xml", ".m2/settings-security.xml",
-            ".gradle/gradle.properties", ".config/gh", ".config/glab-cli", "Library/Keychains");
+            ".git-credentials", ".npmrc", ".pypirc", ".config/pip/pip.conf", ".pip/pip.conf", ".m2/settings.xml",
+            ".m2/settings-security.xml", ".gradle/gradle.properties", ".config/gh", ".config/glab-cli",
+            "Library/Keychains", "Library/Application Support/pip/pip.conf");
 
     /** The prefix every home-relative profile entry carries. */
     private static final String HOME_PREFIX = "~/";
@@ -77,6 +79,42 @@ public class CredentialLocations {
         }
         for (var location : under(home)) {
             if (overlaps(absoluteCandidate, location)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether an entry names one of the compiled credential locations exactly, as an absolute path or a
+     * {@code ~}-relative one. An entry below a compiled location, or any other path, is not a compiled credential file.
+     *
+     * @param entry the path to check
+     * @param home  the user's home directory
+     * @return whether the entry is one of the compiled credential locations of that home
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static boolean isCompiledFile(String entry, Path home) {
+        Objects.requireNonNull(entry, "entry");
+        Objects.requireNonNull(home, "home");
+        if ("~".equals(entry)) {
+            return false;
+        }
+        Path candidate;
+        try {
+            if (entry.startsWith(HOME_PREFIX)) {
+                candidate = home.resolve(entry.substring(HOME_PREFIX.length()));
+            } else {
+                var path = Path.of(entry);
+                candidate = path.isAbsolute() ? path : home.resolve(path);
+            }
+        } catch (InvalidPathException _) {
+            return false;
+        }
+        var normalized = candidate.toAbsolutePath().normalize();
+        var absoluteHome = home.toAbsolutePath().normalize();
+        for (var location : HOME_RELATIVE) {
+            if (absoluteHome.resolve(location).normalize().equals(normalized)) {
                 return true;
             }
         }

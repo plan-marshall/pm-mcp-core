@@ -179,10 +179,12 @@ public final class Enrolments {
         var projectId = written.projectId();
         requireCompliant(written);
         var projectStore = new ProjectStore(store.base(), projectId);
+        boolean wasOpen;
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(projectStore.lockKey());
             transaction.acquire(EnrolmentKey.creationLock(store.base()));
             transaction.acquire(store.lockKey(projectId));
+            wasOpen = buildNetworkOpen(transaction, projectId);
             var sidecar = EnrolmentHmac.sidecar(enrolmentKey(), EnrolmentCodec.write(written));
             var event = AuditEvent.enrolmentWritten(projectId, newTransactionId());
             store.oweAudit(transaction, projectId, event.notConfirmed());
@@ -192,8 +194,26 @@ public final class Enrolments {
             handOverOwed(transaction, projectId,
                     (String) event.details().get(AuditEvent.DETAIL_TRANSACTION_ID));
         }
+        var isOpen = written.buildNetwork() == ProjectEnrolment.BuildNetwork.OPEN;
+        if (isOpen != wasOpen) {
+            auditSink.append(isOpen ? AuditEvent.buildNetworkOpened(projectId)
+                    : AuditEvent.buildNetworkClosed(projectId));
+        }
         LOGGER.info(INFO.ENROLMENT_WRITTEN, projectId, pilot);
         return written;
+    }
+
+    /** @return whether the stored enrolment currently opts into the open build network */
+    private boolean buildNetworkOpen(LockTransaction transaction, String projectId) {
+        var bytes = store.readFile(transaction, projectId);
+        if (bytes.isEmpty()) {
+            return false;
+        }
+        try {
+            return store.decode(projectId, bytes.get()).buildNetwork() == ProjectEnrolment.BuildNetwork.OPEN;
+        } catch (StoreRefusal _) {
+            return false;
+        }
     }
 
     /**
@@ -542,6 +562,8 @@ public final class Enrolments {
                 .build(enrolment.build()).providers(enrolment.providers())
                 .projectScripts(enrolment.projectScripts()).languageServers(enrolment.languageServers())
                 .commandBudgets(enrolment.commandBudgets()).writePaths(enrolment.writePaths())
+                .egressHosts(enrolment.egressHosts()).buildNetwork(enrolment.buildNetwork())
+                .buildCredentialFiles(enrolment.buildCredentialFiles())
                 .buildEnvironment(enrolment.buildEnvironment()).sshAgentSocket(enrolment.sshAgentSocket()).build();
     }
 
