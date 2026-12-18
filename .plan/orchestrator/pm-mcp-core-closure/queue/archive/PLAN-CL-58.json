@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-58",
+  "slug": "security-calibration",
+  "workstream": "WS-09",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-58-security-calibration",
+  "pr": "#1060",
+  "landing": "landings/PLAN-CL-58.md",
+  "seq": 58
+}
