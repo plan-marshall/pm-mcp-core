@@ -24,9 +24,19 @@ port (`FindingTest`, `FindingCodecTest`, `FindingLedgerTest`, `FindingGroundingT
 the provider `github-code-scanning` of `pm-provider-github` with the configuration key
 `integrations.github-code-scanning`, the code scanning reads, `analysis.status` and `analysis.issues`, and the
 dismissal of a `SUPPRESS` finding (`GitHubCodeScanningProviderTest`, `GitHubClientTest`,
-`EffectiveConfigKeysSchemaParityTest`). Still owed: the adapter of the grounding port over `GitOperations.readFile`
-with `commonDir` and its wiring into the filing path (`plan-marshall-mcp`), the remainder of `PM-WATCH-STORE-57`; the
-calibration facts and cap of task 3 (PLAN-CL-58).
+`EffectiveConfigKeysSchemaParityTest`). Built by PLAN-CL-58 (task 3): `SecurityCalibration` and the
+`security_severity_caps` declaration of `phase-6-finalize` with its compiled bound, `ThreatModelFacts`,
+`SecurityHistory` over `ArchivedFindingsReader` and its `ArchivedFindingsStoreReader` adapter, `SecurityGuardRemoved`
+and the `security_guard_removed`-only-`FIX` rule of `DispositionSeam` (`SecurityCalibrationTest`,
+`DeclarationBoundsTest`, `ThreatModelFactsTest`, `SecurityHistoryTest`, `SecurityGuardRemovedTest`,
+`DispositionSeamTest`, `ArchivedFindingsReaderTest`, `ArchivedFindingsStoreReaderTest`). Still owed: the adapter of
+the grounding port over `GitOperations.readFile` with `commonDir` and its wiring into the filing path
+(`plan-marshall-mcp`), the remainder of `PM-WATCH-STORE-57`; the caller that applies `SecurityCalibration` to a
+finding at filing, the security-audit task text and the rendering of its facts, the shipped
+`security_severity_caps` declaration of `phase-6-finalize.pmwf`, the git read adapter of the threat model, the blame
+adapter over `git.blame`, the round-record adapter if it lies outside `pm-core`, the assembly filing route's
+acceptance of a server-filed removed-guard finding when the head deleted the whole file, and the removed-guard detector
+of the self-review surfacer (`plan-marshall-mcp`).
 
 Left out: the finalize pipeline and the barrier (link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]).
 
@@ -40,5 +50,5 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 == Done When
 
-* Watch: link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-121[PM-WATCH-PHASE-121], link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-57[PM-WATCH-STORE-57], each with its matched controls; `PM-WATCH-PHASE-120` is retired, its guard covered by `GitHubCodeScanningProviderTest`.
+* Watch: link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-57[PM-WATCH-STORE-57], with its matched controls; `PM-WATCH-PHASE-121` is retired, its guard covered by `SecurityCalibrationTest` and `SecurityGuardRemovedTest`.
 * Tests: `FindingSchemaParityTest` enabled and passing; a code-scanning fixture of two tools (hand-authored from GitHub's REST documentation wire shapes), one without an analysis of the head commit, and a refuted alert the pull request raised.

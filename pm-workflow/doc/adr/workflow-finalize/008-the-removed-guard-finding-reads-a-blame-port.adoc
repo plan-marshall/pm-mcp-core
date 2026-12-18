@@ -1,0 +1,84 @@
+= ADR workflow-finalize 008: The Removed-Guard Finding Reads a Blame Port
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-18
+
+== Context
+
+Phase Workflows § Security Audit Calibration item 6 and Domain Extensions § Removed Guards state that a removed guard
+a self-review surfacer reports is judged in one place: when the removed lines were added by the fix commit of an
+earlier security finding, the server files a blocking `self_review` finding of type `security_guard_removed` instead of
+leaving the candidate to `review-code`. The finding names the earlier finding and its plan, carries the earlier
+finding's severity, and is triaged like a security finding: only `FIX` resolves it.
+
+The removed lines are attributed by a git blame at the plan's base commit. `pm-workflow` depends on neither JGit nor
+`pm-provider-git` (the root POM's dependency guard refuses the provider modules in the engine), so it cannot call
+`GitOperations.blame`. The earlier finding and its fix commit are not in the finding record either: `introduced_by`
+names the fix that introduced a finding, and `PLAN-CL-41` deliverable 5's per-round record is the only source of the
+fix commit of a resolved finding. `PLAN-CL-41` has not landed; its record is read through deliverable 3's
+`ArchivedFindingsReader` port.
+
+== Decision
+
+1. *The blame is a port.* `SecurityGuardRemoved.BlamePort` declares `blame(revision, filePath)` returning
+   `BlameRead`: `Lines(List<BlamedLine>)` with each line's number and last-changing commit, or `Unreadable(reason)`.
+   The adapter over `PLAN-PV-01` D4's `git.blame` (`GitOperations.blame`) is owed to `plan-marshall-mcp` (H1, F-21);
+   `pm-workflow` holds no git code and compiles against no type of the git provider.
+2. *The earlier security finding is read through `ArchivedFindingsReader`.* The rule takes the reader in its
+   constructor and reads `readArchive()`. A per-round record with a fix commit that lists a finding which is a
+   `security_audit` finding resolved `fixed` gives one earlier fix: its fix commit, plan id, finding id and severity.
+   A round record without a fix commit, a non-fixed finding or a finding absent from the plan contributes none. No edge
+   to `PLAN-CL-41` exists.
+3. *`SecurityGuardRemoved.file(candidate, blame)` is pure over the candidate and the two ports.* The candidate carries
+   the file, the base commit, the head commit and the removed lines at their base-commit line numbers; the blame is
+   read at the base commit, never at the head or the working tree. When any removed line's blamed commit matches the
+   fix commit of an earlier security finding, `Outcome.Filed(Finding)` carries the blocking `self_review` finding of
+   type `SECURITY_GUARD_REMOVED`, with the earlier severity and a summary naming the earlier finding, its plan and the
+   fix commit. The server files it through its findings write seam; the constructor takes the finding id supplier and
+   the clock of the finding.
+4. *Every other outcome leaves the candidate unchanged.* No matching earlier fix returns `Outcome.Unchanged` (the
+   candidate stays with `review-code`). An unreadable blame returns `Outcome.Unreadable(reason)` before any archive
+   read; an archive whose `unreadable` list is non-empty returns `Outcome.Unreadable` naming the archives when no
+   earlier fix matched. Neither outcome files anything.
+5. *The disposition seam refuses any disposition but `FIX` of the type.* `DispositionSeam` adds the
+   `security_guard_removed` finding type to its security rule: `SUPPRESS` and `ACCEPT` are refused with
+   `invalid_link_args` naming the finding, and `FIX` derives the resolution as for every finding. A finding of another
+   type keeps its dispositions.
+
+== Alternatives Considered
+
+1. *Calling `GitOperations.blame` in `pm-workflow`.*
+   _Rejected_: the module depends on `pm-core` alone among the product modules and never on JGit, and the provider
+   contract is built for the assembly; the port keeps the engine pure and testable with EasyMock.
+2. *Reading the fix commit from `introduced_by`.*
+   _Rejected_: `introduced_by` names the fix that introduced a finding, not the fix of a resolved finding; the
+   specification puts that fix commit in `PLAN-CL-41`'s per-round record alone.
+3. *Blaming the working tree or the head commit.*
+   _Rejected_: the specification says the blame is at the plan's base commit, so a guard added by an earlier fix and
+   moved since is still attributed to that fix; a working-tree or head blame misses it or attributes the move.
+4. *Treating an unreadable blame or archive as no earlier fix.*
+   _Rejected_: a failed read is never the absence of an earlier fix; the outcome reports it and leaves the candidate
+   for `review-code`.
+
+== Consequences
+
+* The removed-guard logic is pure and tested over an EasyMock `BlamePort` and `ArchivedFindingsReader`; the assembly
+  owes the blame adapter and the wiring of the outcome into the self-review filing path.
+* Until `PLAN-CL-41` lands its per-round record, the archive reader answers no round records: a readable archive
+  with no matching round record yields `Unchanged`, while an unreadable blame or archive yields the reported
+  `Unreadable`; the port-level tests cover the match logic.
+* A `security_guard_removed` finding cannot be suppressed or accepted; the plan that wants to remove the guard ends
+  at its fallback and the operator decides.
+
+== Source
+
+* The plan `PLAN-CL-58` (`cl-58-security-calibration`), deliverable 4
+* link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#security-audit-calibration[Phase Workflows § Security Audit Calibration]
+* link:../../../../doc/specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain Extensions § Removed Guards]
+* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc[Store Schemas § Findings and Review Records]

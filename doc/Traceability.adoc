@@ -2310,6 +2310,47 @@ link:../pm-runtime/doc/adr/runtime-config/005-plan-defaults-are-a-written-member
 link:../pm-runtime/doc/adr/runtime-config/006-the-settings-states-run-in-the-runtime-and-drop-derived-tokens-through-a-seam.adoc[ADR runtime-config/006],
 link:../pm-workflow/doc/adr/workflow-onboarding/001-the-auto-run-vocabulary-and-the-router.adoc[ADR workflow-onboarding/001]
 
+[#PM-WF-28]
+=== PM-WF-28: Security Audit
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-28[PM-WF-28]
+
+Implementation (the security audit calibration helper: the severity cap table as the declaration
+`security_severity_caps` of `phase-6-finalize` with its compiled bound, the calibration of a security-audit finding's
+evidence level and severity, the threat-model facts, the security history over the archive reader port, and the
+removed-guard rule that files a blocking `self_review` finding of type `security_guard_removed`; the filing caller
+that applies the calibration to a finding, the security-audit task's text and facts rendering, the shipped
+`security_severity_caps` declaration of `phase-6-finalize.pmwf`, the git read adapter for the threat model, the blame
+adapter over `git.blame`, the round-record adapter where it lies outside `pm-core`, the assembly filing route's
+acceptance of a server-filed removed-guard finding when the head deleted the whole file, and the removed-guard detector
+of the self-review surfacer are owed to `plan-marshall-mcp`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/SecurityCalibration.java[SecurityCalibration],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/DeclarationBounds.java[DeclarationBounds],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ThreatModelFacts.java[ThreatModelFacts],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/SecurityHistory.java[SecurityHistory],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/SecurityGuardRemoved.java[SecurityGuardRemoved],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/DispositionSeam.java[DispositionSeam],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/ArchivedFindingsReader.java[ArchivedFindingsReader],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ArchivedFindingsStoreReader.java[ArchivedFindingsStoreReader]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/SecurityCalibrationTest.java[SecurityCalibrationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/DeclarationBoundsTest.java[DeclarationBoundsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ThreatModelFactsTest.java[ThreatModelFactsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/SecurityHistoryTest.java[SecurityHistoryTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/SecurityGuardRemovedTest.java[SecurityGuardRemovedTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/DispositionSeamTest.java[DispositionSeamTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/ArchivedFindingsReaderTest.java[ArchivedFindingsReaderTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ArchivedFindingsStoreReaderTest.java[ArchivedFindingsStoreReaderTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-verify.adoc#_declaration_bounds[Workflow Verify Developer Guide § Declaration Bounds],
+link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_security_audit_calibration_facts[Workflow Finalize Developer Guide § The Security Audit Calibration Facts],
+link:../pm-core/doc/developer/core-findings.adoc[Core Findings Developer Guide],
+link:../pm-core/doc/adr/core-findings/006-the-transmitted-finding-redisposition-and-the-job-check-at-the-seam.adoc[ADR core-findings/006],
+link:../pm-core/doc/developer/core-spi.adoc#_the_engine_ports[Core SPI Developer Guide § The Engine Ports],
+link:../pm-workflow/doc/adr/workflow-verify/048-the-security-caps-are-a-declaration-table.adoc[ADR workflow-verify/048],
+link:../pm-workflow/doc/adr/workflow-finalize/007-the-security-facts-take-values-through-ports.adoc[ADR workflow-finalize/007],
+link:../pm-workflow/doc/adr/workflow-finalize/008-the-removed-guard-finding-reads-a-blame-port.adoc[ADR workflow-finalize/008]
+
 [#PM-WF-30]
 === PM-WF-30: PR Body & Landing Record
 
