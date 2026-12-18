@@ -569,17 +569,18 @@ class ProjectUnitLoaderTest {
     class UnreadableUnits {
 
         @Test
-        @DisplayName("a missing unit is refused and never replaced by the default unit")
+        @DisplayName("a missing project unit loads clean and defers to the machine or compiled level")
         void missingUnit() throws Exception {
             UnitFixtures.writeProject(seed, project);
             Files.delete(project.resolve(configPath(InvariantFixtures.REPLAN_FILE)));
 
             var result = UnitFixtures.load(projectId, project, List.of(), Set.of());
 
-            assertRefused(result, UnitFinding.Kind.MISSING, UnitFinding.UNIT_MISSING,
-                    configPath(InvariantFixtures.REPLAN_FILE), 0);
-            assertFalse(result.units().containsKey("replan"),
-                    "a missing unit is never replaced by its default");
+            assertAll(
+                    () -> assertTrue(result.isVerified(), "an absent project copy is no finding"),
+                    () -> assertEquals(List.of(), result.findings(), "the load reports no finding"),
+                    () -> assertFalse(result.units().containsKey("replan"),
+                            "the project result holds only the units it changes"));
         }
 
         @Test

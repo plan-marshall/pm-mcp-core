@@ -528,7 +528,11 @@ final class HeaderJson {
     private static List<UnitReference> unitRefs(Node node) {
         return elements(node).stream().map(element -> {
             var ref = ((ObjectNode) element).members();
-            var origin = "project".equals(text(ref.get(ORIGIN))) ? UnitOrigin.PROJECT : UnitOrigin.DEFAULT;
+            var origin = switch (text(ref.get(ORIGIN))) {
+                case "project" -> UnitOrigin.PROJECT;
+                case "machine" -> UnitOrigin.MACHINE;
+                default -> UnitOrigin.DEFAULT;
+            };
             return new UnitReference(text(ref.get(UNIT)), ref.get(FILE) instanceof StringNode(var file) ? file : null,
                     text(ref.get(DIGEST)), origin);
         }).toList();

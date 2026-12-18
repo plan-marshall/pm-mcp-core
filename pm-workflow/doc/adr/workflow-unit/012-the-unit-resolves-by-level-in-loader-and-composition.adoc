@@ -1,0 +1,52 @@
+= ADR 012: The Unit Resolves by Level in the Loader and the Composition
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-18
+
+== Context
+
+Workflow DSL § Designable Workflow Units, levels requires a unit to resolve its project copy over its machine copy
+(`<PM_MCP_BASE>/workflows/<unit>.pmwf`) over its compiled default, with only an absent copy deferring. The project
+loader raised `UnitFinding.MISSING` for every absent project-ownable file, so a partial project could not load, and the
+header codec read any origin but `project` as `default`. The machine copy must be read through a `pm-core` type because
+`pm-workflow` opens no path outside the confinement.
+
+== Decision
+
+`UnitOrigin` gains `MACHINE`; `UnitReference.wireName` writes `machine` and `HeaderJson` reads it back. `MachineUnitStore`
+in `core.store` reads `<PM_MCP_BASE>/workflows/<unit>.pmwf` with a simple-name check, a byte bound and strict UTF-8,
+answering `Present`, `Absent` or `Refused`. `MachineUnitLoader` loads and verifies present machine units like project
+units (Rules 1-12, declaration bounds, pipeline and compiled invariants, reserved author) and ignores absent ones.
+
+`ProjectUnitLoader` no longer raises a finding for an absent project file; its verification catalog is the resolution
+map of compiled defaults, machine units and project units, so a caller verifies against the fallback of every unit it
+does not own. `UnitResolver` is the one precedence rule: project, then machine, then compiled; it publishes the
+resolved units with the level in force as `ConfigUnit` rows and yields the `UnitReference` with the level's origin for
+a composition. A present but invalid unit at either level is refused by its loader and never falls back.
+
+== Alternatives Considered
+
+1. *Let `pm-workflow` read the machine path itself.* Rejected: the platform disallows path IO outside `PathConfinement`
+   and the machine base belongs to a `pm-core` store type.
+2. *Keep `UnitFinding.MISSING` for a missing project copy and only skip it in the resolver.* Rejected: a set-up
+   project holding only changed units must load clean, and a missing finding would refuse the lifecycle before the
+   resolver ran.
+
+== Consequences
+
+A project with no `.marshall/config/` loads verified with no unit and resolves every unit to the machine or compiled
+level. The instance header records the origin of every template and sub-unit, including `machine`, and round-trips it.
+The loaders' catalogs include the effective defaults, so a partial project's plan unit verifies against the default
+phases it calls.
+
+== Source
+
+* Plan `PLAN-CL-62`, Deliverable 1.
+* Workflow DSL § Designable Workflow Units, Levels & Compiled Invariants.
+* Filesystem Layout § Machine-Wide Runtime Layout (`<PM_MCP_BASE>/workflows/`).

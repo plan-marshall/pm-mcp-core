@@ -141,6 +141,8 @@ public final class ProjectUnitLoader {
 
     private final List<String> unitFiles;
 
+    private final Map<String, WorkflowDefinition> machineUnits;
+
     /**
      * @param context       the inputs of the static verifier
      * @param defaultUnits  the verified default units by identifier, the reference of the invariants
@@ -152,10 +154,25 @@ public final class ProjectUnitLoader {
      */
     public ProjectUnitLoader(VerificationContext context, Map<String, WorkflowDefinition> defaultUnits,
             List<FinalizeStepDescriptor> defaultRoster, List<String> unitFiles) {
+        this(context, defaultUnits, defaultRoster, unitFiles, Map.of());
+    }
+
+    /**
+     * @param context       the inputs of the static verifier
+     * @param defaultUnits  the verified default units by identifier, the reference of the invariants
+     * @param defaultRoster the descriptors of the default finalize steps
+     * @param unitFiles     the names of the project-ownable unit files
+     * @param machineUnits  the verified machine units by identifier, the level below the project
+     * @throws NullPointerException if an argument or an element is {@code null}
+     */
+    public ProjectUnitLoader(VerificationContext context, Map<String, WorkflowDefinition> defaultUnits,
+            List<FinalizeStepDescriptor> defaultRoster, List<String> unitFiles,
+            Map<String, WorkflowDefinition> machineUnits) {
         this.context = Objects.requireNonNull(context, "context");
         this.defaultUnits = Map.copyOf(defaultUnits);
         this.defaultRoster = List.copyOf(defaultRoster);
         this.unitFiles = List.copyOf(unitFiles);
+        this.machineUnits = Map.copyOf(machineUnits);
     }
 
     /**
@@ -177,17 +194,20 @@ public final class ProjectUnitLoader {
         var bound = Set.copyOf(boundStepIds);
         var findings = new ArrayList<UnitFinding>();
         var units = parseUnits(roots, findings);
-        var subUnits = units.values().stream().filter(unit -> !Phase.PLAN_UNIT.equals(unit.id())).toList();
+        var resolved = new LinkedHashMap<String, WorkflowDefinition>(defaultUnits);
+        resolved.putAll(machineUnits);
+        resolved.putAll(units);
         var invariants = new CompiledInvariants(context.registry(), defaultUnits.values(), defaultRoster,
                 CompiledInvariants.Subject.PROJECT_REPLACEMENT);
         for (var unit : units.values()) {
+            var subUnits = resolved.values().stream().filter(other -> !other.id().equals(unit.id())).toList();
             var rules = context.validator(subUnits, List.of()).verify(unit);
             rules.violations().forEach(violation -> findings.add(UnitFinding.at(UnitFinding.Kind.RULE,
                     violation.rule().name(), violation.location(), violation.message())));
             DeclarationBounds.check(unit).forEach(finding -> findings.add(UnitFinding.at(
                     UnitFinding.Kind.DECLARATION, finding.code(), finding.location(),
                     "'%s' (bound %s): %s".formatted(finding.name(), finding.bound(), finding.message()))));
-            var finalizeUnit = units.getOrDefault(Phase.FINALIZE.unitId(), unit);
+            var finalizeUnit = resolved.getOrDefault(Phase.FINALIZE.unitId(), unit);
             var pipeline = Phase.PLAN_UNIT.equals(unit.id())
                     ? FinalizePipelineValidator.validate(roster(finalizeUnit, steps)) : List.<PipelineViolation>of();
             pipeline.forEach(violation -> findings.add(UnitFinding.at(UnitFinding.Kind.PIPELINE,
@@ -263,13 +283,7 @@ public final class ProjectUnitLoader {
                     }
                     yield Optional.of(decode(bytes));
                 } catch (NoSuchFileException _) {
-                    findings.add(UnitFinding.builder()
-                            .kind(UnitFinding.Kind.MISSING)
-                            .code(UnitFinding.UNIT_MISSING)
-                            .file(path)
-                            .line(0)
-                            .message("the project unit '%s' does not exist".formatted(path))
-                            .build());
+                    // An absent project copy is no finding: the unit resolver defers to the machine or compiled level.
                     yield Optional.empty();
                 } catch (IOException e) {
                     findings.add(UnitFinding.builder()
@@ -338,7 +352,7 @@ public final class ProjectUnitLoader {
      * every other finding of it as well. The author is read from the raw head of the source before the parse, so a
      * unit whose frontmatter is refused for a format character is still reported as naming the reserved author.
      */
-    private static void checkAuthor(String path, String source, List<UnitFinding> findings) {
+    static void checkAuthor(String path, String source, List<UnitFinding> findings) {
         rawAuthor(source).filter(author -> RESERVED_AUTHOR.equals(normalised(author.value())))
                 .ifPresent(author -> findings.add(UnitFinding.builder()
                         .kind(UnitFinding.Kind.RULE)
