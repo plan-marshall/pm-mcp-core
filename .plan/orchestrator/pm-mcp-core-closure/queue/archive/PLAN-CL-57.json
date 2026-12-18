@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-57",
+  "slug": "finalize-sanity-check-phase",
+  "workstream": "WS-09",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-57-finalize-sanity-check-phase",
+  "pr": "#1045",
+  "landing": "landings/PLAN-CL-57.md",
+  "seq": 57
+}

@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-CL-57",
-  "slug": "finalize-sanity-check-phase",
+  "id": "PLAN-CL-96",
+  "slug": "finalize-prune-and-mutation-completion",
   "workstream": "WS-09",
-  "status": "running",
+  "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 57
+  "seq": 96
 }
