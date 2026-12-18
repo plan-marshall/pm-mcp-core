@@ -1130,9 +1130,22 @@ public class StartSources {
     }
 
     private static String slug(String value) {
-        var slug = value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-")
-                .replaceAll("^-+", "").replaceAll("-+$", "");
-        return slug.isEmpty() ? "source" : slug;
+        var out = new StringBuilder(value.length());
+        var lastHyphen = false;
+        for (int index = 0; index < value.length(); index++) {
+            var character = Character.toLowerCase(value.charAt(index));
+            if ((character >= 'a' && character <= 'z') || (character >= '0' && character <= '9')) {
+                out.append(character);
+                lastHyphen = false;
+            } else if (!out.isEmpty() && !lastHyphen) {
+                out.append('-');
+                lastHyphen = true;
+            }
+        }
+        if (!out.isEmpty() && out.charAt(out.length() - 1) == '-') {
+            out.setLength(out.length() - 1);
+        }
+        return out.isEmpty() ? "source" : out.toString();
     }
 
     private static String escape(String value) {
