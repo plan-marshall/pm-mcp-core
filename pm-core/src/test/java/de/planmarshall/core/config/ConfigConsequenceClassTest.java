@@ -17,8 +17,11 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.store.SanityTeamFiles;
+
 /**
- * Population of the configuration file kinds against the consequence classes of their rows (PM-WATCH-EXT-43).
+ * Population of the configuration file kinds against the consequence classes of their rows (PM-WATCH-EXT-43): the
+ * configuration readers and the sanity-check team-file kinds of {@code .marshall/sanity/<check>.json}.
  */
 @DisplayName("Configuration file kind consequence classes")
 class ConfigConsequenceClassTest {
@@ -34,6 +37,14 @@ class ConfigConsequenceClassTest {
                 "Every reader kind should have a row in the population");
         Arrays.stream(ConfigFileReader.Kind.values()).forEach(kind -> assertEquals(expected.get(kind),
                 kind.consequenceClass(), "Every kind should carry its row's consequence class"));
+    }
+
+    @Test
+    @DisplayName("Every sanity-check team file kind has the refuse_lifecycle consequence class")
+    void everySanityTeamFileKindHasRefuseLifecycle() {
+        Arrays.stream(SanityTeamFiles.Kind.values()).forEach(kind ->
+                assertEquals(ConfigConsequenceClass.REFUSE_LIFECYCLE, kind.consequenceClass(),
+                        "every sanity kind carries refuse_lifecycle"));
     }
 
     @Test

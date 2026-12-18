@@ -51,11 +51,15 @@ import de.planmarshall.core.store.WorkspaceRoots;
  * delimited listing block as Asciidoctor processes includes before block parsing, while a three-backtick listing fence
  * is skipped whole. The checked document and every anchor target are read through
  * {@link BoundedDocumentRead} confined by {@code PathConfinement}, never through a path check of this class; a target
- * refused because it lies outside the roots or through a failed canonicalization (for example a denied probe) is
- * reported as the warning {@code asciidoc.target-outside-roots} and never opened or existence-checked after the
- * refusal, while an unparseable path or a {@code ..} after a missing component stays the target error. Every finding
- * message passes {@link DiagnosticText}, so it is single-line and bounded. The checker starts no process and changes
- * no file.
+ * refused because it lies outside the roots or because a filesystem probe was denied (for example a directory the
+ * process may not search) is reported as the warning {@code asciidoc.target-outside-roots} and never opened or
+ * existence-checked after the refusal — a file target of {@code xref:} or {@code <<file.adoc#id>>} refused the same
+ * way is that warning too, its anchor not checked — while an unparseable path, a {@code ..} after a missing component
+ * or a canonicalization failure that is no denied probe (a name too long, a symlink loop) stays the target error.
+ * Every finding
+ * message passes {@link DiagnosticText}, so it is single-line and bounded. The checker starts no process, changes no
+ * file and opens no connection; the outbound-call guard {@code OutboundCallsArchTest} of {@code pm-runtime} proves the
+ * last for {@code pm-core}.
  *
  * @since 0.1
  */
@@ -79,9 +83,7 @@ public final class AsciidocLinkChecker {
     private static final Pattern ATTRIBUTE_REFERENCE = Pattern.compile("(?<!\\\\)\\{(\\w[\\w.-]*)\\}");
     private static final Pattern EXPLICIT_HASH = Pattern.compile("\\[#([^\\]\\s]+)");
     private static final Pattern EXPLICIT_BLOCK = Pattern.compile("\\[\\[([^\\[\\],\\s]+)");
-    private static final Pattern EXPLICIT_ANCHOR_MACRO = Pattern.compile("anchor:([^\\[\\s]+)\\[");
     private static final Pattern HEADING = Pattern.compile("^={1,6}\\s+(\\S.*)$");
-    private static final Pattern HTML_TAG = Pattern.compile("<[^>]+>");
     private static final Pattern INVALID_SECTION_ID = Pattern.compile("[^\\p{L}\\p{N}_\\-. ]");
 
     /**
@@ -121,18 +123,18 @@ public final class AsciidocLinkChecker {
     private record AttributeEntry(String name, String value, boolean unset) {
     }
 
-    private record Resolution(Optional<Path> path, boolean outsideRoots) {
+    private record Resolution(@Nullable Path path, boolean outsideRoots) {
 
         private static Resolution confined(Path path) {
-            return new Resolution(Optional.of(path), false);
+            return new Resolution(path, false);
         }
 
         private static Resolution unresolved(boolean outsideRoots) {
-            return new Resolution(Optional.empty(), outsideRoots);
+            return new Resolution(null, outsideRoots);
         }
     }
 
-    private record AnchorLookup(Set<String> anchors, String failure) {
+    private record AnchorLookup(Set<String> anchors, @Nullable String failure) {
     }
 
     private record MacroStep(int nextIndex, @Nullable String target) {
@@ -261,13 +263,19 @@ public final class AsciidocLinkChecker {
             return;
         }
         var resolved = resolve(scan, targetDocument);
-        if (resolved.path().isEmpty() || !Files.isRegularFile(resolved.path().get())) {
+        if (resolved.outsideRoots()) {
+            addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS,
+                    "xref target '" + token + "' is outside the project roots");
+            return;
+        }
+        var targetPath = resolved.path();
+        if (targetPath == null || !Files.isRegularFile(targetPath)) {
             addFinding(scan, line, Severity.ERROR, RULE_XREF,
                     "xref target document '" + token + "' does not exist");
             return;
         }
         if (!anchor.isEmpty()) {
-            checkAnchorDefined(scan, line, resolved.path().get(), "'" + targetDocument + "'", anchor);
+            checkAnchorDefined(scan, line, targetPath, "'" + targetDocument + "'", anchor);
         }
     }
 
@@ -298,12 +306,13 @@ public final class AsciidocLinkChecker {
         if (lookup.anchors().contains(anchor)) {
             return;
         }
-        if (lookup.failure().isEmpty()) {
+        var failure = lookup.failure();
+        if (failure == null) {
             addFinding(scan, line, Severity.ERROR, RULE_ANCHOR,
                     ANCHOR_PREFIX + anchor + "' is not defined in " + display);
         } else {
             addFinding(scan, line, Severity.ERROR, RULE_ANCHOR,
-                    lookup.failure() + " anchor target: " + ANCHOR_PREFIX + anchor + "' is not defined in " + display);
+                    failure + " anchor target: " + ANCHOR_PREFIX + anchor + "' is not defined in " + display);
         }
     }
 
@@ -427,7 +436,7 @@ public final class AsciidocLinkChecker {
         if (resolved.outsideRoots()) {
             addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS,
                     kind + " target '" + token + "' is outside the project roots");
-        } else if (resolved.path().isEmpty() || !Files.exists(resolved.path().get())) {
+        } else if (resolved.path() == null || !Files.exists(resolved.path())) {
             addFinding(scan, line, Severity.ERROR, RULE_TARGET,
                     kind + " target '" + token + "' does not exist inside the project root");
         }
@@ -493,7 +502,7 @@ public final class AsciidocLinkChecker {
                 return Resolution.confined(path);
             }
             var outside = outcome instanceof Rejected(var reason)
-                    && (reason == Reason.OUTSIDE_WORKSPACE || reason == Reason.CANONICALIZATION_FAILED);
+                    && (reason == Reason.OUTSIDE_WORKSPACE || reason == Reason.PROBE_DENIED);
             return Resolution.unresolved(outside);
         } catch (InvalidPathException _) {
             return Resolution.unresolved(false);
@@ -530,7 +539,7 @@ public final class AsciidocLinkChecker {
         private AnchorLookup read(Scan scan, Path target) {
             var read = BoundedDocumentRead.read(scan.roots(), target);
             if (read instanceof BoundedDocumentRead.Document(var text)) {
-                return new AnchorLookup(extractAnchors(text), "");
+                return new AnchorLookup(extractAnchors(text), null);
             }
             if (read instanceof BoundedDocumentRead.Oversized) {
                 return new AnchorLookup(Set.of(), "oversized");
@@ -564,7 +573,7 @@ public final class AsciidocLinkChecker {
             Map<String, Integer> nextSuffixes, ScanState state) {
         var explicitBlockId = addMatches(anchors, usedIds, EXPLICIT_HASH.matcher(raw));
         explicitBlockId |= addMatches(anchors, usedIds, EXPLICIT_BLOCK.matcher(raw));
-        addMatches(anchors, usedIds, EXPLICIT_ANCHOR_MACRO.matcher(raw));
+        addAnchorMacros(anchors, usedIds, raw);
         var heading = HEADING.matcher(stripped);
         if (heading.matches()) {
             var title = heading.group(1).strip();
@@ -626,22 +635,81 @@ public final class AsciidocLinkChecker {
         return found;
     }
 
+    private static void addAnchorMacros(Set<String> anchors, Set<String> usedIds, String raw) {
+        var prefix = "anchor:";
+        var index = 0;
+        while (index < raw.length()) {
+            var at = raw.indexOf(prefix, index);
+            if (at < 0) {
+                return;
+            }
+            var start = at + prefix.length();
+            var end = start;
+            while (end < raw.length() && raw.charAt(end) != '[' && !Character.isWhitespace(raw.charAt(end))) {
+                end++;
+            }
+            if (end > start && end < raw.length() && raw.charAt(end) == '[') {
+                var id = raw.substring(start, end).strip();
+                if (!id.isEmpty()) {
+                    anchors.add(id);
+                    usedIds.add(id);
+                }
+                index = end + 1;
+            } else {
+                index = end;
+            }
+        }
+    }
+
     /**
      * Derives the section id as Asciidoctor does (Asciidoctor {@code Section#generate_id}): lower case, every
      * character outside letters, digits, {@code _}, {@code -}, space and {@code .} removed, then space, {@code .} and
-     * {@code -} translated to the separator {@code _}, a run squeezed to one, a trailing separator removed, and the
-     * result prefixed with {@code _}.
+     * {@code -} translated to the separator {@code _}, every run of {@code _} (translated or already present) squeezed
+     * to one, a trailing {@code _} removed, and the result prefixed with {@code _} only when it does not already begin
+     * with {@code _}.
      *
      * @param title the heading title without its markers
      * @return the Asciidoctor section id
      */
     static String sectionId(String title) {
-        var cleaned = HTML_TAG.matcher(title.strip()).replaceAll("").toLowerCase(Locale.ROOT);
+        var cleaned = stripHtmlTags(title.strip()).toLowerCase(Locale.ROOT);
         cleaned = INVALID_SECTION_ID.matcher(cleaned).replaceAll("").strip();
         var id = cleaned.replaceAll("[ .\\-]+", "_").replaceAll("_+", "_");
         while (id.endsWith("_")) {
             id = id.substring(0, id.length() - 1);
         }
         return id.startsWith("_") ? id : "_" + id;
+    }
+
+    private static String stripHtmlTags(String text) {
+        var nextClose = nextClosePositions(text);
+        var stripped = new StringBuilder(text.length());
+        var index = 0;
+        while (index < text.length()) {
+            var character = text.charAt(index);
+            if (character == '<') {
+                var close = nextClose[index];
+                if (close > index + 1) {
+                    index = close + 1;
+                    continue;
+                }
+            }
+            stripped.append(character);
+            index++;
+        }
+        return stripped.toString();
+    }
+
+    private static int[] nextClosePositions(String text) {
+        var positions = new int[text.length() + 1];
+        positions[text.length()] = -1;
+        var next = -1;
+        for (int index = text.length() - 1; index >= 0; index--) {
+            if (text.charAt(index) == '>') {
+                next = index;
+            }
+            positions[index] = next;
+        }
+        return positions;
     }
 }

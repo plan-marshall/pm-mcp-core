@@ -38,6 +38,20 @@ import org.junit.jupiter.api.io.TempDir;
  * or fails, the population is derived from the module's schema files so a schema missing from the pin fails, and the
  * matched pair runs on a copied schema. A shape change in place under version 1 names the ADR that decided it in the
  * pin ({@code adr}); the pin is not edited without one.
+ * <p>
+ * In-place format-version-1 changes covered by this pin:
+ * <ul>
+ * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds required {@code gate_facts.uncovered_changes} in
+ * place under {@code format_version: 1} per standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc}.</li>
+ * <li>{@code de/planmarshall/core/store/review-draft.schema.json}: adds the disposition's {@code trigger} and the drafted
+ * row's shape under {@code format_version: 1} per standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc}.</li>
+ * <li>{@code de/planmarshall/core/role/qualification/qualification-record.schema.json}: drops the required
+ * {@code missed_sources} in place under {@code format_version: 1}; no record of the old shape is shipped, because the
+ * daemon does not grade yet. The two schemas of the corpus sources left {@code pm-core} for the repository
+ * {@code pm-mcp-verification} (ADR 001 of that repository, which supersedes ADR 036).</li>
+ * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
 class ConfigFileKindPinTest {
@@ -69,7 +83,7 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/domain/domain-descriptor-v1.schema.json",
                 p("31e495ccc3e35f723901b0dc6f29b24f7bc0ca73d7427e2f1f9cde0b58c3cb45"));
         pins.put("de/planmarshall/core/findings/finding-record.schema.json",
-                p("c3d9793f730152ed387c2cd20009380b847b7486f49e3ce65fd03c17efc9bffd"));
+                p("edf3891dac33d8fa345260f6e940f1d2f3c7bb0ca272425466cd773ff4f532fb"));
         pins.put("de/planmarshall/core/findings/review-bot-registry.schema.json",
                 n("the registry is a shipped reference list, a type plus codec without format_version",
                         "e0b1262ad4aa3e37a2b0516816dff9b8d849a07dd71c51f68891ef991707cc66"));
@@ -204,6 +218,10 @@ class ConfigFileKindPinTest {
                 p("597ff99bf663e08653b6816b2b6be3e8fdebb2336ef413814f989cc5a2dd4490"));
         pins.put("de/planmarshall/core/store/review-draft.schema.json",
                 p("5913c40da5c72c8dc5f3215de52702340f381af3689fb294f572cd8e2e0f5300"));
+        pins.put("de/planmarshall/core/store/sanity-dependencies.schema.json",
+                p("196ff69b16b928fa58e780a8e172017e8fa4451af2c4bf1e40c1e1699739134e"));
+        pins.put("de/planmarshall/core/store/sanity-markers.schema.json",
+                p("0b724f54f2978ca017a168e61fc63ddbdc608a50fff19b2b579b36d1eac43e4f"));
         pins.put("de/planmarshall/core/store/screen-verdict.schema.json",
                 p("d6c0f8b6e53ed8e43bccf8029735c92cdfdbf13c210a4c36d7244a95fa6c546a"));
         pins.put("de/planmarshall/core/store/status.schema.json",
@@ -248,7 +266,9 @@ class ConfigFileKindPinTest {
                         "de/planmarshall/core/profile/harness-profile-v1.schema.json",
                         "de/planmarshall/core/store/status.schema.json",
                         "de/planmarshall/core/store/pending-entry.schema.json",
-                        "de/planmarshall/core/store/lesson-front-matter.schema.json")),
+                        "de/planmarshall/core/store/lesson-front-matter.schema.json",
+                        "de/planmarshall/core/store/sanity-dependencies.schema.json",
+                        "de/planmarshall/core/store/sanity-markers.schema.json")),
                 "The pin should cover the named kinds of the kind table");
     }
 

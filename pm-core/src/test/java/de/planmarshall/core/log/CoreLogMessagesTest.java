@@ -47,7 +47,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 class CoreLogMessagesTest {
 
     /** The prefixes of the log-message holders of the repository; a new holder adds its prefix here. */
-    private static final List<String> KNOWN_PREFIXES = List.of("PM_CORE", "PM_RUNTIME", "PM_WORKFLOW", "PM_CORPUS_SOURCES");
+    private static final List<String> KNOWN_PREFIXES = List.of("PM_CORE", "PM_RUNTIME", "PM_WORKFLOW");
 
     private static final Pattern PREFIX_DECLARATION =
             Pattern.compile("public static final String PREFIX = \"([^\"]+)\";");

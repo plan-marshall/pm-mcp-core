@@ -1,0 +1,78 @@
+= ADR 024: The `ci_provider` Fact Is Derived over a Closed Probe Interface
+:nofooter:
+
+== Status
+
+Accepted. The GitHub Enterprise meta-document shape and the GitLab version-document shape are documented API shapes; no
+recorded response of a live GitHub Enterprise or GitLab host is carried in this repository and the GitHub Enterprise
+probe's signature rule is an assumption (the probes are documented with their provider modules).
+
+== Date
+
+2026-12-17.
+
+== Context
+
+Store Schemas § Derived Facts specifies the derived fact `ci_provider`: `github.com`, `gitlab.com` and `codeberg.org`
+answer from the host alone, another host is probed (GitHub Enterprise `/api/v3/meta`, GitLab `/api/v4/version`, Forgejo
+or Gitea `/api/v1/version`), and no answer is `ci_provider_undetermined`, which leaves the override required. The
+PLAN-PV-05 Forgejo probe established the unauthenticated, HTTPS-only, signature-bound discipline and its module-local
+result type. The spec settled at the grilling of 2026-12-11 that detection asks ALL three probes, that two `Detected`
+answers are undetermined (fail closed, never decided by order), that each probe needs a provider signature and that a
+`401` counts as `Detected` only on one.
+
+`DerivedFactKind.CI_PROVIDER` exists and `DerivedFactKinds` registers no concrete kind in `pm-core` (ADR
+`core-store/053`): the kind is a spec constant of the consumer and the assembly registers it.
+
+== Decision
+
+* `CiProviderDerivation` in `pm-provider-ci` exposes the kind (`DerivedFactKind.CI_PROVIDER`) and the three-value set
+  `github`, `gitlab`, `forgejo`; the derived fact carries these three values only and `ci_provider_undetermined` is a
+  derivation outcome, never a stored value. The override `project.ci_provider` is a provider id from the effective
+  provider catalogue (a text domain, not a three-value enumeration).
+* `HostProbe` is the closed interface in `pm-provider-ci`: a host in, `Detected(provider)`, `NotThisProvider` or
+  `Undetermined(reason)` out. The probe implementations live where the provider lives: `GitHubHostProbe`,
+  `GitLabHostProbe`, `ForgejoHostProbe`. The host table is an input of the derivation and of each probe, supplied by the
+  assembly from the effective provider catalogue; the shipped records carry the three built-in hosts.
+* The three built-in hosts answer from the host table without a call. For another host all probes are asked; exactly one
+  `Detected` is the answer, two or more `Detected` answers are undetermined (fail closed) and no answer is undetermined
+  with the outcome `ci_provider_undetermined`.
+* Each probe is unauthenticated (`TokenSource.NONE`, no `Authorization` header), HTTPS only, never follows a cross-origin
+  redirect, and answers `Detected` only on its provider's signature, never on a bare `200`; a `401` is `Detected` only
+  with a signature.
+  * GitHub Enterprise: `/api/v3/meta` with a JSON object whose `installed_version` is a non-blank string, or the
+    `X-GitHub-Enterprise-Version` header.
+  * GitLab: `/api/v4/version` with a JSON object carrying non-blank `version` and `revision` strings.
+  * Forgejo/Gitea: `/api/v1/version` with a JSON object whose `version` is a version string; a `401` carries the
+    `X-Forgejo-Version`/`X-Gitea-Version` header or the `/api/swagger` `url` (message alone is not a signature, ADR
+    `provider-forgejo/002`).
+* The derivation reads no project override and takes no credential; wiring the effective catalogue and registering the
+  kind and the derivation's call are the assembly's (owed outside, `plan-marshall-mcp`).
+* `ForgeUrl.BUILT_IN_HOSTS` stays the shipped table's default and the test fixtures' source; it is not retired.
+
+== Alternatives Considered
+
+* *One central probe class per protocol in `pm-provider-ci`.* Rejected: HTTP calls belong to the provider modules (the
+  contract module carries no `cui-http` client), and the probes are provider implementations.
+* *First `Detected` wins.* Rejected at the grilling of 2026-12-11: a conflict is reported, never decided by order.
+* *Treat any `401` or any `200` as a signature.* Rejected: a protected API answers `401` and many services answer a
+  `200`; without a signature the answer says nothing about the provider.
+* *A stored `ci_provider_undetermined` value.* Rejected: the fact's value set is the three provider ids; undetermined is
+  the derivation outcome that requires the override.
+* *Register the kind in `pm-core`.* Rejected (ADR `core-store/053`): the registry is the composition's and the kind
+  belongs to the CI contract.
+
+== Consequences
+
+* The assembly registers the kind and feeds the effective provider catalogue's host table into `CiProviderDerivation`
+  and the three probes; no `pm-core` production file is part of this change.
+* A host the table does not name costs three unauthenticated requests; a conflict answers undetermined, never a guess.
+* The closed list of outbound calls (a specification list owned by the operator) needs one row per probe request; this
+  plan drafts the three rows in its pull request and does not edit the list.
+* The specification's `ci_provider` row is corrected to name the three unauthenticated probes and the host-table input.
+
+== Source
+
+PLAN-PV-08 deliverable 4; Store Schemas § Derived Facts (`09-derived-facts-and-build-timings.adoc:52`); ADR
+`core-store/053`; the grilling of 2026-12-11 (items 1 and 2); ADR `provider-forgejo/002`; inbox finding
+`doc-review-2026-12-15-001`.

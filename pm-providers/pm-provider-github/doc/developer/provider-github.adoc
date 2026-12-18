@@ -459,6 +459,33 @@ link:../adr/provider-github/006-the-rule-id-carrier-is-the-findings-rule-id-memb
 link:../adr/provider-github/007-the-dismissal-is-refused-unless-the-first-instance-is-on-the-pull-request.adoc[007]
 (the dismissal rule).
 
+== The `gh` CLI Variant, the Host Probe and PLAN-PV-08 Policies
+
+`GhCommands` composes the `gh` argument vectors (REST and GraphQL) for the CLI variant: the vectors mirror
+`GlabCommands` (merge with the head bound by `--match-head-commit` and the strategy flag of the requested `MergeMethod`,
+enqueue with `--auto`, the strategy flag and the same bind, the review threads read with `$endCursor` pagination and
+`pageInfo` on threads and nested comments, reply and resolve, the job log read, the token identity, `gh pr create` with
+the body on stdin) and add
+`gh pr view` with the supported observation fields, `gh pr list --head` with its `--limit` bound, `gh pr close
+--comment`, `gh run cancel`, the check read and the code-scanning reads (`alerts`, `alert instances`, `analyses`). Every
+GraphQL vector carries the configured `--hostname`; `pr list` names the branch alone (the CLI rejects `owner:branch`) and
+returns `headRepositoryOwner` for the caller's head-owner filter, and `pr view` omits the unsupported `isInMergeQueue`
+field. Every value is validated before it enters the vector: no argument value starts with `-`, the repository is
+exactly one `owner/name` pair, numbers are positive and overlong text is refused. The class runs nothing; the assembly
+executes a chosen CLI job and the variant is exclusive with the native one (ADR `provider-github/008`, requirement
+PM-EXEC-5).
+
+`GitHubHostProbe` implements the shared `HostProbe`: the built-in `github.com` answers from the host table, another host
+is probed at `https://<host>/api/v3/meta` unauthenticated, HTTPS only, without following a cross-origin redirect, with a
+`200` or `401` accepted only on the meta document (`installed_version`) or the `X-GitHub-Enterprise-Version` header.
+
+`ci.pr-close` reads the comments newest-first through the `Link` `rel="last"` page (the newest 100 comments) and keeps
+the already-read first page beside it, so a marker on the first page survives a page rollover; a cut newest-first read
+that shows no marker posts the marked comment and closes (ADR `provider-ci/021`). `ci.org-repos` with a GitHub App installation credential is `COMPLETE` only when the read
+proves the visible set is the whole set: the owner totals (both `public_repos` and `total_private_repos`) reach the list,
+or the installation's `GET /installation/repositories` answers `repository_selection: all` and its `total_count` is
+reached; a selected subset, an absent member and a list below the total stay `NOT_VISIBLE` (ADR `provider-ci/023`).
+
 == Extending the Client
 
 . Add the operation to `GitHubOperation` with the narrowest permission set it needs.

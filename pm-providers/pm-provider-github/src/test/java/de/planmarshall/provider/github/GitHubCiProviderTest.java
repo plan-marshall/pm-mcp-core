@@ -80,6 +80,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -2795,6 +2796,63 @@ class GitHubCiProviderTest {
                         "the mint carries GRANTED_READ permissions"),
                 () -> assertEquals(BEARER + orgToken, authorization(read),
                         "the read sends the minted organisation token"));
+    }
+
+    @Test
+    @DisplayName("orgRepos with an App credential proves COMPLETE when the installation selects all repositories")
+    void appOrgReposCompleteWhenAllSelected(URIBuilder uriBuilder) {
+        long installationId = Generators.integers(100, 999_999).next();
+        String orgToken = "ghs_" + Generators.letterStrings(16, 24).next();
+        Instant now = Instant.ofEpochSecond(1_750_000_000L);
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION + "/installation",
+                Routing.json(200, "{\"id\":" + installationId + "}"));
+        granted.on("POST", "/app/installations/" + installationId + "/access_tokens",
+                Routing.json(201, "{\"token\":\"" + orgToken + "\",\"expires_at\":\""
+                        + now.plusSeconds(3600) + "\"}"));
+        granted.on("GET", ORGANISATION_PATH,
+                Routing.json(200, "[" + repositoryRow(GRANT_ORGANISATION, "one") + "]"));
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION, Routing.json(200, organisationBody(1)));
+        granted.on("GET", "/installation/repositories?per_page=100",
+                Routing.json(200, "{\"total_count\":1,\"repository_selection\":\"all\"}"));
+
+        Result<OrganisationRepositories> result = appProviderWithOrgTokens(uriBuilder, now).orgRepos(GRANT);
+
+        assertAll("the all-selected installation",
+                () -> assertEquals(CheckRuns.Completeness.COMPLETE, result.value().completeness(),
+                        "all repositories selected proves complete"),
+                () -> assertTrue(result.complete(), "the result is complete"));
+    }
+
+    static Stream<Arguments> appOrgNotVisibleRows() {
+        return Stream.of(
+                Arguments.of("selected subset", "{\"total_count\":1,\"repository_selection\":\"selected\"}"),
+                Arguments.of("absent selection", "{\"total_count\":1}"),
+                Arguments.of("below total", "{\"total_count\":2,\"repository_selection\":\"all\"}"));
+    }
+
+    @ParameterizedTest(name = "the {0} installation stays NOT_VISIBLE")
+    @MethodSource("appOrgNotVisibleRows")
+    @DisplayName("orgRepos with an App credential stays NOT_VISIBLE unless the installation proves the whole set")
+    void appOrgReposNotVisibleUnlessProven(String label, String installationAnswer, URIBuilder uriBuilder) {
+        long installationId = Generators.integers(100, 999_999).next();
+        String orgToken = "ghs_" + Generators.letterStrings(16, 24).next();
+        Instant now = Instant.ofEpochSecond(1_750_000_000L);
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION + "/installation",
+                Routing.json(200, "{\"id\":" + installationId + "}"));
+        granted.on("POST", "/app/installations/" + installationId + "/access_tokens",
+                Routing.json(201, "{\"token\":\"" + orgToken + "\",\"expires_at\":\""
+                        + now.plusSeconds(3600) + "\"}"));
+        granted.on("GET", ORGANISATION_PATH,
+                Routing.json(200, "[" + repositoryRow(GRANT_ORGANISATION, "one") + "]"));
+        granted.on("GET", "/orgs/" + GRANT_ORGANISATION, Routing.json(200, organisationBody(1)));
+        granted.on("GET", "/installation/repositories?per_page=100", Routing.json(200, installationAnswer));
+
+        Result<OrganisationRepositories> result = appProviderWithOrgTokens(uriBuilder, now).orgRepos(GRANT);
+
+        assertAll("the " + label + " installation",
+                () -> assertEquals(CheckRuns.Completeness.NOT_VISIBLE, result.value().completeness(),
+                        "an unproven installation is not_visible"),
+                () -> assertFalse(result.complete(), "the result is incomplete"));
     }
 
     @Test

@@ -11,119 +11,143 @@ Accepted
 
 == Context
 
-`CLAUDE.md` (Code Standards; standing rule R20) forbids catching or throwing the generic
-`Exception`, `RuntimeException`, `Error` or `Throwable` in production code unless a last-resort handler
-that a specification names carries a `@SuppressWarnings` with its reason. The closing register of the
-predecessor epic named ten sites, and a re-read at `d9f4aa11` found twenty-four sites across
+The sweep classifies every generic catch of production code against one rule: a generic catch is kept only where it is
+forced by an API that declares `throws Throwable`, or where it is a last-resort handler recorded in this ADR with the
+evidence for it; otherwise it is narrowed to the failure the guarded call can throw. The rule is not stated in
+`CLAUDE.md` or in standing rule R20: the bullet that forbade a generic catch in `CLAUDE.md` was removed by PLAN-CL-52
+deliverable 5 (operator decision of 2026-12-16) because it was redundant with the `java-core` standard, the OpenRewrite
+`InvalidExceptionUsageRecipe` and Sonar S1181, and this ADR no longer cites `CLAUDE.md` or R20 as its rule. The
+OpenRewrite recipe marks `Exception`/`RuntimeException`/`Throwable` catches for review (it does not name `Error`) and
+Sonar S1181 covers `Throwable` and `Error`; these are detection that requires review, not a build-failing gate, so
+review and this ADR's record are the gate (operator-delegated decision of 2026-12-10).
+
+The closing register of the predecessor epic named ten sites, and a re-read at `d9f4aa11` found twenty-four sites across
 `pm-workflow` and `pm-runtime`: one in `pm-workflow` (`RoleGrader`), five `Throwable` sites forced by
-`MethodHandle` downcalls, and eighteen last-resort sites that catch `RuntimeException`,
-`IOException | RuntimeException` or `RuntimeException | Error`. Eight of them are in
-`SubprocessJobRunner` (`:1566`, `:1636`, `:1886`, `:1895`, `:1921`, `:2093`, `:2101` and `:2315`), which catch
-`RuntimeException | Error`; five of those log a WARN and continue (`:1566`, `:1636`, `:2093`, `:2101` and `:2315`),
-while `:1921` attaches the fault as suppressed and logs an ERROR, the record staying running for the recovery.
-The sites are not uniform: one guards a call whose only failure is a typed `InvalidPathException`, while
-the others guard last-resort cleanup, audit, sweep or settlement paths where a narrower catch would let
-a fault escape and replace the primary outcome or leave a job unsettled. Re-read at the head of `main`
-(`9f279ef76`, PLAN-CL-94): all twenty-four are still present; `IsolationStage` moved from `:242` to `:247` at that
-head (the table below lists the post-change line numbers), and no merge settled a site.
+`MethodHandle` downcalls, and eighteen last-resort sites that catch `RuntimeException`, `IOException | RuntimeException`
+or `RuntimeException | Error`. Re-read at the head of `main` (`9f279ef76`, PLAN-CL-94): all twenty-four were still
+present; `IsolationStage` moved from `:242` to `:247` at that head. PLAN-CL-17 added the `EnrolmentCheck` site and
+PLAN-CL-52 deliverable 5 re-audited every site at the branch base (`5fb473a08`); deliverable 6 then re-derived the
+`SubprocessJobRunner` lines after merging the then head of `main` (`893f07586`) into this branch. At the head: the two
+`AuditSink.append` sites are LAZY and narrowed to `UncheckedIOException | StoreRefusal` (the sink contract plus the
+anchored log's repair refusal), the two `RuntimeException` handlers in `pm-core`'s architecture merge (added after the
+sweep and named by the specification) are recorded, and the remaining class (c) sites — including `IsolationStage`'s
+last-resort placement cleanup — are `NECESSARY`, with the evidence test where one can be written. Every
+`SubprocessJobRunner` line, class and method below was re-derived by reading the file at the audit commit on this
+branch after the merge, and the context paragraph and the table agree with each other and with the code.
 
 == Decision
 
 Every generic catch of production code is put in exactly one class:
 
-* **(a) narrowed** to the exception the guarded call can throw: `GitConfigurationListing.java:274`
-  catches `InvalidPathException` around `Path.of(entry)` and answers empty (no git resolved) rather than
-  skipping the malformed entry, so an unparseable `PATH` entry reached before a match fails the resolution
-  closed; another runtime fault of the path conversion propagates. Its
-  `cui-rewrite:disable InvalidExceptionUsageRecipe` marker is removed because the site is no longer a kept
-  generic catch.
-* **(b) forced by an API that declares `throws Throwable`**: the five `MethodHandle.invokeExact`
-  downcalls keep their catch with `@SuppressWarnings("java:S1181")` naming that fact, and rethrow an
-  `Error` unchanged.
-* **(c) a last-resort handler recorded in this ADR**: the remaining sites keep their catch with
-  `@SuppressWarnings`, and this ADR records them as last-resort handlers. No specification section names a
-  catch, a last-resort handler or a sink fault: the specification section or ADR cited in the annotation's
-  reason and in the table below is context only. `JobSettlement`'s Javadoc says so explicitly: its handler
-  is not one the specification names.
+* **(a) narrowed** to the exception the guarded call can throw: `GitConfigurationListing.java:274` catches
+  `InvalidPathException` around `Path.of(entry)` and answers empty (no git resolved) rather than skipping the malformed
+  entry, so an unparseable `PATH` entry reached before a match fails the resolution closed; another runtime fault of the
+  path conversion propagates. Its `cui-rewrite:disable InvalidExceptionUsageRecipe` marker is removed because the site
+  is no longer a kept generic catch. The two `AuditSink.append` sites of `SubprocessJobRunner` were audited as lazy and
+  narrowed to `UncheckedIOException | StoreRefusal`, the sink contract and the anchored log's repair refusal (see the
+  table).
+* **(b) forced by an API that declares `throws Throwable`**: the five `MethodHandle.invokeExact` downcalls keep their
+  catch with `@SuppressWarnings("java:S1181")` naming that fact, and rethrow an `Error` unchanged.
+* **(c) a last-resort handler recorded in this ADR**: the remaining sites keep their catch with `@SuppressWarnings`, and
+  this ADR records them as last-resort handlers. Every audited class (c) site has a verdict, `NECESSARY` or `LAZY`, with
+  the callee or port contract read and the test that fails if the catch is narrowed where such a test can be written. A
+  `NECESSARY` site keeps its catch; a `LAZY` site is narrowed in the same deliverable. The specification itself names no
+  catch except the two merge handlers added after the sweep (`DerivationMerge.invoke` and `PathAttributionMerge.register`,
+  Domain Extensions § Edge Derivation Merge rule 5 and § Path Attribution Merge rule 3); the specification section or ADR
+  cited in an annotation's reason and in the table below is context only. `JobSettlement`'s Javadoc says so explicitly:
+  its handler is not one the specification names.
 * **(d) removable**: none; nothing in the sweep was a catch nothing needed.
 
-A new generic catch is a visible deviation: it must belong to one of the classes above and be added to
-the table of this ADR, which is maintained by review rather than generated. There is no standing scan
-guard that fails the build: the configured OpenRewrite `InvalidExceptionUsageRecipe` adds review markers
-to catch blocks that use `Exception`, `RuntimeException` or `Throwable` (it does not name `Error`), and
-Sonar S1181 covers `Throwable` and `Error`; these are detection that requires manual review, not a
-build-failing gate, so review and this ADR's record are the gate (operator-delegated decision of
-2026-12-10).
+A new generic catch is a visible deviation: it must belong to one of the classes above and be added to the table of this
+ADR, which is maintained by review rather than generated. There is no standing scan guard that fails the build, so
+review and this ADR's record are the gate (operator-delegated decision of 2026-12-10).
 
-=== Kept sites
+=== Class (b) sites: confirmed
 
-| Site | Class | Reason |
+Each is a `MethodHandle.invokeExact` downcall, which declares `throws Throwable`; the catch rethrows an `Error`
+unchanged:
+
+* `pm-runtime/.../runtime/start/BootTimeTicker.java:154` — `MethodHandle.invokeExact`; `Error` rethrown. (The specific
+  multi-catch at `BootTimeTicker.java:135` naming `UnsupportedOperationException | IllegalCallerException | LinkageError`
+  is not a generic catch and is not audited here.)
+* `pm-runtime/.../runtime/credentials/Posix.java:38` — `MethodHandle.invokeExact`; `Error` rethrown.
+* `pm-runtime/.../runtime/credentials/MacSecurity.java:316` — `MethodHandle.invokeExact`; `Error` rethrown.
+* `pm-runtime/.../runtime/worker/SystemProcessExecutables.java:165` — `MethodHandle.invokeExact`; `Error` rethrown.
+* `pm-runtime/.../runtime/job/KillBinding.java:72` — `MethodHandle.invokeExact`; `Error` rethrown.
+
+=== Class (c) sites: audited verdicts
+
+| Site (file:line method) | Verdict | Evidence and reason |
 |------|-------|--------|
-| `pm-workflow/.../workflow/model/RoleGrader.java:192` | (c) | Last-resort handler recorded in this ADR class (c); a failed harness close is reported and must not replace the grading outcome (Model Work § Grading and ADR core-role/009 are context only). |
-| `pm-runtime/.../runtime/start/BootTimeTicker.java:154` | (b) | `MethodHandle.invokeExact` declares `Throwable`; an `Error` is rethrown. |
-| `pm-runtime/.../runtime/credentials/Posix.java:38` | (b) | `MethodHandle.invokeExact` declares `Throwable`; an `Error` is rethrown. |
-| `pm-runtime/.../runtime/credentials/MacSecurity.java:316` | (b) | `MethodHandle.invokeExact` declares `Throwable`; an `Error` is rethrown. |
-| `pm-runtime/.../runtime/worker/SystemProcessExecutables.java:165` | (b) | `MethodHandle.invokeExact` declares `Throwable`; an `Error` is rethrown. |
-| `pm-runtime/.../runtime/job/KillBinding.java:72` | (b) | `MethodHandle.invokeExact` declares `Throwable`; an `Error` is rethrown. |
-| `pm-runtime/.../runtime/job/JobSettlement.java:229` | (c) | Last-resort settlement handler recorded in this ADR class (c), not named by the specification: a later step's fault is returned as a `Failed` outcome and must not hide the settled fate (Job Runtime § Outcome Derivation, Write order at job end is context only). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1575` | (c) | A signalling-protocol fault destroys the process by handle and is logged (context: Job Runtime § Process Termination & Cancellation Protocol). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1645` | (c) | An audit-sink fault is logged and must not stop the descendant sweep or settlement (context: Job Runtime § Process Termination & Cancellation Protocol). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1895` | (c) | A settlement failure is followed by the fallback settlement and rethrown (context: Job Runtime § Outcome Derivation). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1904` | (c) | A fallback-settlement failure is followed by the last-resort record and rethrown (context: Job Runtime § Outcome Derivation). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1930` | (c) | The last-resort settlement write attaches its fault as suppressed and logs an ERROR, leaving the record to recovery (context: Job Runtime § Outcome Derivation, Write order at job end). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2105` | (c) | A git-metadata audit-sink fault is logged and must not abort the settlement (context: Job Runtime § Outcome Derivation). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2113` | (c) | A git-metadata change-sink fault is logged and must not abort the settlement (context: Job Runtime § Outcome Derivation). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2146` | (c) | A fault reading the git-metadata baseline or listing the project's plans for the `git_metadata_changed` raise is logged and must not abort the settlement or the refusal (PLAN-CL-17 D5; context: Job Runtime § Outcome Derivation). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2157` | (c) | A fault raising `git_metadata_changed` on one plan is logged and must not stop the other plans' raise or abort the settlement (PLAN-CL-17 D5; context: Job Runtime § Outcome Derivation). |
-| `pm-runtime/.../runtime/enrolment/EnrolmentCheck.java:213` | (c) | A fault of the assembly's `enrolment_tampered` raiser is attached to the refusal as suppressed and must not replace the refusal or lose its audit record (PLAN-CL-17 D5). |
-| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2404` | (c) | A descendant-sweep fault is logged and must not prevent the settlement (context: Job Runtime § Process Termination & Cancellation Protocol). |
-| `pm-runtime/.../runtime/verify/StageRunner.java:258` | (c) | Last-resort cleanup recorded in this ADR class (c): pending jobs see any failure of the stage body before it is rethrown (context: Harness Profiles § Profile Verification, How It Runs). |
-| `pm-runtime/.../runtime/verify/StageRunner.java:439` | (c) | Last-resort cleanup recorded in this ADR class (c): close failures are collected and rethrown after every job closes (context: Harness Profiles § Profile Verification, How It Runs). |
-| `pm-runtime/.../runtime/verify/StageRunner.java:519` | (c) | Last-resort handler recorded in this ADR class (c): a cancel failure is suppressed onto the primary failure (context: Harness Profiles § Profile Verification, How It Runs). |
-| `pm-runtime/.../runtime/verify/StageWorkerJobs.java:446` | (c) | The stream-facts seam is the assembly's; a throwing read is logged and is a failed measure, not a failed run (context: Harness Profiles § Profile Verification; ADR runtime-worker/033). |
-| `pm-runtime/.../runtime/verify/StageWorkerJobs.java:463` | (c) | The relay observation seam is the assembly's; a throwing observation is logged and is no measure (context: Harness Profiles § Profile Verification; ADR runtime-worker/033). |
-| `pm-runtime/.../runtime/verify/IsolationStage.java:247` | (c) | Last-resort cleanup: the decoy placement closes before the failure is rethrown (Harness Profiles § Profile Verification, row isolation). |
-| `pm-runtime/.../runtime/worker/WorkerGradingHarness.java:299` | (c) | The release port is the assembly's; a failed release must not replace the item's answer (Model Work § Grading; ADR runtime-worker/027). |
-| `pm-runtime/.../runtime/worker/WorkerGradingHarness.java:378` | (c) | The end-path collaborators may fail any runtime way; the item's outcome must survive the rotation (Model Work § Grading; ADR runtime-worker/027). |
+| `pm-workflow/.../workflow/model/RoleGrader.java:188 closeHarness` | NECESSARY | `GradingHarness.close()` is the harness port and may fail with any runtime exception (contract in `GradingHarness.java`); the fault is logged (`PM_WORKFLOW-102`) and must not replace the grading outcome. `RoleGraderTest.aThrowingCloseKeepsTheOutcome` throws `IllegalStateException` and fails if the catch is narrowed. |
+| `pm-runtime/.../runtime/job/JobSettlement.java:229 run` | NECESSARY | `SettlementStep.run`'s contract permits any runtime exception after the fate — the settlement turns a runtime fault into `Outcome.Failed` — while the fate step's fault propagates so the runner can retry. `JobSettlementTest.ReplacementSteps.runtimeFaultReplacementStopsTheSettlement` (`IllegalStateException`) fails if narrowed. |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1692 terminateByHandle` | NECESSARY | `TerminationProtocol.terminate` calls the `ProcessGroupSignals` port, whose contract allows any runtime exception or error (`ProcessGroupSignals.java`); the process is destroyed by handle in the `finally` and the job still settles. `SubprocessJobRunnerTest.SupervisionFails.terminationThrows` (`IllegalStateException`) and `terminationFailsWithError` (`StackOverflowError`) fail if narrowed. |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:1760 auditSurvivors` | LAZY — narrowed to `UncheckedIOException | StoreRefusal` | `AuditSink.append` declares `UncheckedIOException` (`AuditSink.java`), and the production `AuditLogSink` reaches `AuditLog.append` -> `AuditLog.repairTail` -> `AuditIntentFile.read`, which refuses a malformed repair intent with `StoreRefusal` (`AuditLog.java`, `JsonlStoreFile.java`); the event carries the fixed valid category and outcome. The catch names both so a store refusal of the audit intent cannot abort settlement; any other runtime fault propagates. Tests first: `SubprocessJobRunnerTest.Values.undeclaredAuditFaultPropagatesFromSurvivorAudit` fails at `5018f97a3` (log `maven-2026-12-17-103816.log`) and passes after the narrowing; `refusedSurvivorAuditIsLogged` throws the contracted `UncheckedIOException` and `Values.storeRefusalSurvivorAuditIsLogged` throws `StoreRefusal`; both log per survivor and finish the sweep. |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2020 settleEnded` | NECESSARY | `OutputParser.parse` is a caller-supplied port that may fail with any runtime exception or error (contract in `SubprocessJobRunner.OutputParser`), and `settle` runs the settlement steps; the job must be settled from the same observation before the fault is passed on. `parserThrows` (`IllegalStateException`) and `parserFailsWithError` (`StackOverflowError`) fail if narrowed. |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2029 settleEnded` | NECESSARY | The fallback `settle` runs the injected `SettlementStep` seam and the `LockManager` port, whose contract allows any runtime exception (`LockManager.openTransaction`); a fallback fault must call `lastResort` and attach the fallback fault to the primary fault instead of leaving the job unsettled. `SubprocessJobRunnerTest.SupervisionFails.fallbackFails` (`IllegalStateException` from the lock manager) fails if narrowed. |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2055 lastResort` | NECESSARY | The last-resort record write runs `settle` through the injected settlement steps and the `LockManager` port; a fault must be attached as suppressed and logged (`PM_RUNTIME-209`) so the record stays for recovery. `lastResortFails` (`IllegalStateException` from the lock manager) fails if narrowed. |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2231 reportChange` | LAZY — narrowed to `UncheckedIOException | StoreRefusal` | `AuditSink.append` declares `UncheckedIOException`, and the production `AuditLogSink` can refuse a malformed repair intent with `StoreRefusal` through `AuditLog.repairTail`; the event carries the fixed valid category and outcome. The catch names both so the change sink and `raiseGitMetadataChanged` still run when the audit intent is refused; any other runtime fault propagates. Tests first: `SubprocessJobRunnerTest.undeclaredAuditFaultPropagatesFromChangeReport` fails at `5018f97a3` (log `maven-2026-12-17-103816.log`) and passes after the narrowing; `GitMetadataJobTest.failingAuditIsLogged` and `storeRefusalDoesNotStopChangeReport` throw the two handled types and still report the change. |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2240 reportChange` | NECESSARY | `GitMetadataChangeSink.changed` is the assembly's port and may fail with any runtime exception or error (contract in `GitMetadataChangeSink.java`); the fault is logged and must not abort the audit, the raise or settlement. `SubprocessJobRunnerTest.throwingChangeSinkIsLoggedAndDoesNotStopTheRaise` (`IllegalStateException`) fails if narrowed. |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2272 raiseGitMetadataChanged` | NECESSARY | The listing calls `new ProjectStore(base, projectId).directory(...)` and `Files.list`; `Files.list` throws `IOException`, directory-stream iteration throws `UncheckedIOException`, and an unchecked fault of the file-system provider is not a closed set; the method's contract says a failure is logged and never aborts the settlement or refusal. No test can inject another provider runtime without a run of the real fault; the `Files` contract and the method contract are the evidence. |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2289 raiseGitMetadataChanged` | NECESSARY | `IntegrityBreachRaise.raise`, `ScopeTransaction` and `LockTransaction.acquire` can throw `StoreRefusal`, `UncheckedIOException`, `InternalFaultException`, `IllegalStateException` and `IllegalArgumentException`, and the `LockManager` port allows any runtime exception; one plan's fault must not abort the other plans, the settlement or the refusal. `SubprocessJobRunnerTest.failingRaiseOnOnePlanStillRaisesTheNext` (`IllegalStateException` from the lock manager) fails if narrowed. |
+| `pm-runtime/.../runtime/job/SubprocessJobRunner.java:2606 RunningJob.sweepTree` | NECESSARY | `ProcessTreeTracker.sweep` reads the process table and clock and may fail any runtime way (contract in `ProcessTreeTracker.java`); a sweep fault is logged and must not prevent settlement. `SubprocessJobRunnerTest.Values.failingSweepDoesNotAbortTheSettlement` (`IllegalStateException`) fails if narrowed. |
+| `pm-runtime/.../runtime/enrolment/EnrolmentCheck.java:221 refusedWithRaise` | NECESSARY | `tamperRaise` is the assembly's `Consumer<WorkflowStatus.Integrity>` and may fail with any runtime exception or error (constructor contract in `EnrolmentCheck.java`); the fault is suppressed onto the refusal so the `enrolment_tampered` refusal and its audit record survive. `EnrolmentCheckTest.Tampered.throwingRaiserIsSuppressed` (`IllegalStateException`) fails if narrowed. |
+| `pm-runtime/.../runtime/verify/StageRunner.java:258 observe` | NECESSARY | The stage body calls the `StageJob` port (contract allows any runtime exception in `StageJob.java`), reads workspace observations (`IOException`/`UncheckedIOException`) and evaluates; `pending.failAll(e)` must see the fault so pending jobs are cancelled and the retained workspace named before rethrow. `StageRunnerTest.aThrowingWaitWithAnUnsettledCancelNamesTheRetainedWorkspace` (`IllegalStateException`) fails if narrowed to `IOException`. |
+| `pm-runtime/.../runtime/verify/StageRunner.java:439 PendingJobs.close` | NECESSARY | `PendingJob.close` reaches `StageJob.cancel`, whose contract allows any runtime exception (`StageJob.java`); the catch collects every started job's close failure and rethrows the first after every job closed, so narrowing would skip closing the remaining jobs. `StageRunnerMultiJobTest.SeveralJobs.throwingCloseClosesRemainingJobs` (`IllegalStateException` from the first cancel; the second job is still closed and the first failure rethrown) fails if narrowed. |
+| `pm-runtime/.../runtime/verify/StageRunner.java:519 PendingJob.finish` | NECESSARY | `StageJob.cancel` may fail any runtime way (`StageJob.java`); the fault is suppressed onto the primary failure (or rethrown when there is none) and a retained workspace is named. `StageRunnerTest.aThrowingCancelDoesNotMaskTheOriginalFailure` and `aThrowingWaitWithAnUnsettledCancelNamesTheRetainedWorkspace` (`IllegalStateException`) fail if narrowed. |
+| `pm-runtime/.../runtime/verify/StageWorkerJobs.java:450 WorkerJob.streamFacts` | NECESSARY | `StreamFacts.read` is the assembly's port and may fail with any runtime exception (contract in `StageWorkerJobs.java`); the fault is logged (`STAGE_MEASURE_FAILED`) and answers unmeasured facts so the measure fails its stage, never the run. `StageWorkerJobsTest.aThrowingStreamReaderFailsTheStage` (`IllegalStateException`) fails if narrowed. |
+| `pm-runtime/.../runtime/verify/StageWorkerJobs.java:467 WorkerJob.relayLeft` | NECESSARY | `Relays.leftBehind` is the assembly's port and may fail with any runtime exception (contract in `StageWorkerJobs.java`); the fault is logged and answers no relay so the launch row fails on the missing measure. `StageWorkerJobsTest.aThrowingRelayObserverFailsTheStage` (`IllegalStateException`) fails if narrowed. |
+| `pm-runtime/.../runtime/verify/IsolationStage.java:260 prepare` | NECESSARY | The try body starts after `DecoyPlacement.place`; it writes stage files (`Files` throws `IOException` and can fail unchecked) and calls `ProbeWorkspace.jobDirectory` (`IllegalArgumentException`/`NullPointerException` in its contract); a runtime fault of the body must close `DecoyPlacement` before rethrowing or the decoys stay in the operator's home. `IsolationStageTest.Placement.closedWhenPreparationBodyThrows` injects an `IllegalStateException` through the package-private preparation hook and fails if the catch is narrowed below `RuntimeException` (the decoy in the home remains). |
+| `pm-runtime/.../runtime/worker/WorkerGradingHarness.java:299 release` | NECESSARY | `ItemWorktrees.release` is the assembly's port and may fail with any runtime exception (contract in `ItemWorktrees.java`); the fault is logged and must not replace the item's answer. `WorkerGradingHarnessTest.throwingReleaseKeepsTheAnswer` (`IllegalStateException`) fails if narrowed. |
+| `pm-runtime/.../runtime/worker/WorkerGradingHarness.java:378 rotate` | NECESSARY | The rotation reads `GradingWorkers.generation` and ends the worker through `WorkerEnding.forceEnd` -> `WorkerStarter.cancel`, whose contract allows any runtime exception (`SupervisorEnvironment.java`); the fault is logged and the worktree released in `finally` so the outcome survives. `WorkerGradingHarnessTest.aThrowingCloseIsReported` (`IllegalStateException`) fails if narrowed. |
+| `pm-core/.../core/architecture/DerivationMerge.java:202 invoke` | NECESSARY | Domain Extensions § Edge Derivation Merge, rule 5 names the `RuntimeException` handler; `ResolverCall.deriveEdges` declares `ResolverException` and an unchecked failure must become an `ERROR` result without aborting the merge. `DerivationMergeTest.Hardening.foldsAnUncheckedFailureIntoAnErrorResult` (`IllegalStateException`) fails if narrowed. |
+| `pm-core/.../core/architecture/PathAttributionMerge.java:349 register` | NECESSARY | Domain Extensions § Path Attribution Merge, rule 3 names the `RuntimeException` handler; `AttributorCall.claimPaths` declares `AttributorException` and an unchecked failure must report `ERROR` while siblings contribute. `PathAttributionMergeTest.isolatesAnUncheckedFailure` (`IllegalStateException`) fails if narrowed. |
 
-The narrowed site, `pm-runtime/.../runtime/job/GitConfigurationListing.java:274`, is not in the kept
-table: it catches `InvalidPathException` and fails the resolution closed for a malformed `PATH` entry.
+The narrowed site `pm-runtime/.../runtime/job/GitConfigurationListing.java:274` catches `InvalidPathException` and fails the
+resolution closed for a malformed `PATH` entry; it is not in the table because it is no longer a generic catch.
 
 == Alternatives Considered
 
 * **A standing scan test that fails on any new generic catch.** Rejected: the OpenRewrite recipe marks
-  `Exception`/`RuntimeException`/`Throwable` catches for manual review and Sonar S1181 covers `Throwable`
-  and `Error`, so a build-failing scan would duplicate the detection for little gain; the operator
-  delegated decision rejected one (operator-delegated decision, ~75 % confidence), and the ADR table and
-  review record the classification.
-* **Narrowing the last-resort catches to the exceptions a call is expected to throw.** Rejected: these
-  guards sit around injected ports, audit sinks, process primitives and assembly seams that may fail any
-  runtime way; narrowing them would let a fault replace the primary failure or skip the settlement.
-* **Swallowing the faults without reporting them.** Rejected: the kept handlers report the fault. The
-  settlement and verification handlers rethrow it, attach it to the primary failure as suppressed, or
-  return it as a `Failed` outcome (`JobSettlement`, `StageRunner`, `IsolationStage`, and the fallback and
-  last-resort sites of `SubprocessJobRunner`); the sink, audit and seam handlers log a WARN and continue
-  (`SubprocessJobRunner`'s audit, sink and sweep sites, `StageWorkerJobs`, `WorkerGradingHarness` and
-  `RoleGrader`). One pre-existing exception is `IsolationStage`: a failing `placement.close()` during
-  preparation can replace the preparation fault with its own cleanup failure; this predates the sweep.
-* **Skipping a malformed `PATH` entry and continuing with the next.** Rejected: a `PATH` entry the JVM
-  cannot parse is an environment the resolver cannot trust; failing closed refuses the listing instead of
-  running a later entry.
+  `Exception`/`RuntimeException`/`Throwable` catches for manual review and Sonar S1181 covers `Throwable` and `Error`, so
+  a build-failing scan would duplicate the detection for little gain; the operator delegated decision rejected one
+  (operator-delegated decision, ~75 % confidence), and the ADR table and review record the classification.
+* **Narrowing the last-resort catches to the exceptions a call is expected to throw.** Rejected: these guards sit
+  around injected ports, audit sinks, process primitives and assembly seams whose contracts allow any runtime failure;
+  narrowing them would let a fault replace the primary failure or skip the settlement. The two `AuditSink.append` sites
+  are the exception: the sink's contract names `UncheckedIOException` and the anchored log's repair can refuse with
+  `StoreRefusal`, so those catches were narrowed to those two failure modes.
+* **Swallowing the faults without reporting them.** Rejected: the kept handlers report the fault. The settlement and
+  verification handlers rethrow it, attach it to the primary failure as suppressed, or return it as a `Failed` outcome
+  (`JobSettlement`, `StageRunner`, `IsolationStage`, and the fallback and last-resort sites of `SubprocessJobRunner`);
+  the sink, audit and seam handlers log a WARN and continue (`SubprocessJobRunner`'s audit, sink and sweep sites,
+  `StageWorkerJobs`, `WorkerGradingHarness`, `RoleGrader` and `EnrolmentCheck`). One pre-existing exception is
+  `IsolationStage`: a failing `placement.close()` during preparation can replace the preparation fault with its own
+  cleanup failure; this predates the sweep.
+* **Skipping a malformed `PATH` entry and continuing with the next.** Rejected: a `PATH` entry the JVM cannot parse is an
+  environment the resolver cannot trust; failing closed refuses the listing instead of running a later entry.
 
 == Consequences
 
-* The generic catches this sweep classified in `pm-workflow` and `pm-runtime` are the sites of the table, each
-  carrying a `@SuppressWarnings` with its reason and, for class (c), the context section or ADR; the specification
-  itself names none of them.
-* `GitConfigurationListing.resolveProgram` catches only `InvalidPathException` and answers empty for a
-  malformed `PATH` entry reached before a match, so an unparseable entry refuses the listing (fail closed)
-  rather than skipping to a later entry; any other runtime fault of the path conversion propagates. A
-  malformed entry (a NUL on the test fixture, or a platform-invalid entry) reached before a match
-  therefore aborts the git configuration listing with no rows, which the caller treats as unreadable.
+* The kept generic catches of production code are the 21 `NECESSARY` sites of the table and the five class (b) sites
+  (26 in all); each carries a `@SuppressWarnings` with its reason and, for class (c), the context section or ADR; the
+  specification itself names none of them except the two merge handlers. The two audited LAZY sites of
+  `SubprocessJobRunner` catch `UncheckedIOException | StoreRefusal` and are no longer generic catches.
+* `GitConfigurationListing.resolveProgram` catches only `InvalidPathException` and answers empty for a malformed `PATH`
+  entry reached before a match, so an unparseable entry refuses the listing (fail closed) rather than skipping to a later
+  entry; any other runtime fault of the path conversion propagates. A malformed entry (a NUL on the test fixture, or a
+  platform-invalid entry) reached before a match therefore aborts the git configuration listing with no rows, which the
+  caller treats as unreadable.
+* The `CLAUDE.md` bullet that forbade a generic catch is gone; the `java-core` standard states the rule, the OpenRewrite
+  recipe and Sonar S1181 mark catches for review rather than failing the build, and review plus this ADR remain the
+  gate and record.
 * A future generic catch must be classified here; the next author sees the deviation in review.
 
 == Source
 
 * plan `PLAN-CL-04-conformance-sweep-and-closing-minors` (pm-mcp-core-closure), deliverable 1
-* `CLAUDE.md` Code Standards; standing rule R20; operator-delegated decision of 2026-12-10
-* Re-read at `d9f4aa11` and at `4805bf456`; at that head `IsolationStage.java` was at `:246` (moved from `:242`); the table lists post-change lines
+* plan `PLAN-CL-52-finalize-prune-and-step-order` (pm-mcp-core-closure), deliverables 5 and 6
+* operator-delegated decision of 2026-12-10; operator decision of 2026-12-16 removing the redundant `CLAUDE.md` bullet
+  (the rule is not cited from `CLAUDE.md` or standing rule R20 any more)
+* Re-read at `d9f4aa11`, `4805bf456` and `9f279ef76`; line numbers re-derived at the audit commit on this branch after
+  merging the then head of `main` (`893f07586`) into the branch based on `5fb473a08`

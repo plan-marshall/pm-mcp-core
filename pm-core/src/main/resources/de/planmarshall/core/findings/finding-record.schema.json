@@ -20,8 +20,13 @@
     "finding_id": { "type": "string", "pattern": "^F-[0-9]+$" },
     "source": {
       "type": "string",
-      "enum": ["analysis", "github_pr", "gitlab_mr", "ci", "self_review", "arch_gate", "compiler", "qgate", "security_audit", "code_review"],
-      "description": "ci is a failed CI check filed by ci-verify (Phase Workflows Specification, step 22); it carries ci_failure."
+      "enum": ["analysis", "github_pr", "gitlab_mr", "ci", "self_review", "arch_gate", "compiler", "qgate", "security_audit", "code_review", "mutation"],
+      "description": "ci is a failed CI check filed by ci-verify (Phase Workflows Specification, step 22); it carries ci_failure. mutation is the opt-in mutation step; it carries finding_type."
+    },
+    "finding_type": {
+      "type": ["string", "null"],
+      "enum": ["surviving_mutant", "not_mutated", "security_guard_removed", null],
+      "description": "The type of a finding whose producer declares one: surviving_mutant and not_mutated of the opt-in mutation step, security_guard_removed of the security audit; null otherwise."
     },
     "provider": {
       "type": ["string", "null"],

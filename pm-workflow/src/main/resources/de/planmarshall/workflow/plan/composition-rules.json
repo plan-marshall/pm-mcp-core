@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "revision": "4",
+  "revision": "6",
   "rules": [
     {
       "id": "land-lane",
@@ -109,6 +109,34 @@
         "prune": [
           { "element": "step", "id": "default:finalize-step-simplify", "reason": "no_code_delta" },
           { "element": "step", "id": "default:adr-propose", "reason": "no_code_delta" }
+        ]
+      }
+    },
+    {
+      "id": "no-production-delta",
+      "when": {
+        "fact": "realized_footprint",
+        "disjoint": {
+          "globs": ["**"],
+          "except": [
+            "pom.xml", "**/pom.xml", "package.json", "**/package.json",
+            "pyproject.toml", "**/pyproject.toml",
+            "Dockerfile", "**/Dockerfile", "Containerfile", "**/Containerfile",
+            "**.adoc", "**.md", "**.txt", "**.rst",
+            "**.yml", "**.yaml", "**.json", "**.toml", "**.xml", "**.properties",
+            "src/test/**", "**/src/test/**", "test/**", "**/test/**",
+            "tests/**", "**/tests/**", "__tests__/**", "**/__tests__/**",
+            "*Test.java", "**/*Test.java", "*Tests.java", "**/*Tests.java",
+            "*IT.java", "**/*IT.java", "*Test.kt", "**/*Test.kt",
+            "*.test.js", "**/*.test.js", "*.test.mjs", "**/*.test.mjs",
+            "*.test.ts", "**/*.test.ts", "*.spec.js", "**/*.spec.js",
+            "*.spec.ts", "**/*.spec.ts", "test_*.py", "**/test_*.py", "*_test.py", "**/*_test.py"
+          ]
+        }
+      },
+      "then": {
+        "prune": [
+          { "element": "step", "id": "default:mutation", "reason": "no_production_delta" }
         ]
       }
     },
