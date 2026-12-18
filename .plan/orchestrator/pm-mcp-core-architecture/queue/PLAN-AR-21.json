@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-AR-20",
-  "slug": "documentation-verbs-third-leftovers",
+  "id": "PLAN-AR-21",
+  "slug": "documentation-verbs-fourth-leftovers",
   "workstream": "WS-02",
-  "status": "running",
+  "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 20
+  "seq": 21
 }
