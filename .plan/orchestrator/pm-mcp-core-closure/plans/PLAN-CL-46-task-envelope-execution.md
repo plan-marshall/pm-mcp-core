@@ -78,12 +78,19 @@ Five deliverables, one pull request, one commit per concern, in this order. Each
 Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820d9a5c`.
 
 - OBSERVED: `pm-workflow/.../workflow/envelope/` holds `EnvelopePacker`, `EnvelopeBudget`, `CostSize`, `SizeTokenTable` and `TaskCostEstimator`, and no entity unit, no return evaluation and no plan-task type; `pm-workflow/.../workflow/task/` holds the task protocol (`TaskProtocol`, `TaskCall`, `WaitRequest`, `WaitAnswer`).
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: workflow/envelope holds the same five classes; no entity unit, return evaluation or plan-task type
 - OBSERVED: `task-record.schema.json` exists and no Java reads it; `core.queue.QueueTaskRecord` is the queue entry of the protocol, a different record.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: task-record.schema.json read by no main Java (only test pin ConfigFileKindPinTest.java:249)
 - OBSERVED: `TaskProtocol.submit` is the generic submit (`TaskProtocol.java:397`), and its Javadoc fixes that a consultation task is closed through `answer` only (`:61-62`).
-- OBSERVED: `execute.evaluate-envelope-return` and `infeasible_pending` appear in no `pm-*/src/main` file; `yield_reason` exists only as the metrics member (`MetricsRow.YieldReason`, `MetricsRow.java:341`, four values; `MetricsCodec`; `metrics.schema.json:61`), which nothing in the envelope writes.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: TaskProtocol.java:487,514 submit; Javadoc :65-67 consultation closes through answer only
+- OBSERVED: `execute.evaluate-envelope-return` is named by `ExecuteInvariants.java:41-42` (`pm-workflow` verify) and implemented by no unit; `infeasible_pending` appears in no `pm-*/src/main` file; `yield_reason` exists only as the metrics member (`MetricsRow.YieldReason`, `MetricsRow.java:343`, four values; `MetricsCodec.java:90`; `metrics.schema.json:61`), which nothing in the envelope writes (re-grounded 2026-12-18 at `a69fa7afc`, cleanup).
+  - verdict: contradicted | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: ExecuteInvariants.java:41-42 names execute.evaluate-envelope-return; infeasible_pending absent; MetricsRow.java:343 YieldReason (4 values) unchanged (spec corrected in place)
 - OBSERVED: the specification fixes the states, links and returns (`state-catalogue/10-entity-units.adoc:76-98`, `phase-workflows/03-q-gate-and-execute.adoc:221-227`); `yield_reason` has four values at `03:226` and in `MetricsRow`; `10:80` lists the three exits a worker takes.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: 03-q-gate-and-execute.adoc:226 yield_reason four values; 10-entity-units.adoc:76-82; the :80 wording not read line by line
 - HYPOTHESIS: the engine offers a seam to declare the entity unit's links as data (`LinkSchema`, `LinkParameter` live in `pm-runtime`, not here); verify first (Deliverable 2(a)) and, if the links can only be declared in the runtime, build the pure state machine here and list the declaration as owed.
+  - verdict: unverifiable | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: LinkSchema and LinkParameter are in pm-runtime launch; whether pm-workflow offers a link-declaration seam is not decidable by reading
 - HYPOTHESIS: the `PLAN-CL-45` package file exists when this plan runs; verify first, else the five tasks above are the package.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PLAN-CL-45 archived; doc/plans/task-envelope-execution.adoc exists
 
 ## Expected Surface
 
