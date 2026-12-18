@@ -33,7 +33,7 @@ unknown or duplicated member and an absent required one, and writes every presen
 optional members are omitted, an empty `steps` map and a zero `watch_restarts` are omitted, so documents written before
 the members existed still round-trip byte for byte. The format version stays 1 in place. The status schema's four head
 patterns (`steps.*.head_at_completion`, `steps.*.skip_basis.h_rec`, `steps.*.skip_basis.h_cur` and
-`firings[].head_at_completion`) take the Identifier Registry's commit-id form `^[0-9a-f]{40}([0-9a-f]{24})?$`, so the
+`steps.*.firings[].head_at_completion`) take the Identifier Registry's commit-id form `^[0-9a-f]{40}([0-9a-f]{24})?$`, so the
 codec accepts the forty- and the sixty-four-digit object id as the specification requires; `ConfigFileKindPinTest`
 pins the updated schema digest.
 

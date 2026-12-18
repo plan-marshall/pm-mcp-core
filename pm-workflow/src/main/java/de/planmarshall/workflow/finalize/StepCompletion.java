@@ -193,8 +193,8 @@ public final class StepCompletion {
 
     /**
      * Completes an open firing under the anchor obligation, carrying the waiver id of a {@code waived} completion.
-     * Only this path is public: a direct firing completion cannot record a {@code done} of a head-dependent step
-     * without its server-derived head.
+     * The public {@code complete} overloads are the only firing-completion entry points: a direct firing completion
+     * cannot record a {@code done} of a head-dependent step without its server-derived head.
      *
      * @param record     the current step record
      * @param step       the step descriptor
