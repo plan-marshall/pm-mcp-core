@@ -125,10 +125,7 @@ public final class ArchivedFindingsStoreReader implements ArchivedFindingsReader
             return entries;
         } catch (NoSuchFileException _) {
             return List.of();
-        } catch (IOException _) {
-            unreadable.add(ARCHIVE_NAME);
-            return List.of();
-        } catch (DirectoryIteratorException _) {
+        } catch (IOException | DirectoryIteratorException _) {
             unreadable.add(ARCHIVE_NAME);
             return List.of();
         }

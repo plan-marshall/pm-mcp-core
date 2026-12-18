@@ -147,21 +147,20 @@ public class ThreatModelFacts {
          */
         public Facts {
             Objects.requireNonNull(kind, "kind");
-            var hasContent = content != null;
-            var hasReason = reason != null;
-            if (kind == Kind.PRESENT && (!hasContent || hasReason)) {
-                throw new IllegalArgumentException("a present threat model carries its content alone");
+            if (kind == Kind.PRESENT) {
+                if (content == null || reason != null) {
+                    throw new IllegalArgumentException("a present threat model carries its content alone");
+                }
+                if (content.getBytes(StandardCharsets.UTF_8).length > MAX_CONTENT_BYTES) {
+                    throw new IllegalArgumentException(
+                            "a present threat model exceeds the limit of %d bytes".formatted(MAX_CONTENT_BYTES));
+                }
             }
-            if ((kind == Kind.UNREADABLE || kind == Kind.OVERSIZED) && (!hasReason || hasContent)) {
+            if ((kind == Kind.UNREADABLE || kind == Kind.OVERSIZED) && (reason == null || content != null)) {
                 throw new IllegalArgumentException("an " + kind.wireName() + " threat model carries its reason alone");
             }
-            if (kind == Kind.ABSENT && (hasContent || hasReason)) {
+            if (kind == Kind.ABSENT && (content != null || reason != null)) {
                 throw new IllegalArgumentException("an absent threat model carries no content and no reason");
-            }
-            if (kind == Kind.PRESENT && content != null
-                    && content.getBytes(StandardCharsets.UTF_8).length > MAX_CONTENT_BYTES) {
-                throw new IllegalArgumentException(
-                        "a present threat model exceeds the limit of %d bytes".formatted(MAX_CONTENT_BYTES));
             }
         }
 
