@@ -31,7 +31,12 @@ the request. Tree names are matched whole against the plan id (`BaselineWorktree
 match another plan's tree. `BaselineWorktrees` runs the decision over a port of the worktree operations and the status
 check, and evaluates the baseline verdict with the primary result or the fallback diagnostics.
 An unobtainable proof of both sources passes no base diagnostics to `BaselineVerdictEngine`, which is fail-closed:
-every diagnostic and every coverage failure is attributed to the plan and the verdict says so in its facts.
+every diagnostic and every coverage failure of a changed module is attributed to the plan, while unchanged-module
+coverage remains baseline debt, and the verdict says so in its facts. A fail-closed debt-only red stamps its
+`baseline_red` row with `BASELINE_DEBT_ONLY` (`baseline_debt_only`) as its proof source, never a CI or local-build
+proof source that was not obtained; a proof-backed red carries `CI_BASE_RESULT` (`ci_base_result`) or
+`LOCAL_MERGE_BASE_BUILD` (`local_merge_base_build`). The change-ledger schema and the guide state the same closed set,
+and the row names the merge base and base commit it is bound to.
 The paths are repository-relative strings so the port resolves them against the main checkout; no `git` process runs in
 `pm-core`.
 
@@ -52,7 +57,9 @@ The paths are repository-relative strings so the port resolves them against the 
 
 The primary proof arrives from the CI contract, the fallback from a local build of the merge base; both are tested with
 values and port doubles here. The real-repository lifecycle test and the port implementation are owed outside (PLAN-PV-01
-and the assembly). A failure on an unobtainable base stays plan-caused until a base result or base build is obtained.
+and the assembly). A diagnostic or changed-module coverage failure on an unobtainable base stays plan-caused until a
+base result or base build is obtained; unchanged-module coverage debt is accepted as fail-closed baseline debt and its
+debt-only row names `baseline_debt_only` rather than a proof that was not obtained.
 
 == Source
 

@@ -37,10 +37,11 @@ import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
  * <p>
  * A row is written only for a red whose every failure is baseline-only and which a baseline failure explains — an
  * error-severity, non-summary baseline diagnostic or a baseline-debt finding ({@link #explainsRed(BaselineVerdict)}): a
- * mixed or plan-caused red returns no row, a warnings-only baseline returns none, and a fail-closed verdict (no base
- * result or build) returns none either. The digest is the lower-case SHA-256 of the
- * sorted distinct fingerprints joined by line feeds, so the row's {@code fingerprints} and its digest state one
- * value.
+ * mixed or plan-caused red returns no row, and a warnings-only baseline returns none. A fail-closed verdict has no
+ * baseline diagnostic, so only its unchanged-module coverage debt can explain the red; that debt-only row carries
+ * {@link ProofSource#BASELINE_DEBT_ONLY} instead of a base proof that was not obtained. The digest is the lower-case
+ * SHA-256 of the sorted distinct fingerprints joined by line feeds, so the row's {@code fingerprints} and its digest
+ * state one value.
  *
  * @since 0.1
  */
@@ -164,8 +165,9 @@ public class BaselineRedRow {
     }
 
     /**
-     * Returns the row to write for a verdict, or empty when the red is mixed, plan-caused or not provable from the
-     * base (fail-closed, no explaining failure, or no accepted diagnostic or debt).
+     * Returns the row to write for a verdict, or empty when the red is mixed, plan-caused or not provable (no explaining
+     * failure, or no accepted diagnostic or debt). A fail-closed, debt-only verdict carries
+     * {@link ProofSource#BASELINE_DEBT_ONLY} as its proof source rather than a base proof that was not obtained.
      *
      * @param spec    the row provenance: gate, tree, module scope, merge base, base commit, proof source and recorded
      *                instant
@@ -180,6 +182,10 @@ public class BaselineRedRow {
                 || !explainsRed(verdict)) {
             return Optional.empty();
         }
-        return Optional.of(row(spec, verdict.baseline(), verdict.baselineDebt()));
+        var effectiveSpec = verdict.failClosed()
+                ? new RowSpec(spec.gateKind(), spec.worktreeSha(), spec.modules(), spec.mergeBase(), spec.baseCommit(),
+                        ProofSource.BASELINE_DEBT_ONLY, spec.recordedAt())
+                : spec;
+        return Optional.of(row(effectiveSpec, verdict.baseline(), verdict.baselineDebt()));
     }
 }

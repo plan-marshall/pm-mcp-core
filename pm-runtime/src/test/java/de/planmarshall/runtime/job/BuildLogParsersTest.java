@@ -38,6 +38,7 @@ class BuildLogParsersTest {
         var maven = PARSERS.require("maven");
         var gradle = PARSERS.require("gradle");
         var npm = PARSERS.require("npm");
+        var pyproject = PARSERS.require("pyproject");
 
         assertAll("test-count summaries",
                 () -> assertTrue(maven.isTestCountSummary(summary(
@@ -47,6 +48,13 @@ class BuildLogParsersTest {
                         "the Gradle summary is recognised"),
                 () -> assertTrue(npm.isTestCountSummary(summary("Tests: 1 failed, 2 total")),
                         "the npm summary is recognised"),
+                () -> assertTrue(pyproject.isTestCountSummary(summary("1 failed in 2.00s")),
+                        "the pytest summary is recognised"),
+                () -> assertTrue(pyproject.isTestCountSummary(summary("2 passed, 1 warning in 0.12s")),
+                        "a combined pytest summary is recognised"),
+                () -> assertFalse(pyproject.isTestCountSummary(summary(
+                                "Connection pool exhausted: 1 failed acquisition in 2s")),
+                        "prose mentioning a pytest count is no summary"),
                 () -> assertFalse(gradle.isTestCountSummary(new Diagnostic("A.java", 1, null,
                                 "5 tests completed, 2 failed", Category.TEST_FAILURE, Severity.ERROR, null)),
                         "a located diagnostic is not a summary"));

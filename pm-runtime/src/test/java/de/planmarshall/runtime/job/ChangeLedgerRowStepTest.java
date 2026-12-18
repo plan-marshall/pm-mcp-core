@@ -11,9 +11,12 @@ package de.planmarshall.runtime.job;
 
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -21,6 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -63,6 +68,7 @@ import de.planmarshall.core.discovery.RoutePrecedence;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Baseline.ProofSource;
@@ -594,6 +600,23 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
+    @DisplayName("an unclaimed documentation change requires no coverage entry")
+    void unclaimedDocumentationNeedsNoCoverage() {
+        var input = inputBuilder(passingBuild())
+                .changedLines(ChangedLineSet.of(Map.of("README.md", Set.of(1), "docs/README.md", Set.of(2))))
+                .build();
+
+        settle(step(input), Fate.TIMED_OUT);
+
+        var facts = records.read(job).orElseThrow().gateFacts();
+        assertAll("unclaimed documentation",
+                () -> assertTrue(facts.contains("\"status\":\"derived\""),
+                        "documentation-only changes derive no uncovered lines"),
+                () -> assertFalse(facts.contains("file_not_reported"),
+                        "documentation is no report requirement"));
+    }
+
+    @Test
     @DisplayName("an interrupted fate with a refused ledger tail still records its outcome row")
     void interruptedFateWithRefusedLedgerTailRecordsRow() throws Exception {
         Files.createDirectories(ledger.store().getParent());
@@ -632,7 +655,7 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
-    @DisplayName("a fail-closed debt-only red stamps a baseline_red row")
+    @DisplayName("a fail-closed debt-only red stamps a baseline_red row with debt-only provenance")
     void failClosedDebtOnlyRedStampsBaselineRedRow() {
         var input = inputBuilder(failingBuild(List.of())).baseDiagnostics(null)
                 .coverageFailures(List.of(new CoverageFailure("untouched", false))).build();
@@ -643,7 +666,82 @@ class ChangeLedgerRowStepTest {
         assertAll("fail-closed debt-only red",
                 () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
                 () -> assertEquals(1, rows.size(), "one baseline_red row is written"),
-                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"));
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"),
+                () -> assertEquals(ProofSource.BASELINE_DEBT_ONLY, rows.getFirst().baseline().proofSource(),
+                        "the row names debt-only provenance"));
+    }
+
+    @Test
+    @DisplayName("a lock-release fault after baseline_red commits keeps the baseline proof authoritative")
+    void lockReleaseFaultAfterBaselineRedKeepsProof() {
+        var failure = diagnostic();
+        var input = inputBuilder(failingBuild(List.of(failure))).baseDiagnostics(List.of(failure)).build();
+        seedRunningJob();
+        var calls = new AtomicInteger();
+        LockTransaction stampTransaction = createMock(LockTransaction.class);
+        stampTransaction.acquire(ledgerScope.lockKey());
+        expectLastCall().once();
+        expect(stampTransaction.holds(ledgerScope.lockKey())).andReturn(true).anyTimes();
+        stampTransaction.close();
+        expectLastCall().andThrow(new UncheckedIOException("release fault", new IOException("release fault")));
+        replay(stampTransaction);
+        LockManager flaky = createMock(LockManager.class);
+        expect(flaky.openTransaction()).andAnswer(() -> {
+            if (calls.getAndIncrement() == 0) {
+                return lockManager.openTransaction();
+            }
+            return stampTransaction;
+        }).times(2);
+        replay(flaky);
+        var step = new ChangeLedgerRowStep(records, flaky, ledger, ledgerScope, auditSink, clock,
+                jobRecord -> Optional.of(input));
+
+        var outcome = step.run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var rows = rows();
+        assertAll("release fault after baseline_red",
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step reports failed"),
+                () -> assertTrue(((SettlementStep.Outcome.Failed) outcome).reason().contains("release fault"),
+                        "the report names the release fault"),
+                () -> assertTrue(((SettlementStep.Outcome.Failed) outcome).reason().contains("baseline_red"),
+                        "the report keeps the baseline proof authoritative"),
+                () -> assertEquals(1, rows.size(), "one row is recorded"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the baseline_red row stays authoritative"),
+                () -> verify(flaky, stampTransaction));
+    }
+
+    @Test
+    @DisplayName("a gate-facts fault with a refused ledger tail reports the refused line during recovery")
+    void factsFailureWithRefusedLedgerTailReportsRefusal() throws Exception {
+        Files.createDirectories(ledger.store().getParent());
+        Files.writeString(ledger.store(), "{broken\n");
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
+        seedRunningJob();
+        var calls = new AtomicInteger();
+        LockManager flaky = createMock(LockManager.class);
+        expect(flaky.openTransaction()).andAnswer(() -> {
+            if (calls.getAndIncrement() == 0) {
+                throw new InternalFaultException(InternalFaultException.Reason.UNRESOLVED_NAME, "lock fault",
+                        Map.of());
+            }
+            return lockManager.openTransaction();
+        }).times(2);
+        replay(flaky);
+        var step = new ChangeLedgerRowStep(records, flaky, ledger, ledgerScope, auditSink, clock,
+                jobRecord -> Optional.of(input));
+
+        var outcome = step.run(new SettlementStep.Settled(settled(Fate.TIMED_OUT), null));
+
+        var rows = rows();
+        assertAll("facts fault with refused ledger tail",
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step reports failed"),
+                () -> assertTrue(((SettlementStep.Outcome.Failed) outcome).reason().contains("gate_facts"),
+                        "the report keeps the facts error"),
+                () -> assertTrue(((SettlementStep.Outcome.Failed) outcome).reason().contains("refused row at line 1"),
+                        "the report names the refused line"),
+                () -> assertEquals(1, rows.size(), "the timed-out row is recorded"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.TIMED_OUT, rows.getFirst().outcome(),
+                        "the row carries the timed-out outcome"));
     }
 
     @Test

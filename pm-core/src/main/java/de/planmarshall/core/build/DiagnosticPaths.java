@@ -12,6 +12,7 @@ package de.planmarshall.core.build;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -121,39 +122,95 @@ public class DiagnosticPaths {
                 result = result.replace(normalizedFile, rewrittenFile);
             }
         }
-        result = replaceRoot(result, "/".equals(root) ? "/" : root + "/");
+        result = replaceRootOccurrences(result, root, root);
         if (root.length() > 1 && !root.contains("\\")) {
-            String backslashPrefix = root.replace('/', '\\') + "\\";
-            result = replaceRoot(result, backslashPrefix);
+            result = replaceRootOccurrences(result, root.replace('/', '\\'), root);
         }
         return result.isBlank() ? "." : result;
     }
 
-    private static String replaceRoot(String message, String prefix) {
+    private static String replaceRootOccurrences(String message, String searchRoot, String comparisonRoot) {
         var result = new StringBuilder(message.length());
         int index = 0;
         while (index < message.length()) {
-            int found = message.indexOf(prefix, index);
+            int found = message.indexOf(searchRoot, index);
             if (found < 0) {
                 result.append(message, index, message.length());
                 break;
             }
-            result.append(message, index, found);
-            boolean boundaryBefore = found == 0 || isTokenBoundaryBefore(message.charAt(found - 1));
-            if (boundaryBefore) {
-                index = found + prefix.length();
-            } else {
-                result.append(prefix);
-                index = found + prefix.length();
+            int tokenStart = found;
+            while (tokenStart > index && !isTokenDelimiter(message.charAt(tokenStart - 1))) {
+                tokenStart--;
             }
+            int tokenEnd = found + searchRoot.length();
+            while (tokenEnd < message.length() && !isTokenDelimiter(message.charAt(tokenEnd))) {
+                tokenEnd++;
+            }
+            result.append(message, index, tokenStart);
+            appendRelativisedToken(result, message.substring(tokenStart, tokenEnd), comparisonRoot);
+            index = tokenEnd;
         }
         return result.toString();
     }
 
-    private static boolean isTokenBoundaryBefore(char value) {
-        return Character.isWhitespace(value) || value == '(' || value == '[' || value == '{'
-                || value == '"' || value == '\'' || value == '<' || value == ',' || value == ';'
-                || value == '=' || value == ':';
+    private static void appendRelativisedToken(StringBuilder result, String token, String root) {
+        int pathStart = pathStart(token);
+        if (pathStart >= token.length()) {
+            result.append(token);
+            return;
+        }
+        result.append(token, 0, pathStart);
+        String path = token.substring(pathStart);
+        Optional<String> relative = relativeToRoot(path, root);
+        result.append(relative.orElse(path));
+    }
+
+    private static int pathStart(String token) {
+        if (looksAbsolute(token, 0)) {
+            return 0;
+        }
+        for (int index = 0; index < token.length(); index++) {
+            if (token.charAt(index) == '=' && looksAbsolute(token, index + 1)) {
+                return index + 1;
+            }
+        }
+        return token.length();
+    }
+
+    private static boolean looksAbsolute(String token, int start) {
+        if (start >= token.length()) {
+            return false;
+        }
+        char first = token.charAt(start);
+        if (first == '/' || first == '\\') {
+            return true;
+        }
+        return start + 2 < token.length() && Character.isLetter(first) && token.charAt(start + 1) == ':'
+                && (token.charAt(start + 2) == '/' || token.charAt(start + 2) == '\\');
+    }
+
+    private static Optional<String> relativeToRoot(String path, String root) {
+        String normalized;
+        try {
+            normalized = Path.of(slashes(path)).normalize().toString().replace('\\', '/');
+        } catch (InvalidPathException _) {
+            return Optional.empty();
+        }
+        if (normalized.equals(root)) {
+            return Optional.of(".");
+        }
+        if ("/".equals(root)) {
+            return normalized.startsWith("/") && normalized.length() > 1
+                    ? Optional.of(normalized.substring(1)) : Optional.empty();
+        }
+        String prefix = root + "/";
+        return normalized.startsWith(prefix) && normalized.length() > prefix.length()
+                ? Optional.of(normalized.substring(prefix.length())) : Optional.empty();
+    }
+
+    private static boolean isTokenDelimiter(char value) {
+        return Character.isWhitespace(value) || value == '(' || value == ')' || value == '[' || value == ']'
+                || value == '{' || value == '}' || value == '<' || value == '>' || value == '"' || value == '\'';
     }
 
     private static String slashes(String path) {

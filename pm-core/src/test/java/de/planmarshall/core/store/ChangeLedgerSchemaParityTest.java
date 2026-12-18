@@ -24,6 +24,7 @@ import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.store.ChangeLedgerRecord.Baseline.ProofSource;
 import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Expect;
 import de.planmarshall.core.store.ChangeLedgerRecord.ExpectResult;
@@ -269,6 +270,9 @@ class ChangeLedgerSchemaParityTest {
                 () -> assertEquals(SchemaParity.enumOf(schema, "expect_result"),
                         SchemaParity.wireNames(ExpectResult.values(), ExpectResult::wireName),
                         "the expectation results should equal the schema enum"),
+                () -> assertEquals(SchemaParity.enumOf(SchemaParity.member(schema, "baseline"), "proof_source"),
+                        SchemaParity.wireNames(ProofSource.values(), ProofSource::wireName),
+                        "the proof sources should equal the schema enum"),
                 () -> assertEquals(1,
                         ((Number) SchemaParity.member(schema, "worktree_sha_version").get("const")).intValue(),
                         "the schema's hash version stays 1"),

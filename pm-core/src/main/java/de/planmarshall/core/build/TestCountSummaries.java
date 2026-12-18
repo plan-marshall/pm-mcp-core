@@ -28,8 +28,11 @@ public class TestCountSummaries {
     private static final Pattern GRADLE_SUMMARY = Pattern.compile(
             "^\\s*\\d+\\s+tests?\\s+completed(?:,\\s*\\d+\\s+failed)?(?:,\\s*\\d+\\s+skipped)?\\s*$");
     private static final Pattern JEST_SUMMARY = Pattern.compile("^Tests:.*\\btotal\\b");
+    private static final String PYTEST_ENTRY =
+            "\\d+\\s+(?:passed|failed|skipped|errors?|warnings?|deselected|xfailed|xpassed)";
     private static final Pattern PYTEST_SUMMARY = Pattern.compile(
-            "^.*\\b\\d+\\s+(?:passed|failed|skipped|errors?)\\b.*\\bin\\s+[\\d.]+s\\b.*$");
+            "^\\s*=*\\s*(?:" + PYTEST_ENTRY + "(?:\\s*,\\s*" + PYTEST_ENTRY + ")*|no tests ran)"
+                    + "\\s+in\\s+[\\d.]+s\\s*=*\\s*$");
 
     /**
      * @param diagnostic the diagnostic to classify

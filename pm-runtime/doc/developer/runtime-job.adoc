@@ -749,7 +749,7 @@ twice), an all-baseline red whose verdict has an error-severity, non-summary bas
 finding writes its `baseline_red` row for the same `worktree_sha` and completes done with `assurance_verdict: degraded`,
 and a red not provably baseline-only records its plan-caused remainder and stamps a failed `build` row for the same
 `worktree_sha` and gate, never a `baseline_red` row; a warnings-only baseline leaves the red a plan-caused failed `build`
-row. A later passing run stamps its fresh row over it, and a repeated settlement for the same `baseline_red` row or the
+row. A fail-closed debt-only red records `proof_source: baseline_debt_only`, never a base proof it did not obtain. A later passing run stamps its fresh row over it, and a repeated settlement for the same `baseline_red` row or the
 same module-scoped red row is reported as already present and writes nothing. `UNKNOWN` or `PARTIAL` gate coverage cannot stamp a fresh row. Measured failing tests that no
 baseline-proven test diagnostic covers withhold baseline attribution and record the failed build row. A
 `module-tests` gate needs

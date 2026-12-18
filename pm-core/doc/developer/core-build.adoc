@@ -786,10 +786,12 @@ fingerprint and by occurrence: the base's diagnostics are grouped by fingerprint
 baseline only while an unused base occurrence of its fingerprint can carry it, the plan's diagnostics being matched most
 severe first. A repeat beyond the base's occurrences is plan-caused, and so is a severity the base does not show, while a
 milder repeat is still the base's; the line takes no part, because lines shift. A base run or result that could not be
-obtained or parsed is no evidence: the verdict is `failClosed`, every diagnostic is plan-caused, no debt is recorded, and
-its `facts` state the diagnostic and coverage counts. A coverage threshold failure in a module whose main sources the plan
-did not change is `BaselineDebt`: one non-blocking finding of severity `info` per module, never fanned out. Every other
-coverage failure — and every one when the base could not be used — is `planCausedCoverageFailures`, so no coverage
+obtained or parsed is no evidence: the verdict is `failClosed`, every diagnostic is plan-caused, every coverage failure
+of a module whose main sources changed is `planCausedCoverageFailures`, the unchanged modules' coverage failures remain
+`BaselineDebt`, and its `facts` state the diagnostic and both coverage counts. A coverage threshold failure in a module
+whose main sources the plan did not change is `BaselineDebt` whether or not the base was usable: one non-blocking
+finding of severity `info` per module, never fanned out. Every other
+coverage failure is `planCausedCoverageFailures`, so no coverage
 failure is dropped: the caller hands a coverage failure as a `CoverageFailure` and not also as a diagnostic (the
 `BaselineInput` contract), so one shortfall is either plan-caused or debt, never both and never neither.
 
@@ -940,7 +942,8 @@ baseline result), and only a completed succeeded or failed clean run is accepted
 applies the decision through its `Port` of worktree operations and the status check, and evaluates the baseline verdict
 with the primary result or the fallback diagnostics; a primary result counts only when its check and commit match the
 request, a refused `RunVerdict` withholds the fallback diagnostics, and with neither available the verdict is
-fail-closed and attributes every diagnostic and coverage failure to the plan (ADR `core-build/022`).
+fail-closed: every diagnostic and every coverage failure of a changed module is attributed to the plan, while an
+unchanged module's coverage failure remains baseline debt (ADR `core-build/022`).
 `BaselineRedRow` builds the `baseline_red` ledger row of an all-baseline red (returning no row for a mixed or
 plan-caused red) with the gate's `worktree_sha`, merge base, base commit, proof source and the digest of the accepted
 diagnostics; `FreshnessGate` accepts that row as fresh for the same `worktree_sha` and hash version only, with the
@@ -948,10 +951,12 @@ degraded assurance verdict. A `baseline_red` row needs a baseline explanation fo
 requires an error-severity, non-summary baseline diagnostic or a baseline-debt finding, and the step and
 `BaselineRedRow.fromVerdict` share that one predicate; a warnings-only baseline leaves the red a plan-caused failed
 `build` row. A coverage failure in a module whose main sources the plan did not change is baseline debt without base
-evidence, and a debt-only red stamps its `baseline_red` row naming the merge base, base commit and proof source it rests
-on — also when no base result or local base build was obtained (fail-closed), because an unchanged module's coverage
-failure is baseline debt without base evidence. That row certifies that the gate's only unattributed failure is coverage
-debt of modules the plan did not change, attributed from the named base proof. `DiagnosticPaths.relativize` rewrites an absolute diagnostic path under a worktree
+evidence. A debt-only red stamps its `baseline_red` row naming the merge base and base commit; with a usable base it
+names the `ci_base_result` or `local_merge_base_build` proof source, and when no base result or local base build was
+obtained (fail-closed) it names `baseline_debt_only`, never a base proof that was not obtained. A proof-backed row
+certifies that the gate's failures were proved on the base; a `baseline_debt_only` row certifies only that the gate's
+sole unattributed failure is coverage debt of modules the plan did not change, never a base diagnostic.
+`DiagnosticPaths.relativize` rewrites an absolute diagnostic path under a worktree
 root to its root-relative form in both `file` and the message before fingerprinting, and relativises every root occurrence
 with a path boundary in the message — a file-less diagnostic included — so the same failure from two worktrees has one
 `FailureFingerprint`. A path outside the root, a root-prefixed sibling and an absolute path that cannot be normalised

@@ -205,36 +205,67 @@ class DiagnosticPathsTest {
     }
 
     @Test
-    @DisplayName("a root-only message becomes a non-blank relative marker")
+    @DisplayName("a root-only message with or without a trailing separator becomes a non-blank relative marker")
     void rootOnlyMessageIsNotBlank() {
-        var diagnostic = new Diagnostic(null, null, null, "/worktree/one/",
+        var root = Path.of("/worktree/one");
+        var withSlash = new Diagnostic(null, null, null, "/worktree/one/",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+        var exact = new Diagnostic(null, null, null, "/worktree/one",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+        var delimited = new Diagnostic(null, null, null, "see (/worktree/one)",
                 Category.COMPILATION_ERROR, Severity.ERROR, null);
 
-        var result = DiagnosticPaths.relativize(diagnostic, Path.of("/worktree/one"));
+        var slashResult = DiagnosticPaths.relativize(withSlash, root);
+        var exactResult = DiagnosticPaths.relativize(exact, root);
+        var delimitedResult = DiagnosticPaths.relativize(delimited, root);
 
         assertAll("root-only message",
-                () -> assertEquals(".", result.diagnostic().message(), "a root-only message becomes a dot"),
-                () -> assertFalse(result.pathOutsideRoot(), "no file lies outside the root"));
+                () -> assertEquals(".", slashResult.diagnostic().message(),
+                        "a trailing-separator root message becomes a dot"),
+                () -> assertEquals(".", exactResult.diagnostic().message(),
+                        "an exact root message becomes a dot"),
+                () -> assertEquals("see (.)", delimitedResult.diagnostic().message(),
+                        "a root before a closing delimiter becomes a dot"),
+                () -> assertFalse(slashResult.pathOutsideRoot(), "no file lies outside the root"),
+                () -> assertFalse(exactResult.pathOutsideRoot(), "an exact root lies under the root"));
     }
 
     @Test
     @DisplayName("a root occurrence after path punctuation in an ancestor stays intact")
     void rootInsideAncestorTokenStaysIntact() {
         var root = Path.of("/work/plan");
-        var message = "/cache+/work/plan/src/App.java:1 boom";
-        var diagnostic = new Diagnostic(null, null, null, message,
+        var plus = "/cache+/work/plan/src/App.java:1 boom";
+        var semicolon = "/cache;/work/plan/src/App.java:1 boom";
+        var plusDiagnostic = new Diagnostic(null, null, null, plus,
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+        var semicolonDiagnostic = new Diagnostic(null, null, null, semicolon,
                 Category.COMPILATION_ERROR, Severity.ERROR, null);
         var control = new Diagnostic(null, null, null, "see /work/plan/src/App.java:1 boom",
                 Category.COMPILATION_ERROR, Severity.ERROR, null);
 
-        var result = DiagnosticPaths.relativize(diagnostic, root);
+        var plusResult = DiagnosticPaths.relativize(plusDiagnostic, root);
+        var semicolonResult = DiagnosticPaths.relativize(semicolonDiagnostic, root);
         var controlResult = DiagnosticPaths.relativize(control, root);
 
         assertAll("root inside an ancestor token",
-                () -> assertEquals(message, result.diagnostic().message(),
-                        "a root inside an ancestor token is kept"),
+                () -> assertEquals(plus, plusResult.diagnostic().message(),
+                        "a root after plus in an ancestor token is kept"),
+                () -> assertEquals(semicolon, semicolonResult.diagnostic().message(),
+                        "a root after a semicolon in an ancestor token is kept"),
                 () -> assertEquals("see src/App.java:1 boom", controlResult.diagnostic().message(),
                         "a token-start root is relativised"));
+    }
+
+    @Test
+    @DisplayName("a message path whose dot segments escape the root stays absolute")
+    void dotSegmentsEscapingRootStayAbsolute() {
+        var message = "Cannot read /work/plan/../shared/config.xml";
+        var diagnostic = new Diagnostic(null, null, null, message,
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+
+        var result = DiagnosticPaths.relativize(diagnostic, Path.of("/work/plan"));
+
+        assertEquals(message, result.diagnostic().message(), "an escaping dot-segment path stays absolute");
     }
 
     @Test

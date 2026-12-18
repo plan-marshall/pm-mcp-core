@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -84,6 +85,10 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     private static final String ALREADY_PRESENT = "already present";
     private static final String BUILD_ROW = "; build row ";
     private static final String FOR = " for ";
+    private static final Set<String> NON_SOURCE_FILE_NAMES = Set.of("pom.xml", "package.json", "pyproject.toml",
+            "Dockerfile", "Containerfile");
+    private static final Set<String> NON_SOURCE_SUFFIXES = Set.of(".adoc", ".md", ".txt", ".rst", ".yml", ".yaml",
+            ".json", ".toml", ".xml", ".properties");
     private static final BuildLogParsers PARSERS = BuildLogParsers.compiled();
 
     private final JobRecordStore records;
@@ -117,7 +122,8 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      * @param worktreeRoot             the root of the worktree the diagnostics were read in
      * @param baseWorktreeRoot         the root of the baseline worktree the base diagnostics were read in, or
      *                                 {@code null} when they share the plan worktree root (or are already relative)
-     * @param proofSource              the proof source of a baseline-red row
+     * @param proofSource              the proof source of a proof-backed baseline-red row; a fail-closed debt-only
+     *                                 row carries {@code baseline_debt_only} instead
      * @param mergeBase                the 40-hex merge base
      * @param baseCommit               the 40-hex base commit whose result proved the failures
      * @param baseDiagnostics          the base run's diagnostics, or {@code null} when the base result could not be
@@ -238,7 +244,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         try {
             return switch (job.fate()) {
                 case SUCCEEDED -> stampPassing(input);
-                case FAILED -> stampRed(input);
+                case FAILED -> stampRed(job, input);
                 case FAILED_UNPARSED, TIMED_OUT, CANCELLED, KILLED, INDETERMINATE, REFUSED ->
                     stampInterrupted(input, job.fate());
             };
@@ -262,9 +268,20 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             return new Outcome.Failed(message);
         }
         try {
-            boolean stamped = appendGateRowNow(input, outcomeOf(job.fate()));
-            return new Outcome.Failed(message + BUILD_ROW + (stamped ? STAMPED : ALREADY_PRESENT)
-                    + " recorded for " + input.gateKind());
+            var append = appendGateRowNow(input, outcomeOf(job.fate()));
+            var report = new StringBuilder(message)
+                    .append(BUILD_ROW)
+                    .append(append.stamped() ? STAMPED : ALREADY_PRESENT)
+                    .append(" recorded for ")
+                    .append(input.gateKind());
+            var refusal = append.refusal();
+            if (refusal != null) {
+                report.append("; the change ledger holds a refused row at line ")
+                        .append(append.refusedLine())
+                        .append(": ")
+                        .append(refusal.getMessage());
+            }
+            return new Outcome.Failed(report.toString());
         } catch (RuntimeException rowFailure) {
             return new Outcome.Failed(message + BUILD_ROW + "could not be recorded: " + rowFailure.getMessage());
         }
@@ -286,10 +303,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     private static GateFacts deriveFacts(JobRecord job, GateInput input) {
         var staleReport = input.coverageReportModifiedAt() != null
                 && input.coverageReportModifiedAt().isBefore(jobStarted(job));
-        Predicate<String> requiresCoverage = path -> input.routePrecedence().classify(path)
-                .map(claim -> claim.entry().role() == BuildMapRole.PRODUCTION
-                        || claim.entry().role() == BuildMapRole.TEST)
-                .orElse(true);
+        Predicate<String> requiresCoverage = path -> requiresCoverage(path, input.routePrecedence());
         var uncovered = UncoveredChanges.join(input.coverageLineRecords(), input.changedLines(),
                 input.worktreeRoot(), staleReport, requiresCoverage);
         var moduleDirectories = input.footprintModules().stream()
@@ -302,6 +316,22 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 .withSideState(SideStateFilter.filter(input.ignoredPaths(), moduleDirectories))
                 .withUncoveredChanges(uncovered)
                 .withDiagnosticPathsOutsideRoot(Math.toIntExact(outsideRoot));
+    }
+
+    private static boolean requiresCoverage(String path, RoutePrecedence routePrecedence) {
+        return routePrecedence.classify(path)
+                .map(claim -> claim.entry().role() == BuildMapRole.PRODUCTION
+                        || claim.entry().role() == BuildMapRole.TEST)
+                .orElseGet(() -> !isKnownNonSource(path));
+    }
+
+    private static boolean isKnownNonSource(String path) {
+        int slash = path.lastIndexOf('/');
+        String name = slash >= 0 ? path.substring(slash + 1) : path;
+        if (NON_SOURCE_FILE_NAMES.contains(name)) {
+            return true;
+        }
+        return NON_SOURCE_SUFFIXES.stream().anyMatch(name::endsWith);
     }
 
     private static Instant jobStarted(JobRecord job) {
@@ -389,7 +419,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         }
     }
 
-    private Outcome stampRed(GateInput input) {
+    private Outcome stampRed(JobRecord job, GateInput input) {
         var problem = populationProblem(input, false);
         if (problem != null) {
             return stampFailedGateRow(input, "gate_facts persisted; failed build row ",
@@ -417,27 +447,38 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                     " recorded without a baseline_red row; " + factsText);
         }
         var modules = input.derived().modules();
-        try (var transaction = lockManager.openTransaction()) {
-            transaction.acquire(ledgerScope.lockKey());
-            var snapshot = snapshot(ledger.read(transaction));
-            if (snapshot.refusal() != null) {
-                return refusalOutcome(input, transaction, snapshot, Fate.FAILED);
+        boolean baselineProofDurable = false;
+        try {
+            try (var transaction = lockManager.openTransaction()) {
+                transaction.acquire(ledgerScope.lockKey());
+                var snapshot = snapshot(ledger.read(transaction));
+                if (snapshot.refusal() != null) {
+                    return refusalOutcome(input, transaction, snapshot, Fate.FAILED);
+                }
+                var latest = latestGateRow(snapshot.rows(), input.gateKind());
+                boolean alreadyStamped = latest != null && latest.kind() == Kind.BASELINE_RED
+                        && input.worktreeSha().equals(latest.worktreeSha()) && covers(latest, modules);
+                Optional<ChangeLedgerRecord> maybeRow = alreadyStamped ? Optional.empty()
+                        : BaselineRedRow.fromVerdict(BaselineRedRow.RowSpec.builder()
+                        .gateKind(input.gateKind()).worktreeSha(input.worktreeSha()).modules(modules)
+                        .mergeBase(input.mergeBase()).baseCommit(input.baseCommit())
+                        .proofSource(input.proofSource()).recordedAt(Instant.now(clock)).build(), verdict);
+                if (maybeRow.isPresent()) {
+                    appendIn(transaction, maybeRow.get());
+                }
+                baselineProofDurable = alreadyStamped || maybeRow.isPresent();
+                return new Outcome.Done("gate_facts persisted; baseline_red row "
+                        + (maybeRow.isPresent() ? STAMPED : ALREADY_PRESENT) + FOR + input.gateKind()
+                        + " at " + input.worktreeSha() + "; assurance_verdict: degraded; baseline diagnostics: "
+                        + verdict.baseline().size() + "; " + baselineDebtReport(verdict) + "; " + factsText);
             }
-            var latest = latestGateRow(snapshot.rows(), input.gateKind());
-            boolean alreadyStamped = latest != null && latest.kind() == Kind.BASELINE_RED
-                    && input.worktreeSha().equals(latest.worktreeSha()) && covers(latest, modules);
-            Optional<ChangeLedgerRecord> maybeRow = alreadyStamped ? Optional.empty()
-                    : BaselineRedRow.fromVerdict(BaselineRedRow.RowSpec.builder()
-                    .gateKind(input.gateKind()).worktreeSha(input.worktreeSha()).modules(modules)
-                    .mergeBase(input.mergeBase()).baseCommit(input.baseCommit())
-                    .proofSource(input.proofSource()).recordedAt(Instant.now(clock)).build(), verdict);
-            if (maybeRow.isPresent()) {
-                appendIn(transaction, maybeRow.get());
+        } catch (RuntimeException e) {
+            if (baselineProofDurable) {
+                return new Outcome.Failed(
+                        "the change-ledger row of %s failed; the baseline_red row remains authoritative: %s"
+                                .formatted(job.jobId(), e.getMessage()));
             }
-            return new Outcome.Done("gate_facts persisted; baseline_red row "
-                    + (maybeRow.isPresent() ? STAMPED : ALREADY_PRESENT) + FOR + input.gateKind()
-                    + " at " + input.worktreeSha() + "; assurance_verdict: degraded; baseline diagnostics: "
-                    + verdict.baseline().size() + "; " + baselineDebtReport(verdict) + "; " + factsText);
+            throw e;
         }
     }
 
@@ -496,16 +537,19 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         }
     }
 
-    private boolean appendGateRowNow(GateInput input, ChangeLedgerRecord.Outcome outcome) {
+    private record RecoveryAppend(boolean stamped, @Nullable StoreRefusal refusal, long refusedLine) {
+    }
+
+    private RecoveryAppend appendGateRowNow(GateInput input, ChangeLedgerRecord.Outcome outcome) {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(ledgerScope.lockKey());
             var snapshot = snapshot(ledger.read(transaction));
             var latest = latestGateRow(snapshot.rows(), input.gateKind());
             if (alreadyStampedGateRow(latest, input, outcome)) {
-                return false;
+                return new RecoveryAppend(false, snapshot.refusal(), snapshot.refusedLine());
             }
             appendIn(transaction, buildGateRow(input, outcome));
-            return true;
+            return new RecoveryAppend(true, snapshot.refusal(), snapshot.refusedLine());
         }
     }
 

@@ -185,41 +185,43 @@ class BaselineRedRowTest {
     }
 
     @Test
-    @DisplayName("a fail-closed debt-only red stamps its proof-backed baseline_red row")
-    void failClosedDebtOnlyRedStampsRow() {
+    @DisplayName("a fail-closed debt-only red stamps its baseline_debt_only provenance")
+    void failClosedDebtOnlyRedStampsRow(@TempDir Path base) throws Exception {
         var mergeBase = commit();
         var baseCommit = commit();
         var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
                 .planDiagnostics(List.of()).baseDiagnostics(null)
                 .coverageFailures(List.of(new CoverageFailure("untouched", false))).build());
 
-        var row = BaselineRedRow.fromVerdict(
+        var stored = append(base, BaselineRedRow.fromVerdict(
                 spec("coverage", digest(), List.of("pm-core"), mergeBase, baseCommit,
-                        ProofSource.LOCAL_MERGE_BASE_BUILD, instant()), verdict);
+                        ProofSource.LOCAL_MERGE_BASE_BUILD, instant()), verdict).orElseThrow());
 
         assertAll("fail-closed debt-only red",
                 () -> assertTrue(verdict.failClosed(), "the verdict is fail-closed"),
-                () -> assertTrue(row.isPresent(), "the debt-only row is stamped without base evidence"),
-                () -> assertEquals(mergeBase, row.orElseThrow().baseline().mergeBase(),
-                        "the row names its merge base"),
-                () -> assertEquals(baseCommit, row.orElseThrow().baseline().baseCommit(),
-                        "the row names its base commit"),
-                () -> assertEquals(ProofSource.LOCAL_MERGE_BASE_BUILD,
-                        row.orElseThrow().baseline().proofSource(), "the row names its proof source"));
+                () -> assertEquals(mergeBase, stored.baseline().mergeBase(), "the row names its merge base"),
+                () -> assertEquals(baseCommit, stored.baseline().baseCommit(), "the row names its base commit"),
+                () -> assertEquals(ProofSource.BASELINE_DEBT_ONLY, stored.baseline().proofSource(),
+                        "the row names debt-only provenance"));
     }
 
     @Test
-    @DisplayName("non-Maven test-count summaries do not explain a baseline_red row")
+    @DisplayName("Maven, Gradle, Jest and pytest summaries do not explain a baseline_red row")
     void nonMavenTestCountSummariesDoNotExplainRed() {
         var gradle = new Diagnostic(null, null, null, "5 tests completed, 2 failed",
                 Category.TEST_FAILURE, Severity.ERROR, null);
         var jest = new Diagnostic(null, null, null, "Tests: 1 failed, 2 total",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var pytest = new Diagnostic(null, null, null, "1 failed in 2.00s",
                 Category.TEST_FAILURE, Severity.ERROR, null);
         var gradleVerdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
                 .planDiagnostics(List.of(gradle)).baseDiagnostics(List.of(gradle))
                 .coverageFailures(List.of()).build());
         var jestVerdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
                 .planDiagnostics(List.of(jest)).baseDiagnostics(List.of(jest))
+                .coverageFailures(List.of()).build());
+        var pytestVerdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(pytest)).baseDiagnostics(List.of(pytest))
                 .coverageFailures(List.of()).build());
 
         assertAll("non-Maven summaries",
@@ -228,7 +230,27 @@ class BaselineRedRowTest {
                         gradleVerdict).isEmpty(), "a Gradle summary proves no red"),
                 () -> assertTrue(BaselineRedRow.fromVerdict(
                         spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
-                        jestVerdict).isEmpty(), "a Jest summary proves no red"));
+                        jestVerdict).isEmpty(), "a Jest summary proves no red"),
+                () -> assertTrue(BaselineRedRow.fromVerdict(
+                        spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
+                        pytestVerdict).isEmpty(), "a pytest summary proves no red"));
+    }
+
+    @Test
+    @DisplayName("error prose mentioning a pytest count still explains a baseline_red row")
+    void pytestErrorProseExplainsRed() {
+        var prose = new Diagnostic(null, null, null,
+                "Connection pool exhausted: 1 failed acquisition in 2s",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(prose)).baseDiagnostics(List.of(prose))
+                .coverageFailures(List.of()).build());
+
+        var row = BaselineRedRow.fromVerdict(
+                spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
+                verdict);
+
+        assertTrue(row.isPresent(), "error prose is no test-count summary");
     }
 
     @Test

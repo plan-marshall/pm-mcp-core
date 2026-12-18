@@ -324,7 +324,12 @@ Instant recordedAt) {
             /** The provider's CI result of the same check on the base commit. */
             CI_BASE_RESULT("ci_base_result"),
             /** A build of the merge base in the baseline scratch worktree. */
-            LOCAL_MERGE_BASE_BUILD("local_merge_base_build");
+            LOCAL_MERGE_BASE_BUILD("local_merge_base_build"),
+            /**
+             * No base result or build was obtained; the row rests solely on the unchanged-module coverage debt of a
+             * fail-closed, debt-only red.
+             */
+            BASELINE_DEBT_ONLY("baseline_debt_only");
 
             private final String wireName;
 
