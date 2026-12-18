@@ -184,11 +184,11 @@ class EffectiveConfigurationResolverTest {
         var resolution = EffectiveConfigurationResolver.resolve(List.of(projectReading, workflowReading),
                 operatorReading, Map.of(), Map.of(), Map.of());
 
-        assertSame(entry(resolution, "local-config.epic.auto_start").source(), EffectiveConfigurationResolver.Source.DEFAULT,
+        assertSame(EffectiveConfigurationResolver.Source.DEFAULT, entry(resolution, "local-config.epic.auto_start").source(),
                 "A local key should ignore the team reading");
-        assertSame(entry(resolution, "local-config.epic.parallelization_scope").source(), EffectiveConfigurationResolver.Source.DEFAULT,
+        assertSame(EffectiveConfigurationResolver.Source.DEFAULT, entry(resolution, "local-config.epic.parallelization_scope").source(),
                 "A local key should not read the team chain");
-        assertSame(entry(resolution, "project.branch_prefix").source(), EffectiveConfigurationResolver.Source.DEFAULT,
+        assertSame(EffectiveConfigurationResolver.Source.DEFAULT, entry(resolution, "project.branch_prefix").source(),
                 "A team key should ignore the operator reading");
         assertEquals("feature/", entry(resolution, "project.branch_prefix").value().text().orElseThrow(),
                 "A team key should keep its compiled default");
