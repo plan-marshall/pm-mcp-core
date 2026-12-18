@@ -479,20 +479,19 @@ public class OwnWordsInterpretation {
      * @param queueTaskId the interpreting task, {@code qt-} and 16 hex digits
      * @param harness     the harness of the interpreting task
      * @param model       the model of the interpreting task
-     * @param effort      the effort of the interpreting task
+     * @param effort      the effort of the interpreting task, or {@code null} where the default effort applies
      * @since 0.1
      */
     @Builder
-    public record TaskIdentity(String queueTaskId, String harness, String model, String effort) {
+    public record TaskIdentity(String queueTaskId, String harness, String model, @Nullable String effort) {
 
         /**
-         * @throws NullPointerException if a component is {@code null}
+         * @throws NullPointerException if a required component is {@code null}
          */
         public TaskIdentity {
             Objects.requireNonNull(queueTaskId, "queueTaskId");
             Objects.requireNonNull(harness, "harness");
             Objects.requireNonNull(model, "model");
-            Objects.requireNonNull(effort, "effort");
         }
     }
 

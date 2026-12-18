@@ -84,7 +84,7 @@ class WaiverRequestAnswerTest {
     }
 
     @Test
-    @DisplayName("decline answers the request with the outcome declined and the remediation goes on")
+    @DisplayName("decline answers the request with the outcome declined and ends remediation")
     void declineAnswersTheRequest() {
         var request = request();
         var answered = act();

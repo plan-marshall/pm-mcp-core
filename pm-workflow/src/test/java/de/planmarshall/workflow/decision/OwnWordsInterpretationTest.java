@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -364,6 +365,21 @@ class OwnWordsInterpretationTest {
                             "the choice names the result kind"),
                     () -> assertEquals(checked.measurements(), line.measurements(),
                             "the server checks ride as measurements"));
+        }
+
+        @Test
+        @DisplayName("the task identity accepts a null effort for the default effort")
+        void taskIdentityAcceptsDefaultEffort() {
+            var harness = CoreGenerators.lowerCaseWords(3, 10).next();
+            var model = CoreGenerators.lowerCaseWords(3, 10).next();
+
+            var task = OwnWordsInterpretation.TaskIdentity.builder().queueTaskId(QUEUE_TASK).harness(harness)
+                    .model(model).effort(null).build();
+
+            assertAll("A null effort stays the default effort",
+                    () -> assertEquals(harness, task.harness(), "the task identity keeps the harness"),
+                    () -> assertEquals(model, task.model(), "the task identity keeps the model"),
+                    () -> assertNull(task.effort(), "the default effort stays null"));
         }
 
         @Test
