@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableSet;
@@ -307,14 +308,19 @@ List<FileRanges> files) {
     private record Joined(List<String> fileNotReported, List<String> noLineData, List<FileRanges> derivedFiles) {
     }
 
+    private record JoinIndex(Map<String, FileLines> reported, Set<String> ambiguous,
+            Map<String, Long> changedSuffixCounts, Map<String, Long> unreportedSuffixCounts) {
+    }
+
     private static Joined joinRequired(CoverageLineRecords lineRecords,
             TreeMap<String, NavigableSet<Integer>> required, Set<String> allChangedPaths) {
+        var index = joinIndex(lineRecords.files(), lineRecords.ambiguousFiles(), allChangedPaths);
         var fileNotReported = new ArrayList<String>();
         var noLineData = new ArrayList<String>();
         var derivedFiles = new ArrayList<FileRanges>();
         for (var entry : required.entrySet()) {
             String path = entry.getKey();
-            Optional<FileLines> reportedOpt = resolveFileLines(lineRecords, path, allChangedPaths);
+            Optional<FileLines> reportedOpt = resolveFileLines(index, path);
             if (reportedOpt.isEmpty()) {
                 fileNotReported.add(path);
             } else if (!reportedOpt.get().hasLineData()) {
@@ -329,37 +335,73 @@ List<FileRanges> files) {
         return new Joined(fileNotReported, noLineData, derivedFiles);
     }
 
-    private static Optional<FileLines> resolveFileLines(CoverageLineRecords lineRecords, String changedPath,
+    private static JoinIndex joinIndex(Map<String, FileLines> reported, Set<String> ambiguous,
             Set<String> allChangedPaths) {
-        for (String ambiguousKey : lineRecords.ambiguousFiles()) {
-            if (changedPath.equals(ambiguousKey) || changedPath.endsWith("/" + ambiguousKey)) {
-                return Optional.empty();
+        var unreported = new ArrayList<String>();
+        for (String path : allChangedPaths) {
+            if (!reported.containsKey(path)) {
+                unreported.add(path);
             }
         }
-        Map<String, FileLines> reported = lineRecords.files();
+        return new JoinIndex(reported, ambiguous, suffixCounts(allChangedPaths), suffixCounts(unreported));
+    }
+
+    /**
+     * Counts every path itself and each of its suffixes beginning after a slash, so a suffix competition lookup is a
+     * single map read rather than a scan over the changed paths per required file.
+     */
+    private static Map<String, Long> suffixCounts(Collection<String> paths) {
+        var counts = new HashMap<String, Long>();
+        for (String path : paths) {
+            counts.merge(path, 1L, Long::sum);
+            for (int index = 0; index < path.length(); index++) {
+                if (path.charAt(index) == '/' && index + 1 < path.length()) {
+                    counts.merge(path.substring(index + 1), 1L, Long::sum);
+                }
+            }
+        }
+        return counts;
+    }
+
+    private static Optional<FileLines> resolveFileLines(JoinIndex index, String changedPath) {
+        if (isAmbiguous(index.ambiguous(), changedPath)) {
+            return Optional.empty();
+        }
+        var reported = index.reported();
         FileLines exact = reported.get(changedPath);
         if (exact != null) {
-            long competingWithoutExactKey = allChangedPaths.stream()
-                    .filter(candidate -> !candidate.equals(changedPath))
-                    .filter(candidate -> candidate.endsWith("/" + changedPath))
-                    .filter(candidate -> !reported.containsKey(candidate))
-                    .count();
+            long competingWithoutExactKey = index.unreportedSuffixCounts().getOrDefault(changedPath, 0L);
             return competingWithoutExactKey == 0 ? Optional.of(exact) : Optional.empty();
         }
         List<Map.Entry<String, FileLines>> suffixMatches = new ArrayList<>();
-        for (var entry : reported.entrySet()) {
-            if (changedPath.endsWith("/" + entry.getKey())) {
-                suffixMatches.add(entry);
+        for (int position = 0; position < changedPath.length(); position++) {
+            if (changedPath.charAt(position) == '/' && position + 1 < changedPath.length()) {
+                String key = changedPath.substring(position + 1);
+                FileLines lines = reported.get(key);
+                if (lines != null) {
+                    suffixMatches.add(Map.entry(key, lines));
+                }
             }
         }
         if (suffixMatches.size() != 1) {
             return Optional.empty();
         }
         String reportKey = suffixMatches.getFirst().getKey();
-        long matchingChangedCount = allChangedPaths.stream()
-                .filter(candidate -> candidate.equals(reportKey) || candidate.endsWith("/" + reportKey))
-                .count();
+        long matchingChangedCount = index.changedSuffixCounts().getOrDefault(reportKey, 0L);
         return matchingChangedCount == 1 ? Optional.of(suffixMatches.getFirst().getValue()) : Optional.empty();
+    }
+
+    private static boolean isAmbiguous(Set<String> ambiguous, String changedPath) {
+        if (ambiguous.contains(changedPath)) {
+            return true;
+        }
+        for (int position = 0; position < changedPath.length(); position++) {
+            if (changedPath.charAt(position) == '/' && position + 1 < changedPath.length()
+                    && ambiguous.contains(changedPath.substring(position + 1))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static List<LineRange> toRanges(Collection<Integer> changedLines, NavigableSet<Integer> uncoveredLines) {

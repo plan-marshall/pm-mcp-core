@@ -42,6 +42,7 @@ import de.planmarshall.core.build.TestCounts;
 import de.planmarshall.core.build.UncoveredChanges;
 import de.planmarshall.core.discovery.RoutePrecedence;
 import de.planmarshall.core.domain.BuildMapRole;
+import de.planmarshall.core.domain.CanonicalBuildVerb;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
@@ -82,6 +83,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
 
     private static final String STAMPED = "stamped";
     private static final String ALREADY_PRESENT = "already present";
+    private static final BuildLogParsers PARSERS = BuildLogParsers.compiled();
 
     private final JobRecordStore records;
     private final LockManager lockManager;
@@ -286,7 +288,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         Predicate<String> requiresCoverage = path -> input.routePrecedence().classify(path)
                 .map(claim -> claim.entry().role() == BuildMapRole.PRODUCTION
                         || claim.entry().role() == BuildMapRole.TEST)
-                .orElse(false);
+                .orElse(true);
         var uncovered = UncoveredChanges.join(input.coverageLineRecords(), input.changedLines(),
                 input.worktreeRoot(), staleReport, requiresCoverage);
         var moduleDirectories = input.footprintModules().stream()
@@ -309,7 +311,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     private static @Nullable String populationProblem(GateInput input, boolean testEvidenceRequired) {
         var population = FootprintLabels.evaluate(input.parsedBuild().examinedPopulation(),
                 input.footprintModules());
-        boolean testEvidence = !testEvidenceRequired || !"module-tests".equals(input.gateKind())
+        boolean testEvidence = !testEvidenceRequired || !CanonicalBuildVerb.MODULE_TESTS.wire().equals(input.gateKind())
                 || (input.parsedBuild().testCounts() instanceof TestCounts.Measured
                 && !input.parsedBuild().noTestsRan());
         if (!population.passed()) {
@@ -552,7 +554,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     }
 
     private static boolean isTestCountSummary(Diagnostic diagnostic) {
-        return diagnostic.file() == null && diagnostic.message().startsWith("Tests run:");
+        return PARSERS.isTestCountSummary(diagnostic);
     }
 
     private static String baselineDebtReport(BaselineVerdict verdict) {

@@ -74,5 +74,5 @@ port; the difference is recorded here.
 
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, item 3]
 * Developer guide: link:../../developer/core-build.adoc[`core.build` § The test-scope divergence and the recorded skips]
-* Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1
+* Work package: link:../../../../doc/plans/README.adoc[the closed `build-parsers-and-gate-honesty` package], task 1
 * Original: `plan-marshall` `script-shared/scripts/build/_test_scope_divergence.py` at `88fcfc9ef`

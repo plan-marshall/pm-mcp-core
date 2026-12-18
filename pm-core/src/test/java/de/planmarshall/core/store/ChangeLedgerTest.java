@@ -432,6 +432,53 @@ class ChangeLedgerTest {
         }
 
         @Test
+        @DisplayName("modules are refused on a kind outside build and baseline_red")
+        void modulesRefusedOnOtherKinds() {
+            var schemaDocument = document(ChangeLedgerRecord.builder().kind(Kind.CHANGE).worktreeSha(DIGEST)
+                    .worktreeShaVersion(1).commitSha(COMMIT).changeOrigin(ChangeOrigin.PLAN_CHANGE)
+                    .recordedAt(recordedAt).build());
+            var withModules = withList(schemaDocument, "modules", List.of("pm-core"));
+
+            assertAll("modules on another kind",
+                    () -> assertEquals(List.of("pm-core"),
+                            buildRowWith(builder -> builder.modules(List.of("pm-core"))).modules(),
+                            "a build row accepts its module scope"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> ChangeLedgerRecord.builder().kind(Kind.CHANGE).worktreeSha(DIGEST)
+                                    .worktreeShaVersion(1).modules(List.of("pm-core")).recordedAt(recordedAt).build(),
+                            "the record refuses modules on a change row"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(writeDocument(withModules)),
+                            "the codec refuses modules on a change row"),
+                    () -> assertEquals(List.of(), schemaErrors(schemaDocument),
+                            "the unmutated change row validates"),
+                    () -> assertFalse(schemaErrors(withModules).isEmpty(),
+                            "the schema refuses modules on a change row"));
+        }
+
+        @Test
+        @DisplayName("blank and duplicate modules are refused by record, codec and schema")
+        void blankAndDuplicateModulesRefused() {
+            var document = withList(document(buildRow()), "modules", List.of("pm-core"));
+            var blank = withList(document, "modules", List.of(" "));
+            var duplicate = withList(document, "modules", List.of("pm-core", "pm-core"));
+
+            assertAll("blank and duplicate modules",
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> buildRowWith(builder -> builder.modules(List.of(" "))),
+                            "the record refuses a blank module"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> buildRowWith(builder -> builder.modules(List.of("pm-core", "pm-core"))),
+                            "the record refuses a duplicate module"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(writeDocument(blank)),
+                            "the codec refuses a blank module"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(writeDocument(duplicate)),
+                            "the codec refuses a duplicate module"),
+                    () -> assertFalse(schemaErrors(blank).isEmpty(), "the schema refuses a blank module"),
+                    () -> assertFalse(schemaErrors(duplicate).isEmpty(),
+                            "the schema refuses a duplicate module"));
+        }
+
+        @Test
         @DisplayName("a non-build row carrying a build-only member is refused by record, codec and schema")
         @SuppressWarnings("java:S5778")
         // each assertThrows lambda builds the value under test, by design

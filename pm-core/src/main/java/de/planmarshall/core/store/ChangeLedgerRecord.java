@@ -78,8 +78,8 @@ Instant recordedAt) {
     /** The hash version of {@code worktree_sha}. */
     public static final int WORKTREE_SHA_VERSION = 1;
 
-    private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
-    private static final Pattern SHA1 = Pattern.compile("[0-9a-f]{40}");
+    static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
+    static final Pattern SHA1 = Pattern.compile("[0-9a-f]{40}");
     private static final Pattern JOB_ID = Pattern.compile("[bcgp]-[0-9a-f]{16}");
     private static final Pattern GATE_KIND = Pattern.compile(
             "(compile|test-compile|module-tests|integration-tests|e2e|coverage|quality-gate|arch-gate|verify|ci_check:[\\x20-\\x7E]{1,128})");

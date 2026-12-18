@@ -567,6 +567,24 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
+    @DisplayName("an unclaimed changed source file makes the uncovered-changes join degraded")
+    void unclaimedChangedFileIsDegraded() {
+        var input = inputBuilder(passingBuild())
+                .changedLines(ChangedLineSet.of(Map.of("scripts/tool.sh", Set.of(3)))).build();
+
+        settle(step(input), Fate.TIMED_OUT);
+
+        var facts = records.read(job).orElseThrow().gateFacts();
+        assertAll("unclaimed changed file",
+                () -> assertTrue(facts.contains("\"status\":\"not_derived\""),
+                        "unclaimed changed file makes the join not_derived"),
+                () -> assertTrue(facts.contains("scripts/tool.sh"),
+                        "the unclaimed file is named as unresolved"),
+                () -> assertTrue(facts.contains("\"reason\":\"file_not_reported\""),
+                        "the reason is file_not_reported"));
+    }
+
+    @Test
     @DisplayName("a failure present on the base is baseline and one baseline_debt finding per module is reported")
     void baselineFailureAndDebtPerModule() {
         var failure = diagnostic();

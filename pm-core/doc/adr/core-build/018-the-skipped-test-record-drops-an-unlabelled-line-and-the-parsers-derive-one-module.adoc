@@ -81,4 +81,4 @@ Gradle parser records `class + " > " + name`, so the class prefix keeps the name
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, item 3]
 * Schema: link:../../../src/main/resources/de/planmarshall/core/store/job-record.schema.json[`job-record.schema.json` § `gate_facts.skipped_tests`]
 * Developer guide: link:../../developer/core-build.adoc#_the_test_scope_divergence_and_the_recorded_skips[`core.build` § The test-scope divergence and the recorded skips]
-* Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1
+* Work package: link:../../../../doc/plans/README.adoc[the closed `build-parsers-and-gate-honesty` package], task 1

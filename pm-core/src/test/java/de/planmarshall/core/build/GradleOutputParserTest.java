@@ -60,6 +60,19 @@ class GradleOutputParserTest extends ParsedBuildPortedTest {
     }
 
     @Test
+    @DisplayName("a skipped test in a nested Gradle project keeps the full project path label")
+    void skippedTestInNestedProjectKeepsFullPath() {
+        var logText = String.join("\n",
+                "> Task :subprojects:app-core:test",
+                "com.example.SkippedTest > off SKIPPED");
+
+        var build = GradleOutputParser.parse(logText);
+
+        assertEquals(List.of(new SkippedTest("subprojects:app-core", "com.example.SkippedTest > off", null)),
+                build.skippedTests(), "the nested skipped-test module keeps the full path");
+    }
+
+    @Test
     @DisplayName("an outcome-suffixed task line names its module and clears the test context")
     void outcomeSuffixedTaskLineNamesItsModule() {
         var logText = String.join("\n",

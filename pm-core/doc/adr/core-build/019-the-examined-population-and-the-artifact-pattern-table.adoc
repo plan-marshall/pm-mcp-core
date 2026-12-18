@@ -72,8 +72,9 @@ outline had to reuse it for the examined population or record here why the popul
    segments), and the root project's tasks (`:test`) are `root`. A run with `-x test` that printed only compile tasks
    marks those modules as compiled (so compile-only runs can satisfy a compile population check) while certifying no
    test execution; non-executed outcomes (`NO-SOURCE`, `SKIPPED`) and cleaning/packaging tasks (`:app:clean`,
-   `:app:jar`) examine no module and name none. The skipped-test context reads the same test-task predicate and
-   non-executed exclusion.
+   `:app:jar`) examine no module and name none. The skipped-test context reads the same test-task predicate, the same
+   non-executed exclusion and the same full project-path label rule (`:subprojects:app-core:test` gives
+   `subprojects:app-core`).
 ** Jest: each `PASS` suite header, and each `FAIL` suite header whose block did not fail before running a test (never
    `Test suite failed to run`, empty-suite errors, or a `FAIL` header without executed tests), module = the first
    non-empty segment of the suite path (`root` when the path carries no directory segment). A suite under `tests/unit/`
