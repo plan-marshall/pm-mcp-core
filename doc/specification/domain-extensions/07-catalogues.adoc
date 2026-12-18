@@ -258,7 +258,7 @@ member and its value. Team-settable members stay in their team files and are not
 |every member
 |patch
 |discovery, build-log and coverage parsers
-|`build-system-v1.schema.json` of `pm-core` (`domain/`), to be created
+|`build-system-v1.schema.json` of `pm-core` (`buildsystem/`)
 
 |Language servers (<<catalogue-language-servers>>)
 |`language_id`
@@ -268,7 +268,7 @@ member and its value. Team-settable members stay in their team files and are not
 |every member
 |patch
 |none: the one LSP client
-|`language-server-v1.schema.json` of `pm-runtime`, to be created
+|`language-server-v1.schema.json` of `pm-runtime` (`lsp/`)
 
 |Local MCP server templates (<<catalogue-server-templates>>)
 |`template_id`
