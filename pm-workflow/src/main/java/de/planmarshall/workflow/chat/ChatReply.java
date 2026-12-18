@@ -294,11 +294,12 @@ public final class ChatReply implements ChatReplySink {
     }
 
     private void askStop() {
-        switch (stopPort.stop(new StopRequest(chat.chatId(), chat.role(), turn.turnId()))) {
-            case ChatReplyStopPort.StopResult.Stopped _ -> {
-            }
-            case ChatReplyStopPort.StopResult.Refused refused -> throw new IllegalStateException(
-                    "The reply's stop was refused: " + refused.reason());
+        var refusal = switch (stopPort.stop(new StopRequest(chat.chatId(), chat.role(), turn.turnId()))) {
+            case ChatReplyStopPort.StopResult.Stopped _ -> "";
+            case ChatReplyStopPort.StopResult.Refused result -> result.reason();
+        };
+        if (!refusal.isEmpty()) {
+            throw new IllegalStateException("The reply's stop was refused: " + refusal);
         }
     }
 

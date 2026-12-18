@@ -160,7 +160,6 @@ class ChatReplyTest {
         var events = capturingEvents(deltas, new ArrayList<>(), new ArrayList<>());
         var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
         var password = "s".repeat(600);
-        var url = "https://deploy:" + password + "@registry.example/pkg ";
         reply.begin();
 
         reply.accept(text(1, "see https://deploy:" + password.substring(0, 300)));

@@ -308,12 +308,11 @@ public final class ChatTranscriptStore {
         for (int index = lines.size() - 1; index >= 0; index--) {
             var range = lines.get(index);
             var turn = ChatTurnCodec.read(path, Arrays.copyOfRange(content.get(), range[0], range[1]));
-            if (before != null && turn.turnId().number().compareTo(before.number()) >= 0) {
-                continue;
-            }
-            selected.add(turn);
-            if (selected.size() > bound) {
-                break;
+            if (before == null || turn.turnId().number().compareTo(before.number()) < 0) {
+                selected.add(turn);
+                if (selected.size() > bound) {
+                    break;
+                }
             }
         }
         Collections.reverse(selected);

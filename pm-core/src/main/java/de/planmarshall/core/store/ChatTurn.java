@@ -114,11 +114,9 @@ public record ChatTurn(TurnId turnId, Kind kind, Status status, Format format, b
         if (untrusted && format != Format.PLAIN) {
             throw new IllegalArgumentException("An untrusted turn is plain text, not " + format.wireName());
         }
-        if (model != null) {
-            if (model.isBlank() || model.length() > MODEL_BOUND) {
-                throw new IllegalArgumentException(
-                        "A model identifier has 1 to %d characters: %s".formatted(MODEL_BOUND, model));
-            }
+        if (model != null && (model.isBlank() || model.length() > MODEL_BOUND)) {
+            throw new IllegalArgumentException(
+                    "A model identifier has 1 to %d characters: %s".formatted(MODEL_BOUND, model));
         }
         if (status == Status.FAILED && reason == null) {
             throw new IllegalArgumentException("A failed turn carries its reason");
