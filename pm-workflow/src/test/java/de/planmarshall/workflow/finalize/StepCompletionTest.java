@@ -221,7 +221,7 @@ class StepCompletionTest {
                     () -> assertTrue(result.complete(), "a waived step satisfies the position"),
                     () -> assertTrue(result.waivedSteps().contains(step.name()),
                             "the result names the waived step"),
-                    () -> assertTrue(result.missingSteps().isEmpty(), "no step is missing"),
+                    () -> assertTrue(result.missingSteps().isEmpty(), "no step is missing from the position check"),
                     () -> assertFalse(StepCompletion.satisfiesBarrierPredicate(waived),
                             "a waived step never satisfies a barrier predicate by itself"));
         }

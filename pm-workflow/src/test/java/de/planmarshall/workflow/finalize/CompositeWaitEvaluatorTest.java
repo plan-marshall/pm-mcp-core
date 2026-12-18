@@ -228,7 +228,7 @@ class CompositeWaitEvaluatorTest {
                     () -> assertEquals(CompositeWaitEvaluator.REMEDIATE_REVIEW, hard.targetState(),
                             "missing evidence routes to review remediation"),
                     () -> assertEquals(CompositeOutcome.BOT_NO_UNREVIEWED_COMMIT, noUnreviewed.outcome(),
-                            "a no-unreviewed-commit notice settles bot_no_unreviewed_commit"),
+                            "a no-unreviewed-commit notice settles that outcome"),
                     () -> assertEquals(CompositeWaitEvaluator.REVIEW_FULL_TRIGGER, noUnreviewed.targetState(),
                             "the full trigger state is posted once"),
                     () -> assertTrue(pending.keepWaiting(), "a pending bot keeps the wait"),
