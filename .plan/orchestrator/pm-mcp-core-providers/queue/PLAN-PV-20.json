@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-CL-58",
-  "slug": "security-calibration",
-  "workstream": "WS-09",
+  "id": "PLAN-PV-20",
+  "slug": "git-fetch-credential",
+  "workstream": "WS-01",
   "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 58
+  "seq": 20
 }

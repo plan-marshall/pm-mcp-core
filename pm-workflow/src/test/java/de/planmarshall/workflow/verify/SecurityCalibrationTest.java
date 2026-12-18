@@ -1,0 +1,422 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.verify;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.findings.Finding;
+import de.planmarshall.core.findings.FindingSourceKind;
+import de.planmarshall.core.findings.Severity;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.ast.CallValue;
+import de.planmarshall.workflow.verify.SecurityCalibration.Cap;
+import de.planmarshall.workflow.verify.SecurityCalibration.PlanBuildJob;
+
+/**
+ * The security-audit calibration (Phase Workflows § Security Audit Calibration, items 2 and 3) and the
+ * {@code security_severity_caps} declaration of the finalize phase unit.
+ */
+// Fixture paths, job ids, plan ids and closed vocabulary values are contract literals of these tests.
+@EnableGeneratorController
+@DisplayName("Security calibration")
+class SecurityCalibrationTest {
+
+    private static final String JOB_ID = "b-0123456789abcdef";
+    private static final String FAILED_TEST = "src/AppTest.java:shouldReject";
+
+    private static Finding baseFinding() {
+        return CoreGenerators.findings().next();
+    }
+
+    private static Finding.Security security(Finding.Security.AttackerPosition position,
+            Finding.Security.PrivilegesRequired privileges, Finding.Security.EvidenceLevel level, String capRule) {
+        var ingress = baseFinding().security().ingress();
+        return new Finding.Security(ingress, position, privileges, level, capRule);
+    }
+
+    private static Finding audit(Finding.Security security, Severity submitted) {
+        return baseFinding().toBuilder()
+                .source(FindingSourceKind.SECURITY_AUDIT)
+                .severity(submitted)
+                .submittedSeverity(null)
+                .security(security)
+                .evidence(new Finding.Evidence(Finding.Evidence.EvidenceClass.NONE, JOB_ID, false))
+                .build();
+    }
+
+    private static List<Cap> shippedCaps() {
+        var declaration = DeclarationBounds.schema(DeclarationBounds.FINALIZE_UNIT).orElseThrow().stream()
+                .filter(candidate -> DeclarationBounds.SECURITY_SEVERITY_CAPS.equals(candidate.name()))
+                .findFirst().orElseThrow();
+        return SecurityCalibration.caps(declaration.shipped());
+    }
+
+    private static List<PlanBuildJob> reproducingJob() {
+        return List.of(new PlanBuildJob(JOB_ID, List.of(FAILED_TEST)));
+    }
+
+    @Nested
+    @DisplayName("The evidence level")
+    class EvidenceLevel {
+
+        @Test
+        @DisplayName("test_reproduced needs a build job of the plan whose run failed a test")
+        void reproducedNeedsAReproducingJob() {
+            var reproduced = audit(security(Finding.Security.AttackerPosition.REMOTE_UNAUTHENTICATED,
+                    Finding.Security.PrivilegesRequired.NONE, Finding.Security.EvidenceLevel.TEST_REPRODUCED, null),
+                    Severity.BLOCKER);
+
+            var withJob = SecurityCalibration.calibrate(reproduced, shippedCaps(), reproducingJob());
+            var withoutJob = SecurityCalibration.calibrate(reproduced, shippedCaps(), List.of());
+            var otherJob = SecurityCalibration.calibrate(reproduced, shippedCaps(),
+                    List.of(new PlanBuildJob("b-ffffffffffffffff", List.of(FAILED_TEST))));
+            var jobWithoutTests = SecurityCalibration.calibrate(reproduced, shippedCaps(),
+                    List.of(new PlanBuildJob(JOB_ID, List.of())));
+
+            assertAll(
+                    () -> assertEquals(Finding.Security.EvidenceLevel.TEST_REPRODUCED,
+                            withJob.security().evidenceLevel(), "a reproducing build job keeps test_reproduced"),
+                    () -> assertEquals(Severity.BLOCKER, withJob.severity(),
+                            "no cap holds for a reproduced claim"),
+                    () -> assertEquals(Finding.Security.EvidenceLevel.REASONED, withoutJob.security().evidenceLevel(),
+                            "no build job of the plan records reasoned"),
+                    () -> assertEquals(Severity.MAJOR, withoutJob.severity(),
+                            "the reasoned cap lowers the unbacked claim"),
+                    () -> assertEquals("evidence_level: reasoned", withoutJob.security().capRule(),
+                            "the unbacked claim names the reasoned cap"),
+                    () -> assertEquals(Finding.Security.EvidenceLevel.REASONED, otherJob.security().evidenceLevel(),
+                            "another job id records reasoned"),
+                    () -> assertEquals(Finding.Security.EvidenceLevel.REASONED, jobWithoutTests.security()
+                            .evidenceLevel(), "a job with no failed test records reasoned"));
+        }
+
+        @Test
+        @DisplayName("a finding without evidence cannot hold test_reproduced")
+        void missingEvidenceRecordsReasoned() {
+            var noEvidence = audit(security(Finding.Security.AttackerPosition.REMOTE_UNAUTHENTICATED,
+                    Finding.Security.PrivilegesRequired.NONE, Finding.Security.EvidenceLevel.TEST_REPRODUCED, null),
+                    Severity.MINOR).toBuilder().evidence(null).build();
+
+            var calibrated = SecurityCalibration.calibrate(noEvidence, shippedCaps(), reproducingJob());
+
+            assertAll(
+                    () -> assertEquals(Finding.Security.EvidenceLevel.REASONED,
+                            calibrated.security().evidenceLevel(), "missing evidence records reasoned"),
+                    () -> assertEquals(Severity.MINOR, calibrated.severity(),
+                            "a submission below every cap stays unchanged"));
+        }
+    }
+
+    @Nested
+    @DisplayName("The shipped cap table")
+    class ShippedTable {
+
+        @Test
+        @DisplayName("the shipped declaration is the table of the specification")
+        void shippedTableIsTheSpecificationTable() {
+            var declaration = DeclarationBounds.schema(DeclarationBounds.FINALIZE_UNIT).orElseThrow();
+            var shipped = declaration.stream()
+                    .filter(candidate -> DeclarationBounds.SECURITY_SEVERITY_CAPS.equals(candidate.name()))
+                    .findFirst().orElseThrow();
+
+            assertAll(
+                    () -> assertEquals(List.of(DeclarationBounds.SECURITY_SEVERITY_CAPS),
+                            declaration.stream().map(DeclarationBounds.Declaration::name).toList(),
+                            "the finalize unit declares only the cap table"),
+                    () -> assertEquals("cap-table[<field>-<value>-<severity>]", shipped.bound().describe(),
+                            "the cap table bound describes its closed shape"),
+                    () -> assertEquals(List.of(
+                                    "evidence_level-reasoned-major",
+                                    "privileges_required-low-major",
+                                    "privileges_required-high-minor",
+                                    "attacker_position-adjacent-major",
+                                    "attacker_position-local-major",
+                                    "attacker_position-trusted_operator-minor"),
+                            ((CallValue.EnumList) shipped.shipped()).values(),
+                            "the shipped cap table holds the specification rows"));
+        }
+
+        @Test
+        @DisplayName("each cap alone lowers a submission above it and names its rule")
+        void eachCapAloneLowersASubmission() {
+            var cases = List.of(
+                    new CapCase("evidence_level: reasoned",
+                            security(Finding.Security.AttackerPosition.REMOTE_UNAUTHENTICATED,
+                                    Finding.Security.PrivilegesRequired.NONE, Finding.Security.EvidenceLevel.REASONED,
+                                    null),
+                            Severity.MAJOR),
+                    new CapCase("privileges_required: low",
+                            security(Finding.Security.AttackerPosition.REMOTE_UNAUTHENTICATED,
+                                    Finding.Security.PrivilegesRequired.LOW,
+                                    Finding.Security.EvidenceLevel.TEST_REPRODUCED, null),
+                            Severity.MAJOR),
+                    new CapCase("privileges_required: high",
+                            security(Finding.Security.AttackerPosition.REMOTE_UNAUTHENTICATED,
+                                    Finding.Security.PrivilegesRequired.HIGH,
+                                    Finding.Security.EvidenceLevel.TEST_REPRODUCED, null),
+                            Severity.MINOR),
+                    new CapCase("attacker_position: adjacent",
+                            security(Finding.Security.AttackerPosition.ADJACENT,
+                                    Finding.Security.PrivilegesRequired.NONE,
+                                    Finding.Security.EvidenceLevel.TEST_REPRODUCED, null),
+                            Severity.MAJOR),
+                    new CapCase("attacker_position: local",
+                            security(Finding.Security.AttackerPosition.LOCAL,
+                                    Finding.Security.PrivilegesRequired.NONE,
+                                    Finding.Security.EvidenceLevel.TEST_REPRODUCED, null),
+                            Severity.MAJOR),
+                    new CapCase("attacker_position: trusted_operator",
+                            security(Finding.Security.AttackerPosition.TRUSTED_OPERATOR,
+                                    Finding.Security.PrivilegesRequired.NONE,
+                                    Finding.Security.EvidenceLevel.TEST_REPRODUCED, null),
+                            Severity.MINOR));
+
+            assertAll(cases.stream().map(testCase -> () -> {
+                var calibrated = SecurityCalibration.calibrate(audit(testCase.security(), Severity.BLOCKER),
+                        shippedCaps(), reproducingJob());
+                assertAll(testCase.rule(),
+                        () -> assertEquals(testCase.expected(), calibrated.severity(),
+                                "the cap lowers the submitted severity"),
+                        () -> assertEquals(testCase.rule(), calibrated.security().capRule(),
+                                "the cap rule names the cap that lowered it"),
+                        () -> assertEquals(Severity.BLOCKER, calibrated.submittedSeverity(),
+                                "the submitted value is kept"));
+            }));
+        }
+
+        @Test
+        @DisplayName("the lowest of several caps wins and its rule is written")
+        void lowestOfSeveralCapsWins() {
+            var facts = security(Finding.Security.AttackerPosition.TRUSTED_OPERATOR,
+                    Finding.Security.PrivilegesRequired.HIGH, Finding.Security.EvidenceLevel.REASONED, null);
+            var calibrated = SecurityCalibration.calibrate(audit(facts, Severity.BLOCKER), shippedCaps(),
+                    reproducingJob());
+            var reversed = new ArrayList<>(shippedCaps());
+            Collections.reverse(reversed);
+            var reversedCalibrated = SecurityCalibration.calibrate(audit(facts, Severity.BLOCKER), reversed,
+                    reproducingJob());
+
+            assertAll(
+                    () -> assertEquals(Severity.MINOR, calibrated.severity(),
+                            "the lowest of the applicable caps wins"),
+                    () -> assertEquals("privileges_required: high", calibrated.security().capRule(),
+                            "the rule of the lowest cap is written"),
+                    () -> assertEquals(Severity.MINOR, reversedCalibrated.severity(),
+                            "the table order does not decide the lowest cap"),
+                    () -> assertEquals("attacker_position: trusted_operator",
+                            reversedCalibrated.security().capRule(),
+                            "the reversed table names its first lowest cap"));
+        }
+
+        @Test
+        @DisplayName("a cap never raises a severity and no applied cap writes no rule")
+        void capNeverRaisesSeverity() {
+            var facts = security(Finding.Security.AttackerPosition.REMOTE_UNAUTHENTICATED,
+                    Finding.Security.PrivilegesRequired.NONE, Finding.Security.EvidenceLevel.REASONED, null);
+            var calibrated = SecurityCalibration.calibrate(audit(facts, Severity.MINOR), shippedCaps(),
+                    reproducingJob());
+            var equal = SecurityCalibration.calibrate(audit(facts, Severity.MAJOR), shippedCaps(),
+                    reproducingJob());
+
+            assertAll(
+                    () -> assertEquals(Severity.MINOR, calibrated.severity(),
+                            "a submission below the cap is not raised"),
+                    () -> assertEquals(Severity.MINOR, calibrated.submittedSeverity(),
+                            "the submitted value below the cap is kept"),
+                    () -> assertNull(calibrated.security().capRule(),
+                            "a cap that did not lower writes no rule"),
+                    () -> assertEquals(Severity.MAJOR, equal.severity(),
+                            "a submission equal to the cap stays unchanged"),
+                    () -> assertNull(equal.security().capRule(),
+                            "an equal cap lowered nothing and writes no rule"));
+        }
+
+        @Test
+        @DisplayName("every submission crossed with every security combination yields the lowest")
+        void everyCombinationYieldsTheLowest() {
+            var caps = shippedCaps();
+
+            for (var submitted : Severity.values()) {
+                for (var position : Finding.Security.AttackerPosition.values()) {
+                    for (var privileges : Finding.Security.PrivilegesRequired.values()) {
+                        for (var level : Finding.Security.EvidenceLevel.values()) {
+                            var facts = security(position, privileges, level, null);
+                            var calibrated = SecurityCalibration.calibrate(audit(facts, submitted), caps,
+                                    reproducingJob());
+                            var expected = expectedFor(facts, submitted, caps);
+
+                            assertAll("submitted=%s position=%s privileges=%s level=%s".formatted(submitted, position,
+                                    privileges, level),
+                                    () -> assertEquals(expected.severity(), calibrated.severity(),
+                                            "severity is the lowest of submission and caps"),
+                                    () -> assertEquals(submitted, calibrated.submittedSeverity(),
+                                            "the submitted severity is kept unchanged"),
+                                    () -> assertEquals(expected.capRule(), calibrated.security().capRule(),
+                                            "cap rule names the lowest cap that lowered"));
+                        }
+                    }
+                }
+            }
+        }
+
+        private static Expected expectedFor(Finding.Security facts, Severity submitted, List<Cap> caps) {
+            var severity = submitted;
+            String rule = null;
+            for (var cap : caps) {
+                if (cap.holds(facts) && cap.severity().ordinal() > severity.ordinal()) {
+                    severity = cap.severity();
+                    rule = cap.rule();
+                }
+            }
+            return new Expected(severity, rule);
+        }
+    }
+
+    @Nested
+    @DisplayName("Other findings")
+    class OtherFindings {
+
+        @Test
+        @DisplayName("a tool finding keeps its mapped severity untouched")
+        void toolFindingIsUntouched() {
+            var tool = baseFinding().toBuilder()
+                    .source(FindingSourceKind.ANALYSIS)
+                    .provider("sonar")
+                    .findingType(null)
+                    .security(null)
+                    .submittedSeverity(null)
+                    .severity(Severity.CRITICAL)
+                    .raisedAtHead(null)
+                    .build();
+
+            var calibrated = SecurityCalibration.calibrate(tool, shippedCaps(), reproducingJob());
+
+            assertAll(
+                    () -> assertSame(tool, calibrated, "a tool finding is returned unchanged"),
+                    () -> assertEquals(Severity.CRITICAL, calibrated.severity(),
+                            "the mapped severity of a tool finding stays"),
+                    () -> assertNull(calibrated.submittedSeverity(), "a tool finding carries no submitted value"));
+        }
+    }
+
+    @Nested
+    @DisplayName("The declaration value")
+    class DeclarationValue {
+
+        @Test
+        @DisplayName("the declaration value parses into its caps and refuses another shape")
+        void declarationValueShape() {
+            var shipped = DeclarationBounds.schema(DeclarationBounds.FINALIZE_UNIT).orElseThrow().getFirst()
+                    .shipped();
+            var caps = SecurityCalibration.caps(shipped);
+
+            assertAll(
+                    () -> assertEquals(6, caps.size(), "the shipped value parses into six caps"),
+                    () -> assertEquals("evidence_level: reasoned", caps.getFirst().rule(),
+                            "the first cap rule names its condition"),
+                    () -> assertEquals(shipped, new CallValue.EnumList(
+                                    caps.stream().map(Cap::token).toList()),
+                            "the cap tokens round trip through the declaration value"));
+            var singleCap = new CallValue.EnumValue("major");
+            var unknownCap = new CallValue.EnumList(List.of("no-such-cap"));
+            assertThrows(IllegalArgumentException.class, () -> SecurityCalibration.caps(singleCap),
+                    "a single value is no cap table");
+            assertThrows(IllegalArgumentException.class, () -> SecurityCalibration.caps(unknownCap),
+                    "an unknown cap token is refused");
+        }
+
+        @Test
+        @DisplayName("a cap row admits only a field and value of the security object and a severity")
+        void capShapeIsClosed() {
+            var valid = new Cap("attacker_position", "trusted_operator", Severity.MINOR);
+
+            assertAll(
+                    () -> assertEquals("attacker_position-trusted_operator-minor", valid.token(),
+                            "a cap token names field, value and severity"),
+                    () -> assertEquals(Optional.of(valid), Cap.parse(valid.token()),
+                            "a cap token parses back to its cap"),
+                    () -> assertTrue(Cap.parse("evidence_level-reasoned-major").isPresent(),
+                            "a valued field token parses"),
+                    () -> assertTrue(Cap.parse("unknown-reasoned-major").isEmpty(),
+                            "a token outside the fields is refused"),
+                    () -> assertTrue(Cap.parse("evidence_level-remote-major").isEmpty(),
+                            "a token with a foreign value is refused"),
+                    () -> assertTrue(Cap.parse("evidence_level-reasoned-high").isEmpty(),
+                            "a token with a foreign severity is refused"),
+                    () -> assertTrue(Cap.parse("evidence_level-reasoned").isEmpty(),
+                            "a malformed token is refused"),
+                    () -> assertTrue(Cap.parse(null).isEmpty(), "a null token is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new Cap("ingress", "file", Severity.MAJOR),
+                            "a cap outside the security fields is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new Cap("evidence_level", "probably", Severity.MAJOR),
+                            "a cap outside the field values is refused"),
+                    () -> assertThrows(NullPointerException.class,
+                            () -> new Cap("evidence_level", "reasoned", null),
+                            "a cap without a severity is refused"));
+        }
+
+        @Test
+        @DisplayName("a cap table bound admits lowering, raising and removing caps within the shape")
+        void capTableBoundAdmitsProjects() {
+            var bound = new DeclarationBounds.CapTable();
+            var lowered = new CallValue.EnumList(List.of("evidence_level-reasoned-minor"));
+            var raised = new CallValue.EnumList(List.of("privileges_required-high-critical"));
+            var removed = new CallValue.EnumList(List.of());
+
+            assertAll(
+                    () -> assertTrue(bound.admits(lowered), "a lowered cap is within the bound"),
+                    () -> assertTrue(bound.admits(raised), "a raised cap is within the bound"),
+                    () -> assertTrue(bound.admits(removed), "removing every cap is within the bound"),
+                    () -> assertFalse(bound.admits(new CallValue.EnumList(
+                                    List.of("evidence_level-reasoned-major", "evidence_level-reasoned-minor"))),
+                            "a repeated condition is refused"),
+                    () -> assertFalse(bound.admits(new CallValue.EnumValue("major")),
+                            "a single severity is no cap table"));
+        }
+    }
+
+    /**
+     * One shipped cap with the security facts for which only that cap holds.
+     *
+     * @param rule     the expected cap rule
+     * @param security the security facts
+     * @param expected the expected capped severity
+     */
+    private record CapCase(String rule, Finding.Security security, Severity expected) {
+    }
+
+    /**
+     * The expected severity and cap rule of one security combination and submitted severity.
+     *
+     * @param severity the expected severity
+     * @param capRule  the expected cap rule, {@code null} when no cap lowered
+     */
+    private record Expected(Severity severity, String capRule) {
+    }
+}
