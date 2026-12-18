@@ -72,9 +72,9 @@ class EpicSettingsStoreTest {
     @DisplayName("Should refuse a store file guarded by another lock")
     void refusesAnotherLock() {
         var wrong = new AtomicStoreFile(file, LockKey.workspace(base, "pm-mcp-core"));
+        var defaults = MachineDefaults.none();
 
-        assertThrows(IllegalArgumentException.class,
-                () -> new EpicSettingsStore(wrong, locks, MachineDefaults.none()),
+        assertThrows(IllegalArgumentException.class, () -> new EpicSettingsStore(wrong, locks, defaults),
                 "A non-local-configuration lock should be refused");
     }
 
@@ -226,9 +226,15 @@ class EpicSettingsStoreTest {
     @Test
     @DisplayName("Should decode escaped keys while scanning the document")
     void decodesEscapedMemberNames() throws Exception {
-        Files.writeString(file, "{\n  \"format_version\": 1,\n  \"revision\": 1,\n  \"name\" : \"value\",\n"
-                + "  \"a\\\"b\":1,\"c\\\\d\":2,\"e\\/f\":3,\"g\\bh\":4,\"i\\fj\":5,\"k\\nl\":6,\"m\\ro\":7,"
-                + "\"p\\tq\":8,\n  \"settings\": {\"epic\": {}}\n}", UTF_8);
+        Files.writeString(file, """
+                {
+                  "format_version": 1,
+                  "revision": 1,
+                  "name" : "value",
+                  "a\\\"b":1,"c\\\\d":2,"e\\/f":3,"g\\bh":4,"i\\fj":5,"k\\nl":6,"m\\ro":7,"p\\tq":8,
+                  "settings": {"epic": {}}
+                }
+                """, UTF_8);
 
         store.write(new Settings(2, false, 3), 1);
 
@@ -263,7 +269,8 @@ class EpicSettingsStoreTest {
     @Test
     @DisplayName("Should refuse a write when the document is absent")
     void refusesWriteWhenDocumentIsAbsent() {
-        var refusal = assertThrows(StoreRefusal.class, () -> store.write(new Settings(1, true, 0), 0),
+        var settings = new Settings(1, true, 0);
+        var refusal = assertThrows(StoreRefusal.class, () -> store.write(settings, 0),
                 "An absent document should refuse the write");
 
         assertEquals(StoreRefusal.Outcome.ABSENT, refusal.outcome(), "The refusal should be absent");

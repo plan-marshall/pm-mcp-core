@@ -220,6 +220,11 @@ class StartSourceNetworkTest {
         var longName = "r".repeat(250);
         assertRefused(StartSources.resolveIssueReference(
                 "https://github.com/" + longOwner + "/" + longName + "/issues/1", OWN), "not_readable");
+    }
+
+    @Test
+    @DisplayName("Should accept every supported URL tab and trailing slash form")
+    void acceptsReferenceTabsAndTrailingSlashes() {
         assertInstanceOf(Resolved.class, StartSources.resolvePullRequestReference(
                 "https://gitlab.com/team/repo/-/merge_requests/1/changes", OWN), "A GitLab MR tab should resolve");
         assertInstanceOf(Resolved.class, StartSources.resolvePullRequestReference(
@@ -231,7 +236,7 @@ class StartSourceNetworkTest {
         assertInstanceOf(Resolved.class, StartSources.resolvePullRequestReference(
                 "https://gitlab.example.test/team/repo/pulls/1", OWN), "An unknown host pulls path should resolve");
         assertInstanceOf(Resolved.class, StartSources.resolvePullRequestReference(
-                        "https://gitlab.example.test/team/repo/pulls/1/files", OWN),
+                "https://gitlab.example.test/team/repo/pulls/1/files", OWN),
                 "An unknown host pull tab should resolve");
         assertInstanceOf(Resolved.class, StartSources.resolveIssueReference(
                 "https://github.com/o/r/issues/1/", OWN), "A trailing slash should resolve");

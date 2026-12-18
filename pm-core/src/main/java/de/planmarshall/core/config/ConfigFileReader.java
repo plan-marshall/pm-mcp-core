@@ -228,45 +228,48 @@ public class ConfigFileReader {
     private static void walk(Kind kind, String file, JsonNode object, String path, String pointer,
             Map<String, JsonNode> values, List<ConfigFinding> findings) {
         for (var member : object.members().entrySet()) {
-            var name = member.getKey();
-            var child = member.getValue();
-            var childPath = path + "." + name;
-            var childPointer = pointer + "/" + name.replace("~", "~0").replace("/", "~1");
-            if (name.indexOf('.') >= 0) {
-                addFinding(findings, kind, file, childPointer, ConfigFinding.Code.UNKNOWN_CONFIG_KEY,
-                        "%s: the member name '%s' contains a dot and names no key"
-                                .formatted(ConfigFinding.Code.UNKNOWN_CONFIG_KEY.wireName(), name));
-                continue;
-            }
-            if (METADATA_KEYS.contains(childPath)) {
-                continue;
-            }
-            var registered = EffectiveConfigKeys.find(childPath);
-            if (registered.isEmpty()) {
-                addFinding(findings, kind, file, childPointer, ConfigFinding.Code.UNKNOWN_CONFIG_KEY,
-                        "%s: the file declares '%s', which no configuration key of '%s' declares"
-                                .formatted(ConfigFinding.Code.UNKNOWN_CONFIG_KEY.wireName(), childPath, kind.stem()));
-                continue;
-            }
-            var key = registered.get();
-            if (!admits(key.domain(), child, childPath)) {
-                addFinding(findings, kind, file, childPointer, ConfigFinding.Code.VALUE_OUT_OF_DOMAIN,
-                        "%s: '%s' has the value %s, which lies outside %s"
-                                .formatted(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN.wireName(), childPath, child,
-                                        key.domain()));
-                continue;
-            }
-            if ("project.integrations.github-code-scanning".equals(childPath) && child.isObject()
-                    && child.member("tools").isEmpty()) {
-                addFinding(findings, kind, file, childPointer, ConfigFinding.Code.VALUE_OUT_OF_DOMAIN,
-                        "%s: '%s' requires the 'tools' list"
-                                .formatted(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN.wireName(), childPath));
-                continue;
-            }
-            values.put(childPath, child);
-            if (child.isObject() && !OPEN_OBJECT_KEYS.contains(key.key())) {
-                walk(kind, file, child, childPath, childPointer, values, findings);
-            }
+            walkMember(kind, file, member.getKey(), member.getValue(), path, pointer, values, findings);
+        }
+    }
+
+    private static void walkMember(Kind kind, String file, String name, JsonNode child, String path,
+            String pointer, Map<String, JsonNode> values, List<ConfigFinding> findings) {
+        var childPath = path + "." + name;
+        var childPointer = pointer + "/" + name.replace("~", "~0").replace("/", "~1");
+        if (name.indexOf('.') >= 0) {
+            addFinding(findings, kind, file, childPointer, ConfigFinding.Code.UNKNOWN_CONFIG_KEY,
+                    "%s: the member name '%s' contains a dot and names no key"
+                            .formatted(ConfigFinding.Code.UNKNOWN_CONFIG_KEY.wireName(), name));
+            return;
+        }
+        if (METADATA_KEYS.contains(childPath)) {
+            return;
+        }
+        var registered = EffectiveConfigKeys.find(childPath);
+        if (registered.isEmpty()) {
+            addFinding(findings, kind, file, childPointer, ConfigFinding.Code.UNKNOWN_CONFIG_KEY,
+                    "%s: the file declares '%s', which no configuration key of '%s' declares"
+                            .formatted(ConfigFinding.Code.UNKNOWN_CONFIG_KEY.wireName(), childPath, kind.stem()));
+            return;
+        }
+        var key = registered.get();
+        if (!admits(key.domain(), child, childPath)) {
+            addFinding(findings, kind, file, childPointer, ConfigFinding.Code.VALUE_OUT_OF_DOMAIN,
+                    "%s: '%s' has the value %s, which lies outside %s"
+                            .formatted(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN.wireName(), childPath, child,
+                                    key.domain()));
+            return;
+        }
+        if ("project.integrations.github-code-scanning".equals(childPath) && child.isObject()
+                && child.member("tools").isEmpty()) {
+            addFinding(findings, kind, file, childPointer, ConfigFinding.Code.VALUE_OUT_OF_DOMAIN,
+                    "%s: '%s' requires the 'tools' list"
+                            .formatted(ConfigFinding.Code.VALUE_OUT_OF_DOMAIN.wireName(), childPath));
+            return;
+        }
+        values.put(childPath, child);
+        if (child.isObject() && !OPEN_OBJECT_KEYS.contains(key.key())) {
+            walk(kind, file, child, childPath, childPointer, values, findings);
         }
     }
 

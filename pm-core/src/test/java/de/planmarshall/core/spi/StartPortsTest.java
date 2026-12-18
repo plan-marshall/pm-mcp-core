@@ -56,11 +56,12 @@ class StartPortsTest {
         assertEquals("plan", planRequest.planId(), "A plan request should carry its plan id");
         assertEquals("ent-1", entryRequest.entryId(), "An entry request should carry its entry id");
         assertFalse(GrantCheckPort.none().isGranted(planRequest), "The empty port should grant nothing");
-        assertThrows(IllegalArgumentException.class, () -> GrantCheckPort.Request.builder()
-                        .target("https://github.com/o/r").access("read").build(),
+        var withoutId = GrantCheckPort.Request.builder().target("https://github.com/o/r").access("read");
+        var bothIds = GrantCheckPort.Request.builder().target("https://github.com/o/r").access("read")
+                .planId("plan").entryId("ent-1");
+        assertThrows(IllegalArgumentException.class, withoutId::build,
                 "A request without either id should be refused");
-        assertThrows(IllegalArgumentException.class, () -> GrantCheckPort.Request.builder()
-                        .target("https://github.com/o/r").access("read").planId("plan").entryId("ent-1").build(),
+        assertThrows(IllegalArgumentException.class, bothIds::build,
                 "A request with both ids should be refused");
     }
 
@@ -117,12 +118,14 @@ class StartPortsTest {
         assertTrue(issue.publicIssue(), "The public issue flag should be kept");
         assertEquals(PullRequestView.State.OPEN, pullRequest.state(), "The pull request state should be kept");
         assertEquals(List.of("src/A.java"), pullRequest.changedPaths(), "The changed paths should be kept");
-        assertThrows(NullPointerException.class, () -> IssueView.builder().url("https://x").title("t").body("b")
-                        .state("open").labels(null).assignees(List.of()).build(),
+        var issueWithoutLabels = IssueView.builder().url("https://x").title("t").body("b").state("open")
+                .labels(null).assignees(List.of());
+        var pullRequestWithoutPaths = PullRequestView.builder().url("https://x")
+                .state(PullRequestView.State.OPEN).title("t").body("b").author("a").baseBranch("main")
+                .headBranch("feature").headSha("abc").headWritable(true).changedPaths(null);
+        assertThrows(NullPointerException.class, issueWithoutLabels::build,
                 "A null issue label list should be refused");
-        assertThrows(NullPointerException.class, () -> PullRequestView.builder().url("https://x")
-                        .state(PullRequestView.State.OPEN).title("t").body("b").author("a").baseBranch("main")
-                        .headBranch("feature").headSha("abc").headWritable(true).changedPaths(null).build(),
+        assertThrows(NullPointerException.class, pullRequestWithoutPaths::build,
                 "A null changed path list should be refused");
     }
 }

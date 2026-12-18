@@ -119,6 +119,7 @@ public class StartSources {
     private static final String PARAM_TRANSACTION = "transaction";
     private static final String PARAM_ENTRIES = "entries";
     private static final String PARAM_ENTRY_ID = "entryId";
+    private static final String PARAM_REFERENCE = "reference";
     private static final String PENDING_ENTRY_MISSING = "The pending entry %s does not exist";
     private static final String URL_NAMES_NO = "the URL names no ";
     private static final String ISSUE_WORD = "issue";
@@ -308,7 +309,7 @@ public class StartSources {
 
         /** @throws NullPointerException if a required component is {@code null} */
         public SourceRequest {
-            Objects.requireNonNull(reference, "reference");
+            Objects.requireNonNull(reference, PARAM_REFERENCE);
             Objects.requireNonNull(own, "own");
             Objects.requireNonNull(grants, "grants");
             Objects.requireNonNull(provider, "provider");
@@ -343,7 +344,7 @@ public class StartSources {
     }
 
     private static Referenced resolve(String reference, Repository own, boolean pullRequest) {
-        Objects.requireNonNull(reference, "reference");
+        Objects.requireNonNull(reference, PARAM_REFERENCE);
         Objects.requireNonNull(own, "own");
         var text = reference.trim();
         if (NUMBER.matcher(text).matches()) {
@@ -887,7 +888,7 @@ public class StartSources {
         Objects.requireNonNull(present, "present");
         var missing = new ArrayList<String>();
         for (var reference : cited) {
-            Objects.requireNonNull(reference, "reference");
+            Objects.requireNonNull(reference, PARAM_REFERENCE);
             if (!present.test(reference)) {
                 missing.add(reference);
             }
@@ -1076,10 +1077,15 @@ public class StartSources {
     private static String issueFailureDetail(ProviderReadResult.Failed<?> failed, String forge) {
         var detail = failed.detail();
         if ("no_credential".equals(failed.reason())) {
-            return Objects.requireNonNullElse(detail,
-                    "the issue is not public and the forge '" + forge + "' has no credential");
+            if (detail != null) {
+                return detail;
+            }
+            return "the issue is not public and the forge '" + forge + "' has no credential";
         }
-        return Objects.requireNonNullElse(detail, failed.reason());
+        if (detail != null) {
+            return detail;
+        }
+        return failed.reason();
     }
 
     private static String forgeOf(String host) {
@@ -1124,7 +1130,8 @@ public class StartSources {
     }
 
     private static String slug(String value) {
-        var slug = value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
+        var slug = value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-")
+                .replaceAll("(^-+)|(-+$)", "");
         return slug.isEmpty() ? "source" : slug;
     }
 
