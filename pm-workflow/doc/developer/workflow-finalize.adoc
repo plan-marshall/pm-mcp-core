@@ -191,9 +191,11 @@ Calibration, item 4; link:../adr/workflow-finalize/007-the-security-facts-take-v
 `ThreatModelFacts.MAX_CONTENT_BYTES` (1 MiB of UTF-8) is handed to the task as given under the fact `threat_model`,
 verbatim; above the bound the facts state `threat_model: oversized: <measured> bytes exceeds the limit of <limit>
 bytes` and the content is not handed over. An absent file states `threat_model: absent`; a present file that cannot be
-read states `threat_model: unreadable: <reason>` and is never rendered as absent. The server parses nothing of the
-document, and `pm-workflow` reads no file: the git read adapter that reads `.marshall/config/threat-model.adoc` at
-`HEAD` is owed to `plan-marshall-mcp`.
+read states `threat_model: unreadable: <reason>` and is never rendered as absent. Beside `threat_model` the facts carry
+`threat_model_state` (`present`, `absent`, `unreadable` or `oversized`), so a present content that spells one of the
+state words is still told apart from that state; the `Facts` constructor also refuses a directly constructed present
+content above the byte bound. The server parses nothing of the document, and `pm-workflow` reads no file: the git read
+adapter that reads `.marshall/config/threat-model.adoc` at `HEAD` is owed to `plan-marshall-mcp`.
 
 `SecurityHistory.read(footprintFiles, archiveReader)` reads the project's archived plans through the
 `core.spi.ArchivedFindingsReader` port (link:../../../pm-core/doc/developer/core-spi.adoc#_the_engine_ports[`core.spi`

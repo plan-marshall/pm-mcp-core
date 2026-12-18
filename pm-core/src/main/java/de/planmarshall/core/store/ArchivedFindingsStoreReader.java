@@ -11,6 +11,7 @@ package de.planmarshall.core.store;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -36,7 +37,7 @@ import de.planmarshall.core.spi.ArchivedFindingsReader;
  * no directory or cannot be inspected or listed is named {@code archive} in the unreadable list; a plan directory that
  * is a symbolic link, cannot be inspected, whose ledger exists and cannot be read, or whose ledger holds a refused
  * line is named by its plan id and contributes no findings (never a partial history). An archive entry that is no
- * directory is no plan and is skipped.
+ * directory or whose name is outside the plan-id grammar (or is the reserved entry form) is no plan and is skipped.
  * <p>
  * The per-round record of {@code PLAN-CL-41} deliverable 5 has not landed yet, so the reader answers no round records;
  * a finding without a round record is listed by {@code SecurityHistory} with its fix commit stated as unknown. The
@@ -74,6 +75,9 @@ public final class ArchivedFindingsStoreReader implements ArchivedFindingsReader
 
     private Optional<Plan> readPlan(Path entry, List<String> unreadable) {
         var planId = entry.getFileName().toString();
+        if (!LockKey.isIdentifier(planId) || EntryId.parse(planId).isPresent()) {
+            return Optional.empty();
+        }
         BasicFileAttributes attributes;
         try {
             attributes = Files.readAttributes(entry, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
@@ -122,6 +126,9 @@ public final class ArchivedFindingsStoreReader implements ArchivedFindingsReader
         } catch (NoSuchFileException _) {
             return List.of();
         } catch (IOException _) {
+            unreadable.add(ARCHIVE_NAME);
+            return List.of();
+        } catch (DirectoryIteratorException _) {
             unreadable.add(ARCHIVE_NAME);
             return List.of();
         }

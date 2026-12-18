@@ -36,7 +36,10 @@ commit, and it has not landed.
    while its UTF-8 length is at most `ThreatModelFacts.MAX_CONTENT_BYTES` (1 MiB, the document bound of
    `core.domain.BoundedDocumentRead`); above it the facts state `threat_model: oversized` with the measured length
    and the content is not handed over. An absent file states `threat_model: absent`; a present file that cannot be
-   read states `threat_model: unreadable: <reason>` and is never rendered as absent.
+   read states `threat_model: unreadable: <reason>` and is never rendered as absent. The facts carry the state beside
+   the value under `threat_model_state` (`present`, `absent`, `unreadable` or `oversized`) so a present content that
+   spells a state word is never mistaken for that state, and the `Facts` constructor refuses a directly constructed
+   present content above the bound.
 3. *The security history reads the archive through its own port.* `ArchivedFindingsReader` in `core.spi` is the port
    `SecurityHistory` takes; it answers the archived plans with their findings and their per-round records, and names
    the archives it could not read. Its adapter over `PLAN-CL-15`'s archive layout is

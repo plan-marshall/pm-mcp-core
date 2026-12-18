@@ -416,11 +416,13 @@ Developer Guide § The Security Audit Calibration Facts]): `readArchive()` answe
 findings and `PLAN-CL-41`'s per-round records, and the names of the archives that could not be read. Its records
 `Archive`, `Plan` and `RoundRecord` check their own shape and copy their collections. The adapter
 `core.store.ArchivedFindingsStoreReader` reads `archive/<plan_id>/findings.jsonl` through the strict findings codec over
-`PLAN-CL-15`'s layout: a missing archive directory is an empty archive, an archive root or plan entry that is a symbolic
-link, cannot be listed or read, or holds a refused line is named in `unreadable` and contributes no findings. The
-per-round record of `PLAN-CL-41` deliverable 5 has not landed, so the adapter answers no round records yet; a finding
-without a round record is listed with its fix commit `unknown`, and the round-record half is owed to the adapter that
-can read the landed record (link:../../../pm-workflow/doc/adr/workflow-finalize/007-the-security-facts-take-values-through-ports.adoc[ADR workflow-finalize/007]).
+`PLAN-CL-15`'s layout: a missing archive directory is an empty archive, a non-plan directory name or non-directory entry
+is skipped, and an archive root or plan entry that is a symbolic link, cannot be inspected or listed (including a
+directory-iteration failure), cannot be read, or holds a refused line is named in `unreadable` and contributes no
+findings. The per-round record of `PLAN-CL-41` deliverable 5 has not landed, so the adapter answers no round records
+yet; a finding without a round record is listed with its fix commit `unknown`, and the round-record half is owed to the
+adapter that can read the landed record
+(link:../../../pm-workflow/doc/adr/workflow-finalize/007-the-security-facts-take-values-through-ports.adoc[ADR workflow-finalize/007]).
 
 == The Content Validators
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-6[PM-WF-6]_

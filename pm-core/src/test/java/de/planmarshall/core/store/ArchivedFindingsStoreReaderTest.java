@@ -78,6 +78,27 @@ class ArchivedFindingsStoreReaderTest {
     class Reading {
 
         @Test
+        @DisplayName("a directory outside the plan-id grammar is skipped, never loaded as a plan")
+        void nonPlanDirectoryIsSkipped() throws Exception {
+            var goodPlan = planId(1);
+            var goodFinding = CoreGenerators.findings().next();
+            writeFindings(goodPlan, goodFinding);
+            var notPlan = Files.createDirectories(archiveDirectory().resolve("backup.copy"));
+            Files.writeString(notPlan.resolve(FindingLedger.FILE_NAME), "{}\n", StandardCharsets.UTF_8);
+
+            var archive = new ArchivedFindingsStoreReader(store).readArchive();
+
+            assertAll(
+                    () -> assertEquals(List.of(goodPlan),
+                            archive.plans().stream().map(Plan::planId).toList(),
+                            "the readable plan is still returned beside the skipped entry"),
+                    () -> assertEquals(List.of(goodFinding), archive.plans().getFirst().findings(),
+                            "the readable plan keeps its findings"),
+                    () -> assertTrue(archive.unreadable().isEmpty(),
+                            "a non-plan directory name is skipped, not named unreadable"));
+        }
+
+        @Test
         @DisplayName("every archived plan's findings are read in plan id order")
         void archivedPlansAreReadInPlanIdOrder() throws Exception {
             var firstPlan = planId(1);

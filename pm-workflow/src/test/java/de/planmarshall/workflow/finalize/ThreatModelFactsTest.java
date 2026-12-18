@@ -56,7 +56,22 @@ class ThreatModelFactsTest {
                     () -> assertEquals(content, facts.content(), "the content is handed over verbatim"),
                     () -> assertNull(facts.reason(), "a present content carries no reason"),
                     () -> assertEquals(content, facts.asFacts().get(ThreatModelFacts.FACT_NAME),
-                            "the fact value is the content as given"));
+                            "the fact value is the content as given"),
+                    () -> assertEquals(Kind.PRESENT.wireName(),
+                            facts.asFacts().get(ThreatModelFacts.STATE_FACT_NAME),
+                            "the state fact names the present state"));
+        }
+
+        @Test
+        @DisplayName("the state fact distinguishes a present content that spells a state word")
+        void presentContentMatchingStateWordKeepsItsState() {
+            var facts = ThreatModelFacts.from(new ThreatModel.Present("absent"));
+
+            assertAll(
+                    () -> assertEquals("absent", facts.asFacts().get(ThreatModelFacts.FACT_NAME),
+                            "the content is handed over verbatim"),
+                    () -> assertEquals("present", facts.asFacts().get(ThreatModelFacts.STATE_FACT_NAME),
+                            "the state fact still names present"));
         }
 
         @Test
@@ -68,6 +83,9 @@ class ThreatModelFactsTest {
                     () -> assertEquals(Kind.ABSENT, facts.kind(), "an absent file has the absent state"),
                     () -> assertEquals("absent", facts.asFacts().get(ThreatModelFacts.FACT_NAME),
                             "the fact states threat_model: absent"),
+                    () -> assertEquals(Kind.ABSENT.wireName(),
+                            facts.asFacts().get(ThreatModelFacts.STATE_FACT_NAME),
+                            "the state fact names absent"),
                     () -> assertNull(facts.content(), "an absent file carries no content"),
                     () -> assertNull(facts.reason(), "an absent file carries no reason"));
         }
@@ -87,7 +105,10 @@ class ThreatModelFactsTest {
                     () -> assertNotEquals("absent", facts.value(), "an unreadable file is never absent"),
                     () -> assertNull(facts.content(), "an unreadable file hands over no content"),
                     () -> assertEquals(facts.value(), facts.asFacts().get(ThreatModelFacts.FACT_NAME),
-                            "the fact carries the unreadable value"));
+                            "the fact carries the unreadable value"),
+                    () -> assertEquals(Kind.UNREADABLE.wireName(),
+                            facts.asFacts().get(ThreatModelFacts.STATE_FACT_NAME),
+                            "the state fact names unreadable"));
         }
     }
 
@@ -121,7 +142,10 @@ class ThreatModelFactsTest {
                             "the fact value is named oversized"),
                     () -> assertTrue(facts.reason().contains(Integer.toString(content.length())),
                             "the fact names the measured size"),
-                    () -> assertFalse(facts.value().startsWith("absent"), "oversized is never rendered absent"));
+                    () -> assertFalse(facts.value().startsWith("absent"), "oversized is never rendered absent"),
+                    () -> assertEquals(Kind.OVERSIZED.wireName(),
+                            facts.asFacts().get(ThreatModelFacts.STATE_FACT_NAME),
+                            "the state fact names oversized"));
         }
 
         @Test
@@ -177,6 +201,18 @@ class ThreatModelFactsTest {
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> new Facts(Kind.ABSENT, "content", null),
                             "an absent fact with content is refused"));
+        }
+
+        @Test
+        @DisplayName("a directly constructed present fact enforces the content byte bound")
+        void presentFactEnforcesTheByteBound() {
+            var oversized = "a".repeat(ThreatModelFacts.MAX_CONTENT_BYTES + 1);
+            var atBound = "a".repeat(ThreatModelFacts.MAX_CONTENT_BYTES);
+
+            assertThrows(IllegalArgumentException.class, () -> new Facts(Kind.PRESENT, oversized, null),
+                    "a present fact above the byte bound is refused");
+            assertEquals(atBound, new Facts(Kind.PRESENT, atBound, null).content(),
+                    "a present fact at the byte bound is admitted");
         }
     }
 }

@@ -267,7 +267,7 @@ class SecurityCalibrationTest {
                             var facts = security(position, privileges, level, null);
                             var calibrated = SecurityCalibration.calibrate(audit(facts, submitted), caps,
                                     reproducingJob());
-                            var expected = expectedFor(facts, submitted);
+                            var expected = expectedFor(facts, submitted, caps);
 
                             assertAll("submitted=%s position=%s privileges=%s level=%s".formatted(submitted, position,
                                     privileges, level),
@@ -283,30 +283,11 @@ class SecurityCalibrationTest {
             }
         }
 
-        private static Expected expectedFor(Finding.Security facts, Severity submitted) {
-            var applicable = new ArrayList<Cap>();
-            if (facts.evidenceLevel() == Finding.Security.EvidenceLevel.REASONED) {
-                applicable.add(new Cap("evidence_level", "reasoned", Severity.MAJOR));
-            }
-            if (facts.privilegesRequired() == Finding.Security.PrivilegesRequired.LOW) {
-                applicable.add(new Cap("privileges_required", "low", Severity.MAJOR));
-            }
-            if (facts.privilegesRequired() == Finding.Security.PrivilegesRequired.HIGH) {
-                applicable.add(new Cap("privileges_required", "high", Severity.MINOR));
-            }
-            if (facts.attackerPosition() == Finding.Security.AttackerPosition.ADJACENT) {
-                applicable.add(new Cap("attacker_position", "adjacent", Severity.MAJOR));
-            }
-            if (facts.attackerPosition() == Finding.Security.AttackerPosition.LOCAL) {
-                applicable.add(new Cap("attacker_position", "local", Severity.MAJOR));
-            }
-            if (facts.attackerPosition() == Finding.Security.AttackerPosition.TRUSTED_OPERATOR) {
-                applicable.add(new Cap("attacker_position", "trusted_operator", Severity.MINOR));
-            }
+        private static Expected expectedFor(Finding.Security facts, Severity submitted, List<Cap> caps) {
             var severity = submitted;
             String rule = null;
-            for (var cap : applicable) {
-                if (cap.severity().ordinal() > severity.ordinal()) {
+            for (var cap : caps) {
+                if (cap.holds(facts) && cap.severity().ordinal() > severity.ordinal()) {
                     severity = cap.severity();
                     rule = cap.rule();
                 }

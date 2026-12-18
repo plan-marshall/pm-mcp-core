@@ -74,7 +74,9 @@ schema, not a table in the calibration code.
   malformed row, a field or value outside `Finding.Security` and a duplicated condition are `declaration_invalid` at
   the `declare` line.
 * The capable default of `plan-marshall-mcp` must declare `security_severity_caps`; until it does, the project-unit
-  loader refuses the unit with the missing declaration naming the bound.
+  loader refuses the unit with the missing declaration naming the bound. A project's selected copy of the unit must
+  declare it too: the default is no fallback for a selected copy, so an outdated project copy is refused with the
+  missing declaration until its owner updates it or selects a compatible unit.
 * A change to the cap vocabulary of `Finding.Security` reaches the bound through the enums; a second place that spells
   the values would drift.
 * The declaration travels as any other unit declaration; the parser, printer and header JSON need no change.

@@ -67,6 +67,8 @@ record port supplies the job's `executed_at` and cited result.
 
 * A re-disposition of a transmitted finding is a new disposition with a new reply; the same reply or none is refused.
 * The claim_refuted job check refuses an earlier or resultless job in the seam, independent of its adapter.
+* The seam's `created_at` cutoff is stricter than the specification's `raised_at_head` wording; the specification
+  section is read-only to this plan, so the narrower cutoff is recorded here and in `core-findings.adoc`.
 * The removed-guard finding cannot be suppressed or accepted; only `FIX` resolves it.
 
 == Source

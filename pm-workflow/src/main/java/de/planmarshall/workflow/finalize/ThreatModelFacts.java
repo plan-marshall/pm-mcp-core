@@ -26,7 +26,8 @@ import org.jspecify.annotations.Nullable;
  * unreadable state. This class declares no git port and reads no file; the git read adapter that reads the file at
  * {@code HEAD} and hands over its state is owed to {@code plan-marshall-mcp} (H-5). The server parses nothing of the
  * document: a present content at most {@value #MAX_CONTENT_BYTES} UTF-8 bytes long is handed to the task as given,
- * verbatim, under the fact {@value #FACT_NAME}. An absent file states {@code threat_model: absent}; a present file
+ * verbatim, under the fact {@value #FACT_NAME}, beside the state fact {@value #STATE_FACT_NAME} that tells the task
+ * which of the four states the content is in. An absent file states {@code threat_model: absent}; a present file
  * that cannot be read is named {@code unreadable} with its reason and is never rendered as absent; a content above
  * the bound is named {@code oversized} and is not handed to the task.
  *
@@ -37,6 +38,9 @@ public class ThreatModelFacts {
 
     /** The fact name the task receives the threat model under. */
     public static final String FACT_NAME = "threat_model";
+
+    /** The fact name carrying the state the threat-model facts render. */
+    public static final String STATE_FACT_NAME = "threat_model_state";
 
     /** The fact value of an absent threat model. */
     public static final String ABSENT = "absent";
@@ -138,7 +142,8 @@ public class ThreatModelFacts {
 
         /**
          * @throws NullPointerException     if the kind is {@code null}
-         * @throws IllegalArgumentException if the content and the reason do not match the kind
+         * @throws IllegalArgumentException if the content and the reason do not match the kind, or a present content
+         *                                  exceeds the UTF-8 byte bound
          */
         public Facts {
             Objects.requireNonNull(kind, "kind");
@@ -152,6 +157,11 @@ public class ThreatModelFacts {
             }
             if (kind == Kind.ABSENT && (hasContent || hasReason)) {
                 throw new IllegalArgumentException("an absent threat model carries no content and no reason");
+            }
+            if (kind == Kind.PRESENT && content != null
+                    && content.getBytes(StandardCharsets.UTF_8).length > MAX_CONTENT_BYTES) {
+                throw new IllegalArgumentException(
+                        "a present threat model exceeds the limit of %d bytes".formatted(MAX_CONTENT_BYTES));
             }
         }
 
@@ -169,10 +179,11 @@ public class ThreatModelFacts {
         }
 
         /**
-         * @return the facts handed to the task, with the one key {@value ThreatModelFacts#FACT_NAME}
+         * @return the facts handed to the task, with {@value ThreatModelFacts#FACT_NAME} and
+         *         {@value ThreatModelFacts#STATE_FACT_NAME}
          */
         public Map<String, String> asFacts() {
-            return Map.of(FACT_NAME, value());
+            return Map.of(FACT_NAME, value(), STATE_FACT_NAME, kind.wireName());
         }
     }
 

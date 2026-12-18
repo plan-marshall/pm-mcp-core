@@ -37,10 +37,11 @@ import org.jspecify.annotations.Nullable;
  * run that failed at least one test; otherwise the recorded level is {@code reasoned}. The effective level then
  * decides which caps of the table hold.
  * <p>
- * The severity is the lowest of the submitted severity and every cap whose condition holds. The submitted value is
- * kept in {@code submitted_severity}, and {@code security.cap_rule} carries the rule of the cap that lowered the
- * severity; it is {@code null} when no cap lowered it. A cap never raises a severity: a submission below every
- * applicable cap is kept as submitted.
+ * The severity is the lowest of the submitted severity and every cap whose condition holds. Calibration runs on the
+ * finding as submitted: the submitted value is {@code submitted_severity} when already set, and its {@code severity}
+ * otherwise, and the caps only lower it. The submitted value is kept in {@code submitted_severity}, and
+ * {@code security.cap_rule} carries the rule of the cap that lowered the severity; it is {@code null} when no cap
+ * lowered it. A cap never raises a severity: a submission below every applicable cap is kept as submitted.
  * <p>
  * The shipped cap table is the {@code security_severity_caps} declaration of the unit {@code phase-6-finalize},
  * never a table in this class: the caller reads the effective declaration and turns its tokens into
