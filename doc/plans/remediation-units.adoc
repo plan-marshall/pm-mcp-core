@@ -24,8 +24,7 @@ Built by PLAN-CL-51 (task 6, the findings write seam, in part): the finding reco
 (`FindingCodecTest`, `DispositionSeamTest`); `evidence.class` stays the one-valued `none` (ADR `core-findings/003`).
 Still owed for task 6: the adapters of the five evidence ports (including the standing-decision lookup) and the wiring
 of the seam into the filing path
-(`plan-marshall-mcp`), and the remainder of `PM-WATCH-STORE-31`; `PM-WATCH-PHASE-33` is deleted with its inbound
-reference and `PM-WATCH-STORE-4` is rewritten to its remainder.
+(`plan-marshall-mcp`), and the remainder of `PM-WATCH-STORE-31`; `PM-WATCH-STORE-4` is rewritten to its remainder.
 
 Left out: the Q-Gate, its findings contract and its phase call states (link:phase-sub-workflows.adoc[`phase-sub-workflows`]), except the findings write seam of task 6, which this package builds together with task 7 of that package; the wait region, the barrier and the merge path (link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]); the default unit files and their drift test (`plan-marshall-mcp` / `default-units-and-drift-tests`; this package tests with fixture copies); the unit loader (link:process-designer.adoc[`process-designer`]); the derived `decision.blocks` read and the server's submit-time refusal of a `blocks` payload, whose one owner is task 1 of link:decision-engine.adoc[`decision-engine`].
 
