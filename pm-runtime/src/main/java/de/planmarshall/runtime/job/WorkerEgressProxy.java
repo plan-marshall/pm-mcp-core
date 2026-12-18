@@ -163,6 +163,7 @@ public final class WorkerEgressProxy implements AutoCloseable {
 
     /** The most destinations whose refusals are counted per destination; the shared count stays exact beyond it. */
     static final int MAX_REFUSED_DESTINATIONS = 64;
+    private volatile @Nullable Thread acceptor;
     private volatile boolean closed;
 
     private WorkerEgressProxy(String generationId, List<String> endpoints, Consumer<String> activity, AuditSink audit,
@@ -266,7 +267,7 @@ public final class WorkerEgressProxy implements AutoCloseable {
         var server = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
         var proxy = new WorkerEgressProxy(generationId, endpoints, activity, audit, resolver, connector, recordMode,
                 admitted, server);
-        Thread.startVirtualThread(proxy::accept);
+        proxy.acceptor = Thread.startVirtualThread(proxy::accept);
         return proxy;
     }
 
@@ -488,6 +489,14 @@ public final class WorkerEgressProxy implements AutoCloseable {
             server.close();
         } catch (IOException _) {
             // already closed
+        }
+        var thread = acceptor;
+        if (thread != null && thread != Thread.currentThread()) {
+            try {
+                thread.join(1_000);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
         }
         for (var socket : open) {
             try {
