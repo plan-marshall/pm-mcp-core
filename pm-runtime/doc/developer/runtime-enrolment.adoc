@@ -259,8 +259,9 @@ re-baseline checks the enrolment decoded from its snapshot, before the key and b
 blesses a file that violates the rules. A violation is refused through `EnrolmentCheck.invalid` as
 `enrolment_invalid`, its reasons joined with `; ` (logged `PM_RUNTIME-120`, audited, nothing owed, nothing written, no
 key created). The enrolment record itself refuses a non-public IP literal in `egress_hosts` and a
-`build_credential_files` entry outside the compiled credential locations at construction; `enrol` audits a transition
-to or from `build_network: open` with the operator records `build_network_opened` and `build_network_closed`.
+`build_credential_files` entry outside the compiled credential locations at construction; `enrol` owes and confirms a
+transition to or from `build_network: open` together with `enrolment_written` in the project's audit intent, carrying
+the operator records `build_network_opened` and `build_network_closed`.
 
 == The Operator Writes
 

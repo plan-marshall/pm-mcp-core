@@ -374,7 +374,12 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             if (Files.exists(normalized)) {
                 try {
                     var real = normalized.toRealPath();
-                    if (!CredentialLocations.isCompiledFile(real.toString(), home)) {
+                    var absoluteHome = home.toAbsolutePath().normalize();
+                    var relative = normalized.startsWith(absoluteHome)
+                            ? absoluteHome.relativize(normalized) : null;
+                    var realHome = Files.exists(absoluteHome) ? absoluteHome.toRealPath() : absoluteHome;
+                    var expected = relative == null ? null : realHome.resolve(relative).normalize();
+                    if (expected == null || !real.equals(expected)) {
                         LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(normalized));
                         continue;
                     }

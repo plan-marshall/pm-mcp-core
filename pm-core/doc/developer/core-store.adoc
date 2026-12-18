@@ -3362,8 +3362,9 @@ patterns, closed name sets and bounds, so an instance that exists is one the sch
 the compact constructor's validations. The enrolment's egress members are `egress_hosts` (a list of `host:port`
 entries, each refused when its IP literal is not public), `build_network` (`null` or `open`) and
 `build_credential_files` (entries that must be compiled credential locations, `CredentialLocations.isCompiledFile`);
-`Enrolments.enrol` audits a transition to or from `build_network: open` with `build_network_opened` and
-`build_network_closed`. The compact constructors
+`Enrolments.enrol` owes a transition to or from `build_network: open` with `build_network_opened` and
+`build_network_closed` in the same audit intent as the enrolment write, with its own transaction id. The compact
+constructors
 enforce, among others: `project_root` is a normalized absolute path; an argument vector has at least one element and at
 most one module-argument group, and a module-argument group at least one argument; a wrapper `pw` is run by `python3`
 and every other wrapper by none; a project script is run by `python3` and has a budget of at least ten seconds; a

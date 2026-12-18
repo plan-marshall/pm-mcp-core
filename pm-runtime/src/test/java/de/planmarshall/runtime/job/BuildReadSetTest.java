@@ -24,6 +24,8 @@ import java.util.TreeMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.role.RoleClass;
@@ -80,5 +82,21 @@ class BuildReadSetTest {
                 () -> assertTrue(worker.listedReadSet(), "the worker read set stays listed"),
                 () -> assertFalse(worker.readPaths().contains(credential),
                         "the worker never reads the build credential file"));
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("a named credential file that links to another credential file is refused")
+    void symlinkToAnotherCredentialIsRefused() throws Exception {
+        Files.createDirectories(home.resolve(".m2"));
+        Files.writeString(home.resolve(".netrc"), "machine example.invalid");
+        Files.createSymbolicLink(home.resolve(".m2/settings.xml"), home.resolve(".netrc"));
+        var build = composer.forJob(enrolment,
+                new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next()),
+                WorkerReadSet.builder().home(home).build(), List.of(), null, null, false);
+        var credential = home.resolve(".m2/settings.xml").toAbsolutePath().normalize();
+
+        assertFalse(build.readPaths().contains(credential),
+                "a symlink to another credential file is not granted");
     }
 }

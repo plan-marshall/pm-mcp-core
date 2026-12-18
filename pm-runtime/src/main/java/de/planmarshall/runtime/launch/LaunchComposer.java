@@ -136,6 +136,15 @@ public final class LaunchComposer {
      * @return the worker block
      */
     public static JsonNode refusalBlock(EffectiveRole role, String generationId, Instant now) {
+        return refusalBlock(role, generationId, now, "release", List.of());
+    }
+
+    /**
+     * The {@code worker} block a refused launch is recorded with, naming the profile source and endpoints of the
+     * effective profile.
+     */
+    public static JsonNode refusalBlock(EffectiveRole role, String generationId, Instant now, String profileSource,
+            List<String> endpoints) {
         var members = new LinkedHashMap<String, JsonNode>();
         members.put("role", JsonNode.string(role.artifact().name()));
         members.put("configuration_digest", JsonNode.string(role.configurationDigest()));
@@ -143,8 +152,8 @@ public final class LaunchComposer {
         members.put("form", JsonNode.string(role.form().wireName()));
         members.put("harness", JsonNode.string(role.harness()));
         members.put("harness_version", JsonNode.string("-"));
-        members.put("endpoints", JsonNode.array(List.of()));
-        members.put("profile_source", JsonNode.string("release"));
+        members.put("endpoints", JsonNode.array(endpoints.stream().map(JsonNode::string).toList()));
+        members.put("profile_source", JsonNode.string(profileSource));
         members.put("profile_digest", JsonNode.string(role.profileDigest()));
         members.put(MEMBER_MODEL, JsonNode.string(role.model()));
         members.put(MEMBER_EFFORT, JsonNode.nullValue());

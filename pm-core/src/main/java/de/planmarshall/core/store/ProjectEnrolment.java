@@ -998,6 +998,18 @@ SortedMap<String, String> buildEnvironment,
             if (host.contains("%")) {
                 return null;
             }
+            if (looksLikeDottedQuad(host)) {
+                var parts = host.split("\\.", -1);
+                var octets = new byte[4];
+                for (var index = 0; index < parts.length; index++) {
+                    var value = Integer.parseInt(parts[index]);
+                    if (value > 255) {
+                        return null;
+                    }
+                    octets[index] = (byte) value;
+                }
+                return InetAddress.getByAddress(octets);
+            }
             var address = InetAddress.getByName(host);
             return address instanceof Inet4Address || address instanceof Inet6Address ? address : null;
         } catch (UnknownHostException _) {

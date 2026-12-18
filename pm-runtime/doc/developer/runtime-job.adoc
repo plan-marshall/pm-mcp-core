@@ -465,8 +465,8 @@ failure output is owed with the plan failure envelope). The composed argument ve
 at an outbound proxy supplied by its caller where one is set and at none otherwise (reading `machine-config.json`'s
 proxy is owed in the assembly). The job record of a `build` or `project_script`
 job carries `egress` (`enforced`, `open` or `unenforced`, `unenforced` until a launch report states enforcement and
-`open` under the opt-in) and `egress_hosts` (the admitted hosts; empty with no proxy); every other kind keeps `egress`
-`null` and empty hosts. The listed build read set adds only the named `build_credential_files` to `build` and
+`open` under the opt-in) and `egress_hosts` (the admitted hosts; in record mode the distinct hosts the proxy admitted,
+captured at settlement); every other kind keeps `egress` `null` and empty hosts. The listed build read set adds only the named `build_credential_files` to `build` and
 `project_script` jobs and never to a worker. The decisions are ADR
 link:../adr/runtime-job/031-the-build-egress-proxy-is-the-worker-proxy-over-the-enrolment-hosts.adoc[ADR 031] and link:../adr/runtime-job/032-egress-activity-entries-are-shaped-and-deduplicated.adoc[ADR 032].
 

@@ -399,6 +399,8 @@ class LaunchComposerTest {
     @DisplayName("a refusal block names the role's class and is marked a start failure")
     void refusalBlock() {
         var block = LaunchComposer.refusalBlock(LaunchFixtures.writer(skills), generation, LaunchFixtures.now());
+        var machineBlock = LaunchComposer.refusalBlock(LaunchFixtures.writer(skills), generation,
+                LaunchFixtures.now(), "machine", List.of("api.example:443"));
         assertAll(
                 () -> assertEquals("implementer", block.member("role").orElseThrow().text().orElseThrow(),
                         "the refusal block names the role"),
@@ -409,7 +411,16 @@ class LaunchComposerTest {
                 () -> assertTrue(block.member("start_failure").orElseThrow().booleanValue().orElseThrow(),
                         "the refusal block marks a start failure"),
                 () -> assertTrue(block.member("job_token_sha256").orElseThrow().isNull(),
-                        "a refused worker has no token digest"));
+                        "a refused worker has no token digest"),
+                () -> assertEquals("release", block.member("profile_source").orElseThrow().text().orElseThrow(),
+                        "the default refusal block states the release source"),
+                () -> assertEquals("machine", machineBlock.member("profile_source").orElseThrow().text().orElseThrow(),
+                        "the refusal block states the effective profile source"),
+                () -> assertEquals("api.example:443", machineBlock.member("endpoints").orElseThrow()
+                                .elements().getFirst().text().orElseThrow(),
+                        "the refusal block states the effective endpoints"),
+                () -> assertTrue(machineBlock.member("profile_digest").orElseThrow().isString(),
+                        "the refusal block carries the profile digest"));
     }
 
     @Test

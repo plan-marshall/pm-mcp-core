@@ -1031,18 +1031,25 @@ class EnrolmentsTest {
                 .buildNetwork(ProjectEnrolment.BuildNetwork.OPEN).build();
 
         enrolments.enrol(open, false);
-        assertTrue(events.contains(AuditEvent.buildNetworkOpened(PROJECT)),
-                "opening the build network is audited");
-        assertEquals(1, events.stream().filter(AuditEvent.buildNetworkOpened(PROJECT)::equals).count(),
-                "the open event is written once");
+        assertAll("opening the build network is audited once with its transaction",
+                () -> assertEquals(1, events.stream().filter(event -> networkEvent(event,
+                        AuditEvent.BUILD_NETWORK_OPENED)).count(), "the open event is written once"),
+                () -> assertTrue(events.stream().filter(event -> networkEvent(event,
+                                AuditEvent.BUILD_NETWORK_OPENED)).allMatch(event -> event.details()
+                                .containsKey(AuditEvent.DETAIL_TRANSACTION_ID)),
+                        "the open event carries its transaction id"));
 
         enrolments.enrol(open, false);
-        assertEquals(1, events.stream().filter(AuditEvent.buildNetworkOpened(PROJECT)::equals).count(),
+        assertEquals(1, events.stream().filter(event -> networkEvent(event, AuditEvent.BUILD_NETWORK_OPENED)).count(),
                 "enrolling open again writes no second open event");
 
         enrolments.enrol(enrolment(false, null), false);
-        assertTrue(events.contains(AuditEvent.buildNetworkClosed(PROJECT)),
+        assertEquals(1, events.stream().filter(event -> networkEvent(event, AuditEvent.BUILD_NETWORK_CLOSED)).count(),
                 "clearing the build network is audited");
+    }
+
+    private static boolean networkEvent(AuditEvent event, String name) {
+        return name.equals(event.event()) && PROJECT.equals(event.details().get(AuditEvent.DETAIL_PROJECT_ID));
     }
 
     /** The audit log of the intent tests: it records into {@link #events} while working. */

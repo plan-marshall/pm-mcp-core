@@ -109,6 +109,10 @@ class BuildEgressTest {
                     () -> assertTrue(audit.stream().anyMatch(event -> AuditEvent.EGRESS_REFUSED.equals(event.event())
                                     && "denied.example:443".equals(event.details().get(AuditEvent.DETAIL_DESTINATION))),
                             "the egress_refused record names the refused destination"),
+                    () -> assertTrue(audit.stream().anyMatch(event -> AuditEvent.EGRESS_REFUSED.equals(event.event())
+                                    && jobId.equals(event.details().get(AuditEvent.DETAIL_JOB_ID))
+                                    && !event.details().containsKey(AuditEvent.DETAIL_GENERATION_ID)),
+                            "the build refusal names the job, never a generation"),
                     () -> assertTrue(egress.failureEnvelope().orElseThrow().contains("denied.example:443"),
                             "the failure envelope names the refused host"),
                     () -> assertTrue(egress.failureEnvelope().orElseThrow().contains(BuildEgress.ENROLMENT_FIELD),
@@ -127,8 +131,11 @@ class BuildEgressTest {
                      publicResolver(), connector())) {
             assertEquals(200, status(egress, "recorded.example:443"),
                     "record mode admits a reachable destination");
-            assertTrue(admitted.contains("recorded.example:443"),
-                    "record mode reports the admitted host:port");
+            assertAll("record mode reports and keeps the admitted host:port",
+                    () -> assertTrue(admitted.contains("recorded.example:443"),
+                            "record mode reports the admitted host:port"),
+                    () -> assertTrue(egress.admittedHosts().contains("recorded.example:443"),
+                            "the egress names the recorded admitted host"));
         }
     }
 

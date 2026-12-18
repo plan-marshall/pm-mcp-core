@@ -2180,6 +2180,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /** Runs the settlement of a running job's settled record; from here on no fallback settles the job again. */
     private void settle(RunningJob job, JobRecord settled) {
+        var egressHosts = job.egressHosts();
+        if (egressHosts != null) {
+            settled = settled.withEgressHosts(egressHosts);
+        }
         job.settling = true;
         job.pendingSettled = settled;
         if (settleRecord(job.store, settled)) {
@@ -2510,10 +2514,11 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     private static JobRecord.JobRecordBuilder newRecord(JobId jobId, JobRecord.Scope scope, JobBudget budget,
             String argvDigest, Instant createdAt) {
         var worker = jobId.kind() == JobId.Kind.LLM;
+        var build = jobId.kind() == JobId.Kind.BUILD || jobId.kind() == JobId.Kind.PROJECT_SCRIPT;
         return JobRecord.builder().jobId(jobId).execution(Execution.PROCESS).scope(scope)
                 .budgetKey(budget.key()).budgetSeconds(budget.seconds()).budgetDerivation(budget.derivation())
                 .argvDigest(argvDigest).confinement(Confinement.UNAVAILABLE)
-                .egress(worker ? Egress.UNENFORCED : null)
+                .egress(worker || build ? Egress.UNENFORCED : null)
                 .gitMetadata(worker ? GitMetadata.UNENFORCED : null).createdAt(createdAt)
                 .clampedValues(List.of());
     }
@@ -2624,6 +2629,13 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
         void egress(BuildEgress egress) {
             this.buildEgress = egress;
+        }
+
+        /** @return the admitted hosts the running egress reports, or {@code null} for a job without one */
+        @Nullable
+        List<String> egressHosts() {
+            var current = buildEgress;
+            return current == null ? null : current.admittedHosts();
         }
 
         void closeEgress() {

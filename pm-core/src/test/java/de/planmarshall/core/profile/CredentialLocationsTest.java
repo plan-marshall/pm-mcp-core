@@ -57,7 +57,7 @@ class CredentialLocationsTest {
     }
 
     @Test
-    @DisplayName("each platform's pip configuration file is a compiled location and is refused as a grant")
+    @DisplayName("each platform's pip configuration file is compiled and refused as a worker grant")
     void pipFilesAreCompiledAndRefused() {
         assertAll("every pip configuration file is compiled and refused",
                 () -> assertTrue(PIP_FILES.stream().allMatch(CredentialLocations.HOME_RELATIVE::contains),

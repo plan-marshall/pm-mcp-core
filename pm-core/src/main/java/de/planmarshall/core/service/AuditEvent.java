@@ -628,7 +628,18 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      * @throws NullPointerException if the project id is {@code null}
      */
     public static AuditEvent buildNetworkOpened(String projectId) {
-        return buildNetwork(BUILD_NETWORK_OPENED, projectId);
+        return buildNetwork(BUILD_NETWORK_OPENED, projectId, null);
+    }
+
+    /**
+     * @param projectId     the enrolled project whose build network is opened
+     * @param transactionId the transaction id of the enrolment write that opened it
+     * @return the operator record of the open build network opt-in, owed with its enrolment write
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static AuditEvent buildNetworkOpened(String projectId, String transactionId) {
+        return buildNetwork(BUILD_NETWORK_OPENED, projectId,
+                Objects.requireNonNull(transactionId, "transactionId"));
     }
 
     /**
@@ -637,12 +648,27 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      * @throws NullPointerException if the project id is {@code null}
      */
     public static AuditEvent buildNetworkClosed(String projectId) {
-        return buildNetwork(BUILD_NETWORK_CLOSED, projectId);
+        return buildNetwork(BUILD_NETWORK_CLOSED, projectId, null);
     }
 
-    private static AuditEvent buildNetwork(String event, String projectId) {
-        return new AuditEvent(event, CATEGORY_OPERATOR, OUTCOME_SUCCEEDED,
-                Map.of(DETAIL_PROJECT_ID, Objects.requireNonNull(projectId, PROJECT_ID_ARGUMENT)));
+    /**
+     * @param projectId     the enrolled project whose build network is closed again
+     * @param transactionId the transaction id of the enrolment write that closed it
+     * @return the operator record of the cleared open build network opt-in, owed with its enrolment write
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static AuditEvent buildNetworkClosed(String projectId, String transactionId) {
+        return buildNetwork(BUILD_NETWORK_CLOSED, projectId,
+                Objects.requireNonNull(transactionId, "transactionId"));
+    }
+
+    private static AuditEvent buildNetwork(String event, String projectId, @Nullable String transactionId) {
+        var details = new LinkedHashMap<String, Object>();
+        details.put(DETAIL_PROJECT_ID, Objects.requireNonNull(projectId, PROJECT_ID_ARGUMENT));
+        if (transactionId != null) {
+            details.put(DETAIL_TRANSACTION_ID, transactionId);
+        }
+        return new AuditEvent(event, CATEGORY_OPERATOR, OUTCOME_SUCCEEDED, Map.copyOf(details));
     }
 
     /**

@@ -1056,6 +1056,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |A signing path that needs a device node or an OS service the confinement does not grant fails the CLI variant's verification job and the setup names the cause where the verification command exists; no plan here builds that verification command, so the cause stays owed outside.
 |`plan-marshall-mcp` (the CLI variant's verification command and setup)
 |none
+
+|The machine outbound proxy reader and the build egress wiring
+|PLAN-CL-73 deliverables 2 and 5 (package `job-confinement-and-environment`)
+|Read `proxy.https_proxy` and `proxy.no_proxy` of `machine-config.json` and pass the outbound proxy to `BuildEgress` and the job environment under `build_network: open`; the proxy forwarding itself remains owed (`PM-WATCH-JOB-50`).
+|`plan-marshall-mcp` (the assembly that builds the runtime configuration)
+|none
+
+|The worker egress activity sink wiring
+|PLAN-CL-73 deliverable 4 (package `job-confinement-and-environment`)
+|`SupervisorEnvironment.egressActivity` defaults to a no-op; the assembly must pass a sink that appends each shaped `ActivityEntry.Egress` to the worker's `ActivityJournal`.
+|`plan-marshall-mcp` (the assembly, `pm-mcp-server`)
+|none
 |===
 
 == To `pm-mcp-clients`

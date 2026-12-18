@@ -51,16 +51,21 @@ public final class BuildEgress implements AutoCloseable {
     private final @Nullable WorkerEgressProxy proxy;
     private final Egress egress;
     private final @Nullable String proxyUrl;
-    private final List<String> admittedHosts;
+    private final List<String> configuredHosts;
     private final Set<String> refusedHosts;
+    private final boolean recordMode;
+    private final Set<String> recordedAdmitted;
 
     private BuildEgress(@Nullable WorkerEgressProxy proxy, Egress egress, @Nullable String proxyUrl,
-            List<String> admittedHosts, Set<String> refusedHosts) {
+            List<String> configuredHosts, Set<String> refusedHosts, boolean recordMode,
+            Set<String> recordedAdmitted) {
         this.proxy = proxy;
         this.egress = egress;
         this.proxyUrl = proxyUrl;
-        this.admittedHosts = List.copyOf(admittedHosts);
+        this.configuredHosts = List.copyOf(configuredHosts);
         this.refusedHosts = refusedHosts;
+        this.recordMode = recordMode;
+        this.recordedAdmitted = recordedAdmitted;
     }
 
     /**
@@ -110,9 +115,11 @@ public final class BuildEgress implements AutoCloseable {
         Objects.requireNonNull(audit, "audit");
         Objects.requireNonNull(admitted, "admitted");
         if (enrolment.buildNetwork() == ProjectEnrolment.BuildNetwork.OPEN) {
-            return new BuildEgress(null, Egress.OPEN, machineOutboundProxy, List.of(), Set.of());
+            return new BuildEgress(null, Egress.OPEN, machineOutboundProxy, List.of(), Set.of(), false,
+                    ConcurrentHashMap.newKeySet());
         }
         var refused = ConcurrentHashMap.<String>newKeySet();
+        var recorded = ConcurrentHashMap.<String>newKeySet();
         AuditSink jobAudit = event -> {
             if (AuditEvent.EGRESS_REFUSED.equals(event.event())) {
                 audit.append(AuditEvent.egressRefusedJob(jobId,
@@ -122,12 +129,17 @@ public final class BuildEgress implements AutoCloseable {
                 audit.append(event);
             }
         };
+        Consumer<String> captured = host -> {
+            recorded.add(host);
+            admitted.accept(host);
+        };
         var proxy = resolver != null && connector != null
                 ? WorkerEgressProxy.startForBuild(jobId, enrolment.egressHosts(), refused::add, jobAudit, recordMode,
-                admitted, resolver, connector)
+                captured, resolver, connector)
                 : WorkerEgressProxy.startForBuild(jobId, enrolment.egressHosts(), refused::add, jobAudit, recordMode,
-                admitted);
-        return new BuildEgress(proxy, Egress.UNENFORCED, proxy.proxyUrl(), enrolment.egressHosts(), refused);
+                captured);
+        return new BuildEgress(proxy, Egress.UNENFORCED, proxy.proxyUrl(), enrolment.egressHosts(), refused,
+                recordMode, recorded);
     }
 
     /**
@@ -148,10 +160,11 @@ public final class BuildEgress implements AutoCloseable {
     }
 
     /**
-     * @return the hosts the egress admits, as recorded in the job record; empty with the open network
+     * @return the hosts the egress admits, as recorded in the job record: the enrolment's allowlist, or in record mode
+     *         the distinct hosts the proxy admitted, sorted; empty with the open network
      */
     public List<String> admittedHosts() {
-        return admittedHosts;
+        return recordMode ? recordedAdmitted.stream().sorted().toList() : configuredHosts;
     }
 
     /**

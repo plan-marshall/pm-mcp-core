@@ -438,7 +438,9 @@ public final class WorkerSupervisor implements GradingWorkers {
                 }
                 try {
                     proxy = startEgressProxy(block, generationId);
-                } catch (IllegalStateException failure) {
+                }
+                /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+                catch (RuntimeException failure) {
                     environment.slots().release(lease);
                     throw failure;
                 }
@@ -626,8 +628,9 @@ public final class WorkerSupervisor implements GradingWorkers {
                 .budgetKey(budgetKey(role))
                 .budgetSeconds(role.artifact().budgetFloorSeconds())
                 .budgetDerivation(floorDerivation())
-                .workerBlock(CanonicalJson.write(
-                        LaunchComposer.refusalBlock(role, generationId, environment.clock().instant())))
+                .workerBlock(CanonicalJson.write(LaunchComposer.refusalBlock(role, generationId,
+                        environment.clock().instant(), profileSource(environment.profile().kind()),
+                        HeadlessBlock.of(environment.profile()).endpoints())))
                 .reason(refused.reason())
                 .detail(refused.detail())
                 .build());
