@@ -296,7 +296,7 @@ public final class ChatReply implements ChatReplySink {
     private void askStop() {
         var refusal = switch (stopPort.stop(new StopRequest(chat.chatId(), chat.role(), turn.turnId()))) {
             case ChatReplyStopPort.StopResult.Stopped _ -> "";
-            case ChatReplyStopPort.StopResult.Refused result -> result.reason();
+            case ChatReplyStopPort.StopResult.Refused(String reason) -> reason;
         };
         if (!refusal.isEmpty()) {
             throw new IllegalStateException("The reply's stop was refused: " + refusal);
