@@ -156,7 +156,7 @@ class EpicIdentityActsTest {
                 "The pair in use should be refused at the start");
 
         assertAll("the start refusal",
-                () -> assertEquals(IdentityMarkRefusal.REASON, refused.refusal().reason(),
+                () -> assertEquals(IdentityMarkRefusal.REASON, refused.refusal().code(),
                         "The refusal should carry the contract reason"),
                 () -> assertEquals("Epic one", refused.refusal().owner(), "The holder epic should be named"),
                 () -> assertFalse(refused.refusal().freePairs().isEmpty(),
@@ -205,7 +205,7 @@ class EpicIdentityActsTest {
 
         var refusal = refused.refusal();
         assertAll("the epic pair-in-use refusal",
-                () -> assertEquals(IdentityMarkRefusal.REASON, refusal.reason(), "The refusal reason is the code"),
+                () -> assertEquals(IdentityMarkRefusal.REASON, refusal.code(), "The refusal reason is the code"),
                 () -> assertEquals("Epic one", refusal.owner(), "The holder epic should be named"),
                 () -> assertEquals("EO", refusal.letters(), "The used pair should be named"),
                 () -> assertFalse(refusal.freePairs().isEmpty(), "Free alternatives should be carried"),

@@ -87,7 +87,7 @@ class EpicMarkProposalTest {
         var refusal = IdentityMarkRules.pairInUse("Epic two", "EO", active).orElseThrow();
 
         assertAll("the epic pair-in-use refusal",
-                () -> assertEquals(IdentityMarkRefusal.REASON, refusal.reason(),
+                () -> assertEquals(IdentityMarkRefusal.REASON, refusal.code(),
                         "The refusal should carry the contract reason"),
                 () -> assertEquals("Epic one", refusal.owner(), "The holder epic should be named"),
                 () -> assertEquals("EO", refusal.letters(), "The taken pair should be named"),

@@ -93,6 +93,7 @@ import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
  *
  * @since 0.1
  */
+@SuppressWarnings("java:S6539") // the one strict codec of the closed enrolment record; its nested types are the record's
 @UtilityClass
 public class EnrolmentCodec {
 

@@ -119,7 +119,7 @@ class ProjectMarkActsTest {
 
         var refusal = refused.refusal();
         assertAll("the refusal carries the free alternatives",
-                () -> assertEquals(IdentityMarkRefusal.REASON, refusal.reason(), "The refusal reason is the code"),
+                () -> assertEquals(IdentityMarkRefusal.REASON, refusal.code(), "The refusal reason is the code"),
                 () -> assertEquals("pm-mcp-core", refusal.owner(), "The holder should be named"),
                 () -> assertEquals("CR", refusal.letters(), "The used pair should be named"),
                 () -> assertFalse(refusal.freePairs().isEmpty(), "Free alternatives should be carried"),
@@ -214,9 +214,9 @@ class ProjectMarkActsTest {
         IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
         replay(events);
 
+        var requested = mark("AB", IdentityColour.PLUM, null);
         var thrown = assertThrows(IllegalArgumentException.class,
-                () -> ProjectMarkActs.changeInSettings("pm-mcp-core",
-                        mark("AB", IdentityColour.PLUM, null), active, events),
+                () -> ProjectMarkActs.changeInSettings("pm-mcp-core", requested, active, events),
                 "A missing active project should be refused");
 
         assertTrue(thrown.getMessage().contains("not among the active projects"),

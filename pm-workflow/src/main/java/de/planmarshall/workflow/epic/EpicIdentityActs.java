@@ -49,6 +49,9 @@ public final class EpicIdentityActs {
     /** The wire name of the act that sets an epic's identity mark. */
     public static final String ACT_NAME = "set_identity_mark";
 
+    private static final String ACTIVE_EPICS = "activeEpics";
+    private static final String ACTIVE_EPICS_ELEMENT = "activeEpics element";
+
     /**
      * One active epic of the project as the acts read it.
      *
@@ -127,11 +130,11 @@ public final class EpicIdentityActs {
      */
     public static EpicMark propose(String epicTitle, List<ActiveEpic> activeEpics) {
         Objects.requireNonNull(epicTitle, "epicTitle");
-        Objects.requireNonNull(activeEpics, "activeEpics");
+        Objects.requireNonNull(activeEpics, ACTIVE_EPICS);
         var identities = identities(activeEpics);
         var colours = new ArrayList<EpicColour>();
         for (var active : activeEpics) {
-            Objects.requireNonNull(active, "activeEpics element");
+            Objects.requireNonNull(active, ACTIVE_EPICS_ELEMENT);
             if (active.mark() != null) {
                 colours.add(active.mark().colour());
             }
@@ -157,7 +160,7 @@ public final class EpicIdentityActs {
         Objects.requireNonNull(epicId, "epicId");
         Objects.requireNonNull(title, "title");
         Objects.requireNonNull(requested, "requested");
-        Objects.requireNonNull(activeEpics, "activeEpics");
+        Objects.requireNonNull(activeEpics, ACTIVE_EPICS);
         Objects.requireNonNull(events, "events");
         var refusal = IdentityMarkRules.pairInUse(title, requested.letters(), identities(activeEpics));
         if (refusal.isPresent()) {
@@ -190,7 +193,7 @@ public final class EpicIdentityActs {
         Objects.requireNonNull(store, "store");
         Objects.requireNonNull(headers, "headers");
         Objects.requireNonNull(requested, "requested");
-        Objects.requireNonNull(activeEpics, "activeEpics");
+        Objects.requireNonNull(activeEpics, ACTIVE_EPICS);
         Objects.requireNonNull(events, "events");
         return store.underLock(
                 () -> changeInSettingsLocked(store, headers, machineTerminalReason, requested, activeEpics, events));
@@ -206,7 +209,7 @@ public final class EpicIdentityActs {
         }
         var others = new ArrayList<ActiveEpic>();
         for (var active : activeEpics) {
-            Objects.requireNonNull(active, "activeEpics element");
+            Objects.requireNonNull(active, ACTIVE_EPICS_ELEMENT);
             if (!header.epicId().equals(active.epicId())) {
                 others.add(active);
             }
@@ -225,7 +228,7 @@ public final class EpicIdentityActs {
     private static List<ActiveIdentity> identities(List<ActiveEpic> activeEpics) {
         var identities = new ArrayList<ActiveIdentity>();
         for (var active : activeEpics) {
-            Objects.requireNonNull(active, "activeEpics element");
+            Objects.requireNonNull(active, ACTIVE_EPICS_ELEMENT);
             identities.add(new ActiveIdentity(active.title(),
                     active.mark() == null ? null : active.mark().letters()));
         }

@@ -38,7 +38,7 @@ public record IdentityMarkRefusal(String owner, String letters, List<String> fre
     }
 
     /** @return the refusal code, {@value #REASON} */
-    public String reason() {
+    public String code() {
         return REASON;
     }
 

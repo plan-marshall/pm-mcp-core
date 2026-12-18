@@ -43,6 +43,12 @@ public final class ProjectMarkActs {
     /** The wire name of the act that sets a project's identity mark. */
     public static final String ACT_NAME = "set_identity_mark";
 
+    private static final String PROJECT_ID = "projectId";
+    private static final String ACTIVE_PROJECTS = "activeProjects";
+    private static final String ACTIVE_PROJECTS_ELEMENT = "activeProjects element";
+    private static final String REQUESTED = "requested";
+    private static final String EVENTS = "events";
+
     /**
      * One active project of the machine as the acts read it.
      *
@@ -54,7 +60,7 @@ public final class ProjectMarkActs {
 
         /** @throws NullPointerException if the project id is {@code null} */
         public ActiveProject {
-            Objects.requireNonNull(projectId, "projectId");
+            Objects.requireNonNull(projectId, PROJECT_ID);
         }
     }
 
@@ -102,12 +108,12 @@ public final class ProjectMarkActs {
      * @throws NullPointerException if an argument or an element is {@code null}
      */
     public static ProjectMark propose(String projectId, List<ActiveProject> activeProjects) {
-        Objects.requireNonNull(projectId, "projectId");
-        Objects.requireNonNull(activeProjects, "activeProjects");
+        Objects.requireNonNull(projectId, PROJECT_ID);
+        Objects.requireNonNull(activeProjects, ACTIVE_PROJECTS);
         var identities = new ArrayList<ActiveIdentity>();
         var colours = new ArrayList<IdentityColour>();
         for (var active : activeProjects) {
-            Objects.requireNonNull(active, "activeProjects element");
+            Objects.requireNonNull(active, ACTIVE_PROJECTS_ELEMENT);
             identities.add(new ActiveIdentity(active.projectId(),
                     active.mark() == null ? null : active.mark().letters()));
             if (active.mark() != null) {
@@ -131,10 +137,10 @@ public final class ProjectMarkActs {
      */
     public static Result setAtIdentity(String projectId, ProjectMark requested, List<ActiveProject> activeProjects,
             IdentityMarkAnnouncer events) {
-        Objects.requireNonNull(projectId, "projectId");
-        Objects.requireNonNull(requested, "requested");
-        Objects.requireNonNull(activeProjects, "activeProjects");
-        Objects.requireNonNull(events, "events");
+        Objects.requireNonNull(projectId, PROJECT_ID);
+        Objects.requireNonNull(requested, REQUESTED);
+        Objects.requireNonNull(activeProjects, ACTIVE_PROJECTS);
+        Objects.requireNonNull(events, EVENTS);
         return apply(projectId, requested, activeProjects, null, events);
     }
 
@@ -170,10 +176,10 @@ public final class ProjectMarkActs {
      */
     public static Result restoreArchived(String projectId, ProjectMark requested, @Nullable ProjectMark previous,
             List<ActiveProject> activeProjects, IdentityMarkAnnouncer events) {
-        Objects.requireNonNull(projectId, "projectId");
-        Objects.requireNonNull(requested, "requested");
-        Objects.requireNonNull(activeProjects, "activeProjects");
-        Objects.requireNonNull(events, "events");
+        Objects.requireNonNull(projectId, PROJECT_ID);
+        Objects.requireNonNull(requested, REQUESTED);
+        Objects.requireNonNull(activeProjects, ACTIVE_PROJECTS);
+        Objects.requireNonNull(events, EVENTS);
         return apply(projectId, requested, activeProjects, previous, events);
     }
 
@@ -191,15 +197,15 @@ public final class ProjectMarkActs {
      */
     public static Result changeInSettings(String projectId, ProjectMark requested,
             List<ActiveProject> activeProjects, IdentityMarkAnnouncer events) {
-        Objects.requireNonNull(projectId, "projectId");
-        Objects.requireNonNull(requested, "requested");
-        Objects.requireNonNull(activeProjects, "activeProjects");
-        Objects.requireNonNull(events, "events");
+        Objects.requireNonNull(projectId, PROJECT_ID);
+        Objects.requireNonNull(requested, REQUESTED);
+        Objects.requireNonNull(activeProjects, ACTIVE_PROJECTS);
+        Objects.requireNonNull(events, EVENTS);
         var others = new ArrayList<ActiveProject>();
         @Nullable ProjectMark previous = null;
         var found = false;
         for (var active : activeProjects) {
-            Objects.requireNonNull(active, "activeProjects element");
+            Objects.requireNonNull(active, ACTIVE_PROJECTS_ELEMENT);
             if (projectId.equals(active.projectId())) {
                 previous = active.mark();
                 found = true;
@@ -218,7 +224,7 @@ public final class ProjectMarkActs {
             @Nullable ProjectMark previous, IdentityMarkAnnouncer events) {
         var identities = new ArrayList<ActiveIdentity>();
         for (var active : otherActive) {
-            Objects.requireNonNull(active, "activeProjects element");
+            Objects.requireNonNull(active, ACTIVE_PROJECTS_ELEMENT);
             identities.add(new ActiveIdentity(active.projectId(),
                     active.mark() == null ? null : active.mark().letters()));
         }
