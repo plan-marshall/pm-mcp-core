@@ -21,11 +21,12 @@ import lombok.experimental.UtilityClass;
  * The proposal rule for the two-letter pair of an identity mark (Provenance item 4).
  * <p>
  * The id (a project id or an epic title) is split into words of upper-case ASCII letters and digits; the leading words
- * it shares with another active id are dropped. One word left gives its first letter and its next consonant, two or
- * more give their initials, and when no word is left the initials of the whole id are used. When the pair is taken,
- * the candidates follow in the stated order: the next consonant of the word, then the next letter, then the first
- * letter with a digit ({@code 2} to {@code 9}), and finally every other valid pair in a fixed order, so a free pair
- * always exists while the pair space has room.
+ * it shares with another active id are dropped. A digit-only word carries no initial and is ignored when the rule
+ * counts the remaining words; when no word with a letter remains (for example two ids that differ only in a
+ * digit-only trailing word after the shared prefix), the fallback pair is {@code XX}. One remaining word gives its
+ * first letter and its next consonant, two or more give the initials of the first two, and the candidate order then
+ * continues with the next consonant, the next letter, the first letter with a digit ({@code 2} to {@code 9}) and
+ * every other valid pair.
  *
  * @since 0.1
  */

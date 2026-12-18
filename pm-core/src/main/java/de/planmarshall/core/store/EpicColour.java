@@ -23,25 +23,25 @@ import java.util.Optional;
 public enum EpicColour {
 
     /** indigo. */
-    INDIGO("indigo", false),
+    INDIGO(IdentityColour.INDIGO),
     /** ocean. */
-    OCEAN("ocean", false),
+    OCEAN(IdentityColour.OCEAN),
     /** lagoon. */
-    LAGOON("lagoon", false),
+    LAGOON(IdentityColour.LAGOON),
     /** pine. */
-    PINE("pine", false),
+    PINE(IdentityColour.PINE),
     /** moss. */
-    MOSS("moss", false),
+    MOSS(IdentityColour.MOSS),
     /** ochre. */
-    OCHRE("ochre", false),
+    OCHRE(IdentityColour.OCHRE),
     /** rust. */
-    RUST("rust", false),
+    RUST(IdentityColour.RUST),
     /** brick. */
-    BRICK("brick", false),
+    BRICK(IdentityColour.BRICK),
     /** plum. */
-    PLUM("plum", false),
+    PLUM(IdentityColour.PLUM),
     /** slate. */
-    SLATE("slate", false),
+    SLATE(IdentityColour.SLATE),
     /** tone:1, the first tone of the project's hue. */
     TONE_1("tone:1", true),
     /** tone:2, the second tone of the project's hue. */
@@ -57,6 +57,11 @@ public enum EpicColour {
 
     private final String wireName;
     private final boolean tone;
+
+    EpicColour(IdentityColour hue) {
+        this.wireName = hue.wireName();
+        this.tone = false;
+    }
 
     EpicColour(String wireName, boolean tone) {
         this.wireName = wireName;

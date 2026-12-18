@@ -225,7 +225,7 @@ class EpicSettingsActsTest {
 
         @Test
         @DisplayName("the identity mark act writes the record and announces the old and new pair")
-        void identityMarkActWritesAndAnnounces() throws IOException {
+        void identityMarkActWritesAndAnnounces() throws Exception {
             var header = header(2, false, 3, Lifecycle.ACTIVE);
             store.create(header);
             var identity = identityStore();
@@ -252,7 +252,7 @@ class EpicSettingsActsTest {
 
         @Test
         @DisplayName("the identity mark act refuses a pair in use among the active epics")
-        void identityMarkActRefusesUsedPair() throws IOException {
+        void identityMarkActRefusesUsedPair() throws Exception {
             var header = header(2, false, 3, Lifecycle.ACTIVE);
             store.create(header);
             var identity = identityStore();
@@ -280,7 +280,7 @@ class EpicSettingsActsTest {
 
         @Test
         @DisplayName("an ended epic refuses the identity mark act and keeps its stored pair")
-        void endedEpicRefusesIdentityMarkAct() throws IOException {
+        void endedEpicRefusesIdentityMarkAct() throws Exception {
             var terminal = header(2, false, 3, Lifecycle.TERMINAL);
             store.create(terminal);
             var identity = identityStore();
@@ -305,7 +305,7 @@ class EpicSettingsActsTest {
 
         @Test
         @DisplayName("a released epic, its header still active, refuses the identity mark act")
-        void releasedEpicRefusesIdentityMarkAct() throws IOException {
+        void releasedEpicRefusesIdentityMarkAct() throws Exception {
             var active = header(2, false, 3, Lifecycle.ACTIVE);
             store.create(active);
             var identity = identityStore();

@@ -22,14 +22,20 @@ to this machine's records, not to the git-tracked epic ledger (ADR core-store/12
   exist yet and the accepted mark travels into its creation;
   `changeInSettings(store, headers, machineTerminalReason, requested, activeEpics, events)` writes the epic's
   machine-side record `epics/<epic_id>/identity.json` through `EpicIdentityStore` and leaves the previous mark in its
-  answer. It takes the epic lock, reads the header and refuses
-  an ended epic (`act_not_available`, the stored mark untouched) before reading or writing the record, so the guard
-  and the write are one atomic step; `EpicSettingsActs.setIdentityMark` delegates to it. The act wire name is
-  `set_identity_mark`.
+  answer. It takes the epic lock via `EpicIdentityStore.underLock`, reads the header there and refuses an ended
+  header or a non-null `machineTerminalReason` snapshot (`act_not_available`, the stored mark untouched) before
+  reading or writing the record, so the header guard and the write are one atomic step. The machine terminal reason
+  is the caller's snapshot as in `EpicSettingsActs` (a released epic keeps its ledger header), so the engine lock
+  covers the header and the record, not the machine status store; the assembly reads the status and runs the act
+  under its shared project serialization. The pair check uses the active epics the caller supplies; the assembly
+  serializes project-scoped mark acts and passes a fresh active set. `EpicSettingsActs.setIdentityMark` delegates to
+  the act. The act wire name is `set_identity_mark`.
 * The pair of the letters is unique among the active epics of the project; a pair in use is refused
   `identity_mark_in_use` with the free alternatives and nothing is written or announced. The epic's own pair is not a
-  conflict in its settings. An accepted change announces `epic.mark_changed` once with the epic id and the old and new
-  pair.
+  conflict in its settings. An accepted change calls the `IdentityMarkAnnouncer` port once with `epic.mark_changed`,
+  the epic id and the old and new pair. `changeInSettings` writes the record under the lock before calling the port;
+  `setAtStart` returns the accepted mark to the assembly that creates the record, and the assembly's announcer
+  implementation buffers the call and delivers it only after that creation succeeds (and does not throw).
 * The pair of an ended epic is free again because an ended epic is not among the active epics handed in, and an ended
   epic keeps its stored pair: the settings act never rewrites the record of an ended epic.
 
@@ -45,7 +51,10 @@ to this machine's records, not to the git-tracked epic ledger (ADR core-store/12
   self-pair acceptance, the free pair of an ended epic and the kept stored pair; `EpicIdentityStoreTest` pins the record
   itself.
 * The assembly wires the `IdentityMarkAnnouncer` port and the start creation that writes the accepted mark into
-  `epics/<epic_id>/identity.json`.
+  `epics/<epic_id>/identity.json`; its announcer implementation buffers announcements until the record creation
+  succeeds and does not throw, and it reads the machine terminal reason and runs the settings act under its shared
+  project serialization. The project-scoped mark acts likewise pass a fresh active set under that serialization so
+  two concurrent choices cannot both pass the snapshot pair check.
 
 == Source
 

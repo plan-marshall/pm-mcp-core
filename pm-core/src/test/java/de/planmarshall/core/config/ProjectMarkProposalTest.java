@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -100,10 +101,9 @@ class ProjectMarkProposalTest {
     void leastUsedColour() {
         var proposal = ProjectMarkProposal.propose("pm-mcp-core", List.of(),
                 List.of(IdentityColour.INDIGO, IdentityColour.INDIGO, IdentityColour.OCEAN));
-        var tie = ProjectMarkProposal.propose("pm-mcp-core", List.of(),
-                List.of(IdentityColour.OCEAN, IdentityColour.OCEAN, IdentityColour.INDIGO, IdentityColour.INDIGO,
-                        IdentityColour.LAGOON, IdentityColour.PINE, IdentityColour.MOSS, IdentityColour.OCHRE,
-                        IdentityColour.RUST, IdentityColour.BRICK, IdentityColour.PLUM, IdentityColour.SLATE));
+        var colours = new ArrayList<>(List.of(IdentityColour.values()));
+        colours.addAll(List.of(IdentityColour.OCEAN, IdentityColour.INDIGO));
+        var tie = ProjectMarkProposal.propose("pm-mcp-core", List.of(), colours);
         var allOnce = ProjectMarkProposal.propose("pm-mcp-core", List.of(), List.of(IdentityColour.values()));
 
         assertAll("the least-used colour",

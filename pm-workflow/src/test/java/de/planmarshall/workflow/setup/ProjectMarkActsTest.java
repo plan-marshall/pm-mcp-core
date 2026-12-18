@@ -28,26 +28,66 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.IdentityMarkAnnouncer;
 import de.planmarshall.core.service.IdentityMarkEvent;
 import de.planmarshall.core.store.IdentityColour;
 import de.planmarshall.core.store.IdentityGlyph;
 import de.planmarshall.core.store.IdentityMarkRefusal;
 import de.planmarshall.core.store.ProjectMark;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.setup.ProjectMarkActs.ActiveProject;
 import de.planmarshall.workflow.setup.ProjectMarkActs.Applied;
 import de.planmarshall.workflow.setup.ProjectMarkActs.Refused;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The project's identity mark acts (Provenance items 4 to 7): the proposal read, the act that sets the mark at
  * {@code project.identity}, in the project's settings and on the restore of an archived project, and the one event
  * each accepted change announces.
  */
+@EnableGeneratorController
 @DisplayName("Project mark acts")
 class ProjectMarkActsTest {
 
-    private static ProjectMark mark(String letters, IdentityColour colour, IdentityGlyph glyph) {
+    private static final String FIRST_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    private static final String SECOND_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+
+    private static ProjectMark mark(String letters, IdentityColour colour, @Nullable IdentityGlyph glyph) {
         return new ProjectMark(letters, colour, glyph);
+    }
+
+    private static String projectId() {
+        return CoreGenerators.lowerCaseWords(3, 12).next();
+    }
+
+    private static String otherProjectId(String taken) {
+        var other = projectId();
+        while (other.equals(taken)) {
+            other = projectId();
+        }
+        return other;
+    }
+
+    private static String letters() {
+        return Generators.strings(FIRST_LETTERS, 1, 1).next() + Generators.strings(SECOND_LETTERS, 1, 1).next();
+    }
+
+    private static String otherLetters(String taken) {
+        var other = letters();
+        while (other.equals(taken)) {
+            other = letters();
+        }
+        return other;
+    }
+
+    private static IdentityColour colour() {
+        return Generators.enumValues(IdentityColour.class).next();
+    }
+
+    private static IdentityGlyph glyph() {
+        return Generators.enumValues(IdentityGlyph.class).next();
     }
 
     @Test
@@ -86,17 +126,21 @@ class ProjectMarkActsTest {
     @Test
     @DisplayName("changing the mark in the settings announces the old and new pair once")
     void changeInSettingsAnnouncesOldAndNewPair() {
-        var previous = mark("AB", IdentityColour.OCEAN, null);
-        var requested = mark("CD", IdentityColour.PLUM, IdentityGlyph.KEY);
-        var active = List.of(new ActiveProject("pm-mcp-core", previous),
-                new ActiveProject("other-project", mark("ZZ", IdentityColour.INDIGO, null)));
+        var project = projectId();
+        var previousLetters = letters();
+        var requestedLetters = otherLetters(previousLetters);
+        var previous = mark(previousLetters, colour(), null);
+        var requested = mark(requestedLetters, colour(), glyph());
+        var active = List.of(new ActiveProject(project, previous),
+                new ActiveProject(otherProjectId(project),
+                        mark(otherLetters(requestedLetters), colour(), null)));
         IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
-        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, "pm-mcp-core", "AB", "CD");
+        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, project, previousLetters, requestedLetters);
         expectLastCall();
         replay(events);
 
         var applied = assertInstanceOf(Applied.class,
-                ProjectMarkActs.changeInSettings("pm-mcp-core", requested, active, events),
+                ProjectMarkActs.changeInSettings(project, requested, active, events),
                 "The free mark should be applied in the settings");
 
         assertAll("the settings change",
@@ -132,38 +176,43 @@ class ProjectMarkActsTest {
     @Test
     @DisplayName("a refused settings change keeps the old mark and announces nothing")
     void refusedSettingsChangeLeavesOldMark() {
-        var previous = mark("AB", IdentityColour.OCEAN, null);
-        var active = List.of(new ActiveProject("pm-mcp-core", previous),
-                new ActiveProject("pm-mcp-clients", mark("CR", IdentityColour.INDIGO, null)));
+        var project = projectId();
+        var holder = otherProjectId(project);
+        var used = letters();
+        var previous = mark(otherLetters(used), colour(), null);
+        var active = List.of(new ActiveProject(project, previous),
+                new ActiveProject(holder, mark(used, colour(), null)));
         IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
         replay(events);
 
         var refused = assertInstanceOf(Refused.class,
-                ProjectMarkActs.changeInSettings("pm-mcp-core", mark("CR", IdentityColour.PLUM, null), active,
-                        events),
+                ProjectMarkActs.changeInSettings(project, mark(used, colour(), null), active, events),
                 "Another project's pair should be refused in the settings");
 
         assertAll("the refused settings change",
-                () -> assertEquals("pm-mcp-clients", refused.refusal().owner(), "The holder should be named"),
-                () -> assertEquals("CR", refused.refusal().letters(), "The used pair should be named"));
+                () -> assertEquals(holder, refused.refusal().owner(), "The holder should be named"),
+                () -> assertEquals(used, refused.refusal().letters(), "The used pair should be named"));
         verify(events);
     }
 
     @Test
     @DisplayName("the restore of an archived project is refused with the same refusal")
     void restoreUsesTheSameRefusal() {
-        var active = List.of(new ActiveProject("pm-mcp-core", mark("CR", IdentityColour.INDIGO, null)));
+        var used = letters();
+        var target = projectId();
+        var active = List.of(new ActiveProject(projectId(), mark(used, colour(), null)));
+        var requested = mark(used, colour(), null);
         IdentityMarkAnnouncer identityEvents = createMock(IdentityMarkAnnouncer.class);
         replay(identityEvents);
         IdentityMarkAnnouncer restoreEvents = createMock(IdentityMarkAnnouncer.class);
         replay(restoreEvents);
 
         var atIdentity = assertInstanceOf(Refused.class,
-                ProjectMarkActs.setAtIdentity("pm-mcp-clients", mark("CR", IdentityColour.OCEAN, null), active,
-                        identityEvents), "The identity act should refuse the used pair");
+                ProjectMarkActs.setAtIdentity(target, requested, active, identityEvents),
+                "The identity act should refuse the used pair");
         var restored = assertInstanceOf(Refused.class,
-                ProjectMarkActs.restoreArchived("pm-mcp-clients", mark("CR", IdentityColour.OCEAN, null), active,
-                        restoreEvents), "The restore act should refuse the used pair");
+                ProjectMarkActs.restoreArchived(target, requested, active, restoreEvents),
+                "The restore act should refuse the used pair");
 
         assertEquals(atIdentity.refusal(), restored.refusal(), "The restore uses the same refusal");
         verify(identityEvents);
@@ -173,14 +222,16 @@ class ProjectMarkActsTest {
     @Test
     @DisplayName("the pair of an archived project is free again and its restore is accepted")
     void archivedPairIsFreeAgain() {
-        var requested = mark("CR", IdentityColour.PLUM, null);
+        var project = projectId();
+        var requestedLetters = letters();
+        var requested = mark(requestedLetters, colour(), null);
         IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
-        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, "pm-mcp-clients", null, "CR");
+        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, project, null, requestedLetters);
         expectLastCall();
         replay(events);
 
         var applied = assertInstanceOf(Applied.class,
-                ProjectMarkActs.restoreArchived("pm-mcp-clients", requested, List.of(), events),
+                ProjectMarkActs.restoreArchived(project, requested, List.of(), events),
                 "An archived project's pair should be free");
 
         assertEquals(requested, applied.mark(), "The restored mark should be accepted");
@@ -210,13 +261,14 @@ class ProjectMarkActsTest {
     @Test
     @DisplayName("a settings change without the active project is refused")
     void changeInSettingsNeedsTheProject() {
-        var active = List.of(new ActiveProject("other-project", mark("ZZ", IdentityColour.OCEAN, null)));
+        var project = projectId();
+        var active = List.of(new ActiveProject(otherProjectId(project), mark(letters(), colour(), null)));
         IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
         replay(events);
 
-        var requested = mark("AB", IdentityColour.PLUM, null);
+        var requested = mark(letters(), colour(), null);
         var thrown = assertThrows(IllegalArgumentException.class,
-                () -> ProjectMarkActs.changeInSettings("pm-mcp-core", requested, active, events),
+                () -> ProjectMarkActs.changeInSettings(project, requested, active, events),
                 "A missing active project should be refused");
 
         assertTrue(thrown.getMessage().contains("not among the active projects"),
@@ -227,15 +279,18 @@ class ProjectMarkActsTest {
     @Test
     @DisplayName("a restore with a stored previous mark announces the old and new pair")
     void restoreWithPreviousAnnouncesOldAndNewPair() {
-        var previous = mark("AB", IdentityColour.OCEAN, null);
-        var requested = mark("CR", IdentityColour.PLUM, null);
+        var project = projectId();
+        var previousLetters = letters();
+        var requestedLetters = otherLetters(previousLetters);
+        var previous = mark(previousLetters, colour(), null);
+        var requested = mark(requestedLetters, colour(), null);
         IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
-        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, "pm-mcp-clients", "AB", "CR");
+        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, project, previousLetters, requestedLetters);
         expectLastCall();
         replay(events);
 
         var applied = assertInstanceOf(Applied.class,
-                ProjectMarkActs.restoreArchived("pm-mcp-clients", requested, previous, List.of(), events),
+                ProjectMarkActs.restoreArchived(project, requested, previous, List.of(), events),
                 "The stored previous mark should be carried on restore");
 
         assertAll("the restored mark carries its previous pair",

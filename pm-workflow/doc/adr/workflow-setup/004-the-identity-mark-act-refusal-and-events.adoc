@@ -24,11 +24,17 @@ epic's settings.
   The restore act of an archived project uses the same rule and the same refusal.
 * The events are `project.mark_changed` and `epic.mark_changed` (`IdentityMarkEvent`), announced through the
   `IdentityMarkAnnouncer` port once for every accepted change with the subject id, the old letters pair (`null` when
-  the subject carried no mark) and the new pair. A refused pair announces nothing.
+  the subject carried no mark) and the new pair. A refused pair announces nothing. The project acts call the port
+  before returning `Applied` to the caller that writes the enrolment record, and `setAtStart` before the assembly
+  creates the epic; the assembly's `IdentityMarkAnnouncer` implementation must buffer the call and deliver it only
+  after that record write succeeds and must not throw, so a failed write never announces an unapplied change. The
+  epic's settings act writes its machine-side record under the epic lock before calling the port.
 * The proposal is a read the form calls before the act (`ProjectMarkActs.propose`, `EpicIdentityActs.propose`); the
   act takes the confirmed or chosen mark.
 * `ProjectMarkActs` offers `setAtIdentity`, `changeInSettings` and `restoreArchived`; a project's own pair is not a
   conflict in its settings, and an archived project is not among the active projects, so its pair is free again.
+  `restoreArchived` has a `previous` overload carrying the archived record's stored mark; the four-argument overload
+  passes `null` and announces no old pair.
   `ProjectOnboardingStart.proposeIdentityMark`, `setIdentityMark` and `restoreIdentityMark` are the onboarding's entry
   points that delegate to it. `EpicIdentityActs` offers `setAtStart` and `changeInSettings`; the epic settings act
   `EpicSettingsActs.setIdentityMark` guards an ended epic and delegates to `changeInSettings`, which writes the epic's
@@ -49,7 +55,10 @@ epic's settings.
   announcement and that a refusal announces nothing; `IdentityMarkSpecificationTest` holds the specification to the
   three names.
 * The assembly (`plan-marshall-mcp`) wires `IdentityMarkAnnouncer` to the `pm-api` event types and the routes of the
-  acts; the `pm-api` event names for the two events are the clients' side of the answer.
+  acts; the `pm-api` event names for the two events are the clients' side of the answer. Its announcer implementation
+  buffers the project act's call until the enrolment write succeeds and does not throw, and the assembly passes a
+  fresh active set under its project serialization so two concurrent choices cannot both pass the snapshot pair
+  check. The `restoreArchived` call receives the archived record's stored mark as `previous` when it had one.
 
 == Source
 

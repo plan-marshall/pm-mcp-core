@@ -30,8 +30,10 @@ project id and display name from the remote.
   letters)` rows (the id or title, and the letters the record currently holds) and the colours in use. The form calls
   the read before the act.
 * Letters (`IdentityLetters`): split the id (an epic's title) into upper-case ASCII words of letters and digits and
-  drop the leading words shared with the other active ids; one word left gives its first letter and its next consonant,
-  two or more give their initials, and when no word is left the initials of the whole id apply. When a pair is taken the
+  drop the leading words shared with the other active ids; a digit-only word carries no initial and is ignored when
+  the rule counts the remaining words (a shared prefix that leaves only a digit-only word gives the fallback `XX`);
+  one word with letters left gives its first letter and its next consonant, two or more give their initials, and when
+  no word is left the initials of the whole id apply. When a pair is taken the
   candidates follow the stated order: the next consonant of the remaining stream, then the next letter, then the first
   letter with a digit `2` to `9`, then every other valid pair (`[A-Z][A-Z0-9]`) in a fixed order, so a free pair
   exists while the pair space has room.

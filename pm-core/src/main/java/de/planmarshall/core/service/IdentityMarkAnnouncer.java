@@ -13,9 +13,14 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The port that announces a changed identity mark to the open event streams of the subject, implemented by the
- * assembly. An act calls it once for every accepted change, after the change was applied, with the old and the new
- * letters pair of the subject's mark; the old pair is {@code null} when the subject had no mark (at its onboarding
- * identity or start, on a restore, or for a record written before marks existed). A refused pair announces nothing.
+ * assembly. An act calls it once for every accepted change with the old and the new letters pair of the subject's
+ * mark; the old pair is {@code null} when the subject had no mark (at its onboarding identity or start, on a restore,
+ * or for a record written before marks existed). A refused pair announces nothing.
+ * <p>
+ * For the project mark acts and the epic start the call reports the accepted decision before the caller writes the
+ * record; the assembly's implementation must buffer it and deliver it to the streams only after the owning write
+ * succeeds and must not throw, so an unapplied change is never announced. The epic settings act has already written
+ * its machine-side record under the lock when it calls the port.
  *
  * @since 0.1
  */

@@ -4373,8 +4373,8 @@ writes them only when the record carries one, so an unmarked record writes back 
 without colour, or glyph alone) is refused as unreadable. The epic's mark is the epic's machine-side record
 `epics/<epic_id>/identity.json` in the per-project machine store: `EpicIdentity` (its optional mark), `EpicIdentityCodec`
 (format version 1, closed members `letters` and `colour` both present or both absent) and `EpicIdentityStore`, which
-reads and writes it through the epic scope transaction and its digest sidecar. A record without the mark members reads
-with no mark.
+reads the record lock-free through the snapshot read and writes it through the epic scope transaction with its digest
+sidecar. A record without the mark members reads with no mark.
 
 The proposal and the refusal rule live in `core.config` (link:core-config.adoc#_the_identity_mark_proposals[`core.config`
 Developer Guide § The Identity Mark Proposals]); the acts that set the mark and announce the events live in
@@ -4386,5 +4386,5 @@ subject id and the old and new letters pair, and a refused pair announces nothin
 
 Tests: `ProjectMarkTest`, `EpicMarkTest`, `EnrolmentCodecTest` (the mark members), `EpicIdentityStoreTest`,
 `ProjectMarkProposalTest`, `EpicMarkProposalTest`, `IdentityMarkRulesTest`; design decisions
-link:adr/core-store/126-the-identity-mark-lives-on-the-enrolment-and-the-epic-machine-record.adoc[ADR core-store/126] and
-link:adr/core-config/015-the-identity-mark-proposal-and-its-closed-sets.adoc[ADR core-config/015].
+link:../adr/core-store/126-the-identity-mark-lives-on-the-enrolment-and-the-epic-machine-record.adoc[ADR core-store/126] and
+link:../adr/core-config/015-the-identity-mark-proposal-and-its-closed-sets.adoc[ADR core-config/015].
