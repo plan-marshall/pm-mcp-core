@@ -175,6 +175,17 @@ class ConfigFileReaderTest {
     }
 
     @Test
+    @DisplayName("Should refuse an epic scope beyond the epic consumer's range")
+    void shouldRefuseAnEpicScopeBeyondIntRange() {
+        var reading = ConfigFileReader.read(ConfigFileReader.Kind.LOCAL_CONFIG,
+                "{\"format_version\":1,\"revision\":0,\"epic\":{\"parallelization_scope\":2147483648}}");
+
+        assertEquals(ConfigFileReader.Status.INVALID, reading.status(), "An oversized scope should be refused");
+        assertEquals("/epic/parallelization_scope", reading.findings().getFirst().pointer(),
+                "The finding should name the oversized scope");
+    }
+
+    @Test
     @DisplayName("Should refuse a duplicate member as not JSON in its shape")
     void shouldRefuseADuplicateMember() {
         var reading = ConfigFileReader.read(ConfigFileReader.Kind.PROJECT,

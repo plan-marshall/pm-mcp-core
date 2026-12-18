@@ -18,8 +18,7 @@ import de.planmarshall.core.id.RoleName;
 
 /**
  * The operator's level for role qualification (Store Schemas § Operator Local Configuration,
- * {@code qualification} of {@code local-config.json} (a member of the shared {@code $defs/settings} block at the
- * document root); Model Work § Qualification Records).
+ * {@code settings.qualification}; Model Work § Qualification Records).
  * <p>
  * The two levels are read at every validity check, so a changed level applies to the records that exist already: a
  * record whose measurements fall below the current agreement level, or whose warm-fresh gap exceeds the current

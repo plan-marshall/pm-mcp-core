@@ -43,9 +43,12 @@ import org.jspecify.annotations.Nullable;
 @Builder
 public record SourceUrl(String forge, String origin, String ownerOrPath, String name, int number, Kind kind) {
 
+    private static final String HTTPS = "https://";
     private static final String PRIMARY_PROVIDER = "github";
     private static final String NAMESPACED_PROVIDER = "gitlab";
+    private static final String SECONDARY_PROVIDER = "forgejo";
     private static final String NAMESPACE_SEPARATOR = "-";
+    private static final String NUMBER_ERROR = "the number is not a positive integer";
     private static final int MAX_PATH_LENGTH = 2048;
     /** The most path segments: 21 GitLab group segments, a project and {@code /-/issues/<n>}; a tab adds one. */
     private static final int MAX_SEGMENTS = 25;
@@ -181,7 +184,7 @@ public record SourceUrl(String forge, String origin, String ownerOrPath, String 
 
     /** @return the host, with a non-default port when the origin carries one */
     public String hostPort() {
-        return origin.startsWith("https://") ? origin.substring("https://".length()) : origin;
+        return origin.startsWith(HTTPS) ? origin.substring(HTTPS.length()) : origin;
     }
 
     /** @return the repository's normalized web target, for example {@code https://github.com/o/r} */
@@ -195,7 +198,7 @@ public record SourceUrl(String forge, String origin, String ownerOrPath, String 
         if (NAMESPACED_PROVIDER.equals(forge)) {
             return base + (kind == Kind.PULL_REQUEST ? "/-/merge_requests/" : "/-/issues/") + number;
         }
-        if ("forgejo".equals(forge)) {
+        if (SECONDARY_PROVIDER.equals(forge)) {
             return base + (kind == Kind.PULL_REQUEST ? "/pulls/" : "/issues/") + number;
         }
         return base + (kind == Kind.PULL_REQUEST ? "/pull/" : "/issues/") + number;
@@ -233,7 +236,7 @@ public record SourceUrl(String forge, String origin, String ownerOrPath, String 
         var segments = parsed.get();
         var host = uri.getHost().toLowerCase(Locale.ROOT);
         var forge = forgeForHost.apply(host);
-        if (forge == null || forge.isEmpty()) {
+        if (forge.isEmpty()) {
             return Resolution.unknownForge(host);
         }
         var origin = origin(uri, host);
@@ -243,7 +246,7 @@ public record SourceUrl(String forge, String origin, String ownerOrPath, String 
 
     private static String origin(URI uri, String host) {
         var port = uri.getPort();
-        return port == -1 || port == 443 ? "https://" + host : "https://" + host + ":" + port;
+        return port == -1 || port == 443 ? HTTPS + host : HTTPS + host + ":" + port;
     }
 
     /** @return the segments without a trailing empty one; empty when one is unusable */
@@ -274,7 +277,7 @@ public record SourceUrl(String forge, String origin, String ownerOrPath, String 
         Kind kind = switch (marker) {
             case "issues" -> segments.size() == 4 ? Kind.ISSUE : null;
             case "pull" -> PRIMARY_PROVIDER.equals(forge)
-                    || (!"forgejo".equals(forge) && !NAMESPACED_PROVIDER.equals(forge))
+                    || (!SECONDARY_PROVIDER.equals(forge) && !NAMESPACED_PROVIDER.equals(forge))
                     ? Kind.PULL_REQUEST : null;
             case "pulls" -> PRIMARY_PROVIDER.equals(forge) ? null : Kind.PULL_REQUEST;
             default -> null;
@@ -289,6 +292,9 @@ public record SourceUrl(String forge, String origin, String ownerOrPath, String 
         if (number.failure() != Failure.NONE) {
             return Resolution.invalid(number.failure(), number.detail());
         }
+        if (!isPlainSegment(segments.get(0)) || !isPlainSegment(segments.get(1))) {
+            return Resolution.invalid(Failure.REPOSITORY, "the repository contains a non-plain segment");
+        }
         return new Resolution(Outcome.RESOLVED,
                 new SourceUrl(forge, origin, segments.get(0), segments.get(1), number.value(), kind), "", Failure.NONE);
     }
@@ -296,7 +302,7 @@ public record SourceUrl(String forge, String origin, String ownerOrPath, String 
     /** @return the one tab segment the forge's pull-request web interface puts after the number */
     private static List<String> tabOf(String forge) {
         if (PRIMARY_PROVIDER.equals(forge)
-                || (!"forgejo".equals(forge) && !NAMESPACED_PROVIDER.equals(forge))) {
+                || (!SECONDARY_PROVIDER.equals(forge) && !NAMESPACED_PROVIDER.equals(forge))) {
             return PRIMARY_PULL_REQUEST_TABS;
         }
         return SECONDARY_PULL_REQUEST_TABS;
@@ -344,8 +350,29 @@ public record SourceUrl(String forge, String origin, String ownerOrPath, String 
         var repository = segments.subList(0, operation - 1);
         var name = repository.getLast();
         var ownerOrPath = String.join("/", repository.subList(0, repository.size() - 1));
+        if (!isPlainPath(ownerOrPath) || !isPlainSegment(name)) {
+            return Resolution.invalid(Failure.REPOSITORY, "the repository contains a non-plain segment");
+        }
         return new Resolution(Outcome.RESOLVED,
                 new SourceUrl(forge, origin, ownerOrPath, name, number.value(), kind), "", Failure.NONE);
+    }
+
+    private static boolean isPlainPath(String path) {
+        for (var part : path.split("/", -1)) {
+            if (!isPlainSegment(part)) {
+                return false;
+            }
+        }
+        return !path.isEmpty();
+    }
+
+    private static boolean isPlainSegment(String segment) {
+        if (segment.isEmpty() || segment.length() > MAX_SEGMENT_LENGTH || ".".equals(segment)
+                || "..".equals(segment)) {
+            return false;
+        }
+        return segment.codePoints().allMatch(character -> Character.isLetterOrDigit(character)
+                || character == '.' || character == '-' || character == '_');
     }
 
     private record ParsedNumber(int value, Failure failure, String detail) {
@@ -353,15 +380,15 @@ public record SourceUrl(String forge, String origin, String ownerOrPath, String 
 
     private static ParsedNumber parseNumber(String segment) {
         if (segment.isEmpty()) {
-            return new ParsedNumber(0, Failure.NON_NUMERIC, "the number is not a positive integer");
+            return new ParsedNumber(0, Failure.NON_NUMERIC, NUMBER_ERROR);
         }
         if (segment.length() > MAX_NUMBER_DIGITS || segment.charAt(0) == '0') {
-            return new ParsedNumber(0, Failure.NUMBER_RANGE, "the number is not a positive integer");
+            return new ParsedNumber(0, Failure.NUMBER_RANGE, NUMBER_ERROR);
         }
         for (int index = 0; index < segment.length(); index++) {
             var digit = segment.charAt(index);
             if (digit < '0' || digit > '9') {
-                return new ParsedNumber(0, Failure.NON_NUMERIC, "the number is not a positive integer");
+                return new ParsedNumber(0, Failure.NON_NUMERIC, NUMBER_ERROR);
             }
         }
         return new ParsedNumber(Integer.parseInt(segment), Failure.NONE, "");

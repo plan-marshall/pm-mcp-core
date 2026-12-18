@@ -57,6 +57,7 @@ import org.junit.jupiter.api.io.TempDir;
 @DisplayName("pm-core configuration file kind pin")
 class ConfigFileKindPinTest {
 
+    private static final String MODULE = "pm-core";
     private static final Map<String, Pin> PINS = pins();
 
     private static Map<String, Pin> pins() {
@@ -258,26 +259,29 @@ class ConfigFileKindPinTest {
         var findings = verify(Path.of("src/main/resources"), PINS);
 
         assertTrue(findings.isEmpty(), "Every schema kind should match its pin");
-        assertTrue(PINS.keySet().containsAll(Set.of(
-                        "de/planmarshall/core/config/config-project.schema.json",
-                        "de/planmarshall/core/config/config-workflow.schema.json",
-                        "de/planmarshall/core/config/config-domains.schema.json",
-                        "de/planmarshall/core/config/config-build-map.schema.json",
-                        "de/planmarshall/core/config/local-config.schema.json",
-                        "de/planmarshall/core/config/consents.schema.json",
-                        "de/planmarshall/core/config/role-assignments.schema.json",
-                        "de/planmarshall/core/config/model-catalogue.schema.json",
-                        "de/planmarshall/core/store/explorer.schema.json",
-                        "de/planmarshall/core/role/role-artifact-v1.schema.json",
-                        "de/planmarshall/core/architecture/enriched.schema.json",
-                        "de/planmarshall/core/recipe/recipe-descriptor-v1.schema.json",
-                        "de/planmarshall/core/profile/harness-profile-v1.schema.json",
-                        "de/planmarshall/core/store/status.schema.json",
-                        "de/planmarshall/core/store/pending-entry.schema.json",
-                        "de/planmarshall/core/store/lesson-front-matter.schema.json",
-                        "de/planmarshall/core/store/sanity-dependencies.schema.json",
-                        "de/planmarshall/core/store/sanity-markers.schema.json")),
-                "The pin should cover the named kinds of the kind table");
+        assertTrue(PINS.keySet().containsAll(requiredKindSchemas()),
+                "The pin should cover every spec schema");
+    }
+
+    private static Set<String> requiredKindSchemas() {
+        var required = new java.util.TreeSet<String>();
+        var pattern = Pattern.compile(Pattern.quote(MODULE + "/src/main/resources/")
+                + "([A-Za-z0-9_./-]+\\.schema\\.json)");
+        try (var documents = Files.walk(Path.of("..", "doc", "specification"))) {
+            documents.filter(path -> path.toString().endsWith(".adoc")).forEach(path -> {
+                try {
+                    var matcher = pattern.matcher(Files.readString(path, StandardCharsets.UTF_8));
+                    while (matcher.find()) {
+                        required.add(matcher.group(1));
+                    }
+                } catch (IOException e) {
+                    throw new UncheckedIOException("A specification document should be readable", e);
+                }
+            });
+        } catch (IOException e) {
+            throw new UncheckedIOException("The specification documents should be readable", e);
+        }
+        return required;
     }
 
     @Test

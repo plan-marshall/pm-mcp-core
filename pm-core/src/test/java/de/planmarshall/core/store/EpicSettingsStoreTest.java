@@ -16,9 +16,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,6 +30,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.config.ConfigFileReader;
 import de.planmarshall.core.store.EpicSettingsStore.MachineDefaults;
 import de.planmarshall.core.store.EpicSettingsStore.Settings;
@@ -36,6 +41,7 @@ import de.planmarshall.core.store.EpicSettingsStore.Settings;
  * table, the bounds, the stale-revision refusal and the coexistence with {@code qualification} under one document
  * revision.
  */
+@EnableGeneratorController
 @DisplayName("Epic settings store")
 class EpicSettingsStoreTest {
 
@@ -116,10 +122,12 @@ class EpicSettingsStoreTest {
     @Test
     @DisplayName("Should keep qualification byte-equal on an epic write and epic equal on a qualification write")
     void coexistsWithQualification() throws Exception {
+        var name = Generators.letterStrings(3, 12).next();
+        var email = name + "@example.org";
         Files.writeString(file, "{\"format_version\":1,\"revision\":5,"
-                + "\"commit_identity\":{\"name\":\"Oliver\",\"email\":\"oliver@example.org\"},"
+                + "\"settings\":{\"commit_identity\":{\"name\":\"" + name + "\",\"email\":\"" + email + "\"},"
                 + "\"qualification\":{\"agreement_level\":75,\"allowed_gap\":4,\"skip_roles\":[\"review\"],"
-                + "\"skip_decisions\":true},\"epic\":{\"parallelization_scope\":2,\"auto_start\":false,"
+                + "\"skip_decisions\":true}},\"epic\":{\"parallelization_scope\":2,\"auto_start\":false,"
                 + "\"overlap_max_files\":3},\"integrations\":{\"git\":{\"variant\":\"cli\"}}}", UTF_8);
         var qualificationStore = new QualificationSettingsStore(storeFile, locks);
         var before = qualificationStore.read().settings();
@@ -143,9 +151,36 @@ class EpicSettingsStoreTest {
         assertEquals(7L, store.read().revision(), "The qualification write should increment the revision");
         assertEquals(75, qualificationAfter.settings().agreementLevel(),
                 "The qualification block should survive the epic write");
+    }
+
+    @Test
+    @DisplayName("Should keep a valid root-level qualification on an epic write")
+    void keepsRootLevelQualificationAndValidDocument() throws Exception {
+        Files.writeString(file, "{\"format_version\":1,\"revision\":1,"
+                + "\"qualification\":{\"agreement_level\":75},\"epic\":{\"auto_start\":false}}", UTF_8);
+
+        store.write(new Settings(2, true, 3), 1);
+
+        var raw = Files.readString(file, UTF_8);
+        assertEquals(new Settings(2, true, 3), store.read().settings(), "The epic settings should be written");
+        assertTrue(raw.contains("\"qualification\":{\"agreement_level\":75}"),
+                "The root qualification should keep its bytes");
         assertEquals(ConfigFileReader.Status.VALID,
-                ConfigFileReader.read(ConfigFileReader.Kind.LOCAL_CONFIG, rawAfter).status(),
+                ConfigFileReader.read(ConfigFileReader.Kind.LOCAL_CONFIG, raw).status(),
                 "The written document should stay config-valid");
+    }
+
+    @Test
+    @DisplayName("Should keep the epic fields aligned with the schema")
+    void keepsEpicFieldsAlignedWithSchema() {
+        var schema = SchemaResource.load("de/planmarshall/core/config/local-config.schema.json");
+        var settings = SchemaResource.object(SchemaResource.object(schema.get("$defs")).get("settings"));
+        var epic = SchemaResource.object(SchemaResource.object(settings.get("properties")).get("epic"));
+        var fields = SchemaResource.object(epic.get("properties")).keySet().stream()
+                .map(String::valueOf).collect(Collectors.toSet());
+
+        assertEquals(Set.copyOf(fields), EpicSettingsCodec.epicFields(),
+                "The epic fields should equal the schema's");
     }
 
     @Test

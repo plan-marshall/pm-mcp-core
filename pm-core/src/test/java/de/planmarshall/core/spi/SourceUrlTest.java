@@ -134,7 +134,13 @@ class SourceUrlTest {
                                 .failure(), "a padded number is refused"),
                 () -> assertEquals(SourceUrl.Failure.NUMBER_RANGE,
                         SourceUrl.resolve("https://github.com/%s/%s/issues/1234567890".formatted(owner, name),
-                                hosts()).failure(), "an over-long number is refused"));
+                                hosts()).failure(), "an over-long number is refused"),
+                () -> assertEquals(SourceUrl.Failure.REPOSITORY,
+                        SourceUrl.resolve("https://github.com/%s/repo%%23suffix/issues/1".formatted(owner), hosts())
+                                .failure(), "a decoded fragment delimiter is refused"),
+                () -> assertEquals(SourceUrl.Failure.REPOSITORY,
+                        SourceUrl.resolve("https://gitlab.com/g1/repo%3Fsuffix/-/issues/1", hosts()).failure(),
+                        "a decoded query delimiter is refused"));
     }
 
     @Test
@@ -145,16 +151,16 @@ class SourceUrlTest {
         var number = Generators.integers(1, 999).next();
         var issue = new SourceUrl("github", "https://github.com", owner, name, number, SourceUrl.Kind.ISSUE);
         var pull = new SourceUrl("gitlab", "https://gitlab.com", owner, name, number, SourceUrl.Kind.PULL_REQUEST);
+        var lookup = hosts();
 
+        assertThrows(NullPointerException.class, () -> SourceUrl.resolve(null, lookup),
+                "a null URL is refused");
+        assertThrows(NullPointerException.class, () -> SourceUrl.resolve("https://github.com/o/r/issues/1", null),
+                "a null host lookup is refused");
+        assertThrows(IllegalArgumentException.class,
+                () -> new SourceUrl("github", "https://github.com", owner, name, 0, SourceUrl.Kind.ISSUE),
+                "a zero number is refused");
         assertAll("The value contract",
-                () -> assertThrows(NullPointerException.class, () -> SourceUrl.resolve(null, hosts()),
-                        "a null URL is refused"),
-                () -> assertThrows(NullPointerException.class,
-                        () -> SourceUrl.resolve("https://github.com/o/r/issues/1", null),
-                        "a null host lookup is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SourceUrl("github", "https://github.com", owner, name, 0, SourceUrl.Kind.ISSUE),
-                        "a zero number is refused"),
                 () -> assertEquals("https://github.com/%s/%s/issues/%d".formatted(owner, name, number),
                         issue.canonicalUrl(), "the number issue URL is canonical"),
                 () -> assertEquals("https://gitlab.com/%s/%s/-/merge_requests/%d".formatted(owner, name, number),

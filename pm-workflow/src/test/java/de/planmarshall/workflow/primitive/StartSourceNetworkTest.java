@@ -454,12 +454,6 @@ class StartSourceNetworkTest {
         return new SourceRequest(reference, OWN, null, GrantCheckPort.none(), provider);
     }
 
-    private static PullRequestView pull(String url) {
-        return PullRequestView.builder().url(url).state(PullRequestView.State.OPEN).title("pr").body("body")
-                .author("other").baseBranch("main").headBranch("feature").headSha("abc").headWritable(true)
-                .changedPaths(List.of("src/A.java")).build();
-    }
-
     private static IssueView issueView(String url) {
         return IssueView.builder().url(url).title("issue").body("body").state("open").labels(List.of())
                 .assignees(List.of()).publicIssue(true).build();

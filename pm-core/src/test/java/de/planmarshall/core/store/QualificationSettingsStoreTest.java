@@ -41,8 +41,8 @@ class QualificationSettingsStoreTest {
     // Wire document of the operator's local configuration; the level and the revision are filled in per test.
     private static final String DOCUMENT_TEMPLATE = """
             {"format_version":1,"revision":%d,
-             "commit_identity":{"name":"Oliver","email":"oliver@example.org"},
-             "qualification":{"agreement_level":%d},
+             "settings":{"commit_identity":{"name":"Oliver","email":"oliver@example.org"},
+                         "qualification":{"agreement_level":%d}},
              "integrations":{"git":{"variant":"cli"}}}""";
 
     @TempDir
@@ -211,7 +211,7 @@ class QualificationSettingsStoreTest {
     @Test
     @DisplayName("a document that is not readable is refused as a StoreRefusal naming it (malformed wire document)")
     void unreadableDocument() throws Exception {
-        Files.writeString(file, "{\"format_version\":1,\"revision\":1,\"qualification\":42}", UTF_8);
+        Files.writeString(file, "{\"format_version\":1,\"revision\":1,\"settings\":42}", UTF_8);
 
         var refusal = assertThrows(StoreRefusal.class, store::read, "an unreadable document should be refused");
         assertEquals(file, refusal.file(), "the refusal should name the file");

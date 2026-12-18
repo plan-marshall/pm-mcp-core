@@ -176,46 +176,59 @@ public final class PendingEntryStore {
             throw new IllegalArgumentException(
                     "The source parent %s leaves the source directory %s".formatted(target, base));
         }
-        var current = base;
         try {
-            var baseCreated = false;
-            if (!Files.exists(base, LinkOption.NOFOLLOW_LINKS)) {
-                createDirectory(base);
-                baseCreated = true;
-            }
-            var baseReal = base.toRealPath();
-            if (!baseReal.startsWith(scope.pathBase().toRealPath())) {
-                if (baseCreated) {
-                    Files.deleteIfExists(base);
-                }
-                throw new JournalScope.SymbolicLinkRefusal(
-                        "The source base %s lies outside the workspace".formatted(base));
-            }
+            var current = base;
+            var baseReal = ensureSourceBase(base);
             for (var segment : base.relativize(target)) {
-                current = current.resolve(segment);
-                if (Files.isSymbolicLink(current)) {
-                    throw new JournalScope.SymbolicLinkRefusal(
-                            "Source path '%s' passes through the symbolic link %s".formatted(relativeToSources,
-                                    current));
-                }
-                var created = false;
-                if (!Files.exists(current, LinkOption.NOFOLLOW_LINKS)) {
-                    createDirectory(current);
-                    created = true;
-                } else if (!Files.isDirectory(current, LinkOption.NOFOLLOW_LINKS)) {
-                    throw new IllegalArgumentException(
-                            "The source parent %s is not a directory".formatted(current));
-                }
-                if (!current.toRealPath().startsWith(baseReal)) {
-                    if (created) {
-                        Files.deleteIfExists(current);
-                    }
-                    throw new JournalScope.SymbolicLinkRefusal(
-                            "The source parent %s lies outside the source base".formatted(current));
-                }
+                current = ensureSourceSegment(current.resolve(segment), baseReal, relativeToSources);
             }
         } catch (IOException e) {
             throw new UncheckedIOException("The source directory cannot be created: " + target, e);
+        }
+    }
+
+    private Path ensureSourceBase(Path base) throws IOException {
+        var created = false;
+        if (!Files.exists(base, LinkOption.NOFOLLOW_LINKS)) {
+            createDirectory(base);
+            created = true;
+        }
+        var baseReal = base.toRealPath();
+        if (!baseReal.startsWith(scope.pathBase().toRealPath())) {
+            if (created) {
+                deleteCreatedDirectory(base);
+            }
+            throw new JournalScope.SymbolicLinkRefusal(
+                    "The source base %s lies outside the workspace".formatted(base));
+        }
+        return baseReal;
+    }
+
+    private static Path ensureSourceSegment(Path current, Path baseReal, String relativeToSources) throws IOException {
+        if (Files.isSymbolicLink(current)) {
+            throw new JournalScope.SymbolicLinkRefusal(
+                    "Source path '%s' passes through the symbolic link %s".formatted(relativeToSources, current));
+        }
+        var created = false;
+        if (!Files.exists(current, LinkOption.NOFOLLOW_LINKS)) {
+            createDirectory(current);
+            created = true;
+        } else if (!Files.isDirectory(current, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IllegalArgumentException("The source parent %s is not a directory".formatted(current));
+        }
+        if (!current.toRealPath().startsWith(baseReal)) {
+            if (created) {
+                deleteCreatedDirectory(current);
+            }
+            throw new JournalScope.SymbolicLinkRefusal(
+                    "The source parent %s lies outside the source base".formatted(current));
+        }
+        return current;
+    }
+
+    private static void deleteCreatedDirectory(Path directory) throws IOException {
+        if (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+            Files.deleteIfExists(directory);
         }
     }
 

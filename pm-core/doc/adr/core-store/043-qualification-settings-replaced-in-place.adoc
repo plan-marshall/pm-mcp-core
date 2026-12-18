@@ -11,9 +11,8 @@ Accepted
 
 == Context
 
-The operator's level for role qualification is the root-level `qualification` member of the project's
-`local-config.json` (Store Schemas § Operator Local Configuration; a key of the shared `$defs/settings` block). The
-document holds far more than these four values —
+The operator's level for role qualification is the member `settings.qualification` of the project's
+`local-config.json` (Store Schemas § Operator Local Configuration). The document holds far more than these four values —
 the operator's commit identity, the integration variants, the language, the plan defaults — and it carries a
 `revision` that every write increments, with a change against an older revision refused.
 
@@ -23,10 +22,10 @@ The choice was how a store that owns one member writes it without becoming a sec
 
 * `QualificationSettings` is a record of the four values with the compiled defaults `80`, `5`, `[]` and `false`, and
   the bounds of their schema.
-* `QualificationSettingsCodec` reads the document as a stream and rewrites it in one pass: the root-level
-  `qualification` member is replaced, and every other member of the document is copied through untouched. The
-  `revision` is incremented by one in the same pass, and a document that is not `format_version` 1 is refused before
-  anything is read.
+* `QualificationSettingsCodec` reads the document as a stream and rewrites it in one pass: the `settings` object is
+  rebuilt with the qualification member replaced, and every other member of the document is copied through untouched.
+  The `revision` is incremented by one in the same pass, and a document that is not `format_version` 1 is refused
+  before anything is read.
 * A write that finds no document is refused (`StoreRefusal.absent`); the store never creates the operator's file.
 * The store writes under the project's local-configuration lock, so a second writer cannot come between the read and
   the replace.

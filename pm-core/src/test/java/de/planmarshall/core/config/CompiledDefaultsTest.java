@@ -128,19 +128,19 @@ class CompiledDefaultsTest {
             var key = row.key().key();
             if (defaults.containsKey(key)) {
                 assertEquals(defaults.get(key), row.value(),
-                        "The row of " + key + " should equal its schema default");
+                        "The row should equal its schema default");
             } else {
                 expectedNonSchema.add(key);
                 assertTrue(namedNonSchemaOwners.containsKey(key),
-                        "A row without a schema default should be named as prose or code: " + key);
+                        "A non-schema row should name its owner");
                 assertEquals(namedNonSchemaOwners.get(key), row.owner(),
-                        "The non-schema owner of " + key + " should be named");
+                        "The named non-schema owner should match");
             }
         }
         assertEquals(new TreeSet<>(namedNonSchemaOwners.keySet()), expectedNonSchema,
                 "The named non-schema owners should equal the non-schema rows");
         for (var key : defaults.keySet()) {
-            assertTrue(CompiledDefaults.holds(key), "Every schema default should have a table row: " + key);
+            assertTrue(CompiledDefaults.holds(key), "Every schema default should have a row");
         }
     }
 

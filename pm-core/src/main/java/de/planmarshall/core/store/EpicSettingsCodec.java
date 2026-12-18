@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -46,6 +47,10 @@ public class EpicSettingsCodec {
     private static final String FIELD_SCOPE = "parallelization_scope";
     private static final String FIELD_AUTO_START = "auto_start";
     private static final String FIELD_OVERLAP = "overlap_max_files";
+
+    static Set<String> epicFields() {
+        return Set.of(FIELD_SCOPE, FIELD_AUTO_START, FIELD_OVERLAP);
+    }
 
     /**
      * The project's own epic settings as the document records them, before the machine defaults and compiled

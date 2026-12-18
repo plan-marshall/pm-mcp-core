@@ -88,15 +88,29 @@ class ConfigFileKindPinTest {
         var findings = verify(Path.of("src/main/resources"), PINS);
 
         assertTrue(findings.isEmpty(), "Every schema kind should match its pin");
-        assertTrue(PINS.keySet().containsAll(Set.of(
-                        "de/planmarshall/workflow/plan/composition-record.schema.json",
-                        "de/planmarshall/workflow/plan/plan-instance-header.schema.json",
-                        "de/planmarshall/workflow/model/job-result-v1.schema.json",
-                        "de/planmarshall/workflow/question/decision-envelope-v1.schema.json",
-                        "de/planmarshall/workflow/question/question-envelope-v1.schema.json",
-                        "de/planmarshall/workflow/screening/batch-v1.schema.json",
-                        "de/planmarshall/workflow/screening/screen-verdict-v1.schema.json")),
-                "The pin should cover every named kind of the kind table");
+        assertTrue(PINS.keySet().containsAll(requiredKindSchemas()),
+                "The pin should cover every spec schema");
+    }
+
+    private static Set<String> requiredKindSchemas() {
+        var required = new java.util.TreeSet<String>();
+        var pattern = Pattern.compile(Pattern.quote("pm-workflow/src/main/resources/")
+                + "([A-Za-z0-9_./-]+\\.schema\\.json)");
+        try (var documents = Files.walk(Path.of("..", "doc", "specification"))) {
+            documents.filter(path -> path.toString().endsWith(".adoc")).forEach(path -> {
+                try {
+                    var matcher = pattern.matcher(Files.readString(path, StandardCharsets.UTF_8));
+                    while (matcher.find()) {
+                        required.add(matcher.group(1));
+                    }
+                } catch (IOException e) {
+                    throw new UncheckedIOException("A specification document should be readable", e);
+                }
+            });
+        } catch (IOException e) {
+            throw new UncheckedIOException("The specification documents should be readable", e);
+        }
+        return required;
     }
 
     @Test

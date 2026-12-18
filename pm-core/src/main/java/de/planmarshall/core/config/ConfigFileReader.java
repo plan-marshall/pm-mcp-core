@@ -317,6 +317,10 @@ public class ConfigFileReader {
         if ("project.integrations.github-code-scanning.tools".equals(key)) {
             return isCodeScanningTools(value);
         }
+        if ("local-config.epic.parallelization_scope".equals(key) && value.isInteger()
+                && value.integerValue().orElseThrow() > Integer.MAX_VALUE) {
+            return false;
+        }
         return switch (domain) {
             case ConfigValueDomain.Enumeration(var values) -> value.isString()
                     && values.contains(value.text().orElseThrow());

@@ -99,23 +99,29 @@ class ConfigFileKindPinTest {
         var findings = verify(Path.of("src/main/resources"), PINS);
 
         assertTrue(findings.isEmpty(), "Every schema kind should match its pin");
-        assertTrue(PINS.keySet().containsAll(Set.of(
-                        "de/planmarshall/runtime/config/machine-config.schema.json",
-                        "de/planmarshall/runtime/config/provider-v1.schema.json",
-                        "de/planmarshall/runtime/credentials/credential-file.schema.json",
-                        "de/planmarshall/runtime/credentials/credential-store-move.schema.json",
-                        "de/planmarshall/runtime/job/launch-report.schema.json",
-                        "de/planmarshall/runtime/job/log-parser-facts-v1.schema.json",
-                        "de/planmarshall/runtime/job/project-script-input-v1.schema.json",
-                        "de/planmarshall/runtime/job/project-script-output-v1.schema.json",
-                        "de/planmarshall/runtime/launch/harnesses.schema.json",
-                        "de/planmarshall/runtime/launch/install-records.schema.json",
-                        "de/planmarshall/runtime/launch/host-tools.schema.json",
-                        "de/planmarshall/runtime/security/web-devices.schema.json",
-                        "de/planmarshall/runtime/start/login-environment.schema.json",
-                        "de/planmarshall/runtime/start/runtime.schema.json",
-                        "de/planmarshall/runtime/start/upgrade.schema.json")),
-                "The pin should cover every named kind of the kind table");
+        assertTrue(PINS.keySet().containsAll(requiredKindSchemas()),
+                "The pin should cover every spec schema");
+    }
+
+    private static Set<String> requiredKindSchemas() {
+        var required = new java.util.TreeSet<String>();
+        var pattern = Pattern.compile(Pattern.quote("pm-runtime/src/main/resources/")
+                + "([A-Za-z0-9_./-]+\\.schema\\.json)");
+        try (var documents = Files.walk(Path.of("..", "doc", "specification"))) {
+            documents.filter(path -> path.toString().endsWith(".adoc")).forEach(path -> {
+                try {
+                    var matcher = pattern.matcher(Files.readString(path, StandardCharsets.UTF_8));
+                    while (matcher.find()) {
+                        required.add(matcher.group(1));
+                    }
+                } catch (IOException e) {
+                    throw new UncheckedIOException("A specification document should be readable", e);
+                }
+            });
+        } catch (IOException e) {
+            throw new UncheckedIOException("The specification documents should be readable", e);
+        }
+        return required;
     }
 
     @Test
