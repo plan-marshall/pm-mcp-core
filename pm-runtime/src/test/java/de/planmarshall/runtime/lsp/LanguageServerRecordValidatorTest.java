@@ -275,8 +275,9 @@ class LanguageServerRecordValidatorTest {
         @Test
         @DisplayName("a catalogue whose root is not a JSON object is refused")
         void nonObjectCatalogueRefused() {
+            var document = "[]".getBytes(UTF_8);
             var refusal = assertThrows(LanguageServerRecordRefusal.class,
-                    () -> LanguageServerRecords.parse("[]".getBytes(UTF_8), "language-servers.json"),
+                    () -> LanguageServerRecords.parse(document, "language-servers.json"),
                     "The array catalogue is refused");
 
             assertAll(
@@ -288,10 +289,9 @@ class LanguageServerRecordValidatorTest {
         @Test
         @DisplayName("a catalogue with an unknown member is refused with its name")
         void unknownCatalogueMemberRefused() {
+            var document = "{\"format_version\": 1, \"records\": [], \"extra\": true}".getBytes(UTF_8);
             var refusal = assertThrows(LanguageServerRecordRefusal.class,
-                    () -> LanguageServerRecords.parse(
-                            "{\"format_version\": 1, \"records\": [], \"extra\": true}".getBytes(UTF_8),
-                            "language-servers.json"),
+                    () -> LanguageServerRecords.parse(document, "language-servers.json"),
                     "The extra catalogue member is refused");
 
             assertAll(
@@ -303,10 +303,9 @@ class LanguageServerRecordValidatorTest {
         @Test
         @DisplayName("a catalogue of another format version is refused")
         void otherCatalogueVersionRefused() {
+            var document = "{\"format_version\": 2, \"records\": []}".getBytes(UTF_8);
             var refusal = assertThrows(LanguageServerRecordRefusal.class,
-                    () -> LanguageServerRecords.parse(
-                            "{\"format_version\": 2, \"records\": []}".getBytes(UTF_8),
-                            "language-servers.json"),
+                    () -> LanguageServerRecords.parse(document, "language-servers.json"),
                     "The unsupported catalogue version is refused");
 
             assertAll(
@@ -318,10 +317,9 @@ class LanguageServerRecordValidatorTest {
         @Test
         @DisplayName("a catalogue whose records member is not an array is refused")
         void nonArrayCatalogueRecordsRefused() {
+            var document = "{\"format_version\": 1, \"records\": {}}".getBytes(UTF_8);
             var refusal = assertThrows(LanguageServerRecordRefusal.class,
-                    () -> LanguageServerRecords.parse(
-                            "{\"format_version\": 1, \"records\": {}}".getBytes(UTF_8),
-                            "language-servers.json"),
+                    () -> LanguageServerRecords.parse(document, "language-servers.json"),
                     "The non-array records member is refused");
 
             assertAll(

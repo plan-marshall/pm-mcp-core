@@ -65,10 +65,11 @@ class LossSignalRecordsTest {
     void lossSignalRefusesLossBeforeDeadline() {
         var measuredAt = Instant.ofEpochSecond(Generators.longs(0, 1_900_000_000).next());
         var deadline = measuredAt.plusSeconds(1);
+        var lostGeneration = Generators.letterStrings(1, 40).next();
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new LossSignal(LossReason.ACK_MISSED, Generators.letterStrings(1, 40).next(),
+                        () -> new LossSignal(LossReason.ACK_MISSED, lostGeneration,
                                 measuredAt, deadline, false, null),
                         "a non-exit loss before its deadline is refused"),
                 () -> assertEquals(LossReason.SILENCE,

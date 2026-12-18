@@ -64,13 +64,15 @@ class LaunchPromptRecordsTest {
     void launchPromptRefusesPrefixOutsideText() {
         var text = Generators.letterStrings(10, 50).next();
         var digest = RuntimeGenerators.sha256Digests().next();
+        var delivered = List.<ResolvedSkill>of();
+        var beyond = text.length() + 1;
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new LaunchPrompt(text, digest, List.of(), -1),
+                        () -> new LaunchPrompt(text, digest, delivered, -1),
                         "a negative prefix lies outside the prompt"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new LaunchPrompt(text, digest, List.of(), text.length() + 1),
+                        () -> new LaunchPrompt(text, digest, delivered, beyond),
                         "a prefix beyond the prompt lies outside it"));
     }
 }

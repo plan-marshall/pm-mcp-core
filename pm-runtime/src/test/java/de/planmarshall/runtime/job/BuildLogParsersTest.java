@@ -58,9 +58,10 @@ class BuildLogParsersTest {
     @DisplayName("a second parser under the same id is refused")
     void duplicateParserIdIsRefused() {
         var maven = PARSERS.require("maven");
+        var duplicate = List.of(maven, maven);
 
         var refusal = assertThrows(IllegalArgumentException.class,
-                () -> new BuildLogParsers(List.of(maven, maven)), "A duplicate parser id is refused");
+                () -> new BuildLogParsers(duplicate), "A duplicate parser id is refused");
 
         assertTrue(refusal.getMessage().contains("maven"), "The refusal names the duplicate parser id");
     }

@@ -30,8 +30,9 @@ class TranscriptionBoundsTest {
     @Test
     @DisplayName("a negative recording size is refused as an invalid argument")
     void negativeBytesRefused() {
+        var duration = Duration.ofSeconds(1);
         assertThrows(IllegalArgumentException.class,
-                () -> TranscriptionBounds.violation(Duration.ofSeconds(1), -1L),
+                () -> TranscriptionBounds.violation(duration, -1L),
                 "a negative recording size is refused");
     }
 
