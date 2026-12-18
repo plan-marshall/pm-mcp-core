@@ -19,6 +19,8 @@ import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.id.RoleName;
+
 /**
  * One line of a scope's decision log {@code decision-log.jsonl} (Store Schemas § Decision Log; Model Work § Decision
  * Log): a decision taken at a decision point ({@code decided}) or a later departure from one ({@code corrected}).
@@ -413,7 +415,6 @@ public record DecisionRecord(Event event, String decisionId, @Nullable String de
     @Nullable List<DecisionVote> votes, @Nullable Channel channel, @Nullable String deviceId,
     @Nullable AnswerKind answer, @Nullable Boolean afterChat, @Nullable String waiverId) {
 
-        private static final Pattern ROLE = Pattern.compile("[a-z][a-z0-9-]{1,31}");
         private static final Pattern QUEUE_TASK_ID = Pattern.compile("qt-[0-9a-f]{16}");
         private static final Pattern DEVICE_ID = Pattern.compile("dev-[0-9a-f]{12}");
         private static final Pattern WAIVER_ID = Pattern.compile("W-[0-9]+");
@@ -448,7 +449,7 @@ public record DecisionRecord(Event event, String decisionId, @Nullable String de
                         "the '%s' decider admits no 'votes'".formatted(kind.wireName()));
             }
             if (role != null) {
-                requireForm(role, ROLE, "role");
+                requireForm(role, RoleName.PATTERN, "role");
             }
             requireForm(queueTaskId, QUEUE_TASK_ID, "queue_task_id");
             requireForm(deviceId, DEVICE_ID, "device_id");

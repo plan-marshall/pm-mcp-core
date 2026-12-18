@@ -12,7 +12,6 @@ package de.planmarshall.core.store;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -78,9 +77,9 @@ class DecisionRecordSchemaParityTest {
                 () -> assertEquals(Set.copyOf(expected), union,
                         "the written members should equal the schema members"),
                 () -> assertEquals(decided, expected.stream().filter(decided::contains).toList(),
-                        "the decided form should be a subsequence of the schema in schema order"),
+                        "decided form should follow schema member order"),
                 () -> assertEquals(corrected, expected.stream().filter(corrected::contains).toList(),
-                        "the corrected form should be a subsequence of the schema in schema order"));
+                        "corrected form should follow schema member order"));
     }
 
     @Test
@@ -136,8 +135,7 @@ class DecisionRecordSchemaParityTest {
                 () -> assertEquals("DecisionRecord", schema.get("title"), "the schema title should stay"),
                 () -> assertEquals("https://cuioss.de/plan-marshall-mcp/schemas/decision-record.json",
                         schema.get("$id"), "the schema id should stay"),
-                () -> assertTrue(schemaMember("format_version").get("const").equals(1),
-                        "the schema format version stays 1"));
+                () -> assertEquals(1, schemaMember("format_version").get("const"), "the schema format version stays 1"));
     }
 
     private static Map<?, ?> schemaMember(String name) {

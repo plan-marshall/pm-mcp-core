@@ -15,13 +15,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -147,7 +146,7 @@ class DecisionRecordCodecTest {
         assertAll(
                 () -> assertEquals(record, readBack, "the corrected record should round-trip"),
                 () -> assertTrue(new String(DecisionRecordCodec.write(record), UTF_8)
-                                .contains("\"cause\":\"overridden\",\"ref\":\"W-1\""),
+                        .contains("\"cause\":\"overridden\",\"ref\":\"W-1\""),
                         "the correction should write its cause and ref"));
     }
 
@@ -186,12 +185,12 @@ class DecisionRecordCodecTest {
 
             assertAll(
                     () -> assertTrue(assertThrows(StoreRefusal.class,
-                            () -> read(decidedDocument.getBytes(UTF_8)),
-                            "cause on a decided record should be refused").getMessage().contains("cause"),
+                                    () -> read(decidedDocument.getBytes(UTF_8)),
+                                    "cause on a decided record should be refused").getMessage().contains("cause"),
                             "the refusal should name cause"),
                     () -> assertTrue(assertThrows(StoreRefusal.class,
-                            () -> read(correctedDocument.getBytes(UTF_8)),
-                            "decision_point on a corrected record should be refused").getMessage()
+                                    () -> read(correctedDocument.getBytes(UTF_8)),
+                                    "decision_point on a corrected record should be refused").getMessage()
                                     .contains("decision_point"),
                             "the refusal should name decision_point"));
         }
@@ -206,13 +205,13 @@ class DecisionRecordCodecTest {
 
             assertAll(
                     () -> assertTrue(assertThrows(StoreRefusal.class,
-                            () -> read(withoutPoint.getBytes(UTF_8)),
-                            "a decided record without decision_point should be refused").getMessage()
+                                    () -> read(withoutPoint.getBytes(UTF_8)),
+                                    "a decided record without decision_point should be refused").getMessage()
                                     .contains("decision_point"),
                             "the refusal should name decision_point"),
                     () -> assertTrue(assertThrows(StoreRefusal.class,
-                            () -> read(withoutCause.getBytes(UTF_8)),
-                            "a corrected record without cause should be refused").getMessage().contains("cause"),
+                                    () -> read(withoutCause.getBytes(UTF_8)),
+                                    "a corrected record without cause should be refused").getMessage().contains("cause"),
                             "the refusal should name cause"));
         }
 
@@ -272,7 +271,7 @@ class DecisionRecordCodecTest {
                         "the decision kinds should equal the schema enum"),
                 () -> assertEquals(SchemaParity.values(deciderProps.get("kind")),
                         DeciderKind.DECISION_LOG_SUBSET.stream().map(DeciderKind::wireName)
-                                .collect(java.util.stream.Collectors.toUnmodifiableSet()),
+                                .collect(Collectors.toUnmodifiableSet()),
                         "the decider kinds should equal the decision-log subset"),
                 () -> assertEquals(SchemaParity.enumOf(schema, "cause"),
                         SchemaParity.wireNames(Cause.values(), Cause::wireName),

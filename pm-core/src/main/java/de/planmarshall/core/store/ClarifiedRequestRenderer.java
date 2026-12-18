@@ -16,7 +16,6 @@ import java.util.stream.Collectors;
 import lombok.experimental.UtilityClass;
 
 
-
 /**
  * Renders {@code ## Clarified Request} of {@code request.md} from the accepted intent record (Phase Workflows § The
  * Intent Record, Rendering): the record's members as sections, each item with its identifier, and the role's own calls

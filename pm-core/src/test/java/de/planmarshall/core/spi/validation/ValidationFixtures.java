@@ -12,11 +12,11 @@ package de.planmarshall.core.spi.validation;
 import de.cuioss.test.generator.Generators;
 import java.util.List;
 
+import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.IntentRecord.Constraint;
 import de.planmarshall.core.store.IntentRecord.ConstraintSource;
 import de.planmarshall.core.store.IntentRecord.Criterion;
-import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.IntentRecord.CriterionKind;
 import de.planmarshall.core.store.IntentRecord.Decision;
 import de.planmarshall.core.store.IntentRecord.NonGoal;

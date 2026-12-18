@@ -9,7 +9,6 @@
  */
 package de.planmarshall.core.store;
 
-import static de.planmarshall.core.store.QuestionRecordCodecTest.text;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -17,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -25,6 +23,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -192,7 +191,7 @@ class IdentifierCountersTest {
     void schemaKindsAreTheKinds() {
         var schemaKinds = SchemaParity.properties(SchemaParity.object(
                 SchemaParity.member(SchemaParity.load("de/planmarshall/core/store/status.schema.json"), "counters")));
-        var kinds = java.util.Arrays.stream(IdentifierCounters.Kind.values())
+        var kinds = Arrays.stream(IdentifierCounters.Kind.values())
                 .map(IdentifierCounters.Kind::wireName).toList();
 
         assertAll(

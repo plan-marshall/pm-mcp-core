@@ -38,7 +38,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditSink;
-import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.DecisionRecord.Cause;
 import de.planmarshall.core.store.DecisionRecord.Decider;
 import de.planmarshall.core.store.DecisionRecord.DecisionKind;
@@ -279,7 +278,7 @@ class DecisionLogTest {
 
     @Test
     @DisplayName("a pending entry takes the highest identifier its own log holds plus one")
-    void entryTakesHighestPlusOne() throws IOException {
+    void entryTakesHighestPlusOne() throws Exception {
         var entry = new EntryId("ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next()));
         var entryLog = DecisionLog.ofEntry(workspace, entry);
         Files.createDirectories(entryLog.store().getParent());
@@ -305,7 +304,7 @@ class DecisionLogTest {
 
     @Test
     @DisplayName("a corrected line naming a decision the log does not hold is refused, and nothing is appended")
-    void correctedNamesHeldDecision() throws IOException {
+    void correctedNamesHeldDecision() throws Exception {
         writeStatus(plan, statusFor(plan));
         var log = new DecisionLog(plan);
         appendDecided(plan, log, "D-0001");
@@ -330,7 +329,7 @@ class DecisionLogTest {
 
     @Test
     @DisplayName("a follows naming a decision the log does not hold is refused, and nothing is appended")
-    void followsNamesHeldDecision() throws IOException {
+    void followsNamesHeldDecision() throws Exception {
         writeStatus(plan, statusFor(plan));
         var log = new DecisionLog(plan);
         appendDecided(plan, log, "D-0001");
@@ -356,7 +355,7 @@ class DecisionLogTest {
 
     @Test
     @DisplayName("a log holding a refused line refuses every append, and reads report the line number")
-    void failClosedRead() throws IOException {
+    void failClosedRead() throws Exception {
         writeStatus(plan, statusFor(plan));
         var log = new DecisionLog(plan);
         try (var transaction = locks.openTransaction()) {
@@ -374,7 +373,7 @@ class DecisionLogTest {
                 () -> assertEquals(1, lines.refused().size(), "the read should report the refused line"),
                 () -> assertEquals(2, lines.refused().getFirst().line(), "the refused line should keep its number"),
                 () -> assertEquals(List.of(decided("D-0001", null)), lines.records(),
-                        "the readable lines around the refused line should stay readable"),
+                        "readable lines around the refused line stay readable"),
                 () -> assertTrue(refusal.isPresent(), "a log holding a refused line should refuse the append"),
                 () -> assertTrue(refusal.orElseThrow().detail().contains("refused"),
                         "the refusal should say fail-closed"));
@@ -382,7 +381,7 @@ class DecisionLogTest {
 
     @Test
     @DisplayName("a read reports a torn tail and refuses no line around it")
-    void tornTailRead() throws IOException {
+    void tornTailRead() throws Exception {
         writeStatus(plan, statusFor(plan));
         var log = new DecisionLog(plan);
         try (var transaction = locks.openTransaction()) {
@@ -406,7 +405,7 @@ class DecisionLogTest {
 
     @Test
     @DisplayName("a crash between the target and the commit recovers the decision line and its counter together")
-    void crashRecovery() throws IOException {
+    void crashRecovery() throws Exception {
         writeStatus(plan, statusFor(plan));
         var log = new DecisionLog(plan);
         var hook = (ScopeTransaction.StepHook) (step, target) -> {
@@ -434,7 +433,7 @@ class DecisionLogTest {
                 () -> assertEquals(List.of(decided("D-0001", null)), log.read().records(),
                         "the recovery should roll the decision line forward"),
                 () -> assertEquals(1, new WorkflowStatusStore(plan).read().orElseThrow().counters()
-                        .counter(IdentifierCounters.Kind.DECISION_ID),
+                                .counter(IdentifierCounters.Kind.DECISION_ID),
                         "the recovery should roll the counter forward with the line"));
         assertFalse(Files.exists(plan.journalFile()), "the recovery should close the journal");
     }

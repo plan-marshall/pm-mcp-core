@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -243,7 +244,7 @@ class IntentSchemaParityTest {
                         "the verified_by values should equal the schema"),
                 () -> assertEquals(SchemaParity.enumOf(choices, "decider"),
                         DeciderKind.INTENT_SUBSET.stream().map(DeciderKind::wireName)
-                                .collect(java.util.stream.Collectors.toUnmodifiableSet()),
+                                .collect(Collectors.toUnmodifiableSet()),
                         "the decider kinds should equal the schema enum"),
                 () -> assertEquals(SchemaParity.enumOf(adr, "relation"),
                         SchemaParity.wireNames(AdrRelation.values(), AdrRelation::wireName),

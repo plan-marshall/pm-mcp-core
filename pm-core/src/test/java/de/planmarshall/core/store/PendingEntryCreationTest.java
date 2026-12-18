@@ -207,7 +207,7 @@ class PendingEntryCreationTest {
 
         assertAll(
                 () -> assertEquals(5, afterMove.counters().counter(IdentifierCounters.Kind.DECISION_ID),
-                        "the plan decision_id counter should be set to the highest copied id"),
+                        "plan counter should equal the highest copied id"),
                 () -> assertEquals(List.of(DecisionLogTest.decided("D-0004", null),
                                 DecisionLogTest.decided("D-0005", "D-0004"), DecisionLogTest.decided("D-0006", null)),
                         planLog.read().records(), "the copied decision lines should keep their ids"),

@@ -51,7 +51,7 @@ class StatusAmendmentSourceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "user", "model", "refutation" })
+    @ValueSource(strings = {"user", "model", "refutation"})
     @DisplayName("an old stored amendment source is refused by the codec naming the value")
     void oldSourceIsRefusedNamingTheValue(String old) {
         var document = amendmentDocument(old);
@@ -65,7 +65,7 @@ class StatusAmendmentSourceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "operator", "role", "quorum", "fact" })
+    @ValueSource(strings = {"operator", "role", "quorum", "fact"})
     @DisplayName("each source of the amendment subset is accepted as the matched positive control")
     void amendmentSubsetIsAccepted(String source) {
         var document = amendmentDocument(source);

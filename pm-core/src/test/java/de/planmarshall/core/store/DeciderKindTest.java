@@ -19,9 +19,11 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -59,11 +61,11 @@ class DeciderKindTest {
                         "the refusal should name the refused kind"),
                 () -> assertTrue(serverRuleRefusal.getMessage().contains("server_rule"),
                         "the refusal should name the refused kind"),
-                () -> assertEquals(Set.of(DeciderKind.OPERATOR, DeciderKind.QUORUM, DeciderKind.ROLE,
-                                DeciderKind.SERVER_RULE), DeciderKind.DECISION_LOG_SUBSET,
+                () -> assertEquals(DeciderKind.DECISION_LOG_SUBSET, Set.of(DeciderKind.OPERATOR, DeciderKind.QUORUM, DeciderKind.ROLE,
+                                DeciderKind.SERVER_RULE),
                         "the decision log admits every kind but fact"),
-                () -> assertEquals(Set.of(DeciderKind.OPERATOR, DeciderKind.ROLE, DeciderKind.QUORUM,
-                                DeciderKind.FACT), DeciderKind.INTENT_SUBSET,
+                () -> assertEquals(DeciderKind.INTENT_SUBSET, Set.of(DeciderKind.OPERATOR, DeciderKind.ROLE, DeciderKind.QUORUM,
+                                DeciderKind.FACT),
                         "an intent choice admits operator, role, quorum and fact"));
     }
 
@@ -72,7 +74,7 @@ class DeciderKindTest {
     void subsetsCoverTheClosedSet() {
         var union = Arrays.stream(DeciderKind.values()).collect(Collectors.toUnmodifiableSet());
 
-        assertEquals(union, java.util.stream.Stream.concat(DeciderKind.DECISION_LOG_SUBSET.stream(),
+        assertEquals(union, Stream.concat(DeciderKind.DECISION_LOG_SUBSET.stream(),
                         DeciderKind.INTENT_SUBSET.stream()).collect(Collectors.toUnmodifiableSet()),
                 "the subsets together should cover every kind");
     }
@@ -80,11 +82,11 @@ class DeciderKindTest {
     @Test
     @DisplayName("the old stored names user, model and refutation are refused with the value named")
     void oldNamesAreRefusedNamingTheValue() {
-        for (var old : new String[] { "user", "model", "refutation" }) {
+        for (var old : new String[]{"user", "model", "refutation"}) {
             assertTrue(DeciderKind.fromWireName(old).isEmpty(), "the old name should be no kind: " + old);
         }
         var decision = IntentFixtures.operatorDecision("DC-1", "Q-001");
-        var record = IntentFixtures.withDecisions(java.util.List.of(decision));
+        var record = IntentFixtures.withDecisions(List.of(decision));
         var store = IntentStore.first(IntentFixtures.revision(1, record));
         var written = new String(IntentCodec.write(store), StandardCharsets.UTF_8);
         // wire contract: the decider field of a choice is spelled "operator" in the written document
@@ -106,7 +108,7 @@ class DeciderKindTest {
     void intentChoiceRefusesServerRule() {
         var text = Generators.letterStrings(10, 40).next();
         var refusal = assertThrows(IllegalArgumentException.class,
-                () -> new IntentRecord.Decision("DC-1", text, java.util.List.of("option"),
+                () -> new IntentRecord.Decision("DC-1", text, List.of("option"),
                         DeciderKind.SERVER_RULE, null, null, null),
                 "an intent choice should refuse server_rule");
 

@@ -606,7 +606,7 @@ class WorkflowStatusSchemaParityTest {
                         "the amendment members should be written in schema order"),
                 () -> assertEquals(Set.copyOf(names(SchemaResource.array(item.get("required")))),
                         Set.copyOf(List.of("amendment_id", "at", "phase", "source", "text")),
-                        "the schema's required amendment members are the five contract members"));
+                        "required amendment members should be the five"));
     }
 
     private static List<String> amendmentMembers(String written) {

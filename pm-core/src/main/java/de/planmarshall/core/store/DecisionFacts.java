@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Objects;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.toon.ToonEncoder;
@@ -54,6 +55,7 @@ public final class DecisionFacts {
      *                  snapshot existed already or was a target of the transaction already
      * @since 0.1
      */
+    @Builder
     public record Snapshot(String digest, String toon, Path file, String storePath, boolean created) {
 
         /**

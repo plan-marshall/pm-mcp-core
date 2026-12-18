@@ -14,6 +14,7 @@ import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -32,12 +33,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.store.DecisionRecord.Decider;
+import de.planmarshall.core.store.DecisionRecord.DecisionKind;
 import de.planmarshall.core.store.DecisionRecord.Event;
 import de.planmarshall.core.store.DecisionRecord.Evidence;
 import de.planmarshall.core.store.DecisionRecord.Subject;
 import de.planmarshall.core.store.DecisionRecord.SubjectKind;
-import de.planmarshall.core.store.DecisionRecord.Decider;
-import de.planmarshall.core.store.DecisionRecord.DecisionKind;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.toon.ToonEncoder;
 import de.planmarshall.core.toon.ToonValue.ToonObject;
@@ -91,7 +92,7 @@ class DecisionFactsTest {
 
     @Test
     @DisplayName("a snapshot is written once to decision-facts/<facts_digest>.toon with the canonical TOON text")
-    void snapshotWrittenOnce() throws IOException {
+    void snapshotWrittenOnce() throws Exception {
         var facts = facts();
         var canonical = ToonEncoder.encode(facts);
         var digest = StoreDigest.of(canonical.getBytes(UTF_8)).sha256();
@@ -102,7 +103,7 @@ class DecisionFactsTest {
                 () -> assertTrue(snapshot.created(), "the first write should create the snapshot"),
                 () -> assertEquals(digest, snapshot.digest(), "the digest should be the SHA-256 of the canonical TOON"),
                 () -> assertEquals("decision-facts/" + digest + ".toon", snapshot.storePath(),
-                        "the snapshot should lie below decision-facts with its digest as name"),
+                        "the snapshot should lie below decision-facts by digest"),
                 () -> assertEquals(canonical, Files.readString(snapshot.file(), UTF_8),
                         "the file should hold the canonical TOON text"),
                 () -> assertEquals(canonical, snapshot.toon(), "the snapshot should carry the canonical TOON text"));
@@ -110,7 +111,7 @@ class DecisionFactsTest {
 
     @Test
     @DisplayName("a second write of the same content writes nothing, and a different content writes another file")
-    void secondWriteAndDifferentContent() throws IOException {
+    void secondWriteAndDifferentContent() throws Exception {
         var facts = facts();
         var first = writeSnapshot(facts, true);
 
@@ -126,15 +127,14 @@ class DecisionFactsTest {
                 () -> assertEquals(first.file(), second.file(),
                         "the second write should name the same snapshot file"),
                 () -> assertTrue(other.created(), "a different content should write another file"),
-                () -> assertFalse(first.digest().equals(other.digest()),
-                        "the different content should have a different digest"),
+                () -> assertNotEquals(first.digest(), other.digest(), "the different content should have a different digest"),
                 () -> assertTrue(Files.exists(first.file()), "the first snapshot should still exist"),
                 () -> assertTrue(Files.exists(other.file()), "the second snapshot should exist beside the first"));
     }
 
     @Test
     @DisplayName("an existing snapshot file is never written again")
-    void existingFileIsNeverWrittenAgain() throws IOException {
+    void existingFileIsNeverWrittenAgain() throws Exception {
         var facts = facts();
         var canonical = ToonEncoder.encode(facts);
         var digest = StoreDigest.of(canonical.getBytes(UTF_8)).sha256();
@@ -153,7 +153,7 @@ class DecisionFactsTest {
 
     @Test
     @DisplayName("the record's evidence.facts_digest names the snapshot file")
-    void recordEvidenceNamesSnapshot() throws IOException {
+    void recordEvidenceNamesSnapshot() throws Exception {
         var snapshot = writeSnapshot(facts(), true);
         var record = DecisionRecord.builder()
                 .event(Event.DECIDED)
@@ -185,7 +185,7 @@ class DecisionFactsTest {
                         "the record should name the snapshot digest"),
                 () -> assertEquals("decision-facts/" + digest + ".toon",
                         scope.pathBase().relativize(snapshot.file()).toString().replace('\\', '/'),
-                        "the snapshot should lie at decision-facts/<facts_digest>.toon"));
+                        "the snapshot should lie at its digest path"));
     }
 
     @Test
@@ -197,7 +197,7 @@ class DecisionFactsTest {
 
         assertAll(
                 () -> assertTrue(Files.exists(snapshot.file()),
-                        "a snapshot of a task that closed without a decision should be kept"),
+                        "an unreferenced snapshot should be kept"),
                 () -> assertTrue(Files.exists(later.file()), "the later snapshot should exist too"));
     }
 }
