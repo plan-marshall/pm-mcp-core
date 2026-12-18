@@ -994,6 +994,40 @@ class GitHubClientTest {
             return "/repos/" + owner + "/" + repository + "/rules/branches/" + branch + "?per_page=100";
         }
 
+        private static String observationDocumentResource() {
+            try (var in = GitHubClientTest.class.getResourceAsStream("graphql/pull-request-observation.graphql")) {
+                assertNotNull(in, "the observation document resource should be readable");
+                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            } catch (IOException exception) {
+                throw new UncheckedIOException("the observation document resource should be readable", exception);
+            }
+        }
+
+        @Test
+        @DisplayName("pins the review decision and check rollup selections of the observation document")
+        void observationDocumentPinsReviewDecisionAndRollup() {
+            String document = observationDocumentResource();
+            String base = word();
+            String head = word();
+            graphql(json(200, "{\"data\":{\"repository\":{\"pullRequest\":{\"state\":\"OPEN\",\"baseRefName\":\""
+                    + base + "\",\"headRefOid\":\"" + head + "\",\"mergeStateStatus\":\"BLOCKED\","
+                    + "\"reviewDecision\":\"REVIEW_REQUIRED\",\"commits\":{\"nodes\":[{\"commit\":"
+                    + "{\"statusCheckRollup\":{\"state\":\"PENDING\"}}}]}}}}"));
+
+            client.pullRequestObservation(owner, repository, number());
+            String sent = Json.string(requestJson(0), "query").orElse("");
+
+            assertAll("the observation document selections",
+                    () -> assertTrue(document.contains("reviewDecision"),
+                            "the resource selects the pull request review decision"),
+                    () -> assertTrue(document.contains("statusCheckRollup"),
+                            "the resource selects the head status check rollup"),
+                    () -> assertTrue(sent.contains("reviewDecision"),
+                            "the request selects the pull request review decision"),
+                    () -> assertTrue(sent.contains("statusCheckRollup"),
+                            "the request selects the head status check rollup"));
+        }
+
         @Test
         @DisplayName("reads the observation through its own GraphQL document")
         void readsObservation() {
