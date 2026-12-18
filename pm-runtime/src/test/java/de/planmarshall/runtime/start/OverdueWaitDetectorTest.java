@@ -19,6 +19,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -462,8 +463,7 @@ class OverdueWaitDetectorTest {
                             "the first wait keeps its awaited id"),
                     () -> assertEquals("finalize.watch-review", second.hold().awaited().id(),
                             "the second wait names its awaited id"),
-                    () -> assertFalse(first.hold().holdId().equals(second.hold().holdId()),
-                            "the new wait gets its own hold id"),
+                    () -> assertNotEquals(first.hold().holdId(), second.hold().holdId(), "the new wait gets its own hold id"),
                     () -> assertEquals(1, released.size(), "the old episode is released"),
                     () -> assertEquals(2, opened.size(), "each wait is announced once"),
                     () -> assertEquals(2, records.size(), "the new wait appends its own record"));
