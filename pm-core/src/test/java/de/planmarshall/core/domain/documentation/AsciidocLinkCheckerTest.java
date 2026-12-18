@@ -105,8 +105,14 @@ class AsciidocLinkCheckerTest {
         assertAll("The recorded Asciidoctor section id",
                 () -> assertEquals(expected, AsciidocLinkChecker.sectionId(title),
                         "The section id matches the recorded Asciidoctor output"),
-                () -> assertTrue(anchors.contains(expected),
-                        "The heading records the recorded Asciidoctor section id"));
+                () -> {
+                    if (expected.isEmpty()) {
+                        assertFalse(anchors.contains("_"), "An empty title records no placeholder underscore anchor");
+                    } else {
+                        assertTrue(anchors.contains(expected),
+                                "The heading records the recorded Asciidoctor section id");
+                    }
+                });
     }
 
     private static DocumentFinding finding(List<DocumentFinding> findings, int line) {

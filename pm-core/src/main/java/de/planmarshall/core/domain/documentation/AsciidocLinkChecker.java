@@ -84,7 +84,11 @@ public final class AsciidocLinkChecker {
     private static final Pattern EXPLICIT_HASH = Pattern.compile("\\[#([^\\]\\s]+)");
     private static final Pattern EXPLICIT_BLOCK = Pattern.compile("\\[\\[([^\\[\\],\\s]+)");
     private static final Pattern HEADING = Pattern.compile("^={1,6}\\s+(\\S.*)$");
-    private static final Pattern INVALID_SECTION_ID = Pattern.compile("[^\\p{L}\\p{N}_\\-. ]");
+    private static final Pattern INVALID_SECTION_ID = Pattern.compile("[^\\p{L}\\p{M}\\p{N}_\\-. ]");
+    private static final Pattern ENTITY_REFERENCE = Pattern.compile(
+            "&(#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]+);");
+    private static final Pattern INLINE_MACRO = Pattern.compile(
+            "(?<![\\p{L}\\p{N}_])(?:link|xref|mailto|https?|ftp):([^\\s\\[\\]]*)\\[([^\\]]*)\\]");
 
     /**
      * The intrinsic attributes Asciidoctor documents (Asciidoctor Document Attributes Reference); the compiled checker
@@ -581,8 +585,9 @@ public final class AsciidocLinkChecker {
             anchors.add(title.toLowerCase(Locale.ROOT));
             var levelZero = isLevelZeroHeading(stripped);
             var documentTitle = levelZero && !state.documentTitleSeen();
-            if (!explicitBlockId && !state.pendingExplicitId() && !documentTitle) {
-                anchors.add(uniqueSectionId(sectionId(title), usedIds, nextSuffixes));
+            var generatedId = sectionId(title);
+            if (!explicitBlockId && !state.pendingExplicitId() && !documentTitle && !generatedId.isEmpty()) {
+                anchors.add(uniqueSectionId(generatedId, usedIds, nextSuffixes));
             }
             return new ScanState(false, state.documentTitleSeen() || levelZero);
         }
@@ -672,13 +677,63 @@ public final class AsciidocLinkChecker {
      * @return the Asciidoctor section id
      */
     static String sectionId(String title) {
-        var cleaned = stripHtmlTags(title.strip()).toLowerCase(Locale.ROOT);
+        var cleaned = reduceTitle(title.strip()).toLowerCase(Locale.ROOT);
         cleaned = INVALID_SECTION_ID.matcher(cleaned).replaceAll("").strip();
         var id = cleaned.replaceAll("[ .\\-]+", "_").replaceAll("_+", "_");
         while (id.endsWith("_")) {
             id = id.substring(0, id.length() - 1);
         }
+        if (id.isEmpty()) {
+            return "";
+        }
         return id.startsWith("_") ? id : "_" + id;
+    }
+
+    private static String reduceTitle(String title) {
+        var withoutTags = stripHtmlTags(title);
+        var macro = INLINE_MACRO.matcher(withoutTags);
+        var macrosReduced = new StringBuilder();
+        while (macro.find()) {
+            var replacement = macro.group(2).isEmpty() ? macro.group(1) : macro.group(2);
+            macro.appendReplacement(macrosReduced, Matcher.quoteReplacement(replacement));
+        }
+        macro.appendTail(macrosReduced);
+        var entity = ENTITY_REFERENCE.matcher(macrosReduced.toString());
+        var entitiesReduced = new StringBuilder();
+        while (entity.find()) {
+            entity.appendReplacement(entitiesReduced, Matcher.quoteReplacement(decodeEntity(entity.group(1))));
+        }
+        entity.appendTail(entitiesReduced);
+        return entitiesReduced.toString()
+                .replace(" -- ", "\u2009\u2014\u2009")
+                .replace("--", "\u2014")
+                .replace("...", "\u2026");
+    }
+
+    private static String decodeEntity(String name) {
+        try {
+            if (name.startsWith("#x") || name.startsWith("#X")) {
+                return codePoint(Integer.parseInt(name.substring(2), 16));
+            }
+            if (name.startsWith("#")) {
+                return codePoint(Integer.parseInt(name.substring(1)));
+            }
+        } catch (NumberFormatException _) {
+            return "";
+        }
+        return switch (name) {
+            case "amp" -> "&";
+            case "lt" -> "<";
+            case "gt" -> ">";
+            case "quot" -> "\"";
+            case "apos" -> "'";
+            case "nbsp" -> "\u00A0";
+            default -> "";
+        };
+    }
+
+    private static String codePoint(int value) {
+        return Character.isValidCodePoint(value) ? new String(Character.toChars(value)) : "";
     }
 
     private static String stripHtmlTags(String text) {

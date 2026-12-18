@@ -597,5 +597,6 @@ the one the checker derives from the literal title with the default settings, so
 `asciidoc.anchor`.
 Guard:: Named as outside the verb's scope in ADR core-domain/006; no test covers the attribute-dependent ids because
 reading the document attributes is not built. The false anchor error for such a document remains until a later plan
-reads the attributes.
-Source:: PLAN-AR-17 deliverable 2(b).
+reads the attributes. PLAN-AR-20 fixed the pure-title differences (entity references, inline macros, replacements,
+an empty title and combining marks) and records them in `section-ids.tsv`; only the attribute-dependent scope remains.
+Source:: PLAN-AR-17 deliverable 2(b); PLAN-AR-20 deliverable 2.
