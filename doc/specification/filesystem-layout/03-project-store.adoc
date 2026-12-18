@@ -138,6 +138,7 @@ The per-project machine store `<PM_MCP_BASE>/projects/<project_id>/` is the one 
 │   └── baseline.lock                    # Advisory lock of a read-modify-write, so two runtimes serialise it
 │
 ├── build-timings.json                   # Learned job budgets keyed by canonical budget key
+├── epic-landing-state.json              # Epic landing state: last head tried, outcome and cause, open pull request of the epic branch
 │
 ├── locks/                               # Per-project transaction locks (order: Store Schemas § Transaction Locks)
 │   ├── workspace.lock                   # The project's workspace scope

@@ -1,0 +1,63 @@
+= ADR provider-git-primitive 015: The Shared Epic Worktree Is Ensured and Never Removed by an Operation
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+Git-tracked epic state (`.marshall/epics/**`) is edited only in one shared epic worktree at
+`.marshall/local/worktrees/_epics/` on the fixed branch `pm-mcp/epics`, created once off `origin/<default branch>` and
+reused as it is (Filesystem Layout § Shared Epic Worktree). No class created, adopted or guarded that worktree, and
+before the first ledger write is routed into it the runtime must check the primary checkout for uncommitted or
+unpushed changes under `.marshall/epics/**` and refuse with `ledger_changes_stranded` naming the paths. The worktree
+is never removed by an ordinary operation; `teardown` is the operator's act alone, and plan-worktree enumeration and
+sweeps must recognise `_epics` as not an orphaned plan worktree.
+
+== Decision
+
+`EpicWorktree` (in `de.planmarshall.provider.git.primitive`) ensures the worktree: it lists the worktrees, reuses an
+existing live worktree on the fixed branch, clears a prunable administration entry of a directory that is already
+gone, checks the branch out again from its branch when `.marshall/local/` was deleted, and otherwise creates the branch
+off `origin/<default branch>`. It never removes a live worktree; `ensure()` answers whether the worktree was created
+or reused. `isSharedEpicWorktree` recognises the path below `.marshall/local/worktrees/_epics`.
+
+The stranded-change guard reads the primary checkout through the two ports declared in `pm-core`: the uncommitted
+status `EpicWorktreeUncommittedPort` and the unpushed log `EpicWorktreeUnpushedPort`. When either reports a path under
+`.marshall/epics/**`, the guard refuses with `ledger_changes_stranded` naming the sorted paths; a clean primary
+checkout is permitted. The adapters read `GitOperations.status` and the path-limited `GitOperations.logRange` against
+`refs/remotes/origin/<default branch>`. `adopt` and `teardown` and their operator routes are owed outside to
+`plan-marshall-mcp`.
+
+== Alternatives Considered
+
+* Recreating the worktree from the default branch after `.marshall/local/` was deleted. Rejected: the branch already
+  holds the ledger commits; the recreated worktree checks out the branch at its head.
+* One worktree per epic. Rejected: the shared worktree with per-concern ledger files lets concurrent epics write
+  disjoint files in one tree, and one landing covers every epic.
+* A `git status`/`git log` call directly in `pm-core`. Rejected: `pm-core` may not depend on JGit; the two read ports
+  live in `pm-core` and are tested with EasyMock, and the adapters stay in the git provider.
+* Leaving both copies of a stranded change in place silently. Rejected: two divergent copies of the ledger must never
+  be left behind; the guard refuses until the change is carried into the worktree or landed.
+
+== Consequences
+
+* The first ledger write is refused `ledger_changes_stranded` naming its paths while the primary checkout holds an
+  uncommitted or unpushed change under `.marshall/epics/**`; `EpicWorktreeTest` pins the creation, reuse, recreation,
+  both refusals, the clean control and the two adapters.
+* Plan-worktree enumeration and orphan sweeps recognise `_epics` and never treat it as an orphaned plan worktree
+  (`ProjectResolver`).
+* The operator verbs `pm-operator epic-worktree adopt` and `teardown` and their routes are owed outside.
+
+== Source
+
+* PLAN-CL-84 deliverable 1
+* link:../../../../../doc/specification/filesystem-layout/01-repository-workspace.adoc#shared-epic-worktree[Filesystem Layout § Shared Epic Worktree]
+* link:../../../../../doc/specification/filesystem-layout/01-repository-workspace.adoc#linked-worktree-recognition[Filesystem Layout § Recognition of a Linked Worktree]
+* `pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/EpicWorktree.java`
+* `pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/EpicWorktreeTest.java`

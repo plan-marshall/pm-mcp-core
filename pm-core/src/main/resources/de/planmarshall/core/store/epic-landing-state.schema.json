@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/epic-landing-state.json",
+  "title": "EpicLandingState",
+  "description": "What the epic landing remembers across a restart: the head it last tried, its outcome and cause, and the open pull request of the epic branch (Model Work 08, Epic Landing item 8).",
+  "type": "object",
+  "required": ["format_version", "head", "outcome", "cause", "open_pull_request", "retried", "updated_at"],
+  "additionalProperties": false,
+  "properties": {
+    "format_version": { "type": "integer", "const": 1 },
+    "head": { "type": "string", "pattern": "^[0-9a-f]{40}$", "minLength": 40, "maxLength": 40, "description": "The epic branch head the landing last tried." },
+    "outcome": { "type": "string", "enum": ["landed", "failed"], "description": "The outcome stamped from the provider's observed state; never from a merge command's return value." },
+    "cause": { "type": ["string", "null"], "minLength": 1, "maxLength": 500, "description": "Why a failed landing failed; null when it landed." },
+    "open_pull_request": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["number", "head", "branch"],
+          "additionalProperties": false,
+          "properties": {
+            "number": { "type": "integer", "minimum": 1 },
+            "head": { "type": "string", "pattern": "^[0-9a-f]{40}$", "minLength": 40, "maxLength": 40 },
+            "branch": { "type": "string", "minLength": 1, "maxLength": 255 }
+          }
+        }
+      ],
+      "description": "The open pull request of the epic branch, or null when none is known."
+    },
+    "retried": { "type": "boolean", "description": "Whether the operator asked a retry for this head; a failed landing blocks the same head until a new head or this retry." },
+    "updated_at": { "type": "string", "format": "date-time", "description": "When the state was last written." }
+  }
+}

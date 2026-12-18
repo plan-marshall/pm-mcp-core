@@ -52,6 +52,9 @@ commit and the staging set of a scope.
 |link:{src}/StagingSets.java[`StagingSets`]
 |The staging set of a scope, every dirty path either staged or outside.
 
+|link:{src}/EpicWorktree.java[`EpicWorktree`]
+|The shared epic worktree, the stranded-change guard over the two read ports, and their git adapters.
+
 |link:{src}/FootprintBoundary.java[`FootprintBoundary`]
 |The verdict of the footprint check that runs before anything is staged.
 
@@ -199,6 +202,31 @@ every entry that contains it from a worker's write set; a `writer` keeps an insi
 its plan worktree or `.marshall/local/temp/`, and a plan worktree below the root is taken as given, so a worktree the
 caller names inside the project root outside `.marshall/local/` is the part the dropped check no longer sees. The site decides the condition; `FootprintBoundary` stays a pure judge of the breaches it receives and
 knows nothing of confinement (link:{adr}/012-the-main-checkout-check-holds-only-without-confinement.adoc[ADR 012]).
+
+[#_the_shared_epic_worktree]
+== The Shared Epic Worktree
+
+`EpicWorktree` ensures the shared epic worktree at `.marshall/local/worktrees/_epics/` on the fixed branch
+`pm-mcp/epics` (Filesystem Layout § Shared Epic Worktree). `ensure()` lists the worktrees and reuses a live worktree as
+it is; when `.marshall/local/` was deleted it clears only a prunable administration entry whose directory is gone and
+checks the branch out again from its branch; without a branch it creates the branch and the worktree off
+`origin/<default branch>`. It never removes a live worktree — `teardown` is the operator's act alone — and
+`isSharedEpicWorktree` recognises the path, so plan-worktree enumeration and orphan sweeps never take it for an
+orphaned plan worktree. The outcome is `CREATED` or `REUSED` with the worktree path.
+
+`guardStrandedChanges()` reads the primary checkout through the two ports declared in `pm-core`
+(`EpicWorktreeUncommittedPort`, `EpicWorktreeUnpushedPort`) and returns `Clear` when no uncommitted or unpushed path
+under `.marshall/epics/**` exists, or `Stranded` with the sorted paths and the refusal `ledger_changes_stranded`. A
+failed port read propagates and is never a clean verdict. `uncommittedPort(GitOperations)` and
+`unpushedPort(GitOperations, String)` are the adapters: the changed, deleted, untracked and conflicting paths of
+`git.status`, and the path-limited `git.logRange` of `HEAD` against `refs/remotes/origin/<default branch>` under the
+epic-ledger prefix. The operator's `adopt` and `teardown` verbs and their routes are owed outside to
+`plan-marshall-mcp`.
+
+Tests: `EpicWorktreeTest` pins the creation off the origin head, idempotent reuse, recreation from the branch after
+`.marshall/local/` was deleted, the uncommitted and unpushed refusals with their paths, the adopted-change write, the
+clean control, the two adapters and the path recognition; ADR
+link:{adr}/015-the-shared-epic-worktree-is-ensured-and-never-removed-by-an-operation.adoc[provider-git-primitive/015].
 
 [#_the_message_primitives]
 == The Message Primitives
@@ -422,4 +450,5 @@ link:{adr}/011-the-host-path-introducer-is-the-complement-of-the-path-name-chara
 link:{adr}/012-the-main-checkout-check-holds-only-without-confinement.adoc[ADR 012],
 link:{adr}/013-the-landing-subject-is-the-bound-message.adoc[ADR 013],
 link:{adr}/014-a-protected-path-is-a-breach-of-the-footprint-check.adoc[ADR 014],
+link:{adr}/015-the-shared-epic-worktree-is-ensured-and-never-removed-by-an-operation.adoc[ADR 015],
 link:../../../../pm-workflow/doc/adr/workflow-verify/043-the-commit-message-kind-is-a-single-submit-default.adoc[ADR workflow-verify 043]

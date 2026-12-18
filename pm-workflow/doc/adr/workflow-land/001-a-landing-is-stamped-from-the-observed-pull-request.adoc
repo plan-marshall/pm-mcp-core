@@ -1,0 +1,50 @@
+= ADR workflow-land 001: A Landing Is Stamped from the Observed Pull Request
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+`epic.landing` stamps a landing `landed` only from the provider's observed pull-request state (`merged`, with the merge
+commit on the base branch), never from a merge command's return value or exit code (Model Work § Epic Landing, item
+6; State Catalogue § `epic.landing`). The four observed outcomes `merged`, `ejected`, `closed` and `timed_out` map to
+the exits `succeeded` or `failed`; `timed_out` is a no-verdict outcome of the stall-bounded queue wait. The short
+landings of `PLAN-CL-82` need the same stamping rule, so the type is shared in a package of its own.
+
+== Decision
+
+`LandingOutcome` (in `de.planmarshall.workflow.land`) holds the observed states `open`, `merged`, `ejected`, `closed`
+and `timed_out` and the exits `succeeded` and `failed`. `LandingOutcome.stamp(mergeCommandSucceeded, observation)`
+records what the merge command reported and decides `landed` only from the observation: `merged` with a merge commit
+on the base branch is landed with exit `succeeded`; `ejected`, `closed` and `timed_out` are not landed and have exit
+`failed`; `open` and a `merged` without a merge commit are not landed and have no exit yet.
+
+== Alternatives Considered
+
+* Trusting the merge command's return value or exit code. Rejected: a command can return success while the provider
+  still observes the pull request open, and a queue wait that times out has no verdict at all.
+* One type per landing. Rejected: the epic landing and the short landings are stamped by one rule, so a difference
+  between them would be a defect.
+* Treating `timed_out` as landed or as a success no-op. Rejected: it is a no-verdict outcome and the landing fails;
+  the landing state holds the failure and the same head is not tried again until a new head or retry.
+
+== Consequences
+
+* A landing is never stamped from a command's return value or exit code; `LandingOutcomeTest` pins the command
+  success with an open observation, each of the four outcomes and the merged observation with and without its commit.
+* `LandingOutcome` is shared with the short landings of `PLAN-CL-82`; `workflow.land` is extended by that plan.
+* The `landed` value is recorded together with the observed state, the merge commit and the exit of `epic.landing`.
+
+== Source
+
+* PLAN-CL-84 deliverable 4
+* link:../../../../doc/specification/model-work/08-epic-coordination.adoc#epic-landing[Model Work § Epic Landing]
+* link:../../../../doc/specification/state-catalogue/06-setup-epic-other.adoc#state-catalogue-epic[State Catalogue § Epic Workflow]
+* `pm-workflow/src/main/java/de/planmarshall/workflow/land/LandingOutcome.java`
+* `pm-workflow/src/test/java/de/planmarshall/workflow/land/LandingOutcomeTest.java`

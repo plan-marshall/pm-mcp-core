@@ -1,0 +1,63 @@
+= ADR 129: The Epic Landing State Is One Project-Level Record Under the Epics-Worktree Lock
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+The epic landing covers every pending ledger change whatever epic made it, so one landing serves the whole project
+(Model Work § Epic Landing, item 1). What a landing must remember across a restart — the head it last tried, its
+outcome and cause, and the open pull request of the epic branch — has no git-tracked home: it is runtime state, not
+ledger content, and a failed landing must leave the ledger's worktree and branch exactly as they were. A failed
+landing blocks the same head until a new head is pushed or the operator's `retry` is recorded, and the
+`ledger_unlanded` predicate of `EpicNextWork` reads that record.
+
+== Decision
+
+`EpicLandingState` is one record of `pm-core` (`core.store`) with the members `format_version` (1), `head` (40 lower-case
+hexadecimal digits), `outcome` (`landed` or `failed`), `cause` (nullable, 1 to 500 characters), `open_pull_request`
+(nullable, carrying number, head and branch), `retried` and `updated_at`. `EpicLandingStateCodec` is the strict reader
+and writer; `epic-landing-state.schema.json` is pinned to it by `EpicLandingStateSchemaParityTest`.
+`EpicLandingStateStore` writes `epic-landing-state.json` at the root of the per-project machine store
+(`<PM_MCP_BASE>/projects/<project_id>/`) in one transaction on the project-wide epics-worktree lock, replacing the
+document by atomic write-and-rename; `read()` takes no lock and answers empty when no landing was recorded yet.
+
+A failed state blocks its own head through `allowsLandingOn` and the `LandingAttempt` it maps to; a new head or a
+state with `retried` set (the operator's `retry`) is allowed. The outcome and cause stay recorded on a retry.
+
+== Alternatives Considered
+
+* One record per epic in the ledger or the epic machine store. Rejected: one landing covers all epics, and a landing
+  state in the ledger would make a failed landing dirty the worktree or change the head it just failed on.
+* A JSONL append-only log of landing attempts. Rejected: only the last head's outcome and its open pull request are
+  read, and one replaced record carries exactly that; the history of landings is the ledger's landing record.
+* Clearing the failed state on retry. Rejected: the failure and its cause stay observable while the retry permits the
+  same head, so the operator sees why it failed before.
+* Writing under a new lock key. Rejected: the project-wide epics-worktree lock already serializes the landing's
+  transaction, and no second lock is needed.
+
+== Consequences
+
+* The landing state survives a restart in the per-project machine store and is read back by a fresh store instance.
+* A failed landing is not landed again on the same head until a new head or `retry`; `LandingDelivery`-style strict
+  refusal applies to an unreadable state document, never read as absent.
+* A project-level file lies at the project store root beside `build-timings.json` and `local-config.json`; the
+  Filesystem Layout names it there.
+* `EpicLandingStateStoreTest` and `EpicLandingStateSchemaParityTest` pin the round trip, the same-head rule, the lock
+  level and the codec-schema parity.
+
+== Source
+
+* PLAN-CL-84 deliverable 4
+* link:../../../../doc/specification/model-work/08-epic-coordination.adoc#epic-landing[Model Work § Epic Landing]
+* link:../../../../doc/specification/filesystem-layout/03-project-store.adoc#project-store[Filesystem Layout § Per-Project Machine Store]
+* `pm-core/src/main/java/de/planmarshall/core/store/EpicLandingState.java`, `EpicLandingStateCodec.java`,
+  `EpicLandingStateStore.java`, `pm-core/src/main/resources/de/planmarshall/core/store/epic-landing-state.schema.json`
+* `pm-core/src/test/java/de/planmarshall/core/store/EpicLandingStateStoreTest.java`,
+  `EpicLandingStateSchemaParityTest.java`

@@ -2657,6 +2657,47 @@ unreadable refuses the whole rendering with a `StoreRefusal` naming the row file
 without a row the queue holds would hide a plan that is in flight. Two renders of an unchanged ledger produce the same
 bytes.
 
+[#_the_epic_ledger_resolver_and_the_ledger_path_rule]
+=== The Epic Ledger Resolver and the Ledger Path Rule
+
+`EpicLedgerResolver` (`de.planmarshall.core.store`) is the one epic ledger resolution seam inside the shared epic
+worktree (Filesystem Layout § Shared Epic Worktree). It implements `EpicLedgerResolverPort` over the worktree root:
+`ledgerDirectory(epicId)` answers and creates `.marshall/epics/<epic_id>/` inside the worktree (creating the parent
+the header store does not create, so the first write of a new epic lands there), `archivedDirectory(epicId, at)` answers
+`.marshall/archived-epics/<epic_id>-<YY-MM-DD>/` with the UTC date suffix, `existingArchivedDirectory(epicId)` finds an
+archived directory by the `epic_id` of its header and never by the suffix, and `activeRoot()` and `archivedRoot()` are
+the two roots `EpicLinkage` and `EpicEnumeration` read. `confine(relativePath)` confines every path to the worktree
+through `PathConfinement`; an absolute path, a `..` segment and a symbolic link that leads out are refused with an
+`IllegalArgumentException`, so the resolver never answers a path of the primary checkout.
+`EpicLedgerResolver.acquireGitLocks(transaction, base, projectId, epicId)` acquires the epic lock and then the
+project-wide epics-worktree lock for a git operation on the worktree.
+
+`LedgerPaths` is the one rule of a ledger path: below `.marshall/epics/`, and below `.marshall/archived-epics/` only
+while the epic archives. The landing's diff refusal and the epic staging set of `StagingSets` both call it. Tests:
+`EpicLedgerResolverTest`, `LedgerPathsTest`, `EpicLedgerWriteLocationTest` (the write-location guard of
+`PM-WATCH-FS-4`: every ledger store writes inside the worktree and none in the primary checkout's `.marshall/epics/`)
+and the path table of `StagingSetsTest`; the design decision is
+link:../adr/core-store/128-the-epic-ledger-resolver-confines-every-path-and-creates-the-ledger-directory.adoc[ADR
+core-store/128].
+
+[#_the_epic_landing_state]
+=== The Epic Landing State
+
+What the epic landing remembers across a restart — the head it last tried, its outcome and cause, and the open pull
+request of the epic branch — is one project-level record of the per-project machine store:
+`EpicLandingState` carries `format_version` (1), `head`, `outcome` (`landed` or `failed`), the nullable `cause`, the
+nullable `open_pull_request` (number, head and branch), `retried` and `updated_at`. `EpicLandingStateCodec` is its
+strict codec and `epic-landing-state.schema.json` is pinned to it by `EpicLandingStateSchemaParityTest`.
+`EpicLandingStateStore` writes `epic-landing-state.json` at the project store root in one transaction on the
+epics-worktree lock and reads it without a lock; an unreadable document is a `StoreRefusal`, never empty.
+
+A failed state blocks its own head (`allowsLandingOn`): a new head or the operator's `retry` (the `retried` member)
+allows the same head again, with the outcome and cause kept. `attempt()` maps the state onto the landing snapshot's
+`ledger_unlanded` input. Tests: `EpicLandingStateStoreTest`, `EpicLandingStateSchemaParityTest`; the design decision
+is
+link:../adr/core-store/129-the-epic-landing-state-is-one-project-level-record-under-the-epics-worktree-lock.adoc[ADR
+core-store/129].
+
 [#_the_review_bot_rate_windows]
 == The Review-Bot Rate Windows
 

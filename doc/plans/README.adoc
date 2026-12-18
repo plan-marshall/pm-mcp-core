@@ -109,13 +109,13 @@ and the labels check over the shipped descriptors; owed outside to `plan-marshal
 |link:start-source-intake.adoc[`start-source-intake`]
 |The entry as a directory with its decision logs and transcript, the source directory and the move at creation, screened once stored and failing closed, rate limits, documents copied or moved, a claimed lesson ending with the landing
 |`open`
-|`epic-ledger-records`; `project-onboarding-unit`
+|`project-onboarding-unit`
 |Milestones 3, 10, and 12; the client work of `pm-mcp-clients`
 
 |link:start-from-clients.adoc[`start-from-clients`]
 |Starting work from the clients: the bootstraps of a plan and an epic driven by the clients, the setup gate, sources as a list and the other sources, options asked when needed. Built by PLAN-CL-59 in this repository except task 7 (the chat room of `start.sources`, PLAN-CL-76); the units, routes and primitive registration are owed to `plan-marshall-mcp`
 |`open`
-|`epic-ledger-records`; `project-onboarding-unit`; `start-source-intake` (coupling: its rate limits, documents copy or move, source directory and move at creation, screening, failing closed, and claimed lesson build on the setup gate, the sources as a list, and the other sources built here; recorded on this edge, not as a reverse dependency)
+|`project-onboarding-unit`; `start-source-intake` (coupling: its rate limits, documents copy or move, source directory and move at creation, screening, failing closed, and claimed lesson build on the setup gate, the sources as a list, and the other sources built here; recorded on this edge, not as a reverse dependency)
 |Milestones 7, 10, and 12; the client work of `pm-mcp-clients`
 
 |`recipe-workflows`
@@ -160,40 +160,40 @@ and the labels check over the shipped descriptors; owed outside to `plan-marshal
 |
 |Milestone 11; the client work of `pm-mcp-clients`
 
-|link:epic-ledger-records.adoc[`epic-ledger-records`]
-|The epic ledger's records: its header with its intent, its queue rows, its inbox and its registers, and the landing record with its envelope and store, the kept envelope, the epic linkage and the enumeration, the mailbox delivery and the resume anchor, built once for every consumer
-|`open`
+|`epic-ledger-records`
+|The epic ledger's records: its header with its intent, its queue rows, its inbox and its registers, and the landing record with its envelope and store, the kept envelope, the epic linkage and the enumeration, the mailbox delivery and the resume anchor, and the shared epic worktree with its resolution seam and the epic landing, built once for every consumer
+|`done`
 |nothing
 |Milestone 12
 
 |`plan-and-epic-control`
 |Controlling plans: a plan's acts (pause, start, cancel, abandon), a plan's settings, the epic told, holds and their acts
 |`done`
-|`epic-ledger-records`; `project-onboarding-unit`
+|`project-onboarding-unit`
 |Milestones 10 and 12; the client work of `pm-mcp-clients`
 
 |link:epic-resource-and-release.adoc[`epic-resource-and-release`]
 |The epic as a resource and its actions: next plan, archive check, cancel; the release of a project
 |`open`
-|`epic-ledger-records`
+|nothing
 |Milestones 6 and 12; the client work of `pm-mcp-clients`
 
 |link:epic-decomposition.adoc[`epic-decomposition`]
 |The decomposition of an epic, reviewed by the operator; the epic's intent
 |`open`
-|`epic-ledger-records`; `chat`; `epic-resource-and-release` (the archive check, next plan)
+|`chat`; `epic-resource-and-release` (the archive check, next plan)
 |Milestone 12; the client work of `pm-mcp-clients`
 
 |link:epic-review.adoc[`epic-review`]
 |An epic's findings and watches, and their review
 |`open`
-|`epic-ledger-records`; `chat`; `epic-resource-and-release` (the archive check reads its registers)
+|`chat`; `epic-resource-and-release` (the archive check reads its registers)
 |Milestone 12; the client work of `pm-mcp-clients`
 
 |link:epic-auto.adoc[`epic-auto`]
 |An epic runs by itself: its automatic mode, the overlap wait, its reactions on a finished plan
 |`open`
-|`epic-ledger-records`; `epic-resource-and-release` (next plan, the toggle among the epic's actions, archive, the release); `epic-decomposition`
+|`epic-resource-and-release` (next plan, the toggle among the epic's actions, archive, the release); `epic-decomposition`
 |Milestone 12; the client work of `pm-mcp-clients`
 
 |link:operator-reports.adoc[`operator-reports`]
