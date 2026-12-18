@@ -63,32 +63,40 @@ public class DiagnosticPaths {
         Objects.requireNonNull(worktreeRoot, "worktreeRoot");
         String root = rootOf(worktreeRoot);
         @Nullable String file = diagnostic.file();
-        @Nullable String rewrittenFile = file;
-        boolean outsideRoot = false;
-        if (file != null) {
-            String rawFile = slashes(file);
-            boolean absolute = rawFile.startsWith("/") || rawFile.matches("^[A-Za-z]:/.*");
-            if (absolute) {
-                String normalizedFile;
-                try {
-                    normalizedFile = Path.of(rawFile).normalize().toString().replace('\\', '/');
-                } catch (InvalidPathException _) {
-                    return new Relativized(diagnostic, true);
-                }
-                String prefix = "/".equals(root) ? "/" : root + "/";
-                if (!normalizedFile.startsWith(prefix) || normalizedFile.length() == prefix.length()) {
-                    outsideRoot = true;
-                } else {
-                    String relative = normalizedFile.substring(prefix.length());
-                    rewrittenFile = relative;
-                }
-            }
+        if (file == null) {
+            return rewritten(diagnostic, null, relativizeMessage(diagnostic.message(), root, null, null), false);
         }
-        String message = relativizeMessage(diagnostic.message(), root, file, rewrittenFile);
-        if (message.equals(diagnostic.message()) && Objects.equals(rewrittenFile, file)) {
+        String rawFile = slashes(file);
+        if (!isAbsolute(rawFile)) {
+            return rewritten(diagnostic, file,
+                    relativizeMessage(diagnostic.message(), root, file, file), false);
+        }
+        String normalizedFile;
+        try {
+            normalizedFile = Path.of(rawFile).normalize().toString().replace('\\', '/');
+        } catch (InvalidPathException _) {
+            return new Relativized(diagnostic, true);
+        }
+        String prefix = "/".equals(root) ? "/" : root + "/";
+        if (!normalizedFile.startsWith(prefix) || normalizedFile.length() == prefix.length()) {
+            return rewritten(diagnostic, file,
+                    relativizeMessage(diagnostic.message(), root, file, null), true);
+        }
+        String relative = normalizedFile.substring(prefix.length());
+        return rewritten(diagnostic, relative,
+                relativizeMessage(diagnostic.message(), root, file, relative), false);
+    }
+
+    private static boolean isAbsolute(String rawFile) {
+        return rawFile.startsWith("/") || rawFile.matches("^[A-Za-z]:/.*");
+    }
+
+    private static Relativized rewritten(Diagnostic diagnostic, @Nullable String file, String message,
+            boolean outsideRoot) {
+        if (Objects.equals(file, diagnostic.file()) && message.equals(diagnostic.message())) {
             return new Relativized(diagnostic, outsideRoot);
         }
-        var rewritten = new Diagnostic(rewrittenFile, diagnostic.line(), diagnostic.column(), message,
+        var rewritten = new Diagnostic(file, diagnostic.line(), diagnostic.column(), message,
                 diagnostic.category(), diagnostic.severity(), diagnostic.stackTrace());
         return new Relativized(rewritten, outsideRoot);
     }

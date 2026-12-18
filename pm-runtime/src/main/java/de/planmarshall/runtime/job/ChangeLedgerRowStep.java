@@ -9,7 +9,6 @@
  */
 package de.planmarshall.runtime.job;
 
-import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -346,8 +345,8 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         for (var entry : entries) {
             if (entry instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord> accepted) {
                 rows.add(accepted.value());
-            } else if (entry instanceof JsonlStoreFile.Refused<ChangeLedgerRecord> refused) {
-                return new LedgerSnapshot(List.copyOf(rows), refused.refusal(), refused.line());
+            } else if (entry instanceof JsonlStoreFile.Refused<ChangeLedgerRecord>(var line, var refusal)) {
+                return new LedgerSnapshot(List.copyOf(rows), refusal, line);
             }
         }
         return new LedgerSnapshot(List.copyOf(rows), null, 0L);

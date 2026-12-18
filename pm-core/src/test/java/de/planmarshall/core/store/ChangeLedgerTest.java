@@ -433,6 +433,8 @@ class ChangeLedgerTest {
 
         @Test
         @DisplayName("modules are refused on a kind outside build and baseline_red")
+        @SuppressWarnings("java:S5778")
+        // each assertThrows lambda builds the value under test, by design
         void modulesRefusedOnOtherKinds() {
             var schemaDocument = document(ChangeLedgerRecord.builder().kind(Kind.CHANGE).worktreeSha(DIGEST)
                     .worktreeShaVersion(1).commitSha(COMMIT).changeOrigin(ChangeOrigin.PLAN_CHANGE)
@@ -457,6 +459,8 @@ class ChangeLedgerTest {
 
         @Test
         @DisplayName("blank and duplicate modules are refused by record, codec and schema")
+        @SuppressWarnings("java:S5778")
+        // each assertThrows lambda builds the value under test, by design
         void blankAndDuplicateModulesRefused() {
             var document = withList(document(buildRow()), "modules", List.of("pm-core"));
             var blank = withList(document, "modules", List.of(" "));

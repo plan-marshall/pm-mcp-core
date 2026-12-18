@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.build.BaselineVerdictEngine.BaselineInput;
 import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
+import de.planmarshall.core.build.BaselineVerdict.BaselineDebt;
 
 /**
  * The occurrence-counted baseline match (Job Runtime § Gate Honesty Verification, item 4; landing defect L3-1): one
@@ -164,7 +165,7 @@ class BaselineVerdictMatchTest {
                 () -> assertEquals(List.of(changed), verdict.planCausedCoverageFailures(),
                         "changed coverage stays the plan's"),
                 () -> assertEquals(List.of("pm-other"),
-                        verdict.baselineDebt().stream().map(debt -> debt.module()).toList(),
+                        verdict.baselineDebt().stream().map(BaselineDebt::module).toList(),
                         "unchanged coverage is baseline debt"),
                 () -> assertTrue(verdict.facts().getFirst().contains("coverage failures attributed to the plan: 1"),
                         "the coverage fact counts only the plan-caused failure"));
