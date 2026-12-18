@@ -17,8 +17,8 @@ import de.planmarshall.core.store.ProjectEnrolment.BuildSystem;
 /**
  * The default templates of the canonical build verbs, which the caller of the pipeline supplies (PM-EXEC-2): the
  * argument check uses the default of a build system and verb only when the project's enrolment holds no template for
- * it, and records the source {@code compiled_default}. No implementation and no table of defaults ship in this
- * package; what the defaults are is decided by the caller.
+ * it, and records the source {@code release}. {@link RecordDefaultTemplates} reads the defaults from the {@code
+ * canonical_templates} of the build-system records.
  *
  * @since 0.1
  */

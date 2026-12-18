@@ -1,0 +1,12 @@
+{
+  "format_version": 1,
+  "domain_id": "kit-missing",
+  "display_name": "Descriptor without kit labels",
+  "provides_file_globs": ["**/*.demo"],
+  "skills_by_profile": {
+    "implementation": {"defaults": ["skill://pm/domain/kit-missing/base"], "optionals": []},
+    "module_testing": {"defaults": ["skill://pm/domain/kit-missing/test"], "optionals": []}
+  },
+  "minimal_profiles": ["integration_testing", "quality", "security", "documentation"],
+  "applicability_rules": []
+}
