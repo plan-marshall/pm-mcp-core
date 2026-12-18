@@ -16,6 +16,7 @@ import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -174,7 +175,10 @@ class BuildEgressTest {
             var url = egress.proxyUrl().orElseThrow();
             var maven = egress.toolArguments(List.of("/repo/mvnw", "verify"), "maven:verify");
             var npm = egress.toolArguments(List.of("/usr/bin/npm", "test"), "npm:test");
-            var pip = egress.toolArguments(List.of("/usr/bin/pw", "verify"), "pyproject:verify");
+            var wrapper = egress.toolArguments(List.of("/usr/bin/pw", "verify"), "pyproject:verify");
+            var pip = egress.toolArguments(List.of("/usr/bin/pip", "install", "x"), "pyproject:verify");
+            var modulePip = egress.toolArguments(List.of("/usr/bin/python3", "-m", "pip", "install"),
+                    "pyproject:verify");
             assertAll("each build domain receives its proxy flags",
                     () -> assertTrue(maven.contains("-Dhttps.proxyHost=127.0.0.1"),
                             "the JVM build receives the proxy host"),
@@ -184,8 +188,12 @@ class BuildEgressTest {
                             "npm receives --proxy with the proxy URL"),
                     () -> assertTrue(npm.contains("--https-proxy") && npm.contains(url),
                             "npm receives --https-proxy with the proxy URL"),
+                    () -> assertFalse(wrapper.contains("--proxy"),
+                            "a pw wrapper keeps its arguments unchanged"),
                     () -> assertTrue(pip.contains("--proxy") && pip.contains(url),
-                            "pip receives --proxy with the proxy URL"));
+                            "pip receives --proxy with the proxy URL"),
+                    () -> assertTrue(modulePip.contains("--proxy") && modulePip.contains(url),
+                            "python -m pip receives --proxy with the proxy URL"));
         }
     }
 

@@ -267,6 +267,14 @@ public final class WorkerSupervisor implements GradingWorkers {
         notifyAll();
     }
 
+    /** Closes and clears every egress proxy the supervisor still holds, for the drain's close phase. */
+    synchronized void closeEgressProxies() {
+        for (var proxy : egressProxies.values()) {
+            proxy.close();
+        }
+        egressProxies.clear();
+    }
+
     /**
      * Retires the failed generations of one role on one harness from the registry, so a start-failure guard rebuilt from
      * the registry does not recreate a hold that was cleared. Only the terminal {@link WorkerLifecycle#START_FAILED}

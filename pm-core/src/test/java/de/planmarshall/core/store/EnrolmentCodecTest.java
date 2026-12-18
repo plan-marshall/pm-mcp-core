@@ -299,7 +299,8 @@ class EnrolmentCodecTest {
                     Arguments.of("[fc00::1]:443"),
                     Arguments.of("[ff02::1]:443"),
                     Arguments.of("[64:ff9b::7f00:1]:443"),
-                    Arguments.of("[2002:7f00:1::443]"));
+                    Arguments.of("[2002:7f00:1::443]"),
+                    Arguments.of("a".repeat(253) + ".:65535"));
         }
 
         @ParameterizedTest(name = "{0}")

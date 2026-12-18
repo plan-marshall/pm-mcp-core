@@ -113,4 +113,18 @@ class BuildReadSetTest {
         assertTrue(build.readPaths().contains(javaHome.toAbsolutePath().normalize()),
                 "the build reads the selected Java installation");
     }
+
+    @Test
+    @DisplayName("a write path containing a compiled credential file is not granted")
+    void writePathContainingCredentialIsRefused() throws Exception {
+        var gradleHome = Files.createDirectories(home.resolve(".gradle"));
+        Files.writeString(gradleHome.resolve("gradle.properties"), "token=value");
+        var withWritePath = enrolment.toBuilder().writePaths(List.of(gradleHome.toString())).build();
+        var build = composer.forJob(withWritePath,
+                new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next()),
+                WorkerReadSet.builder().home(home).build(), List.of(), null, null, false);
+
+        assertFalse(build.readPaths().contains(gradleHome.toAbsolutePath().normalize()),
+                "a write path containing a credential file is not granted");
+    }
 }

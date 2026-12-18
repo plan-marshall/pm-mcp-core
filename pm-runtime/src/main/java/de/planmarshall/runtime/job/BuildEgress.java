@@ -217,9 +217,22 @@ public final class BuildEgress implements AutoCloseable {
         return switch (buildSystem) {
             case "maven", "gradle" -> withJvmProxy(argv);
             case "npm" -> append(argv, "--proxy", proxyUrl, "--https-proxy", proxyUrl);
-            case "pyproject" -> append(argv, "--proxy", proxyUrl);
+            case "pyproject" -> isPipCommand(argv) ? append(argv, "--proxy", proxyUrl) : argv;
             default -> argv;
         };
+    }
+
+    private static boolean isPipCommand(List<String> argv) {
+        if (argv.isEmpty()) {
+            return false;
+        }
+        var executable = argv.getFirst();
+        var separator = Math.max(executable.lastIndexOf('/'), executable.lastIndexOf('\\'));
+        var name = executable.substring(separator + 1);
+        if (name.startsWith("pip")) {
+            return true;
+        }
+        return argv.size() >= 3 && "-m".equals(argv.get(1)) && "pip".equals(argv.get(2));
     }
 
     private List<String> withJvmProxy(List<String> argv) {

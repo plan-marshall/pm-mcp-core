@@ -76,7 +76,14 @@ public final class WorkerEgressActivity implements Consumer<String> {
     public void accept(String destination) {
         var key = shape(destination);
         if (recorded.add(key)) {
-            sink.accept(new ActivityEntry.Egress(key));
+            try {
+                sink.accept(new ActivityEntry.Egress(key));
+            }
+            /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+            catch (RuntimeException | Error failure) {
+                recorded.remove(key);
+                throw failure;
+            }
         }
     }
 

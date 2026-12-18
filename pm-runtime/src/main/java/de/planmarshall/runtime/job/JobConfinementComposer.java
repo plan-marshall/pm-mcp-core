@@ -365,7 +365,13 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             ProjectEnrolment enrolment) {
         var read = new ArrayList<Path>();
         addProjectRootRead(read, projectRoot, home, jobId);
-        read.addAll(writePaths);
+        for (var path : writePaths) {
+            if (CredentialLocations.refuses(path, home)) {
+                LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(path));
+            } else {
+                read.add(path);
+            }
+        }
         read.add(daemonStore);
         addCredentialReads(read, enrolment, home, jobId);
         addJavaHome(read, enrolment, home, jobId);

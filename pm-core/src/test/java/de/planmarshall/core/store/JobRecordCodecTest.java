@@ -223,7 +223,8 @@ class JobRecordCodecTest {
         void workerEgressRoundTrip() {
             var worker = new JobId("l-00000000000000ff");
             var scope = new Scope(Scope.Type.PROJECT, null);
-            var documents = Stream.of(Egress.ENFORCED, Egress.UNENFORCED).map(value -> {
+            var values = List.of(Egress.values()).stream().filter(value -> value != Egress.OPEN).toList();
+            var documents = values.stream().map(value -> {
                 var job = workerAhead(worker, scope, "{}").withEgress(value);
                 var document = JobRecordCodec.write(job);
                 assertEquals(job, JobRecordCodec.read(FILE, document), "the record is read back equal");
@@ -231,11 +232,11 @@ class JobRecordCodecTest {
             }).toList();
 
             assertAll("every worker egress value round-trips",
-                    () -> assertEquals(2, documents.size(), "both worker values are covered"),
-                    () -> assertTrue(documents.get(0).contains("\"egress\":\"enforced\""),
-                            "the enforced value is written by its wire name"),
-                    () -> assertTrue(documents.get(1).contains("\"egress\":\"unenforced\""),
-                            "the unenforced value is written by its wire name"));
+                    () -> assertEquals(Egress.values().length - 1, documents.size(),
+                            "every worker value is covered"),
+                    () -> assertTrue(documents.stream().allMatch(document -> values.stream()
+                                    .anyMatch(value -> document.contains("\"egress\":\"" + value.wireName() + "\""))),
+                            "each worker value is written by its wire name"));
         }
 
         @Test

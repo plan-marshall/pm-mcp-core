@@ -12,6 +12,8 @@ package de.planmarshall.runtime.enrolment;
 import de.cuioss.tools.logging.CuiLogger;
 import java.io.Serial;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
@@ -215,6 +217,9 @@ public final class Enrolments {
 
     /** @return whether the stored enrolment currently opts into the open build network */
     private boolean buildNetworkOpen(LockTransaction transaction, String projectId) {
+        if (!Files.isRegularFile(store.file(projectId), LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
         try {
             var bytes = store.readFile(transaction, projectId);
             if (bytes.isEmpty()) {

@@ -12,11 +12,13 @@ package de.planmarshall.runtime.worker;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -66,5 +68,26 @@ class WorkerEgressActivityTest {
                 () -> assertEquals(first, entries.getFirst().destination(), "the first entry names the destination"),
                 () -> assertEquals(second, entries.getLast().destination(), "the second entry names its destination"),
                 () -> assertEquals(generationId, activity.generationId(), "the producer names its generation"));
+    }
+
+    @Test
+    @DisplayName("a destination whose sink throws stays eligible for a later entry")
+    void failingSinkDoesNotConsumeDestination() {
+        var generationId = Generators.letterStrings(4, 16).next();
+        var entries = new CopyOnWriteArrayList<ActivityEntry.Egress>();
+        var calls = new AtomicInteger();
+        var activity = new WorkerEgressActivity(generationId, entry -> {
+            if (calls.getAndIncrement() == 0) {
+                throw new IllegalStateException("the sink is unavailable");
+            }
+            entries.add(entry);
+        });
+        var destination = "refused.example:443";
+
+        assertThrows(IllegalStateException.class,
+                () -> activity.accept(destination), "the sink failure propagates");
+        activity.accept(destination);
+
+        assertEquals(1, entries.size(), "the retried destination writes one entry");
     }
 }

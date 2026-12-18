@@ -951,6 +951,9 @@ SortedMap<String, String> buildEnvironment,
      */
     private static void requireEgressHost(String entry) {
         Objects.requireNonNull(entry, "egress_hosts entry");
+        if (entry.length() < 3 || entry.length() > 259) {
+            throw new IllegalArgumentException("An egress host is 3 to 259 characters: " + entry);
+        }
         var separator = entry.lastIndexOf(':');
         if (separator <= 0 || separator == entry.length() - 1) {
             throw new IllegalArgumentException("An egress host is host:port: " + entry);

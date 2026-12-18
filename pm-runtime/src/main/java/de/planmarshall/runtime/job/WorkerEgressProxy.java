@@ -427,6 +427,9 @@ public final class WorkerEgressProxy implements AutoCloseable {
     private void tunnel(Socket client, Destination destination, InetAddress address) throws IOException {
         try (var remote = new Socket()) {
             open.add(remote);
+            if (closed) {
+                return;
+            }
             try {
                 connector.connect(remote, address, destination.port());
                 if (recordMode) {
