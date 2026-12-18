@@ -33,6 +33,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.RefUpdate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -91,7 +92,7 @@ class EpicWorktreeTest {
     }
 
     private boolean markOrigin(String defaultBranch, String commit) throws IOException {
-        try (var jgit = org.eclipse.jgit.api.Git.open(repo.toFile())) {
+        try (var jgit = Git.open(repo.toFile())) {
             var repository = jgit.getRepository();
             var update = repository.updateRef("refs/remotes/origin/" + defaultBranch);
             update.setNewObjectId(repository.resolve(commit));

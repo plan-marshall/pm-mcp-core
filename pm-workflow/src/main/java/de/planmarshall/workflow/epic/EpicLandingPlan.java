@@ -14,14 +14,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.spi.EpicLandingPort;
 import de.planmarshall.core.spi.EpicLandingPort.Dispatch;
 import de.planmarshall.core.spi.EpicLandingPort.DispatchRequest;
 import de.planmarshall.core.spi.EpicLandingPort.OpenPullRequest;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The composition of one epic landing (Model Work § Epic Landing, items 1 to 6): one landing covers every pending

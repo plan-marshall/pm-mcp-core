@@ -18,12 +18,12 @@ import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.BooleanSupplier;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.spi.EpicLandingPort.BranchObservation;
 import de.planmarshall.core.spi.EpicLandingPort.LandingAttempt;
 import de.planmarshall.core.store.LedgerPaths;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * What the epic branch holds that the default branch lacks (Model Work § Epic Landing, items 1, 2 and 4): the

@@ -14,13 +14,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
 import java.util.Map;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.spi.EpicLandingPort.BranchObservation;
 import de.planmarshall.core.spi.EpicLandingPort.LandingAttempt;
 
@@ -87,7 +88,7 @@ class EpicLandingSnapshotTest {
                         "a successful landing leaves the new snapshot unlanded"),
                 () -> assertTrue(snapshot.ledgerUnlanded(null), "no earlier landing is unlanded"),
                 () -> assertFalse(EpicLandingSnapshot.ledgerUnlandedPredicate(snapshot,
-                        new LandingAttempt(head, true)).getAsBoolean(),
+                                new LandingAttempt(head, true)).getAsBoolean(),
                         "the predicate value answers the failed head"));
     }
 

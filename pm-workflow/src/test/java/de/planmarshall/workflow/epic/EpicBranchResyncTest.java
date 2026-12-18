@@ -15,17 +15,18 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
 import java.util.Optional;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.epic.EpicBranchResync.Decision;
 import de.planmarshall.workflow.epic.EpicBranchResync.Operation;
-import de.planmarshall.workflow.epic.EpicBranchResync.PrimaryCheckoutBehind;
 import de.planmarshall.workflow.epic.EpicBranchResync.PrimaryCheckoutObservation;
 
 /**

@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.land;
 
 import java.util.Objects;
+
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -124,7 +125,7 @@ public class LandingOutcome {
         return switch (observation.observed()) {
             case MERGED -> hasCommit(observation)
                     ? new Outcome(true, Observed.MERGED, observation.mergeCommitSha(), Exit.SUCCEEDED,
-                            mergeCommandSucceeded)
+                    mergeCommandSucceeded)
                     : new Outcome(false, Observed.MERGED, observation.mergeCommitSha(), null, mergeCommandSucceeded);
             case EJECTED -> new Outcome(false, Observed.EJECTED, null, Exit.FAILED, mergeCommandSucceeded);
             case CLOSED -> new Outcome(false, Observed.CLOSED, null, Exit.FAILED, mergeCommandSucceeded);
