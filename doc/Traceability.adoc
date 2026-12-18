@@ -5260,8 +5260,9 @@ link:../doc/implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-50[Implemen
 
 Implementation (PLAN-AR-20: the formatter keeps a list continuation attached and protects a table closer, reads a
 quoted/CSV table separator without leaking an unused attribute, classifies a block line by the Asciidoctor-verified
-literal grammar and shares one table-cell grammar with `BlockTracker`; the section id reduces entities, inline macros,
-replacements, empty titles and combining marks as Asciidoctor 2.0.26 does; the checker reports an in-root denied probe
+literal grammar and shares one table-cell grammar with `BlockTracker`; the section id reduces the common named and
+numeric entity references, inline macros of the link/xref/mailto/http(s)/ftp schemes, `--` replacements, empty titles
+and combining marks as Asciidoctor 2.0.26 does for those recorded forms; the checker reports an in-root denied probe
 as an `asciidoc.target` error and names the reason of a canonicalization failure; the four weak tests carry seams,
 total counts, role-derived record inspection and a four-backtick formatter case):
 link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocLinkChecker.java[AsciidocLinkChecker],
