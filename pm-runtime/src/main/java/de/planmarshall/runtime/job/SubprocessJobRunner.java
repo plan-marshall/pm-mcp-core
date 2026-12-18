@@ -39,6 +39,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -632,7 +633,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 if (isGitTarget(request)
                         && gitMetadataGuard.verify(projectRoot, baselineStore) instanceof GitMetadataGuard.Changed(
                         var parts)) {
-                    yield settleRefused(request, budget, store, GIT_METADATA_CHANGED, projectRoot, parts);
+                    yield settleRefused(request, budget, store, GIT_METADATA_CHANGED, projectRoot, parts,
+                            job.enrolment());
                 }
                 yield launch(request, budget, store, job, snapshot);
             }
@@ -1413,7 +1415,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /** Settles a refused job in the one write of its record. */
     private JobRunner.StartResult refuse(JobRunner.StartRequest<JobRequest> request, JobBudget budget,
             JobRecordStore store, String reason) {
-        return settleRefused(request, budget, store, reason, null, null);
+        return settleRefused(request, budget, store, reason, null, null, null);
     }
 
     /**
@@ -1421,13 +1423,18 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * it after the record is durable: the security audit record, the WARN and the sink.
      */
     private JobRunner.StartResult settleRefused(JobRunner.StartRequest<JobRequest> request, JobBudget budget,
-            JobRecordStore store, String reason, @Nullable Path projectRoot, @Nullable Set<String> parts) {
+            JobRecordStore store, String reason, @Nullable Path projectRoot, @Nullable Set<String> parts,
+            @Nullable ProjectEnrolment enrolment) {
         var outcome = OutcomeDerivation.derive(new RefusedBeforeSpawn(reason));
         var now = clock.instant();
         JobRecord settled;
         try (var transaction = lockManager.openTransaction()) {
             var jobId = store.allocate(transaction, request.kind(), request.scope());
-            settled = newRecord(jobId, request.scope(), budget, null, now).status(Status.REFUSED)
+            var draft = newRecord(jobId, request.scope(), budget, null, now);
+            if (enrolment != null) {
+                withBuildEgress(draft, request.kind(), enrolment);
+            }
+            settled = draft.status(Status.REFUSED)
                     .fate(outcome.fate()).outcomeRow(outcome.row()).refusalReason(reason).endedAt(now).build();
             store.writeFate(transaction, settled);
         }
@@ -1456,8 +1463,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         try {
             try (var transaction = lockManager.openTransaction()) {
                 var jobId = store.allocate(transaction, request.kind(), request.scope());
-                first = admit(transaction, store, newRecord(jobId, request.scope(), budget,
-                        argvDigest(verified.argv()), clock.instant()).templateSource(verified.templateSource()));
+                var draft = newRecord(jobId, request.scope(), budget, argvDigest(verified.argv()), clock.instant())
+                        .templateSource(verified.templateSource());
+                withBuildEgress(draft, request.kind(), verified.enrolment());
+                first = admit(transaction, store, draft);
             }
             job = register(first, store, budget, Set.of(), root,
                     new GitBaseline(baselineStore(verified.enrolment()), advanceOf(request), parts,
@@ -1471,12 +1480,49 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         }
         var runningJob = job.get();
         var hooks = request.request().runRepositoryHooks();
-        return run(runningJob, log -> Launch.of(verified,
-                hooks ? environment.of(verified, runningJob.latest.jobId(), true)
-                        : environment.of(verified, runningJob.latest.jobId()),
-                request.stdin(), log,
-                confinementComposer.forJob(verified.enrolment(), runningJob.latest.jobId(), List.of(), null, null,
-                        hooks)));
+        return run(runningJob, log -> launchWithEgress(verified, request, runningJob, log, hooks, budget));
+    }
+
+    private static void withBuildEgress(JobRecord.JobRecordBuilder builder, JobId.Kind kind,
+            ProjectEnrolment enrolment) {
+        if (kind == JobId.Kind.BUILD || kind == JobId.Kind.PROJECT_SCRIPT) {
+            var open = enrolment.buildNetwork() == ProjectEnrolment.BuildNetwork.OPEN;
+            builder.egress(open ? Egress.OPEN : Egress.UNENFORCED)
+                    .egressHosts(open ? List.of() : enrolment.egressHosts());
+        }
+    }
+
+    private PmExecLauncher.Launch launchWithEgress(VerifiedJob verified, JobRunner.StartRequest<JobRequest> request,
+            RunningJob runningJob, Path log, boolean hooks, JobBudget budget) {
+        var jobId = runningJob.latest.jobId();
+        Map<String, String> env = hooks ? environment.of(verified, jobId, true)
+                : environment.of(verified, jobId);
+        var argv = verified.argv();
+        if (jobId.kind() == JobId.Kind.BUILD || jobId.kind() == JobId.Kind.PROJECT_SCRIPT) {
+            BuildEgress egress;
+            var recordMode = jobId.kind() == JobId.Kind.BUILD
+                    && request.scope().type() == JobRecord.Scope.Type.ENTRY;
+            try {
+                egress = BuildEgress.start(jobId.value(), verified.enrolment(), audit, recordMode, _ -> {
+                });
+            } catch (IOException failure) {
+                throw new UncheckedIOException("The build egress proxy cannot be started", failure);
+            }
+            runningJob.egress(egress);
+            argv = egress.toolArguments(verified.argv(), budget.key());
+            var proxyUrl = egress.proxyUrl();
+            if (proxyUrl.isPresent()) {
+                var copy = new TreeMap<>(env);
+                copy.put(JobEnvironmentComposer.HTTPS_PROXY, proxyUrl.get());
+                copy.put(JobEnvironmentComposer.HTTP_PROXY, proxyUrl.get());
+                copy.put(JobEnvironmentComposer.NO_PROXY, "localhost,127.0.0.1");
+                env = copy;
+            }
+        }
+        return PmExecLauncher.Launch.builder().workingDirectory(verified.workingDirectory()).argv(argv)
+                .environment(env).stdin(request.stdin()).log(log)
+                .confinement(confinementComposer.forJob(verified.enrolment(), jobId, List.of(), null, null, hooks))
+                .build();
     }
 
     /**
@@ -1766,6 +1812,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /** Takes a job out of the running jobs and completes the wait for its settlement with its record. */
     private void leave(RunningJob job, boolean interrupted) {
+        job.closeEgress();
         var jobId = job.latest.jobId();
         running.remove(jobId);
         if (job.latest.status().isSettled()) {
@@ -2140,6 +2187,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /** Runs the settlement of a running job's settled record; from here on no fallback settles the job again. */
     private void settle(RunningJob job, JobRecord settled) {
+        var egressHosts = job.egressHosts();
+        if (egressHosts != null) {
+            settled = settled.withEgressHosts(egressHosts);
+        }
         job.settling = true;
         job.pendingSettled = settled;
         if (settleRecord(job.store, settled)) {
@@ -2470,10 +2521,11 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     private static JobRecord.JobRecordBuilder newRecord(JobId jobId, JobRecord.Scope scope, JobBudget budget,
             String argvDigest, Instant createdAt) {
         var worker = jobId.kind() == JobId.Kind.LLM;
+        var build = jobId.kind() == JobId.Kind.BUILD || jobId.kind() == JobId.Kind.PROJECT_SCRIPT;
         return JobRecord.builder().jobId(jobId).execution(Execution.PROCESS).scope(scope)
                 .budgetKey(budget.key()).budgetSeconds(budget.seconds()).budgetDerivation(budget.derivation())
                 .argvDigest(argvDigest).confinement(Confinement.UNAVAILABLE)
-                .egress(worker ? Egress.UNENFORCED : null)
+                .egress(worker || build ? Egress.UNENFORCED : null)
                 .gitMetadata(worker ? GitMetadata.UNENFORCED : null).createdAt(createdAt)
                 .clampedValues(List.of());
     }
@@ -2493,6 +2545,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
         /** The project's baseline store and the advance this job allows; {@code null} for a job that records none. */
         private final @Nullable GitBaseline gitBaseline;
+
+        /** The egress proxy of a build or project script job, closed when the job leaves the runner. */
+        private @Nullable BuildEgress buildEgress;
         private final CompletableFuture<Termination> cause = new CompletableFuture<>();
         private final CompletableFuture<JobRecord> settled = new CompletableFuture<>();
         // java:S3077 does not apply to either volatile field: each is a reference that is replaced as a whole and never
@@ -2577,6 +2632,25 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
         void launched(Process launched) {
             this.process = launched;
+        }
+
+        void egress(BuildEgress egress) {
+            this.buildEgress = egress;
+        }
+
+        /** @return the admitted hosts the running egress reports, or {@code null} for a job without one */
+        @Nullable
+        List<String> egressHosts() {
+            var current = buildEgress;
+            return current == null ? null : current.admittedHosts();
+        }
+
+        void closeEgress() {
+            var current = buildEgress;
+            buildEgress = null;
+            if (current != null) {
+                current.close();
+            }
         }
 
         /** Records the tree of the job; {@code null} for a job whose descendants are not tracked. */

@@ -135,7 +135,7 @@ class JobConfinementComposerTest {
     class Build {
 
         @Test
-        @DisplayName("writes its project root, its caches, /tmp, /dev and its daemon store, and denies the base")
+        @DisplayName("writes its project root, its caches, /tmp, /dev and its daemon store, and lists its read set")
         void writeSet() {
             var job = new JobId(jobIds(JobId.Kind.BUILD).next());
 
@@ -150,9 +150,11 @@ class JobConfinementComposerTest {
                     () -> assertTrue(confinement.writePaths().contains(DEV), "the device nodes are writable"),
                     () -> assertTrue(confinement.writePaths().contains(daemonStore),
                             "the project's daemon store is writable"),
-                    () -> assertTrue(confinement.deniedPaths().contains(base), "the runtime base is denied"),
-                    () -> assertTrue(confinement.deniedPaths().contains(bus), "the session bus socket is denied"),
-                    () -> assertEquals(List.of(), confinement.readPaths(), "a build job has no extra read path"));
+                    () -> assertTrue(confinement.listedReadSet(), "a build job uses a listed read set"),
+                    () -> assertTrue(confinement.deniedPaths().isEmpty(), "a listed set needs no denied paths"),
+                    () -> assertTrue(confinement.readPaths().contains(project), "the project root is readable"),
+                    () -> assertTrue(confinement.readPaths().contains(daemonStore),
+                            "the project's daemon store is readable"));
         }
 
         @Test
@@ -1013,17 +1015,18 @@ class JobConfinementComposerTest {
         }
 
         @Test
-        @DisplayName("a build job keeps the enumerated read set and denies the base")
-        void buildJobStaysEnumerated() {
+        @DisplayName("a build job uses the listed read set and passes the listed mode")
+        void buildJobUsesListedReadSet() {
             var job = new JobId(jobIds(JobId.Kind.BUILD).next());
 
             var confinement = composer().forJob(enrolment(null, Map.of()), job, List.of(), null, null, false);
 
             assertAll(
-                    () -> assertFalse(confinement.listedReadSet(), "a build job's read set is enumerated"),
-                    () -> assertTrue(confinement.deniedPaths().contains(base), "the runtime base is denied"),
-                    () -> assertFalse(confinement.launcherArguments().contains("--listed-read"),
-                            "a build job passes no listed mode"));
+                    () -> assertTrue(confinement.listedReadSet(), "a build job's read set is listed"),
+                    () -> assertTrue(confinement.deniedPaths().isEmpty(), "a listed set carries no denied path"),
+                    () -> assertTrue(confinement.launcherArguments().contains("--listed-read"),
+                            "a build job passes the listed mode"),
+                    () -> assertTrue(confinement.readPaths().contains(project), "the project root is readable"));
         }
     }
 
@@ -1231,12 +1234,12 @@ class JobConfinementComposerTest {
                     enrolment(null, Map.of("DOCKER_HOST", "unix://" + rootless)), job, List.of(), null, null, false);
 
             assertAll(
-                    () -> assertTrue(confinement.deniedPaths().contains(Path.of("/var/run/docker.sock")),
-                            "the /var/run socket is denied"),
-                    () -> assertTrue(confinement.deniedPaths().contains(Path.of("/run/docker.sock")),
-                            "the /run socket is denied"),
-                    () -> assertTrue(confinement.deniedPaths().contains(rootless),
-                            "the captured DOCKER_HOST socket is denied"));
+                    () -> assertFalse(confinement.readPaths().contains(Path.of("/var/run/docker.sock")),
+                            "the /var/run socket is not in the listed read set"),
+                    () -> assertFalse(confinement.readPaths().contains(Path.of("/run/docker.sock")),
+                            "the /run socket is not in the listed read set"),
+                    () -> assertFalse(confinement.readPaths().contains(rootless),
+                            "the captured DOCKER_HOST socket is not listed"));
         }
 
         @Test
@@ -1247,9 +1250,9 @@ class JobConfinementComposerTest {
             var confinement = composer().forJob(enrolment(ContainerEngine.DOCKER, Map.of()), job, List.of(), null, null, false);
 
             assertAll(
-                    () -> assertFalse(confinement.deniedPaths().contains(Path.of("/var/run/docker.sock")),
+                    () -> assertTrue(confinement.readPaths().contains(Path.of("/var/run/docker.sock")),
                             "the /var/run socket stays readable"),
-                    () -> assertFalse(confinement.deniedPaths().contains(Path.of("/run/docker.sock")),
+                    () -> assertTrue(confinement.readPaths().contains(Path.of("/run/docker.sock")),
                             "the /run socket stays readable"),
                     () -> assertFalse(confinement.deniedPaths().contains(Path.of("/run/user/" + uid + "/docker.sock")),
                             "the rootless socket stays in the read set under the opt-in"));

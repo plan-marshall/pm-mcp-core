@@ -91,6 +91,7 @@ public final class WorkerDrainParticipant implements DrainParticipant {
 
     @Override
     public void close() {
+        supervisor.closeEgressProxies();
         supervisor.environment().timers().close();
     }
 }

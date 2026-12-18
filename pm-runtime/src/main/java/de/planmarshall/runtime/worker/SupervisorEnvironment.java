@@ -13,9 +13,11 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.Objects;
+import java.util.function.Consumer;
 import lombok.Builder;
 
 import de.planmarshall.core.profile.LoadedProfile;
+import de.planmarshall.core.queue.ActivityEntry;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.service.LockManager;
@@ -69,6 +71,8 @@ import de.planmarshall.runtime.launch.SkillSource;
  * @param startGuard      the start-failure guard of the role on its harness
  * @param eligibilityGate the verification-record gate of the harness for the role
  * @param spacing         the machine-wide start spacing of one harness, shared by every supervisor of the runtime
+ * @param egressActivity  where a destination the proxy refused becomes an egress activity entry of the generation; a
+ *                        no-op when none is wired
  * @since 0.1
  */
 @Builder
@@ -76,7 +80,8 @@ public record SupervisorEnvironment(String projectId, ProjectEnrolment enrolment
 Path runtimeHome, Path relaySocket, String shimParagraph, SkillSource skills, LoadedProfile profile,
 HarnessVerifier harnessVerifier, LaunchComposer composer, WorkerStarter starter, WorkerStateWriter stateWriter,
 JobTokenStore jobTokens, ModelSlots slots, WorkerProtocol protocol, AuditSink audit, InstantSource clock, WorkerTimers timers,
-LockManager locks, StartGuard startGuard, EligibilityGate eligibilityGate, HarnessStartSpacing spacing) {
+LockManager locks, StartGuard startGuard, EligibilityGate eligibilityGate, HarnessStartSpacing spacing,
+Consumer<ActivityEntry.Egress> egressActivity) {
 
     /**
      * @throws NullPointerException if a required component is {@code null}
@@ -105,6 +110,8 @@ LockManager locks, StartGuard startGuard, EligibilityGate eligibilityGate, Harne
         Objects.requireNonNull(startGuard, "startGuard");
         Objects.requireNonNull(eligibilityGate, "eligibilityGate");
         Objects.requireNonNull(spacing, "spacing");
+        egressActivity = egressActivity == null ? _ -> {
+        } : egressActivity;
     }
 
     /**

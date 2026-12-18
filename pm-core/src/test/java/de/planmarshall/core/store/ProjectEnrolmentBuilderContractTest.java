@@ -50,7 +50,9 @@ class ProjectEnrolmentBuilderContractTest {
                 .wrappers(canonical.wrappers()).hostTools(canonical.hostTools()).build(canonical.build())
                 .providers(canonical.providers()).projectScripts(canonical.projectScripts())
                 .languageServers(canonical.languageServers()).commandBudgets(canonical.commandBudgets())
-                .writePaths(canonical.writePaths()).buildEnvironment(canonical.buildEnvironment()).build();
+                .writePaths(canonical.writePaths()).egressHosts(canonical.egressHosts())
+                .buildNetwork(canonical.buildNetwork()).buildCredentialFiles(canonical.buildCredentialFiles())
+                .buildEnvironment(canonical.buildEnvironment()).build();
 
         var fromConstructor = assertThrows(NullPointerException.class,
                 () -> new ProjectEnrolment(canonical.projectId(), canonical.projectRoot(), null,

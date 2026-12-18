@@ -266,7 +266,8 @@ class TimingFeedRuleTest {
                 .budgetSeconds(Generators.longs(1, 3600).next())
                 .budgetDerivation(new BudgetDerivation(Kind.FLOOR_DEFAULT, null)).status(Status.REFUSED)
                 .fate(Fate.REFUSED).outcomeRow(Generators.integers(1, 13).next()).refusalReason(words().next())
-                .confinement(Confinement.UNAVAILABLE).createdAt(START).clampedValues(List.of()).build();
+                .confinement(Confinement.UNAVAILABLE).egress(JobRecord.Egress.UNENFORCED).createdAt(START)
+                .clampedValues(List.of()).build();
     }
 
     /** @return the settled record of an in-process operation, which carries no process field */
@@ -286,11 +287,13 @@ class TimingFeedRuleTest {
     /** @return the builder of a settled record of that kind, fate, execution and key */
     private static JobRecord.JobRecordBuilder runRecord(JobId.Kind kind, Fate fate, Execution execution, String key,
             @Nullable Instant spawnedAt, Instant endedAt) {
+        var build = kind == JobId.Kind.BUILD || kind == JobId.Kind.PROJECT_SCRIPT;
         return JobRecord.builder().jobId(new JobId(RuntimeGenerators.jobIds(kind).next())).execution(execution)
                 .scope(new Scope(kind == JobId.Kind.PROBE ? Scope.Type.MACHINE : Scope.Type.PROJECT, null))
                 .budgetKey(key).budgetSeconds(Generators.longs(1, 3600).next())
                 .budgetDerivation(new BudgetDerivation(Kind.FLOOR_DEFAULT, null)).status(Status.ENDED).fate(fate)
                 .outcomeRow(Generators.integers(1, 13).next()).confinement(Confinement.UNAVAILABLE)
+                .egress(build ? Egress.UNENFORCED : null)
                 .createdAt(spawnedAt == null ? endedAt.minusSeconds(60) : spawnedAt).spawnedAt(spawnedAt)
                 .endedAt(endedAt).clampedValues(List.of());
     }
