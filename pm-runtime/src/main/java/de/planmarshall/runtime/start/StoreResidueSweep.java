@@ -345,9 +345,9 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
 
     private boolean addEntryDigests(JournalScope workspace, Path entry, Set<String> digests,
             List<String> skipped) {
-        var name = entry.getFileName().toString();
-        var label = PENDING_ENTRY_DIRECTORY.formatted(name);
-        var storePath = PENDING_DECISION_LOG.formatted(name);
+        var entryName = entry.getFileName().toString();
+        var label = PENDING_ENTRY_DIRECTORY.formatted(entryName);
+        var storePath = PENDING_DECISION_LOG.formatted(entryName);
         if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
             skipped.add(label + " (not a directory)");
             return false;
