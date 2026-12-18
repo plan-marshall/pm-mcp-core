@@ -160,7 +160,7 @@ public class BaselineRedRow {
         }
         return verdict.baseline().stream()
                 .anyMatch(diagnostic -> diagnostic.severity() == Severity.ERROR
-                        && !(diagnostic.file() == null && diagnostic.message().startsWith("Tests run:")));
+                        && !TestCountSummaries.isSummary(diagnostic));
     }
 
     /**
@@ -175,7 +175,7 @@ public class BaselineRedRow {
     public static Optional<ChangeLedgerRecord> fromVerdict(RowSpec spec, BaselineVerdict verdict) {
         Objects.requireNonNull(spec, "spec");
         Objects.requireNonNull(verdict, "verdict");
-        if (verdict.failClosed() || !verdict.planCaused().isEmpty()
+        if (!verdict.planCaused().isEmpty()
                 || !verdict.planCausedCoverageFailures().isEmpty()
                 || !explainsRed(verdict)) {
             return Optional.empty();

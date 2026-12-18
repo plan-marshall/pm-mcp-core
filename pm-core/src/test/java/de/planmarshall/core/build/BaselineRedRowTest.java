@@ -185,6 +185,53 @@ class BaselineRedRowTest {
     }
 
     @Test
+    @DisplayName("a fail-closed debt-only red stamps its proof-backed baseline_red row")
+    void failClosedDebtOnlyRedStampsRow() {
+        var mergeBase = commit();
+        var baseCommit = commit();
+        var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of()).baseDiagnostics(null)
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build());
+
+        var row = BaselineRedRow.fromVerdict(
+                spec("coverage", digest(), List.of("pm-core"), mergeBase, baseCommit,
+                        ProofSource.LOCAL_MERGE_BASE_BUILD, instant()), verdict);
+
+        assertAll("fail-closed debt-only red",
+                () -> assertTrue(verdict.failClosed(), "the verdict is fail-closed"),
+                () -> assertTrue(row.isPresent(), "the debt-only row is stamped without base evidence"),
+                () -> assertEquals(mergeBase, row.orElseThrow().baseline().mergeBase(),
+                        "the row names its merge base"),
+                () -> assertEquals(baseCommit, row.orElseThrow().baseline().baseCommit(),
+                        "the row names its base commit"),
+                () -> assertEquals(ProofSource.LOCAL_MERGE_BASE_BUILD,
+                        row.orElseThrow().baseline().proofSource(), "the row names its proof source"));
+    }
+
+    @Test
+    @DisplayName("non-Maven test-count summaries do not explain a baseline_red row")
+    void nonMavenTestCountSummariesDoNotExplainRed() {
+        var gradle = new Diagnostic(null, null, null, "5 tests completed, 2 failed",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var jest = new Diagnostic(null, null, null, "Tests: 1 failed, 2 total",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var gradleVerdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(gradle)).baseDiagnostics(List.of(gradle))
+                .coverageFailures(List.of()).build());
+        var jestVerdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(jest)).baseDiagnostics(List.of(jest))
+                .coverageFailures(List.of()).build());
+
+        assertAll("non-Maven summaries",
+                () -> assertTrue(BaselineRedRow.fromVerdict(
+                        spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
+                        gradleVerdict).isEmpty(), "a Gradle summary proves no red"),
+                () -> assertTrue(BaselineRedRow.fromVerdict(
+                        spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
+                        jestVerdict).isEmpty(), "a Jest summary proves no red"));
+    }
+
+    @Test
     @DisplayName("a coverage-debt-only red writes a baseline_red row and carries the module scope")
     void coverageDebtOnlyRedWritesScopedRow(@TempDir Path base) throws Exception {
         var worktreeSha = digest();

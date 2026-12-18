@@ -932,7 +932,9 @@ existing tree whose merge base is unreadable (`merge_base_unreadable`) while the
 plan ended, remove when the plan left finalize, and never accept a job that rewrote committed files in the baseline
 worktree (reported as dirtying the base). The plan id grammar and `BaselineWorktreePlan.isTreeOf(path, planId)` match
 the whole tree name, so a scan for a plan's tree never matches another plan id as a prefix (`ab` against `ab-cd`); the
-`Port.existingMergeBase(planId)` contract states that exact match. `classifyRun(Fate, boolean)` judges a finished base
+`Port.existingTree(planId)` contract states that exact match and carries the tree's path separately from its merge base
+(which is null when unreadable), so an unreadable old tree under another path is replaced or removed.
+`classifyRun(Fate, boolean)` judges a finished base
 job: a dirty worktree is never accepted, a timed-out, killed or otherwise uncompleted clean run is refused (no completed
 baseline result), and only a completed succeeded or failed clean run is accepted. `BaselineWorktrees` observes and
 applies the decision through its `Port` of worktree operations and the status check, and evaluates the baseline verdict
@@ -947,8 +949,9 @@ requires an error-severity, non-summary baseline diagnostic or a baseline-debt f
 `BaselineRedRow.fromVerdict` share that one predicate; a warnings-only baseline leaves the red a plan-caused failed
 `build` row. A coverage failure in a module whose main sources the plan did not change is baseline debt without base
 evidence, and a debt-only red stamps its `baseline_red` row naming the merge base, base commit and proof source it rests
-on. That row certifies that the gate's only unattributed failure is coverage debt of modules the plan did not change,
-attributed from the named base proof. `DiagnosticPaths.relativize` rewrites an absolute diagnostic path under a worktree
+on — also when no base result or local base build was obtained (fail-closed), because an unchanged module's coverage
+failure is baseline debt without base evidence. That row certifies that the gate's only unattributed failure is coverage
+debt of modules the plan did not change, attributed from the named base proof. `DiagnosticPaths.relativize` rewrites an absolute diagnostic path under a worktree
 root to its root-relative form in both `file` and the message before fingerprinting, and relativises every root occurrence
 with a path boundary in the message — a file-less diagnostic included — so the same failure from two worktrees has one
 `FailureFingerprint`. A path outside the root, a root-prefixed sibling and an absolute path that cannot be normalised

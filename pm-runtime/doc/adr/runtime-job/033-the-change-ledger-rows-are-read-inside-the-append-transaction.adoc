@@ -23,9 +23,12 @@ failure outside the three named store exception types escaped the step and lost 
 takes that read and the append it informs in one lock transaction (`lockManager.openTransaction`, acquire the ledger
 scope key, read, decide, append and commit). Two concurrent settlements serialize on that lock, and the second sees the
 first's row and reports it as already present instead of stamping a second row. A refused ledger line is reported as an
-`Outcome.Failed` naming the line; a red run still records its failed `build` row before returning that outcome. Any
-runtime exception of the step (an adapter fault, an `InternalFaultException`, a lock-manager fault) is turned into an
-`Outcome.Failed`, and a red run records its failed `build` row on that path as well.
+`Outcome.Failed` naming the line; the accepted rows are still collected for duplicate suppression, every non-succeeded
+fate records its build row (the red failed row, or the interrupted outcome row) before returning that outcome, and a
+succeeded gate stays fail-closed. Runtime exceptions after the gate inputs are obtained (an `InternalFaultException`, a
+lock-manager fault) are turned into an `Outcome.Failed`, and a non-succeeded run records its build row on that path when
+the recovery append succeeds. An adapter lookup failure before any gate input exists has no gate identity or tree digest
+and is reported as `Outcome.Failed` without a row.
 
 == Alternatives Considered
 

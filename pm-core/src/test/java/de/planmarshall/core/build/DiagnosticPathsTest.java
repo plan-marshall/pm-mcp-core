@@ -205,6 +205,39 @@ class DiagnosticPathsTest {
     }
 
     @Test
+    @DisplayName("a root-only message becomes a non-blank relative marker")
+    void rootOnlyMessageIsNotBlank() {
+        var diagnostic = new Diagnostic(null, null, null, "/worktree/one/",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+
+        var result = DiagnosticPaths.relativize(diagnostic, Path.of("/worktree/one"));
+
+        assertAll("root-only message",
+                () -> assertEquals(".", result.diagnostic().message(), "a root-only message becomes a dot"),
+                () -> assertFalse(result.pathOutsideRoot(), "no file lies outside the root"));
+    }
+
+    @Test
+    @DisplayName("a root occurrence after path punctuation in an ancestor stays intact")
+    void rootInsideAncestorTokenStaysIntact() {
+        var root = Path.of("/work/plan");
+        var message = "/cache+/work/plan/src/App.java:1 boom";
+        var diagnostic = new Diagnostic(null, null, null, message,
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+        var control = new Diagnostic(null, null, null, "see /work/plan/src/App.java:1 boom",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+
+        var result = DiagnosticPaths.relativize(diagnostic, root);
+        var controlResult = DiagnosticPaths.relativize(control, root);
+
+        assertAll("root inside an ancestor token",
+                () -> assertEquals(message, result.diagnostic().message(),
+                        "a root inside an ancestor token is kept"),
+                () -> assertEquals("see src/App.java:1 boom", controlResult.diagnostic().message(),
+                        "a token-start root is relativised"));
+    }
+
+    @Test
     @DisplayName("a root-prefix sibling in a message is kept absolute")
     void rootPrefixSiblingInMessageKept() {
         var sibling = new Diagnostic(null, null, null, "see /work/plan-x/src/App.java:1 boom",

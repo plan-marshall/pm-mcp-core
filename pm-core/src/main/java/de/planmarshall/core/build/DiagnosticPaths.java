@@ -126,7 +126,7 @@ public class DiagnosticPaths {
             String backslashPrefix = root.replace('/', '\\') + "\\";
             result = replaceRoot(result, backslashPrefix);
         }
-        return result;
+        return result.isBlank() ? "." : result;
     }
 
     private static String replaceRoot(String message, String prefix) {
@@ -139,7 +139,7 @@ public class DiagnosticPaths {
                 break;
             }
             result.append(message, index, found);
-            boolean boundaryBefore = found == 0 || !isPathChar(message.charAt(found - 1));
+            boolean boundaryBefore = found == 0 || isTokenBoundaryBefore(message.charAt(found - 1));
             if (boundaryBefore) {
                 index = found + prefix.length();
             } else {
@@ -150,9 +150,10 @@ public class DiagnosticPaths {
         return result.toString();
     }
 
-    private static boolean isPathChar(char value) {
-        return Character.isLetterOrDigit(value) || value == '/' || value == '\\'
-                || value == '.' || value == '_' || value == '-' || value == ':';
+    private static boolean isTokenBoundaryBefore(char value) {
+        return Character.isWhitespace(value) || value == '(' || value == '[' || value == '{'
+                || value == '"' || value == '\'' || value == '<' || value == ',' || value == ';'
+                || value == '=' || value == ':';
     }
 
     private static String slashes(String path) {

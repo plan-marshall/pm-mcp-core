@@ -36,8 +36,9 @@ non-fresh `build` row carrying its outcome, also when persisting `gate_facts` fa
 `Outcome.Failed`. The step is the single row writer; neither
 the pure derivations nor another settlement step stamps the row. The rows are read inside the same lock transaction
 that appends the row (`ChangeLedger.read(LockTransaction)`), so concurrent settlements stamp once; a refused ledger
-line is reported and a red run still records its failed row, and a runtime failure outside the named store exceptions
-records the red run's failed `build` row too (ADR 033).
+line is reported and every non-succeeded fate still records its build row after duplicate suppression, and a runtime
+failure after gate inputs are obtained records that row when the recovery append succeeds (ADR 033). An adapter lookup
+failure before gate inputs exist cannot record a row and is reported as a failed step.
 
 == Alternatives Considered
 

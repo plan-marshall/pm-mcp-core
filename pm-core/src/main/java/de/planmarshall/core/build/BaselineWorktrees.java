@@ -55,17 +55,32 @@ public class BaselineWorktrees {
         boolean exists(String path);
 
         /**
-         * Returns the merge base of an existing baseline tree that belongs to the plan under the path
-         * {@link BaselineWorktreePlan#path(String, String)} derives, or {@code null} when the plan has no readable
-         * baseline tree. The scan matches only a tree name that {@link BaselineWorktreePlan#isTreeOf(String, String)}
-         * accepts for this plan id — the plan id is matched whole, never as a prefix of another plan id ({@code ab}
-         * must not match a tree of {@code ab-cd}).
+         * Returns the existing baseline tree of the plan under any path, or {@code null} when the plan has none. The
+         * scan matches only a tree name that {@link BaselineWorktreePlan#isTreeOf(String, String)} accepts for this
+         * plan id — the plan id is matched whole, never as a prefix of another plan id ({@code ab} must not match a
+         * tree of {@code ab-cd}). The returned tree carries its path separately from its merge base, which is
+         * {@code null} when the tree is half-created or its merge base is unreadable.
          *
          * @param planId the plan id
-         * @return the merge base of an existing baseline tree of the plan under another path, or {@code null}
+         * @return the existing tree and its merge base, or {@code null} when the plan has none
          */
         @Nullable
-        String existingMergeBase(String planId);
+        ExistingTree existingTree(String planId);
+
+        /**
+         * An existing baseline tree of a plan.
+         *
+         * @param path      the repository-relative path of the tree
+         * @param mergeBase the merge base the tree was created at, or {@code null} when it is unreadable
+         * @since 0.1
+         */
+        record ExistingTree(String path, @Nullable String mergeBase) {
+
+            /** @throws NullPointerException if the path is {@code null} */
+            public ExistingTree {
+                Objects.requireNonNull(path, "path");
+            }
+        }
 
         /**
          * @param path the repository-relative path of the baseline worktree
@@ -126,11 +141,11 @@ public class BaselineWorktrees {
     public static Decision decide(String planId, String mergeBase, boolean planActive, Port port) {
         var path = BaselineWorktreePlan.path(planId, mergeBase);
         if (!port.exists(path)) {
-            var oldBase = port.existingMergeBase(planId);
-            if (oldBase != null) {
+            var existing = port.existingTree(planId);
+            if (existing != null) {
                 return BaselineWorktreePlan.decide(planId, mergeBase,
-                        new Observation(true, oldBase, port.isClean(BaselineWorktreePlan.path(planId, oldBase)),
-                                planActive));
+                        new Observation(true, existing.mergeBase(), port.isClean(existing.path()), planActive,
+                                existing.path()));
             }
             return BaselineWorktreePlan.decide(planId, mergeBase, Observation.absent(planActive));
         }

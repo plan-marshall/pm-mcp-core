@@ -728,13 +728,15 @@ the step, the failure-gathering wiring, the `changed_lines` capture at job start
 outside and carried as rows of `doc/plans/owed-outside.adoc`; the git worktree and status ports belong to the provider
 plan PLAN-PV-01, the CI base-result read to PLAN-PV-04, and the assembly wiring to `plan-marshall-mcp`.
 The gate kind's `module-tests` literal is read from `CanonicalBuildVerb.MODULE_TESTS.wire()`, and a test-count summary
-diagnostic is recognised by the parser registry (`BuildLogParsers.isTestCountSummary`) across Maven, Gradle and npm
-summaries, never by a Maven-only prefix.
+diagnostic is recognised through the shared `TestCountSummaries` contract across Maven, Gradle and npm summaries, never
+by a Maven-only prefix.
 The step reads the ledger rows inside the same lock transaction that appends its result (`ChangeLedger.read(lock)`),
 so two concurrent settlements for the same gate, tree and head stamp once; a refused ledger line is reported (an
-`Outcome.Failed` naming the line, with the red run's failed build row still recorded) instead of being read as a partial
-view, and a failure outside the named store exception types (an adapter fault, an `InternalFaultException`, a lock
-manager fault) is reported and still records the failed `build` row of a red run.
+`Outcome.Failed` naming the line, with every non-succeeded fate still recording its build row after duplicate
+suppression and a succeeded gate failing closed) instead of being read as a partial view. A failure outside the named
+store exception types (an `InternalFaultException`, a lock manager fault) is reported and still records the failed
+`build` row of a red run; an adapter lookup failure before gate inputs are obtained has no gate identity and records no
+row, and the recovery append applies when gate inputs are obtained and the append succeeds.
 The step applies the examined-population check (`FootprintLabels`/`PopulationCheck`), the side-state filter, the
 uncovered-changes join with the report-staleness flag derived from the coverage report's modification time against the
 job's start, and `BaselineVerdictEngine`; it counts the diagnostics whose path lies outside the worktree root into

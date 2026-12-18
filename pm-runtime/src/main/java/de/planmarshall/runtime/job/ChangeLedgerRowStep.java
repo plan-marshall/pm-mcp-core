@@ -342,14 +342,18 @@ public final class ChangeLedgerRowStep implements SettlementStep {
 
     private static LedgerSnapshot snapshot(List<JsonlStoreFile.Entry<ChangeLedgerRecord>> entries) {
         var rows = new ArrayList<ChangeLedgerRecord>();
+        @Nullable StoreRefusal refusal = null;
+        long refusedLine = 0L;
         for (var entry : entries) {
             if (entry instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord> accepted) {
                 rows.add(accepted.value());
-            } else if (entry instanceof JsonlStoreFile.Refused<ChangeLedgerRecord>(var line, var refusal)) {
-                return new LedgerSnapshot(List.copyOf(rows), refusal, line);
+            } else if (entry instanceof JsonlStoreFile.Refused<ChangeLedgerRecord>(var line, var entryRefusal)
+                    && refusal == null) {
+                refusal = entryRefusal;
+                refusedLine = line;
             }
         }
-        return new LedgerSnapshot(List.copyOf(rows), null, 0L);
+        return new LedgerSnapshot(List.copyOf(rows), refusal, refusedLine);
     }
 
     private Outcome stampPassing(GateInput input) {
@@ -392,7 +396,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         var verdict = evaluateVerdict(input);
         var factsText = String.join("; ", verdict.facts());
         boolean unattributedTests = unattributedFailingTests(input, verdict);
-        if (verdict.failClosed() || !verdict.planCaused().isEmpty()
+        if (!verdict.planCaused().isEmpty()
                 || !verdict.planCausedCoverageFailures().isEmpty()
                 || (!BaselineRedRow.explainsRed(verdict) && !unattributedTests)) {
             var remainder = verdict.planCaused().stream()
@@ -473,27 +477,30 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     private Outcome refusalOutcome(GateInput input, LockTransaction transaction, LedgerSnapshot snapshot, Fate fate) {
         var reason = "the change ledger holds a refused row at line %d: %s"
                 .formatted(snapshot.refusedLine(), snapshot.refusal().getMessage());
-        if (fate == Fate.FAILED) {
-            try {
-                appendIn(transaction, buildGateRow(input, ChangeLedgerRecord.Outcome.FAILED));
-                return new Outcome.Failed(reason + "; failed build row stamped");
-            } catch (RuntimeException rowFailure) {
-                return new Outcome.Failed(reason + "; failed build row could not be recorded: "
-                        + rowFailure.getMessage());
-            }
+        if (fate == Fate.SUCCEEDED) {
+            return new Outcome.Failed(reason);
         }
-        return new Outcome.Failed(reason);
+        var outcome = outcomeOf(fate);
+        var latest = latestGateRow(snapshot.rows(), input.gateKind());
+        if (alreadyStampedGateRow(latest, input, outcome)) {
+            return new Outcome.Failed(reason + "; build row " + ALREADY_PRESENT + " for " + input.gateKind());
+        }
+        try {
+            appendIn(transaction, buildGateRow(input, outcome));
+            return new Outcome.Failed(reason + "; build row " + STAMPED + " for " + input.gateKind());
+        } catch (RuntimeException rowFailure) {
+            return new Outcome.Failed(reason + "; build row could not be recorded: "
+                    + rowFailure.getMessage());
+        }
     }
 
     private boolean appendGateRowNow(GateInput input, ChangeLedgerRecord.Outcome outcome) {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(ledgerScope.lockKey());
             var snapshot = snapshot(ledger.read(transaction));
-            if (snapshot.refusal() == null) {
-                var latest = latestGateRow(snapshot.rows(), input.gateKind());
-                if (alreadyStampedGateRow(latest, input, outcome)) {
-                    return false;
-                }
+            var latest = latestGateRow(snapshot.rows(), input.gateKind());
+            if (alreadyStampedGateRow(latest, input, outcome)) {
+                return false;
             }
             appendIn(transaction, buildGateRow(input, outcome));
             return true;

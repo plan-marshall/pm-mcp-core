@@ -594,6 +594,59 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
+    @DisplayName("an interrupted fate with a refused ledger tail still records its outcome row")
+    void interruptedFateWithRefusedLedgerTailRecordsRow() throws Exception {
+        Files.createDirectories(ledger.store().getParent());
+        Files.writeString(ledger.store(), "{broken\n");
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
+
+        var outcome = settle(step(input), Fate.TIMED_OUT);
+
+        var rows = rows();
+        assertAll("interrupted with refused ledger tail",
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome,
+                        "the step reports the refused ledger row"),
+                () -> assertEquals(1, rows.size(), "the timed-out build row is recorded"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.TIMED_OUT, rows.getFirst().outcome(),
+                        "the row carries the timed-out outcome"));
+    }
+
+    @Test
+    @DisplayName("a repeated red run with a refused ledger tail stamps its failed row once")
+    void repeatedRedRunWithRefusedLedgerTailStampsOnce() throws Exception {
+        Files.createDirectories(ledger.store().getParent());
+        Files.writeString(ledger.store(), "{broken\n");
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
+        seedRunningJob();
+
+        var first = step(input).run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+        var second = step(input).run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var rows = rows();
+        assertAll("repeated red with refused ledger tail",
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, first, "the first run reports refused"),
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, second, "the second run reports refused"),
+                () -> assertEquals(1, rows.size(), "the failed row is stamped only once"),
+                () -> assertTrue(((SettlementStep.Outcome.Failed) second).reason().contains("already present"),
+                        "the second run reports the row already present"));
+    }
+
+    @Test
+    @DisplayName("a fail-closed debt-only red stamps a baseline_red row")
+    void failClosedDebtOnlyRedStampsBaselineRedRow() {
+        var input = inputBuilder(failingBuild(List.of())).baseDiagnostics(null)
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("fail-closed debt-only red",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one baseline_red row is written"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"));
+    }
+
+    @Test
     @DisplayName("a failure present on the base is baseline and one baseline_debt finding per module is reported")
     void baselineFailureAndDebtPerModule() {
         var failure = diagnostic();

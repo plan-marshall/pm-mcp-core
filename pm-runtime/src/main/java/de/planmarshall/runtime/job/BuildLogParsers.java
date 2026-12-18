@@ -24,6 +24,7 @@ import de.planmarshall.core.build.Diagnostic;
 import de.planmarshall.core.build.EslintOutputParser;
 import de.planmarshall.core.build.EslintResult;
 import de.planmarshall.core.build.GradleOutputParser;
+import de.planmarshall.core.build.TestCountSummaries;
 import de.planmarshall.core.build.JestOutputParser;
 import de.planmarshall.core.build.MavenOutputParser;
 import de.planmarshall.core.build.NpmErrorParser;
@@ -59,11 +60,6 @@ public final class BuildLogParsers {
             Pattern.compile("(?m)^[ \\t]*(?:PASS|FAIL)[ \\t]+\\S+|^[ \\t]*Tests:[ \\t]+");
     private static final Pattern TAP_MARKER = Pattern.compile("(?m)^(?:TAP version \\d+|1\\.\\.\\d+|(?:not )?ok \\d+)");
     private static final Pattern NPM_MARKER = Pattern.compile("(?m)^(?:npm ERR!|npm error) ");
-    private static final Pattern GRADLE_SUMMARY = Pattern.compile(
-            "^\\s*\\d+\\s+tests?\\s+completed(?:,\\s*\\d+\\s+failed)?(?:,\\s*\\d+\\s+skipped)?\\s*$");
-    private static final Pattern JEST_SUMMARY = Pattern.compile("^Tests:.*\\btotal\\b");
-    private static final Pattern PYTEST_SUMMARY = Pattern.compile(
-            "^.*\\b\\d+\\s+(?:passed|failed|skipped|errors?)\\b.*\\bin\\s+[\\d.]+s\\b.*$");
 
     private final Map<String, Parser> parsers;
 
@@ -90,17 +86,12 @@ public final class BuildLogParsers {
     public static BuildLogParsers compiled() {
         return new BuildLogParsers(List.of(
                 parser("maven", (verb, output, cut) -> Optional.of(result(MavenOutputParser.parse(output, cut))),
-                        diagnostic -> diagnostic.file() == null
-                                && diagnostic.message().startsWith("Tests run:")),
+                        TestCountSummaries::isMavenSummary),
                 parser("gradle", (verb, output, cut) -> Optional.of(result(GradleOutputParser.parse(output))),
-                        diagnostic -> diagnostic.file() == null
-                                && GRADLE_SUMMARY.matcher(diagnostic.message()).matches()),
-                parser("npm", BuildLogParsers::npm,
-                        diagnostic -> diagnostic.file() == null
-                                && JEST_SUMMARY.matcher(diagnostic.message()).find()),
+                        TestCountSummaries::isGradleSummary),
+                parser("npm", BuildLogParsers::npm, TestCountSummaries::isNpmSummary),
                 parser("pyproject", (verb, output, cut) -> Optional.of(result(PyprojectOutputParser.parse(output))),
-                        diagnostic -> diagnostic.file() == null
-                                && PYTEST_SUMMARY.matcher(diagnostic.message()).matches())));
+                        TestCountSummaries::isPyprojectSummary)));
     }
 
     private static Parser parser(String id, Parse parse, java.util.function.Predicate<Diagnostic> summary) {

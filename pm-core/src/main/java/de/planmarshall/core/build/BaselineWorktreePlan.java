@@ -98,13 +98,28 @@ public class BaselineWorktreePlan {
      * The observed state of the plan's baseline worktree.
      *
      * @param exists       whether the worktree directory exists
-     * @param mergeBase    the merge base the worktree was created at, or {@code null} when none exists
+     * @param mergeBase    the merge base the worktree was created at, or {@code null} when none exists or is unreadable
      * @param clean        whether {@code git.status} of the worktree is empty
      * @param planActive   whether the plan still holds a phase that uses the baseline worktree (finalize)
+     * @param existingPath the path of an existing tree that was found under another path, or {@code null} when the
+     *                     observed tree is the requested path or no tree exists
      * @since 0.1
      */
     @Builder
-    public record Observation(boolean exists, @Nullable String mergeBase, boolean clean, boolean planActive) {
+    public record Observation(boolean exists, @Nullable String mergeBase, boolean clean, boolean planActive,
+    @Nullable String existingPath) {
+
+        /**
+         * An observation of the requested path (or of an absent tree), carrying no separate existing path.
+         *
+         * @param exists     whether the worktree directory exists
+         * @param mergeBase  the merge base, or {@code null}
+         * @param clean      whether the worktree is clean
+         * @param planActive whether the plan still holds a baseline-using phase
+         */
+        public Observation(boolean exists, @Nullable String mergeBase, boolean clean, boolean planActive) {
+            this(exists, mergeBase, clean, planActive, null);
+        }
 
         /**
          * Normalises an unreadable merge base. A present tree may carry a {@code null} or blank merge base when the port
@@ -119,7 +134,7 @@ public class BaselineWorktreePlan {
 
         /** @return the observation of a plan without a worktree */
         public static Observation absent(boolean planActive) {
-            return new Observation(false, null, true, planActive);
+            return new Observation(false, null, true, planActive, null);
         }
     }
 
@@ -230,23 +245,32 @@ public class BaselineWorktreePlan {
             if (!observation.exists()) {
                 return Decision.of(Action.NONE, path, null);
             }
-            var existing = observation.mergeBase() == null ? path : path(planId, observation.mergeBase());
+            var existing = existingPath(planId, observation, path);
             return new Decision(Action.REMOVE, existing, existing, "plan_ended");
         }
         if (!observation.exists()) {
             return Decision.of(Action.CREATE, path, "absent");
         }
         if (observation.mergeBase() == null) {
-            return new Decision(Action.REPLACE, path, path, "merge_base_unreadable");
+            var removePath = observation.existingPath() == null ? path : observation.existingPath();
+            return new Decision(Action.REPLACE, path, removePath, "merge_base_unreadable");
         }
         if (!mergeBase.equals(observation.mergeBase())) {
-            var oldPath = path(planId, observation.mergeBase());
+            var oldPath = observation.existingPath() == null ? path(planId, observation.mergeBase())
+                    : observation.existingPath();
             return new Decision(Action.REPLACE, path, oldPath, "merge_base_moved");
         }
         if (!observation.clean()) {
             return new Decision(Action.REPLACE, path, path, "worktree_dirty");
         }
         return Decision.of(Action.REUSE, path, null);
+    }
+
+    private static String existingPath(String planId, Observation observation, String requestedPath) {
+        if (observation.existingPath() != null) {
+            return observation.existingPath();
+        }
+        return observation.mergeBase() == null ? requestedPath : path(planId, observation.mergeBase());
     }
 
     /**

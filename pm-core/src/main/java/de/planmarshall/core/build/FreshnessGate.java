@@ -222,8 +222,10 @@ public class FreshnessGate {
             return FreshnessVerdict.undecidable();
         }
         if (latest.worktreeShaVersion() == ChangeLedgerRecord.WORKTREE_SHA_VERSION
-                && latest.worktreeSha().equals(input.liveWorktreeSha())
-                && covers(latest, requiredModules)) {
+                && latest.worktreeSha().equals(input.liveWorktreeSha())) {
+            if (!covers(latest, requiredModules)) {
+                return FreshnessVerdict.stale(Reason.MISSING_MODULE_BUILD);
+            }
             return FreshnessVerdict.fresh(Basis.BASELINE_RED);
         }
         return FreshnessVerdict.stale(Reason.LAST_BUILD_FAILED);

@@ -206,7 +206,7 @@ class BaselineWorktreePlanTest {
             var path = path(plan, mergeBase);
             Port port = createMock(Port.class);
             expect(port.exists(path)).andReturn(false);
-            expect(port.existingMergeBase(plan)).andReturn(null);
+            expect(port.existingTree(plan)).andReturn(null);
             port.worktreeAdd(path, mergeBase);
             replay(port);
 
@@ -350,7 +350,7 @@ class BaselineWorktreePlanTest {
             var oldPath = path(plan, oldBase);
             Port port = createMock(Port.class);
             expect(port.exists(newPath)).andReturn(false);
-            expect(port.existingMergeBase(plan)).andReturn(oldBase);
+            expect(port.existingTree(plan)).andReturn(new Port.ExistingTree(oldPath, oldBase));
             expect(port.isClean(oldPath)).andReturn(true);
             replay(port);
 
@@ -362,6 +362,40 @@ class BaselineWorktreePlanTest {
                     () -> assertEquals(oldPath, decision.removePath(), "the old tree path is removed"),
                     () -> assertEquals("merge_base_moved", decision.reason(), "the reason names the move"),
                     () -> verify(port));
+        }
+
+        @Test
+        @DisplayName("an unreadable old tree under another path is replaced or removed")
+        void unreadableOldTreeUnderAnotherPath() {
+            var plan = planId();
+            var newBase = commit();
+            var oldPath = path(plan, commit());
+            var newPath = path(plan, newBase);
+            Port activePort = createMock(Port.class);
+            expect(activePort.exists(newPath)).andReturn(false);
+            expect(activePort.existingTree(plan)).andReturn(new Port.ExistingTree(oldPath, null));
+            expect(activePort.isClean(oldPath)).andReturn(true);
+            replay(activePort);
+
+            var replace = BaselineWorktrees.decide(plan, newBase, true, activePort);
+
+            Port inactivePort = createMock(Port.class);
+            expect(inactivePort.exists(newPath)).andReturn(false);
+            expect(inactivePort.existingTree(plan)).andReturn(new Port.ExistingTree(oldPath, null));
+            expect(inactivePort.isClean(oldPath)).andReturn(true);
+            replay(inactivePort);
+
+            var remove = BaselineWorktrees.decide(plan, newBase, false, inactivePort);
+
+            assertAll("unreadable old tree under another path",
+                    () -> assertEquals(Action.REPLACE, replace.action(), "active plan replaces unreadable old tree"),
+                    () -> assertEquals(newPath, replace.path(), "the replacement takes the new base path"),
+                    () -> assertEquals(oldPath, replace.removePath(), "the old tree path is removed"),
+                    () -> assertEquals("merge_base_unreadable", replace.reason(), "the reason names unreadability"),
+                    () -> assertEquals(Action.REMOVE, remove.action(), "ended plan removes unreadable old tree"),
+                    () -> assertEquals(oldPath, remove.removePath(), "removal names the old tree path"),
+                    () -> verify(activePort),
+                    () -> verify(inactivePort));
         }
     }
 

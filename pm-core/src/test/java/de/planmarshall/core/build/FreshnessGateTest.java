@@ -45,6 +45,7 @@ import de.planmarshall.core.domain.BuildMapRoute;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
+import de.planmarshall.core.store.ChangeLedgerRecord.Baseline.ProofSource;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -260,6 +261,26 @@ class FreshnessGateTest {
 
         assertAll("newer scoped success hides older whole-tree success",
                 () -> assertEquals(Status.STALE, verdict.status(), "the older whole-tree row is not used"),
+                () -> assertEquals(Reason.MISSING_MODULE_BUILD, verdict.reason(),
+                        "the reason is missing_module_build"));
+    }
+
+    @Test
+    @DisplayName("a baseline_red row missing the required footprint reports missing_module_build")
+    void baselineRedMissingScopeReportsMissingModuleBuild() {
+        var sha = sha256();
+        var row = BaselineRedRow.row(BaselineRedRow.RowSpec.builder()
+                .gateKind("verify").worktreeSha(sha).modules(List.of("pm-core")).mergeBase(sha1()).baseCommit(sha1())
+                .proofSource(ProofSource.CI_BASE_RESULT).recordedAt(randomInstant()).build(),
+                List.of(new Diagnostic("src/App.java", 1, null, "boom", Category.COMPILATION_ERROR, Severity.ERROR,
+                        null)), List.of());
+        var input = baseInput(List.of(row), sha).requiredNotations(Set.of("verify")).requiredModules(Map.of())
+                .build();
+
+        var verdict = FreshnessGate.evaluate(input);
+
+        assertAll("baseline_red footprint scope",
+                () -> assertEquals(Status.STALE, verdict.status(), "a scoped baseline_red row fails closed"),
                 () -> assertEquals(Reason.MISSING_MODULE_BUILD, verdict.reason(),
                         "the reason is missing_module_build"));
     }
