@@ -568,9 +568,9 @@ class GitHubCiOperationsTest {
         on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100",
                 pageWithLast("[{\"id\":100,\"body\":\"unrelated comment\"}]", lastUrl));
         on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100&page=12",
-                json("[{\"id\":101,\"body\":\"an older comment\"}]"));
+                json("[{\"id\":1201,\"body\":\"an older comment\"}]"));
         on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100&page=11",
-                json("[{\"id\":99,\"body\":\"an even older comment\"}]"));
+                json(commentPage(1101, 1200)));
         on("POST", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments", json("{\"id\":991}"));
         patches.put(PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
 
@@ -624,7 +624,7 @@ class GitHubCiOperationsTest {
                 pageWithLast("[{\"id\":100,\"body\":\"unrelated comment\"}]", lastUrl));
         on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100&page=12", json(existing));
         on("GET", REPOSITORY_PATH + "/issues/" + NUMBER + "/comments?per_page=100&page=11",
-                json("[{\"id\":99,\"body\":\"an older comment\"}]"));
+                json(commentPage(1101, 1200)));
         patches.put(PULL_PATH, json("{\"state\":\"closed\",\"merged\":false}"));
 
         Result<PullRequestClosure> result = provider.closePullRequest(PULL_REQUEST, reason);
