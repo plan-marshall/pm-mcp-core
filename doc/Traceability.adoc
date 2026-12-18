@@ -1912,6 +1912,44 @@ from the sleep span inside a wait, the archived plan, the unended, absent, fault
 Documentation: link:../pm-workflow/doc/developer/workflow-report.adoc[Operator Reports and the Completion Report Developer
 Guide], link:../pm-workflow/doc/adr/workflow-report/001-the-report-views-live-in-workflow.adoc[ADR workflow-report/001]
 
+[#PM-WF-22]
+=== PM-WF-22: Designing a Process
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-22[PM-WF-22]
+
+Implementation (the machine level of the designable workflow units and their level resolution: the `MACHINE` origin,
+the machine unit store and loader, the one unit resolver over project, machine and compiled levels, the deferral of an
+absent copy, the machine origin in the instance header and the configuration rows with the level in force; the recipe
+places in the recipe registry; the composition accepting a recipe unit as the plan's root, its empty harvest and the
+no-route verifier rule; the recipe start logic and creation hand-over port. Not implemented here: the designable set,
+the validation and dry-run, the catalogue, placing and removing, the short landing, the designer endpoints and the
+content of the built-in units and recipes):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitResolver.java[UnitResolver],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/MachineUnitLoader.java[MachineUnitLoader],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProjectUnitLoader.java[ProjectUnitLoader],
+link:../pm-core/src/main/java/de/planmarshall/core/store/MachineUnitStore.java[MachineUnitStore],
+link:../pm-core/src/main/java/de/planmarshall/core/recipe/RecipeRegistry.java[RecipeRegistry],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java[PlanInstanceComposer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/RecipeStart.java[RecipeStart],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/RecipePlanCreationPort.java[RecipePlanCreationPort]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitResolverTest.java[UnitResolverTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/MachineUnitLoaderTest.java[MachineUnitLoaderTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/MachineOriginHeaderTest.java[MachineOriginHeaderTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/RecipeCompositionTest.java[RecipeCompositionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/RecipeRouteRefusalTest.java[RecipeRouteRefusalTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/RecipeStartTest.java[RecipeStartTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/MachineUnitStoreTest.java[MachineUnitStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/recipe/RecipeRegistryTest.java[RecipeRegistryTest]
+
+Documentation: link:../pm-core/doc/developer/core-recipe.adoc[Recipes Developer Guide],
+link:../pm-workflow/doc/developer/workflow-unit.adoc#_the_levels_and_the_unit_resolver[Workflow Units Developer Guide § The Levels and the Unit Resolver],
+link:../pm-workflow/doc/developer/workflow-plan.adoc#_a_recipes_plan_instance[Plan Instance Developer Guide § A Recipe's Plan Instance],
+link:../pm-workflow/doc/developer/workflow-primitive.adoc#_the_recipe_start[Workflow Primitive Developer Guide § The Recipe Start],
+link:../pm-workflow/doc/adr/workflow-unit/012-the-unit-resolves-by-level-in-loader-and-composition.adoc[ADR workflow-unit/012],
+link:../pm-workflow/doc/adr/workflow-plan/035-the-composition-accepts-a-recipe-unit-as-its-root.adoc[ADR workflow-plan/035],
+link:../pm-workflow/doc/adr/workflow-primitive/002-the-recipe-start-validates-parameters-and-hands-creation-over.adoc[ADR workflow-primitive/002]
+
 [#PM-WF-23]
 === PM-WF-23: Operator Acts on Plans and Epics
 
@@ -5492,6 +5530,34 @@ link:../pm-core/doc/adr/core-discovery/008-route-precedence-and-the-derived-veri
 link:../pm-core/doc/adr/core-discovery/009-the-queries-answer-a-closed-result-type.adoc[ADR core-discovery/009],
 link:../pm-core/doc/adr/core-discovery/010-the-file-inventory-arrives-through-a-seam.adoc[ADR core-discovery/010],
 link:../pm-core/doc/adr/core-architecture/007-the-enrichment-file-is-closed-by-a-schema-and-degrades-by-a-typed-refusal.adoc[ADR core-architecture/007]
+
+[#PM-EXT-4]
+=== PM-EXT-4: Recipes as Workflows
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-4[PM-EXT-4]
+
+Implementation (the recipe descriptor and its closed codec, the recipe registry over the compiled, machine and project
+sources with a project recipe replacing the machine recipe of its key, the recipe's workflow composed as the plan's
+root with the plan's shared phases, the empty-harvest composition and the recipe start's parameter validation,
+recipe plan id and creation hand-over port; the recipe workflow text, the built-ins and domain contents and the target
+harvesters stay owed to `plan-marshall-mcp`):
+link:../pm-core/src/main/java/de/planmarshall/core/recipe/RecipeDescriptor.java[RecipeDescriptor],
+link:../pm-core/src/main/java/de/planmarshall/core/recipe/RecipeDescriptorCodec.java[RecipeDescriptorCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/recipe/RecipeRegistry.java[RecipeRegistry],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/RecipePlanCreationPort.java[RecipePlanCreationPort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/RecipeStart.java[RecipeStart]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/recipe/RecipeDescriptorCodecTest.java[RecipeDescriptorCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/recipe/RecipeRegistryTest.java[RecipeRegistryTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/RecipeCompositionTest.java[RecipeCompositionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/RecipeStartTest.java[RecipeStartTest]
+
+Documentation: link:../pm-core/doc/developer/core-recipe.adoc[Recipes Developer Guide],
+link:../pm-workflow/doc/developer/workflow-plan.adoc#_a_recipes_plan_instance[Plan Instance Developer Guide § A Recipe's Plan Instance],
+link:../pm-workflow/doc/developer/workflow-primitive.adoc#_the_recipe_start[Workflow Primitive Developer Guide § The Recipe Start],
+link:../pm-core/doc/adr/core-recipe/001-the-recipe-descriptor-is-a-closed-record-over-its-schema.adoc[ADR core-recipe/001],
+link:../pm-core/doc/adr/core-recipe/002-the-recipe-registry-reads-three-fail-closed-sources.adoc[ADR core-recipe/002],
+link:../pm-workflow/doc/adr/workflow-plan/035-the-composition-accepts-a-recipe-unit-as-its-root.adoc[ADR workflow-plan/035]
 
 [#PM-EXT-6]
 === PM-EXT-6: Configuration Split by Owner Class (Team, Operator, Server State)
