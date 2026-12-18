@@ -11,6 +11,7 @@ package de.planmarshall.core.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashMap;
@@ -183,14 +184,11 @@ class EffectiveConfigurationResolverTest {
         var resolution = EffectiveConfigurationResolver.resolve(List.of(projectReading, workflowReading),
                 operatorReading, Map.of(), Map.of(), Map.of());
 
-        assertTrue(entry(resolution, "local-config.epic.auto_start").source()
-                        == EffectiveConfigurationResolver.Source.DEFAULT,
+        assertSame(entry(resolution, "local-config.epic.auto_start").source(), EffectiveConfigurationResolver.Source.DEFAULT,
                 "A local key should ignore the team reading");
-        assertTrue(entry(resolution, "local-config.epic.parallelization_scope").source()
-                        == EffectiveConfigurationResolver.Source.DEFAULT,
+        assertSame(entry(resolution, "local-config.epic.parallelization_scope").source(), EffectiveConfigurationResolver.Source.DEFAULT,
                 "A local key should not read the team chain");
-        assertTrue(entry(resolution, "project.branch_prefix").source()
-                        == EffectiveConfigurationResolver.Source.DEFAULT,
+        assertSame(entry(resolution, "project.branch_prefix").source(), EffectiveConfigurationResolver.Source.DEFAULT,
                 "A team key should ignore the operator reading");
         assertEquals("feature/", entry(resolution, "project.branch_prefix").value().text().orElseThrow(),
                 "A team key should keep its compiled default");
