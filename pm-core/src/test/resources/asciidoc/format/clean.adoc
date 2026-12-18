@@ -49,3 +49,60 @@ include::p.adoc[]
 ifdef::x[]
 * conditional item
 endif::[]
+
+* item before listing
++
+----
+listing
+----
+
+* item before literal
++
+....
+literal
+....
+
+* item before example
++
+====
+example
+====
+
+* item before table
++
+|===
+|Cell
+|===
+
+|===
+|foo
+continued text
+|===
+
+[separator="¦"]
+|===
+¦Cell
+|===
+
+[separator=;]
+Not a table.
+
+|===
+|Cell
+|===
+
+[format="csv"]
+|===
+a,b
+x,y
+|===
+
+Note::see [x]
+
+----
+listing after prose
+----
+
+Note:: see [x]
+
+* item in description list

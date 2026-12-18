@@ -1,0 +1,11 @@
+# Cases recorded from a real Asciidoctor 2.0.26 run on 2026-12-18 (line<TAB>Asciidoctor output<TAB>formatter class).
+Note::see [x]	paragraph	paragraph
+Note:: see [x]	description-list-term	nonparagraph
+Term:: value	description-list-term	nonparagraph
+Some text:: value	description-list-term	nonparagraph
+Term::see [x]	paragraph	paragraph
+image::x.png[]	block-macro	nonparagraph
+include::p.adoc[]	block-macro	nonparagraph
+ifdef::x[]	conditional	nonparagraph
+Text before image::x.png[]	paragraph	paragraph
+foo::bar[baz]	paragraph	paragraph

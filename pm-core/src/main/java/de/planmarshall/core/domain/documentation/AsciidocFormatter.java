@@ -199,10 +199,11 @@ public final class AsciidocFormatter {
             var toggled = blocks.toggled(currentText);
             var eligible = !toggled && !blocks.inside();
             var tableSeparator = blocks.tableSeparator();
+            var csvTable = blocks.csvTable();
             var continuation = false;
             if (eligible) {
-                continuation = isContinuation(listContext, currentText, tableSeparator);
-                listContext = nextListContext(listContext, currentText, tableSeparator);
+                continuation = isContinuation(listContext, currentText, tableSeparator, csvTable);
+                listContext = nextListContext(listContext, currentText, tableSeparator, csvTable);
             } else {
                 listContext = false;
             }
@@ -217,18 +218,20 @@ public final class AsciidocFormatter {
         content.addAll(expanded);
     }
 
-    private static boolean isContinuation(boolean listContext, String currentText, char tableSeparator) {
+    private static boolean isContinuation(boolean listContext, String currentText, String tableSeparator,
+            boolean csvTable) {
         var stripped = currentText.strip();
         return listContext && !stripped.isEmpty() && !startsBlock(currentText) && !isBlockTitle(stripped)
-                && isParagraph(currentText, tableSeparator);
+                && isParagraph(currentText, tableSeparator, csvTable);
     }
 
-    private static boolean nextListContext(boolean listContext, String currentText, char tableSeparator) {
+    private static boolean nextListContext(boolean listContext, String currentText, String tableSeparator,
+            boolean csvTable) {
         var stripped = currentText.strip();
         if (stripped.isEmpty()) {
             return false;
         }
-        return isListItem(currentText) || listContext && isParagraph(currentText, tableSeparator);
+        return isListItem(currentText) || listContext && isParagraph(currentText, tableSeparator, csvTable);
     }
 
     private static boolean needsBlankLine(boolean toggled, BlockTracker blocks,
@@ -237,16 +240,17 @@ public final class AsciidocFormatter {
             return false;
         }
         var nextText = content.get(index + 1).text();
-        var closingCompound = blocks.insideCompound() && blocks.closes(nextText);
-        return isParagraph(currentText, blocks.tableSeparator()) && startsBlock(nextText) && !closingCompound
-                && !(continuation && isListItem(nextText));
+        var closingBlock = (blocks.insideCompound() || blocks.insideTable()) && blocks.closes(nextText);
+        return isParagraph(currentText, blocks.tableSeparator(), blocks.csvTable()) && startsBlock(nextText)
+                && !closingBlock && !(continuation && isListItem(nextText));
     }
 
-    private static boolean isParagraph(String line, char tableSeparator) {
+    private static boolean isParagraph(String line, String tableSeparator, boolean csvTable) {
         var stripped = line.strip();
-        return !(stripped.isEmpty() || startsBlock(line) || isBlockTitle(stripped) || stripped.startsWith("[")
-                || stripped.startsWith(":") || stripped.startsWith("//") || stripped.startsWith("=")
-                || stripped.startsWith("|") || tableSeparator != 0 && isTableCellLine(stripped, tableSeparator)
+        return !(stripped.isEmpty() || stripped.equals("+") || startsBlock(line) || isBlockTitle(stripped)
+                || stripped.startsWith("[") || stripped.startsWith(":") || stripped.startsWith("//")
+                || stripped.startsWith("=") || stripped.startsWith("|")
+                || !tableSeparator.isEmpty() && BlockTracker.isTableCellLine(stripped, tableSeparator, csvTable)
                 || isDescriptionListTerm(stripped) || isBlockMacroOrConditional(stripped));
     }
 
@@ -256,26 +260,6 @@ public final class AsciidocFormatter {
 
     private static boolean startsBlock(String line) {
         return isListItem(line) || BlockTracker.isDelimiter(line);
-    }
-
-    private static boolean isTableCellLine(String stripped, char separator) {
-        var separatorIndex = stripped.indexOf(separator);
-        if (separatorIndex < 0) {
-            return false;
-        }
-        var styleLetters = 0;
-        for (int index = 0; index < separatorIndex; index++) {
-            var character = stripped.charAt(index);
-            var punctuation = Character.isDigit(character) || character == '.' || character == '+'
-                    || character == '*' || character == '<' || character == '>' || character == '^';
-            if (!punctuation) {
-                if ("adehlmrsv".indexOf(character) < 0 || styleLetters > 0) {
-                    return false;
-                }
-                styleLetters++;
-            }
-        }
-        return true;
     }
 
     private static boolean isDescriptionListTerm(String stripped) {
@@ -321,17 +305,25 @@ public final class AsciidocFormatter {
         if (colon <= 0 || !stripped.endsWith("]")) {
             return false;
         }
-        var open = stripped.indexOf('[', colon + 2);
-        if (open < 0 || open >= stripped.length() - 1) {
+        var name = stripped.substring(0, colon);
+        if (!isBlockMacroName(name)) {
             return false;
         }
-        for (int index = 0; index < colon; index++) {
-            var character = stripped.charAt(index);
-            if (!(Character.isLetterOrDigit(character) || character == '_' || character == '-')) {
-                return false;
-            }
+        var open = stripped.indexOf('[', colon + 2);
+        if (open < colon + 2 || open >= stripped.length() - 1) {
+            return false;
         }
-        return true;
+        var target = stripped.substring(colon + 2, open);
+        return target.chars().noneMatch(Character::isWhitespace);
+    }
+
+    private static boolean isBlockMacroName(String name) {
+        return switch (name) {
+            case "image", "include", "video", "audio", "toc", "float", "icons", "preface", "colophon",
+                    "appendix", "glossary", "bibliography", "index", "anchor", "link", "xref", "pass",
+                    "stem", "latexmath", "asciimath", "ifdef", "ifndef", "ifeval", "endif" -> true;
+            default -> false;
+        };
     }
 
     private static boolean isListItem(String line) {

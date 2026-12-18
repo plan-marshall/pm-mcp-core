@@ -23,7 +23,9 @@ import java.util.Optional;
  * {@code -}, {@code .}, {@code +} or {@code /} is a literal paragraph and flips nothing, exactly three backticks open
  * a listing fence and a line of four or more backticks opens none. A literal-style block closes on a delimiter of the
  * same character and length, and its content is verbatim; the nested compound and table blocks close on the same
- * delimiter that opened them.
+ * delimiter that opened them. A table's {@code separator} attribute may be quoted and multi-character or non-ASCII,
+ * and it is scoped to the table block it immediately precedes; a {@code format=csv} or {@code format=dsv} table uses
+ * its comma or colon separator.
  *
  * @since 0.1
  */
@@ -39,11 +41,17 @@ final class BlockTracker {
     private static final String TABLE_DELIMITER_SEPARATORS = "|,:!";
     private static final String CELL_STYLE_LETTERS = "adehlmrsv";
     private static final String TABLE_SEPARATOR_ATTRIBUTE = "separator=";
+    private static final String TABLE_FORMAT_ATTRIBUTE = "format=";
+    private static final char FORMAT_NONE = '\0';
+    private static final char FORMAT_CSV = 'C';
+    private static final char FORMAT_DSV = 'D';
 
     private final Deque<Delimiter> stack = new ArrayDeque<>();
     private final Deque<Boolean> tableCellAsciiDoc = new ArrayDeque<>();
-    private final Deque<Character> tableCellSeparators = new ArrayDeque<>();
-    private char pendingTableSeparator;
+    private final Deque<Boolean> tableCsv = new ArrayDeque<>();
+    private final Deque<String> tableCellSeparators = new ArrayDeque<>();
+    private String pendingTableSeparator = "";
+    private char pendingTableFormat = FORMAT_NONE;
 
     /** @return whether the scan is inside a literal-style block whose content is not rendered text */
     boolean inside() {
@@ -78,9 +86,31 @@ final class BlockTracker {
         return !stack.isEmpty() && stack.peek().kind() == Kind.TABLE;
     }
 
-    /** @return the active table cell separator, or {@code 0} when the scan is outside a table */
-    char tableSeparator() {
-        return insideTable() ? tableCellSeparators.peek() : '\0';
+    /** @return whether the innermost table is a CSV or DSV table whose lines are cell rows */
+    boolean csvTable() {
+        return insideTable() && Boolean.TRUE.equals(tableCsv.peek());
+    }
+
+    /** @return the active table cell separator, or the empty string when the scan is outside a table */
+    String tableSeparator() {
+        return insideTable() ? tableCellSeparators.peek() : "";
+    }
+
+    /**
+     * @param stripped  one stripped line
+     * @param separator the active table cell separator
+     * @param csv       whether the table is a CSV or DSV table
+     * @return whether the line is a table cell line
+     */
+    static boolean isTableCellLine(String stripped, String separator, boolean csv) {
+        if (separator.isEmpty()) {
+            return false;
+        }
+        if (csv) {
+            return !stripped.isEmpty();
+        }
+        var separatorIndex = stripped.indexOf(separator);
+        return separatorIndex >= 0 && cellStyle(stripped.substring(0, separatorIndex)) != '\0';
     }
 
     /**
@@ -109,29 +139,50 @@ final class BlockTracker {
             return false;
         }
         if (top != null && top.kind() == Kind.TABLE) {
-            updateTableCellStyle(stripped, tableSeparator());
+            updateTableCellStyle(stripped, tableSeparator(), csvTable());
         }
         if (top != null && matches(top, stripped)) {
             popBlock();
             return true;
         }
         var attributeSeparator = tableSeparatorAttribute(stripped);
-        if (attributeSeparator != '\0') {
+        if (!attributeSeparator.isEmpty()) {
             pendingTableSeparator = attributeSeparator;
+        }
+        var attributeFormat = tableFormatAttribute(stripped);
+        if (attributeFormat != FORMAT_NONE) {
+            pendingTableFormat = attributeFormat;
+        }
+        if (!attributeSeparator.isEmpty() || attributeFormat != FORMAT_NONE) {
             return false;
         }
         var delimiter = delimiter(rawLine);
         if (delimiter.isEmpty()) {
+            if (!keepsPendingTableAttribute(stripped)) {
+                pendingTableSeparator = "";
+                pendingTableFormat = FORMAT_NONE;
+            }
             return false;
         }
         var opener = delimiter.get();
         if (isNestedTableOutsideAsciiDocCell(opener, top)) {
+            pendingTableSeparator = "";
+            pendingTableFormat = FORMAT_NONE;
             return false;
         }
-        pushBlock(opener, opener.kind() == Kind.TABLE && pendingTableSeparator != '\0'
-                ? pendingTableSeparator : opener.marker());
-        pendingTableSeparator = '\0';
+        var cellSeparator = opener.kind() == Kind.TABLE ? tableSeparatorFor(opener) : "";
+        var csv = opener.kind() == Kind.TABLE && isCsvFormat(pendingTableFormat);
+        pushBlock(opener, cellSeparator, csv);
+        pendingTableSeparator = "";
+        pendingTableFormat = FORMAT_NONE;
         return true;
+    }
+
+    private static boolean keepsPendingTableAttribute(String stripped) {
+        return !stripped.isEmpty() && (stripped.startsWith("[") && stripped.endsWith("]")
+                || stripped.startsWith("//")
+                || stripped.length() > 1 && stripped.charAt(0) == '.'
+                && !Character.isWhitespace(stripped.charAt(1)));
     }
 
     private boolean isNestedTableOutsideAsciiDocCell(Delimiter opener, Delimiter top) {
@@ -139,10 +190,28 @@ final class BlockTracker {
                 && !Boolean.TRUE.equals(tableCellAsciiDoc.peek());
     }
 
-    private void pushBlock(Delimiter delimiter, char cellSeparator) {
+    private String tableSeparatorFor(Delimiter opener) {
+        if (!pendingTableSeparator.isEmpty()) {
+            return pendingTableSeparator;
+        }
+        if (pendingTableFormat == FORMAT_CSV) {
+            return ",";
+        }
+        if (pendingTableFormat == FORMAT_DSV) {
+            return ":";
+        }
+        return String.valueOf(opener.marker());
+    }
+
+    private static boolean isCsvFormat(char format) {
+        return format == FORMAT_CSV || format == FORMAT_DSV;
+    }
+
+    private void pushBlock(Delimiter delimiter, String cellSeparator, boolean csv) {
         stack.push(delimiter);
         if (delimiter.kind() == Kind.TABLE) {
             tableCellAsciiDoc.push(false);
+            tableCsv.push(csv);
             tableCellSeparators.push(cellSeparator);
         }
     }
@@ -151,11 +220,15 @@ final class BlockTracker {
         var popped = stack.pop();
         if (popped.kind() == Kind.TABLE) {
             tableCellAsciiDoc.pop();
+            tableCsv.pop();
             tableCellSeparators.pop();
         }
     }
 
-    private void updateTableCellStyle(String stripped, char separator) {
+    private void updateTableCellStyle(String stripped, String separator, boolean csv) {
+        if (csv || separator.isEmpty()) {
+            return;
+        }
         var separatorIndex = stripped.indexOf(separator);
         if (separatorIndex < 0) {
             return;
@@ -189,16 +262,44 @@ final class BlockTracker {
                 || character == '<' || character == '>' || character == '^';
     }
 
-    private static char tableSeparatorAttribute(String stripped) {
+    private static String tableSeparatorAttribute(String stripped) {
+        return attributeValue(stripped, TABLE_SEPARATOR_ATTRIBUTE);
+    }
+
+    private static char tableFormatAttribute(String stripped) {
+        var value = attributeValue(stripped, TABLE_FORMAT_ATTRIBUTE).toLowerCase(java.util.Locale.ROOT);
+        if ("csv".equals(value)) {
+            return FORMAT_CSV;
+        }
+        if ("dsv".equals(value)) {
+            return FORMAT_DSV;
+        }
+        return FORMAT_NONE;
+    }
+
+    private static String attributeValue(String stripped, String attribute) {
         if (!stripped.startsWith("[") || !stripped.endsWith("]")) {
-            return 0;
+            return "";
         }
-        var marker = stripped.indexOf(TABLE_SEPARATOR_ATTRIBUTE);
+        var marker = stripped.indexOf(attribute);
         if (marker < 0) {
-            return 0;
+            return "";
         }
-        var valueIndex = marker + TABLE_SEPARATOR_ATTRIBUTE.length();
-        return valueIndex < stripped.length() - 1 ? stripped.charAt(valueIndex) : '\0';
+        var valueIndex = marker + attribute.length();
+        if (valueIndex >= stripped.length() - 1) {
+            return "";
+        }
+        var first = stripped.charAt(valueIndex);
+        if (first == '"' || first == '\'') {
+            var end = stripped.indexOf(first, valueIndex + 1);
+            return end < 0 ? "" : stripped.substring(valueIndex + 1, end);
+        }
+        var end = valueIndex;
+        while (end < stripped.length() - 1 && stripped.charAt(end) != ','
+                && !Character.isWhitespace(stripped.charAt(end))) {
+            end++;
+        }
+        return stripped.substring(valueIndex, end).strip();
     }
 
     /**

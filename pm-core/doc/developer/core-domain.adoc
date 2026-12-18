@@ -414,14 +414,19 @@ package and the finding shape and states the alternatives that were not taken.
 `AsciidocLinkChecker.check(roots, document)` is the compiled, line-based `asciidoc.verify-links` checker: it reports
 a cross-reference whose target document does not exist (`asciidoc.xref`), an anchor no target document defines
 (`asciidoc.anchor`, covering explicit `[#id]`, `[[id]]` and `anchor:id[]` anchors and the `_`-prefixed section ids
-Asciidoctor derives through `Section#generate_id`: lower case, every character outside letters, digits, `_`, `-`,
-space and `.` removed, space, `.` and `-` translated to `_`, every run of `_` squeezed to one, a trailing `_` removed,
-and the `_` prefix only when the id does not already begin with `_`, so `_private fields` gives `_private_fields`,
-`a__b` gives `_a_b`, `Foo_ Bar` gives `_foo_bar`, `Pre-1.0 Notes` gives `_pre_1_0_notes`, `Three-Layer Analysis`
-gives `_three_layer_analysis` and `Intro.` gives `_intro`, as a real Asciidoctor 2.0.26 run recorded in
-`pm-core/src/test/resources/asciidoc/section-ids.tsv` confirms; a repeated heading takes the next free `_<n>` suffix
-such as `_intro_2`; the document attributes `idprefix`, `idseparator` and `sectids` and attribute references in a
-heading title are outside the checker's scope, as ADR core-domain/006 records), a `link:`, `image::` or
+Asciidoctor derives through `Section#generate_id`: lower case, every character outside letters, marks (`\p{M}`),
+digits, `_`, `-`, space and `.` removed, space, `.` and `-` translated to `_`, every run of `_` squeezed to one, a
+trailing `_` removed, and the `_` prefix only when the id is non-empty and does not already begin with `_`; entity
+references and inline macros are reduced as Asciidoctor reduces them and `--` contributes an em dash the filter drops,
+so `_private fields` gives `_private_fields`, `a__b` gives `_a_b`, `Foo_ Bar` gives `_foo_bar`, `Pre-1.0 Notes`
+gives `_pre_1_0_notes`, `Three-Layer Analysis` gives `_three_layer_analysis`, `Intro.` gives `_intro`, `A &amp; B`
+gives `_a_b`, `!!!` gives the empty id, `See link:a.html[docs] now` gives `_see_docs_now`, `Foo -- bar` gives
+`_foobar`, a decomposed `e` plus U+0301 keeps its mark (`_cafe` with the mark), `Under_` gives `_under` and `Dash-`
+gives `_dash`, as real Asciidoctor 2.0.26 runs recorded in `pm-core/src/test/resources/asciidoc/section-ids.tsv`
+confirm; a repeated heading takes the next free `_<n>` suffix such as `_intro_2`; the document attributes `idprefix`,
+`idseparator` and `sectids` and attribute references in a heading title are outside the checker's scope, as ADR
+core-domain/006 records; the `anchor:` macro scan stops at any `Character.isWhitespace` including U+3000 and U+2028,
+wider than the former ASCII `\s` regex), a `link:`, `image::` or
 `include::` target missing inside the project root (`asciidoc.target`), a target whose confined resolution lies
 refused by confinement because it lies outside the roots or because a filesystem probe was denied (such as a directory
 the process may not search) reported as the warning `asciidoc.target-outside-roots` naming the target as written, never
@@ -450,14 +455,19 @@ and table delimiters are tracked in the same grammar the formatter's blank-line 
 house-rule list: `format.trailing-whitespace`, `format.final-newline`, `format.blank-line`, `format.tab-indent` and
 `format.line-ending`. Every changed content line is a warning finding with its rule; literal, listing and passthrough
 blocks keep their tabs and trailing whitespace verbatim, CRLF and lone CR line endings yield one `format.line-ending`
-finding per changed file naming the first line, and `format` and `check` report the same findings. A clean file is
-returned unchanged: a
-block title (`.Steps`, `.Table title`), a table cell line (including a cell specifier before the closing `|===`), a
-description-list term line (`Term::`) and a block-macro or conditional line (`image::x.png[]`, `include::p.adoc[]`,
-`ifdef::x[]`) are no paragraph, no blank line is inserted before the closing delimiter of a compound block (`====`,
-`****`, `____`, `--`) or between a wrapped list-item continuation line and the next item.
-`AsciidocFormatter.check(text, file)` is the `check` form: it returns the findings outcome and no formatted text, and
-writes nothing.
+finding per changed file naming the first line, and `format` and `check` report the same findings. The text of a file
+for which the formatter reports no finding is returned unchanged over the grammar `cleanFileIsUnchanged` and the
+extended `clean.adoc` cover: a block title (`.Steps`, `.Table title`), a table cell line (including a cell specifier
+before the closing `|===`, a quoted multi-character or non-ASCII `separator` such as `[separator="¦"]`, and the row
+lines of a `format=csv` or `format=dsv` table), a closing `|===` after a multi-line table cell, a list continuation
+`+` before a listing, literal, example or table block, a separator attribute line not followed by a table (it does
+not leak to a later table), a description-list term line (`Term:: value`, `Note:: see [x]`), a block-macro or
+conditional line (`image::x.png[]`, `include::p.adoc[]`, `ifdef::x[]`) and a prose line with `::` but no whitespace
+after it (`Note::see [x]`) as a paragraph are classified as the shared `BlockTracker` grammar reads them; no blank
+line is inserted before the closing delimiter of a compound block (`====`, `****`, `____`, `--`) or table, or
+between a wrapped list-item continuation line and the next item. `BlockTracker` holds the one table-cell grammar
+(style letters, punctuation and the separator) the formatter asks. `AsciidocFormatter.check(text, file)` is the
+`check` form: it returns the findings outcome and no formatted text, and writes nothing.
 
 `AsciidoctorInvocation.prepare(enrolment, file)` builds the `asciidoc.validate` argument vector per file,
 `<ruby> <asciidoctor> -v --failure-level=WARN -o /dev/null -- <file>`, from the enrolled Ruby interpreter and
