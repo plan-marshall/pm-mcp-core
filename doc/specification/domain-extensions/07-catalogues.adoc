@@ -98,7 +98,6 @@ descriptors keep one resource per record and an index file (<<catalogue-table>>)
 
 [#catalogue-merge]
 === Merge, Switch-Off and Provenance
-_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-45[PM-WATCH-EXT-45]_
 
 The effective record of a key is computed from the release upwards, level by level:
 
@@ -153,7 +152,6 @@ Each catalogue declares for every member whether it is *team-settable* or *opera
 
 [#catalogue-validation]
 === Validation
-_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-47[PM-WATCH-EXT-47]_
 
 * *Schema and validator*: each catalogue has a closed schema file of the module that reads it
   (link:../../adr/016-schemas-are-files-of-the-implementing-module.adoc[ADR 016]) and a hand-written validator of the

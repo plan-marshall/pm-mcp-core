@@ -119,8 +119,8 @@ machine state rather than admitting a start.
 `start.create-scope` before its first write
 (link:../../../doc/specification/state-catalogue/09-bootstrap-and-lessons.adoc#state-start.open[State Catalogue §
 `start.open`]; link:../../../doc/specification/state-catalogue/09-bootstrap-and-lessons.adoc#state-start.create[§
-`start.create`]; link:../../../doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#_configuration_recovery_guard[Phase
-Workflows § Configuration Recovery Guard]). The gate always decides the machine's onboarding through `SetupGate`
+`start.create`]; link:../../../doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#_planning_transition_guards_real_world_invariants[Phase
+Workflows § Planning Transition Guards, the `.marshall/config/` Recovery Guard]). The gate always decides the machine's onboarding through `SetupGate`
 (`machine_not_onboarded`), then the project's readiness (`project_not_ready`), then the configuration state
 (`config_dirty`, `config_invalid`, `format_outdated`, `format_newer`). The re-check adds the identifier free through
 `PlanLocationPort` (`plan_id_taken`; a tombstone `deleted` is taken), the lifecycle fact (`lifecycle_closed`), the
