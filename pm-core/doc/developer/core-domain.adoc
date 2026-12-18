@@ -421,7 +421,7 @@ named and numeric entity references and inline macros of the link, xref, mailto,
 Asciidoctor reduces those forms and `--` contributes an em dash the filter drops,
 so `_private fields` gives `_private_fields`, `a__b` gives `_a_b`, `Foo_ Bar` gives `_foo_bar`, `Pre-1.0 Notes`
 gives `_pre_1_0_notes`, `Three-Layer Analysis` gives `_three_layer_analysis`, `Intro.` gives `_intro`, `A &amp; B`
-gives `_a_b`, `!!!` gives the empty id, `See link:a.html[docs] now` gives `_see_docs_now`, `Foo -- bar` gives
+gives `_a_b`, `!!!` gives the empty id, `See link&#58;a.html[docs] now` gives `_see_docs_now`, `Foo -- bar` gives
 `_foobar`, a decomposed `e` plus U+0301 keeps its mark (`_cafe` with the mark), `Under_` gives `_under` and `Dash-`
 gives `_dash`, as real Asciidoctor 2.0.26 runs recorded in `pm-core/src/test/resources/asciidoc/section-ids.tsv`
 confirm; a repeated heading takes the next free `_<n>` suffix such as `_intro_2`; the document attributes `idprefix`,
@@ -431,8 +431,8 @@ wider than the former ASCII `\s` regex), a `link:`, `image::` or
 `include::` target missing inside the project root (`asciidoc.target`), a target whose confined resolution lies
 refused by confinement because it lies outside the roots reported as the warning `asciidoc.target-outside-roots`
 naming the target as written, never opened and with no existence check after the refusal — for a file target of `xref:`
-and of `<<file.adoc#id>>` as well, whose anchor is then not checked — while a missing inside target, an unparseable
-path, a `..` after a missing component and a path through a regular file such as `link:README.md/x[]` stay the error
+and of `&lt;&lt;file.adoc#id&gt;&gt;` as well, whose anchor is then not checked — while a missing inside target, an unparseable
+path, a `..` after a missing component and a path through a regular file such as `link&#58;README.md/x[]` stay the error
 `asciidoc.target` (the `xref:` forms the error `asciidoc.xref` for a missing document). A denied filesystem probe
 (`PROBE_DENIED`) carries the refused path through `PathConfinement.confineDetailed`: inside the roots it is the error
 `asciidoc.target` with its own "cannot be read inside the project root: the filesystem probe was denied" message,

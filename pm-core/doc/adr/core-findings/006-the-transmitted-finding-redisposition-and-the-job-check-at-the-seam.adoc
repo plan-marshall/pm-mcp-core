@@ -75,5 +75,5 @@ record port supplies the job's `executed_at` and cited result.
 
 * The plan `PLAN-CL-58` (`cl-58-security-calibration`), deliverable 5
 * `PLAN-CL-51` landing (`landings/PLAN-CL-51.md`), majors M1 and M2
-* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#findings-ledger-record-findings-jsonl[Store Schemas § Findings Ledger Record]
+* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store Schemas § Findings Ledger Record]
 * link:../../../../doc/specification/phase-workflows/04-finalize-step-bands.adoc[Phase Workflows § Unified Triage]
