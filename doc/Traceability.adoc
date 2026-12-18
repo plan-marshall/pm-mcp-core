@@ -697,7 +697,7 @@ link:../pm-providers/pm-provider-github/doc/adr/provider-github/005-the-base-bra
 link:../pm-providers/pm-provider-github/doc/adr/provider-github/006-the-rule-id-carrier-is-the-findings-rule-id-member.adoc[ADR provider-github/006],
 link:../pm-providers/pm-provider-github/doc/adr/provider-github/007-the-dismissal-is-refused-unless-the-first-instance-is-on-the-pull-request.adoc[ADR provider-github/007],
 link:../pm-core/doc/developer/core-config.adoc#_the_github_code_scanning_integration_key[`core.config` Developer Guide § The GitHub Code Scanning Integration Key],
-link:../pm-core/doc/adr/core-config/014-the-github-code-scanning-key-is-an-integration.adoc[ADR core-config/014]
+link:../pm-core/doc/adr/core-config/015-the-github-code-scanning-key-is-an-integration.adoc[ADR core-config/015]
 
 [#PM-WF-10]
 === PM-WF-10: Phase 1–4 Planning Invariants, Lane Ratchet & Artifact Gates
