@@ -18,6 +18,9 @@
     "canary"
   ],
   "properties": {
+    "$schema": {
+      "const": "https://cuioss.de/plan-marshall-mcp/schemas/verification-item.json"
+    },
     "schema_version": {
       "const": 1
     },
