@@ -30,7 +30,7 @@ import lombok.With;
  * rotated log (the rule is {@link AuditLog}'s).
  * <p>
  * The category, the outcome and the type of the scope are closed sets. The details are the fields of the event; a
- * value is a string, an integer, a boolean or a list of strings.
+ * value is a string, an integer, a boolean, a list of strings or a nested object of the same values.
  *
  * @param eventId   the id of the record: a lower-case UUID of version 7
  * @param prevHash  the SHA-256 of the previous canonical line, in lower-case hex
@@ -181,7 +181,8 @@ Scope scopeType, String scopeId, String actor, Outcome outcome, Map<String, Obje
      *
      * @throws NullPointerException     if a required component, a detail name or a detail value is {@code null}
      * @throws IllegalArgumentException if the event id or the hash breaks its form, the event or the actor is blank,
-     *                                  or a detail value is not a string, an integer, a boolean or a list of strings
+     *                                  or a detail value is not a string, an integer, a boolean, a list of strings or a
+     *                                  nested object of those values
      */
     public AuditRecord {
         requireForm(EVENT_ID, Objects.requireNonNull(eventId, "eventId"), "event_id");
@@ -232,9 +233,25 @@ Scope scopeType, String scopeId, String actor, Outcome outcome, Map<String, Obje
             case Integer number -> number.longValue();
             case Boolean flag -> flag;
             case List<?> items when items.stream().allMatch(String.class::isInstance) -> List.copyOf(items);
+            case Map<?, ?> map -> normalizedMap(name, map);
             default -> throw new IllegalArgumentException(
-                    "Detail '%s' is not a string, an integer, a boolean or a list of strings: %s".formatted(name,
-                            value));
+                    ("Detail '%s' is not a string, an integer, a boolean, a list of strings or a nested object of "
+                            + "those values: %s").formatted(name, value));
         };
+    }
+
+    private static Map<String, Object> normalizedMap(String name, Map<?, ?> map) {
+        if (map.isEmpty()) {
+            throw new IllegalArgumentException("Detail '%s' is an empty nested object".formatted(name));
+        }
+        var copy = new LinkedHashMap<String, Object>();
+        map.forEach((key, value) -> {
+            if (!(key instanceof String text)) {
+                throw new IllegalArgumentException(
+                        "Detail '%s' has a nested key that is not a string: %s".formatted(name, key));
+            }
+            copy.put(text, normalizedValue(name + "." + text, Objects.requireNonNull(value, name + "." + text)));
+        });
+        return Collections.unmodifiableMap(copy);
     }
 }

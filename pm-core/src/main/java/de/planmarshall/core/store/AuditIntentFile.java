@@ -89,7 +89,8 @@ record AuditIntentFile(Path file, LockKey lockKey) {
      *
      * @param transaction a transaction that holds the key of the store
      * @param owed        the owed records, in their order
-     * @throws IllegalArgumentException if a detail value of a record is not a string, an integer or a list of strings
+     * @throws IllegalArgumentException if a detail value is not a string, an integer, a list of strings or a nested
+     *                                  object of those
      * @throws UncheckedIOException     if the intent cannot be written
      */
     void write(LockTransaction transaction, List<AuditEvent> owed) {

@@ -190,10 +190,7 @@ Map<String, String> facts) {
                 acts.add(HoldActs.RETRY_NOW);
                 acts.add(HoldActs.RECYCLE_WORKER);
             }
-            case OVERDUE -> {
-                acts.add("observe_now");
-                acts.add("cancel_run");
-            }
+            case OVERDUE -> acts.addAll(OverdueActs.offeredActions());
             case CONDITION -> {
                 // its acts are the reason's dialogues of the clients, owed outside this record
             }

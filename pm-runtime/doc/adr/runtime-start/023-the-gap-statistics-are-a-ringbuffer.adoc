@@ -55,4 +55,4 @@ already declares. A heartbeat's statistics are a read for the dump header and th
 * link:../../../../doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-self-watch[Runtime Lifecycle
   Specification, Runtime Self-Watch]
 * Operator decision L5, 2026-11-28 ("use infrastructure from cui-java-tools")
-* Work package link:../../../../doc/plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`], task 4
+* Work package the package `stall-clocks-and-overdue-waits` (done), task 4
