@@ -301,6 +301,36 @@ class GitLabClientTest {
         }
 
         @Test
+        @DisplayName("reports a notes listing beyond the page bound as cut with ten page requests")
+        void notesBeyondTheBoundAreCut() {
+            int iid = number();
+            String target = mergeRequest(iid) + "/notes?sort=desc&order_by=created_at&per_page=100";
+            String nextBase = base + mergeRequest(iid).substring(1)
+                    + "/notes?sort=desc&order_by=created_at&per_page=100&page=";
+            for (int page = 1; page <= GitLabClient.MAX_LABEL_PAGES; page++) {
+                String pageTarget = page == 1 ? target : target + "&page=" + page;
+                on("GET", pageTarget, response(200, "[{\"id\":" + page + ",\"body\":\"note-" + page + "\"}]",
+                        Map.of("Link", "<" + nextBase + (page + 1) + ">; rel=\"next\"")));
+            }
+
+            var result = client.mergeRequestNotes(iid);
+
+            assertAll("the cut notes listing",
+                    () -> assertTrue(result.isOk(), "the cut notes read answers a list"),
+                    () -> assertFalse(result.complete(), "a listing beyond the bound is the cut outcome"),
+                    () -> assertEquals(GitLabClient.MAX_LABEL_PAGES, result.value().size(),
+                            "one note per read page is returned"),
+                    () -> assertEquals(GitLabClient.MAX_LABEL_PAGES, requests().size(),
+                            "the page bound ends the read after ten requests"),
+                    () -> assertEquals(GitLabClient.MAX_LABEL_PAGES,
+                            requests().stream().map(RecordedRequest::getTarget).distinct().count(),
+                            "ten distinct pages are requested"),
+                    () -> assertEquals(target, requests().getFirst().getTarget(), "the first page is requested first"),
+                    () -> assertEquals(target + "&page=" + GitLabClient.MAX_LABEL_PAGES,
+                            requests().getLast().getTarget(), "the read stops at the page bound"));
+        }
+
+        @Test
         @DisplayName("reports a failed first page")
         void failedFirstPage() {
             int missing = number();

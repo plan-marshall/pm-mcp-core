@@ -585,25 +585,91 @@ class GitHubClientTest {
                             "a post without id is a failure"));
         }
 
+        /** Contract: GitHub's comment page wire shape, 100 per page, ascending id within a page. */
+        private static String commentPage(int fromInclusive, int toInclusive) {
+            var rows = new java.util.ArrayList<String>();
+            for (int id = fromInclusive; id <= toInclusive; id++) {
+                rows.add("{\"id\":" + id + ",\"body\":\"comment-" + id + "\"}");
+            }
+            return "[" + String.join(",", rows) + "]";
+        }
+
+        private static List<String> ids(Result<List<GitHubClient.CommentRow>> result) {
+            return result.value().stream().map(GitHubClient.CommentRow::id).toList();
+        }
+
+        private static MockResponse pageWithLast(String body, String linkHeader) {
+            return new MockResponse.Builder().code(200).body(body)
+                    .addHeader("Content-Type", "application/json").addHeader("Link", linkHeader).build();
+        }
+
         @Test
-        @DisplayName("reports omitted middle comment pages as an incomplete read")
-        void omittedMiddleCommentPagesAreIncomplete() {
+        @DisplayName("reads the newest 100 comments from the last and previous pages, finding comment 200")
+        void newest100CommentsCoverLastAndPreviousPages() {
             int issue = number();
             String firstPage = issuePath(issue) + "/comments?per_page=100";
             String lastPage = baseUrl + "repos/" + owner + "/" + repository + "/issues/" + issue
                     + "/comments?per_page=100&page=3";
-            on("GET", firstPage, new MockResponse.Builder().code(200)
-                    .body("[{\"id\":1,\"body\":\"first\"}]")
-                    .addHeader("Content-Type", "application/json")
-                    .addHeader("Link", "<" + lastPage + ">; rel=\"last\"").build());
-            on("GET", issuePath(issue) + "/comments?per_page=100&page=3", json(200, "[{\"id\":3,\"body\":\"last\"}]"));
+            on("GET", firstPage, pageWithLast(commentPage(1, 100), "<" + lastPage + ">; rel=\"last\""));
+            on("GET", issuePath(issue) + "/comments?per_page=100&page=3", json(200, commentPage(201, 201)));
+            on("GET", issuePath(issue) + "/comments?per_page=100&page=2", json(200, commentPage(101, 200)));
 
             var result = client.issueComments(owner, repository, issue);
 
-            assertAll("the omitted middle pages",
-                    () -> assertTrue(result.isOk(), "the read still answers a comment list"),
-                    () -> assertFalse(result.complete(), "omitted middle pages make the read incomplete"),
-                    () -> assertEquals(2, result.value().size(), "the first and last page rows are returned"));
+            assertAll("the newest 100 comments",
+                    () -> assertTrue(result.isOk(), "the comment read succeeds"),
+                    () -> assertFalse(result.complete(), "a list beyond the bound is the cut outcome"),
+                    () -> assertEquals(100, result.value().size(), "the newest 100 comments are returned"),
+                    () -> assertEquals("201", ids(result).getFirst(), "the newest comment is first"),
+                    () -> assertEquals("200", ids(result).get(1), "comment 200 is covered"),
+                    () -> assertEquals("102", ids(result).getLast(), "the 100th newest comment is last"),
+                    () -> assertEquals(3, requests().size(), "the read costs three page requests"),
+                    () -> assertEquals(List.of(firstPage, "/repos/" + owner + "/" + repository + "/issues/" + issue
+                            + "/comments?per_page=100&page=3",
+                            "/repos/" + owner + "/" + repository + "/issues/" + issue
+                                    + "/comments?per_page=100&page=2"),
+                            requests().stream().map(RecordedRequest::getTarget).toList(),
+                            "the first, last and previous pages are requested"),
+                    () -> assertEquals(100, ids(result).stream().distinct().count(),
+                            "the result holds no duplicate comment"));
+        }
+
+        @Test
+        @DisplayName("a listing beyond the bound ends in the cut outcome with page and request counts")
+        void listingBeyondTheBoundIsCut() {
+            int issue = number();
+            String firstPage = issuePath(issue) + "/comments?per_page=100";
+            String lastPage = baseUrl + "repos/" + owner + "/" + repository + "/issues/" + issue
+                    + "/comments?per_page=100&page=12";
+            on("GET", firstPage, pageWithLast(commentPage(1, 100), "<" + lastPage + ">; rel=\"last\""));
+            on("GET", issuePath(issue) + "/comments?per_page=100&page=12", json(200, commentPage(1201, 1201)));
+            on("GET", issuePath(issue) + "/comments?per_page=100&page=11", json(200, commentPage(1101, 1200)));
+
+            var result = client.issueComments(owner, repository, issue);
+
+            assertAll("the cut comment listing",
+                    () -> assertTrue(result.isOk(), "the cut read still answers the newest comments"),
+                    () -> assertFalse(result.complete(), "more comments than the bound are the cut outcome"),
+                    () -> assertEquals(100, result.value().size(), "the newest 100 comments are returned"),
+                    () -> assertEquals("1201", ids(result).getFirst(), "the newest comment is first"),
+                    () -> assertEquals(3, requests().size(), "three page requests are made"),
+                    () -> assertEquals(3, requests().stream().map(RecordedRequest::getTarget).distinct().count(),
+                            "three distinct pages are requested for a twelve-page listing"));
+        }
+
+        @Test
+        @DisplayName("answers FAILED when the last link target is not a URI")
+        void malformedLastLinkIsFailed() {
+            int issue = number();
+            on("GET", issuePath(issue) + "/comments?per_page=100",
+                    pageWithLast("[]", "<http://[bad>; rel=\"last\""));
+
+            var result = client.issueComments(owner, repository, issue);
+
+            assertAll("the malformed last link",
+                    () -> assertEquals(Result.Outcome.FAILED, result.outcome(),
+                            "a malformed last link is a failed result"),
+                    () -> assertNull(result.value(), "a failed read carries no comment list"));
         }
     }
 

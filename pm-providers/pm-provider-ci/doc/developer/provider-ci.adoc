@@ -344,8 +344,10 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13]_
 (`<!-- plan-marshall:ci.pr-close -->`), never merges it and leaves its head branch alone. The comment is posted first and
 the pull request is closed afterwards; an already-closed pull request is `ALREADY_CLOSED`, a merged one is `REJECTED`
 and is not touched, and when still open a retry reads the comments newest-first first so it reuses the existing comment
-and posts no second one: GitLab notes read with `sort=desc&order_by=created_at`, GitHub through the `Link` `rel="last"`
-page (the newest page), whose answer is the page read. A marker comment is by construction among the newest, so the
+and posts no second one: GitLab notes read with `sort=desc&order_by=created_at` within the page bound, GitHub through
+the first page's `Link` `rel="last"` page and, when that last page holds fewer than 100 comments, the page before it,
+covering the newest 100 comments; a longer listing is the cut outcome (`complete=false`) and a malformed `rel="last"`
+target is `FAILED`, never a thrown exception. A marker comment is by construction among the newest, so the
 marked comment is posted and the pull request closed even when that newest-first read is cut and showed no marker
 (module ADR `provider-ci/021`). A comment that was posted and a close that failed is `COMMENT_POSTED_CLOSE_FAILED`. `cancelRun(RepositoryRef, String commitSha)` cancels the runs of one head commit that are
 still in progress or queued and answers the runs it cancelled, the runs that had already finished and the runs it could

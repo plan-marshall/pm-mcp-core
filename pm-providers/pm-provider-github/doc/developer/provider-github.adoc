@@ -333,10 +333,10 @@ repository's owner, so a fork's branch is addressed by its owner.
 `closePullRequest` reads the pull request's state first (`GET .../pulls/{n}`): a merged one is `REJECTED`, an
 already-closed one is `ALREADY_CLOSED`, and an open one reads bounded existing comments (`GET .../issues/{n}/comments`),
 posts the marked reason comment (`POST .../issues/{n}/comments`) if absent, and is then closed (`PATCH .../pulls/{n}`
-with `state: closed`). Both a closed state on retry and an existing marker comment avoid posting a second comment, while
-avoid posting a second comment, while a cut comment read without finding a matching marker posts nothing new and answers
-`COMMENT_POSTED_CLOSE_FAILED` with `null` comment id (if the cut read already found a matching marker, its id is reused
-and the close proceeds); a posted comment whose close failed is `COMMENT_POSTED_CLOSE_FAILED` (module ADR `provider-ci/021`).
+with `state: closed`). Both a closed state on retry and an existing marker comment avoid posting a second comment; the
+comment read covers the newest 100 comments newest-first, and a cut read with a marker reuses its id and closes, while
+a cut read without a marker posts the marked comment once and closes (the marker is by construction among the newest);
+a posted comment whose close failed is `COMMENT_POSTED_CLOSE_FAILED` (module ADR `provider-ci/021`).
 `cancelRun` reads `GET .../actions/runs?head_sha={sha}` and cancels each run of that head still in progress or queued
 (`POST .../actions/runs/{id}/cancel`); a finished run is reported as finished and a run of another head is filtered out.
 The permission sets are `GitHubOperation.PULL_REQUEST_CLOSE` and `GitHubOperation.RUNS_CANCEL`; the latter needs
@@ -484,9 +484,10 @@ PM-EXEC-5).
 is probed at `https://<host>/api/v3/meta` unauthenticated, HTTPS only, without following a cross-origin redirect, with a
 `200` or `401` accepted only on the meta document (`installed_version`) or the `X-GitHub-Enterprise-Version` header.
 
-`ci.pr-close` reads the comments newest-first through the `Link` `rel="last"` page (the newest 100 comments) and keeps
-the already-read first page beside it, so a marker on the first page survives a page rollover; a cut newest-first read
-that shows no marker posts the marked comment and closes (ADR `provider-ci/021`). `ci.org-repos` with a GitHub App installation credential is `COMPLETE` only when the read
+`ci.pr-close` reads the comments newest-first through the first page's `Link` `rel="last"` page and, when that last
+page holds fewer than 100 comments, the page before it, covering the newest 100 comments (a longer listing is the cut
+outcome, `complete=false`, and a malformed `rel="last"` target is `FAILED`); a cut newest-first read that shows no
+marker posts the marked comment and closes (ADR `provider-ci/021`). `ci.org-repos` with a GitHub App installation credential is `COMPLETE` only when the read
 proves the visible set is the whole set: the owner totals (both `public_repos` and `total_private_repos`) reach the list,
 or the installation's `GET /installation/repositories` answers `repository_selection: all` and its `total_count` is
 reached; a selected subset, an absent member and a list below the total stay `NOT_VISIBLE` (ADR `provider-ci/023`).
@@ -541,10 +542,11 @@ severity map, the positive-evidence base-branch exclusion in both instance list 
 instances list never passed, the PM-WATCH-PHASE-120 scenario, the ignored unconfigured tool, the second poll without a
 duplicate, analysis errors, code scanning not enabled, and the dismissal scenarios (every instance on the pull request,
 refused in both orders for an off-pull-request instance) of `== The GitHub Code Scanning Provider`.
-link:{test}/GitHubClientTest.java[`GitHubClientTest`] among them the code scanning reads: the recorded-shape alerts of
-two tools and an unconfigured tool, the instances carrying their references, the analyses and their error member, the
-refusals of a response without a required member, the distinction of code scanning not enabled from no alerts, and a
-page cap reported incomplete.
+link:{test}/GitHubClientTest.java[`GitHubClientTest`] among them the newest-100 comment read across the last and
+previous pages, the cut comment listing with its page and request counts, the malformed last link answering `FAILED`,
+the code scanning reads: the recorded-shape alerts of two tools and an unconfigured tool, the instances carrying their
+references, the analyses and their error member, the refusals of a response without a required member, the distinction
+of code scanning not enabled from no alerts, and a page cap reported incomplete.
 
 == Pitfalls
 

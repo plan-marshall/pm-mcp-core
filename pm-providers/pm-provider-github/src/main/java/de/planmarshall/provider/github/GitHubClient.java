@@ -144,6 +144,8 @@ public final class GitHubClient {
     private static final Set<Integer> MERGE_REFUSAL_STATUSES = Set.of(405, 409, 422);
     /** The {@code Link} relation carrying GitHub's last comment page (the newest comments). */
     private static final Pattern LAST_LINK = Pattern.compile("<([^>]+)>\\s*;[^,]*rel=\"?last\"?");
+    /** The newest comments one close-retry read covers (one page of 100); a longer list is the cut outcome. */
+    static final int NEWEST_COMMENT_BOUND = 100;
 
     static final String REVIEW_THREADS = document("review-threads");
     static final String RESOLVE_REVIEW_THREAD = document("resolve-review-thread");
@@ -682,17 +684,19 @@ public final class GitHubClient {
     }
 
     /**
-     * Lists recent comments on an issue or pull request newest-first ({@code GET
-     * /repos/{owner}/{repo}/issues/{number}/comments}): GitHub's list has no direction, so the read follows the
-     * {@code Link: rel="last"} page, which carries the newest comments, keeps the already-read first page beside it so
-     * a marker on the first page survives a page rollover, and returns each page in reverse (newest-first) order. A
-     * first page with no last link is the whole list (module ADR {@code provider-ci/021}).
+     * Lists the newest comments on an issue or pull request newest-first ({@code GET
+     * /repos/{owner}/{repo}/issues/{number}/comments}): GitHub's list has no direction, so the first page's
+     * {@code Link: rel="last"} page is read and, when that last page holds fewer than 100 comments, the page before
+     * it as well; the newest 100 comments of the list are returned in reverse (newest-first) order. A first page with
+     * no last link is the whole list (module ADR {@code provider-ci/021}). The read is bounded to the newest 100
+     * comments: a list serving more is the cut outcome ({@link Result#complete()} {@code false}).
      *
      * @param owner  the repository owner
      * @param name   the repository name
      * @param number the issue or pull request number
-     * @return the newest comments, with {@link Result#complete()} {@code true}; {@code FAILED} when the last-page link
-     *         lies outside the origin or a page is not a JSON array or an entry lacks its id
+     * @return the newest comments, with {@link Result#complete()} {@code true} only when the whole list fits the
+     *         bound; {@code FAILED} when the last-page link is malformed or lies outside the origin or a page is not a
+     *         JSON array or an entry lacks its id
      */
     @SuppressWarnings("java:S1075") // GitHub's fixed REST path grammar, not a configurable endpoint
     public Result<List<CommentRow>> issueComments(String owner, String name, int number) {
@@ -705,17 +709,25 @@ public final class GitHubClient {
         if (!firstPage.isOk()) {
             return firstPage;
         }
-        Optional<URI> last = lastPage(first);
-        if (last.isEmpty()) {
+        Result<Optional<URI>> last = lastPage(first);
+        if (!last.isOk()) {
+            return Result.of(Result.Outcome.FAILED, "the comment read's last link is not a URI");
+        }
+        if (last.value().isEmpty()) {
             if (first.header("link").isPresent()) {
                 return Result.of(Result.Outcome.FAILED, "the comment read carries no last page");
             }
             return firstPage;
         }
-        if (!http.endpoint().sameOrigin(last.get())) {
+        URI lastUri = last.value().get();
+        if (!http.endpoint().sameOrigin(lastUri)) {
             return Result.of(Result.Outcome.FAILED, "the comment read's last page lies outside the origin");
         }
-        Response lastResponse = http.get(last.get().toString());
+        Optional<Integer> page = pageNumber(lastUri);
+        if (page.isPresent() && page.get() <= 1) {
+            return Result.ok(firstPage.value(), true);
+        }
+        Response lastResponse = http.get(lastUri.toString());
         if (!lastResponse.isOk()) {
             return Result.failed(lastResponse);
         }
@@ -724,43 +736,77 @@ public final class GitHubClient {
             return lastPage;
         }
         var comments = new ArrayList<>(lastPage.value());
-        comments.addAll(firstPage.value());
-        return Result.ok(List.copyOf(comments), coversWholeList(last.get()));
+        if (comments.size() < NEWEST_COMMENT_BOUND && page.isPresent()) {
+            int previousNumber = page.get() - 1;
+            List<CommentRow> older;
+            if (previousNumber <= 1) {
+                older = firstPage.value();
+            } else {
+                Optional<URI> previousUri = withPage(lastUri, previousNumber);
+                if (previousUri.isEmpty()) {
+                    return Result.ok(List.copyOf(comments), false);
+                }
+                Response previousResponse = http.get(previousUri.get().toString());
+                if (!previousResponse.isOk()) {
+                    return Result.failed(previousResponse);
+                }
+                Result<List<CommentRow>> previous = commentRows(previousResponse.body());
+                if (!previous.isOk()) {
+                    return previous;
+                }
+                older = previous.value();
+            }
+            int room = NEWEST_COMMENT_BOUND - comments.size();
+            comments.addAll(older.subList(0, Math.min(room, older.size())));
+        }
+        return Result.ok(List.copyOf(comments), false);
     }
 
-    /**
-     * @param last the {@code rel="last"} page URI
-     * @return whether the last page is the second page (the first and last pages then cover the whole list); a later
-     *         page, a cursor without a page number or a malformed page number leaves pages omitted and is incomplete
-     */
-    private static boolean coversWholeList(URI last) {
-        String query = last.getRawQuery();
+    private static Optional<Integer> pageNumber(URI uri) {
+        String query = uri.getRawQuery();
         if (query == null) {
-            return false;
+            return Optional.empty();
         }
         for (String pair : query.split("&")) {
             if (pair.startsWith("page=")) {
                 try {
-                    return Integer.parseInt(pair.substring("page=".length())) <= 2;
+                    return Optional.of(Integer.parseInt(pair.substring("page=".length())));
                 } catch (NumberFormatException _) {
-                    return false;
+                    return Optional.empty();
                 }
             }
         }
-        return false;
+        return Optional.empty();
+    }
+
+    private static Optional<URI> withPage(URI uri, int page) {
+        String replaced = uri.toString().replaceAll("([?&])page=\\d+", "$1page=" + page);
+        try {
+            return Optional.of(URI.create(replaced));
+        } catch (IllegalArgumentException _) {
+            return Optional.empty();
+        }
     }
 
     /**
      * @param answer one page answer
-     * @return the {@code rel="last"} URI of the {@code Link} header, empty when the answer carries no last link
+     * @return the {@code rel="last"} URI of the {@code Link} header, empty when the answer carries no last link;
+     *         {@code FAILED} when the target is no URI
      */
-    private static Optional<URI> lastPage(ResponseWithHeaders answer) {
+    private static Result<Optional<URI>> lastPage(ResponseWithHeaders answer) {
         Optional<String> link = answer.header("link");
         if (link.isEmpty()) {
-            return Optional.empty();
+            return Result.ok(Optional.empty());
         }
         Matcher matcher = LAST_LINK.matcher(link.get());
-        return matcher.find() ? Optional.of(URI.create(matcher.group(1))) : Optional.empty();
+        if (!matcher.find()) {
+            return Result.ok(Optional.empty());
+        }
+        try {
+            return Result.ok(Optional.of(URI.create(matcher.group(1))));
+        } catch (IllegalArgumentException _) {
+            return Result.of(Result.Outcome.FAILED, "the comment read's last link is not a URI");
+        }
     }
 
     private static Result<List<CommentRow>> commentRows(String body) {
