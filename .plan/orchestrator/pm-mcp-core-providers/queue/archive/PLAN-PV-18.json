@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-PV-18",
+  "slug": "github-corrections",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-pv-18-github-corrections",
+  "pr": "1075",
+  "landing": "landings/PLAN-PV-18.md",
+  "seq": 18
+}
