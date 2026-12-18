@@ -1,4 +1,4 @@
-= ADR 014: The GitHub Code Scanning Key Is an Integration With a Non-Empty Tools List
+= ADR 015: The GitHub Code Scanning Key Is an Integration With a Non-Empty Tools List
 :nofooter:
 
 == Status

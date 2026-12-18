@@ -1833,26 +1833,131 @@ class GitHubCiProviderTest {
                         "exactly one follow-up read follows the refusal"));
     }
 
-    @ParameterizedTest(name = "{0} / {1} is {2}")
-    @DisplayName("ci.merge classifies a BLOCKED state from the review decision and the head check rollup")
-    @CsvSource(nullValues = "NONE", value = {"REVIEW_REQUIRED, NONE, review_required", "APPROVED, PENDING, checks_pending",
-            "APPROVED, EXPECTED, checks_pending", "APPROVED, FAILURE, checks_failed", "APPROVED, ERROR, checks_failed",
-            "NONE, NONE, blocked", "NONE, SUCCESS, blocked"})
-    // the review-decision and rollup-state names are GitHub's GraphQL wire format; the third cell is the wire name
-    void mergeBlockedRefusalFromObservationMembers(@Nullable String reviewDecision, @Nullable String rollupState,
-            String expected, MockWebServer server) {
+    /** Contract: GitHub's GraphQL CheckRun member names and value spellings for a context node. */
+    private static Map<String, Object> checkRunNode(boolean required, String status, @Nullable String conclusion) {
+        var node = new LinkedHashMap<String, Object>();
+        node.put("__typename", "CheckRun");
+        node.put("name", "check-" + comment());
+        node.put("status", status);
+        if (conclusion != null) {
+            node.put("conclusion", conclusion);
+        }
+        node.put("isRequired", required);
+        return node;
+    }
+
+    /** Contract: GitHub's GraphQL StatusContext member names and state spellings for a context node. */
+    private static Map<String, Object> statusContextNode(boolean required, String state) {
+        var node = new LinkedHashMap<String, Object>();
+        node.put("__typename", "StatusContext");
+        node.put("context", "ci/" + comment());
+        node.put("state", state);
+        node.put("isRequired", required);
+        return node;
+    }
+
+    /**
+     * The GraphQL observation answer of a BLOCKED pull request with the check rollup contexts and each context's
+     * required flag; the member names are GitHub's GraphQL wire format.
+     */
+    private static MockResponse observationWithChecks(@Nullable String reviewDecision, String rollupState,
+            List<Map<String, Object>> nodes) {
+        var rollup = new LinkedHashMap<String, Object>();
+        rollup.put("state", rollupState);
+        var contexts = new LinkedHashMap<String, Object>();
+        contexts.put("pageInfo", Map.of("hasNextPage", false));
+        contexts.put("nodes", nodes);
+        rollup.put("contexts", contexts);
+        var pullRequest = new LinkedHashMap<String, Object>();
+        pullRequest.put("state", "OPEN");
+        pullRequest.put("baseRefName", "main");
+        pullRequest.put("headRefOid", "head");
+        pullRequest.put("mergeStateStatus", "BLOCKED");
+        if (reviewDecision != null) {
+            pullRequest.put("reviewDecision", reviewDecision);
+        }
+        pullRequest.put("commits",
+                Map.of("nodes", List.of(Map.of("commit", Map.of("statusCheckRollup", rollup)))));
+        pullRequest.put("mergeQueueEntry", null);
+        pullRequest.put("mergeCommit", null);
+        return json(200, Map.of("data", Map.of("repository", Map.of("pullRequest", pullRequest))));
+    }
+
+    private void assertBlockedRefusal(MockResponse observationAnswer, MergeRefusal expected, MockWebServer server) {
         primeMerge(405, "Pull Request is not mergeable");
-        graphqlQueue.add(observation("OPEN", "BLOCKED", "head", reviewDecision, rollupState));
+        graphqlQueue.add(observationAnswer);
 
         var result = tokenProvider(server, CLASSIC_TOKEN).merge(PULL_REQUEST, comment(), MergeMethod.SQUASH);
 
-        assertAll("the blocked refusal",
+        assertAll("the blocked refusal " + expected,
                 () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
                         "the refusal is not mergeable"),
-                () -> assertEquals(MergeRefusal.valueOf(expected.toUpperCase(Locale.ROOT)),
-                        result.value().refusal(), "the observation's members decide the blocked class"),
+                () -> assertEquals(expected, result.value().refusal(),
+                        "the observation's required checks decide the class"),
                 () -> assertEquals(2, server.getRequestCount(),
                         "exactly one follow-up read follows the refusal"));
+    }
+
+    @Test
+    @DisplayName("a BLOCKED pull request with a required pending check reads checks_pending")
+    void mergeBlockedRequiredPendingCheckIsPending(MockWebServer server) {
+        assertBlockedRefusal(observationWithChecks(null, "PENDING",
+                List.of(checkRunNode(true, "IN_PROGRESS", null))), MergeRefusal.CHECKS_PENDING, server);
+    }
+
+    @Test
+    @DisplayName("a BLOCKED pull request with a required expected status reads checks_pending")
+    void mergeBlockedRequiredExpectedStatusIsPending(MockWebServer server) {
+        assertBlockedRefusal(observationWithChecks("APPROVED", "PENDING",
+                List.of(statusContextNode(true, "EXPECTED"))), MergeRefusal.CHECKS_PENDING, server);
+    }
+
+    @Test
+    @DisplayName("a BLOCKED pull request with a required failing check reads checks_failed")
+    void mergeBlockedRequiredFailingCheckIsFailed(MockWebServer server) {
+        assertBlockedRefusal(observationWithChecks(null, "FAILURE",
+                List.of(checkRunNode(true, "COMPLETED", "FAILURE"))), MergeRefusal.CHECKS_FAILED, server);
+    }
+
+    @Test
+    @DisplayName("a BLOCKED pull request with a required errored status reads checks_failed")
+    void mergeBlockedRequiredErroredStatusIsFailed(MockWebServer server) {
+        assertBlockedRefusal(observationWithChecks("APPROVED", "ERROR",
+                List.of(statusContextNode(true, "ERROR"))), MergeRefusal.CHECKS_FAILED, server);
+    }
+
+    @Test
+    @DisplayName("a non-required pending check masks no other blocker and reads blocked")
+    void mergeBlockedNonRequiredPendingCheckIsBlocked(MockWebServer server) {
+        assertBlockedRefusal(observationWithChecks(null, "PENDING",
+                List.of(checkRunNode(false, "IN_PROGRESS", null))), MergeRefusal.BLOCKED, server);
+    }
+
+    @Test
+    @DisplayName("a non-required failing check masks no other blocker and reads blocked")
+    void mergeBlockedNonRequiredFailingCheckIsBlocked(MockWebServer server) {
+        assertBlockedRefusal(observationWithChecks("APPROVED", "FAILURE",
+                List.of(checkRunNode(false, "COMPLETED", "FAILURE"))), MergeRefusal.BLOCKED, server);
+    }
+
+    @Test
+    @DisplayName("a BLOCKED pull request with no required check at all reads blocked")
+    void mergeBlockedNoRequiredCheckIsBlocked(MockWebServer server) {
+        assertBlockedRefusal(observationWithChecks(null, "PENDING", List.of()), MergeRefusal.BLOCKED, server);
+    }
+
+    @Test
+    @DisplayName("a source that does not name the required checks reads blocked")
+    void mergeBlockedSourceWithoutRequiredChecksIsBlocked(MockWebServer server) {
+        assertBlockedRefusal(observation("OPEN", "BLOCKED", "head", "APPROVED", "PENDING"), MergeRefusal.BLOCKED,
+                server);
+    }
+
+    @Test
+    @DisplayName("the review decision keeps its precedence over a required pending check")
+    void mergeBlockedReviewDecisionKeepsPrecedence(MockWebServer server) {
+        assertBlockedRefusal(observationWithChecks("REVIEW_REQUIRED", "PENDING",
+                List.of(checkRunNode(true, "IN_PROGRESS", null))), MergeRefusal.REVIEW_REQUIRED, server);
     }
 
     @Test
