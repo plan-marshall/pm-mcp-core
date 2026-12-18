@@ -69,16 +69,18 @@ class ConfigFileKindPinTest {
      * {@code consents.schema.json} (the three speech consent kinds and the provider binding) and
      * {@code job-record.schema.json} (the {@code speech} kind, its {@code s} id prefix and its machine-scope rule) in
      * place under version 1 per PLAN-CL-74, and for the {@code finding_type} member and {@code mutation} source value
-     * of {@code finding-record.schema.json} in place under version 1 per PLAN-CL-52 deliverable 3 (R13, H22); in place
-     * under version 1 for {@code change-ledger-record.schema.json} (build-only member rules and {@code modules}, ADR
-     * core-store/121) and {@code job-record.schema.json} ({@code uncovered_changes.reason} {@code not_computed}, ADR
-     * core-build/019); and for {@code build-system-v1.schema.json} added, {@code fact-module-discovery.schema.json}
-     * opened, {@code job-record.schema.json} ({@code template_source}) and {@code domain-descriptor-v1.schema.json}
-     * (kit label and provides grammars, build-system id grammar) changed in place under version 1 by PLAN-AR-15.
+     * of {@code finding-record.schema.json} in place under version 1 per PLAN-CL-52 deliverable 3 (R13, H22); in
+     * place under version 1 for {@code change-ledger-record.schema.json} (build-only member rules and {@code modules},
+     * ADR core-store/121) and {@code job-record.schema.json} ({@code uncovered_changes.reason} {@code not_computed},
+     * ADR core-build/019), and for the two sanity-check team-file schemas {@code sanity-dependencies.schema.json} and
+     * {@code sanity-markers.schema.json} added at version 1 by PLAN-CL-57; and for {@code build-system-v1.schema.json}
+     * added, {@code fact-module-discovery.schema.json} opened, {@code job-record.schema.json} ({@code template_source})
+     * and {@code domain-descriptor-v1.schema.json} (kit label and provides grammars, build-system id grammar) changed
+     * in place under version 1 by PLAN-AR-15.
      */
-    private static final String PIN = "119fea60a08c6c5939db5c651c5daf5a6cfe959e758b753c08de2dbcfa5f9d1a";
+    private static final String PIN = "fd375730afe0cc6215d84e935aa676b359672644db90b255c469130acb96753e";
 
-    private static final int COUNT = 73;
+    private static final int COUNT = 75;
 
     private static final Pattern FORMAT_VERSION = Pattern.compile(
             "\"format_version\"\\s*:\\s*\\{[^}]*?\"const\"\\s*:\\s*(\\d+)", Pattern.DOTALL);
