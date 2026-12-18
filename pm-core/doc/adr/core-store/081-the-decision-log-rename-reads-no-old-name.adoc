@@ -20,8 +20,8 @@ request wrote no reader of an old name, and no ADR recorded that it did not. The
 
 == Decision
 
-* `IntentCodec` reads `choices` and the decider values of `DeciderKind` only (then `IntentRecord.Decider`; ADR
-  core-store/126 replaced it with the one closed set). A record that still carries
+* `IntentCodec` reads `choices` and the decider values of `DeciderKind` only (ADR core-store/126 replaced the former
+  `IntentRecord.Decider` with one closed set). A record that still carries
   `decisions`, or a choice whose decider is `model`, is refused whole, the refusal naming the member or the value, as
   every undeclared member of the strict reader is (standing rule R13; no backward-compatibility shims before 1.0). The
   format version stays 1.
@@ -43,7 +43,8 @@ request wrote no reader of an old name, and no ADR recorded that it did not. The
 == Consequences
 
 * An `intent.json` written before #427 is refused, not read; the refusal names `decisions` or the value `model`.
-* `doc/plans/decision-log-renames.adoc` is corrected to say the old names are refused, not read.
+* The work package `decision-log-renames` records that the old names are refused, not read; its package file is later
+  deleted by PLAN-CL-32 deliverable 4.
 * An empty or arbitrary `repairs` string is stored as given; nothing checks that it names a landed plan.
 
 == Source

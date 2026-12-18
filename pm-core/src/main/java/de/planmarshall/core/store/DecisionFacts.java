@@ -23,7 +23,7 @@ import de.planmarshall.core.toon.ToonEncoder;
 import de.planmarshall.core.toon.ToonValue;
 
 /**
- * The facts snapshots {@code decision-facts/<facts_digest>.toon} of a scope's store (and
+ * The facts snapshots {@code decision-facts/<facts_digest>.toon} of a plan or epic scope's store (and
  * {@code workspace/decision-facts/<facts_digest>.toon} for the workspace scope; Store Schemas § Decision Log, Facts
  * Snapshot): the facts of a judgment decision written once per distinct content, where {@code facts_digest} is the
  * SHA-256 of the canonical TOON text the file holds.
@@ -84,8 +84,11 @@ public final class DecisionFacts {
     public static Snapshot write(ScopeTransaction transaction, ToonValue facts) {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(facts, "facts");
-        if (transaction.scope().type() == JournalScopeType.LESSONS) {
-            throw new IllegalArgumentException("The lesson store has no decision facts");
+        var type = transaction.scope().type();
+        if (type != JournalScopeType.PLAN && type != JournalScopeType.EPIC
+                && type != JournalScopeType.WORKSPACE) {
+            throw new IllegalArgumentException(
+                    "A decision facts snapshot lives in a plan, epic or workspace scope, not " + type.wireName());
         }
         var toon = ToonEncoder.encode(facts);
         var bytes = toon.getBytes(StandardCharsets.UTF_8);

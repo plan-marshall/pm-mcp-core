@@ -187,6 +187,21 @@ class WorkflowStatusStoreTest {
         }
 
         @Test
+        @DisplayName("a transaction of another scope cannot write the status")
+        void wrongScopeTransactionIsRefused() throws Exception {
+            var epic = JournalScope.epic(base, PROJECT, "epic-" + CoreGenerators.lowerCaseWords(3, 12).next());
+            Files.createDirectories(epic.journalFile().getParent());
+            var status = planStatus(MERGE_GATE);
+
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(epic.lockKey());
+                var write = ScopeTransaction.open(transaction, epic, audit, CLOCK);
+                assertThrows(IllegalArgumentException.class, () -> store.write(write, status),
+                        "a transaction of another scope should be refused");
+            }
+        }
+
+        @Test
         @DisplayName("each scope type keeps its status in its metadata directory (the paths are the layout contract)")
         void storePaths() {
             var root = LockKey.projectStore(base, PROJECT);

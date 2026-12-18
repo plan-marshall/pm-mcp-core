@@ -127,4 +127,28 @@ class DecisionRecordBuilderContractTest {
                         () -> decided.toBuilder().decisionId("D-1").build(),
                         "a decision id with fewer than four digits should be refused"));
     }
+
+    @Test
+    @DisplayName("the decider's members are refused outside the context their kind describes")
+    void deciderMembersAreRefusedOutsideTheirContext() {
+        var decided = DecisionRecordCodecTest.decided(DeciderKind.ROLE);
+        var corrected = DecisionRecordCodecTest.corrected();
+        var waiverOnDecided = Decider.builder().kind(DeciderKind.OPERATOR).waiverId("W-1").build();
+        var waiverOnReverted = Decider.builder().kind(DeciderKind.OPERATOR).waiverId("W-1").build();
+        var answerOnCorrected = Decider.builder().kind(DeciderKind.OPERATOR).channel(DecisionRecord.Channel.CLI)
+                .answer(DecisionRecord.AnswerKind.CHOSEN).build();
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> decided.toBuilder().decider(waiverOnDecided).build(),
+                        "a waived operator decider is refused on a decided line"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> corrected.toBuilder().cause(DecisionRecord.Cause.REVERTED).decider(waiverOnReverted)
+                                .build(),
+                        "a waiver is refused with a cause other than overridden"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> corrected.toBuilder().cause(DecisionRecord.Cause.OVERRIDDEN).decider(answerOnCorrected)
+                                .ref(null).build(),
+                        "operator answer members are refused on a corrected line"));
+    }
 }

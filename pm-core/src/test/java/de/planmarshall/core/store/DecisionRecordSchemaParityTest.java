@@ -12,12 +12,17 @@ package de.planmarshall.core.store;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -136,6 +141,94 @@ class DecisionRecordSchemaParityTest {
                 () -> assertEquals("https://cuioss.de/plan-marshall-mcp/schemas/decision-record.json",
                         schema.get("$id"), "the schema id should stay"),
                 () -> assertEquals(1, schemaMember("format_version").get("const"), "the schema format version stays 1"));
+    }
+
+    @Test
+    @DisplayName("the schema's bounds on the decided members are the record's bounds")
+    void decidedMemberBoundsEqualSchema() {
+        var properties = SchemaParity.object(schema().get("properties"));
+        var definitions = SchemaParity.object(schema().get("$defs"));
+        var decisionIdPattern = pattern(SchemaParity.object(definitions.get("decision_id")));
+        var confidence = SchemaParity.object(properties.get("confidence"));
+        var minConfidence = ((Number) confidence.get("minimum")).intValue();
+        var maxConfidence = ((Number) confidence.get("maximum")).intValue();
+        var choiceMax = ((Number) SchemaParity.object(properties.get("choice")).get("maxLength")).intValue();
+        var rationaleMax = ((Number) SchemaParity.object(properties.get("rationale")).get("maxLength")).intValue();
+        var deciderProperties = SchemaParity.object(SchemaParity.object(definitions.get("decider"))
+                .get("properties"));
+        var voteMax = ((Number) SchemaParity.object(deciderProperties.get("votes")).get("maxItems")).intValue();
+        var evidenceProperties = SchemaParity.object(SchemaParity.object(properties.get("evidence"))
+                .get("properties"));
+        var urisMax = ((Number) SchemaParity.object(evidenceProperties.get("uris")).get("maxItems")).intValue();
+        var base = DecisionRecordCodecTest.decided(DeciderKind.QUORUM);
+        var oneVote = base.decider().votes().getFirst();
+        var maxVotes = Collections.nCopies(voteMax, oneVote);
+        var tooManyVotes = Collections.nCopies(voteMax + 1, oneVote);
+
+        assertAll(
+                () -> assertTrue(decisionIdPattern.matcher("D-0001").matches(),
+                        "the schema decision id pattern should admit D-0001"),
+                () -> assertFalse(decisionIdPattern.matcher("D-1").matches(),
+                        "the schema decision id pattern should refuse D-1"),
+                () -> assertFalse(decisionIdPattern.matcher("D-12345678").matches(),
+                        "the schema decision id pattern should refuse eight digits"),
+                () -> assertEquals("D-0001", base.decisionId(),
+                        "the fixture decision id should stay in the pattern"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> base.toBuilder().decisionId("D-1").build(),
+                        "the record should refuse the short decision id"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> base.toBuilder().decisionId("D-12345678").build(),
+                        "the record should refuse the long decision id"),
+                () -> assertEquals(0, minConfidence, "the schema confidence minimum stays 0"),
+                () -> assertEquals(100, maxConfidence, "the schema confidence maximum stays 100"),
+                () -> assertEquals(minConfidence,
+                        base.toBuilder().confidence(minConfidence).build().confidence(),
+                        "the record should accept the schema minimum confidence"),
+                () -> assertEquals(maxConfidence,
+                        base.toBuilder().confidence(maxConfidence).build().confidence(),
+                        "the record should accept the schema maximum confidence"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> base.toBuilder().confidence(minConfidence - 1).build(),
+                        "the record should refuse below the schema confidence minimum"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> base.toBuilder().confidence(maxConfidence + 1).build(),
+                        "the record should refuse above the schema confidence maximum"),
+                () -> assertEquals(choiceMax,
+                        base.toBuilder().choice("x".repeat(choiceMax)).build().choice().length(),
+                        "the record should accept the schema choice maximum"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> base.toBuilder().choice("x".repeat(choiceMax + 1)).build(),
+                        "the record should refuse the choice above maximum"),
+                () -> assertEquals(rationaleMax,
+                        base.toBuilder().rationale("x".repeat(rationaleMax)).build().rationale().length(),
+                        "the record should accept the schema rationale maximum"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> base.toBuilder().rationale("x".repeat(rationaleMax + 1)).build(),
+                        "the record should refuse the rationale above maximum"),
+                () -> assertEquals(voteMax,
+                        base.toBuilder().decider(DecisionRecord.Decider.builder().kind(DeciderKind.QUORUM)
+                                .votes(maxVotes).build()).build().decider().votes().size(),
+                        "the record should accept the schema votes maximum"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> base.toBuilder().decider(DecisionRecord.Decider.builder().kind(DeciderKind.QUORUM)
+                                .votes(tooManyVotes).build()).build(),
+                        "the record should refuse votes above the schema maximum"),
+                () -> assertEquals(urisMax,
+                        base.toBuilder().evidence(new DecisionRecord.Evidence(null,
+                                IntStream.range(0, urisMax)
+                                        .mapToObj(index -> "pm://plan/p/" + index).toList())).build()
+                                .evidence().uris().size(),
+                        "the record should accept the schema uris maximum"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> base.toBuilder().evidence(new DecisionRecord.Evidence(null,
+                                IntStream.range(0, urisMax + 1)
+                                        .mapToObj(index -> "pm://plan/p/" + index).toList())).build(),
+                        "the record should refuse the uris above maximum"));
+    }
+
+    private static Pattern pattern(Map<?, ?> declaration) {
+        return Pattern.compile(String.valueOf(declaration.get("pattern")));
     }
 
     private static Map<?, ?> schemaMember(String name) {

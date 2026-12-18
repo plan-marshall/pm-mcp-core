@@ -81,6 +81,7 @@ public final class WorkflowStatusStore {
     public void write(ScopeTransaction transaction, WorkflowStatus status) {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(status, "status");
+        requireOwnScope(transaction);
         requireOwnScope(transaction, status);
         transaction.replace(storePath, WorkflowStatusCodec.write(status));
     }

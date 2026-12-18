@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -217,13 +218,35 @@ class DecisionFactsTest {
     @Test
     @DisplayName("a snapshot not referenced by a decision is kept")
     void unreferencedSnapshotIsKept() {
-        var snapshot = writeSnapshot(facts(), true);
-
-        var later = writeSnapshot(facts(), true);
+        var first = writeSnapshot(facts(), true);
+        var second = writeSnapshot(ToonObject.builder().add("question", "Q-777")
+                .add("option", Generators.letterStrings(5, 20).next()).add("extra", "other").build(), true);
 
         assertAll(
-                () -> assertTrue(Files.exists(snapshot.file()),
-                        "an unreferenced snapshot should be kept"),
-                () -> assertTrue(Files.exists(later.file()), "the later snapshot should exist too"));
+                () -> assertTrue(Files.exists(first.file()), "an unreferenced snapshot should be kept"),
+                () -> assertTrue(Files.exists(second.file()), "the second snapshot should be kept too"),
+                () -> assertFalse(Files.exists(scope.resolve("decision-log.jsonl")),
+                        "no decision log should exist to reference the snapshots"));
+    }
+
+    @Test
+    @DisplayName("a machine or lesson scope is refused a decision facts snapshot")
+    void machineScopeIsRefused() throws Exception {
+        var machine = JournalScope.machine(base);
+        Files.createDirectories(machine.journalFile().getParent());
+        var lessons = JournalScope.lessons(base, PROJECT);
+        Files.createDirectories(lessons.journalFile().getParent());
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class, () -> writeIn(machine), "machine scope refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> writeIn(lessons), "lessons scope refused"));
+    }
+
+    private void writeIn(JournalScope other) {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(other.lockKey());
+            var write = ScopeTransaction.open(transaction, other, audit, CLOCK);
+            DecisionFacts.write(write, facts());
+        }
     }
 }

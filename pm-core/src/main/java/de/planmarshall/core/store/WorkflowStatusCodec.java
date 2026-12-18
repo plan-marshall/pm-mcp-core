@@ -84,8 +84,9 @@ import de.planmarshall.core.store.WorkflowStatus.TaskEntry;
  * the last two as {@code null} when
  * unset, {@code ci_waits} only when it holds a wait record, {@code title}, {@code terminal_reason} and
  * {@code setup_aspect} always, as {@code null} for a scope that
- * carries none, {@code created_at} and {@code phase_entered_at} always as the instants they hold, and
- * {@code outline_loop_backs}, {@code policy_counters} and {@code waiver_requests} (as {@code []} when no
+ * carries none, {@code created_at} and {@code phase_entered_at} always as the instants they hold,
+ * {@code counters} and {@code amendments} when they hold any entry (omitted when empty, as an absent one reads
+ * empty), and {@code outline_loop_backs}, {@code policy_counters} and {@code waiver_requests} (as {@code []} when no
  * request was filed) for plan scopes only. A waiver request is written with every member, an unset one as
  * {@code null}. A document in that form round-trips byte for byte.
  *
