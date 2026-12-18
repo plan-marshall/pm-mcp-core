@@ -5225,7 +5225,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/Asciidoc
 
 Documentation: link:../pm-core/doc/developer/core-domain.adoc#_documentation_domain_verbs[Core Domain Developer Guide §
 Documentation Domain Verbs],
-link:../pm-core/doc/adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006]
+link:../pm-core/doc/adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006],
+link:../doc/implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-50[Implementation Watch § PM-WATCH-EXT-50]
 
 [#PM-EXT-2]
 === PM-EXT-2: Provenance-Preserving Edge Derivation & Path Attribution Merges

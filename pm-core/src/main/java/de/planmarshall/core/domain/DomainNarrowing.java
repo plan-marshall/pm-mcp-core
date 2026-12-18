@@ -28,7 +28,8 @@ import lombok.experimental.UtilityClass;
  * needs — or when the detection carried evidence for it and was not over-provisioned. It never removes a domain with
  * deliverable evidence: a domain below the top score that deliverable paths match survives, and the narrowing exists
  * only to remove the over-provisioning of a zero-match or tied detection. The provenance rows of a retained domain are
- * the deliverable evidence of that domain beside the plan's recorded rows. The result is a plain
+ * the deliverable evidence of that domain beside the plan's recorded rows, with the floor's {@code always_on} row
+ * kept where the domain is on the floor and kept on narrative or glob evidence. The result is a plain
  * {@link DomainDetection}; it carries {@code over_provisioned_resolve} exactly where the deliverables' footprint
  * supports no selection, so a pass that could remove nothing because nothing was supported leaves the set marked, and
  * a result that rests on the floor alone — no match and no recorded domain — keeps the {@code floor_only} mark.
@@ -103,7 +104,10 @@ public final class DomainNarrowing {
             return deliverableEvidence(detector, domainId, deliverablePaths);
         }
         if (!detected.overProvisioned() && hasEvidence(detected, domainId)) {
-            return detected.matchesOf(domainId).stream().filter(DomainMatch::matched).toList();
+            return detected.matchesOf(domainId).stream()
+                    .filter(match -> match.source() == DomainMatch.Source.ALWAYS_ON
+                            || match.matched() && match.source() != DomainMatch.Source.RECORDED)
+                    .toList();
         }
         return evidenceRows;
     }
