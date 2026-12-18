@@ -870,7 +870,12 @@ When `buildNotNecessary` holds, the verdict is `EXEMPT`. When `worktree_sha` mat
 `diffPathsSinceHead ∪ dirtyPathsNow ∪ latest.dirtyPaths()` routes as `BuildClass.NONE` through `RoutePrecedence`, and
 otherwise returns `STALE` (`tree_modified_since_build` naming the modifying paths, while `last_build_failed` and other
 stale reasons keep precedence) or `UNDECIDABLE` (`worktree_sha_unavailable`). `BuildRowMembers` derives the build row's
-`head`, `dirty_paths`, `test_files`, and `failed_tests` in build-tool-neutral form.
+`head`, `dirty_paths`, `test_files`, and `failed_tests` in build-tool-neutral form. The module scope of a `build` or
+`baseline_red` row is closed by default: `FreshnessGate.Input.requiredModules` is mandatory, a notation with no
+entry requires whole-tree evidence (the same as an entry with an empty set), and a module-scoped row never satisfies
+it. The gate never falls back to an older whole-tree success when a newer module-scoped success does not cover the
+required footprint: it answers `MISSING_MODULE_BUILD`. That reverse direction is the intended fail-closed answer, because a
+newer narrower success cannot be read as proof for a wider footprint.
 
 === Failure Gathering and the Unknown Tail Parser
 
@@ -929,9 +934,15 @@ fail-closed and attributes every diagnostic and coverage failure to the plan (AD
 `BaselineRedRow` builds the `baseline_red` ledger row of an all-baseline red (returning no row for a mixed or
 plan-caused red) with the gate's `worktree_sha`, merge base, base commit, proof source and the digest of the accepted
 diagnostics; `FreshnessGate` accepts that row as fresh for the same `worktree_sha` and hash version only, with the
-degraded assurance verdict. `DiagnosticPaths.relativize` rewrites an absolute diagnostic path under a worktree root to
-its root-relative form in both `file` and the message before fingerprinting, so the same failure from two worktrees has
-one `FailureFingerprint`; a path outside the root stays absolute and is reported as outside.
+degraded assurance verdict. A `baseline_red` row needs a baseline explanation for the red: `BaselineRedRow.explainsRed`
+requires an error-severity, non-summary baseline diagnostic or a baseline-debt finding, and the step and
+`BaselineRedRow.fromVerdict` share that one predicate; a warnings-only baseline leaves the red a plan-caused failed
+`build` row. A coverage failure in a module whose main sources the plan did not change is baseline debt without base
+evidence, and a debt-only red stamps its `baseline_red` row naming the merge base, base commit and proof source it rests
+on. That row certifies that the gate's only unattributed failure is coverage debt of modules the plan did not change,
+attributed from the named base proof. `DiagnosticPaths.relativize` rewrites an absolute diagnostic path under a worktree
+root to its root-relative form in both `file` and the message before fingerprinting, so the same failure from two
+worktrees has one `FailureFingerprint`; a path outside the root stays absolute and is reported as outside.
 
 == Specification Tracing
 

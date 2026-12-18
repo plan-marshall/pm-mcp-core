@@ -102,7 +102,7 @@ class BaselineRedRowTest {
 
     private static FreshnessVerdict evaluate(ChangeLedgerRecord row, String liveSha) {
         var input = FreshnessGate.Input.builder().ledgerReadable(true).ledgerRows(List.of(row))
-                .registeredNotations(Set.of("verify")).requiredNotations(Set.of("verify"))
+                .registeredNotations(Set.of("verify")).requiredNotations(Set.of("verify")).requiredModules(Map.of())
                 .buildNotNecessary(false).liveWorktreeSha(liveSha)
                 .routePrecedence(new RoutePrecedence(new BuildMap(Map.of())))
                 .diffPathsSinceHead(head -> List.of()).dirtyPathsNow(List.of()).build();
@@ -163,15 +163,39 @@ class BaselineRedRowTest {
     }
 
     @Test
+    @DisplayName("a warnings-only baseline writes no baseline_red row, matched by an error-severity baseline")
+    void warningsOnlyBaselineWritesNoRow() {
+        var warning = new Diagnostic("src/App.java", 10, null, "deprecated api", Category.DEPRECATION_WARNING,
+                Severity.WARNING, null);
+        var error = diagnostic("src/App.java", "cannot find symbol");
+        var warningsOnly = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(warning)).baseDiagnostics(List.of(warning))
+                .coverageFailures(List.of()).build());
+        var errorBaseline = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(error)).baseDiagnostics(List.of(error))
+                .coverageFailures(List.of()).build());
+
+        assertAll("baseline error requirement",
+                () -> assertTrue(BaselineRedRow.fromVerdict(
+                        spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
+                        warningsOnly).isEmpty(), "warnings-only baseline proves no red"),
+                () -> assertTrue(BaselineRedRow.fromVerdict(
+                        spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
+                        errorBaseline).isPresent(), "error-severity baseline proves the red"));
+    }
+
+    @Test
     @DisplayName("a coverage-debt-only red writes a baseline_red row and carries the module scope")
     void coverageDebtOnlyRedWritesScopedRow(@TempDir Path base) throws Exception {
         var worktreeSha = digest();
+        var mergeBase = commit();
+        var baseCommit = commit();
         var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
                 .planDiagnostics(List.of()).baseDiagnostics(List.of())
                 .coverageFailures(List.of(new CoverageFailure("untouched", false),
                         new CoverageFailure("untouched", false))).build());
         var row = BaselineRedRow.fromVerdict(
-                spec("coverage", worktreeSha, List.of("pm-core"), commit(), commit(),
+                spec("coverage", worktreeSha, List.of("pm-core"), mergeBase, baseCommit,
                         ProofSource.LOCAL_MERGE_BASE_BUILD, instant()),
                 verdict).orElseThrow();
         var stored = append(base, row);
@@ -180,7 +204,11 @@ class BaselineRedRowTest {
                 () -> assertEquals(Kind.BASELINE_RED, stored.kind(), "a baseline_red row is written"),
                 () -> assertEquals(List.of("pm-core"), stored.modules(), "the row carries the module scope"),
                 () -> assertEquals(1, stored.baseline().fingerprints().size(),
-                        "one accepted debt fingerprint is recorded"));
+                        "one accepted debt fingerprint is recorded"),
+                () -> assertEquals(mergeBase, stored.baseline().mergeBase(), "the row names its merge base"),
+                () -> assertEquals(baseCommit, stored.baseline().baseCommit(), "the row names its base commit"),
+                () -> assertEquals(ProofSource.LOCAL_MERGE_BASE_BUILD, stored.baseline().proofSource(),
+                        "the row names the proof source it rests on"));
     }
 
     @Test

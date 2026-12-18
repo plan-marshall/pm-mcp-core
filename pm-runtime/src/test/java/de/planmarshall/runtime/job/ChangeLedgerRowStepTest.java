@@ -245,6 +245,86 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
+    @DisplayName("a warnings-only baseline does not explain a red and records a failed build row")
+    void warningsOnlyBaselineWritesFailedRow() {
+        var warning = new Diagnostic("src/App.java", 10, null, "deprecated api", Category.DEPRECATION_WARNING,
+                Severity.WARNING, null);
+        var input = inputBuilder(failingBuild(List.of(warning))).baseDiagnostics(List.of(warning)).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("warnings-only baseline",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"));
+    }
+
+    @Test
+    @DisplayName("a baseline-debt-only red stamps its baseline_red row and names the proof it rests on")
+    void debtOnlyRedStampsBaselineRedRow() {
+        var input = inputBuilder(failingBuild(List.of())).baseDiagnostics(List.of())
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("debt-only red",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one baseline_red row is written"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"),
+                () -> assertEquals(input.mergeBase(), rows.getFirst().baseline().mergeBase(),
+                        "the row names its merge base"),
+                () -> assertEquals(input.baseCommit(), rows.getFirst().baseline().baseCommit(),
+                        "the row names its base commit"),
+                () -> assertEquals(ProofSource.CI_BASE_RESULT, rows.getFirst().baseline().proofSource(),
+                        "the row names its proof source"));
+    }
+
+    @Test
+    @DisplayName("a second settlement for the same baseline_red row does not stamp it twice")
+    void baselineRedAlreadyStampedIsSuppressed() {
+        var failure = diagnostic();
+        var sha = digest();
+        var input = inputBuilder(failingBuild(List.of(failure))).worktreeSha(sha).derived(derived())
+                .baseDiagnostics(List.of(failure)).build();
+        settle(step(input), Fate.FAILED);
+
+        var rerun = step(input).run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var rows = rows();
+        assertAll("baseline_red already stamped",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, rerun, "the rerun completes done"),
+                () -> assertEquals(1, rows.size(), "the baseline_red row is stamped only once"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) rerun).report().contains("already present"),
+                        "the report says the row was already present"));
+    }
+
+    @Test
+    @DisplayName("a second settlement for the same module-scoped red does not stamp its failed row twice")
+    void moduleScopedRedAlreadyStampedIsSuppressed() {
+        var planOnly = new Diagnostic("src/Other.java", 5, null, "new failure", Category.COMPILATION_ERROR,
+                Severity.ERROR, null);
+        var scoped = BuildRowMembers.Derived.builder().head(derived().head()).dirtyPaths(List.of())
+                .testFiles(List.of()).failedTests(List.of()).modules(List.of("mod/core")).build();
+        var input = inputBuilder(failingBuild(List.of(planOnly))).derived(scoped).baseDiagnostics(null).build();
+        var first = settle(step(input), Fate.FAILED);
+
+        var rerun = step(input).run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var rows = rows();
+        assertAll("module-scoped red already stamped",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, first, "the first settle completes done"),
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, rerun, "the rerun completes done"),
+                () -> assertEquals(1, rows.size(), "the failed row is stamped only once"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) rerun).report().contains("already present"),
+                        "the report says the row was already present"));
+    }
+
+    @Test
     @DisplayName("a failure present on the base is baseline and one baseline_debt finding per module is reported")
     void baselineFailureAndDebtPerModule() {
         var failure = diagnostic();

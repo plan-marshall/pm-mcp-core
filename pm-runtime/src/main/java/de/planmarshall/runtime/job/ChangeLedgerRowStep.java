@@ -355,9 +355,10 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         }
         var verdict = evaluateVerdict(input);
         var factsText = String.join("; ", verdict.facts());
+        boolean unattributedTests = unattributedFailingTests(input, verdict);
         if (verdict.failClosed() || !verdict.planCaused().isEmpty()
                 || !verdict.planCausedCoverageFailures().isEmpty()
-                || (verdict.baseline().isEmpty() && verdict.baselineDebt().isEmpty())) {
+                || (!BaselineRedRow.explainsRed(verdict) && !unattributedTests)) {
             var remainder = verdict.planCaused().stream()
                     .map(FailureFingerprint::of).sorted().toList();
             var coverageModules = verdict.planCausedCoverageFailures().stream()
@@ -369,7 +370,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                     + ", plan-caused coverage failures: " + verdict.planCausedCoverageFailures().size() + " "
                     + coverageModules + ", " + baselineDebtReport(verdict) + "; " + factsText);
         }
-        if (unattributedFailingTests(input, verdict)) {
+        if (unattributedTests) {
             boolean stamped = appendGateRow(input, ChangeLedgerRecord.Outcome.FAILED);
             return new Outcome.Done("gate_facts persisted; measured failing tests are not covered by baseline "
                     + "diagnostics; failed build row " + (stamped ? STAMPED : ALREADY_PRESENT)

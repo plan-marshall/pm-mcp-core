@@ -35,8 +35,10 @@ import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
  * the base, bound to the gate's {@code worktree_sha}, merge base, base commit, proof source and the digest of the
  * accepted diagnostics.
  * <p>
- * A row is written only for a red whose every failure is baseline-only: a mixed or plan-caused red returns no row, and
- * a fail-closed verdict (no base result or build) returns none either. The digest is the lower-case SHA-256 of the
+ * A row is written only for a red whose every failure is baseline-only and which a baseline failure explains — an
+ * error-severity, non-summary baseline diagnostic or a baseline-debt finding ({@link #explainsRed(BaselineVerdict)}): a
+ * mixed or plan-caused red returns no row, a warnings-only baseline returns none, and a fail-closed verdict (no base
+ * result or build) returns none either. The digest is the lower-case SHA-256 of the
  * sorted distinct fingerprints joined by line feeds, so the row's {@code fingerprints} and its digest state one
  * value.
  *
@@ -144,8 +146,26 @@ public class BaselineRedRow {
     }
 
     /**
+     * Whether the verdict carries a failure that explains the red: at least one error-severity, non-summary baseline
+     * diagnostic, or at least one baseline-debt finding. A warnings-only baseline diagnostic does not explain a red
+     * whose real error was not parsed, and neither does an empty baseline.
+     *
+     * @param verdict the baseline verdict of the red gate
+     * @return whether a baseline failure explains the red
+     */
+    public static boolean explainsRed(BaselineVerdict verdict) {
+        Objects.requireNonNull(verdict, "verdict");
+        if (!verdict.baselineDebt().isEmpty()) {
+            return true;
+        }
+        return verdict.baseline().stream()
+                .anyMatch(diagnostic -> diagnostic.severity() == Severity.ERROR
+                        && !(diagnostic.file() == null && diagnostic.message().startsWith("Tests run:")));
+    }
+
+    /**
      * Returns the row to write for a verdict, or empty when the red is mixed, plan-caused or not provable from the
-     * base (fail-closed or no accepted diagnostic).
+     * base (fail-closed, no explaining failure, or no accepted diagnostic or debt).
      *
      * @param spec    the row provenance: gate, tree, module scope, merge base, base commit, proof source and recorded
      *                instant
@@ -157,7 +177,7 @@ public class BaselineRedRow {
         Objects.requireNonNull(verdict, "verdict");
         if (verdict.failClosed() || !verdict.planCaused().isEmpty()
                 || !verdict.planCausedCoverageFailures().isEmpty()
-                || (verdict.baseline().isEmpty() && verdict.baselineDebt().isEmpty())) {
+                || !explainsRed(verdict)) {
             return Optional.empty();
         }
         return Optional.of(row(spec, verdict.baseline(), verdict.baselineDebt()));

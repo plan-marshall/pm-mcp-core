@@ -724,10 +724,12 @@ The step applies the examined-population check (`FootprintLabels`/`PopulationChe
 uncovered-changes join with the report-staleness flag derived from the coverage report's modification time against the
 job's start, and `BaselineVerdictEngine`; it persists the gate facts through `JobRecordStore.writeGateFacts` and stamps
 exactly one row: a passing whole-tree gate with `COMPLETE` gate coverage stamps its fresh `build` row once (never
-twice), an all-baseline red writes its `baseline_red` row for the same `worktree_sha` and completes done with
-`assurance_verdict: degraded`, and a red not provably baseline-only records its plan-caused remainder and stamps a
-failed `build` row for the same `worktree_sha` and gate, never a `baseline_red` row; a later passing run stamps its
-fresh row over it. `UNKNOWN` or `PARTIAL` gate coverage cannot stamp a fresh row. Measured failing tests that no
+twice), an all-baseline red whose verdict has an error-severity, non-summary baseline diagnostic or a baseline-debt
+finding writes its `baseline_red` row for the same `worktree_sha` and completes done with `assurance_verdict: degraded`,
+and a red not provably baseline-only records its plan-caused remainder and stamps a failed `build` row for the same
+`worktree_sha` and gate, never a `baseline_red` row; a warnings-only baseline leaves the red a plan-caused failed `build`
+row. A later passing run stamps its fresh row over it, and a repeated settlement for the same `baseline_red` row or the
+same module-scoped red row is reported as already present and writes nothing. `UNKNOWN` or `PARTIAL` gate coverage cannot stamp a fresh row. Measured failing tests that no
 baseline-proven test diagnostic covers withhold baseline attribution and record the failed build row. A
 `module-tests` gate needs
 measured test evidence beside the population: a lint-only log with a measured population but no measured test count is
