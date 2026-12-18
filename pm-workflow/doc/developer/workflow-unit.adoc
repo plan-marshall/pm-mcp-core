@@ -148,7 +148,8 @@ simple file name only, bounds the file at `ProjectUnitLoader.MAX_UNIT_FILE_BYTES
 `UnitLoadResult` whose findings carry `workflows/<file>` and the line. `UnitResolver` is the one precedence rule: its
 `resolve(id)` names the unit, its `Level` and the digest of its printed text; `configUnits()` publishes one
 `ConfigUnit` row per resolved unit with origin `project`, `machine` or `default`; and `reference()` yields the
-`UnitReference` with `origin: machine` for a composition. `UnitResolver.of` refuses a load result that carries a finding
+`UnitReference` with the level's origin (`origin: machine` for the machine level) for a composition. `UnitResolver.of`
+refuses a load result that carries a finding
 before any compiled fallback can stand in for the refused level. The instance header names `origin: machine` and the
 codec reads it back (ADR `workflow-unit/012`).
 
