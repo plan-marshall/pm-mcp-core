@@ -3526,6 +3526,15 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/PathConfinementTest.jav
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_project_resolution[Scope Stores Developer Guide § The Project Resolution],
 link:../pm-core/doc/adr/core-store/037-project-resolution-file-based-from-the-pointer-files.adoc[ADR core-store/037]
 
+Implementation (PLAN-AR-20: the denied-probe seam and refusal location of `PathConfinement`, the appended
+`ConfinementOutcome.Reason.PROBE_DENIED` constant and the `PathConfinement.Detailed` record that carries the refused
+path; the consumers outside this repository in `plan-marshall/plan-marshall-mcp` are owed a recompile):
+link:../pm-core/src/main/java/de/planmarshall/core/store/PathConfinement.java[PathConfinement],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ConfinementOutcome.java[ConfinementOutcome]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/PathConfinementTest.java[PathConfinementTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocLinkCheckerTest.java[AsciidocLinkCheckerTest]
+
 Implementation (the four granted provider reads, as far as a provider module carries them: the target of a read is a
 checked `GrantedTarget`, a repository of another origin is refused before anything is sent, a repository-file path with
 a segment outside the repository is refused before anything is sent, and a directory, a symbolic link and a submodule
@@ -5364,6 +5373,22 @@ Documentation: link:../pm-core/doc/developer/core-domain.adoc#_documentation_dom
 Documentation Domain Verbs],
 link:../pm-core/doc/adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006],
 link:../doc/implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-50[Implementation Watch § PM-WATCH-EXT-50]
+
+Implementation (PLAN-AR-20: the formatter keeps a list continuation attached and protects a table closer, reads a
+quoted/CSV table separator without leaking an unused attribute, classifies a block line by the Asciidoctor-verified
+literal grammar and shares one table-cell grammar with `BlockTracker`; the section id reduces the common named and
+numeric entity references, inline macros of the link/xref/mailto/http(s)/ftp schemes, `--` replacements, empty titles
+and combining marks as Asciidoctor 2.0.26 does for those recorded forms; the checker reports an in-root denied probe
+as an `asciidoc.target` error and names the reason of a canonicalization failure; the four weak tests carry seams,
+total counts, role-derived record inspection and a four-backtick formatter case):
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocLinkChecker.java[AsciidocLinkChecker],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocFormatter.java[AsciidocFormatter],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/BlockTracker.java[BlockTracker]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocLinkCheckerTest.java[AsciidocLinkCheckerTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocFormatterTest.java[AsciidocFormatterTest],
+link:../pm-core/src/test/resources/asciidoc/section-ids.tsv[section-ids.tsv],
+link:../pm-core/src/test/resources/asciidoc/asciidoctor-block-cases.tsv[asciidoctor-block-cases.tsv]
 
 [#PM-EXT-2]
 === PM-EXT-2: Provenance-Preserving Edge Derivation & Path Attribution Merges

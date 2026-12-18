@@ -775,6 +775,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |`domain-extensions-and-architecture`
 
+|The confinement outcome recompile
+|landed `PLAN-AR-20` (documentation-verbs-third-leftovers)
+|The recompile of `plan-marshall-mcp` against `ConfinementOutcome.Reason.PROBE_DENIED` appended last (ordinals are not part of the contract) and the updated documentation-verb behavior.
+|`plan-marshall-mcp`
+|none
+
 |The architecture resolvers
 |staged `PLAN-AR-06` (architecture-resolvers)
 |The registration of the eight resolvers, the start of the Maven and Gradle discovery jobs, the job start and run of the enrolled `edge_resolver` scripts, and the compiled descriptor text of each resolver's domain.
