@@ -26,9 +26,13 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
@@ -378,7 +382,7 @@ class AsciidocLinkCheckerTest {
         }
 
         @Test
-        @DisplayName("yields no finding for a document whose targets are all external URLs")
+        @DisplayName("yields no finding and never accesses a target for external URLs")
         void externalUrlsYieldNoFinding(@TempDir Path root) throws Exception {
             Files.writeString(root.resolve("source.adoc"), """
                     See link:http://127.0.0.1:9/never-fetched[external].
@@ -387,9 +391,29 @@ class AsciidocLinkCheckerTest {
                     See link:mailto:someone@example.org[mail].
                     """, UTF_8);
 
-            var findings = findings(root, "source.adoc");
+            var findings = findings(root, "source.adoc", (roots, rawPath) -> {
+                throw new AssertionError("external target accessed: " + rawPath);
+            });
 
-            assertTrue(findings.isEmpty(), "External URLs yield no finding and are never opened");
+            assertTrue(findings.isEmpty(), "External URLs yield no finding and are never accessed");
+        }
+
+        @Test
+        @DisplayName("detects a target access through the seam with a matched control")
+        void targetAccessSeamDetectsAccess(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("source.adoc"), "See link:missing.txt[missing].\n", UTF_8);
+            var accessed = new AtomicBoolean();
+
+            var findings = findings(root, "source.adoc", (roots, rawPath) -> {
+                accessed.set(true);
+                return PathConfinement.confineDetailed(roots, rawPath);
+            });
+
+            assertAll("The matched access control",
+                    () -> assertTrue(accessed.get(), "The seam records the non-external target access"),
+                    () -> assertEquals(1, findings.size(), "The missing target is reported"),
+                    () -> assertEquals("asciidoc.target", findings.getFirst().rule(),
+                            "The finding keeps the target rule"));
         }
 
         @Test
@@ -398,6 +422,7 @@ class AsciidocLinkCheckerTest {
             var findings = findings(fixtureDirectory(), "broken.adoc");
 
             assertAll("The named findings of the broken fixture",
+                    () -> assertEquals(6, findings.size(), "The broken fixture yields exactly six findings"),
                     () -> assertEquals("asciidoc.xref", finding(findings, 4).rule(),
                             "The missing xref is the named xref finding"),
                     () -> assertEquals("asciidoc.anchor", finding(findings, 5).rule(),
@@ -421,22 +446,32 @@ class AsciidocLinkCheckerTest {
     class Conformance {
 
         @Test
-        @DisplayName("keeps the resolution path nullable and the anchor failure nullable")
-        void internalRecordsCarryNullableMembers() throws Exception {
-            var resolution = Class.forName(
-                    "de.planmarshall.core.domain.documentation.AsciidocLinkChecker$Resolution");
-            var path = Arrays.stream(resolution.getRecordComponents())
-                    .filter(component -> "path".equals(component.getName())).findFirst().orElseThrow();
-            var lookup = Class.forName(
-                    "de.planmarshall.core.domain.documentation.AsciidocLinkChecker$AnchorLookup");
-            var failure = Arrays.stream(lookup.getRecordComponents())
-                    .filter(component -> "failure".equals(component.getName())).findFirst().orElseThrow();
+        @DisplayName("keeps the nested records' nullable roles and no Optional component")
+        void internalRecordsCarryNullableMembers() {
+            var records = Arrays.stream(AsciidocLinkChecker.class.getDeclaredClasses())
+                    .filter(Class::isRecord)
+                    .sorted(Comparator.comparing(Class::getSimpleName))
+                    .toList();
+            var components = records.stream()
+                    .flatMap(record -> Arrays.stream(record.getRecordComponents()))
+                    .toList();
+            var nullableRoles = components.stream()
+                    .filter(component -> List.of("path", "failure", "target", "reason").contains(component.getName()))
+                    .toList();
 
             assertAll("The internal record components",
-                    () -> assertEquals(Path.class, path.getType(), "The resolution path is a Path, not an Optional"),
-                    () -> assertTrue(isNullable(path), "The resolution path carries @Nullable"),
-                    () -> assertEquals(String.class, failure.getType(), "The anchor failure is a String"),
-                    () -> assertTrue(isNullable(failure), "The anchor failure carries @Nullable"));
+                    () -> assertEquals(List.of("AnchorLookup", "AttributeEntry", "MacroStep", "Resolution", "Scan",
+                                    "ScanState"),
+                            records.stream().map(Class::getSimpleName).toList(),
+                            "Every nested record is discovered by its declared type"),
+                    () -> assertFalse(components.isEmpty(), "The checker declares nested records"),
+                    () -> assertTrue(components.stream().noneMatch(component -> component.getType() == Optional.class),
+                            "No record component is an Optional"),
+                    () -> assertEquals(Set.of("path", "failure", "target", "reason"),
+                            nullableRoles.stream().map(RecordComponent::getName).collect(Collectors.toSet()),
+                            "The nullable roles are all present"),
+                    () -> assertTrue(nullableRoles.stream().allMatch(component -> isNullable(component)),
+                            "Every nullable role carries @Nullable"));
         }
 
         private static boolean isNullable(RecordComponent component) {
@@ -886,6 +921,32 @@ class AsciidocLinkCheckerTest {
                             "A denied outside probe uses the outside-roots rule"),
                     () -> assertEquals(Severity.WARNING, finding(findings, 1).severity(),
                             "The outside target is a warning"));
+        }
+
+        @Test
+        @DisplayName("reports xref and angle targets with a denied in-root probe as target errors")
+        void deniedProbeXrefAndAngleTargets(@TempDir Path root) throws Exception {
+            Files.createDirectories(root);
+            Files.writeString(root.resolve("source.adoc"),
+                    "See xref:target.adoc#a[ref].\nSee <<target.adoc#a>>.\n", UTF_8);
+            var refused = root.resolve("locked/target.adoc");
+
+            var findings = findings(root, "source.adoc", deniedTargetAt(refused));
+
+            assertAll("The denied xref and angle probes",
+                    () -> assertEquals(2, findings.size(), "Both xref forms yield one finding each"),
+                    () -> assertEquals("asciidoc.target", finding(findings, 1).rule(),
+                            "The xref denied probe is the target error"),
+                    () -> assertEquals(Severity.ERROR, finding(findings, 1).severity(),
+                            "The xref denied probe is an error"),
+                    () -> assertTrue(finding(findings, 1).message().contains("filesystem probe was denied"),
+                            "The xref message names the denied probe"),
+                    () -> assertEquals("asciidoc.target", finding(findings, 2).rule(),
+                            "The angle denied probe is the target error"),
+                    () -> assertEquals(Severity.ERROR, finding(findings, 2).severity(),
+                            "The angle denied probe is an error"),
+                    () -> assertTrue(finding(findings, 2).message().contains("filesystem probe was denied"),
+                            "The angle message names the denied probe"));
         }
 
         @Test
