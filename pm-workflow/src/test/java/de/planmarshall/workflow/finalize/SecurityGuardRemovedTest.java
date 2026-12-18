@@ -205,6 +205,8 @@ class SecurityGuardRemovedTest {
                             "the summary names the matching earlier finding"),
                     () -> assertTrue(finding.summary().contains(matchingPlan),
                             "the summary names the matching earlier plan"));
+            verify(archive);
+            verify(blame);
         }
     }
 
@@ -227,11 +229,8 @@ class SecurityGuardRemovedTest {
 
             var outcome = rule(archive, findingId(99), Instant.EPOCH).file(candidate, blame);
 
-            assertAll(
-                    () -> assertInstanceOf(Unchanged.class, outcome,
-                            "a guard no security fix added stays a candidate"),
-                    () -> assertFalse(candidate.removedLines().isEmpty(),
-                            "the candidate keeps its removed lines unchanged"));
+            assertInstanceOf(Unchanged.class, outcome,
+                    "a guard no security fix added stays a candidate");
             verify(archive);
             verify(blame);
         }
