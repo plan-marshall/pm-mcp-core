@@ -815,7 +815,7 @@ class GitHubCodeScanningProviderTest {
                     () -> assertEquals(AnalysisOutcome.OK, result.outcome(), "the read is an answered value"),
                     () -> assertEquals(Completeness.INCOMPLETE, result.completeness(),
                             "a cut instances read makes the issue read incomplete"),
-                    () -> assertEquals(7, result.value().size(), "the first instances still yield findings"),
+                    () -> assertEquals(7, result.value().size(), "a cut instances read still yields its findings"),
                     () -> verify(ci));
         }
 

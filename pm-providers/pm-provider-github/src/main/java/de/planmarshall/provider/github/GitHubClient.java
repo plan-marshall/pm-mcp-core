@@ -587,8 +587,8 @@ public final class GitHubClient {
     /**
      * Reads one pull request for the observation ({@code ci.pr-observe}) through the fixed GraphQL document: its
      * state, the base ref, the head commit, GitHub's merge state, the review decision, the head commit's check rollup
-     * state with its contexts and each context's required flag (read into {@link RequiredChecks}, empty when the
-     * source does not name them), its merge-queue entry and its merge commit. The REST pull-request read carries
+     * state with its contexts and each context's required flag (read into {@link RequiredChecks}; {@code null} when
+     * the source does not name them), its merge-queue entry and its merge commit. The REST pull-request read carries
      * neither the merge state nor the queue entry, which is why the observation is GraphQL (module ADR
      * {@code provider-ci/015}).
      *
