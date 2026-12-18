@@ -336,14 +336,14 @@ public final class ForgejoCiProvider implements CiProvider {
         }
         RepositoryRef repository = creation.repository();
         ForgejoClient client = client(repository);
-        Result<ForgejoClient.PullRequestRowsRead> existing = client.pullRequests();
+        Result<ForgejoClient.PullRequestRowsRead> existing = client.pullRequests("open");
         if (!existing.isOk()) {
             return existing.asFailure();
         }
         ForgejoClient.PullRequestRowsRead rows = Objects.requireNonNull(existing.value());
         if (!rows.complete()) {
             return Result.of(Result.Outcome.FAILED,
-                    "the existing-pull-request read reached its page cap");
+                    "the open-pull-request read reached its page cap");
         }
         String owner = repository.ownerOrPath();
         boolean openExists = rows.rows().stream()
@@ -390,7 +390,7 @@ public final class ForgejoCiProvider implements CiProvider {
             return Result.of(Result.Outcome.REJECTED, "the head branch is never blank");
         }
         String owner = headOwner == null || headOwner.isBlank() ? repository.ownerOrPath() : headOwner;
-        Result<ForgejoClient.PullRequestRowsRead> read = client(repository).pullRequests();
+        Result<ForgejoClient.PullRequestRowsRead> read = client(repository).pullRequests("all");
         if (!read.isOk()) {
             return read.asFailure();
         }

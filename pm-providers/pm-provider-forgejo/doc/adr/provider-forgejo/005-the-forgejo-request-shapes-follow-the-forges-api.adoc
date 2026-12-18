@@ -22,9 +22,12 @@ array; and the list reads can carry a `null` entry before the entry validators r
 == Decision
 
 * `ci.pr-create` rejects a draft request before anything is sent and sends no `draft` member: Forgejo's create call has no
-  such member, and a draft exists only through a configured title prefix the adapter does not guess. The existing
-  pull-request lookup must be complete before creating: a lookup cut at the page cap is `FAILED` and no creation request
-  is sent, because the forge checks duplicate head/base pairs only and does not enforce the contract's branch-wide rule.
+  such member, and a draft exists only through a configured title prefix the adapter does not guess. The duplicate rule
+  reads only the repository's open pull requests (`GET /repos/{owner}/{repo}/pulls?state=open`, the state parameter of
+  the shared paged read); `ci.pr-find` keeps reading every state (`state=all`). The read is complete only when it ends
+  below the page cap, so a repository with more than 2,500 open pull requests ends the `open` read incomplete: a lookup
+  cut at the page cap is `FAILED` and no creation request is sent, because the forge checks duplicate head/base pairs
+  only and does not enforce the contract's branch-wide rule.
 * `ci.checks` reads the commit-statuses endpoint and keeps the latest status of each context: the row with the highest
   `id` when the answer carries ids, otherwise the first seen (the endpoint's newest-first order). The page cap stays a
   `PAGE_CAP` incompleteness, counted over the raw rows so the total check is not confused with the deduplicated count.
