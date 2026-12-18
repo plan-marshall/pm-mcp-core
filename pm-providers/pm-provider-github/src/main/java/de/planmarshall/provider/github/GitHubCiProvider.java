@@ -964,8 +964,9 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
     }
 
     /**
-     * The refusal of a {@code BLOCKED} pull request: {@code review_required} for a missing review decision,
-     * {@code checks_pending} only when a required check of the head is pending or expected, {@code checks_failed} only
+     * The refusal of a {@code BLOCKED} pull request: {@code review_required} when {@code reviewDecision} is
+     * {@code REVIEW_REQUIRED}, {@code checks_pending} only when a required check of the head is pending or expected,
+     * {@code checks_failed} only
      * when a required check failed or errored, and {@code blocked} otherwise. A source that does not name the required
      * checks leaves the answer {@code blocked}, never {@code checks_pending} or {@code checks_failed}.
      *

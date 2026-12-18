@@ -310,8 +310,9 @@ public final class GitHubClient {
      *                             {@code null} when the answer does not name the required checks
      * @param requiredCheckFailed  whether at least one required check of the head commit failed or errored;
      *                             {@code null} when the answer does not name the required checks (no contexts, an
-     *                             absent or truncated required flag list, a context kind the read does not know, or
-     *                             a required check without its status or conclusion)
+     *                             absent or truncated required flag list, a context kind the read does not know, a
+     *                             required check without its status, or a completed required check without its
+     *                             conclusion)
      */
     @Builder
     public record ObservationPayload(PullRequest.State state, String baseBranch, String headSha,
@@ -644,8 +645,8 @@ public final class GitHubClient {
     /**
      * Reads the required checks of the head commit's check rollup from its contexts into a flag mask: empty when the
      * source does not name every check's required flag — an absent contexts connection, a truncated page
-     * ({@code hasNextPage: true}), a node without {@code isRequired}, a context kind the read does not know, or a
-     * required check without its status or conclusion — never a guessed list.
+     * ({@code hasNextPage: true}), a node without {@code isRequired}, a context kind the read does not know, a
+     * required check without its status, or a completed required check without its conclusion — never a guessed list.
      */
     private static Optional<Integer> requiredChecksOf(@Nullable Object rollup) {
         Optional<List<?>> nodes = contextNodes(rollup);
@@ -843,11 +844,25 @@ public final class GitHubClient {
             if (!older.isOk()) {
                 return older;
             }
-            int room = NEWEST_COMMENT_BOUND - comments.size();
-            int count = room < older.value().size() ? room : older.value().size();
-            comments.addAll(older.value().subList(0, count));
+            appendNewestDistinct(comments, older.value());
         }
         return Result.ok(List.copyOf(comments), false);
+    }
+
+    /**
+     * Appends the newest rows of the older page until the newest-comment bound is reached, dropping an id a shifted
+     * page already carries so a comment deleted between the page reads never duplicates a row or crowds out a newer
+     * comment.
+     */
+    private static void appendNewestDistinct(List<CommentRow> comments, List<CommentRow> older) {
+        for (CommentRow row : older) {
+            if (comments.size() >= NEWEST_COMMENT_BOUND) {
+                return;
+            }
+            if (comments.stream().noneMatch(existing -> existing.id().equals(row.id()))) {
+                comments.add(row);
+            }
+        }
     }
 
     private Result<List<CommentRow>> olderComments(URI lastUri, int previousNumber, List<CommentRow> firstPage) {

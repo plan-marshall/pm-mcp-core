@@ -20,9 +20,10 @@ import org.jspecify.annotations.Nullable;
  * {@value #CLOSE_MARKER}, so a failure after the comment leaves the comment on the forge:
  * {@link Outcome#COMMENT_POSTED_CLOSE_FAILED} is that state, and a retry reads the pull request's state first and
  * checks existing comments before posting on an open pull request, so it posts no second comment (module ADR
- * {@code provider-ci/021}). A cut newest-first comment read that shows no marker posts the marked comment once and
- * closes, as the marker is by construction among the newest comments; every outcome that posted a comment carries its
- * id.
+ * {@code provider-ci/021}). The no-second-comment guarantee is bounded to the comment window the read covers (the
+ * newest 100 comments on GitHub, the page bound on GitLab): a marker that has left that window before a retry is
+ * missed and the retry posts the marked comment again. A cut newest-first comment read that shows no marker posts the
+ * marked comment once and closes; every outcome that posted a comment carries its id.
  *
  * @param outcome   the closed outcome
  * @param commentId the id of the posted reason comment; required for {@link Outcome#CLOSED} and

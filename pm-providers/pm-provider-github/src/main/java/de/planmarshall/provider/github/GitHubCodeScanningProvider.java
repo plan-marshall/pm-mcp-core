@@ -378,7 +378,7 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
             return observation.asFailure();
         }
         String baseBranch = Objects.requireNonNull(observation.value()).baseBranch();
-        return Result.ok(baseBranch.startsWith("refs/") ? baseBranch : "refs/heads/" + baseBranch);
+        return Result.ok("refs/heads/" + baseBranch);
     }
 
     private Finding findingOf(CodeScanningAlert alert, int prNumber) {

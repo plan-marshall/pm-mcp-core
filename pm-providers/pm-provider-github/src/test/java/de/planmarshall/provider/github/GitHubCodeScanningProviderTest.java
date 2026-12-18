@@ -866,6 +866,26 @@ class GitHubCodeScanningProviderTest {
         }
 
         @Test
+        @DisplayName("always prefixes the observed branch name with refs/heads")
+        void baseBranchNameIsAlwaysPrefixed() {
+            onJson(alertsTarget(), 200, ONE_TOOL_B_ALERT);
+            onJson(instancesTarget(201), 200, instancesOf("refs/heads/refs/heads/release"));
+            expect(ci.prObserve(new PullRequestRef(repository, PR)))
+                    .andReturn(Result.ok(PullRequestObservation.builder().prState(PullRequest.State.OPEN)
+                            .baseBranch("refs/heads/release")
+                            .queueState(PullRequestObservation.QueueState.NOT_QUEUED).headSha(HEAD).observedAt(AT)
+                            .build()));
+            replay(ci);
+
+            var result = provider.issues(target());
+
+            assertAll("the prefixed base branch",
+                    () -> assertEquals(Completeness.COMPLETE, result.completeness(), "the issue read is complete"),
+                    () -> assertTrue(result.value().isEmpty(), "the alert on the qualified base ref is excluded"),
+                    () -> verify(ci));
+        }
+
+        @Test
         @DisplayName("keeps an alert whose only instance is on the pull request as a finding")
         void pullRequestOnlyInstanceIsAFinding() {
             onJson(alertsTarget(), 200, ONE_TOOL_B_ALERT);

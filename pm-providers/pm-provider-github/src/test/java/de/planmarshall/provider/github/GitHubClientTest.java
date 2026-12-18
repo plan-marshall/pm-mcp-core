@@ -635,6 +635,28 @@ class GitHubClientTest {
         }
 
         @Test
+        @DisplayName("drops duplicate comment ids from shifted pages before applying the bound")
+        void shiftedCommentPagesKeepDistinctNewestIds() {
+            int issue = number();
+            String firstPage = issuePath(issue) + "/comments?per_page=100";
+            String lastPage = baseUrl + "repos/" + owner + "/" + repository + "/issues/" + issue
+                    + "/comments?per_page=100&page=3";
+            on("GET", firstPage, pageWithLast(commentPage(1, 100), "<" + lastPage + ">; rel=\"last\""));
+            on("GET", issuePath(issue) + "/comments?per_page=100&page=3", json(200, commentPage(201, 201)));
+            on("GET", issuePath(issue) + "/comments?per_page=100&page=2", json(200, commentPage(102, 201)));
+
+            var result = client.issueComments(owner, repository, issue);
+
+            assertAll("the shifted pages",
+                    () -> assertEquals(100, result.value().size(), "the result stays bounded to 100 comments"),
+                    () -> assertEquals(100, result.value().stream().map(GitHubClient.CommentRow::id).distinct().count(),
+                            "duplicate ids across shifted pages are dropped"),
+                    () -> assertEquals("201", result.value().getFirst().id(), "the newest comment stays first"),
+                    () -> assertEquals("102", result.value().getLast().id(),
+                            "the 100th newest distinct comment is last"));
+        }
+
+        @Test
         @DisplayName("a listing beyond the bound ends in the cut outcome with page and request counts")
         void listingBeyondTheBoundIsCut() {
             int issue = number();
