@@ -194,3 +194,15 @@ bytes` and the content is not handed over. An absent file states `threat_model: 
 read states `threat_model: unreadable: <reason>` and is never rendered as absent. The server parses nothing of the
 document, and `pm-workflow` reads no file: the git read adapter that reads `.marshall/config/threat-model.adoc` at
 `HEAD` is owed to `plan-marshall-mcp`.
+
+`SecurityHistory.read(footprintFiles, archiveReader)` reads the project's archived plans through the
+`core.spi.ArchivedFindingsReader` port (link:../../../pm-core/doc/developer/core-spi.adoc#_the_engine_ports[`core.spi`
+§ The Engine Ports]): it keeps the `security_audit` findings resolved `fixed` whose `file_path` is a file of the plan
+footprint, newest first by the finding's creation instant, at most `20` entries and the remainder counted. Each entry
+carries the summary, the file, the line, the plan id and the fix commit derived from `PLAN-CL-41`'s per-round record of
+the round that carried the finding (through the same port; the finding record has no fix-commit member); a finding
+whose round record names no fix commit is listed with the commit `unknown`. An empty history states
+`security_history: empty`; an archive that cannot be read is named in `security_history_unreadable`, never rendered as
+no history. The adapter `core.store.ArchivedFindingsStoreReader` reads the findings half over `PLAN-CL-15`'s
+`archive/<plan_id>/findings.jsonl`; the round-record half answers empty until `PLAN-CL-41` lands and is reported as
+waiting.

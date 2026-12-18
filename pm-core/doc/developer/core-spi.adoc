@@ -359,8 +359,9 @@ bound in the status store in the same transaction. The ports, their identifier g
 described with the store that binds them (link:core-store.adoc#_engine_ports[Scope Stores § Engine Ports]); the
 identifier types live in `core.id` and `core.store` (`EntryId`).
 
-No class of `pm-core` implements a port. The tests of `pm-workflow` use recording doubles; `EnginePortsTest` guards the
-identifier grammars and the tri-state read.
+No class of `pm-core` implements a port, except the archive reader `ArchivedFindingsReader`, whose adapter
+`ArchivedFindingsStoreReader` lives in this module's `core.store` because the archive layout it reads does. The tests
+of `pm-workflow` use recording doubles; `EnginePortsTest` guards the identifier grammars and the tri-state read.
 
 `ScopeEnd` and `ScopeStepNow` are the ports that run the other way (PM-WF-23;
 link:../adr/core-spi/021-the-end-port-is-called-by-the-runtime-and-implemented-by-the-engine.adoc[ADR core-spi/021]):
@@ -408,6 +409,18 @@ plan's metrics rows. The port is declared here because its implementing store li
 (link:../adr/core-spi/023-the-usage-rows-port-is-the-foundations.adoc[ADR core-spi/023]). Its reader is the runtime's
 `ModelWindows`, which folds the rows of one day, project, model and role by summation and keeps a deleted plan's
 `today` and `7d` figures from it.
+
+`ArchivedFindingsReader` is the read port onto the project's archived plans for the security history (Phase Workflows §
+Security Audit Calibration, item 5; link:../../../pm-workflow/doc/developer/workflow-finalize.adoc#_the_security_audit_calibration_facts[`workflow.finalize`
+Developer Guide § The Security Audit Calibration Facts]): `readArchive()` answers the archived plans, each with its
+findings and `PLAN-CL-41`'s per-round records, and the names of the archives that could not be read. Its records
+`Archive`, `Plan` and `RoundRecord` check their own shape and copy their collections. The adapter
+`core.store.ArchivedFindingsStoreReader` reads `archive/<plan_id>/findings.jsonl` through the strict findings codec over
+`PLAN-CL-15`'s layout: a missing archive directory is an empty archive, an archive root or plan entry that is a symbolic
+link, cannot be listed or read, or holds a refused line is named in `unreadable` and contributes no findings. The
+per-round record of `PLAN-CL-41` deliverable 5 has not landed, so the adapter answers no round records yet; a finding
+without a round record is listed with its fix commit `unknown`, and the round-record half is owed to the adapter that
+can read the landed record (link:../../../pm-workflow/doc/adr/workflow-finalize/007-the-security-facts-take-values-through-ports.adoc[ADR workflow-finalize/007]).
 
 == The Content Validators
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-6[PM-WF-6]_
