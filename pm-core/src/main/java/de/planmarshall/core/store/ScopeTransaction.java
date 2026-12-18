@@ -239,7 +239,7 @@ public final class ScopeTransaction {
                     "Store '%s' is no writable target of the transaction".formatted(relativePath));
         }
         targets.put(store, PendingTarget.builder().path(existing.path()).mode(existing.mode())
-                .content(Objects.requireNonNull(content, "content").clone())
+                .content(Objects.requireNonNull(content, "replacement content").clone())
                 .mustBeAbsent(existing.mustBeAbsent()).build());
     }
 

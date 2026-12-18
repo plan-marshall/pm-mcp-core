@@ -68,15 +68,15 @@ public enum DeciderKind {
     /**
      * Refuses a kind outside the subset a record admits, naming the value.
      *
-     * @param subset the kinds the record admits
-     * @param record the record whose subset is checked
+     * @param subset  the kinds the record admits
+     * @param context the record whose subset is checked
      * @return this kind
      * @throws IllegalArgumentException if this kind is not in the subset
      */
-    public DeciderKind requireIn(Set<DeciderKind> subset, String record) {
+    public DeciderKind requireIn(Set<DeciderKind> subset, String context) {
         if (!subset.contains(this)) {
             throw new IllegalArgumentException(
-                    "the decider kind '%s' is not admitted for %s".formatted(wireName, record));
+                    "the decider kind '%s' is not admitted for %s".formatted(wireName, context));
         }
         return this;
     }

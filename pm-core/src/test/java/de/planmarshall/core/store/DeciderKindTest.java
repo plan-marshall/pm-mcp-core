@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
  * five kinds, and a record refuses a kind outside its own subset naming the value.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778") // the builder chains inside the assertions are the values under test
 @DisplayName("Decider kind")
 class DeciderKindTest {
 
@@ -86,8 +87,8 @@ class DeciderKindTest {
             assertTrue(DeciderKind.fromWireName(old).isEmpty(), "the old name should be no kind: " + old);
         }
         var decision = IntentFixtures.operatorDecision("DC-1", "Q-001");
-        var record = IntentFixtures.withDecisions(List.of(decision));
-        var store = IntentStore.first(IntentFixtures.revision(1, record));
+        var intentRecord = IntentFixtures.withDecisions(List.of(decision));
+        var store = IntentStore.first(IntentFixtures.revision(1, intentRecord));
         var written = new String(IntentCodec.write(store), StandardCharsets.UTF_8);
         // wire contract: the decider field of a choice is spelled "operator" in the written document
         var old = "user";

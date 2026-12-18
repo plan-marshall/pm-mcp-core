@@ -115,51 +115,52 @@ public class DecisionRecordCodec {
     private static final String FIELD_BRANCH_KEY = "branch_key";
 
     /**
-     * @param record the decision record
+     * @param decisionRecord the decision record
      * @return the line, UTF-8 encoded, without a trailing newline
      */
-    public static byte[] write(DecisionRecord record) {
-        Objects.requireNonNull(record, "record");
+    public static byte[] write(DecisionRecord decisionRecord) {
+        Objects.requireNonNull(decisionRecord, "decisionRecord");
         var out = new ByteArrayOutputStream();
         try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
             generator.writeStartObject();
             generator.writeNumberField(StrictJson.FIELD_FORMAT_VERSION, DecisionRecord.FORMAT_VERSION);
-            generator.writeStringField(FIELD_EVENT, record.event().wireName());
-            generator.writeStringField(FIELD_DECISION_ID, record.decisionId());
-            writeNullableString(generator, FIELD_DECLARATION_DIGEST, record.declarationDigest());
-            if (record.event() == Event.DECIDED) {
-                generator.writeStringField(FIELD_DECISION_POINT, record.decisionPoint());
-                generator.writeStringField(FIELD_STATE_ID, record.stateId());
-                writeSubject(generator, record.subject());
-                generator.writeStringField(FIELD_DECISION_KIND, record.decisionKind().wireName());
-                writeDecider(generator, record.decider());
-                writeEvidence(generator, record.evidence());
-                if (record.options() == null) {
+            generator.writeStringField(FIELD_EVENT, decisionRecord.event().wireName());
+            generator.writeStringField(FIELD_DECISION_ID, decisionRecord.decisionId());
+            writeNullableString(generator, FIELD_DECLARATION_DIGEST, decisionRecord.declarationDigest());
+            if (decisionRecord.event() == Event.DECIDED) {
+                generator.writeStringField(FIELD_DECISION_POINT, decisionRecord.decisionPoint());
+                generator.writeStringField(FIELD_STATE_ID, decisionRecord.stateId());
+                writeSubject(generator, decisionRecord.subject());
+                generator.writeStringField(FIELD_DECISION_KIND, decisionRecord.decisionKind().wireName());
+                writeDecider(generator, decisionRecord.decider());
+                writeEvidence(generator, decisionRecord.evidence());
+                if (decisionRecord.options() == null) {
                     generator.writeNullField(FIELD_OPTIONS);
                 } else {
                     generator.writeArrayFieldStart(FIELD_OPTIONS);
-                    for (var option : record.options()) {
+                    for (var option : decisionRecord.options()) {
                         generator.writeString(option);
                     }
                     generator.writeEndArray();
                 }
                 writeNullableNumber(generator, FIELD_CONFIDENCE,
-                        record.confidence() == null ? null : BigDecimal.valueOf(record.confidence()));
-                writeMeasurements(generator, record.measurements());
-                writeNullableString(generator, FIELD_CHOICE, record.choice());
-                writeNullableString(generator, FIELD_REASON, record.reason());
-                writeNullableString(generator, FIELD_RATIONALE, record.rationale());
-                writeNullableString(generator, FIELD_HEAD_SHA, record.headSha());
-                writeNullableString(generator, FIELD_FOLLOWS, record.follows());
+                        decisionRecord.confidence() == null ? null
+                                : BigDecimal.valueOf(decisionRecord.confidence()));
+                writeMeasurements(generator, decisionRecord.measurements());
+                writeNullableString(generator, FIELD_CHOICE, decisionRecord.choice());
+                writeNullableString(generator, FIELD_REASON, decisionRecord.reason());
+                writeNullableString(generator, FIELD_RATIONALE, decisionRecord.rationale());
+                writeNullableString(generator, FIELD_HEAD_SHA, decisionRecord.headSha());
+                writeNullableString(generator, FIELD_FOLLOWS, decisionRecord.follows());
             } else {
-                writeDecider(generator, record.decider());
-                writeNullableString(generator, FIELD_CHOICE, record.choice());
-                writeNullableString(generator, FIELD_REASON, record.reason());
-                writeNullableString(generator, FIELD_RATIONALE, record.rationale());
-                generator.writeStringField(FIELD_CAUSE, record.cause().wireName());
-                writeNullableString(generator, FIELD_REF, record.ref());
+                writeDecider(generator, decisionRecord.decider());
+                writeNullableString(generator, FIELD_CHOICE, decisionRecord.choice());
+                writeNullableString(generator, FIELD_REASON, decisionRecord.reason());
+                writeNullableString(generator, FIELD_RATIONALE, decisionRecord.rationale());
+                generator.writeStringField(FIELD_CAUSE, decisionRecord.cause().wireName());
+                writeNullableString(generator, FIELD_REF, decisionRecord.ref());
             }
-            writeInstant(generator, FIELD_AT, record.at());
+            writeInstant(generator, FIELD_AT, decisionRecord.at());
             generator.writeEndObject();
         } catch (IOException e) {
             throw new UncheckedIOException("Decision record cannot be written", e);
@@ -299,6 +300,7 @@ public class DecisionRecordCodec {
         }
     }
 
+    @SuppressWarnings("java:S3776") // one case per schema member, in schema order, by design
     private static DecisionRecord readDocument(JsonParser parser) throws IOException {
         @Nullable Event event = null;
         @Nullable String decisionId = null;
@@ -391,7 +393,7 @@ public class DecisionRecordCodec {
                 default -> throw undeclared(field);
             }
         }
-        requireFields(seen, "subject", FIELD_KIND, FIELD_REF_SUBJECT);
+        requireFields(seen, FIELD_SUBJECT, FIELD_KIND, FIELD_REF_SUBJECT);
         return new Subject(kind, ref);
     }
 
@@ -408,7 +410,7 @@ public class DecisionRecordCodec {
                 default -> throw undeclared(field);
             }
         }
-        requireFields(seen, "evidence", FIELD_FACTS_DIGEST, FIELD_URIS);
+        requireFields(seen, FIELD_EVIDENCE, FIELD_FACTS_DIGEST, FIELD_URIS);
         return new Evidence(factsDigest, uris);
     }
 
@@ -480,7 +482,7 @@ public class DecisionRecordCodec {
                 default -> throw undeclared(field);
             }
         }
-        requireFields(seen, "decider", FIELD_KIND);
+        requireFields(seen, FIELD_DECIDER, FIELD_KIND);
         return Decider.builder().kind(kind).rule(rule).role(role).harness(harness).model(model).effort(effort)
                 .queueTaskId(queueTaskId).votes(votes).channel(channel).deviceId(deviceId).answer(answer)
                 .afterChat(afterChat).waiverId(waiverId).build();
@@ -541,7 +543,7 @@ public class DecisionRecordCodec {
         return isNull(parser) ? Optional.empty() : Optional.of(decimal(parser, field));
     }
 
-    private static @Nullable Boolean nullableBool(JsonParser parser, String field) throws IOException {
+    private static @Nullable Boolean nullableBool(JsonParser parser, String field) {
         return isNull(parser) ? null : bool(parser, field);
     }
 

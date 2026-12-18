@@ -82,7 +82,7 @@ public final class WorkflowStatusStore {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(status, "status");
         requireOwnScope(transaction);
-        requireOwnScope(transaction, status);
+        requireOwnScope(status);
         transaction.replace(storePath, WorkflowStatusCodec.write(status));
     }
 
@@ -123,7 +123,7 @@ public final class WorkflowStatusStore {
         var current = read(transaction).orElseThrow(() -> new IllegalStateException(
                 "The scope %s has no status document to update".formatted(scope.pathBase())));
         var updated = Objects.requireNonNull(change.apply(current), "updated status");
-        requireOwnScope(transaction, updated);
+        requireOwnScope(updated);
         var document = WorkflowStatusCodec.write(updated);
         if (transaction.isTarget(store())) {
             transaction.replaceTargetContent(storePath, document);
@@ -140,7 +140,7 @@ public final class WorkflowStatusStore {
         }
     }
 
-    private void requireOwnScope(ScopeTransaction transaction, WorkflowStatus status) {
+    private void requireOwnScope(WorkflowStatus status) {
         if (status.scopeType() != scope.type() || !Objects.equals(status.scopeId(), scope.scopeId())) {
             throw new IllegalArgumentException("The status of the %s scope %s is not the status of the %s scope %s"
                     .formatted(status.scopeType().wireName(), status.scopeId(), scope.type().wireName(),

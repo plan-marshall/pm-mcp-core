@@ -93,7 +93,7 @@ class DecisionFactsTest {
 
     @Test
     @DisplayName("a snapshot is written once to decision-facts/<facts_digest>.toon with the canonical TOON text")
-    void snapshotWrittenOnce() throws Exception {
+    void snapshotWrittenOnce() {
         var facts = facts();
         var canonical = ToonEncoder.encode(facts);
         var digest = StoreDigest.of(canonical.getBytes(UTF_8)).sha256();
@@ -112,7 +112,7 @@ class DecisionFactsTest {
 
     @Test
     @DisplayName("a second write of the same content writes nothing, and a different content writes another file")
-    void secondWriteAndDifferentContent() throws Exception {
+    void secondWriteAndDifferentContent() {
         var facts = facts();
         var first = writeSnapshot(facts, true);
 
@@ -180,9 +180,9 @@ class DecisionFactsTest {
 
     @Test
     @DisplayName("the record's evidence.facts_digest names the snapshot file")
-    void recordEvidenceNamesSnapshot() throws Exception {
+    void recordEvidenceNamesSnapshot() {
         var snapshot = writeSnapshot(facts(), true);
-        var record = DecisionRecord.builder()
+        var decisionRecord = DecisionRecord.builder()
                 .event(Event.DECIDED)
                 .decisionId("D-0001")
                 .declarationDigest(null)
@@ -204,7 +204,7 @@ class DecisionFactsTest {
                 .ref(null)
                 .at(Instant.parse("2026-12-01T10:00:00Z"))
                 .build();
-        var line = new String(DecisionRecordCodec.write(record), UTF_8);
+        var line = new String(DecisionRecordCodec.write(decisionRecord), UTF_8);
         var digest = snapshot.digest();
 
         assertAll(

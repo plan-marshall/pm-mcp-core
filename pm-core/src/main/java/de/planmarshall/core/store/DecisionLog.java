@@ -55,6 +55,7 @@ public final class DecisionLog {
     private static final String WORKSPACE_DIRECTORY = "workspace";
     private static final String WORKSPACE_PARAMETER = WORKSPACE_DIRECTORY;
     private static final Pattern DECISION_ID = Pattern.compile("D-(\\d+)");
+    private static final String DECISION_ID_FORMAT = "D-%04d";
 
     private final JournalScope scope;
     private final String storePath;
@@ -79,14 +80,14 @@ public final class DecisionLog {
 
         /** @return the decision records that were read, in the order of the log, without the refused lines */
         public List<DecisionRecord> records() {
-            return entries.stream().filter(entry -> entry instanceof Accepted<DecisionRecord>)
-                    .map(entry -> ((Accepted<DecisionRecord>) entry).value()).toList();
+            return entries.stream().filter(line -> line instanceof Accepted<DecisionRecord>)
+                    .map(line -> ((Accepted<DecisionRecord>) line).value()).toList();
         }
 
         /** @return the refused lines with their line numbers and refusals, in the order of the log */
         public List<Refused<DecisionRecord>> refused() {
-            return entries.stream().filter(entry -> entry instanceof Refused<DecisionRecord>)
-                    .map(entry -> (Refused<DecisionRecord>) entry).toList();
+            return entries.stream().filter(line -> line instanceof Refused<DecisionRecord>)
+                    .map(line -> (Refused<DecisionRecord>) line).toList();
         }
 
         /**
@@ -95,8 +96,8 @@ public final class DecisionLog {
          */
         public boolean holdsDecision(String decisionId) {
             Objects.requireNonNull(decisionId, "decisionId");
-            return records().stream().anyMatch(record -> record.event() == DecisionRecord.Event.DECIDED
-                    && record.decisionId().equals(decisionId));
+            return records().stream().anyMatch(decision -> decision.event() == DecisionRecord.Event.DECIDED
+                    && decision.decisionId().equals(decisionId));
         }
 
         /**
@@ -106,8 +107,8 @@ public final class DecisionLog {
          */
         public long highestDecisionNumber() {
             var highest = 0L;
-            for (var record : records()) {
-                Matcher matcher = DECISION_ID.matcher(record.decisionId());
+            for (var decision : records()) {
+                Matcher matcher = DECISION_ID.matcher(decision.decisionId());
                 if (matcher.matches()) {
                     highest = Math.max(highest, Long.parseLong(matcher.group(1)));
                 }
@@ -211,7 +212,7 @@ public final class DecisionLog {
                     .formatted(scope.pathBase(), lines.refused().getFirst().line()));
         }
         if (entry) {
-            return "D-%04d".formatted(lines.highestDecisionNumber() + 1);
+            return DECISION_ID_FORMAT.formatted(lines.highestDecisionNumber() + 1);
         }
         var highest = lines.highestDecisionNumber();
         var store = new WorkflowStatusStore(transaction.scope());
@@ -223,7 +224,7 @@ public final class DecisionLog {
                     .with(IdentifierCounters.Kind.DECISION_ID, highest)));
         }
         long next = IdentifierCounters.allocate(IdentifierCounters.Kind.DECISION_ID, transaction);
-        return "D-%04d".formatted(next);
+        return DECISION_ID_FORMAT.formatted(next);
     }
 
     /**
@@ -232,16 +233,16 @@ public final class DecisionLog {
      * correction or a followed decision must name a decision the log holds.
      *
      * @param transaction an open transaction of this log's scope
-     * @param record      the record to append
+     * @param decision    the record to append
      * @return empty if the line was added to the transaction; the refusal naming the reason otherwise, nothing added
      * @throws IllegalArgumentException if the transaction belongs to another scope or the log is a target of the
      *                                  transaction already
      * @throws IllegalStateException    if the transaction was committed
      * @throws UncheckedIOException     if the log exists and cannot be read
      */
-    public Optional<Refusal> append(ScopeTransaction transaction, DecisionRecord record) {
+    public Optional<Refusal> append(ScopeTransaction transaction, DecisionRecord decision) {
         Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(record, "record");
+        Objects.requireNonNull(decision, "decision");
         WaiverLog.requireOwnScope(transaction, scope, "decision log");
         var lines = read();
         if (!lines.refused().isEmpty()) {
@@ -250,23 +251,23 @@ public final class DecisionLog {
                             .formatted(scope.pathBase(), lines.refused().getFirst().line())));
         }
         var records = lines.records();
-        if (record.event() == DecisionRecord.Event.CORRECTED
-                && !holdsDecision(records, record.decisionId())) {
+        if (decision.event() == DecisionRecord.Event.CORRECTED
+                && !holdsDecision(records, decision.decisionId())) {
             return Optional.of(new Refusal(
-                    "The corrected decision '%s' is not held by the decision log".formatted(record.decisionId())));
+                    "The corrected decision '%s' is not held by the decision log".formatted(decision.decisionId())));
         }
-        if (record.follows() != null && !holdsDecision(records, record.follows())) {
+        if (decision.follows() != null && !holdsDecision(records, decision.follows())) {
             return Optional.of(new Refusal(
-                    "The followed decision '%s' is not held by the decision log".formatted(record.follows())));
+                    "The followed decision '%s' is not held by the decision log".formatted(decision.follows())));
         }
-        if (record.event() == DecisionRecord.Event.DECIDED) {
-            var refusal = decidedIdRefusal(transaction, lines, record.decisionId());
+        if (decision.event() == DecisionRecord.Event.DECIDED) {
+            var refusal = decidedIdRefusal(transaction, lines, decision.decisionId());
             if (refusal.isPresent()) {
                 return refusal;
             }
         }
         var block = new ByteArrayOutputStream();
-        block.writeBytes(WaiverLog.line(DecisionRecordCodec.write(record)));
+        block.writeBytes(WaiverLog.line(DecisionRecordCodec.write(decision)));
         transaction.append(storePath, block.toByteArray());
         return Optional.empty();
     }
@@ -279,7 +280,7 @@ public final class DecisionLog {
                     "The decision id '%s' is not after the highest decision id in the log".formatted(decisionId)));
         }
         if (entry) {
-            var expected = "D-%04d".formatted(highest + 1);
+            var expected = DECISION_ID_FORMAT.formatted(highest + 1);
             return expected.equals(decisionId) ? Optional.empty() : Optional.of(new Refusal(
                     "The decided decision id '%s' is not the next id '%s'".formatted(decisionId, expected)));
         }
@@ -294,7 +295,7 @@ public final class DecisionLog {
                     "The scope %s has no status document for the decision '%s'"
                             .formatted(scope.pathBase(), decisionId)));
         }
-        var expected = "D-%04d".formatted(status.get().counters()
+        var expected = DECISION_ID_FORMAT.formatted(status.get().counters()
                 .counter(IdentifierCounters.Kind.DECISION_ID));
         return expected.equals(decisionId) ? Optional.empty() : Optional.of(new Refusal(
                 "The decided decision id '%s' is not the allocated id '%s'".formatted(decisionId, expected)));
@@ -306,7 +307,7 @@ public final class DecisionLog {
     }
 
     private static boolean holdsDecision(List<DecisionRecord> records, String decisionId) {
-        return records.stream().anyMatch(record -> record.event() == DecisionRecord.Event.DECIDED
-                && record.decisionId().equals(decisionId));
+        return records.stream().anyMatch(decision -> decision.event() == DecisionRecord.Event.DECIDED
+                && decision.decisionId().equals(decisionId));
     }
 }

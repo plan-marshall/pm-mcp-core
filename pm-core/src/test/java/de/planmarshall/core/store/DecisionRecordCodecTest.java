@@ -45,6 +45,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * the other form and a missing required member.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778") // the builder chains inside the assertions are the values under test
 @DisplayName("Decision record codec")
 class DecisionRecordCodecTest {
 
@@ -125,12 +126,13 @@ class DecisionRecordCodecTest {
     @DisplayName("a decided record round-trips for every decider kind of the decision-log subset")
     void decidedRoundTripsPerKind() {
         for (var kind : DeciderKind.DECISION_LOG_SUBSET) {
-            var record = decided(kind);
-            var written = DecisionRecordCodec.write(record);
+            var decisionRecord = decided(kind);
+            var written = DecisionRecordCodec.write(decisionRecord);
             var readBack = read(written);
 
             assertAll("the decided record of kind " + kind.wireName(),
-                    () -> assertEquals(record, readBack, "the decided record should round-trip for " + kind.wireName()),
+                    () -> assertEquals(decisionRecord, readBack,
+                            "the decided record should round-trip for " + kind.wireName()),
                     () -> assertTrue(new String(written, UTF_8).startsWith("{\"format_version\":1,\"event\":\"decided\""),
                             "the decided record should open with format_version and event"));
         }
@@ -139,13 +141,13 @@ class DecisionRecordCodecTest {
     @Test
     @DisplayName("a corrected record round-trips")
     void correctedRoundTrips() {
-        var record = corrected();
+        var decisionRecord = corrected();
 
-        var readBack = read(DecisionRecordCodec.write(record));
+        var readBack = read(DecisionRecordCodec.write(decisionRecord));
 
         assertAll(
-                () -> assertEquals(record, readBack, "the corrected record should round-trip"),
-                () -> assertTrue(new String(DecisionRecordCodec.write(record), UTF_8)
+                () -> assertEquals(decisionRecord, readBack, "the corrected record should round-trip"),
+                () -> assertTrue(new String(DecisionRecordCodec.write(decisionRecord), UTF_8)
                         .contains("\"cause\":\"overridden\",\"ref\":\"W-1\""),
                         "the correction should write its cause and ref"));
     }
@@ -153,11 +155,11 @@ class DecisionRecordCodecTest {
     @Test
     @DisplayName("a generated decision record round-trips through the codec")
     void generatedRecordRoundTrips() {
-        var record = CoreGenerators.decisionRecords().next();
+        var decisionRecord = CoreGenerators.decisionRecords().next();
 
-        var readBack = read(DecisionRecordCodec.write(record));
+        var readBack = read(DecisionRecordCodec.write(decisionRecord));
 
-        assertEquals(record, readBack, "the generated decision record should round-trip");
+        assertEquals(decisionRecord, readBack, "the generated decision record should round-trip");
     }
 
     @Nested

@@ -95,7 +95,7 @@ public final class DecisionFacts {
         var digest = StoreDigest.of(bytes).sha256();
         var directory = transaction.scope().type() == JournalScopeType.WORKSPACE
                 ? "workspace/" + DIRECTORY : DIRECTORY;
-        var storePath = directory + "/" + digest + SUFFIX;
+        var storePath = directory + '/' + digest + SUFFIX;
         var file = transaction.scope().resolve(storePath);
         var created = false;
         if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS) && !transaction.isTarget(file)) {

@@ -39,6 +39,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * of the caller's transaction, so a rollback leaves the counter unchanged and a committed identifier is never reused.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778") // the builder chains inside the assertions are the values under test
 @DisplayName("Identifier counters")
 class IdentifierCountersTest {
 

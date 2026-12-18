@@ -57,6 +57,7 @@ import de.planmarshall.core.id.RoleName;
  * @since 0.1
  */
 @Builder(toBuilder = true)
+@SuppressWarnings("java:S1192") // schema member names are wire contracts
 public record DecisionRecord(Event event, String decisionId, @Nullable String declarationDigest,
 @Nullable String decisionPoint, @Nullable String stateId, @Nullable Subject subject,
 @Nullable DecisionKind decisionKind, Decider decider, @Nullable Evidence evidence,
@@ -69,7 +70,7 @@ public record DecisionRecord(Event event, String decisionId, @Nullable String de
 
     private static final Pattern DECISION_ID = Pattern.compile("D-\\d{4,7}");
     private static final Pattern DECISION_POINT = Pattern.compile("[a-z][a-z-]*\\.[a-z][a-z-]*");
-    private static final Pattern REASON = Pattern.compile("[a-z][a-z0-9_]{1,40}");
+    private static final Pattern REASON_PATTERN = Pattern.compile("[a-z][a-z0-9_]{1,40}");
     private static final Pattern HEAD_SHA = Pattern.compile("[0-9a-f]{40}");
     private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
     private static final int MAX_CHOICE = 64;
@@ -85,6 +86,7 @@ public record DecisionRecord(Event event, String decisionId, @Nullable String de
      *                                  record or a corrected member on a decided record, or a required member of the
      *                                  form is missing
      */
+    @SuppressWarnings("java:S3776") // one validation per schema member, by design
     public DecisionRecord {
         Objects.requireNonNull(event, "event");
         Objects.requireNonNull(decisionId, "decisionId");
@@ -113,7 +115,7 @@ public record DecisionRecord(Event event, String decisionId, @Nullable String de
             throw new IllegalArgumentException("'choice' is longer than %d characters".formatted(MAX_CHOICE));
         }
         if (reason != null) {
-            requireMatch(reason, REASON, "reason");
+            requireMatch(reason, REASON_PATTERN, "reason");
         }
         if (rationale != null && rationale.codePointCount(0, rationale.length()) > MAX_RATIONALE) {
             throw new IllegalArgumentException("'rationale' is longer than %d characters".formatted(MAX_RATIONALE));
@@ -428,7 +430,7 @@ public record DecisionRecord(Event event, String decisionId, @Nullable String de
 
         private static final Pattern QUEUE_TASK_ID = Pattern.compile("qt-[0-9a-f]{16}");
         private static final Pattern DEVICE_ID = Pattern.compile("dev-[0-9a-f]{12}");
-        private static final Pattern WAIVER_ID = Pattern.compile("W-[0-9]+");
+        private static final Pattern WAIVER_ID = Pattern.compile("W-\\d+");
         private static final int MAX_VOTES = 3;
 
         /**

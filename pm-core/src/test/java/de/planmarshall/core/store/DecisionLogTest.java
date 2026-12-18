@@ -56,6 +56,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * and a torn tail, and the log and its counter commit or roll back together.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778") // the builder chains inside the assertions are the values under test
 @DisplayName("Decision log")
 class DecisionLogTest {
 
@@ -172,11 +173,11 @@ class DecisionLogTest {
                 .build();
     }
 
-    private Optional<DecisionLog.Refusal> appendIn(JournalScope scope, DecisionLog log, DecisionRecord record) {
+    private Optional<DecisionLog.Refusal> appendIn(JournalScope scope, DecisionLog log, DecisionRecord decision) {
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(scope.lockKey());
             var write = ScopeTransaction.open(transaction, scope, audit, CLOCK);
-            var refusal = log.append(write, record);
+            var refusal = log.append(write, decision);
             if (refusal.isEmpty()) {
                 write.commit();
             }
@@ -458,7 +459,7 @@ class DecisionLogTest {
 
     @Test
     @DisplayName("a crash between the target and the commit recovers the decision line and its counter together")
-    void crashRecovery() throws Exception {
+    void crashRecovery() {
         writeStatus(plan, statusFor(plan));
         var log = new DecisionLog(plan);
         var hook = (ScopeTransaction.StepHook) (step, target) -> {
