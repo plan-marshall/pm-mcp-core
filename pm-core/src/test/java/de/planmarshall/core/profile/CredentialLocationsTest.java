@@ -65,12 +65,14 @@ class CredentialLocationsTest {
                 () -> assertTrue(PIP_FILES.stream().allMatch(path -> CredentialLocations.refusesHomeRelative(
                                 "~/" + path)),
                         "a grant naming a pip path is refused"),
-                () -> assertTrue(CredentialLocations.refuses(Path.of("/home/dev").resolve(PIP_FILES.getFirst())
-                                .toAbsolutePath(), Path.of("/home/dev")),
+                () -> assertTrue(PIP_FILES.stream().allMatch(path -> CredentialLocations.refuses(
+                                Path.of("/home/dev").resolve(path).toAbsolutePath(), Path.of("/home/dev"))),
                         "an absolute pip path is refused"),
-                () -> assertTrue(CredentialLocations.isCompiledFile("~/" + PIP_FILES.getFirst(),
-                                Path.of("/home/dev")),
-                        "a pip path is a compiled credential file"));
+                () -> assertTrue(PIP_FILES.stream().allMatch(path -> CredentialLocations.isCompiledFile(
+                                "~/" + path, Path.of("/home/dev"))),
+                        "every pip path is a compiled credential file"),
+                () -> assertFalse(CredentialLocations.isCompiledFile(".m2/settings.xml", Path.of("/home/dev")),
+                        "a bare relative credential entry is refused"));
     }
 
     @Nested

@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
 import java.util.Collection;
@@ -185,6 +186,19 @@ class JobRecordSchemaParityTest {
                         "a speech job runs as a process"),
                 () -> assertEquals("machine", constAt(speechThen, "scope", "type"),
                         "a speech job is scoped to the machine"));
+    }
+
+    @Test
+    @DisplayName("no schema description narrates what the engine does not do today")
+    void descriptionsDoNotNarrateTheFuture() {
+        var workerProperties = SchemaResource.object(member("worker").get("properties"));
+        var descriptions = List.of(String.valueOf(member("egress").get("description")),
+                String.valueOf(SchemaResource.object(workerProperties.get("endpoints")).get("description")),
+                String.valueOf(SchemaResource.object(workerProperties.get("profile_source")).get("description")),
+                String.valueOf(SchemaResource.object(workerProperties.get("profile_digest")).get("description")));
+
+        assertTrue(descriptions.stream().noneMatch(text -> text.contains("today") || text.contains("join the member")),
+                "descriptions state what the engine does now");
     }
 
     @Test

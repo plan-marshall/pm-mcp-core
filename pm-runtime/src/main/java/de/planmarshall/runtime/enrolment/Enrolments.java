@@ -179,12 +179,11 @@ public final class Enrolments {
         var projectId = written.projectId();
         requireCompliant(written);
         var projectStore = new ProjectStore(store.base(), projectId);
-        boolean wasOpen;
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(projectStore.lockKey());
             transaction.acquire(EnrolmentKey.creationLock(store.base()));
             transaction.acquire(store.lockKey(projectId));
-            wasOpen = buildNetworkOpen(transaction, projectId);
+            var wasOpen = buildNetworkOpen(transaction, projectId);
             var sidecar = EnrolmentHmac.sidecar(enrolmentKey(), EnrolmentCodec.write(written));
             var event = AuditEvent.enrolmentWritten(projectId, newTransactionId());
             store.oweAudit(transaction, projectId, event.notConfirmed());
@@ -193,11 +192,11 @@ public final class Enrolments {
             store.confirmAudit(transaction, projectId, event);
             handOverOwed(transaction, projectId,
                     (String) event.details().get(AuditEvent.DETAIL_TRANSACTION_ID));
-        }
-        var isOpen = written.buildNetwork() == ProjectEnrolment.BuildNetwork.OPEN;
-        if (isOpen != wasOpen) {
-            auditSink.append(isOpen ? AuditEvent.buildNetworkOpened(projectId)
-                    : AuditEvent.buildNetworkClosed(projectId));
+            var isOpen = written.buildNetwork() == ProjectEnrolment.BuildNetwork.OPEN;
+            if (isOpen != wasOpen) {
+                auditSink.append(isOpen ? AuditEvent.buildNetworkOpened(projectId)
+                        : AuditEvent.buildNetworkClosed(projectId));
+            }
         }
         LOGGER.info(INFO.ENROLMENT_WRITTEN, projectId, pilot);
         return written;

@@ -607,6 +607,22 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
     }
 
     /**
+     * The record of a destination a build or project-script job's egress proxy refused, naming the job.
+     *
+     * @param jobId       the job id
+     * @param destination the refused destination, as requested
+     * @param reason      the closed reason
+     * @return the record of the refusal
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static AuditEvent egressRefusedJob(String jobId, String destination, String reason) {
+        return new AuditEvent(EGRESS_REFUSED, CATEGORY_SECURITY, OUTCOME_REFUSED,
+                Map.of(DETAIL_JOB_ID, Objects.requireNonNull(jobId, "jobId"), DETAIL_DESTINATION,
+                        Objects.requireNonNull(destination, DETAIL_DESTINATION), DETAIL_REASON,
+                        Objects.requireNonNull(reason, DETAIL_REASON)));
+    }
+
+    /**
      * @param projectId the enrolled project whose build network is opened
      * @return the operator record of the open build network opt-in
      * @throws NullPointerException if the project id is {@code null}

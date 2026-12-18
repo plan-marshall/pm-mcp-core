@@ -970,7 +970,7 @@ SortedMap<String, String> buildEnvironment,
         if (host.isEmpty() || host.chars().anyMatch(Character::isWhitespace)) {
             throw new IllegalArgumentException("An egress host is not blank: " + entry);
         }
-        var literal = host.contains(":") || looksLikeIPv4(host);
+        var literal = host.contains(":") || looksLikeDottedQuad(host);
         if (!literal) {
             return;
         }
@@ -980,16 +980,13 @@ SortedMap<String, String> buildEnvironment,
         }
     }
 
-    private static boolean looksLikeIPv4(String host) {
+    private static boolean looksLikeDottedQuad(String host) {
         var parts = host.split("\\.", -1);
         if (parts.length != 4) {
             return false;
         }
         for (var part : parts) {
             if (part.isEmpty() || part.length() > 3 || !part.chars().allMatch(Character::isDigit)) {
-                return false;
-            }
-            if (Integer.parseInt(part) > 255) {
                 return false;
             }
         }
@@ -1037,6 +1034,10 @@ SortedMap<String, String> buildEnvironment,
     }
 
     private static boolean isPublicV6(byte[] octets) {
+        var embedded = embeddedV4(octets);
+        if (embedded.isPresent()) {
+            return isPublicV4(embedded.get());
+        }
         var allZero = true;
         for (var octet : octets) {
             allZero = allZero && octet == 0;
@@ -1063,6 +1064,53 @@ SortedMap<String, String> buildEnvironment,
             return false;
         }
         return first != 0xff;
+    }
+
+    private static Optional<byte[]> embeddedV4(byte[] octets) {
+        if (matches(octets, 0, 0x20, 0x02)) {
+            return Optional.of(lastFour(octets, 2));
+        }
+        if (matches(octets, 0, 0x20, 0x01, 0x00, 0x00)) {
+            return Optional.of(invert(lastFour(octets, 12)));
+        }
+        if (matches(octets, 0, 0x00, 0x64, 0xff, 0x9b, 0x00, 0x01)) {
+            return Optional.of(new byte[]{octets[6], octets[7], octets[9], octets[10]});
+        }
+        if (matches(octets, 0, 0x00, 0x64, 0xff, 0x9b)
+                && matches(octets, 4, 0, 0, 0, 0, 0, 0, 0, 0)) {
+            return Optional.of(lastFour(octets, 12));
+        }
+        if (matches(octets, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) && matches(octets, 10, 0xff, 0xff)) {
+            return Optional.of(lastFour(octets, 12));
+        }
+        if (matches(octets, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)) {
+            return Optional.of(lastFour(octets, 12));
+        }
+        return Optional.empty();
+    }
+
+    private static boolean matches(byte[] octets, int offset, int... values) {
+        if (offset + values.length > octets.length) {
+            return false;
+        }
+        for (var index = 0; index < values.length; index++) {
+            if ((octets[offset + index] & 0xff) != values[index]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static byte[] lastFour(byte[] octets, int offset) {
+        return new byte[]{octets[offset], octets[offset + 1], octets[offset + 2], octets[offset + 3]};
+    }
+
+    private static byte[] invert(byte[] octets) {
+        var inverted = new byte[octets.length];
+        for (var index = 0; index < octets.length; index++) {
+            inverted[index] = (byte) ~octets[index];
+        }
+        return inverted;
     }
 
     /**

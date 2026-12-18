@@ -106,7 +106,10 @@ public class CredentialLocations {
                 candidate = home.resolve(entry.substring(HOME_PREFIX.length()));
             } else {
                 var path = Path.of(entry);
-                candidate = path.isAbsolute() ? path : home.resolve(path);
+                if (!path.isAbsolute()) {
+                    return false;
+                }
+                candidate = path;
             }
         } catch (InvalidPathException _) {
             return false;

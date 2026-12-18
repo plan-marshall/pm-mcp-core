@@ -143,6 +143,9 @@ public final class LaunchComposer {
         members.put("form", JsonNode.string(role.form().wireName()));
         members.put("harness", JsonNode.string(role.harness()));
         members.put("harness_version", JsonNode.string("-"));
+        members.put("endpoints", JsonNode.array(List.of()));
+        members.put("profile_source", JsonNode.string("release"));
+        members.put("profile_digest", JsonNode.string(role.profileDigest()));
         members.put(MEMBER_MODEL, JsonNode.string(role.model()));
         members.put(MEMBER_EFFORT, JsonNode.nullValue());
         members.put("effort_narrowed_from", JsonNode.nullValue());

@@ -1493,8 +1493,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var argv = verified.argv();
         if (jobId.kind() == JobId.Kind.BUILD || jobId.kind() == JobId.Kind.PROJECT_SCRIPT) {
             BuildEgress egress;
+            var recordMode = jobId.kind() == JobId.Kind.BUILD
+                    && request.scope().type() == JobRecord.Scope.Type.ENTRY;
             try {
-                egress = BuildEgress.start(jobId.value(), verified.enrolment(), audit, false, _ -> {
+                egress = BuildEgress.start(jobId.value(), verified.enrolment(), audit, recordMode, _ -> {
                 });
             } catch (IOException failure) {
                 throw new UncheckedIOException("The build egress proxy cannot be started", failure);

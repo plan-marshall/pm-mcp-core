@@ -210,7 +210,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * <p>
      * The worker's read set is the composition of {@code workerReadSet} plus its job-private directory and the runtime
      * socket ({@link WorkerReadSet}); its {@code --deny-read} list is empty, because nothing is enumerated that a denial
-     * could subtract, and the launcher refuses that combination. Every other kind keeps the enumerated read set.
+     * could subtract, and the launcher refuses that combination. A {@code build} or {@code project_script} job also
+     * composes a listed read set; every other kind keeps the enumerated read set.
      *
      * @param enrolment           the verified enrolment of the job's project
      * @param jobId               the id of the job
@@ -336,7 +337,19 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                         .forEach(executables::add);
             }
         }
-        var baseRead = WorkerReadSet.builder().home(home).executables(executables).build().compose().readPaths();
+        var composition = WorkerReadSet.builder().home(home).executables(executables).build().compose();
+        var baseRead = new ArrayList<Path>();
+        var refused = new ArrayList<Path>(composition.refused());
+        for (var path : composition.readPaths()) {
+            if (contains(path, base) || contains(base, path)) {
+                refused.add(path);
+            } else {
+                baseRead.add(path);
+            }
+        }
+        if (!refused.isEmpty()) {
+            LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, refused);
+        }
         var paths = new LinkedHashSet<Path>(baseRead);
         paths.addAll(readPathsFor(jobId, projectRoot, writePaths, daemonStore(base, systemTemp, deviceRoot, enrolment),
                 home, enrolment));
@@ -357,7 +370,20 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         read.add(daemonStore);
         for (var file : enrolment.buildCredentialFiles()) {
             var path = file.startsWith("~/") ? home.resolve(file.substring(2)) : Path.of(file);
-            read.add((path.isAbsolute() ? path : home.resolve(path)).toAbsolutePath().normalize());
+            var normalized = (path.isAbsolute() ? path : home.resolve(path)).toAbsolutePath().normalize();
+            if (Files.exists(normalized)) {
+                try {
+                    var real = normalized.toRealPath();
+                    if (!CredentialLocations.isCompiledFile(real.toString(), home)) {
+                        LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(normalized));
+                        continue;
+                    }
+                } catch (IOException _) {
+                    LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(normalized));
+                    continue;
+                }
+            }
+            read.add(normalized);
         }
         if (enrolment.containerEngine() != null) {
             for (var socket : CONTAINER_SOCKETS) {

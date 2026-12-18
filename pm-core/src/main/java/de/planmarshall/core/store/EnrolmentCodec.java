@@ -82,7 +82,8 @@ import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
  * is refused as {@code format_outdated} or {@code format_newer} naming the file), then every field at most once, only
  * the declared fields at every level of nesting, every required field, and one JSON type per field. Whatever does not
  * parse is a {@link StoreRefusal} naming the file. The optional fields {@code pilot}, {@code container_engine},
- * {@code released_at} and the {@code interpreter} of a host tool read as their defaults when absent.
+ * {@code released_at}, {@code egress_hosts}, {@code build_network}, {@code build_credential_files} and the
+ * {@code interpreter} of a host tool read as their defaults when absent.
  * <p>
  * The writer writes the canonical bytes of an enrolment: every field, defaults included, in the order of the schema,
  * and the entries of every map in the stable order of {@link ProjectEnrolment}. The same enrolment always gives the

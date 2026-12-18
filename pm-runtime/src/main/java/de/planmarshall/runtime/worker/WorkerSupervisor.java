@@ -436,7 +436,12 @@ public final class WorkerSupervisor implements GradingWorkers {
                     environment.slots().release(lease);
                     return new StartOutcome.Declined(WorkerStartRefusal.STOPPED_ADMITTING, null);
                 }
-                proxy = startEgressProxy(block, generationId);
+                try {
+                    proxy = startEgressProxy(block, generationId);
+                } catch (IllegalStateException failure) {
+                    environment.slots().release(lease);
+                    throw failure;
+                }
                 var result = startWorker(role, block, launch, lease, request, proxy);
                 if (result instanceof JobRunner.StartResult.Refused refused) {
                     environment.slots().release(lease);

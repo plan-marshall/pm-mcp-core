@@ -74,7 +74,7 @@ class ConfigFileKindPinTest {
      * (the worker endpoints, profile source and digest, build egress and hosts) and {@code lease-owner.schema.json}
      * (the recording build in the entry description) in place under version 1 per PLAN-CL-73 and R13.
      */
-    private static final String PIN = "6c61ec85e6e68311b311d2d00bc859d4cbc07a660333ce08af1b839376a4e078";
+    private static final String PIN = "27ec369c67be61757e84ccd836f679ac87752acd7a14c6bf702751feacd73ca0";
 
     private static final int COUNT = 74;
 

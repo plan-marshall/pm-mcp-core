@@ -82,8 +82,8 @@ import org.jspecify.annotations.Nullable;
  * @param egress                  the job's route out: for a worker {@code enforced} or {@code unenforced}; for a build
  *                                or project script job {@code enforced}, {@code open} or {@code unenforced}; {@code null}
  *                                for every other kind
- * @param egressHosts             the hosts the build job's egress proxy admitted; empty for every other kind and for a
- *                                refused or unspawned build job
+ * @param egressHosts             the hosts the build job's egress proxy admitted; empty for every other kind and with
+ *                                no proxy
  * @param gitMetadata             whether the git metadata of the project is unwritable for the job; {@code null} for
  *                                every kind but a worker
  * @param outcomeRow              the row 1 to 13 of the outcome derivation that decided the fate; {@code null} while

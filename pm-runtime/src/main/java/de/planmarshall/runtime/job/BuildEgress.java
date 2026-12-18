@@ -21,6 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.JobRecord.Egress;
 import de.planmarshall.core.store.ProjectEnrolment;
@@ -112,10 +113,19 @@ public final class BuildEgress implements AutoCloseable {
             return new BuildEgress(null, Egress.OPEN, machineOutboundProxy, List.of(), Set.of());
         }
         var refused = ConcurrentHashMap.<String>newKeySet();
+        AuditSink jobAudit = event -> {
+            if (AuditEvent.EGRESS_REFUSED.equals(event.event())) {
+                audit.append(AuditEvent.egressRefusedJob(jobId,
+                        String.valueOf(event.details().get(AuditEvent.DETAIL_DESTINATION)),
+                        String.valueOf(event.details().get(AuditEvent.DETAIL_REASON))));
+            } else {
+                audit.append(event);
+            }
+        };
         var proxy = resolver != null && connector != null
-                ? WorkerEgressProxy.startForBuild(jobId, enrolment.egressHosts(), refused::add, audit, recordMode,
+                ? WorkerEgressProxy.startForBuild(jobId, enrolment.egressHosts(), refused::add, jobAudit, recordMode,
                 admitted, resolver, connector)
-                : WorkerEgressProxy.startForBuild(jobId, enrolment.egressHosts(), refused::add, audit, recordMode,
+                : WorkerEgressProxy.startForBuild(jobId, enrolment.egressHosts(), refused::add, jobAudit, recordMode,
                 admitted);
         return new BuildEgress(proxy, Egress.UNENFORCED, proxy.proxyUrl(), enrolment.egressHosts(), refused);
     }
@@ -130,7 +140,8 @@ public final class BuildEgress implements AutoCloseable {
     }
 
     /**
-     * @return the loopback proxy URL the build tool is pointed at, empty when no proxy runs
+     * @return the proxy URL the build tool is pointed at — the loopback proxy or the machine's outbound proxy under
+     *         {@code build_network: open} — empty when no proxy is configured
      */
     public Optional<String> proxyUrl() {
         return Optional.ofNullable(proxyUrl);

@@ -37,9 +37,10 @@ import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 
 /**
- * The worker egress proxy (PM-SEC-5): the runtime's HTTP {@code CONNECT} proxy on a loopback port, one per worker
- * generation, that admits a tunnel only to a host and port of the harness profile's {@code headless.endpoints} and
- * refuses every other destination.
+ * The egress proxy (PM-SEC-5): the runtime's HTTP {@code CONNECT} proxy on a loopback port, one per worker generation
+ * and one per build or project-script job. It admits a tunnel only to a host and port of its allowlist (the harness
+ * profile's {@code headless.endpoints} for a worker, the enrolment's {@code egress_hosts} for a build job) and refuses
+ * every other destination; in record mode it admits every reachable destination and reports each admitted host.
  * <p>
  * The proxy matches the requested host by name before it resolves anything (ASCII case-insensitive, one trailing dot
  * removed, an IP literal compared as an address), resolves an admitted name through the {@link Resolver} seam and

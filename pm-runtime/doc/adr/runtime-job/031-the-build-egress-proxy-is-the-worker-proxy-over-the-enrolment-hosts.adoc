@@ -22,12 +22,13 @@ whose name matches before resolution, checks every reached address and reads no 
 `BuildEgress` reuses `WorkerEgressProxy` for build and project-script jobs; no second connection-opening class exists.
 It admits only the enrolment's `egress_hosts` in normal mode and every reachable destination in record mode, reporting
 each distinct admitted `host:port` through a consumer. Under `build_network: open` it starts no proxy and points the
-build tool at the machine's outbound proxy where one is set and at none otherwise. The build tool is pointed at the
+build tool at an outbound proxy supplied by its caller where one is set and at none otherwise (reading `machine-config.json`'s
+proxy is owed in the assembly). The build tool is pointed at the
 proxy in the composed argument vector — `-Dhttps.proxyHost`, `-Dhttps.proxyPort`, `-Dhttp.proxyHost` and
 `-Dhttp.proxyPort` for a Maven or Gradle wrapper, `--proxy` and `--https-proxy` for npm, `--proxy` for pip — and
-`JobEnvironmentComposer` sets `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY=localhost,127.0.0.1`. `BuildEgress` produces
-the failure-envelope sentence naming the refused hosts and the enrolment field `egress_hosts`, and the runner closes it
-when the job settles. Because the proxy now carries build and project-script traffic too, the exemption reason of
+`JobEnvironmentComposer` sets `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY=localhost,127.0.0.1`. `BuildEgress` composes
+the failure-envelope sentence naming the refused hosts and the enrolment field `egress_hosts` (wiring it into the job
+failure output is owed with the plan failure envelope), and the runner closes it when the job settles. Because the proxy now carries build and project-script traffic too, the exemption reason of
 `WorkerEgressProxy` in `OutboundCallsArchTest` and `runtime-guard.adoc` names those jobs.
 
 == Alternatives Considered
