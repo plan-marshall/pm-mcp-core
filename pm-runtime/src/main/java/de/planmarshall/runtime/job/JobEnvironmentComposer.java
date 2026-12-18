@@ -194,8 +194,15 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
                 : systemTemp;
         environment.put(TMPDIR, temp.toString());
         switch (jobId.kind()) {
-            case BUILD, PROJECT_SCRIPT -> buildToolchain(environment, enrolment,
-                    jobId.kind() == JobId.Kind.BUILD && enrolment.containerEngine() == ContainerEngine.DOCKER);
+            case BUILD, PROJECT_SCRIPT -> {
+                buildToolchain(environment, enrolment,
+                        jobId.kind() == JobId.Kind.BUILD && enrolment.containerEngine() == ContainerEngine.DOCKER);
+                if (egressProxy != null) {
+                    environment.put(HTTPS_PROXY, egressProxy);
+                    environment.put(HTTP_PROXY, egressProxy);
+                    environment.put(NO_PROXY, "localhost,127.0.0.1");
+                }
+            }
             case GIT -> {
                 git(environment, sshAuthSock, committerName, committerEmail);
                 if (runRepositoryHooks) {

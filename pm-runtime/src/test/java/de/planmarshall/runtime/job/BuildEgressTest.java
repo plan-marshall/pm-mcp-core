@@ -1,0 +1,219 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.job;
+
+import static org.easymock.EasyMock.anyInt;
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.net.Socket;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.store.JobId;
+import de.planmarshall.core.store.JobRecord.Egress;
+import de.planmarshall.core.store.ProjectEnrolment;
+import de.planmarshall.core.store.ProjectEnrolment.Build;
+import de.planmarshall.core.store.ProjectEnrolment.BuildNetwork;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
+
+/**
+ * The build job's egress proxy (Job Runtime § Build Egress &amp; Build Read Set): admitted and refused destinations,
+ * record mode, the open-network opt-in and the tool pointing.
+ */
+@EnableGeneratorController
+@DisplayName("Build egress")
+class BuildEgressTest {
+
+    private static WorkerEgressProxy.Resolver publicResolver() throws IOException {
+        return WorkerEgressProxyTest.resolver("93.184.216.34");
+    }
+
+    private static WorkerEgressProxy.TunnelConnector connector() {
+        WorkerEgressProxy.TunnelConnector connector = createMock(WorkerEgressProxy.TunnelConnector.class);
+        try {
+            connector.connect(anyObject(), anyObject(), anyInt());
+        } catch (IOException failure) {
+            throw new IllegalStateException(failure);
+        }
+        expectLastCall().anyTimes();
+        replay(connector);
+        return connector;
+    }
+
+    private static ProjectEnrolment enrolment(List<String> hosts, BuildNetwork network) {
+        return new ProjectEnrolment("project-one", "/tmp/project-one", Instant.parse("2026-12-15T10:00:00Z"),
+                false, null, null, List.of(), List.of(), Build.defaults(), Map.of(), new TreeMap<>(), new TreeMap<>(),
+                new TreeMap<>(), List.of(), hosts, network, List.of(), new TreeMap<>(), null);
+    }
+
+    private static int status(BuildEgress egress, String destination) throws IOException {
+        var port = URI.create(egress.proxyUrl().orElseThrow()).getPort();
+        try (var socket = new Socket("127.0.0.1", port)) {
+            socket.getOutputStream().write(("CONNECT " + destination + " HTTP/1.1\r\nHost: " + destination
+                    + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            socket.getOutputStream().flush();
+            var line = new StringBuilder();
+            int read;
+            while ((read = socket.getInputStream().read()) != -1) {
+                line.append((char) read);
+                if (read == '\n') {
+                    break;
+                }
+            }
+            var first = line.toString().strip();
+            return Integer.parseInt(first.split(" ")[1]);
+        }
+    }
+
+    @Test
+    @DisplayName("an admitted host tunnels and a refused host gives 403, an audit record and a failure envelope")
+    void admittedAndRefused() throws Exception {
+        var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
+        var audit = new CopyOnWriteArrayList<AuditEvent>();
+
+        try (var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), null), audit::add, false,
+                _ -> {
+                }, null, publicResolver(), connector())) {
+            assertEquals(200, status(egress, "allowed.example:443"),
+                    "the admitted host opens the tunnel");
+            assertEquals(403, status(egress, "denied.example:443"),
+                    "the refused host is answered forbidden");
+            assertAll("the refusal is audited and named",
+                    () -> assertTrue(egress.refusedHosts().contains("denied.example:443"),
+                            "the refused host is recorded"),
+                    () -> assertTrue(audit.stream().anyMatch(event -> AuditEvent.EGRESS_REFUSED.equals(event.event())
+                            && "denied.example:443".equals(event.details().get(AuditEvent.DETAIL_DESTINATION))),
+                            "the egress_refused record names the refused destination"),
+                    () -> assertTrue(egress.failureEnvelope().orElseThrow().contains("denied.example:443"),
+                            "the failure envelope names the refused host"),
+                    () -> assertTrue(egress.failureEnvelope().orElseThrow().contains(BuildEgress.ENROLMENT_FIELD),
+                            "the failure envelope names the enrolment field"));
+        }
+    }
+
+    @Test
+    @DisplayName("record mode admits every reachable destination and records each admitted host:port")
+    void recordModeRecordsAdmittedHosts() throws Exception {
+        var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
+        var admitted = new CopyOnWriteArrayList<String>();
+        var audit = new CopyOnWriteArrayList<AuditEvent>();
+
+        try (var egress = BuildEgress.start(jobId, enrolment(List.of(), null), audit::add, true, admitted::add, null,
+                publicResolver(), connector())) {
+            assertEquals(200, status(egress, "recorded.example:443"),
+                    "record mode admits a reachable destination");
+            assertTrue(admitted.contains("recorded.example:443"),
+                    "record mode reports the admitted host:port");
+        }
+    }
+
+    @Test
+    @DisplayName("an open build network starts no proxy and points the tool at the machine's outbound proxy")
+    void openNetworkStartsNoProxy() throws Exception {
+        var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
+
+        try (var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), BuildNetwork.OPEN),
+                _ -> {
+                }, false, _ -> {
+                }, "http://proxy.example:3128")) {
+            var maven = egress.toolArguments(List.of("/repo/mvnw", "verify"), "maven:verify");
+            assertAll("the open network starts no proxy and points the tool",
+                    () -> assertEquals(Egress.OPEN, egress.egress(), "the egress value is open"),
+                    () -> assertTrue(egress.proxy().isEmpty(), "the open network starts no proxy"),
+                    () -> assertEquals("http://proxy.example:3128", egress.proxyUrl().orElseThrow(),
+                            "the machine outbound proxy is the pointed proxy"),
+                    () -> assertTrue(egress.admittedHosts().isEmpty(), "no admitted hosts are recorded"),
+                    () -> assertTrue(maven.contains("-Dhttps.proxyHost=proxy.example"),
+                            "the JVM build names the proxy host"),
+                    () -> assertTrue(maven.contains("-Dhttps.proxyPort=3128"),
+                            "the JVM build names the proxy port"));
+        }
+    }
+
+    @Test
+    @DisplayName("the build tool is pointed at the proxy in the composed argument vector")
+    void toolArgumentsPointAtProxy() throws Exception {
+        var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
+        var audit = new CopyOnWriteArrayList<AuditEvent>();
+
+        try (var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), null), audit::add, false,
+                _ -> {
+                }, null, publicResolver(), connector())) {
+            var port = URI.create(egress.proxyUrl().orElseThrow()).getPort();
+            var url = egress.proxyUrl().orElseThrow();
+            var maven = egress.toolArguments(List.of("/repo/mvnw", "verify"), "maven:verify");
+            var npm = egress.toolArguments(List.of("/usr/bin/npm", "test"), "npm:test");
+            var pip = egress.toolArguments(List.of("/usr/bin/pw", "verify"), "pyproject:verify");
+            assertAll("each build domain receives its proxy flags",
+                    () -> assertTrue(maven.contains("-Dhttps.proxyHost=127.0.0.1"),
+                            "the JVM build receives the proxy host"),
+                    () -> assertTrue(maven.contains("-Dhttps.proxyPort=" + port),
+                            "the JVM build receives the proxy port"),
+                    () -> assertTrue(npm.contains("--proxy") && npm.contains(url),
+                            "npm receives --proxy with the proxy URL"),
+                    () -> assertTrue(npm.contains("--https-proxy") && npm.contains(url),
+                            "npm receives --https-proxy with the proxy URL"),
+                    () -> assertTrue(pip.contains("--proxy") && pip.contains(url),
+                            "pip receives --proxy with the proxy URL"));
+        }
+    }
+
+    @Test
+    @DisplayName("the composed build environment carries the proxy variables and loopback no-proxy")
+    void environmentCarriesProxy() {
+        var jobId = new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next());
+        var composer = new JobEnvironmentComposer(Path.of("/tmp/base"), Path.of("/tmp/system-temp"));
+        var url = "http://127.0.0.1:4567";
+
+        var environment = composer.forJob(enrolment(List.of("allowed.example:443"), null), jobId, Map.of(), null,
+                null, url, null, null, null, false, null);
+
+        assertAll("the build environment points at the proxy",
+                () -> assertEquals(url, environment.get(JobEnvironmentComposer.HTTPS_PROXY),
+                        "HTTPS_PROXY names the proxy"),
+                () -> assertEquals(url, environment.get(JobEnvironmentComposer.HTTP_PROXY),
+                        "HTTP_PROXY names the proxy"),
+                () -> assertEquals("localhost,127.0.0.1", environment.get(JobEnvironmentComposer.NO_PROXY),
+                        "NO_PROXY keeps loopback reachable"));
+    }
+
+    @Test
+    @DisplayName("closing the egress closes its proxy")
+    void closeStopsProxy() throws Exception {
+        var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
+        var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), null), _ -> {
+        }, false, _ -> {
+        }, null, publicResolver(), connector());
+        var port = URI.create(egress.proxyUrl().orElseThrow()).getPort();
+
+        egress.close();
+
+        assertThrows(IOException.class, () -> new Socket("127.0.0.1", port).close(),
+                "a closed egress accepts no connection");
+    }
+}

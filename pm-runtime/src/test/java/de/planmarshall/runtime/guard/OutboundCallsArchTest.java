@@ -134,8 +134,9 @@ class OutboundCallsArchTest {
      */
     private static final Map<String, String> EXEMPTIONS = Map.of(
             "de.planmarshall.runtime.job.WorkerEgressProxy",
-            "opens a Socket to the destination of a model job; a model job's own traffic is the egress proxy's "
-                    + "(PM-SEC-5) and is not part of the closed list",
+            "opens a Socket to the destination of a model job and of a build or project_script job; the traffic of a "
+                    + "model job, a build or a project_script job is the egress proxy's (PM-SEC-5) and is not part of "
+                    + "the closed list",
             "de.planmarshall.runtime.credentials.dbus.DbusConnection",
             "opens a SocketChannel on a Unix-domain socket, the session bus of the Secret Service, a local IPC that "
                     + "leaves no machine",
