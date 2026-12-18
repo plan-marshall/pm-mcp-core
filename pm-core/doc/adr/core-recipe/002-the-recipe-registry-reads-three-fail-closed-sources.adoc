@@ -1,0 +1,49 @@
+= ADR 002: The Recipe Registry Reads Three Fail-Closed Sources
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-18
+
+== Context
+
+Domain Extensions § A Recipe Is a Workflow names three sources of recipes — the recipes compiled into domain bundles
+and built-ins, the machine's recipes under `<PM_MCP_BASE>/recipes/` and the project's under `.marshall/recipes/` — with
+a project recipe replacing the machine recipe of the same key, a compiled key never replaced at another level and a
+descriptor and its workflow always together. The registry is assembled once; a collision or a half recipe must never
+choose a winner by load order.
+
+== Decision
+
+`RecipeRegistry.of(compiled, machineBase, projectRoot)` builds one registry in that order: compiled recipes, machine
+recipes, then project recipes. A compiled recipe carries its owning domain id, which must equal the descriptor's
+`domain`; two compiled recipes with one key fail the registry's build with an `IllegalArgumentException`. A machine or
+project recipe reusing a compiled key is refused, as is a descriptor without its `.pmwf` and a `.pmwf` without its
+descriptor; a project recipe replaces the machine recipe of the same key. Each entry records its origin (`default`,
+`machine`, `project`), domain id, descriptor file, descriptor and workflow text. `offered(activeDomainIds)` hides a
+domain recipe whose domain is not active and offers built-in, machine and project recipes always.
+
+== Alternatives Considered
+
+1. *Precedence by last-wins without refusing compiled collisions.* Rejected: a compiled or domain collision is a build
+   defect, and load order would decide which recipe is offered.
+2. *A refusal value instead of `IllegalArgumentException` at load.* Rejected: the registry is assembled at build or
+   startup with compiled content, like `DomainCatalog`, and a refusal must stop the assembly rather than produce a
+   partly filled catalogue.
+
+== Consequences
+
+A machine or project directory that is absent yields no entries; the directories are read only when they exist. The
+workflow of a compiled recipe never resolves by level, because no machine or project copy can carry its key. The
+registry reads the descriptor through `RecipeDescriptorCodec`, so the codec's closed-schema refusals apply at load as
+well.
+
+== Source
+
+* Plan `PLAN-CL-62`, Deliverable 3.
+* Domain Extensions § A Recipe Is a Workflow, Where recipes come from.
+* Workflow DSL § Designing a Process, the machine level.
