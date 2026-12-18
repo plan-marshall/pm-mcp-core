@@ -11,6 +11,7 @@ package de.planmarshall.core.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -150,7 +151,7 @@ class EffectiveConfigurationResolverTest {
         for (var key : EffectiveConfigKeys.all()) {
             var concrete = key.key().replace("*", "example");
             var entry = byKey.get(concrete);
-            assertTrue(entry != null, "Every table key should resolve an entry: " + concrete);
+            assertNotNull(entry, "Every table key should resolve an entry: " + concrete);
             if (concrete.startsWith("local-config.")) {
                 assertEquals(EffectiveConfigurationResolver.Source.PROJECT, entry.source(),
                         "An operator key should resolve from the operator chain alone: " + concrete);

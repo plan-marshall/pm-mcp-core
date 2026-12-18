@@ -46,6 +46,7 @@ import de.planmarshall.workflow.primitive.StartSources.LessonAvailable;
 import de.planmarshall.workflow.primitive.StartSources.LessonCheck;
 import de.planmarshall.workflow.primitive.StartSources.LessonUnavailable;
 import de.planmarshall.workflow.primitive.StartSources.PremiseAnswer;
+import de.planmarshall.workflow.primitive.StartSources.PremiseTargets;
 import de.planmarshall.workflow.primitive.StartSources.StoreOutcome;
 import de.planmarshall.workflow.task.TestLocks;
 
@@ -104,6 +105,11 @@ class StartSourceLessonLocalTest {
             tx.commit();
             return result;
         }
+    }
+
+    private PremiseTargets targets(ScopeTransaction lessonTx, LessonId lessonId, ScopeTransaction entryTx) {
+        return PremiseTargets.builder().lessonStore(lessonStore).lessonTx(lessonTx).lessonId(lessonId)
+                .entryTx(entryTx).entries(entries).entryId(entryId).build();
     }
 
     private Lesson createLesson(LessonId lessonId, boolean untrusted) {
@@ -175,22 +181,22 @@ class StartSourceLessonLocalTest {
         assertTrue(premiseGone.evidence().contains("src/B.java"), "The evidence should name the missing reference");
 
         var use = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class,
-                StartSources.premiseAnswer(PremiseAnswer.USE, lesson, premiseGone.evidence(), lessonStore, null,
-                        lessonId, NOW, tx, entries, entryId), "Use should store the lesson"));
+                StartSources.premiseAnswer(PremiseAnswer.USE, lesson, premiseGone.evidence(),
+                        targets(null, lessonId, tx), NOW), "Use should store the lesson"));
         assertTrue(use.source().reference().contains("add a deterministic check for the trap"),
                 "A check remedy should be in the manifest source");
         assertTrue(use.source().reference().contains("check"),
                 "The remedy reference should name its kind");
 
         assertInstanceOf(StoreOutcome.None.class, StartSources.premiseAnswer(PremiseAnswer.REMOVE, lesson,
-                        premiseGone.evidence(), lessonStore, null, lessonId, NOW, null, entries, entryId),
+                        premiseGone.evidence(), targets(null, lessonId, null), NOW),
                 "Remove should add nothing");
 
         try (var lock = locks.openTransaction()) {
             lock.acquire(lessons.lockKey());
             var tx = ScopeTransaction.open(lock, lessons, audit, CLOCK);
             var retired = StartSources.premiseAnswer(PremiseAnswer.RETIRE, lesson, premiseGone.evidence(),
-                    lessonStore, tx, lessonId, NOW, null, entries, entryId);
+                    targets(tx, lessonId, null), NOW);
             tx.commit();
             assertInstanceOf(StoreOutcome.None.class, retired, "Retire should add no source");
         }

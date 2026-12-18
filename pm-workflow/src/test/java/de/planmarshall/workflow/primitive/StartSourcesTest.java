@@ -33,6 +33,7 @@ import java.util.Set;
 import java.util.function.Function;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,7 +68,9 @@ import de.planmarshall.workflow.primitive.StartSources.ChatOrigin;
 import de.planmarshall.workflow.primitive.StartSources.LessonCheck;
 import de.planmarshall.workflow.primitive.StartSources.LessonUnavailable;
 import de.planmarshall.workflow.primitive.StartSources.PremiseAnswer;
+import de.planmarshall.workflow.primitive.StartSources.PremiseTargets;
 import de.planmarshall.workflow.primitive.StartSources.Repository;
+import de.planmarshall.workflow.primitive.StartSources.SourceRequest;
 import de.planmarshall.workflow.primitive.StartSources.StoreOutcome;
 import de.planmarshall.workflow.task.TestLocks;
 
@@ -103,12 +106,12 @@ class StartSourcesTest {
         audit = createNiceMock(AuditSink.class);
         entryId = new EntryId("ent-%016x".formatted(0x1abcL));
         inWorkspace(tx -> {
-            var record = PendingEntryRecord.builder().entryId(entryId).kind(PendingEntryRecord.Kind.PLAN)
+            var entryRecord = PendingEntryRecord.builder().entryId(entryId).kind(PendingEntryRecord.Kind.PLAN)
                     .createdAt(NOW).updatedAt(NOW)
                     .bootstrap(Bootstrap.builder().state("start.sources").callStack(List.of()).facts("{}")
                             .options("{}").build())
                     .build();
-            entries.create(tx, record);
+            entries.create(tx, entryRecord);
             return null;
         });
     }
@@ -194,6 +197,8 @@ class StartSourcesTest {
         assertEquals(1, manifest().sources().size(), "The removed source should be gone from the manifest");
         assertFalse(Files.exists(entries.sourcesDirectory(entryId).resolve("description-1.md")),
                 "The removed source's file should be deleted");
+        assertTrue(withoutCommit(tx -> StartSources.removeSource(tx, entries, entryId, "missing_id")).isEmpty(),
+                "Removing an unknown source should return empty");
 
         var invalid = withoutCommit(tx -> StartSources.storeDescription(tx, entries, entryId, " ", null, NOW));
         var refused = assertInstanceOf(StoreOutcome.Failed.class, invalid, "A blank description should fail");
@@ -207,13 +212,13 @@ class StartSourcesTest {
         GrantCheckPort grants = createMock(GrantCheckPort.class);
         var issueUrl = "https://github.com/plan-marshall/pm-mcp-core/issues/42";
         expect(provider.readIssue(issueUrl)).andReturn(ProviderReadResult.ok(IssueView.builder().url(issueUrl)
-                .title("An issue").body("The body").state("open").labels(List.of("bug"))
+                .title("An issue").body("The body").state("open").labels(List.of("bug", "enhancement"))
                 .milestone("1.5").assignees(List.of()).publicIssue(true).build()));
         replay(provider, grants);
 
         var stored = assertInstanceOf(StoreOutcome.Stored.class,
-                inWorkspace(tx -> StartSources.storeIssue(tx, entries, entryId, "42", OWN, null, grants, provider,
-                        NOW)), "The issue should be stored");
+                inWorkspace(tx -> StartSources.storeIssue(tx, entries, entryId,
+                        request("42", null, grants, provider), NOW)), "The issue should be stored");
 
         verify(provider, grants);
         assertEquals(issueUrl, stored.source().reference(), "The reference should be the issue URL");
@@ -237,7 +242,7 @@ class StartSourcesTest {
         replay(provider);
 
         var outcome = withoutCommit(tx -> StartSources.storeIssue(tx, entries, entryId,
-                "https://github.com/other/repo/issues/7", OWN, "plan-one", grants, provider, NOW));
+                request("https://github.com/other/repo/issues/7", "plan-one", grants, provider), NOW));
 
         verify(grants);
         var failed = assertInstanceOf(StoreOutcome.Failed.class, outcome, "The issue source should fail");
@@ -258,7 +263,7 @@ class StartSourcesTest {
         replay(provider);
 
         var outcome = withoutCommit(tx -> StartSources.storeIssue(tx, entries, entryId,
-                "https://github.com/other/repo/issues/8", OWN, null, grants, provider, NOW));
+                request("https://github.com/other/repo/issues/8", null, grants, provider), NOW));
 
         verify(grants);
         var failed = assertInstanceOf(StoreOutcome.Failed.class, outcome, "The entry source should fail");
@@ -274,8 +279,8 @@ class StartSourcesTest {
                 .andReturn(ProviderReadResult.failed("not_found"));
         replay(provider, grants);
 
-        var outcome = withoutCommit(tx -> StartSources.storeIssue(tx, entries, entryId, "9", OWN, null, grants,
-                provider, NOW));
+        var outcome = withoutCommit(tx -> StartSources.storeIssue(tx, entries, entryId,
+                request("9", null, grants, provider), NOW));
 
         verify(provider, grants);
         var failed = assertInstanceOf(StoreOutcome.Failed.class, outcome, "An unreadable issue fails");
@@ -295,7 +300,7 @@ class StartSourcesTest {
         replay(grants, resetProvider);
 
         var limited = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storeIssue(tx,
-                entries, entryId, "14", OWN, null, grants, resetProvider, NOW)),
+                entries, entryId, request("14", null, grants, resetProvider), NOW)),
                 "A rate-limited issue should fail with its cause");
         assertEquals("2026-12-18T00:00:00Z", limited.resetsAt(),
                 "The rate-limit reset should travel in the failure");
@@ -305,9 +310,9 @@ class StartSourcesTest {
                 .title("issue").body("body").state("open").labels(List.of()).assignees(List.of())
                 .publicIssue(true).build())).anyTimes();
         replay(provider);
-        inWorkspace(tx -> StartSources.storeIssue(tx, entries, entryId, "14", OWN, null, grants, provider, NOW));
+        inWorkspace(tx -> StartSources.storeIssue(tx, entries, entryId, request("14", null, grants, provider), NOW));
         var duplicate = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storeIssue(tx,
-                entries, entryId, "14", OWN, null, grants, provider, NOW)),
+                entries, entryId, request("14", null, grants, provider), NOW)),
                 "Storing the same issue twice should fail");
         assertEquals("duplicate_source", duplicate.cause(), "The duplicate should be refused as duplicate_source");
         assertEquals(1, manifest().sources().size(), "Only one issue source should be stored");
@@ -327,8 +332,8 @@ class StartSourcesTest {
         replay(provider);
 
         assertThrows(JournalScope.SymbolicLinkRefusal.class,
-                () -> withoutCommit(tx -> StartSources.storeIssue(tx, entries, entryId, "15", OWN, null,
-                        GrantCheckPort.none(), provider, NOW)),
+                () -> withoutCommit(tx -> StartSources.storeIssue(tx, entries, entryId,
+                        request("15", null, GrantCheckPort.none(), provider), NOW)),
                 "A symbolic link in the source path should be refused");
         assertFalse(Files.exists(outside.resolve("github.com-plan-marshall-pm-mcp-core-15")),
                 "No directory should be created outside the workspace");
@@ -342,7 +347,7 @@ class StartSourcesTest {
         expect(deniedProvider.readPullRequest(url)).andReturn(ProviderReadResult.ok(pullRequest(url, false, "other")));
         replay(deniedProvider);
         var denied = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storePullRequest(tx,
-                entries, entryId, "5", OWN, null, GrantCheckPort.none(), deniedProvider, NOW)),
+                entries, entryId, request("5", null, GrantCheckPort.none(), deniedProvider), NOW)),
                 "A non-writable head should fail");
 
         assertEquals(StartSources.HEAD_NOT_WRITABLE, denied.cause(), "A non-writable head should be refused");
@@ -354,7 +359,7 @@ class StartSourcesTest {
                 .andReturn(Optional.of(new CredentialIdentity("github", "operator", null))).anyTimes();
         replay(provider);
         var other = assertInstanceOf(StoreOutcome.Stored.class, inWorkspace(tx -> StartSources.storePullRequest(tx,
-                entries, entryId, "5", OWN, null, GrantCheckPort.none(), provider, NOW)),
+                entries, entryId, request("5", null, GrantCheckPort.none(), provider), NOW)),
                 "The other-authored pull request stores");
         var otherManifest = manifest();
         assertEquals(Trust.UNTRUSTED, other.source().trust(),
@@ -368,7 +373,7 @@ class StartSourcesTest {
                 .andReturn(Optional.of(new CredentialIdentity("github", "app-bot", "operator")));
         replay(ownProvider);
         var own = assertInstanceOf(StoreOutcome.Stored.class, inWorkspace(tx -> StartSources.storePullRequest(tx,
-                entries, entryId, "6", OWN, null, GrantCheckPort.none(), ownProvider, NOW)),
+                entries, entryId, request("6", null, GrantCheckPort.none(), ownProvider), NOW)),
                 "The operator-authored pull request stores");
         verify(ownProvider);
 
@@ -383,6 +388,68 @@ class StartSourcesTest {
                 "Another author's changed files should not be trusted");
         assertTrue(storedJson(own).contains("\"changed_files_trusted\":true"),
                 "The operator's changed files should be marked trusted");
+    }
+
+    @Test
+    @DisplayName("Should refuse a closed, duplicate or ungranted pull request")
+    void refusesClosedDuplicateAndUngrantedPullRequests() {
+        var url = "https://github.com/plan-marshall/pm-mcp-core/pull/9";
+        ProviderReadPort failedProvider = createMock(ProviderReadPort.class);
+        expect(failedProvider.readPullRequest(url)).andReturn(new ProviderReadResult.Failed<>("rate_limited",
+                "slow", "2026-12-18T00:00:00Z"));
+        replay(failedProvider);
+        var failed = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storePullRequest(
+                tx, entries, entryId, new SourceRequest("9", OWN, null, GrantCheckPort.none(), failedProvider), NOW)),
+                "A failed pull request read should fail the source");
+        assertEquals("2026-12-18T00:00:00Z", failed.resetsAt(), "The pull request reset should travel");
+
+        var closed = pullRequest(url, true, "other");
+        var closedView = new PullRequestView(closed.url(), PullRequestView.State.CLOSED, closed.title(),
+                closed.body(), closed.author(), closed.baseBranch(), closed.headBranch(), closed.headSha(),
+                closed.headWritable(), closed.changedPaths());
+        ProviderReadPort closedProvider = createMock(ProviderReadPort.class);
+        expect(closedProvider.readPullRequest(url)).andReturn(ProviderReadResult.ok(closedView));
+        replay(closedProvider);
+        var closedOutcome = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources
+                .storePullRequest(tx, entries, entryId,
+                        new SourceRequest("9", OWN, null, GrantCheckPort.none(), closedProvider), NOW)),
+                "A closed pull request should fail the source");
+        assertEquals(StartSources.PR_NOT_OPEN, closedOutcome.cause(), "The closed cause should be pr_not_open");
+
+        GrantCheckPort denied = createMock(GrantCheckPort.class);
+        expect(denied.isGranted(GrantCheckPort.Request.builder().target("https://github.com/other/repo")
+                .access("read").planId(null).entryId(entryId.value()).build())).andReturn(false);
+        replay(denied);
+        ProviderReadPort unread = createMock(ProviderReadPort.class);
+        replay(unread);
+        var ungranted = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storePullRequest(
+                tx, entries, entryId,
+                new SourceRequest("https://github.com/other/repo/pull/9", OWN, null, denied, unread), NOW)),
+                "An ungranted pull request should fail the source");
+        assertEquals(StartSources.GRANT_MISSING, ungranted.cause(), "The ungranted cause should be grant_missing");
+
+        ProviderReadPort provider = createMock(ProviderReadPort.class);
+        expect(provider.readPullRequest(url)).andReturn(ProviderReadResult.ok(pullRequest(url, true, "other")))
+                .anyTimes();
+        expect(provider.credentialIdentity("github")).andReturn(Optional.empty()).anyTimes();
+        replay(provider);
+        inWorkspace(tx -> StartSources.storePullRequest(tx, entries, entryId,
+                new SourceRequest("9", OWN, null, GrantCheckPort.none(), provider), NOW));
+        var duplicate = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storePullRequest(
+                tx, entries, entryId, new SourceRequest("9", OWN, null, GrantCheckPort.none(), provider), NOW)),
+                "A duplicate pull request should fail the source");
+        assertEquals("duplicate_source", duplicate.cause(), "The duplicate cause should be duplicate_source");
+    }
+
+    private static SourceRequest request(String reference, @Nullable String planId, GrantCheckPort grants,
+            ProviderReadPort provider) {
+        return new SourceRequest(reference, OWN, planId, grants, provider);
+    }
+
+    private PremiseTargets targets(LessonStore store, ScopeTransaction lessonTx, LessonId lessonId,
+            ScopeTransaction entryTx) {
+        return PremiseTargets.builder().lessonStore(store).lessonTx(lessonTx).lessonId(lessonId)
+                .entryTx(entryTx).entries(entries).entryId(entryId).build();
     }
 
     private String storedJson(StoreOutcome.Stored stored) throws Exception {
@@ -407,6 +474,8 @@ class StartSourcesTest {
         try (var lock = locks.openTransaction()) {
             lock.acquire(plan.lockKey());
             var tx = ScopeTransaction.open(lock, plan, audit, CLOCK);
+            assertThrows(IllegalArgumentException.class, () -> StartSources.writePullRequestBaseBranch(store, tx,
+                    " ", NOW), "A blank base branch should be refused");
             var written = StartSources.writePullRequestBaseBranch(store, tx, "release", NOW);
             tx.commit();
             assertEquals("release", written.baseBranch(), "The write should set the base branch");
@@ -422,15 +491,22 @@ class StartSourcesTest {
     @DisplayName("Should drop a recipe binding and route back from start.ready")
     void dropsRecipeBindingAndRoutesBack() {
         var recipe = new PendingEntryRecord.Recipe("fix-lint", "{}");
-        var record = PendingEntryRecord.builder().entryId(entryId).kind(PendingEntryRecord.Kind.PLAN)
+        var entryRecord = PendingEntryRecord.builder().entryId(entryId).kind(PendingEntryRecord.Kind.PLAN)
                 .createdAt(NOW).updatedAt(NOW)
                 .bootstrap(Bootstrap.builder().state("start.ready").callStack(List.of()).facts("{}")
                         .options("{}").recipe(recipe).build())
                 .build();
 
-        var dropped = StartSources.dropRecipeBinding(record);
+        var dropped = StartSources.dropRecipeBinding(entryRecord);
+        var unbound = PendingEntryRecord.builder().entryId(entryId).kind(PendingEntryRecord.Kind.PLAN)
+                .createdAt(NOW).updatedAt(NOW)
+                .bootstrap(Bootstrap.builder().state("start.ready").callStack(List.of()).facts("{}")
+                        .options("{}").build())
+                .build();
 
         assertNull(dropped.bootstrap().recipe(), "The recipe binding should be dropped");
+        assertEquals(unbound, StartSources.dropRecipeBinding(unbound),
+                "A record without a recipe should be returned unchanged");
         assertEquals("start.choose", StartSourceOffer.readyBack(true, false).target(),
                 "A recipe binding back should go to start.choose");
         assertTrue(StartSourceOffer.readyBack(true, false).dropsRecipeBinding(),
@@ -477,14 +553,14 @@ class StartSourcesTest {
 
         var lesson = ((StartSources.LessonAvailable) available).lesson();
         var use = inWorkspace(tx -> (StoreOutcome.Stored) StartSources.premiseAnswer(PremiseAnswer.USE, lesson,
-                "missing: src/B.java", store, null, lessonId, NOW, tx, entries, entryId));
+                "missing: src/B.java", targets(store, null, lessonId, tx), NOW));
         assertTrue(use.source().reference().contains(remedy.statement()),
                 "A check remedy should travel in the manifest source");
         assertEquals("missing: src/B.java", use.source().origin(),
                 "The premise evidence should travel with the used lesson");
 
-        var remove = StartSources.premiseAnswer(PremiseAnswer.REMOVE, lesson, "evidence", store, null, lessonId, NOW,
-                null, entries, entryId);
+        var remove = StartSources.premiseAnswer(PremiseAnswer.REMOVE, lesson, "evidence",
+                targets(store, null, lessonId, null), NOW);
         assertInstanceOf(StoreOutcome.None.class, remove, "Remove should add nothing");
 
         var derived = new Lesson(lesson.frontMatter().toBuilder()
@@ -495,12 +571,16 @@ class StartSourcesTest {
                 "A lesson derived from untrusted text should be untrusted");
         assertEquals(Verdict.UNSCREENED, untrusted.source().verdict(),
                 "An untrusted lesson should be routed to screening");
+        var duplicateLesson = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx ->
+                StartSources.storeLesson(tx, entries, entryId, derived, null, NOW)),
+                "A second lesson store should fail");
+        assertEquals("duplicate_source", duplicateLesson.cause(), "The duplicate lesson should be refused");
 
         try (var lock = locks.openTransaction()) {
             lock.acquire(lessons.lockKey());
             var tx = ScopeTransaction.open(lock, lessons, audit, CLOCK);
-            var retired = StartSources.premiseAnswer(PremiseAnswer.RETIRE, lesson, "evidence", store, tx, lessonId,
-                    NOW, null, entries, entryId);
+            var retired = StartSources.premiseAnswer(PremiseAnswer.RETIRE, lesson, "evidence",
+                    targets(store, tx, lessonId, null), NOW);
             tx.commit();
             assertInstanceOf(StoreOutcome.None.class, retired, "Retire should add no source");
         }
@@ -532,8 +612,31 @@ class StartSourcesTest {
                 "A changed checkout stores its capture");
         assertEquals(Kind.LOCAL_CHANGES, changed.source().kind(), "The stored source should be local changes");
         assertEquals(Trust.TRUSTED, changed.source().trust(), "Local changes should be trusted");
+        var duplicate = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx ->
+                StartSources.storeLocalChanges(tx, entries, entryId, true, "main", NOW)),
+                "A second local-changes store should fail");
+        assertEquals("duplicate_source", duplicate.cause(), "The duplicate should be refused");
         assertEquals(StartSources.NOT_NOW_TARGET, StartSources.notNow().target(),
                 "not_now should return to start.sources");
+    }
+
+    @Test
+    @DisplayName("Should refuse an invalid reference before reading")
+    void refusesInvalidReferenceBeforeReading() {
+        ProviderReadPort provider = createMock(ProviderReadPort.class);
+        GrantCheckPort grants = createMock(GrantCheckPort.class);
+        replay(provider, grants);
+
+        var issue = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storeIssue(tx,
+                entries, entryId, request("abc", null, grants, provider), NOW)),
+                "An invalid issue reference should fail");
+        var pullRequest = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storePullRequest(
+                tx, entries, entryId, request("abc", null, grants, provider), NOW)),
+                "An invalid pull request reference should fail");
+
+        assertEquals("unknown_forge", issue.cause(), "The issue failure should name its cause");
+        assertEquals("unknown_forge", pullRequest.cause(), "The pull request failure should name its cause");
+        verify(provider, grants);
     }
 
     @Test

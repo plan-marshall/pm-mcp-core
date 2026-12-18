@@ -10,6 +10,7 @@
 package de.planmarshall.core.spi;
 
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
@@ -37,6 +38,16 @@ public sealed interface ProviderReadResult<T> permits ProviderReadResult.Ok, Pro
         public Ok {
             Objects.requireNonNull(value, "value");
         }
+
+        @Override
+        public Optional<T> valueIfPresent() {
+            return Optional.of(value);
+        }
+    }
+
+    /** @return the value of a successful read; empty for a failed read */
+    default Optional<T> valueIfPresent() {
+        return Optional.empty();
     }
 
     /**

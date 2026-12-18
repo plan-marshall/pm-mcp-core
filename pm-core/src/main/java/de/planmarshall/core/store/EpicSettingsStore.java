@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.function.Supplier;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -46,8 +47,6 @@ public final class EpicSettingsStore implements EpicSettingsSource {
 
     /** The upper bound of {@code epic.overlap_max_files}. */
     public static final int MAX_OVERLAP_MAX_FILES = 20;
-
-    private static final long NO_DOCUMENT = 0L;
 
     private final AtomicStoreFile storeFile;
     private final LockManager lockManager;
@@ -101,7 +100,7 @@ public final class EpicSettingsStore implements EpicSettingsSource {
      * What a read of the settings found: the resolved settings and the revision the document carries.
      *
      * @param settings the resolved settings
-     * @param revision the document's revision; {@value #NO_DOCUMENT} when the document does not exist
+     * @param revision the document's revision; {@code 0} when the document does not exist
      * @since 0.1
      */
     public record Snapshot(Settings settings, long revision) {
@@ -143,15 +142,19 @@ public final class EpicSettingsStore implements EpicSettingsSource {
     }
 
     private Snapshot resolve(EpicSettingsCodec.Document document) {
-        var scope = document.parallelizationScope() != null ? document.parallelizationScope()
-                : machineDefaults.parallelizationScope() != null ? machineDefaults.parallelizationScope()
-                : compiledScope();
-        var auto = document.autoStart() != null ? document.autoStart()
-                : machineDefaults.autoStart() != null ? machineDefaults.autoStart() : compiledAutoStart();
-        var overlap = document.overlapMaxFiles() != null ? document.overlapMaxFiles()
-                : machineDefaults.overlapMaxFiles() != null ? machineDefaults.overlapMaxFiles()
-                : compiledOverlapMaxFiles();
+        var scope = pick(document.parallelizationScope(), machineDefaults.parallelizationScope(),
+                EpicSettingsStore::compiledScope);
+        var auto = pick(document.autoStart(), machineDefaults.autoStart(), EpicSettingsStore::compiledAutoStart);
+        var overlap = pick(document.overlapMaxFiles(), machineDefaults.overlapMaxFiles(),
+                EpicSettingsStore::compiledOverlapMaxFiles);
         return new Snapshot(new Settings(scope, auto, overlap), document.revision());
+    }
+
+    private static <T> T pick(@Nullable T project, @Nullable T machine, Supplier<T> compiled) {
+        if (project != null) {
+            return project;
+        }
+        return machine != null ? machine : compiled.get();
     }
 
     /**
@@ -192,7 +195,7 @@ public final class EpicSettingsStore implements EpicSettingsSource {
 
     private static int compiledScope() {
         return CompiledDefaults.valueOf("local-config.epic.parallelization_scope")
-                .filter(node -> node.isInteger())
+                .filter(JsonNode::isInteger)
                 .map(node -> Math.toIntExact(node.integerValue().orElseThrow()))
                 .orElseThrow(() -> new IllegalStateException(
                         "The compiled default of local-config.epic.parallelization_scope is missing"));
@@ -200,7 +203,7 @@ public final class EpicSettingsStore implements EpicSettingsSource {
 
     private static boolean compiledAutoStart() {
         return CompiledDefaults.valueOf("local-config.epic.auto_start")
-                .filter(node -> node.isBoolean())
+                .filter(JsonNode::isBoolean)
                 .flatMap(JsonNode::booleanValue)
                 .orElseThrow(() -> new IllegalStateException(
                         "The compiled default of local-config.epic.auto_start is missing"));
@@ -208,7 +211,7 @@ public final class EpicSettingsStore implements EpicSettingsSource {
 
     private static int compiledOverlapMaxFiles() {
         return CompiledDefaults.valueOf("local-config.epic.overlap_max_files")
-                .filter(node -> node.isInteger())
+                .filter(JsonNode::isInteger)
                 .map(node -> Math.toIntExact(node.integerValue().orElseThrow()))
                 .orElseThrow(() -> new IllegalStateException(
                         "The compiled default of local-config.epic.overlap_max_files is missing"));

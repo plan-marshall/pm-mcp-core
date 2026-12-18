@@ -192,7 +192,7 @@ public class StartSourceOffer {
         if (stored.contains(Kind.LOCAL_CHANGES)) {
             return new KindOffer(Kind.LOCAL_CHANGES, false, ALREADY_STORED);
         }
-        var combines = stored.stream().allMatch(kind -> COMBINABLE_WITH_EXCLUSIVE.contains(kind));
+        var combines = stored.stream().allMatch(COMBINABLE_WITH_EXCLUSIVE::contains);
         return combines ? new KindOffer(Kind.LOCAL_CHANGES, true, null)
                 : new KindOffer(Kind.LOCAL_CHANGES, false, COMBINES_ONLY_WITH_DESCRIPTION_AND_DOCUMENTS);
     }

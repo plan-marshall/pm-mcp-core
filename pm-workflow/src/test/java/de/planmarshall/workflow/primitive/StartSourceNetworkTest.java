@@ -52,6 +52,7 @@ import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SourceManifest;
 import de.planmarshall.workflow.primitive.StartSources.Repository;
 import de.planmarshall.workflow.primitive.StartSources.Resolved;
+import de.planmarshall.workflow.primitive.StartSources.SourceRequest;
 import de.planmarshall.workflow.primitive.StartSources.StoreOutcome;
 import de.planmarshall.workflow.task.TestLocks;
 
@@ -178,6 +179,73 @@ class StartSourceNetworkTest {
     void refusesUnknownProviderFailureCause() {
         assertThrows(IllegalArgumentException.class, () -> ProviderReadResult.failed("timeout"),
                 "A cause outside the closed set should be refused");
+        assertTrue(ProviderReadResult.ok("value").valueIfPresent().isPresent(),
+                "A successful read should expose its value");
+        assertTrue(ProviderReadResult.failed("not_found").valueIfPresent().isEmpty(),
+                "A failed read should expose no value");
+    }
+
+    @Test
+    @DisplayName("Should refuse every malformed or unsupported reference form")
+    void refusesMalformedReferences() {
+        assertRefused(StartSources.resolveIssueReference("0", OWN), "not_found");
+        assertRefused(StartSources.resolveIssueReference("999999999999999999999", OWN), "not_found");
+        assertRefused(StartSources.resolveIssueReference("abc", OWN), "unknown_forge");
+        assertRefused(StartSources.resolveIssueReference("http://github.com/o/r/issues/1", OWN), "unknown_forge");
+        assertRefused(StartSources.resolveIssueReference("https://[bad", OWN), "unknown_forge");
+        assertRefused(StartSources.resolveIssueReference("https://github.com", OWN), "unknown_forge");
+        assertRefused(StartSources.resolveIssueReference("https://github.com/", OWN), "unknown_forge");
+        assertRefused(StartSources.resolveIssueReference("https://github.com/o/r", OWN), "not_readable");
+        assertRefused(StartSources.resolveIssueReference("https://github.com/o/r/pull/1", OWN), "not_readable");
+        assertRefused(StartSources.resolveIssueReference("https://github.com/o/../r/issues/1", OWN),
+                "unknown_forge");
+        assertRefused(StartSources.resolveIssueReference("https://github.com/o/r/issues/abc", OWN), "not_readable");
+        assertRefused(StartSources.resolveIssueReference("https://github.com/o/r/issues/999999999999999999999",
+                OWN), "not_found");
+        assertRefused(StartSources.resolveIssueReference("https://gitlab.com/team/repo/issues/1", OWN),
+                "not_readable");
+        assertRefused(StartSources.resolveIssueReference("https://gitlab.com/team/repo/-/merge_requests/1", OWN),
+                "not_readable");
+        assertRefused(StartSources.resolvePullRequestReference("https://gitlab.com/team/repo/-/issues/1/changes",
+                OWN), "not_readable");
+        assertRefused(StartSources.resolvePullRequestReference(
+                "https://gitlab.com/team/repo/-/merge_requests/1/issues", OWN), "not_readable");
+        assertRefused(StartSources.resolveIssueReference("https://gitlab.com/team/repo/-/issues/0", OWN),
+                "not_found");
+        assertRefused(StartSources.resolvePullRequestReference("https://github.com/o/r/pull/1/unknown", OWN),
+                "not_readable");
+        assertRefused(StartSources.resolvePullRequestReference("https://codeberg.org/o/r/pull/1", OWN),
+                "not_readable");
+        var longOwner = "o".repeat(250);
+        var longName = "r".repeat(250);
+        assertRefused(StartSources.resolveIssueReference(
+                "https://github.com/" + longOwner + "/" + longName + "/issues/1", OWN), "not_readable");
+        assertInstanceOf(Resolved.class, StartSources.resolvePullRequestReference(
+                "https://gitlab.com/team/repo/-/merge_requests/1/changes", OWN), "A GitLab MR tab should resolve");
+        assertInstanceOf(Resolved.class, StartSources.resolvePullRequestReference(
+                "https://github.com/o/r/pull/1/files", OWN), "A GitHub PR tab should resolve");
+        assertInstanceOf(Resolved.class, StartSources.resolvePullRequestReference(
+                "https://codeberg.org/o/r/pulls/1/commits", OWN), "A Codeberg PR tab should resolve");
+        assertInstanceOf(Resolved.class, StartSources.resolveIssueReference(
+                "https://codeberg.org/o/r/issues/1", OWN), "A Codeberg issue should resolve");
+        assertInstanceOf(Resolved.class, StartSources.resolvePullRequestReference(
+                "https://gitlab.example.test/team/repo/pulls/1", OWN), "An unknown host pulls path should resolve");
+        assertInstanceOf(Resolved.class, StartSources.resolvePullRequestReference(
+                "https://gitlab.example.test/team/repo/pulls/1/files", OWN),
+                "An unknown host pull tab should resolve");
+        assertInstanceOf(Resolved.class, StartSources.resolveIssueReference(
+                "https://github.com/o/r/issues/1/", OWN), "A trailing slash should resolve");
+        assertEquals("https://github.com/o/r",
+                new Repository("github.com", "o", "r").webBase(),
+                "The repository web base should be the HTTPS base");
+        assertThrows(IllegalArgumentException.class, () -> new Repository("", "o", "r"),
+                "A blank repository host should be refused");
+    }
+
+    private static void assertRefused(StartSources.Referenced referenced, String cause) {
+        var refused = assertInstanceOf(StartSources.ReferenceRefused.class, referenced,
+                "The reference should be refused");
+        assertEquals(cause, refused.cause(), "The refusal should name its cause");
     }
 
     @Test
@@ -188,8 +256,8 @@ class StartSourceNetworkTest {
         expect(provider.readIssue(url)).andReturn(ProviderReadResult.failed("no_credential"));
         replay(provider);
 
-        var outcome = withoutCommit(tx -> StartSources.storeIssue(tx, entries, entryId, "11", OWN, null,
-                GrantCheckPort.none(), provider, NOW));
+        var outcome = withoutCommit(tx -> StartSources.storeIssue(tx, entries, entryId,
+                request("11", provider), NOW));
 
         var failed = assertInstanceOf(StoreOutcome.Failed.class, outcome, "A private issue without credential fails");
         assertEquals("no_credential", failed.cause(), "The cause should be no_credential");
@@ -208,8 +276,8 @@ class StartSourceNetworkTest {
         expect(provider.credentialIdentity("github")).andReturn(Optional.empty());
         replay(provider);
 
-        var outcome = inWorkspace(tx -> StartSources.storeIssue(tx, entries, entryId, "12", OWN, null,
-                GrantCheckPort.none(), provider, NOW));
+        var outcome = inWorkspace(tx -> StartSources.storeIssue(tx, entries, entryId,
+                request("12", provider), NOW));
 
         assertInstanceOf(StoreOutcome.Stored.class, outcome, "A public issue should store without credential");
     }
@@ -227,8 +295,8 @@ class StartSourceNetworkTest {
                 .andReturn(Optional.of(new CredentialIdentity("github", "operator", null)));
         replay(provider);
 
-        var outcome = inWorkspace(tx -> StartSources.storePullRequest(tx, entries, entryId, "8", OWN, null,
-                GrantCheckPort.none(), provider, NOW));
+        var outcome = inWorkspace(tx -> StartSources.storePullRequest(tx, entries, entryId,
+                request("8", provider), NOW));
 
         var stored = assertInstanceOf(StoreOutcome.Stored.class, outcome, "The owned PR should store");
         assertEquals(SourceManifest.Trust.UNTRUSTED,
@@ -242,6 +310,26 @@ class StartSourceNetworkTest {
                 "The sidecar should record the operator authorship");
         assertTrue(text.contains("\"changed_files_trusted\":true"),
                 "The authored changed files should be marked trusted");
+    }
+
+    @Test
+    @DisplayName("Should store a GitLab subgroup issue under an encoded directory key")
+    void storesGitLabSubgroupIssue() {
+        ProviderReadPort provider = createMock(ProviderReadPort.class);
+        var url = "https://gitlab.com/team/sub/repo/-/issues/16";
+        expect(provider.readIssue(url)).andReturn(ProviderReadResult.ok(IssueView.builder().url(url)
+                .title("issue").body("body").state("open").labels(List.of()).assignees(List.of())
+                .publicIssue(true).build()));
+        replay(provider);
+
+        var own = new Repository("gitlab.com", "team/sub", "repo");
+        var stored = assertInstanceOf(StoreOutcome.Stored.class, inWorkspace(tx -> StartSources.storeIssue(tx,
+                entries, entryId, new SourceRequest(url, own, null, GrantCheckPort.none(), provider), NOW)),
+                "The GitLab subgroup issue should store");
+        var json = stored.source().files().stream().filter(file -> file.path().endsWith(".json"))
+                .findFirst().orElseThrow();
+        assertTrue(json.path().contains("team%2Fsub"),
+                "The source directory should encode the subgroup separator");
     }
 
     @Test
@@ -260,10 +348,11 @@ class StartSourceNetworkTest {
                 .build())).andReturn(true);
         replay(grants);
 
-        inWorkspace(tx -> StartSources.storePullRequest(tx, entries, entryId, "5", OWN, null, grants, provider,
-                NOW));
+        inWorkspace(tx -> StartSources.storePullRequest(tx, entries, entryId,
+                new SourceRequest("5", OWN, null, grants, provider), NOW));
         var second = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class,
-                StartSources.storePullRequest(tx, entries, entryId, otherUrl, OWN, null, grants, provider, NOW),
+                StartSources.storePullRequest(tx, entries, entryId,
+                        new SourceRequest(otherUrl, OWN, null, grants, provider), NOW),
                 "The second repository PR should store"));
 
         assertEquals(2, second.manifest().sources().size(),
@@ -276,12 +365,12 @@ class StartSourceNetworkTest {
         ProviderReadPort provider = createMock(ProviderReadPort.class);
         var url = "https://github.com/plan-marshall/pm-mcp-core/issues/13";
         expect(provider.readIssue(url)).andReturn(ProviderReadResult.ok(IssueView.builder().url(url)
-                .title("title\r\n\tcontrol").body("body").state("open").labels(List.of("a\"b"))
+                .title("title\\\b\f\u0001\r\n\tcontrol").body("body").state("open").labels(List.of("a\"b"))
                 .assignees(List.of()).publicIssue(true).build()));
         replay(provider);
 
         var stored = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class,
-                StartSources.storeIssue(tx, entries, entryId, "13", OWN, null, GrantCheckPort.none(), provider, NOW),
+                StartSources.storeIssue(tx, entries, entryId, request("13", provider), NOW),
                 "The issue with control characters should store"));
 
         var jsonPath = entries.sourcesDirectory(entryId).resolve("issues");
@@ -291,8 +380,13 @@ class StartSourceNetworkTest {
                 issueFile.path().substring("issues/".length())));
         assertTrue(text.contains("\\r\\n\\t"), "The stored JSON should escape control characters");
         assertTrue(text.contains("\\\"b"), "The stored JSON should escape quotes");
+        assertTrue(text.contains("\\\\\\b\\f\\u0001"), "The stored JSON should escape other controls");
         var parsed = JsonDocument.parse(text.getBytes(StandardCharsets.UTF_8), "issue.json");
         assertTrue(parsed.isObject(), "The stored issue JSON should parse as an object");
+    }
+
+    private static SourceRequest request(String reference, ProviderReadPort provider) {
+        return new SourceRequest(reference, OWN, null, GrantCheckPort.none(), provider);
     }
 
     private static PullRequestView pull(String url) {

@@ -100,7 +100,7 @@ public class EpicSettingsCodec {
     public static byte[] write(Path file, byte[] document, EpicSettingsStore.Settings settings) {
         Objects.requireNonNull(file, "file");
         Objects.requireNonNull(document, "document");
-        Objects.requireNonNull(settings, "settings");
+        Objects.requireNonNull(settings, FIELD_SETTINGS);
         var current = read(file, document);
         long nextRevision;
         try {
@@ -120,9 +120,33 @@ public class EpicSettingsCodec {
      */
     private static String splice(String raw, long nextRevision, EpicSettingsStore.Settings settings) {
         var rootStart = skipWhitespace(raw, 0);
-        if (rootStart >= raw.length() || raw.charAt(rootStart) != '{') {
-            throw unreadable("the local configuration is not a JSON object");
+        var root = scanRoot(raw, rootStart);
+        var epicJson = "{\"parallelization_scope\":" + settings.parallelizationScope() + ",\"auto_start\":"
+                + settings.autoStart() + ",\"overlap_max_files\":" + settings.overlapMaxFiles() + "}";
+        var edits = new ArrayList<Edit>();
+        edits.add(new Edit(root.revisionStart(), root.revisionEnd(), Long.toString(nextRevision)));
+        if (root.settingsStart() >= 0) {
+            var settingsText = raw.substring(root.settingsStart(), root.settingsEnd());
+            edits.add(new Edit(root.settingsStart(), root.settingsEnd(), spliceSettings(settingsText, epicJson)));
+        } else {
+            var separator = isEmptyObject(raw, rootStart, root.rootClose()) ? "" : ",";
+            edits.add(new Edit(root.rootClose(), root.rootClose(),
+                    separator + "\"settings\":{\"epic\":" + epicJson + "}"));
         }
+        edits.sort((first, second) -> Integer.compare(second.start(), first.start()));
+        var result = new StringBuilder(raw);
+        for (var edit : edits) {
+            result.replace(edit.start(), edit.end(), edit.replacement());
+        }
+        return result.toString();
+    }
+
+    @Builder
+    private record ObjectMarkers(int rootClose, int revisionStart, int revisionEnd, int settingsStart,
+    int settingsEnd) {
+    }
+
+    private static ObjectMarkers scanRoot(String raw, int rootStart) {
         int revisionStart = -1;
         int revisionEnd = -1;
         int settingsStart = -1;
@@ -135,50 +159,26 @@ public class EpicSettingsCodec {
                 rootClose = p;
                 break;
             }
-            if (p >= raw.length() || raw.charAt(p) != '"') {
-                throw unreadable("the local configuration is not a JSON object");
-            }
             var keyEnd = stringEnd(raw, p);
             var key = decodeKey(raw.substring(p + 1, keyEnd - 1));
-            p = skipWhitespace(raw, keyEnd);
-            if (p >= raw.length() || raw.charAt(p) != ':') {
-                throw unreadable("the local configuration is not a JSON object");
-            }
-            var valueStart = skipWhitespace(raw, p + 1);
+            p = skipWhitespace(raw, keyEnd) + 1;
+            var valueStart = skipWhitespace(raw, p);
             var valueEnd = valueEnd(raw, valueStart);
-            if ("revision".equals(key)) {
+            if (FIELD_REVISION.equals(key)) {
                 revisionStart = valueStart;
                 revisionEnd = valueEnd;
-            } else if ("settings".equals(key)) {
+            } else if (FIELD_SETTINGS.equals(key)) {
                 settingsStart = valueStart;
                 settingsEnd = valueEnd;
             }
-            p = skipWhitespace(raw, valueEnd);
-            if (p < raw.length() && raw.charAt(p) == ',') {
-                p++;
-            }
+            p = afterValue(raw, valueEnd);
         }
-        if (revisionStart < 0 || rootClose < 0) {
-            throw unreadable("the local configuration lacks its revision");
-        }
-        var epicJson = "{\"parallelization_scope\":" + settings.parallelizationScope() + ",\"auto_start\":"
-                + settings.autoStart() + ",\"overlap_max_files\":" + settings.overlapMaxFiles() + "}";
-        var edits = new ArrayList<Edit>();
-        edits.add(new Edit(revisionStart, revisionEnd, Long.toString(nextRevision)));
-        if (settingsStart >= 0) {
-            var settingsText = raw.substring(settingsStart, settingsEnd);
-            edits.add(new Edit(settingsStart, settingsEnd, spliceSettings(settingsText, epicJson)));
-        } else {
-            var separator = isEmptyObject(raw, rootStart, rootClose) ? "" : ",";
-            edits.add(new Edit(rootClose, rootClose,
-                    separator + "\"settings\":{\"epic\":" + epicJson + "}"));
-        }
-        edits.sort((first, second) -> Integer.compare(second.start(), first.start()));
-        var result = new StringBuilder(raw);
-        for (var edit : edits) {
-            result.replace(edit.start(), edit.end(), edit.replacement());
-        }
-        return result.toString();
+        return new ObjectMarkers(rootClose, revisionStart, revisionEnd, settingsStart, settingsEnd);
+    }
+
+    private static int afterValue(String text, int valueEnd) {
+        var p = skipWhitespace(text, valueEnd);
+        return p < text.length() && text.charAt(p) == ',' ? p + 1 : p;
     }
 
     private static String spliceSettings(String settingsText, String epicJson) {
@@ -192,15 +192,11 @@ public class EpicSettingsCodec {
             p = skipWhitespace(settingsText, p);
             var valueStart = p;
             var valueEnd = valueEnd(settingsText, valueStart);
-            if ("epic".equals(key)) {
+            if (FIELD_EPIC.equals(key)) {
                 epicStart = valueStart;
                 epicEnd = valueEnd;
             }
-            p = skipWhitespace(settingsText, valueEnd);
-            if (p < settingsText.length() && settingsText.charAt(p) == ',') {
-                p++;
-            }
-            p = skipWhitespace(settingsText, p);
+            p = skipWhitespace(settingsText, afterValue(settingsText, valueEnd));
         }
         if (epicStart >= 0) {
             return settingsText.substring(0, epicStart) + epicJson + settingsText.substring(epicEnd);
@@ -226,53 +222,24 @@ public class EpicSettingsCodec {
     }
 
     private static String decodeKey(String encoded) {
-        var out = new StringBuilder(encoded.length());
-        for (int index = 0; index < encoded.length(); index++) {
-            char character = encoded.charAt(index);
-            if (character != '\\') {
-                out.append(character);
-                continue;
-            }
-            if (++index >= encoded.length()) {
-                throw unreadable("a string in the local configuration is not closed");
-            }
-            switch (encoded.charAt(index)) {
-                case '"' -> out.append('"');
-                case '\\' -> out.append('\\');
-                case '/' -> out.append('/');
-                case 'b' -> out.append('\b');
-                case 'f' -> out.append('\f');
-                case 'n' -> out.append('\n');
-                case 'r' -> out.append('\r');
-                case 't' -> out.append('\t');
-                case 'u' -> {
-                    if (index + 4 >= encoded.length()) {
-                        throw unreadable("a unicode escape in the local configuration is incomplete");
-                    }
-                    var hex = encoded.substring(index + 1, index + 5);
-                    try {
-                        out.append((char) Integer.parseInt(hex, 16));
-                    } catch (NumberFormatException e) {
-                        throw unreadable("a unicode escape in the local configuration is invalid", e);
-                    }
-                    index += 4;
-                }
-                default -> throw unreadable("an escape in the local configuration is invalid");
-            }
+        try (var parser = StrictJson.factory().createParser("\"" + encoded + "\"")) {
+            parser.nextToken();
+            return parser.getText();
+        } catch (IOException e) {
+            throw unreadable("a key in the local configuration is not a string", e);
         }
-        return out.toString();
     }
 
     private static int stringEnd(String text, int start) {
         var p = start + 1;
         while (p < text.length()) {
-            var character = text.charAt(p);
-            if (character == '\\') {
-                p += 2;
-            } else if (character == '"') {
-                return p + 1;
-            } else {
-                p++;
+            char character = text.charAt(p);
+            switch (character) {
+                case '\\' -> p += 2;
+                case '"' -> {
+                    return p + 1;
+                }
+                default -> p++;
             }
         }
         throw unreadable("a string in the local configuration is not closed");
@@ -282,31 +249,36 @@ public class EpicSettingsCodec {
         if (start >= text.length()) {
             throw unreadable("a member of the local configuration has no value");
         }
-        var first = text.charAt(start);
-        if (first == '"') {
-            return stringEnd(text, start);
-        }
-        if (first == '{' || first == '[') {
-            var depth = 0;
-            var p = start;
-            while (p < text.length()) {
-                var character = text.charAt(p);
-                if (character == '"') {
-                    p = stringEnd(text, p);
-                    continue;
-                }
-                if (character == '{' || character == '[') {
-                    depth++;
-                } else if (character == '}' || character == ']') {
-                    depth--;
-                    if (depth == 0) {
-                        return p + 1;
-                    }
-                }
-                p++;
+        return switch (text.charAt(start)) {
+            case '"' -> stringEnd(text, start);
+            case '{', '[' -> compositeEnd(text, start);
+            default -> scalarEnd(text, start);
+        };
+    }
+
+    private static int compositeEnd(String text, int start) {
+        var depth = 0;
+        var p = start;
+        while (p < text.length()) {
+            var character = text.charAt(p);
+            if (character == '"') {
+                p = stringEnd(text, p);
+                continue;
             }
-            throw unreadable("an object in the local configuration is not closed");
+            if (character == '{' || character == '[') {
+                depth++;
+            } else if (character == '}' || character == ']') {
+                depth--;
+                if (depth == 0) {
+                    return p + 1;
+                }
+            }
+            p++;
         }
+        throw unreadable("an object in the local configuration is not closed");
+    }
+
+    private static int scalarEnd(String text, int start) {
         var p = start;
         while (p < text.length() && !Character.isWhitespace(text.charAt(p)) && ",}]".indexOf(text.charAt(p)) < 0) {
             p++;
@@ -328,14 +300,12 @@ public class EpicSettingsCodec {
 
         void read(byte[] document) {
             try (var parser = StrictJson.factory().createParser(document)) {
-                if (parser.nextToken() != JsonToken.START_OBJECT) {
-                    throw unreadable("the local configuration is not a JSON object");
-                }
+                parser.nextToken();
                 var seen = new HashSet<String>();
                 while (parser.nextToken() == JsonToken.FIELD_NAME) {
                     var field = nextField(parser, seen);
                     switch (field) {
-                        case FIELD_FORMAT_VERSION -> readFormatVersion(parser);
+                        case FIELD_FORMAT_VERSION -> parser.skipChildren();
                         case FIELD_REVISION -> revision = readRevision(parser);
                         case FIELD_SETTINGS -> readSettings(parser);
                         default -> parser.skipChildren();
@@ -344,16 +314,9 @@ public class EpicSettingsCodec {
                 if (parser.nextToken() != null) {
                     throw unreadable("content after the local configuration");
                 }
-                requireVersionAndRevision(seen);
+                requireRevision(seen);
             } catch (IOException e) {
                 throw StoreRefusal.unreadable(file, 1, String.valueOf(e.getMessage()), e);
-            }
-        }
-
-        private static void readFormatVersion(JsonParser parser) throws IOException {
-            if (parser.currentToken() != JsonToken.VALUE_NUMBER_INT
-                    || parser.getIntValue() != EpicSettingsStore.FORMAT_VERSION) {
-                throw unreadable("'format_version' is not 1");
             }
         }
 
@@ -401,10 +364,7 @@ public class EpicSettingsCodec {
             return value;
         }
 
-        private static void requireVersionAndRevision(HashSet<String> seen) {
-            if (!seen.contains(FIELD_FORMAT_VERSION)) {
-                throw unreadable("'format_version' is missing");
-            }
+        private static void requireRevision(HashSet<String> seen) {
             if (!seen.contains(FIELD_REVISION)) {
                 throw unreadable("'revision' is missing");
             }

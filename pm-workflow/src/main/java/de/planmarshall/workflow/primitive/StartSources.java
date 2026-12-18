@@ -97,12 +97,32 @@ public class StartSources {
     private static final int MAX_SEGMENTS = 25;
     private static final int MAX_SEGMENT_LENGTH = 255;
     private static final int MAX_PATH_LENGTH = 2048;
+    private static final String HTTPS = "https://";
     private static final String GITHUB = "github";
     private static final String GITLAB = "gitlab";
     private static final String FORGEJO = "forgejo";
-    private static final List<String> GITHUB_TABS = List.of("files", "commits", "checks");
-    private static final List<String> FORGEJO_TABS = List.of("files", "commits");
-    private static final List<String> GITLAB_TABS = List.of("diffs", "commits", "pipelines", "changes");
+    private static final String FILES_TAB = "files";
+    private static final String COMMITS_TAB = "commits";
+    private static final String CHECKS_TAB = "checks";
+    private static final List<String> GITHUB_TABS = List.of(FILES_TAB, COMMITS_TAB, CHECKS_TAB);
+    private static final List<String> FORGEJO_TABS = List.of(FILES_TAB, COMMITS_TAB);
+    private static final List<String> GITLAB_TABS = List.of("diffs", COMMITS_TAB, "pipelines", "changes");
+    private static final String UNKNOWN_FORGE = "unknown_forge";
+    private static final String NOT_FOUND = "not_found";
+    private static final String NOT_READABLE = "not_readable";
+    private static final String DUPLICATE_SOURCE = "duplicate_source";
+    private static final String SOURCE_LESSON_CHOOSE = "source-lesson.choose";
+    private static final String ISSUE_FILE = "issue.md";
+    private static final String ISSUE_JSON = "issue.json";
+    private static final String PULL_REQUEST_FILE = "pull-request.md";
+    private static final String PULL_REQUEST_JSON = "pull-request.json";
+    private static final String PARAM_TRANSACTION = "transaction";
+    private static final String PARAM_ENTRIES = "entries";
+    private static final String PARAM_ENTRY_ID = "entryId";
+    private static final String PENDING_ENTRY_MISSING = "The pending entry %s does not exist";
+    private static final String URL_NAMES_NO = "the URL names no ";
+    private static final String ISSUE_WORD = "issue";
+    private static final String PULL_REQUEST_WORD = "pull request";
 
     /**
      * The chat origin of a description proposed by a chat.
@@ -198,7 +218,7 @@ public class StartSources {
 
         /** @return the repository's web base, without a trailing slash */
         public String webBase() {
-            return "https://" + host + "/" + owner + "/" + name;
+            return HTTPS + host + "/" + owner + "/" + name;
         }
 
         /** @return the forge key of the host */
@@ -224,7 +244,7 @@ public class StartSources {
 
         /** @return the repository target the grant check names */
         public String target() {
-            return "https://" + host + "/" + owner + "/" + name;
+            return HTTPS + host + "/" + owner + "/" + name;
         }
 
         /** @return the forge key of the host */
@@ -273,6 +293,46 @@ public class StartSources {
     }
 
     /**
+     * The request one issue or pull-request source store reads through the grant and provider ports.
+     *
+     * @param reference the issue or pull-request reference
+     * @param own       the project's own repository
+     * @param planId    the plan id for the grant check; {@code null} for a start's source
+     * @param grants    the grant-check port
+     * @param provider  the provider read port
+     * @since 0.1
+     */
+    @Builder
+    public record SourceRequest(String reference, Repository own, @Nullable String planId, GrantCheckPort grants,
+    ProviderReadPort provider) {
+
+        /** @throws NullPointerException if a required component is {@code null} */
+        public SourceRequest {
+            Objects.requireNonNull(reference, "reference");
+            Objects.requireNonNull(own, "own");
+            Objects.requireNonNull(grants, "grants");
+            Objects.requireNonNull(provider, "provider");
+        }
+    }
+
+    /**
+     * The stores and transactions one premise answer addresses.
+     *
+     * @param lessonStore the lesson store; required for {@code RETIRE}
+     * @param lessonTx    the open transaction of the lesson store for {@code RETIRE}; nullable otherwise
+     * @param lessonId    the lesson id
+     * @param entryTx     the workspace transaction for {@code USE}; nullable otherwise
+     * @param entries     the pending entry store for {@code USE}; nullable otherwise
+     * @param entryId     the entry for {@code USE}; nullable otherwise
+     * @since 0.1
+     */
+    @Builder
+    public record PremiseTargets(@Nullable LessonStore lessonStore, @Nullable ScopeTransaction lessonTx,
+    LessonId lessonId, @Nullable ScopeTransaction entryTx, @Nullable PendingEntryStore entries,
+    @Nullable EntryId entryId) {
+    }
+
+    /**
      * The reference cannot be resolved.
      *
      * @param cause  the cause, for example {@code unknown_forge}
@@ -290,33 +350,33 @@ public class StartSources {
             int number;
             try {
                 number = Integer.parseInt(text);
-            } catch (NumberFormatException e) {
-                return new ReferenceRefused("not_found", "the number is outside the forge's range");
+            } catch (NumberFormatException _) {
+                return new ReferenceRefused(NOT_FOUND, "the number is outside the forge's range");
             }
             if (number < 1) {
-                return new ReferenceRefused("not_found", "a number starts at 1");
+                return new ReferenceRefused(NOT_FOUND, "a number starts at 1");
             }
             var host = own.host().toLowerCase(Locale.ROOT);
             var url = canonicalUrl(host, own.owner(), own.name(), number, pullRequest, own.forge());
-            return resolved(url, host, own.owner(), own.name(), number, pullRequest, own);
+            return resolved(url, host, own.owner(), own.name(), number, own);
         }
         URI uri;
         try {
             uri = new URI(text);
         } catch (URISyntaxException _) {
-            return new ReferenceRefused("unknown_forge", "the reference is neither a number nor a URL");
+            return new ReferenceRefused(UNKNOWN_FORGE, "the reference is neither a number nor a URL");
         }
         if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.isOpaque() || uri.getHost() == null
                 || uri.getUserInfo() != null) {
-            return new ReferenceRefused("unknown_forge", "the reference is neither a number nor an https URL");
+            return new ReferenceRefused(UNKNOWN_FORGE, "the reference is neither a number nor an https URL");
         }
         var path = uri.getPath();
         if (path == null || !path.startsWith("/") || path.contains("\\") || path.length() > MAX_PATH_LENGTH) {
-            return new ReferenceRefused("unknown_forge", "the reference URL path is not a plain path");
+            return new ReferenceRefused(UNKNOWN_FORGE, "the reference URL path is not a plain path");
         }
         var segments = pathSegments(path);
-        if (segments == null) {
-            return new ReferenceRefused("unknown_forge", "the reference URL path is not a plain path");
+        if (segments.isEmpty()) {
+            return new ReferenceRefused(UNKNOWN_FORGE, "the reference URL path is not a plain path");
         }
         var host = uri.getHost().toLowerCase(Locale.ROOT);
         var forge = forgeOf(host);
@@ -328,8 +388,7 @@ public class StartSources {
         var referenceValue = (ParsedUrl) parsed;
         var url = canonicalUrl(host, referenceValue.owner(), referenceValue.name(), referenceValue.number(),
                 pullRequest, forge);
-        return resolved(url, host, referenceValue.owner(), referenceValue.name(), referenceValue.number(),
-                pullRequest, own);
+        return resolved(url, host, referenceValue.owner(), referenceValue.name(), referenceValue.number(), own);
     }
 
     private sealed interface Parsed permits ParsedUrl, ParsedNumber, ReferenceRefused {
@@ -348,25 +407,19 @@ public class StartSources {
             operation = segments.size() - 3;
             tabbed = true;
         } else {
-            return new ReferenceRefused("not_readable",
+            return new ReferenceRefused(NOT_READABLE,
                     "a GitLab URL ends with /-/issues/<n> or /-/merge_requests/<n>");
         }
         var marker = segments.get(operation).toLowerCase(Locale.ROOT);
         var expected = pullRequest ? "merge_requests" : "issues";
         if (!expected.equals(marker)) {
-            return new ReferenceRefused("not_readable", "the URL names no "
-                    + (pullRequest ? "pull request" : "issue"));
+            return new ReferenceRefused(NOT_READABLE, URL_NAMES_NO
+                    + (pullRequest ? PULL_REQUEST_WORD : ISSUE_WORD));
         }
         if (tabbed && (!pullRequest || !GITLAB_TABS.contains(segments.getLast()))) {
-            return new ReferenceRefused("not_readable", "the URL names no pull request");
-        }
-        if (segments.size() <= operation + 1) {
-            return new ReferenceRefused("not_readable", "the URL names no repository issue or pull request");
+            return new ReferenceRefused(NOT_READABLE, "the URL names no pull request");
         }
         var repository = segments.subList(0, operation - 1);
-        if (repository.size() < 2) {
-            return new ReferenceRefused("not_readable", "the URL names no GitLab project");
-        }
         var number = number(segments.get(operation + 1), pullRequest);
         if (number instanceof ReferenceRefused refused) {
             return refused;
@@ -378,7 +431,7 @@ public class StartSources {
 
     private static Parsed parseGitHubOrForgejo(List<String> segments, boolean pullRequest, String forge) {
         if (segments.size() != 4 && !(pullRequest && segments.size() == 5)) {
-            return new ReferenceRefused("not_readable", "the URL names no repository issue or pull request");
+            return new ReferenceRefused(NOT_READABLE, "the URL names no repository issue or pull request");
         }
         var marker = segments.get(2).toLowerCase(Locale.ROOT);
         boolean markerMatches;
@@ -392,17 +445,17 @@ public class StartSources {
             markerMatches = "issues".equals(marker);
         }
         if (!markerMatches) {
-            return new ReferenceRefused("not_readable", "the URL names no "
-                    + (pullRequest ? "pull request" : "issue"));
+            return new ReferenceRefused(NOT_READABLE, URL_NAMES_NO
+                    + (pullRequest ? PULL_REQUEST_WORD : ISSUE_WORD));
         }
         if (segments.size() == 5) {
             var allowed = switch (forge) {
                 case GITHUB -> GITHUB_TABS;
                 case FORGEJO -> FORGEJO_TABS;
-                default -> List.of("files", "commits", "checks");
+                default -> List.of(FILES_TAB, COMMITS_TAB, CHECKS_TAB);
             };
             if (!allowed.contains(segments.get(4))) {
-                return new ReferenceRefused("not_readable", "the URL names no pull request tab");
+                return new ReferenceRefused(NOT_READABLE, "the URL names no pull request tab");
             }
         }
         var number = number(segments.get(3), pullRequest);
@@ -417,17 +470,17 @@ public class StartSources {
 
     private static Parsed number(String segment, boolean pullRequest) {
         if (!NUMBER.matcher(segment).matches()) {
-            return new ReferenceRefused("not_readable", "the URL names no "
-                    + (pullRequest ? "pull request" : "issue"));
+            return new ReferenceRefused(NOT_READABLE, URL_NAMES_NO
+                    + (pullRequest ? PULL_REQUEST_WORD : ISSUE_WORD));
         }
         int number;
         try {
             number = Integer.parseInt(segment);
-        } catch (NumberFormatException e) {
-            return new ReferenceRefused("not_found", "the number is outside the forge's range");
+        } catch (NumberFormatException _) {
+            return new ReferenceRefused(NOT_FOUND, "the number is outside the forge's range");
         }
         if (number < 1) {
-            return new ReferenceRefused("not_found", "a number starts at 1");
+            return new ReferenceRefused(NOT_FOUND, "a number starts at 1");
         }
         return new ParsedNumber(number);
     }
@@ -438,21 +491,21 @@ public class StartSources {
             segments.removeLast();
         }
         if (segments.isEmpty() || segments.size() > MAX_SEGMENTS) {
-            return null;
+            return List.of();
         }
         for (var segment : segments) {
             if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment)
                     || segment.length() > MAX_SEGMENT_LENGTH) {
-                return null;
+                return List.of();
             }
         }
         return segments;
     }
 
     private static Referenced resolved(String url, String host, String owner, String name, int number,
-            boolean pullRequest, Repository own) {
+            Repository own) {
         if (url.length() > MAX_ORIGIN_LENGTH) {
-            return new ReferenceRefused("not_readable", "the reference URL is longer than 512 characters");
+            return new ReferenceRefused(NOT_READABLE, "the reference URL is longer than 512 characters");
         }
         boolean other = !host.equalsIgnoreCase(own.host()) || !owner.equalsIgnoreCase(own.owner())
                 || !name.equalsIgnoreCase(own.name());
@@ -461,7 +514,7 @@ public class StartSources {
 
     private static String canonicalUrl(String host, String owner, String name, int number, boolean pullRequest,
             String forge) {
-        var base = "https://" + host + "/" + owner + "/" + name;
+        var base = HTTPS + host + "/" + owner + "/" + name;
         if (GITLAB.equals(forge)) {
             return base + (pullRequest ? "/-/merge_requests/" : "/-/issues/") + number;
         }
@@ -486,9 +539,9 @@ public class StartSources {
      */
     public static StoreOutcome storeDescription(ScopeTransaction transaction, PendingEntryStore entries,
             EntryId entryId, String text, @Nullable ChatOrigin origin, Instant now) {
-        Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(entries, "entries");
-        Objects.requireNonNull(entryId, "entryId");
+        Objects.requireNonNull(transaction, PARAM_TRANSACTION);
+        Objects.requireNonNull(entries, PARAM_ENTRIES);
+        Objects.requireNonNull(entryId, PARAM_ENTRY_ID);
         Objects.requireNonNull(text, "text");
         Objects.requireNonNull(now, "now");
         var length = text.codePointCount(0, text.length());
@@ -497,7 +550,7 @@ public class StartSources {
                     "the description is 1 to 32768 characters", null);
         }
         var manifest = entries.readSources(entryId)
-                .orElseThrow(() -> new IllegalArgumentException("The pending entry %s does not exist"
+                .orElseThrow(() -> new IllegalArgumentException(PENDING_ENTRY_MISSING
                         .formatted(entryId)));
         var index = nextIndex(manifest, Kind.DESCRIPTION, DESCRIPTION_PREFIX, ".md");
         var fileName = DESCRIPTION_PREFIX + index + ".md";
@@ -524,9 +577,9 @@ public class StartSources {
      */
     public static Optional<SourceManifest> removeSource(ScopeTransaction transaction, PendingEntryStore entries,
             EntryId entryId, String sourceId) {
-        Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(entries, "entries");
-        Objects.requireNonNull(entryId, "entryId");
+        Objects.requireNonNull(transaction, PARAM_TRANSACTION);
+        Objects.requireNonNull(entries, PARAM_ENTRIES);
+        Objects.requireNonNull(entryId, PARAM_ENTRY_ID);
         Objects.requireNonNull(sourceId, "sourceId");
         var manifest = entries.readSources(entryId);
         if (manifest.isEmpty() || manifest.get().source(sourceId).isEmpty()) {
@@ -551,47 +604,42 @@ public class StartSources {
      * @param transaction  the workspace transaction
      * @param entries      the pending entry store
      * @param entryId      the entry
-     * @param reference    the issue reference
-     * @param own          the project's own repository
-     * @param planId       the plan id for the grant check; {@code null} for a start's source, whose entry id is used
-     * @param grants       the grant-check port
-     * @param provider     the provider read port
+     * @param request      the reference and the ports of the read
      * @param now          the instant the source is added
      * @return the stored source or the failure
      */
     public static StoreOutcome storeIssue(ScopeTransaction transaction, PendingEntryStore entries, EntryId entryId,
-            String reference, Repository own, @Nullable String planId, GrantCheckPort grants,
-            ProviderReadPort provider, Instant now) {
-        Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(entries, "entries");
-        Objects.requireNonNull(entryId, "entryId");
-        Objects.requireNonNull(own, "own");
-        Objects.requireNonNull(grants, "grants");
-        Objects.requireNonNull(provider, "provider");
+            SourceRequest request, Instant now) {
+        Objects.requireNonNull(transaction, PARAM_TRANSACTION);
+        Objects.requireNonNull(entries, PARAM_ENTRIES);
+        Objects.requireNonNull(entryId, PARAM_ENTRY_ID);
+        Objects.requireNonNull(request, "request");
         Objects.requireNonNull(now, "now");
-        var resolved = resolveIssueReference(reference, own);
-        if (resolved instanceof ReferenceRefused refused) {
-            return new StoreOutcome.Failed(SOURCE_ISSUE_FAILED, refused.cause(), refused.detail(), null);
+        var resolved = resolveIssueReference(request.reference(), request.own());
+        if (resolved instanceof ReferenceRefused(var cause, var detail)) {
+            return new StoreOutcome.Failed(SOURCE_ISSUE_FAILED, cause, detail, null);
         }
-        var ref = ((Resolved) resolved).reference();
-        if (ref.otherRepository() && !granted(ref, planId, entryId, grants)) {
+        if (!(resolved instanceof Resolved(var ref))) {
+            throw new IllegalStateException("The reference resolver answered no reference");
+        }
+        if (ref.otherRepository() && !granted(ref, request.planId(), entryId, request.grants())) {
             return new StoreOutcome.Failed(SOURCE_ISSUE_FAILED, GRANT_MISSING,
                     "no grant covers " + ref.target(), null);
         }
-        var read = provider.readIssue(ref.url());
+        var read = request.provider().readIssue(ref.url());
         if (read instanceof ProviderReadResult.Failed<?> failed) {
             return new StoreOutcome.Failed(SOURCE_ISSUE_FAILED, failed.reason(),
                     issueFailureDetail(failed, ref.forge()), failed.resetsAt());
         }
-        if (!(read instanceof ProviderReadResult.Ok<?> ok) || !(ok.value() instanceof IssueView issue)) {
+        if (!(read instanceof ProviderReadResult.Ok<?>(var answer)) || !(answer instanceof IssueView issue)) {
             throw new IllegalStateException("The provider read answered no issue view");
         }
         var manifest = entries.readSources(entryId)
-                .orElseThrow(() -> new IllegalArgumentException("The pending entry %s does not exist"
+                .orElseThrow(() -> new IllegalArgumentException(PENDING_ENTRY_MISSING
                         .formatted(entryId)));
         var directory = "issues/" + sourceDirectoryKey(ref) + "/";
-        if (hasFile(manifest, directory + "issue.md")) {
-            return new StoreOutcome.Failed(SOURCE_ISSUE_FAILED, "duplicate_source", ref.url(), null);
+        if (hasFile(manifest, directory + ISSUE_FILE)) {
+            return new StoreOutcome.Failed(SOURCE_ISSUE_FAILED, DUPLICATE_SOURCE, ref.url(), null);
         }
         var markdown = "# " + issue.title() + "\n\n" + issue.body() + "\n";
         var markdownBytes = markdown.getBytes(StandardCharsets.UTF_8);
@@ -602,14 +650,14 @@ public class StartSources {
                 + stringArray(issue.assignees()) + "}\n";
         var jsonBytes = json.getBytes(StandardCharsets.UTF_8);
         var sourceId = nextSourceId(manifest, "issue_" + ref.number());
-        var files = List.of(file(markdownBytes, directory + "issue.md"), file(jsonBytes, directory + "issue.json"));
+        var files = List.of(file(markdownBytes, directory + ISSUE_FILE), file(jsonBytes, directory + ISSUE_JSON));
         var source = Source.builder().sourceId(sourceId).kind(Kind.ISSUE).reference(ref.url()).origin(ref.url())
                 .trust(Trust.UNTRUSTED).files(files).addedAt(now).verdict(Verdict.UNSCREENED).build();
-        entries.createSourceParent(entryId, directory + "issue.md");
+        entries.createSourceParent(entryId, directory + ISSUE_FILE);
         var updated = manifest.withSource(source);
         entries.replaceSources(transaction, entryId, updated);
-        transaction.create(entryTarget(entryId, directory + "issue.md"), markdownBytes);
-        transaction.create(entryTarget(entryId, directory + "issue.json"), jsonBytes);
+        transaction.create(entryTarget(entryId, directory + ISSUE_FILE), markdownBytes);
+        transaction.create(entryTarget(entryId, directory + ISSUE_JSON), jsonBytes);
         return new StoreOutcome.Stored(source, updated);
     }
 
@@ -622,39 +670,35 @@ public class StartSources {
      * @param transaction the workspace transaction
      * @param entries     the pending entry store
      * @param entryId     the entry
-     * @param reference   the pull-request reference
-     * @param own         the project's own repository
-     * @param planId      the plan id for the grant check; {@code null} for a start's source
-     * @param grants      the grant-check port
-     * @param provider    the provider read port
+     * @param request     the reference and the ports of the read
      * @param now         the instant the source is added
      * @return the stored source or the failure
      */
     public static StoreOutcome storePullRequest(ScopeTransaction transaction, PendingEntryStore entries,
-            EntryId entryId, String reference, Repository own, @Nullable String planId, GrantCheckPort grants,
-            ProviderReadPort provider, Instant now) {
-        Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(entries, "entries");
-        Objects.requireNonNull(entryId, "entryId");
-        Objects.requireNonNull(own, "own");
-        Objects.requireNonNull(grants, "grants");
-        Objects.requireNonNull(provider, "provider");
+            EntryId entryId, SourceRequest request, Instant now) {
+        Objects.requireNonNull(transaction, PARAM_TRANSACTION);
+        Objects.requireNonNull(entries, PARAM_ENTRIES);
+        Objects.requireNonNull(entryId, PARAM_ENTRY_ID);
+        Objects.requireNonNull(request, "request");
         Objects.requireNonNull(now, "now");
-        var resolved = resolvePullRequestReference(reference, own);
-        if (resolved instanceof ReferenceRefused refused) {
-            return new StoreOutcome.Failed(SOURCE_PR_FAILED, refused.cause(), refused.detail(), null);
+        var resolved = resolvePullRequestReference(request.reference(), request.own());
+        if (resolved instanceof ReferenceRefused(var cause, var detail)) {
+            return new StoreOutcome.Failed(SOURCE_PR_FAILED, cause, detail, null);
         }
-        var ref = ((Resolved) resolved).reference();
-        if (ref.otherRepository() && !granted(ref, planId, entryId, grants)) {
+        if (!(resolved instanceof Resolved(var ref))) {
+            throw new IllegalStateException("The reference resolver answered no reference");
+        }
+        if (ref.otherRepository() && !granted(ref, request.planId(), entryId, request.grants())) {
             return new StoreOutcome.Failed(SOURCE_PR_FAILED, GRANT_MISSING, "no grant covers " + ref.target(),
                     null);
         }
-        var read = provider.readPullRequest(ref.url());
+        var read = request.provider().readPullRequest(ref.url());
         if (read instanceof ProviderReadResult.Failed<?> failed) {
             return new StoreOutcome.Failed(SOURCE_PR_FAILED, failed.reason(),
                     issueFailureDetail(failed, ref.forge()), failed.resetsAt());
         }
-        if (!(read instanceof ProviderReadResult.Ok<?> ok) || !(ok.value() instanceof PullRequestView pullRequest)) {
+        if (!(read instanceof ProviderReadResult.Ok<?>(var answer))
+                || !(answer instanceof PullRequestView pullRequest)) {
             throw new IllegalStateException("The provider read answered no pull-request view");
         }
         if (pullRequest.state() != PullRequestView.State.OPEN) {
@@ -663,13 +707,13 @@ public class StartSources {
         if (!pullRequest.headWritable()) {
             return new StoreOutcome.Failed(SOURCE_PR_FAILED, HEAD_NOT_WRITABLE, pullRequest.headSha(), null);
         }
-        var authored = isOperatorAuthored(pullRequest, provider.credentialIdentity(ref.forge()));
+        var authored = isOperatorAuthored(pullRequest, request.provider().credentialIdentity(ref.forge()));
         var manifest = entries.readSources(entryId)
-                .orElseThrow(() -> new IllegalArgumentException("The pending entry %s does not exist"
+                .orElseThrow(() -> new IllegalArgumentException(PENDING_ENTRY_MISSING
                         .formatted(entryId)));
         var directory = "pull-request/" + sourceDirectoryKey(ref) + "/";
-        if (hasFile(manifest, directory + "pull-request.md")) {
-            return new StoreOutcome.Failed(SOURCE_PR_FAILED, "duplicate_source", ref.url(), null);
+        if (hasFile(manifest, directory + PULL_REQUEST_FILE)) {
+            return new StoreOutcome.Failed(SOURCE_PR_FAILED, DUPLICATE_SOURCE, ref.url(), null);
         }
         var markdown = "# " + pullRequest.title() + "\n\n" + pullRequest.body() + "\n";
         var markdownBytes = markdown.getBytes(StandardCharsets.UTF_8);
@@ -681,15 +725,15 @@ public class StartSources {
                 + stringArray(pullRequest.changedPaths()) + "}\n";
         var jsonBytes = json.getBytes(StandardCharsets.UTF_8);
         var sourceId = nextSourceId(manifest, "pr_" + ref.number());
-        var files = List.of(file(markdownBytes, directory + "pull-request.md"),
-                file(jsonBytes, directory + "pull-request.json"));
+        var files = List.of(file(markdownBytes, directory + PULL_REQUEST_FILE),
+                file(jsonBytes, directory + PULL_REQUEST_JSON));
         var source = Source.builder().sourceId(sourceId).kind(Kind.PR).reference(ref.url()).origin(ref.url())
                 .trust(Trust.UNTRUSTED).files(files).addedAt(now).verdict(Verdict.UNSCREENED).build();
-        entries.createSourceParent(entryId, directory + "pull-request.md");
+        entries.createSourceParent(entryId, directory + PULL_REQUEST_FILE);
         var updated = manifest.withSource(source);
         entries.replaceSources(transaction, entryId, updated);
-        transaction.create(entryTarget(entryId, directory + "pull-request.md"), markdownBytes);
-        transaction.create(entryTarget(entryId, directory + "pull-request.json"), jsonBytes);
+        transaction.create(entryTarget(entryId, directory + PULL_REQUEST_FILE), markdownBytes);
+        transaction.create(entryTarget(entryId, directory + PULL_REQUEST_JSON), jsonBytes);
         return new StoreOutcome.Stored(source, updated);
     }
 
@@ -719,7 +763,7 @@ public class StartSources {
     public static PlanOverrides writePullRequestBaseBranch(PlanOverridesStore store, ScopeTransaction transaction,
             String baseBranch, Instant at) {
         Objects.requireNonNull(store, "store");
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, PARAM_TRANSACTION);
         Objects.requireNonNull(baseBranch, "baseBranch");
         Objects.requireNonNull(at, "at");
         if (baseBranch.isBlank()) {
@@ -735,15 +779,15 @@ public class StartSources {
      * Clears the recipe binding of an entry, the {@code back} transition's drop of a request-scoped recipe's recipe
      * and parameters.
      *
-     * @param record the entry's record
+     * @param entryRecord the entry's record
      * @return the record with no recipe bound
      */
-    public static PendingEntryRecord dropRecipeBinding(PendingEntryRecord record) {
-        Objects.requireNonNull(record, "record");
-        if (record.bootstrap().recipe() == null) {
-            return record;
+    public static PendingEntryRecord dropRecipeBinding(PendingEntryRecord entryRecord) {
+        Objects.requireNonNull(entryRecord, "entryRecord");
+        if (entryRecord.bootstrap().recipe() == null) {
+            return entryRecord;
         }
-        return record.withBootstrap(record.bootstrap().toBuilder().recipe(null).build());
+        return entryRecord.withBootstrap(entryRecord.bootstrap().toBuilder().recipe(null).build());
     }
 
     /**
@@ -785,12 +829,12 @@ public class StartSources {
      */
     public static LessonCheck checkLesson(LessonStore store, ScopeTransaction transaction, LessonId lessonId) {
         Objects.requireNonNull(store, "store");
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, PARAM_TRANSACTION);
         Objects.requireNonNull(lessonId, "lessonId");
         var resolution = store.get(transaction, lessonId);
         return switch (resolution) {
             case LessonResolution.Found found -> available(found.lesson());
-            case LessonResolution.EmptyShell shell -> unavailable("empty_shell");
+            case LessonResolution.EmptyShell _ -> unavailable("empty_shell");
             default -> new LessonUnavailable(resolution.state().wireName());
         };
     }
@@ -872,42 +916,42 @@ public class StartSources {
      * Applies the premise answer: {@code USE} stores the lesson with the evidence, {@code RETIRE} retires it in the
      * lesson store and adds no source, {@code REMOVE} adds nothing.
      *
-     * @param answer      the operator's answer
-     * @param lesson      the lesson
-     * @param evidence    the evidence of the failed premise
-     * @param lessonStore the lesson store; required for {@code RETIRE}
-     * @param lessonTx    the open transaction of the lesson store for {@code RETIRE}; nullable otherwise
-     * @param lessonId    the lesson id
-     * @param now         the instant of the transition
-     * @param entryTx     the workspace transaction for {@code USE}; nullable otherwise
-     * @param entries     the pending entry store for {@code USE}; nullable otherwise
-     * @param entryId     the entry for {@code USE}; nullable otherwise
+     * @param answer   the operator's answer
+     * @param lesson   the lesson
+     * @param evidence the evidence of the failed premise
+     * @param targets  the stores and transactions the answer addresses
+     * @param now      the instant of the transition
      * @return the stored source for {@code USE}, none otherwise
      */
     public static StoreOutcome premiseAnswer(PremiseAnswer answer, Lesson lesson, String evidence,
-            @Nullable LessonStore lessonStore, @Nullable ScopeTransaction lessonTx, LessonId lessonId, Instant now,
-            @Nullable ScopeTransaction entryTx, @Nullable PendingEntryStore entries, @Nullable EntryId entryId) {
+            PremiseTargets targets, Instant now) {
         Objects.requireNonNull(answer, "answer");
         Objects.requireNonNull(lesson, "lesson");
+        Objects.requireNonNull(targets, "targets");
         return switch (answer) {
-            case USE -> storeLesson(Objects.requireNonNull(entryTx, "entryTx"),
-                    Objects.requireNonNull(entries, "entries"), Objects.requireNonNull(entryId, "entryId"), lesson,
-                    evidence, now);
-            case RETIRE -> {
-                Objects.requireNonNull(lessonStore, "lessonStore");
-                Objects.requireNonNull(lessonTx, "lessonTx");
-                var retired = lessonStore.retire(lessonTx, lessonId, LessonFrontMatter.Retired.builder()
-                        .at(now).by("source-lesson.premise").verdict(LessonFrontMatter.Retired.Verdict.OBSOLETE)
-                        .reason("premise no longer holds: " + evidence)
-                        .lessonState(LessonFrontMatter.Retired.LessonState.FOUND).build());
-                yield retired instanceof LessonResolution.Retired ? new StoreOutcome.None("source-lesson.done")
-                        : retired instanceof LessonResolution.Unavailable unavailable
-                        ? new StoreOutcome.Failed("source-lesson.choose", unavailable.refusal().wireName(),
-                        unavailable.claimingPlan(), null)
-                        : new StoreOutcome.Failed("source-lesson.choose", "unavailable", null, null);
-            }
+            case USE -> storeLesson(Objects.requireNonNull(targets.entryTx(), "entryTx"),
+                    Objects.requireNonNull(targets.entries(), PARAM_ENTRIES),
+                    Objects.requireNonNull(targets.entryId(), PARAM_ENTRY_ID), lesson, evidence, now);
+            case RETIRE -> retirePremise(targets, evidence, now);
             case REMOVE -> new StoreOutcome.None("source-lesson.done");
         };
+    }
+
+    private static StoreOutcome retirePremise(PremiseTargets targets, String evidence, Instant now) {
+        var lessonStore = Objects.requireNonNull(targets.lessonStore(), "lessonStore");
+        var lessonTx = Objects.requireNonNull(targets.lessonTx(), "lessonTx");
+        var retired = lessonStore.retire(lessonTx, targets.lessonId(), LessonFrontMatter.Retired.builder()
+                .at(now).by("source-lesson.premise").verdict(LessonFrontMatter.Retired.Verdict.OBSOLETE)
+                .reason("premise no longer holds: " + evidence)
+                .lessonState(LessonFrontMatter.Retired.LessonState.FOUND).build());
+        if (retired instanceof LessonResolution.Retired) {
+            return new StoreOutcome.None("source-lesson.done");
+        }
+        if (retired instanceof LessonResolution.Unavailable unavailable) {
+            return new StoreOutcome.Failed(SOURCE_LESSON_CHOOSE, unavailable.refusal().wireName(),
+                    unavailable.claimingPlan(), null);
+        }
+        return new StoreOutcome.Failed(SOURCE_LESSON_CHOOSE, "unavailable", null, null);
     }
 
     /**
@@ -926,19 +970,19 @@ public class StartSources {
      */
     public static StoreOutcome storeLesson(ScopeTransaction transaction, PendingEntryStore entries,
             EntryId entryId, Lesson lesson, @Nullable String evidence, Instant now) {
-        Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(entries, "entries");
-        Objects.requireNonNull(entryId, "entryId");
+        Objects.requireNonNull(transaction, PARAM_TRANSACTION);
+        Objects.requireNonNull(entries, PARAM_ENTRIES);
+        Objects.requireNonNull(entryId, PARAM_ENTRY_ID);
         Objects.requireNonNull(lesson, "lesson");
         Objects.requireNonNull(now, "now");
         var manifest = entries.readSources(entryId)
-                .orElseThrow(() -> new IllegalArgumentException("The pending entry %s does not exist"
+                .orElseThrow(() -> new IllegalArgumentException(PENDING_ENTRY_MISSING
                         .formatted(entryId)));
         var frontMatter = lesson.frontMatter();
         var lessonId = frontMatter.lessonId();
         var fileName = "lesson-" + lessonId.value() + ".md";
         if (hasFile(manifest, fileName)) {
-            return new StoreOutcome.Failed("source-lesson.choose", "duplicate_source", lessonId.value(), null);
+            return new StoreOutcome.Failed(SOURCE_LESSON_CHOOSE, DUPLICATE_SOURCE, lessonId.value(), null);
         }
         var body = lesson.body();
         var remedy = frontMatter.remedy();
@@ -976,9 +1020,9 @@ public class StartSources {
      */
     public static StoreOutcome storeLocalChanges(ScopeTransaction transaction, PendingEntryStore entries,
             EntryId entryId, boolean hasChanges, String baseBranch, Instant now) {
-        Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(entries, "entries");
-        Objects.requireNonNull(entryId, "entryId");
+        Objects.requireNonNull(transaction, PARAM_TRANSACTION);
+        Objects.requireNonNull(entries, PARAM_ENTRIES);
+        Objects.requireNonNull(entryId, PARAM_ENTRY_ID);
         Objects.requireNonNull(baseBranch, "baseBranch");
         Objects.requireNonNull(now, "now");
         if (!hasChanges) {
@@ -986,11 +1030,11 @@ public class StartSources {
                     "the checkout has no changes", null);
         }
         var manifest = entries.readSources(entryId)
-                .orElseThrow(() -> new IllegalArgumentException("The pending entry %s does not exist"
+                .orElseThrow(() -> new IllegalArgumentException(PENDING_ENTRY_MISSING
                         .formatted(entryId)));
         var fileName = "local-changes/capture-request.json";
         if (hasFile(manifest, fileName)) {
-            return new StoreOutcome.Failed(SOURCE_LOCAL_CHANGES_FAILED, "duplicate_source", null, null);
+            return new StoreOutcome.Failed(SOURCE_LOCAL_CHANGES_FAILED, DUPLICATE_SOURCE, null, null);
         }
         var bytes = ("{\"kind\":\"capture_request\",\"base_branch\":\"" + escape(baseBranch) + "\"}\n")
                 .getBytes(StandardCharsets.UTF_8);
@@ -1030,11 +1074,12 @@ public class StartSources {
     }
 
     private static String issueFailureDetail(ProviderReadResult.Failed<?> failed, String forge) {
+        var detail = failed.detail();
         if ("no_credential".equals(failed.reason())) {
-            return failed.detail() != null ? failed.detail()
-                    : "the issue is not public and the forge '" + forge + "' has no credential";
+            return Objects.requireNonNullElse(detail,
+                    "the issue is not public and the forge '" + forge + "' has no credential");
         }
-        return failed.detail() != null ? failed.detail() : failed.reason();
+        return Objects.requireNonNullElse(detail, failed.reason());
     }
 
     private static String forgeOf(String host) {
@@ -1079,7 +1124,7 @@ public class StartSources {
     }
 
     private static String slug(String value) {
-        var slug = value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+        var slug = value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
         return slug.isEmpty() ? "source" : slug;
     }
 

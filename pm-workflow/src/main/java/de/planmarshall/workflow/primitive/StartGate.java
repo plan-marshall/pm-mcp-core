@@ -298,13 +298,25 @@ public class StartGate {
         if (input.prHeadRefusal() != null) {
             return Refused.builder().reason(input.prHeadRefusal()).detail("pull_request").build();
         }
-        if (input.fromLocalChanges() && input.localChangesEmpty()) {
-            return Refused.builder().reason(NO_LOCAL_CHANGES).build();
-        }
-        if (input.fromLocalChanges() && "landing.files".equals(input.landing())) {
-            return Refused.builder().reason(LANDING_NOT_COMMITTING).detail("landing").build();
+        var localChanges = localChangesRefusal(input);
+        if (localChanges != null) {
+            return localChanges;
         }
         return projectAndConfig;
+    }
+
+    @Nullable
+    private static Refused localChangesRefusal(RecheckInput input) {
+        if (!input.fromLocalChanges()) {
+            return null;
+        }
+        if (input.localChangesEmpty()) {
+            return Refused.builder().reason(NO_LOCAL_CHANGES).build();
+        }
+        if ("landing.files".equals(input.landing())) {
+            return Refused.builder().reason(LANDING_NOT_COMMITTING).detail("landing").build();
+        }
+        return null;
     }
 
     private static Decision projectAndConfig(ProjectFacts project, ConfigFacts config, boolean fromLocalChanges) {

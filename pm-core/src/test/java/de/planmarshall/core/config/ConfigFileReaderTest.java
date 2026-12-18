@@ -111,6 +111,18 @@ class ConfigFileReaderTest {
     }
 
     @Test
+    @DisplayName("Should refuse a missing or non-integer format version")
+    void shouldRefuseMissingOrNonIntegerFormatVersion() {
+        var missing = ConfigFileReader.read(ConfigFileReader.Kind.PROJECT, "{}");
+        var nonInteger = ConfigFileReader.read(ConfigFileReader.Kind.WORKFLOW, "{\"format_version\":\"1\"}");
+
+        assertEquals("/format_version", missing.findings().getFirst().pointer(),
+                "A missing version should be named at its pointer");
+        assertEquals("/format_version", nonInteger.findings().getFirst().pointer(),
+                "A non-integer version should be named at its pointer");
+    }
+
+    @Test
     @DisplayName("Should read an absent file as no deviation")
     void shouldReadAnAbsentFileAsNoDeviation() {
         var reading = ConfigFileReader.read(ConfigFileReader.Kind.LOCAL_CONFIG, null);

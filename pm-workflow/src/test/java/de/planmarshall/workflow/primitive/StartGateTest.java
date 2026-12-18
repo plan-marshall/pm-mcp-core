@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 
@@ -27,6 +28,8 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.spi.EpicQueueRowPort;
 import de.planmarshall.core.spi.PlanLocationPort;
+import de.planmarshall.core.store.LessonId;
+import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.SourceManifest;
 import de.planmarshall.core.store.SourceManifest.Kind;
 import de.planmarshall.core.store.SourceManifest.Source;
@@ -173,12 +176,30 @@ class StartGateTest {
     @Test
     @DisplayName("Should require a candidate plan id for a plan re-check")
     void requiresPlanIdForPlanRecheck() {
-        assertThrows(IllegalArgumentException.class, () -> recheck().planId(null).build(),
+        var withoutId = recheck().planId(null);
+        assertThrows(IllegalArgumentException.class, withoutId::build,
                 "A plan re-check without a plan id should be rejected");
         var epic = StartGate.recheck(recheck().act(Act.START_EPIC).planId(null).build());
 
         assertInstanceOf(StartGate.Ready.class, epic,
                 "An epic re-check has no candidate plan id");
+    }
+
+    @Test
+    @DisplayName("Should refuse a re-check while machine onboarding is incomplete")
+    void refusesRecheckWhileOnboardingIncomplete() {
+        var refused = refused(StartGate.recheck(recheck().onboarding(incomplete()).build()));
+
+        assertEquals(StartGate.MACHINE_NOT_ONBOARDED, refused.reason(),
+                "An incomplete machine should refuse the re-check");
+    }
+
+    @Test
+    @DisplayName("Should map a lesson resolution state to the re-check refusal")
+    void mapsLessonResolutionRefusal() {
+        var absent = StartGate.lessonRefusal(new LessonResolution.Absent(new LessonId("2026-12-18-00-001")));
+
+        assertEquals(Optional.of("absent"), absent, "An absent lesson should map to its state name");
     }
 
     @Test

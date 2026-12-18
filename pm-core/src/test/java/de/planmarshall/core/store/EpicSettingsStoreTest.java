@@ -23,6 +23,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.store.EpicSettingsStore.MachineDefaults;
 import de.planmarshall.core.store.EpicSettingsStore.Settings;
@@ -61,7 +63,19 @@ class EpicSettingsStoreTest {
                 () -> assertEquals(1, read.settings().parallelizationScope(), "The scope should default to 1"),
                 () -> assertTrue(read.settings().autoStart(), "Auto start should default to true"),
                 () -> assertEquals(0, read.settings().overlapMaxFiles(), "Overlap should default to 0"),
-                () -> assertEquals(0L, read.revision(), "A missing document should be revision 0"));
+                () -> assertEquals(0L, read.revision(), "A missing document should be revision 0"),
+                () -> assertEquals(file.toAbsolutePath().normalize(), store.store(),
+                        "The store should name its document"));
+    }
+
+    @Test
+    @DisplayName("Should refuse a store file guarded by another lock")
+    void refusesAnotherLock() {
+        var wrong = new AtomicStoreFile(file, LockKey.workspace(base, "pm-mcp-core"));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> new EpicSettingsStore(wrong, locks, MachineDefaults.none()),
+                "A non-local-configuration lock should be refused");
     }
 
     @Test
@@ -133,8 +147,9 @@ class EpicSettingsStoreTest {
     @DisplayName("Should refuse a write against an older revision with conflict")
     void refusesStaleRevision() throws Exception {
         Files.writeString(file, "{\"format_version\":1,\"revision\":2}", UTF_8);
+        var settings = new Settings(2, true, 1);
 
-        var refusal = assertThrows(StoreRefusal.class, () -> store.write(new Settings(2, true, 1), 1),
+        var refusal = assertThrows(StoreRefusal.class, () -> store.write(settings, 1),
                 "A stale revision should be refused");
 
         assertEquals(StoreRefusal.Outcome.CONFLICT, refusal.outcome(), "The refusal should be a conflict");
@@ -175,11 +190,83 @@ class EpicSettingsStoreTest {
     @DisplayName("Should refuse to increment an exhausted revision")
     void refusesExhaustedRevision() throws Exception {
         Files.writeString(file, "{\"format_version\":1,\"revision\":" + Long.MAX_VALUE + "}", UTF_8);
+        var settings = new Settings(1, true, 0);
 
-        assertThrows(StoreRefusal.class, () -> store.write(new Settings(1, true, 0), Long.MAX_VALUE),
+        assertThrows(StoreRefusal.class, () -> store.write(settings, Long.MAX_VALUE),
                 "An exhausted revision should be refused before writing");
         assertEquals("{\"format_version\":1,\"revision\":" + Long.MAX_VALUE + "}", Files.readString(file, UTF_8),
                 "A refused write should leave the document unchanged");
+    }
+
+    @Test
+    @DisplayName("Should expose the three resolved values as one snapshot")
+    void exposesValuesAsOneSnapshot() {
+        var values = store.values();
+
+        assertEquals(1, values.parallelizationScope(), "The snapshot should carry the compiled scope");
+        assertTrue(values.autoStart(), "The snapshot should carry the compiled auto start");
+        assertEquals(0, values.overlapMaxFiles(), "The snapshot should carry the compiled overlap");
+    }
+
+    @Test
+    @DisplayName("Should add settings to a document without settings or epic members")
+    void writesSettingsIntoDocumentsWithoutThem() throws Exception {
+        Files.writeString(file, "{\"format_version\":1,\"revision\":2}", UTF_8);
+        store.write(new Settings(2, false, 3), 2);
+
+        assertEquals(new Settings(2, false, 3), store.read().settings(),
+                "The settings should be added to a bare document");
+        Files.writeString(file, "{\"format_version\":1,\"revision\":3,\"settings\":{\"qualification\":{}}}",
+                UTF_8);
+        store.write(new Settings(4, true, 1), 3);
+        assertEquals(new Settings(4, true, 1), store.read().settings(),
+                "The epic should be added beside qualification");
+    }
+
+    @Test
+    @DisplayName("Should decode escaped keys while scanning the document")
+    void decodesEscapedMemberNames() throws Exception {
+        Files.writeString(file, "{\n  \"format_version\": 1,\n  \"revision\": 1,\n  \"name\" : \"value\",\n"
+                + "  \"a\\\"b\":1,\"c\\\\d\":2,\"e\\/f\":3,\"g\\bh\":4,\"i\\fj\":5,\"k\\nl\":6,\"m\\ro\":7,"
+                + "\"p\\tq\":8,\n  \"settings\": {\"epic\": {}}\n}", UTF_8);
+
+        store.write(new Settings(2, false, 3), 1);
+
+        assertEquals(new Settings(2, false, 3), store.read().settings(),
+                "The escaped members should survive the splice");
+        assertEquals(2L, store.read().revision(), "The revision should be incremented");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "[]",
+            "{\"format_version\":1}",
+            "{\"revision\":0}",
+            "{\"format_version\":\"1\",\"revision\":0}",
+            "{\"format_version\":1,\"revision\":\"x\"}",
+            "{\"format_version\":1,\"revision\":0,\"settings\":[]}",
+            "{\"format_version\":1,\"revision\":0,\"settings\":{\"epic\":[]}}",
+            "{\"format_version\":1,\"revision\":0,\"settings\":{\"epic\":{\"parallelization_scope\":0}}}",
+            "{\"format_version\":1,\"revision\":0,\"settings\":{\"epic\":{\"overlap_max_files\":21}}}",
+            "{\"format_version\":1,\"revision\":0,\"settings\":{\"epic\":{\"auto_start\":\"yes\"}}}",
+            "{\"format_version\":1,\"revision\":0,\"settings\":{\"epic\":{\"unknown\":1}}}",
+            "{\"format_version\":1,\"revision\":0,\"format_version\":1}",
+            "{\"format_version\":1,\"revision\":0,\"settings\":{\"epic\":{},\"epic\":{}}}"
+    })
+    @DisplayName("Should refuse every malformed document shape")
+    void refusesMalformedDocumentShapes(String document) throws Exception {
+        Files.writeString(file, document, UTF_8);
+
+        assertThrows(StoreRefusal.class, store::read, "A malformed document should be refused");
+    }
+
+    @Test
+    @DisplayName("Should refuse a write when the document is absent")
+    void refusesWriteWhenDocumentIsAbsent() {
+        var refusal = assertThrows(StoreRefusal.class, () -> store.write(new Settings(1, true, 0), 0),
+                "An absent document should refuse the write");
+
+        assertEquals(StoreRefusal.Outcome.ABSENT, refusal.outcome(), "The refusal should be absent");
     }
 
     private static String qualificationBlock(String document) {
