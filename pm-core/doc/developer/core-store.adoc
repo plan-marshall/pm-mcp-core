@@ -4235,6 +4235,43 @@ closed chat minting a new id, one record per subject and round trip, scope misma
 link:../adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR core-store/112]:
 one record per subject at the transcript's location, with one mapping.
 
+=== Chat Turns and the Transcript Store
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-24[PM-WF-24]_
+
+`ChatTurn` is one turn of a chat's transcript, kept in one JSONL file `turns-<chat_id>.jsonl` beside the chat record
+of its subject: `format_version` 1, `turn_id`, `kind` (`message` or `reply`), `status` (`recorded`, `streaming`,
+`answered`, `stopped` or `failed`), `format` (`plain` or `markdown`), `untrusted`, `model`, the `text`, `reason`
+(`infeasible`, `lost` or `too_long` on a failed reply), `steps` (message keys derived from the worker's activity),
+`refs` (an operator act or a hold) and `client_turn_id` on the operator's message alone. The record refuses a message
+that is not plain, an untrusted turn that is not plain, a step that is no message key, a reason on a turn that did not
+fail and a failed turn without a reason. `ChatTurnCodec` reads and writes one line strictly over `StrictJson`; the
+schema is `chat-turn.schema.json` (link:{spec}/store-schemas/19-chat-records.adoc#chat-turn[Store Schemas § Chat
+Records, Chat Turn]).
+
+`ChatTranscriptLocation` is the one transcript-location resolver: it delegates the subject-to-directory mapping to
+`ChatRecordStore.relativeDirectory(Subject, Scope)` (a plan in `plans/<plan_id>/chat`, an epic's tree in
+`epics/<epic_id>/chat`, a decision with its scope, an entry in `pending/<entry_id>/chat`, ended work in
+`archive/<plan_id>/chat` or `epics/<epic_id>/chat`) and names the file `turns-<chat_id>.jsonl` in that directory, so a
+transcript and the chat record of its subject share the chat directory. `ChatTranscriptStore` takes the per-project
+machine store root: `recordMessage` records the operator's message as its own plain turn before any reply starts and
+answers the existing turn when the same `client_turn_id` repeats (recording nothing); `startReply` creates a new
+streaming reply turn and `restartReply` restarts that same attempt's streaming turn clearing its text and steps;
+`writeTurn` replaces a turn; `page` reads at most 50 turns older than a `before` cursor, newest page first, with the
+cursor of the next older page, scanning the JSONL lines from the end so a newest page decodes only its bounded
+window. Turn ids are monotonic within a chat (`t-0001`, `t-0002`, ...); each update rewrites the transcript
+atomically under the same per-file in-process lock and sibling `.lock` file as the chat record store. A blank line in
+the transcript is refused as unreadable.
+
+Tested by `ChatTurnCodecTest` (every member round-trips, malformed documents and record rules refused),
+`ChatTurnSchemaParityTest` (schema parity and the message, reply, untrusted and reason conditionals),
+`ChatTranscriptStoreTest` (the message before the reply, the repeated `client_turn_id`, the plain markdown message,
+the pages and the cursor, the chat record directory, restart and an untrusted reply) and `ChatTranscriptLocationTest`
+(every subject maps to the chat record's directory).
+
+link:../adr/core-store/126-the-chat-turn-is-one-strict-record-per-line-of-the-transcript-file.adoc[ADR core-store/126]
+and link:../adr/core-store/127-the-transcript-location-reuses-the-chat-record-mapping.adoc[ADR core-store/127]: the
+turn record per line and the location that reuses the chat record mapping.
+
 == The Decomposition Draft and the Staged Specification
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-15[PM-WF-15]_
 
