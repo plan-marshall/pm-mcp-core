@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/plan-marshall/plan-marshall-mcp/test/model/verification/schema/verification-item.schema.json",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/verification-item.json",
   "title": "PM-MCP model verification item",
   "description": "One verification task for a model role: what the model sees (input), the reference answer (target), how an answer is graded, where the case comes from, who reviewed the reference, and contamination notes. Field names follow the sample model of Inspect AI (id, input, target, choices, metadata) where they overlap. Results are never stored in an item.",
   "type": "object",
@@ -20,7 +20,7 @@
   ],
   "properties": {
     "$schema": {
-      "type": "string"
+      "const": "https://cuioss.de/plan-marshall-mcp/schemas/verification-item.json"
     },
     "schema_version": {
       "const": 1

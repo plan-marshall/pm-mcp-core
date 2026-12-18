@@ -1,0 +1,40 @@
+= ADR 010: The Item Schema Once, in `pm-core`
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-18
+
+== Context
+
+The item schema `verification-item.schema.json` existed twice: in the corpus of this repository (`pm-corpus`, `corpus/schema/`) and as a copy in `pm-mcp-verification`, where `CorpusValidator` read it from the root of the corpus it was given. ADR 004 kept it with the corpus and refused a resource of `pm-core` because the corpus and its schema were to change together in one repository; the corpus now lives here and its import in `pm-mcp-verification`, so the schema has two consumers in two repositories, and a copy drifts.
+
+Both consumers already depend on `pm-core`, which holds the validator and `imported-item.schema.json`, the schema of the imported item, beside it. The imported item is the corpus item format tightened, so the two schemas change together.
+
+== Decision
+
+* The item schema is the resource `verification-item.schema.json` of the package `de.planmarshall.core.role.corpus`, beside `imported-item.schema.json`. A corpus root holds items and `context/` only, and no copy of the schema anywhere.
+* `CorpusValidator` reads the schema from its class path, as it reads the schema of the imported item. The constant `ITEM_SCHEMA`, the rule `item_schema` and the refusal "the item schema is missing" are removed: a missing resource is a defect of the build, not a violation of a corpus.
+* The schema has the `$id` `https://cuioss.de/plan-marshall-mcp/schemas/verification-item.json`, held in `CorpusValidator.ITEM_SCHEMA_ID`. The `$id` named the old path in `plan-marshall-mcp`; it names no repository now. An item names the schema in `$schema` by that id, not by a relative path, and the schema (and the imported item schema) allows no other value; a test pins the id once in the resource, the validator and the codec.
+* `ImportedItemCodec` writes `$schema` first and reads an item with or without it, refusing any other value, so the items an import generates name the schema as the items of the corpus do.
+* A directory `schema/` at any depth stays outside the items the validator reads, so a root that still holds one is not read as items.
+
+== Alternatives Considered
+
+1. *The schema in `pm-corpus` only, consumed by the import through the corpus artifact.* Not taken: the import validates generated items without the corpus artifact and would depend on it for one file; the validator already is the one reader of the format.
+2. *Keeping the copy and a test that compares the hashes.* Not taken: a copy that a test must guard is a duplicate that the build can avoid.
+
+== Consequences
+
+* `pm-corpus` loses `corpus/schema/`; every item of the corpus names the schema by its id.
+* A consumer that put a schema into its corpus root or read `CorpusValidator.ITEM_SCHEMA` follows: the import in `pm-mcp-verification` drops its copy, and the assembly `plan-marshall-mcp` reads no schema path.
+* ADR 004 still holds for the rest: the validator takes the corpus root as a parameter and reports violations as values.
+
+== Source
+
+* Work package `one-schema-native-and-source-readmes` of `pm-mcp-verification` (step 1)
+* Developer documentation: link:../../developer/core-role-corpus.adoc[`core-role-corpus.adoc`] § Corpus Layout and § Validation
