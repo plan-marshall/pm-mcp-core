@@ -50,7 +50,6 @@ import de.planmarshall.core.store.IntentRecord.Constraint;
 import de.planmarshall.core.store.IntentRecord.ConstraintSource;
 import de.planmarshall.core.store.IntentRecord.Criterion;
 import de.planmarshall.core.store.IntentRecord.CriterionKind;
-import de.planmarshall.core.store.IntentRecord.Decider;
 import de.planmarshall.core.store.IntentRecord.Decision;
 import de.planmarshall.core.store.IntentRecord.Deferred;
 import de.planmarshall.core.store.IntentRecord.NonGoal;
@@ -150,7 +149,7 @@ class IntentRecordTest {
     @Test
     void refusesQuorumDecisionAnsweredByOperator() {
         var intentRecord = withDecisions(List.of(new Decision("DC-1", Generators.letterStrings(10, 60).next(),
-                options(), Decider.QUORUM, "q-1", null, null)));
+                options(), DeciderKind.QUORUM, "q-1", null, null)));
         var outcome = accept(null, IntentSubmission.REFINE, revision(1, intentRecord),
                 answered(FILE, "q-1", PLAN_ID, AnswerChannel.WEB));
         var refusal = assertInstanceOf(Refused.class, outcome, "the outcome is a refusal");
@@ -170,7 +169,7 @@ class IntentRecordTest {
     @Test
     void refusesFactDecisionWithoutEvidenceInTree(@TempDir Path tree) {
         var intentRecord = withDecisions(List.of(new Decision("DC-1", Generators.letterStrings(10, 60).next(),
-                options(), Decider.FACT, null, "pm-core/missing.adoc", null)));
+                options(), DeciderKind.FACT, null, "pm-core/missing.adoc", null)));
         var outcome = accept(null, IntentSubmission.REFINE, revision(1, intentRecord), context(tree));
         var refusal = assertInstanceOf(Refused.class, outcome, "the outcome is a refusal");
         assertTrue(refusal.detail().contains("missing.adoc"), "the refusal names the missing evidence path");
@@ -183,7 +182,7 @@ class IntentRecordTest {
         var why = Generators.letterStrings(10, 60).next();
         var choices = options();
         assertThrows(IllegalArgumentException.class,
-                () -> new Decision("DC-1", why, choices, Decider.ROLE, null, null, adr),
+                () -> new Decision("DC-1", why, choices, DeciderKind.ROLE, null, null, adr),
                 "a role decision cannot contradict an ADR");
     }
 
@@ -284,7 +283,7 @@ class IntentRecordTest {
     @Test
     void rendersClarifiedRequest() {
         var intentRecord = withDecisions(List.of(operatorDecision("DC-1", "q-1"),
-                new Decision("DC-2", Generators.letterStrings(10, 60).next(), options(), Decider.ROLE, null,
+                new Decision("DC-2", Generators.letterStrings(10, 60).next(), options(), DeciderKind.ROLE, null,
                         null, null)));
         var store = assertInstanceOf(Accepted.class,
                 accept(null, IntentSubmission.REFINE, revision(1, intentRecord),
@@ -375,7 +374,7 @@ class IntentRecordTest {
         var why = Generators.letterStrings(10, 60).next();
         var choices = options();
         assertThrows(IllegalArgumentException.class,
-                () -> new Decision("DC-1", why, choices, Decider.ROLE, "q-1", null, null),
+                () -> new Decision("DC-1", why, choices, DeciderKind.ROLE, "q-1", null, null),
                 "a role decision carries no question id");
     }
 
@@ -489,7 +488,7 @@ class IntentRecordTest {
     @Test
     void refusesEvidenceThatIsNoPath(@TempDir Path tree) {
         var intentRecord = withDecisions(List.of(new Decision("DC-1", Generators.letterStrings(10, 60).next(),
-                options(), Decider.FACT, null, "bad\u0000path", null)));
+                options(), DeciderKind.FACT, null, "bad\u0000path", null)));
         var refusal = assertInstanceOf(Refused.class,
                 accept(null, IntentSubmission.REFINE, revision(1, intentRecord), context(tree)),
                 "the outcome is a refusal");
@@ -505,7 +504,7 @@ class IntentRecordTest {
         Files.writeString(outside, Generators.letterStrings(5, 20).next());
         Files.createSymbolicLink(tree.resolve("link.adoc"), outside);
         var intentRecord = withDecisions(List.of(new Decision("DC-1", Generators.letterStrings(10, 60).next(),
-                options(), Decider.FACT, null, "link.adoc", null)));
+                options(), DeciderKind.FACT, null, "link.adoc", null)));
 
         var refusal = assertInstanceOf(Refused.class,
                 accept(null, IntentSubmission.REFINE, revision(1, intentRecord), context(tree)),
@@ -518,7 +517,7 @@ class IntentRecordTest {
     @Test
     void refusesEvidenceOutsideTheTree(@TempDir Path tree) {
         var intentRecord = withDecisions(List.of(new Decision("DC-1", Generators.letterStrings(10, 60).next(),
-                options(), Decider.FACT, null, "../outside.adoc", null)));
+                options(), DeciderKind.FACT, null, "../outside.adoc", null)));
         var refusal = assertInstanceOf(Refused.class,
                 accept(null, IntentSubmission.REFINE, revision(1, intentRecord), context(tree)),
                 "the outcome is a refusal");
@@ -526,7 +525,7 @@ class IntentRecordTest {
                 "the relative evidence outside the tree is refused");
 
         var absolute = withDecisions(List.of(new Decision("DC-1", Generators.letterStrings(10, 60).next(),
-                options(), Decider.FACT, null, "/etc/hosts", null)));
+                options(), DeciderKind.FACT, null, "/etc/hosts", null)));
         var absoluteRefusal = assertInstanceOf(Refused.class,
                 accept(null, IntentSubmission.REFINE, revision(1, absolute), context(tree)),
                 "the outcome is a refusal");

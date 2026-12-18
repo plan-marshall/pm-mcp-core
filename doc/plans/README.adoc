@@ -40,9 +40,9 @@ The register of everything this repository owes to, or waits for from, another r
 |nothing
 |Milestone 4 (rename of code already built)
 
-|link:decision-log-renames.adoc[`decision-log-renames`]
-|The amendment sources take the one enum of decider kinds; a record with an old name or value is refused, not read (the intent record's `choices[]` and decider `role` were delivered by #427)
-|`open`
+|`decision-log-renames`
+|The amendment sources take the one enum of decider kinds; a record with an old name or value is refused, not read (the intent record's `choices[]` and decider `role` were delivered by #427; the decision log, the decider kinds and the amendment source are delivered by PLAN-CL-32; Task 3's names `integrity_hold` and `integrity_held` are built by PLAN-CL-17 and PLAN-CL-14 deliverable 5)
+|`done`
 |nothing
 |Milestone 8 (rename of code already built: the intent record)
 

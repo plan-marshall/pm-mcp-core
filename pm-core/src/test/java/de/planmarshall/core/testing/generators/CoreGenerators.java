@@ -20,6 +20,7 @@ import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.role.qualification.DecisionCalibrationRecord;
 import de.planmarshall.core.spi.Command;
 import de.planmarshall.core.store.CleanupEvent;
+import de.planmarshall.core.store.DecisionRecord;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.EpicQueueRow;
@@ -124,6 +125,11 @@ public class CoreGenerators {
     /** @return a generator of valid review drafts with a proposal and a disposition */
     public static TypedGenerator<ReviewDraft> reviewDrafts() {
         return new ReviewDraftGenerator();
+    }
+
+    /** @return a generator of valid decided decision records with every member set */
+    public static TypedGenerator<DecisionRecord> decisionRecords() {
+        return new DecisionRecordGenerator();
     }
 
     /** @return a generator of valid landing envelopes with every member set */

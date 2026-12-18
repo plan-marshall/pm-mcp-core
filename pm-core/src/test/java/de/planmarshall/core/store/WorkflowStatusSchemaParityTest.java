@@ -18,11 +18,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.core.JsonEncoding;
 import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Instant;
@@ -566,6 +569,143 @@ class WorkflowStatusSchemaParityTest {
             }
             throw new AssertionError("the written status carries no call frame");
         }
+    }
+
+    @Test
+    @DisplayName("the counted kinds of the counters member are the properties of the schema's counters object")
+    void countersKindsEqualSchema() {
+        var counters = SchemaResource.object(properties.get("counters"));
+        var expected = List.copyOf(SchemaResource.object(counters.get("properties")).keySet().stream()
+                .map(String::valueOf).toList());
+        var actual = Arrays.stream(IdentifierCounters.Kind.values()).map(IdentifierCounters.Kind::wireName).toList();
+
+        assertAll(
+                () -> assertFalse(expected.isEmpty(), "the schema names the counted kinds"),
+                () -> assertEquals(expected, actual, "the counted kinds should equal the schema in order"));
+    }
+
+    @Test
+    @DisplayName("the amendment source is the intent subset and the amendment members are the schema's")
+    void amendmentMembersEqualSchema() {
+        var amendments = SchemaResource.object(properties.get("amendments"));
+        var item = SchemaResource.object(amendments.get("items"));
+        var itemProperties = SchemaResource.object(item.get("properties"));
+        var source = SchemaResource.object(itemProperties.get("source"));
+        var sourceEnum = SchemaResource.array(source.get("enum")).stream().filter(Objects::nonNull)
+                .map(String::valueOf).collect(Collectors.toUnmodifiableSet());
+        var expectedSource = DeciderKind.INTENT_SUBSET.stream().map(DeciderKind::wireName)
+                .collect(Collectors.toUnmodifiableSet());
+        var written = new String(WorkflowStatusCodec.write(
+                WorkflowStatusCodecTest.read(WorkflowStatusCodecTest.WORKSPACE).withAmendments(List.of(
+                        Amendment.builder().amendmentId("A-1").at(Instant.parse("2026-10-12T09:00:00Z"))
+                                .phase("phase-5-execute").source(DeciderKind.OPERATOR).questionId(null).text("changed")
+                                .supersedes(null).changes(null).build()))), UTF_8);
+        var writtenMembers = amendmentMembers(written);
+
+        assertAll(
+                () -> assertEquals(expectedSource, sourceEnum,
+                        "the amendment source should equal the intent subset"),
+                () -> assertEquals(List.copyOf(itemProperties.keySet()), writtenMembers,
+                        "the amendment members should be written in schema order"));
+    }
+
+    @Test
+    @DisplayName("the required amendment members are the schema's required members")
+    void amendmentRequiredMembersEqualSchema() {
+        var amendments = SchemaResource.object(properties.get("amendments"));
+        var item = SchemaResource.object(amendments.get("items"));
+        var expected = Set.copyOf(names(SchemaResource.array(item.get("required"))));
+        var complete = Amendment.builder().amendmentId("A-1").at(Instant.parse("2026-10-12T09:00:00Z"))
+                .phase("phase-5-execute").source(DeciderKind.OPERATOR).questionId("Q-001").text(text(2))
+                .supersedes("A-0").changes(List.of("AC-1")).build();
+        var written = new String(WorkflowStatusCodec.write(
+                        WorkflowStatusCodecTest.read(WorkflowStatusCodecTest.WORKSPACE).withAmendments(List.of(complete))),
+                UTF_8);
+        var fields = amendmentFields(written);
+        var required = new HashSet<String>();
+        for (var member : fields.keySet()) {
+            var without = new LinkedHashMap<>(fields);
+            without.remove(member);
+            var amendment = without.entrySet().stream()
+                    .map(entry -> "\"" + entry.getKey() + "\":" + entry.getValue())
+                    .collect(Collectors.joining(",", "{", "}"));
+            var document = WorkflowStatusCodecTest.WORKSPACE.replace("\"commit_attempt_caps\":null,",
+                    "\"commit_attempt_caps\":null,\"amendments\":[" + amendment + "],");
+            try {
+                WorkflowStatusCodecTest.read(document);
+            } catch (StoreRefusal _) {
+                required.add(member);
+            }
+        }
+
+        assertAll(
+                () -> assertFalse(expected.isEmpty(), "the schema names the required amendment members"),
+                () -> assertEquals(expected, required, "the required amendment members should equal the schema"));
+    }
+
+    private static Map<String, String> amendmentFields(String written) {
+        try (JsonParser parser = new JsonFactory().createParser(written)) {
+            while (parser.nextToken() != null) {
+                if (parser.currentToken() == JsonToken.FIELD_NAME && "amendments".equals(parser.currentName())) {
+                    parser.nextToken();
+                    parser.nextToken();
+                    var fields = new LinkedHashMap<String, String>();
+                    while (parser.nextToken() != JsonToken.END_OBJECT) {
+                        var name = parser.currentName();
+                        parser.nextToken();
+                        fields.put(name, jsonValue(parser));
+                    }
+                    return fields;
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("the written status cannot be read", e);
+        }
+        throw new AssertionError("the written status carries no amendments array");
+    }
+
+    private static String jsonValue(JsonParser parser) throws IOException {
+        var out = new ByteArrayOutputStream();
+        try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
+            writeJsonValue(parser, generator);
+        }
+        return out.toString(UTF_8);
+    }
+
+    private static void writeJsonValue(JsonParser parser, JsonGenerator generator) throws IOException {
+        switch (parser.currentToken()) {
+            case VALUE_STRING -> generator.writeString(parser.getText());
+            case VALUE_NULL -> generator.writeNull();
+            case START_ARRAY -> {
+                generator.writeStartArray();
+                while (parser.nextToken() != JsonToken.END_ARRAY) {
+                    writeJsonValue(parser, generator);
+                }
+                generator.writeEndArray();
+            }
+            default -> throw new AssertionError("unexpected token " + parser.currentToken());
+        }
+    }
+
+    private static List<String> amendmentMembers(String written) {
+        try (JsonParser parser = new JsonFactory().createParser(written)) {
+            while (parser.nextToken() != null) {
+                if (parser.currentToken() == JsonToken.FIELD_NAME && "amendments".equals(parser.currentName())) {
+                    parser.nextToken();
+                    parser.nextToken();
+                    var members = new ArrayList<String>();
+                    while (parser.nextToken() != JsonToken.END_OBJECT) {
+                        members.add(parser.currentName());
+                        parser.nextToken();
+                        parser.skipChildren();
+                    }
+                    return members;
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("the written status cannot be read", e);
+        }
+        throw new AssertionError("the written status carries no amendments array");
     }
 
     private static Set<String> enumOf(String member) {
