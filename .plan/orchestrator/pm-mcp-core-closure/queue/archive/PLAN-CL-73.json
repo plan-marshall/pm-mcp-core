@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-73",
+  "slug": "build-egress-and-read-set",
+  "workstream": "WS-11",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-73-build-egress-and-read-set",
+  "pr": "#1061",
+  "landing": "landings/PLAN-CL-73.md",
+  "seq": 73
+}
