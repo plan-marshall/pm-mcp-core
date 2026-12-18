@@ -1,0 +1,67 @@
+= ADR 127: The Decision Log Appends in the Deciding Transaction, Counts Its Identifiers and Keeps the Entry's Ids
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-18
+
+== Context
+
+Every scope takes decisions at decision points, and the shipped schema `decision-record.schema.json` describes one
+`decided` or `corrected` line of a scope's `decision-log.jsonl` (Store Schemas § Decision Log). No class wrote or read
+the log; the scope's `counters` and `amendments` members were retained untyped in the status document
+(`WorkflowStatusCodec.java:172`). A decision that took effect must have its record, and a rolled-back transaction must
+leave no record and no consumed identifier; the scope-wide identifier `D-0001` is the next value of the scope's
+`decision_id` counter rather than a per-call choice; an identifier that committed is never reused; and an entry's
+copied decision log must keep its identifiers while the new plan continues after the highest copied one (operator
+decision 2026-12-11, grilling G12).
+
+== Decision
+
+`DecisionLog` models `QuestionLog`: an `append` adds the line as an append target of the caller's `ScopeTransaction`,
+so it commits with the decision it records and rolls back with it; `allocateDecisionId` takes the next `D-<n>` from
+the scope's `decision_id` counter through `IdentifierCounters.allocate`, which writes the updated status document as a
+target of the same transaction. A pending entry, which has no status and no counters, takes the highest identifier its
+own log holds plus one. A `corrected` line and a `follows` name a decision the log holds and the correction carries no
+identifier of its own; a log holding a line refused when read refuses every append. A read reports a torn tail and
+refused lines with their line numbers while the lines around them stay readable.
+
+`IdentifierCounters` types the status member `counters` over every counted kind of `status.schema.json`, refuses an
+unknown kind or a negative value naming it, and never decrements or resets a counter. `PendingEntryCreation.copyDecision`
+keeps the copied lines and identifiers and sets the new plan scope's `decision_id` counter to the highest copied
+identifier, reading the plan status from the target transaction or the store, so the first append after the copy takes
+the following identifier. `DecisionFacts` writes the facts snapshot of a judgment decision once per distinct content
+to `decision-facts/<facts_digest>.toon`, the SHA-256 of the canonical TOON text, as a create target of the same
+transaction; an existing file is never written again.
+
+== Alternatives Considered
+
+1. *Allocate the identifier in the caller and pass it into the record.* Rejected: a caller that forgets to count, or
+   counts outside the deciding transaction, reuses an identifier or consumes one for a rolled-back decision. The log
+   owns the allocation and its count in the same transaction.
+2. *Keep `counters` and `amendments` as retained raw JSON.* Rejected: the two members are engine-owned and written
+   through typed records; retained text would let an unknown kind, a negative counter or a source outside the
+   amendment subset enter the store unseen.
+3. *Let the plan renumber the copied entry identifiers.* Rejected by the operator decision G12: the copied identifiers
+   are kept, and the plan's counter starts at the highest copied identifier.
+
+== Consequences
+
+* `WorkflowStatus` gains the typed components `counters` (`IdentifierCounters`) and `amendments` (`List<Amendment>`);
+  the codec reads and writes them strictly, while an empty member is omitted as absent.
+* `DecisionLog` writes `decision-log.jsonl` for plan, epic, workspace and pending entry scopes; the read is the
+  engine read behind the owed `pm://plan/{plan_id}/decision-log` binding in `plan-marshall-mcp`.
+* A correction or a `follows` that names an unknown decision, and any append to a log with a refused line, add
+  nothing to the transaction.
+* The decision points and their deciders, the producers of `corrected` lines and the corpus export are not built here
+  and remain owed to the plans named in PLAN-CL-32.
+
+== Source
+
+* PLAN-CL-32 deliverables 1, 3 and 4.
+* link:../../../../doc/specification/store-schemas/18-decision-records.adoc[Store Schemas § Decision Log].
+* link:126-one-decider-kind-type-with-subsets-per-record.adoc[ADR core-store/126].
