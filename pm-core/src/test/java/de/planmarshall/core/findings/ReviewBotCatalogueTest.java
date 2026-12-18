@@ -21,17 +21,24 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.catalogue.CatalogueFinding.Code;
 import de.planmarshall.core.catalogue.CatalogueLevel;
 import de.planmarshall.core.config.ConfigFileReader;
 import de.planmarshall.core.config.ConfigFinding;
 import de.planmarshall.core.config.EffectiveConfigKeys;
+import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.store.ReviewBotWindows;
 
 /**
  * The review-bot records and their reader (Store Schemas § Review-Bot Registry Record): both shipped records read
@@ -64,8 +71,20 @@ class ReviewBotCatalogueTest {
     }
 
     @Test
-    @DisplayName("a 65-character trigger mention is refused and the lower record stays")
-    void aSixtyFiveCharacterMentionIsRefused(@TempDir Path base) throws Exception {
+    @DisplayName("a 64-character trigger mention is accepted and a 65-character one is refused")
+    void mentionBoundaryIsTheSchemaPattern(@TempDir Path base) throws Exception {
+        // Contract: the schema's mention pattern caps a mention at 64 characters.
+        var acceptedMention = "@" + "a".repeat(39) + " " + "b".repeat(23);
+        assertEquals(64, acceptedMention.length(), "The generated accepted mention has 64 characters");
+        var acceptedBase = Files.createDirectories(base.resolve("accepted"));
+        writeMachineLevel(acceptedBase, "coderabbit", "\"trigger_token\":\"" + acceptedMention + "\"");
+        var accepted = ReviewBotCatalogue.load(acceptedBase, null, null, null);
+        assertAll("The 64-character mention is accepted",
+                () -> assertTrue(accepted.refused().isEmpty(), "no record is refused"),
+                () -> assertEquals(acceptedMention,
+                        accepted.record("coderabbit").orElseThrow().members().get("trigger_token").text()
+                                .orElseThrow(), "the 64-character mention replaces the trigger"));
+
         var longMention = "@" + "a".repeat(30) + " " + "b".repeat(33);
         assertEquals(65, longMention.length(), "The generated mention has 65 characters");
         writeMachineLevel(base, "coderabbit", "\"trigger_token\":\"" + longMention + "\"");
@@ -82,10 +101,12 @@ class ReviewBotCatalogueTest {
     }
 
     @Test
-    @DisplayName("rate_interval_seconds 86401 and attempt_ceiling 13 are refused")
+    @DisplayName("rate_interval_seconds above the ReviewBotWindows maximum and attempt_ceiling above its maximum are refused")
     void rateIntervalAndCeilingBounds(@TempDir Path base) throws Exception {
-        writeMachineLevelRaw(base, "{\"bot_kind\":\"coderabbit\",\"rate_interval_seconds\":86401}",
-                "{\"bot_kind\":\"sourcery\",\"attempt_ceiling\":13}");
+        var tooLongInterval = ReviewBotWindows.MAX_RATE_INTERVAL_SECONDS + 1;
+        var tooHighCeiling = ReviewBotWindows.MAX_ATTEMPT_CEILING + 1;
+        writeMachineLevelRaw(base, "{\"bot_kind\":\"coderabbit\",\"rate_interval_seconds\":" + tooLongInterval + "}",
+                "{\"bot_kind\":\"sourcery\",\"attempt_ceiling\":" + tooHighCeiling + "}");
 
         var catalogue = ReviewBotCatalogue.load(base, null, null, null);
 
@@ -196,6 +217,113 @@ class ReviewBotCatalogueTest {
                 () -> assertEquals("@coderabbitai review",
                         catalogue.record("coderabbit").orElseThrow().members().get("trigger_token").text().orElseThrow(),
                         "the release record stays in force"));
+    }
+
+    @Test
+    @DisplayName("the implementations the shipped records name equal the registry's closed ids")
+    void shippedRecordImplementationsEqualRegistryIds() {
+        var records = ReviewBotCatalogue.parseRelease(ReviewBotCatalogue.shippedResource()).records();
+        var implementations = new HashSet<String>();
+        for (var record : records) {
+            implementations.add(record.member("implementation").flatMap(JsonNode::text).orElseThrow(
+                    () -> new AssertionError("a shipped record names no implementation")));
+        }
+
+        assertAll("Shipped registry ids",
+                () -> assertFalse(records.isEmpty(), "the release ships review-bot records"),
+                () -> assertEquals(ReviewBotCatalogue.descriptor().implementations(), implementations,
+                        "the shipped implementations equal the registry ids"));
+    }
+
+    @Nested
+    @DisplayName("the validator parity with review-bot-registry.schema.json")
+    class SchemaParity {
+
+        private static final String SCHEMA = "de/planmarshall/core/findings/review-bot-registry.schema.json";
+
+        @Test
+        @DisplayName("the validator member set and required set equal the schema's")
+        void memberAndRequiredSetsEqualSchema() {
+            var schema = SchemaResource.load(SCHEMA);
+            var properties = SchemaResource.object(schema.get("properties"));
+
+            assertAll("Member sets",
+                    () -> assertEquals(ReviewBotCatalogue.MEMBERS, new HashSet<>(properties.keySet()),
+                            "the validator members equal the schema properties"),
+                    () -> assertEquals(ReviewBotCatalogue.REQUIRED,
+                            new HashSet<>(strings(SchemaResource.array(schema.get("required")))),
+                            "required members equal the schema list"));
+        }
+
+        @Test
+        @DisplayName("the rate interval and attempt ceiling bounds equal ReviewBotWindows")
+        void boundsEqualReviewBotWindows() {
+            var properties = SchemaResource.object(SchemaResource.load(SCHEMA).get("properties"));
+            var interval = SchemaResource.object(properties.get("rate_interval_seconds"));
+            var ceiling = SchemaResource.object(properties.get("attempt_ceiling"));
+
+            assertAll("ReviewBotWindows bounds",
+                    () -> assertEquals(ReviewBotWindows.MAX_RATE_INTERVAL_SECONDS,
+                            ((Number) interval.get("maximum")).longValue(),
+                            "the interval maximum should equal the compiled maximum"),
+                    () -> assertEquals(ReviewBotWindows.MAX_ATTEMPT_CEILING,
+                            ((Number) ceiling.get("maximum")).longValue(),
+                            "the attempt ceiling maximum equals the compiled maximum"),
+                    () -> assertEquals(ReviewBotWindows.DEFAULT_ATTEMPT_CEILING,
+                            ((Number) ceiling.get("default")).longValue(),
+                            "the attempt ceiling default equals the compiled default"),
+                    () -> assertEquals(1L, ((Number) interval.get("minimum")).longValue(),
+                            "the interval minimum should be one"),
+                    () -> assertEquals(1L, ((Number) ceiling.get("minimum")).longValue(),
+                            "the attempt ceiling minimum should be one"));
+        }
+
+        @Test
+        @DisplayName("the validator's closed sets and mention patterns equal the schema's")
+        void closedSetsAndMentionPatternEqualSchema() {
+            var properties = SchemaResource.object(SchemaResource.load(SCHEMA).get("properties"));
+            var verbs = SchemaResource.object(SchemaResource.object(properties.get("trigger_verbs")).get("properties"));
+
+            assertAll("Closed values and mention patterns",
+                    () -> assertEquals(ReviewBotCatalogue.PUBLISH_SHAPES,
+                            enumValues(properties, "publish_shapes"),
+                            "the publish shapes should equal the schema enum"),
+                    () -> assertEquals(ReviewBotCatalogue.PARTICIPATION_EVIDENCE,
+                            enumValues(properties, "participation_evidence"),
+                            "the participation evidence should equal the schema enum"),
+                    () -> assertEquals(ReviewBotCatalogue.REVIEWED_SHA_CARRIERS,
+                            enumValues(properties, "reviewed_sha_carrier"),
+                            "the reviewed SHA carriers should equal the schema enum"),
+                    () -> assertEquals(ReviewBotCatalogue.TRIGGER_SEMANTICS,
+                            enumValues(properties, "trigger_semantics"),
+                            "the trigger semantics should equal the schema enum"),
+                    () -> assertEquals(ReviewBotCatalogue.RATE_LIMIT_CLASSES,
+                            enumValues(properties, "rate_limit_class"),
+                            "the rate-limit classes should equal the schema enum"),
+                    () -> assertEquals(ReviewBotCatalogue.MENTION.pattern(),
+                            SchemaResource.object(properties.get("trigger_token")).get("pattern"),
+                            "the trigger token pattern should equal the schema pattern"),
+                    () -> assertEquals(ReviewBotCatalogue.MENTION.pattern(),
+                            SchemaResource.object(verbs.get("incremental")).get("pattern"),
+                            "the incremental verb pattern should equal the schema pattern"),
+                    () -> assertEquals(ReviewBotCatalogue.MENTION.pattern(),
+                            SchemaResource.object(verbs.get("full")).get("pattern"),
+                            "the full verb pattern should equal the schema pattern"));
+        }
+
+        private static Set<String> enumValues(Map<?, ?> properties, String member) {
+            var schema = SchemaResource.object(properties.get(member));
+            if (schema.containsKey("enum")) {
+                return strings(SchemaResource.array(schema.get("enum")));
+            }
+            return strings(SchemaResource.array(SchemaResource.object(schema.get("items")).get("enum")));
+        }
+
+        private static Set<String> strings(List<?> values) {
+            var result = new HashSet<String>();
+            values.forEach(value -> result.add(String.valueOf(value)));
+            return result;
+        }
     }
 
     private static void writeMachineLevel(Path base, String botKind, String patchMember) throws Exception {
