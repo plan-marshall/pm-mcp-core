@@ -192,9 +192,9 @@ public final class PathConfinement {
             return CanonicalizationFailure.SYMLINK_LOOP;
         }
         var text = exception instanceof FileSystemException fileException && fileException.getReason() != null
-                ? fileException.getReason() : exception.getMessage();
-        var lower = text == null ? "" : text.toLowerCase(Locale.ROOT);
-        if (lower.contains("too many levels") || lower.contains("symbolic link") || lower.contains("loop")) {
+                ? fileException.getReason() : exception.getClass().getSimpleName();
+        var lower = text.toLowerCase(Locale.ROOT);
+        if (lower.contains("too many levels") || lower.contains("symbolic link")) {
             return CanonicalizationFailure.SYMLINK_LOOP;
         }
         if (lower.contains("too long") || lower.contains("name too long")) {

@@ -91,10 +91,21 @@ Not a table.
 |Cell
 |===
 
+[separator="##"]
+|===
+##Cell
+|===
+
 [format="csv"]
 |===
 a,b
 x,y
+|===
+
+[format=dsv]
+|===
+a:b
+x:y
 |===
 
 Note::see [x]
@@ -106,3 +117,11 @@ listing after prose
 Note:: see [x]
 
 * item in description list
+
+Some text:: value
+
+Term::see [x]
+
+Text before image::x.png[] is prose.
+
+foo::bar[baz]

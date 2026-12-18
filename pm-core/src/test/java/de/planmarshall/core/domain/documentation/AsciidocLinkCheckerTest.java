@@ -467,11 +467,20 @@ class AsciidocLinkCheckerTest {
                     () -> assertFalse(components.isEmpty(), "The checker declares nested records"),
                     () -> assertTrue(components.stream().noneMatch(component -> component.getType() == Optional.class),
                             "No record component is an Optional"),
+                    () -> assertEquals(Path.class, componentNamed(components, "path").getType(),
+                            "The resolution path is a Path, not an Optional"),
+                    () -> assertEquals(String.class, componentNamed(components, "failure").getType(),
+                            "The anchor failure is a String"),
                     () -> assertEquals(Set.of("path", "failure", "target", "reason"),
                             nullableRoles.stream().map(RecordComponent::getName).collect(Collectors.toSet()),
                             "The nullable roles are all present"),
                     () -> assertTrue(nullableRoles.stream().allMatch(component -> isNullable(component)),
                             "Every nullable role carries @Nullable"));
+        }
+
+        private static RecordComponent componentNamed(List<RecordComponent> components, String name) {
+            return components.stream().filter(component -> name.equals(component.getName())).findFirst()
+                    .orElseThrow();
         }
 
         private static boolean isNullable(RecordComponent component) {

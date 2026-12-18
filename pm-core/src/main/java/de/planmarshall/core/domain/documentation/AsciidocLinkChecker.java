@@ -52,13 +52,14 @@ import de.planmarshall.core.store.WorkspaceRoots;
  * local {@code xref:} id is an anchor reference, and an include directive is checked even inside an Asciidoctor
  * delimited listing block as Asciidoctor processes includes before block parsing, while a three-backtick listing fence
  * is skipped whole. The checked document and every anchor target are read through
- * {@link BoundedDocumentRead} confined by {@code PathConfinement}, never through a path check of this class; a target
- * refused because it lies outside the roots or because a filesystem probe was denied (for example a directory the
- * process may not search) is reported as the warning {@code asciidoc.target-outside-roots} and never opened or
- * existence-checked after the refusal — a file target of {@code xref:} or {@code <<file.adoc#id>>} refused the same
- * way is that warning too, its anchor not checked — while an unparseable path, a {@code ..} after a missing component
- * or a canonicalization failure that is no denied probe (a name too long, a symlink loop) stays the target error.
- * Every finding
+ * {@link BoundedDocumentRead} confined by {@code PathConfinement}, never through a path check of this class. A target
+ * refused because it lies outside the roots, or a denied filesystem probe outside the roots, is reported as the
+ * warning {@code asciidoc.target-outside-roots} and never opened or existence-checked after the refusal — a file target
+ * of {@code xref:} or {@code <<file.adoc#id>>} refused the same way is that warning too, its anchor not checked. An
+ * in-root denied probe is the error {@code asciidoc.target} with its own denied-probe message; a canonicalization
+ * failure (a name too long, a symlink loop) names its reason, as an error inside the roots and as the outside-roots
+ * warning outside them; an unparseable path or a {@code ..} after a missing component stays the target error. Every
+ * finding
  * message passes {@link DiagnosticText}, so it is single-line and bounded. The checker starts no process, changes no
  * file and opens no connection; the outbound-call guard {@code OutboundCallsArchTest} of {@code pm-runtime} proves the
  * last for {@code pm-core}.
@@ -767,14 +768,16 @@ public final class AsciidocLinkChecker {
     }
 
     /**
-     * Derives the section id as Asciidoctor does (Asciidoctor {@code Section#generate_id}): lower case, every
-     * character outside letters, digits, {@code _}, {@code -}, space and {@code .} removed, then space, {@code .} and
-     * {@code -} translated to the separator {@code _}, every run of {@code _} (translated or already present) squeezed
-     * to one, a trailing {@code _} removed, and the result prefixed with {@code _} only when it does not already begin
-     * with {@code _}.
+     * Derives the section id as Asciidoctor does (Asciidoctor {@code Section#generate_id}): HTML tags are stripped,
+     * the common named and numeric entity references are reduced to their character, inline macros of the link, xref,
+     * mailto, http(s) and ftp schemes are reduced to their text, and {@code --} and {@code ...} replacements are
+     * applied; then lower case, every character outside letters, marks ({@code \p{M}}), digits, {@code _}, {@code -},
+     * space and {@code .} removed, space, {@code .} and {@code -} translated to the separator {@code _}, every run of
+     * {@code _} squeezed to one, a trailing {@code _} removed, and the result prefixed with {@code _} only when it is
+     * non-empty and does not already begin with {@code _}; an empty result stays empty.
      *
      * @param title the heading title without its markers
-     * @return the Asciidoctor section id
+     * @return the Asciidoctor section id, or the empty string for an empty title
      */
     static String sectionId(String title) {
         var cleaned = reduceTitle(title.strip()).toLowerCase(Locale.ROOT);

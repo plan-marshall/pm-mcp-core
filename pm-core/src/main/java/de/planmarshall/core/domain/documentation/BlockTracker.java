@@ -144,6 +144,7 @@ final class BlockTracker {
         }
         if (top != null && matches(top, stripped)) {
             popBlock();
+            clearPendingTableAttribute();
             return true;
         }
         var attributeSeparator = tableSeparatorAttribute(stripped);
@@ -160,23 +161,25 @@ final class BlockTracker {
         var delimiter = delimiter(rawLine);
         if (delimiter.isEmpty()) {
             if (!keepsPendingTableAttribute(stripped)) {
-                pendingTableSeparator = "";
-                pendingTableFormat = FORMAT_NONE;
+                clearPendingTableAttribute();
             }
             return false;
         }
         var opener = delimiter.get();
         if (isNestedTableOutsideAsciiDocCell(opener, top)) {
-            pendingTableSeparator = "";
-            pendingTableFormat = FORMAT_NONE;
+            clearPendingTableAttribute();
             return false;
         }
         var cellSeparator = opener.kind() == Kind.TABLE ? tableSeparatorFor(opener) : "";
         var csv = opener.kind() == Kind.TABLE && isCsvFormat(pendingTableFormat);
         pushBlock(opener, cellSeparator, csv);
+        clearPendingTableAttribute();
+        return true;
+    }
+
+    private void clearPendingTableAttribute() {
         pendingTableSeparator = "";
         pendingTableFormat = FORMAT_NONE;
-        return true;
     }
 
     private static boolean keepsPendingTableAttribute(String stripped) {
@@ -282,12 +285,8 @@ final class BlockTracker {
         if (!stripped.startsWith("[") || !stripped.endsWith("]")) {
             return "";
         }
-        var marker = stripped.indexOf(attribute);
-        if (marker < 0) {
-            return "";
-        }
-        var valueIndex = marker + attribute.length();
-        if (valueIndex >= stripped.length() - 1) {
+        var valueIndex = attributeValueStart(stripped, attribute);
+        if (valueIndex < 0 || valueIndex >= stripped.length() - 1) {
             return "";
         }
         var first = stripped.charAt(valueIndex);
@@ -301,6 +300,35 @@ final class BlockTracker {
             end++;
         }
         return stripped.substring(valueIndex, end).strip();
+    }
+
+    private static int attributeValueStart(String stripped, String attribute) {
+        var limit = stripped.length() - 1;
+        var index = 1;
+        while (index < limit) {
+            while (index < limit && (Character.isWhitespace(stripped.charAt(index))
+                    || stripped.charAt(index) == ',')) {
+                index++;
+            }
+            if (stripped.startsWith(attribute, index)) {
+                return index + attribute.length();
+            }
+            var quote = '\0';
+            while (index < limit) {
+                var character = stripped.charAt(index);
+                if (quote != '\0') {
+                    if (character == quote) {
+                        quote = '\0';
+                    }
+                } else if (character == '"' || character == '\'') {
+                    quote = character;
+                } else if (character == ',') {
+                    break;
+                }
+                index++;
+            }
+        }
+        return -1;
     }
 
     /**

@@ -134,8 +134,9 @@ heading-derived id, which it derives as Asciidoctor does: lower case, every char
 (`\p{M}`), digits, `_`, `-`, space and `.` removed, then space, `.` and `-` translated to the separator `_`, every run
 of `_` squeezed to one, a trailing `_` removed, and the result prefixed with `_` only when it is non-empty and does not
 already begin with `_` (`_private fields` → `_private_fields`, `Pre-1.0 Notes` → `_pre_1_0_notes`,
-`Three-Layer Analysis` → `_three_layer_analysis`; entity references, inline macros and `--` are reduced as Asciidoctor
-reduces them, `A &amp; B` → `_a_b`, `!!!` → the empty id, `See link:a.html[docs] now` → `_see_docs_now`, `Foo -- bar`
+`Three-Layer Analysis` → `_three_layer_analysis`; common named and numeric entity references, inline macros of the
+link, xref, mailto, http(s) and ftp schemes and `--` replacements are reduced as Asciidoctor reduces those forms,
+`A &amp; B` → `_a_b`, `!!!` → the empty id, `See link:a.html[docs] now` → `_see_docs_now`, `Foo -- bar`
 → `_foobar`, a decomposed accent keeps its mark), and a repeated heading takes the next free `_<n>` suffix (`_intro`,
 `_intro_2`). The document attributes `idprefix`, `idseparator` and `sectids` and attribute references in a heading
 title are outside the checker's scope (ADR core-domain/006). External `http`,

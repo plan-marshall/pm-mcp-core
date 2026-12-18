@@ -290,7 +290,7 @@ class AsciidocFormatterTest {
         }
 
         @ParameterizedTest(name = "quoted separator {0}")
-        @ValueSource(strings = {"¦", "::"})
+        @ValueSource(strings = {"¦", "##"})
         @DisplayName("reads a quoted multi-character or non-ASCII table separator")
         void quotedTableSeparatorIsReadCorrectly(String separator) {
             var source = "[separator=\"" + separator + "\"]\n|===\n" + separator + "Cell\n* item\n|===\n";
@@ -305,7 +305,7 @@ class AsciidocFormatterTest {
         @Test
         @DisplayName("does not leak a table separator attribute to a later table")
         void separatorAttributeNotFollowedByTableDoesNotLeak() {
-            var source = "A paragraph.\n\n[separator=;]\nNot a table.\n\n|===\n|Cell\n* item\n|===\n";
+            var source = "A paragraph.\n\n[separator=;]\nNot a table.\n\n|===\na|b\n* item\n|===\n";
             var result = AsciidocFormatter.format(source, "separator-leak.adoc");
 
             assertAll("The separator attribute scope",
@@ -315,15 +315,41 @@ class AsciidocFormatterTest {
         }
 
         @Test
-        @DisplayName("does not read a CSV table's comma lines as paragraphs")
-        void csvTableLinesAreNotParagraphs() {
-            var source = "[format=\"csv\"]\n|===\na,b\nx,y\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, "csv-table.adoc");
+        @DisplayName("does not leak a separator attribute line from inside a table")
+        void separatorAttributeInsideTableDoesNotLeak() {
+            var source = "|===\n|foo\n[separator=\"##\"]\n|===\n|===\na|b\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "separator-inside-table.adoc");
 
-            assertAll("The CSV table",
-                    () -> assertEquals(source, result.text(), "The CSV table lines stay unchanged"),
+            assertAll("The separator attribute inside a table",
+                    () -> assertEquals(source, result.text(), "The next table keeps its default separator"),
                     () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
-                            "No blank-line finding is reported inside the CSV table"));
+                            "No blank-line finding is reported for the next table"));
+        }
+
+        @Test
+        @DisplayName("ignores a separator attribute name inside another attribute value")
+        void separatorInsideAttributeValueIsIgnored() {
+            var source = "[caption=\"a separator=; b\"]\n|===\na|b\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "separator-in-value.adoc");
+
+            assertAll("The separator text inside an attribute value",
+                    () -> assertEquals(source, result.text(), "The table keeps its default separator"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No blank-line finding is reported for the table"));
+        }
+
+        @ParameterizedTest(name = "format {0}")
+        @ValueSource(strings = {"csv", "dsv"})
+        @DisplayName("does not read a CSV or DSV table's row lines as paragraphs")
+        void csvAndDsvTableLinesAreNotParagraphs(String format) {
+            var separator = "csv".equals(format) ? "," : ":";
+            var source = "[format=" + format + "]\n|===\na" + separator + "b\nx" + separator + "y\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, format + "-table.adoc");
+
+            assertAll("The " + format + " table",
+                    () -> assertEquals(source, result.text(), "The table row lines stay unchanged"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No blank-line finding inside the table"));
         }
 
         @ParameterizedTest(name = "{0} is {1}")
