@@ -70,7 +70,6 @@ class ReadBackTest {
     @DisplayName("the read-back shows I understood beside the words and records no answer")
     void showsTheReadBack() {
         var option = branchKey();
-        var part = part(option, branchKey());
         var words = Generators.letterStrings(20, 50).next();
         var reading = Generators.letterStrings(5, 25).next();
 
@@ -183,18 +182,18 @@ class ReadBackTest {
         var words = Generators.letterStrings(20, 50).next();
         var result = result(ResultKind.OPTION, option, Generators.letterStrings(5, 25).next());
         var prompt = ReadBack.show(words, result);
+        var unknownOption = branchKey();
+        var unclear = result(ResultKind.UNCLEAR, null, Generators.letterStrings(5, 25).next());
 
         assertAll("The read-back refuses invalid acts",
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> ReadBack.act(part, prompt, result, Act.CHOOSE, null, branchKey()),
+                        () -> ReadBack.act(part, prompt, result, Act.CHOOSE, null, unknownOption),
                         "an unoffered option is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> ReadBack.act(part, prompt, result, Act.EDIT, "  ", null),
                         "blank new words are refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> ReadBack.act(part, prompt,
-                                result(ResultKind.UNCLEAR, null, Generators.letterStrings(5, 25).next()),
-                                Act.CONFIRM, null, null),
+                        () -> ReadBack.act(part, prompt, unclear, Act.CONFIRM, null, null),
                         "an unclear result is not confirmed"));
     }
 

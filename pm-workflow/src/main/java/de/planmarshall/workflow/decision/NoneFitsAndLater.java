@@ -44,6 +44,8 @@ public class NoneFitsAndLater {
     /** The answer of <em>none fits</em>. */
     public static final String NONE_FITS = "none_fits";
 
+    private static final String STATE_ID = "stateId";
+
     /**
      * Whether <em>none fits</em> is offered.
      *
@@ -71,7 +73,7 @@ public class NoneFitsAndLater {
          * @throws NullPointerException if the state id or the fact is {@code null}
          */
         public WorkerContinues {
-            Objects.requireNonNull(stateId, "stateId");
+            Objects.requireNonNull(stateId, STATE_ID);
             Objects.requireNonNull(fact, "fact");
         }
 
@@ -97,7 +99,7 @@ public class NoneFitsAndLater {
          * @throws IllegalArgumentException if the revision counts below 2 or the lines are empty
          */
         public QuorumRevision {
-            Objects.requireNonNull(stateId, "stateId");
+            Objects.requireNonNull(stateId, STATE_ID);
             lines = List.copyOf(lines);
             if (revision < 2) {
                 throw new IllegalArgumentException("A new revision counts from 2: " + revision);
@@ -123,7 +125,7 @@ public class NoneFitsAndLater {
          * @throws NullPointerException if the state id or the lines are {@code null}
          */
         public Later {
-            Objects.requireNonNull(stateId, "stateId");
+            Objects.requireNonNull(stateId, STATE_ID);
             lines = List.copyOf(lines);
         }
     }

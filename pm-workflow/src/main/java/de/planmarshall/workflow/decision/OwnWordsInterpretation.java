@@ -73,6 +73,8 @@ public class OwnWordsInterpretation {
 
     private static final int MAX_PASSAGE = 500;
     private static final int MAX_READING = 2000;
+    private static final String WORDS = "words";
+    private static final String RESULT = "result";
 
     /**
      * The closed result of the interpreting task.
@@ -130,7 +132,7 @@ public class OwnWordsInterpretation {
         public TaskFacts {
             Objects.requireNonNull(question, "question");
             options = List.copyOf(options);
-            Objects.requireNonNull(words, "words");
+            Objects.requireNonNull(words, WORDS);
             if (words.isBlank()) {
                 throw new IllegalArgumentException("The operator's words are not blank");
             }
@@ -159,12 +161,26 @@ public class OwnWordsInterpretation {
         public Result {
             Objects.requireNonNull(kind, "kind");
             passages = List.copyOf(passages);
+            validateConfidence(confidence);
+            validateReading(reading);
+            validatePassages(passages);
+            validateBranchKey(kind, branchKey);
+            validateCondition(kind, condition);
+        }
+
+        private static void validateConfidence(int confidence) {
             if (confidence < 0 || confidence > 100) {
                 throw new IllegalArgumentException("A confidence lies between 0 and 100: " + confidence);
             }
+        }
+
+        private static void validateReading(String reading) {
             if (reading.isBlank() || reading.codePointCount(0, reading.length()) > MAX_READING) {
                 throw new IllegalArgumentException("A reading has 1 to %d characters".formatted(MAX_READING));
             }
+        }
+
+        private static void validatePassages(List<String> passages) {
             for (var passage : passages) {
                 var length = passage.codePointCount(0, passage.length());
                 if (length < 1 || length > MAX_PASSAGE) {
@@ -172,6 +188,9 @@ public class OwnWordsInterpretation {
                             length));
                 }
             }
+        }
+
+        private static void validateBranchKey(ResultKind kind, @Nullable String branchKey) {
             if (kind == ResultKind.OPTION || kind == ResultKind.OPTION_WITH_CONDITION) {
                 if (branchKey == null) {
                     throw new IllegalArgumentException("An option result names its option");
@@ -179,6 +198,9 @@ public class OwnWordsInterpretation {
             } else if (branchKey != null) {
                 throw new IllegalArgumentException("A result of the kind %s names no option".formatted(kind.wireName()));
             }
+        }
+
+        private static void validateCondition(ResultKind kind, @Nullable String condition) {
             if (kind == ResultKind.OPTION_WITH_CONDITION && (condition == null || condition.isBlank())) {
                 throw new IllegalArgumentException("An option with a condition states the condition");
             }
@@ -199,7 +221,7 @@ public class OwnWordsInterpretation {
          * @throws NullPointerException if the result or measurements are {@code null}
          */
         public Checked {
-            Objects.requireNonNull(result, "result");
+            Objects.requireNonNull(result, RESULT);
             measurements = List.copyOf(measurements);
         }
 
@@ -241,7 +263,7 @@ public class OwnWordsInterpretation {
 
         /** @throws NullPointerException if the result is {@code null} */
         public ReadBack {
-            Objects.requireNonNull(result, "result");
+            Objects.requireNonNull(result, RESULT);
         }
 
         @Override
@@ -332,8 +354,8 @@ public class OwnWordsInterpretation {
      */
     public static Checked check(DecisionPart part, String words, Result result) {
         Objects.requireNonNull(part, "part");
-        Objects.requireNonNull(words, "words");
-        Objects.requireNonNull(result, "result");
+        Objects.requireNonNull(words, WORDS);
+        Objects.requireNonNull(result, RESULT);
         var passagesOccur = !result.passages().isEmpty() && result.passages().stream().allMatch(words::contains);
         var measurements = new ArrayList<Measurement>();
         String refusal = null;
@@ -417,7 +439,7 @@ public class OwnWordsInterpretation {
      * @return the words with the reply added
      */
     public static String addReply(String words, String reply) {
-        Objects.requireNonNull(words, "words");
+        Objects.requireNonNull(words, WORDS);
         Objects.requireNonNull(reply, "reply");
         if (reply.isBlank()) {
             throw new IllegalArgumentException("A clarification reply is not blank");

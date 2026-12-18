@@ -82,11 +82,6 @@ class OwnWordsInterpretationTest {
                 CoreGenerators.lowerCaseWords(5, 12).next(), CoreGenerators.lowerCaseWords(5, 12).next());
     }
 
-    private static Recommendation recommendation(String branchKey) {
-        return new Recommendation(branchKey, Generators.integers(0, 100).next(),
-                Generators.letterStrings(10, 40).next());
-    }
-
     private static Result result(ResultKind kind, String branchKey, String condition, String passage) {
         return Result.builder().kind(kind).branchKey(branchKey).condition(condition)
                 .passages(List.of(passage)).reading(Generators.letterStrings(5, 20).next())
@@ -312,13 +307,13 @@ class OwnWordsInterpretationTest {
             var words = Generators.letterStrings(10, 30).next();
             var reply = Generators.letterStrings(5, 20).next();
             var combined = OwnWordsInterpretation.addReply(words, reply);
+            var aboveBound = new Checked(result(ResultKind.UNCLEAR, null, null, words), null, List.of());
 
             assertAll("A reply extends the words",
                     () -> assertTrue(combined.startsWith(words), "the words keep their prefix"),
                     () -> assertTrue(combined.endsWith(reply), "the reply extends the words"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> OwnWordsInterpretation.next(new Checked(result(ResultKind.UNCLEAR, null, null,
-                                    words), null, List.of()), 0, 4),
+                            () -> OwnWordsInterpretation.next(aboveBound, 0, 4),
                             "a bound above the unit bound is refused"));
         }
     }

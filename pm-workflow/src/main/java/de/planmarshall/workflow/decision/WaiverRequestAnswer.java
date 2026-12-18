@@ -203,8 +203,8 @@ public class WaiverRequestAnswer {
         }
         return switch (attempt) {
             case Waive waive -> answerWaive(request, waive);
-            case Decline decline -> new Answered(request.toBuilder().outcome(WaiverRequestOutcome.DECLINED)
-                    .answered(decline.answered()).build(), WaiverRequestOutcome.DECLINED, true);
+            case Decline(var answered) -> new Answered(request.toBuilder().outcome(WaiverRequestOutcome.DECLINED)
+                    .answered(answered).build(), WaiverRequestOutcome.DECLINED, true);
             case OwnWords _ -> new Refused(OWN_WORDS_REFUSED, "a waiver request takes no own words");
             case Chat _ -> new Refused(CHAT_REFUSED, "a waiver request offers no chat");
         };
