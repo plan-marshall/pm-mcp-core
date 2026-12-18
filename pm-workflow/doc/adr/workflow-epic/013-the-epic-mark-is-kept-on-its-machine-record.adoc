@@ -1,0 +1,50 @@
+= ADR workflow-epic/013: The Epic Mark Is Kept on Its Machine Record
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-18.
+
+== Context
+
+An epic's identity mark is two letters and a colour that is a tone of the project's hue (`tone:1` to `tone:6`, the
+default) or one of the ten hue names. It is set at `start-epic.ready` and changed in the epic's settings, and it belongs
+to this machine's records, not to the git-tracked epic ledger (ADR core-store/126).
+
+== Decision
+
+* `EpicIdentityActs` owns the epic's identity mark: `propose(epicTitle, activeEpics)` is the read the form calls before the
+  act; `setAtStart(epicId, title, requested, activeEpics, events)` sets the mark at the start, where the epic does not
+  exist yet and the accepted mark travels into its creation; `changeInSettings(store, epicId, title, requested,
+  activeEpics, events)` writes the epic's machine-side record `epics/<epic_id>/identity.json` through
+  `EpicIdentityStore` and leaves the previous mark in its answer. The act wire name is `set_identity_mark`.
+* The pair of the letters is unique among the active epics of the project; a pair in use is refused
+  `identity_mark_in_use` with the free alternatives and nothing is written or announced. The epic's own pair is not a
+  conflict in its settings. An accepted change announces `epic.mark_changed` once with the epic id and the old and new
+  pair.
+* The pair of an ended epic is free again because an ended epic is not among the active epics handed in, and an ended
+  epic keeps its stored pair: the settings act never rewrites the record of an ended epic.
+
+== Alternatives Considered
+
+* *Extending `EpicSettingsActs` and the epic header*: not taken: `EpicSettingsActs` writes the git-tracked epic header
+  (`epic.json`), which the operator excluded for the mark; the mark lives on the machine-side record.
+* *The project's `local-config.json`*: not taken: it is a project-level document, not a per-epic record.
+
+== Consequences
+
+* `EpicIdentityActsTest` pins the proposal read, the start and settings acts, the refusal, the old/new event, the
+  self-pair acceptance, the free pair of an ended epic and the kept stored pair; `EpicIdentityStoreTest` pins the record
+  itself.
+* The assembly wires the `IdentityMarkAnnouncer` port and the start creation that writes the accepted mark into
+  `epics/<epic_id>/identity.json`.
+
+== Source
+
+The pull request of PLAN-CL-97 (`.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-97-identity-marks.md`);
+`doc/specification/state-catalogue/09-bootstrap-and-lessons.adoc`;
+`doc/specification/store-schemas/04-epic-and-change-ledger.adoc`.

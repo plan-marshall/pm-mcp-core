@@ -11,6 +11,7 @@ package de.planmarshall.core.store;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -72,7 +73,7 @@ class ProjectMarkTest {
 
         assertAll("the colour and the optional glyph",
                 () -> assertEquals(IdentityColour.PLUM, plain.colour(), "The colour should be kept"),
-                () -> assertEquals(null, plain.glyph(), "An absent glyph should read as null"),
+                () -> assertNull(plain.glyph(), "An absent glyph should read as null"),
                 () -> assertEquals(IdentityGlyph.STAR, withGlyph.glyph(), "The glyph should be kept"),
                 () -> assertThrows(NullPointerException.class, () -> new ProjectMark("CR", null, null),
                         "A missing colour should be refused"));

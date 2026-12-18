@@ -330,3 +330,32 @@ same staged fields, also when the row has since advanced); the test runs with a 
 the remaining writes with its own instant. The draft's deletion is the last write and refuses while the epic scope's
 journal stays open after recovery (deferred audit delivery). Only the draft's dispositions are written: a model's
 proposal without an accepted disposition reaches no register record. Tests: `ReviewCommitTest`.
+
+[#_the_epics_identity_mark]
+== The epic's identity mark
+
+`EpicIdentityActs` is the engine half of an epic's identity mark (Provenance items 2, 4, 5 and 8). The epic's mark is
+kept on its machine-side record `epics/<epic_id>/identity.json` in the per-project machine store, never in the
+git-tracked epic ledger or the committed project configuration (`EpicIdentity`, `EpicIdentityCodec`,
+`EpicIdentityStore` in `core.store`; link:../../../pm-core/doc/developer/core-store.adoc#_the_identity_marks[Scope
+Stores Developer Guide § The Identity Marks]). `ActiveEpic(epicId, title, mark)` is the acts' view of one active epic of
+the project, its `mark` absent (`null`) for an unmarked record.
+
+The read the form calls before the act is `propose(epicTitle, activeEpics)`: the letters by `EpicMarkProposal` over the
+title and the active epics' titles, and the first of the six tones of the project's hue that no active epic of the
+project uses, repeating from the seventh active epic; a hue colour of an active epic takes no tone. The act wire name
+is `set_identity_mark` (`EpicIdentityActs.ACT_NAME`). `setAtStart(epicId, title, requested, activeEpics, events)` sets
+the mark at `start-epic.ready`, where the epic does not exist yet and the accepted mark travels into the creation;
+`changeInSettings(store, epicId, title, requested, activeEpics, events)` changes it in the epic's settings, writes the
+machine-side record and leaves the previous mark of the store in the answer. A pair in use among the other active
+epics of the project is refused `identity_mark_in_use` with the free alternatives and nothing is written or announced.
+An accepted change calls the `IdentityMarkAnnouncer` port once with `IdentityMarkEvent.EPIC_MARK_CHANGED`
+(`epic.mark_changed`), the epic id, the old letters pair (`null` at the start) and the new pair. The pair of an ended
+epic is free again because ended epics are not among the active epics handed in, and an ended epic keeps its stored
+pair untouched.
+
+Tests: `EpicIdentityActsTest`; `IdentityMarkSpecificationTest` holds the specification to the act, refusal and event
+names. Design decisions
+link:../adr/workflow-epic/013-the-epic-mark-is-kept-on-its-machine-record.adoc[ADR workflow-epic/013] and
+link:../../../pm-core/doc/adr/core-store/126-the-identity-mark-lives-on-the-enrolment-and-the-epic-machine-record.adoc[ADR
+core-store/126].

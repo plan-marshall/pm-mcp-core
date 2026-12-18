@@ -1,0 +1,57 @@
+= ADR workflow-setup/004: The Identity Mark Act, Refusal and Events
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-18.
+
+== Context
+
+The clients ask for the names of the act that sets a mark, the refusal of a pair in use, the event each change
+announces, and whether the proposal is computed by the act or by a read the form calls first (`ui-improvements-orchestrator-002`
+and `-004`). The mark is set at four places: `project.identity`, the project's settings, `start-epic.ready` and the
+epic's settings.
+
+== Decision
+
+* The wire name of the act is `set_identity_mark` for both marks (`ProjectMarkActs.ACT_NAME`,
+  `EpicIdentityActs.ACT_NAME`). The refusal code is `identity_mark_in_use`; its value `IdentityMarkRefusal` carries the
+  holder, the requested pair and the free alternatives (`<holder> uses <pair>. Free pairs: <three free pairs>.`).
+  The restore act of an archived project uses the same rule and the same refusal.
+* The events are `project.mark_changed` and `epic.mark_changed` (`IdentityMarkEvent`), announced through the
+  `IdentityMarkAnnouncer` port once for every accepted change with the subject id, the old letters pair (`null` when
+  the subject carried no mark) and the new pair. A refused pair announces nothing.
+* The proposal is a read the form calls before the act (`ProjectMarkActs.propose`, `EpicIdentityActs.propose`); the
+  act takes the confirmed or chosen mark.
+* `ProjectMarkActs` offers `setAtIdentity`, `changeInSettings` and `restoreArchived`; a project's own pair is not a
+  conflict in its settings, and an archived project is not among the active projects, so its pair is free again.
+  `EpicIdentityActs` offers `setAtStart` and `changeInSettings`; the settings act writes the epic's machine-side record
+  and all acts refuse a pair in use among the other active projects or epics.
+
+== Alternatives Considered
+
+* *A separate act name per setting point*: not taken: the clients asked for the name of the act and use one mark act
+  across the onboarding, the epic start and the settings.
+* *The proposal as part of the act*: not taken (see ADR core-config/015): the form shows the proposal before the
+  operator confirms it.
+* *A second event per colour or glyph change*: not taken: one event per accepted change carries the old and new
+  letters pair; the clients refresh the subject's representation on the event.
+
+== Consequences
+
+* `ProjectMarkActsTest` and `EpicIdentityActsTest` pin the act, the refusal with the free alternatives, the old/new
+  announcement and that a refusal announces nothing; `IdentityMarkSpecificationTest` holds the specification to the
+  three names.
+* The assembly (`plan-marshall-mcp`) wires `IdentityMarkAnnouncer` to the `pm-api` event types and the routes of the
+  acts; the `pm-api` event names for the two events are the clients' side of the answer.
+
+== Source
+
+The pull request of PLAN-CL-97 (`.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-97-identity-marks.md`);
+`doc/specification/state-catalogue/15-project-onboarding.adoc`;
+`doc/specification/state-catalogue/09-bootstrap-and-lessons.adoc`;
+`doc/specification/credentials-and-enrolment/02-enrolment-and-project-lifecycle.adoc`.

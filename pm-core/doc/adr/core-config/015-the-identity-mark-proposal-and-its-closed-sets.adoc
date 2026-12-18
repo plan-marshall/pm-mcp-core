@@ -1,0 +1,72 @@
+= ADR core-config/015: The Identity Mark Proposal and Its Closed Sets
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-18.
+
+== Context
+
+The web client asks the runtime to keep a project's identity mark (two letters, one of ten identity colours and an
+optional glyph of 24 the client draws) and an epic's mark (two letters and a tone of the project's hue or a hue name),
+to propose the values the operator confirms before the act, to refuse a letters pair in use with the free
+alternatives, and to name the act, the refusal and the events of the change (inbox messages
+`ui-improvements-orchestrator-002` and `-004`). The values belong to this machine's records; the proposal is needed by
+the web form, which shows it before the operator confirms or changes it. `ProjectIdentityProposal` proposes only the
+project id and display name from the remote.
+
+== Decision
+
+* The closed sets live in `core.store`: the ten `IdentityColour` hues (declaration order is the tie-break of the
+  least-used colour), the 24 `IdentityGlyph` names, and the sixteen `EpicColour` values (the ten hue names plus
+  `tone:1` to `tone:6`). The glyph and colour names are stated once in the specification (Store Schemas § Project
+  Enrolment Store, Field Semantics).
+* The proposal is a pure read, not part of the act: `ProjectMarkProposal.propose(projectId, activeProjects,
+  coloursInUse)` and `EpicMarkProposal.propose(epicTitle, activeEpics, coloursInUse)` take `ActiveIdentity(id,
+  letters)` rows (the id or title, and the letters the record currently holds) and the colours in use. The form calls
+  the read before the act.
+* Letters (`IdentityLetters`): split the id (an epic's title) into upper-case ASCII words of letters and digits and
+  drop the leading words shared with the other active ids; one word left gives its first letter and its next consonant,
+  two or more give their initials, and when no word is left the initials of the whole id apply. When a pair is taken the
+  candidates follow the stated order: the next consonant of the remaining stream, then the next letter, then the first
+  letter with a digit `2` to `9`, then every other valid pair (`[A-Z][A-Z0-9]`) in a fixed order, so a free pair
+  exists while the pair space has room.
+* A project's colour is the least-used `IdentityColour`; a tie is broken by the enum's declaration order. An epic's
+  colour is the first of the six tones no active epic of the project uses; from the seventh active epic the least-used
+  tone in declaration order repeats (tone 1 after a full round). A hue colour does not take a tone.
+* The one refusal rule is `IdentityMarkRules.pairInUse(targetId, requestedLetters, activeIdentities)`: it answers
+  `IdentityMarkRefusal` with the holder, the requested pair and the first three free pairs in the candidate order, or
+  empty when the pair is free. The refusal code is `identity_mark_in_use`, the sentence
+  `<holder> uses <pair>. Free pairs: <p1>, <p2>, <p3>.`
+* The one act name is `set_identity_mark`; the event names are `project.mark_changed` and `epic.mark_changed`
+  (`IdentityMarkEvent` in `core.service`, announced through the `IdentityMarkAnnouncer` port). They are stated in the
+  specification for the clients' answer.
+
+== Alternatives Considered
+
+* *The proposal as part of the act*: not taken (the recommendation of the plan's Standing Constraints, about 70%): the
+  form shows the proposal before the operator confirms or changes it, so the read must answer without acting.
+* *The client computes the proposal*: not taken: the runtime already keeps the active records, the used colours and the
+  pairs, so one implementation in one place keeps both clients alike.
+* *Spreading more than three free alternatives*: not taken: the clients' example names three; `IdentityMarkRules`
+  carries at most three and the message stays short.
+* *A catch-all fallback beyond the digit `9`*: not taken: the fallback covers the remaining valid pairs in a fixed
+  order, so the rule terminates without a second naming scheme.
+
+== Consequences
+
+* `ProjectMarkProposalTest`, `EpicMarkProposalTest` and `IdentityMarkRulesTest` pin the shared-prefix drop, the
+  collision order, the least-used colour and tone progression, the tie-break and the refusal sentence.
+* `ProjectMarkActs` and `EpicIdentityActs` in `pm-workflow` consume the read and the refusal rule; a change of the
+  glyph or colour set changes the specification and the two enums together.
+* The runtime names the events; the assembly maps them to the `pm-api` event types once the clients add them.
+
+== Source
+
+The pull request of PLAN-CL-97 (`.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-97-identity-marks.md`); inbox
+messages `ui-improvements-orchestrator-002` and `ui-improvements-orchestrator-004`; Store Schemas § Project Enrolment
+Store.
