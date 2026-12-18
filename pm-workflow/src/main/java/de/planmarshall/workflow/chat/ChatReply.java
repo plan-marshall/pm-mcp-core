@@ -313,8 +313,8 @@ public final class ChatReply implements ChatReplySink {
     }
 
     private static String mask(String value) {
-        var normalized = BuildLogText.stripAnsi(value);
-        return SecretRedactor.redactText(normalized).orElse(normalized);
+        var normalized = Objects.requireNonNull(BuildLogText.stripAnsi(value), "value");
+        return Objects.requireNonNull(SecretRedactor.redactText(normalized).orElse(normalized), "masked");
     }
 
     /** The length of the raw text up to and including its final whitespace delimiter; 0 when it holds none. */
@@ -334,20 +334,22 @@ public final class ChatReply implements ChatReplySink {
     private static int unclosedQuoteStart(String rawText) {
         var open = 0;
         var openedAt = -1;
-        for (var index = 0; index < rawText.length(); index++) {
+        var index = 0;
+        while (index < rawText.length()) {
             var character = rawText.charAt(index);
             if (character == '\\') {
-                index++;
-                continue;
-            }
-            if (open == 0) {
-                if (character == '"' || character == '\'') {
-                    open = character;
-                    openedAt = index;
+                index += 2;
+            } else {
+                if (open == 0) {
+                    if (character == '"' || character == '\'') {
+                        open = character;
+                        openedAt = index;
+                    }
+                } else if (character == open) {
+                    open = 0;
+                    openedAt = -1;
                 }
-            } else if (character == open) {
-                open = 0;
-                openedAt = -1;
+                index++;
             }
         }
         return openedAt < 0 ? rawText.length() : openedAt;
