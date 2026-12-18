@@ -155,7 +155,7 @@ class BuildSystemRecordsParityTest {
     @DisplayName("the Gradle record declares no integration-tests default that could skip the suite")
     void gradleDeclaresNoIntegrationTestsDefault() {
         assertFalse(RECORDS.require("gradle").canonicalTemplates().containsKey("integration-tests"),
-                "The Gradle record leaves integration-tests to an enrolled template");
+                "Gradle omits the integration-tests default");
     }
 
     @Test
