@@ -52,8 +52,8 @@ String prTitleTemplate, TargetHarvester targetHarvester, DeliverableTemplate del
     /** The most characters a recipe key may have (Identifier Registry § Recipe Plan ID). */
     public static final int MAX_RECIPE_KEY_LENGTH = 37;
 
-    /** The grammar of a recipe key. */
-    public static final Pattern RECIPE_KEY = Pattern.compile("^[a-z](?:[a-z0-9]|-[a-z0-9])*$");
+    /** The rough grammar of a recipe key; the separator rules are checked beside it. */
+    private static final Pattern RECIPE_KEY = Pattern.compile("[a-z][a-z0-9-]*");
 
     private static final Pattern PROJECT_SCRIPT_ID = Pattern.compile("^[a-z][a-z0-9-]{0,63}$");
 
@@ -67,7 +67,7 @@ String prTitleTemplate, TargetHarvester targetHarvester, DeliverableTemplate del
                     .formatted(FORMAT_VERSION, formatVersion));
         }
         Objects.requireNonNull(recipeKey, "recipeKey");
-        if (recipeKey.length() > MAX_RECIPE_KEY_LENGTH || !RECIPE_KEY.matcher(recipeKey).matches()) {
+        if (!isValidRecipeKey(recipeKey)) {
             throw new IllegalArgumentException("'recipe_key' is no recipe key of at most %d characters: %s"
                     .formatted(MAX_RECIPE_KEY_LENGTH, recipeKey));
         }
@@ -99,6 +99,15 @@ String prTitleTemplate, TargetHarvester targetHarvester, DeliverableTemplate del
         }
         Objects.requireNonNull(targetHarvester, "targetHarvester");
         Objects.requireNonNull(deliverableTemplate, "deliverableTemplate");
+    }
+
+    /**
+     * @param recipeKey a candidate recipe key
+     * @return whether the key is a recipe key of at most 37 characters
+     */
+    public static boolean isValidRecipeKey(String recipeKey) {
+        return recipeKey.length() <= MAX_RECIPE_KEY_LENGTH && RECIPE_KEY.matcher(recipeKey).matches()
+                && !recipeKey.endsWith("-") && !recipeKey.contains("--");
     }
 
     /**

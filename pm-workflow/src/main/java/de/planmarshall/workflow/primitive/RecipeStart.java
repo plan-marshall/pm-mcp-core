@@ -92,12 +92,10 @@ public class RecipeStart {
     /** The plan id prefix of every recipe plan. */
     public static final String PLAN_ID_PREFIX = "recipe-";
 
-    /** The grammar of a recipe plan id ({@code recipe-{recipe_key}-{yyyy-mm-dd-hh-mm-ss}}, UTC). */
-    public static final Pattern PLAN_ID_PATTERN = Pattern.compile(
-            "^recipe-[a-z](?:[a-z0-9]|-[a-z0-9])*-\\d{4}-\\d{2}-\\d{2}-\\d{2}-\\d{2}-\\d{2}$");
-
     /** The longest plan id the identifier grammar admits. */
     private static final int MAX_PLAN_ID_LENGTH = 64;
+
+    private static final int TIMESTAMP_LENGTH = 19;
 
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd-HH-mm-ss")
             .withZone(ZoneOffset.UTC);
@@ -136,8 +134,7 @@ public class RecipeStart {
      * @return whether the key is a recipe key of at most 37 characters
      */
     public static boolean isValidRecipeKey(String recipeKey) {
-        return recipeKey.length() <= RecipeDescriptor.MAX_RECIPE_KEY_LENGTH
-                && RecipeDescriptor.RECIPE_KEY.matcher(recipeKey).matches();
+        return RecipeDescriptor.isValidRecipeKey(recipeKey);
     }
 
     /**
@@ -145,7 +142,33 @@ public class RecipeStart {
      * @return whether the value follows the recipe plan id grammar and its 64-character bound
      */
     public static boolean isValidPlanId(String planId) {
-        return planId.length() <= MAX_PLAN_ID_LENGTH && PLAN_ID_PATTERN.matcher(planId).matches();
+        if (planId.length() > MAX_PLAN_ID_LENGTH || !planId.startsWith(PLAN_ID_PREFIX)
+                || planId.length() < PLAN_ID_PREFIX.length() + 2 + TIMESTAMP_LENGTH) {
+            return false;
+        }
+        var keyEnd = planId.length() - 1 - TIMESTAMP_LENGTH;
+        if (planId.charAt(keyEnd) != '-') {
+            return false;
+        }
+        return RecipeDescriptor.isValidRecipeKey(planId.substring(PLAN_ID_PREFIX.length(), keyEnd))
+                && isTimestamp(planId.substring(keyEnd + 1));
+    }
+
+    private static boolean isTimestamp(String stamp) {
+        if (stamp.length() != TIMESTAMP_LENGTH) {
+            return false;
+        }
+        for (var index = 0; index < stamp.length(); index++) {
+            var ch = stamp.charAt(index);
+            if (index == 4 || index == 7 || index == 10 || index == 13 || index == 16) {
+                if (ch != '-') {
+                    return false;
+                }
+            } else if (ch < '0' || ch > '9') {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -400,11 +423,9 @@ public class RecipeStart {
         if (!input.planLocation().isFree(planId)) {
             return new CreationRefused(PLAN_ID_TAKEN, planId);
         }
-        var gate = input.gate();
-        if (gate instanceof StartGate.Refused) {
-            var refused = (StartGate.Refused) gate;
-            var refusalDetail = refused.detail() != null ? refused.detail() : refused.file();
-            return new CreationRefused(refused.reason(), refusalDetail);
+        var gateRefusal = gateRefusal(input.gate());
+        if (gateRefusal != null) {
+            return gateRefusal;
         }
         var params = input.params();
         if (entry.get().descriptor().parametersSchemaText().isPresent()) {
@@ -418,14 +439,25 @@ public class RecipeStart {
             return new CreationRefused(INVALID_LINK_ARGS,
                     "the recipe takes no parameters, but recipe_params is non-empty");
         }
-        var outcome = port.create(RecipePlanCreationPort.Request.builder().entryId(input.entryId())
-                .recipeKey(input.recipeKey()).params(params).planId(planId).title(input.title()).build());
-        if (outcome instanceof RecipePlanCreationPort.Created) {
-            var created = (RecipePlanCreationPort.Created) outcome;
-            return new Created(created.planId());
-        }
-        var refused = (RecipePlanCreationPort.Refused) outcome;
-        return new CreationRefused(refused.reason(), refused.detail());
+        return creationOutcome(port.create(RecipePlanCreationPort.Request.builder().entryId(input.entryId())
+                .recipeKey(input.recipeKey()).params(params).planId(planId).title(input.title()).build()));
+    }
+
+    private static @Nullable CreationRefused gateRefusal(StartGate.Decision gate) {
+        return switch (gate) {
+            case StartGate.Refused(var reason, var file, var detail) -> {
+                var refusalDetail = detail != null ? detail : file;
+                yield new CreationRefused(reason, refusalDetail);
+            }
+            case StartGate.Ready _ -> null;
+        };
+    }
+
+    private static CreationResult creationOutcome(RecipePlanCreationPort.Outcome outcome) {
+        return switch (outcome) {
+            case RecipePlanCreationPort.Created(var createdPlanId) -> new Created(createdPlanId);
+            case RecipePlanCreationPort.Refused(var reason, var detail) -> new CreationRefused(reason, detail);
+        };
     }
 
     private record Violation(String reason, String detail) {

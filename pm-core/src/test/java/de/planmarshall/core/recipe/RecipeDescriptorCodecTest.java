@@ -165,7 +165,16 @@ class RecipeDescriptorCodecTest {
                         "a non-array enum keyword is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> copy(base, "{\"type\":\"object\",\"examples\":1}", title),
-                        "a non-array examples keyword is refused"),
+                        "a non-array examples keyword is refused"));
+    }
+
+    @Test
+    @DisplayName("refuses malformed schema keyword values and type arrays")
+    void refusesMalformedSchemaKeywordValues() {
+        var base = descriptor("code-review");
+        var title = base.prTitleTemplate();
+
+        assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> copy(base,
                                 "{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"number\","
@@ -330,21 +339,22 @@ class RecipeDescriptorCodecTest {
     @DisplayName("refuses invalid schema text, literal titles and code-point bound violations")
     void refusesInvalidDescriptorContent() {
         var base = descriptor("code-review");
-        var longTitle = copy(base, base.parametersSchema(), "feat: " + "😀".repeat(66));
+        var schema = base.parametersSchema();
+        var longTitle = copy(base, schema, "feat: " + "😀".repeat(66));
         var title = base.prTitleTemplate();
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> copy(base, "not-json", title),
                         "non-JSON parameters schema text is refused"),
-                () -> assertEquals(base.parametersSchema(),
-                        copy(base, "  " + base.parametersSchema() + "  ", title).parametersSchema(),
+                () -> assertEquals(schema,
+                        copy(base, "  " + schema + "  ", title).parametersSchema(),
                         "padded schema text is stripped by the closed record"),
-                () -> assertEquals(copy(base, base.parametersSchema(), title),
+                () -> assertEquals(copy(base, schema, title),
                         RecipeDescriptorCodec.read(RecipeDescriptorCodec.write(base)),
                         "the descriptor round-trips for equality"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> copy(base, base.parametersSchema(), "not a commit"),
+                        () -> copy(base, schema, "not a commit"),
                         "a literal non-conventional pr_title_template is refused"),
                 () -> assertEquals(72, longTitle.prTitleTemplate().codePointCount(0,
                                 longTitle.prTitleTemplate().length()),

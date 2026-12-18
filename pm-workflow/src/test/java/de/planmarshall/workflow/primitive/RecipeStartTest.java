@@ -133,6 +133,9 @@ class RecipeStartTest {
                             () -> RecipeStart.planId(tooLongKey, AT),
                             "a 38-character recipe key is refused"),
                     () -> assertFalse(RecipeStart.isValidPlanId("recipe-bad"), "an incomplete id is refused"),
+                    () -> assertFalse(RecipeStart.isValidRecipeKey("bad-"), "a trailing hyphen is refused"),
+                    () -> assertFalse(RecipeStart.isValidRecipeKey("bad--key"), "a double hyphen is refused"),
+                    () -> assertFalse(RecipeStart.isValidRecipeKey("Bad"), "an uppercase key is refused"),
                     () -> assertEquals("recipe-code-review-2026-12-18-23-30-00",
                             RecipeStart.planId("code-review", OffsetDateTime.parse("2026-12-19T01:30:00+02:00")
                                     .toInstant()), "the timestamp is rendered in UTC"));
@@ -370,8 +373,8 @@ class RecipeStartTest {
         }
 
         @Test
-        @DisplayName("applies nested defaults and validates nested options, bounds and scalar rules")
-        void appliesDefaultsAndValidatesRules() {
+        @DisplayName("applies nested defaults and refuses optionless item schemas")
+        void appliesNestedDefaultsAndItemOptions() {
             var defaultsSchema = "{\"type\":\"object\",\"properties\":{"
                     + "\"nested\":{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"string\","
                     + "\"default\":\"d\"}}},"
@@ -395,6 +398,26 @@ class RecipeStartTest {
                     RecipeStart.provideParameters(itemsEntry, "{}", Map.of()),
                     "an optionless item schema refuses the recipe");
 
+            assertAll(
+                    () -> assertTrue(defaulted.params().contains("\"nested\":{\"x\":\"d\"}"),
+                            "the nested string default is applied"),
+                    () -> assertTrue(defaulted.params().contains("\"flag\":true"),
+                            "the boolean default is applied"),
+                    () -> assertTrue(defaulted.params().contains("\"text\":\"s\""),
+                            "the string default is applied"),
+                    () -> assertTrue(defaulted.params().contains("\"items\":[\"a\"]"),
+                            "the array default is applied"),
+                    () -> assertTrue(defaulted.params().contains("\"nothing\":null"),
+                            "the null default is applied"),
+                    () -> assertEquals(RecipeStart.PARAMETER_NO_OPTION, itemsNoOption.reason(),
+                            "the optionless item schema carries parameter_no_option"),
+                    () -> assertTrue(itemsNoOption.detail().contains("tags"),
+                            "the optionless item refusal names the parameter"));
+        }
+
+        @Test
+        @DisplayName("validates object bounds, additional properties and length limits")
+        void validatesObjectBoundsAndLimits() {
             var boundsSchema = "{\"type\":\"object\",\"minProperties\":1,\"maxProperties\":1,"
                     + "\"additionalProperties\":true}";
             var boundsEntry = registry(descriptor("bounds-recipe", null, boundsSchema,
@@ -443,6 +466,32 @@ class RecipeStartTest {
                     RecipeStart.provideParameters(limitsEntry, "{\"validArray\":[\"a\"]}", Map.of()),
                     "an array without items schema is accepted");
 
+            assertAll(
+                    () -> assertTrue(tooFew.detail().contains("minProperties"),
+                            "the minProperties refusal names its rule"),
+                    () -> assertTrue(tooMany.detail().contains("maxProperties"),
+                            "the maxProperties refusal names its rule"),
+                    () -> assertEquals("bounds-recipe", withinBounds.recipeKey(),
+                            "an object within its bounds is accepted"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS, badAdditional.reason(),
+                            "a wrong additional property is invalid_link_args"),
+                    () -> assertEquals("additional-recipe", goodAdditional.recipeKey(),
+                            "a valid additional property is accepted"),
+                    () -> assertTrue(tooShort.detail().contains("minLength"),
+                            "the minLength refusal names its rule"),
+                    () -> assertTrue(tooLong.detail().contains("maxLength"),
+                            "the maxLength refusal names its rule"),
+                    () -> assertTrue(tooFewItems.detail().contains("minItems"),
+                            "the minItems refusal names its rule"),
+                    () -> assertTrue(tooManyItems.detail().contains("maxItems"),
+                            "the maxItems refusal names its rule"),
+                    () -> assertEquals("limits-recipe", unconstrainedArray.recipeKey(),
+                            "an array without items schema is accepted"));
+        }
+
+        @Test
+        @DisplayName("validates number bounds")
+        void validatesNumberBounds() {
             var numberSchema = "{\"type\":\"object\",\"properties\":{"
                     + "\"low\":{\"type\":\"number\",\"minimum\":1},"
                     + "\"high\":{\"type\":\"number\",\"maximum\":5},"
@@ -468,6 +517,22 @@ class RecipeStartTest {
                             Map.of()),
                     "numbers within their bounds are accepted");
 
+            assertAll(
+                    () -> assertTrue(belowMinimum.detail().contains("minimum"),
+                            "the minimum refusal names its rule"),
+                    () -> assertTrue(aboveMaximum.detail().contains("maximum"),
+                            "the maximum refusal names its rule"),
+                    () -> assertTrue(atExclusiveMinimum.detail().contains("exclusiveMinimum"),
+                            "the exclusiveMinimum refusal names its rule"),
+                    () -> assertTrue(atExclusiveMaximum.detail().contains("exclusiveMaximum"),
+                            "the exclusiveMaximum refusal names its rule"),
+                    () -> assertEquals("number-recipe", withinNumbers.recipeKey(),
+                            "numbers within their bounds are accepted"));
+        }
+
+        @Test
+        @DisplayName("validates boolean types and JSON equality for const and enum")
+        void validatesBooleanTypesAndJsonEquality() {
             var equalitySchema = "{\"type\":\"object\",\"properties\":{"
                     + "\"b\":{\"type\":\"boolean\"},"
                     + "\"obj\":{\"const\":{\"a\":1}},"
@@ -488,50 +553,6 @@ class RecipeStartTest {
             var wrongEnumObject = RecipeStart.provideParameters(equalityEntry, "{\"enumObj\":{\"k\":2}}", Map.of());
 
             assertAll(
-                    () -> assertTrue(defaulted.params().contains("\"nested\":{\"x\":\"d\"}"),
-                            "the nested string default is applied"),
-                    () -> assertTrue(defaulted.params().contains("\"flag\":true"),
-                            "the boolean default is applied"),
-                    () -> assertTrue(defaulted.params().contains("\"text\":\"s\""),
-                            "the string default is applied"),
-                    () -> assertTrue(defaulted.params().contains("\"items\":[\"a\"]"),
-                            "the array default is applied"),
-                    () -> assertTrue(defaulted.params().contains("\"nothing\":null"),
-                            "the null default is applied"),
-                    () -> assertEquals(RecipeStart.PARAMETER_NO_OPTION, itemsNoOption.reason(),
-                            "the optionless item schema carries parameter_no_option"),
-                    () -> assertTrue(itemsNoOption.detail().contains("tags"),
-                            "the optionless item refusal names the parameter"),
-                    () -> assertTrue(tooFew.detail().contains("minProperties"),
-                            "the minProperties refusal names its rule"),
-                    () -> assertTrue(tooMany.detail().contains("maxProperties"),
-                            "the maxProperties refusal names its rule"),
-                    () -> assertEquals("bounds-recipe", withinBounds.recipeKey(),
-                            "an object within its bounds is accepted"),
-                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS, badAdditional.reason(),
-                            "a wrong additional property is invalid_link_args"),
-                    () -> assertEquals("additional-recipe", goodAdditional.recipeKey(),
-                            "a valid additional property is accepted"),
-                    () -> assertTrue(tooShort.detail().contains("minLength"),
-                            "the minLength refusal names its rule"),
-                    () -> assertTrue(tooLong.detail().contains("maxLength"),
-                            "the maxLength refusal names its rule"),
-                    () -> assertTrue(tooFewItems.detail().contains("minItems"),
-                            "the minItems refusal names its rule"),
-                    () -> assertTrue(tooManyItems.detail().contains("maxItems"),
-                            "the maxItems refusal names its rule"),
-                    () -> assertEquals("limits-recipe", unconstrainedArray.recipeKey(),
-                            "an array without items schema is accepted"),
-                    () -> assertTrue(belowMinimum.detail().contains("minimum"),
-                            "the minimum refusal names its rule"),
-                    () -> assertTrue(aboveMaximum.detail().contains("maximum"),
-                            "the maximum refusal names its rule"),
-                    () -> assertTrue(atExclusiveMinimum.detail().contains("exclusiveMinimum"),
-                            "the exclusiveMinimum refusal names its rule"),
-                    () -> assertTrue(atExclusiveMaximum.detail().contains("exclusiveMaximum"),
-                            "the exclusiveMaximum refusal names its rule"),
-                    () -> assertEquals("number-recipe", withinNumbers.recipeKey(),
-                            "numbers within their bounds are accepted"),
                     () -> assertEquals("equality-recipe", equalValues.recipeKey(),
                             "equal objects, arrays and booleans are accepted"),
                     () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
