@@ -275,9 +275,9 @@ incomplete; each entry's `iid` and `state` (`opened`, `closed`, `merged`; `locke
 already-closed one is `ALREADY_CLOSED`, and an open one reads bounded existing notes (`GET .../merge_requests/{iid}/notes`),
 posts the marked reason note (`POST .../merge_requests/{iid}/notes`) if absent, and is then closed
 (`PUT .../merge_requests/{iid}` with `state_event: close`). Both a closed state on retry and an existing marker note
-avoid posting a second note, while a cut notes read without finding a matching marker posts nothing new and answers
-`COMMENT_POSTED_CLOSE_FAILED` with `null` comment id (if the cut read already found a matching marker, its id is reused
-and the close proceeds; module ADR `provider-ci/021`). `cancelRun` reads `GET .../pipelines?sha={sha}`, filters the pipelines of
+avoid posting a second note; a cut newest-first notes read without a matching marker posts the marked note once and
+closes, and one that already found a matching marker reuses its id (module ADR `provider-ci/021`). A posted note whose
+close failed is `COMMENT_POSTED_CLOSE_FAILED` carrying the posted note's id. `cancelRun` reads `GET .../pipelines?sha={sha}`, filters the pipelines of
 the named head and cancels each still running or pending (`POST .../pipelines/{id}/cancel`); a finished pipeline
 (`success`, `failed`, `canceled`, `skipped`) is reported as finished and a pipeline of another head is filtered out.
 

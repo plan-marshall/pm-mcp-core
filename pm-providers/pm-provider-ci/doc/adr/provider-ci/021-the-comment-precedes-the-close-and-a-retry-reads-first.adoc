@@ -62,7 +62,10 @@ newest-first read with the marker reuses its id and closes, and one without the 
 one state read and, while open, one newest-first comment/note read (on GitHub the first page to discover the last
 link, the last page and, when it holds fewer than 100 comments, the previous page, covering the newest 100 comments; one
 unpaged answer whose cost grows with the comment count on Forgejo, and at most the page bound on GitLab). Amended by
-PLAN-PV-18 deliverable 2. A forge that words a cancel refusal differently reports it as a cause rather
+PLAN-PV-18 deliverable 2. `PullRequestClosure` carries only `CLOSED`, `ALREADY_CLOSED` and
+`COMMENT_POSTED_CLOSE_FAILED` with the posted comment's id; the cut-read `commentPostedCloseFailedUnknown()` factory
+(its only production use gone since the newest-first policy) was removed by PLAN-PV-18 deliverable 5. Amended by
+PLAN-PV-18 deliverable 5. A forge that words a cancel refusal differently reports it as a cause rather
 than a failure of the operation. GitHub needs `actions: write` for the cancel, the one member the specification's App
 permission list lacks (it names `actions: read`); the operator's answer of 2026-12-13 was to implement the cancel with
 `actions: write` and to report the list's gap in the owed-outside register.

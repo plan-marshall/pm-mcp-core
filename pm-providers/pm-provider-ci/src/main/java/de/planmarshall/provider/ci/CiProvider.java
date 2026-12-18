@@ -284,18 +284,17 @@ public interface CiProvider {
      * <p>
      * The comment carries the {@link PullRequestClosure#CLOSE_MARKER} marker and is posted first, with the pull request
      * closed afterwards. An already-closed pull request is {@link PullRequestClosure.Outcome#ALREADY_CLOSED}, and a
-     * retry reads the state first and checks bounded existing comments before posting when still open so it never posts
-     * a second reason comment; if that comment read is cut and no matching marker was seen, it posts nothing new and
-     * answers {@link PullRequestClosure.Outcome#COMMENT_POSTED_CLOSE_FAILED} with a {@code null} comment id (when a
-     * matching marker was already found on the cut read, it reuses that comment id and attempts the close). A merged pull
-     * request is {@link Result.Outcome#REJECTED} and is not touched. A posted comment whose close failed is
-     * {@link PullRequestClosure.Outcome#COMMENT_POSTED_CLOSE_FAILED}. A pull request on another origin is
-     * {@link Result.Outcome#REJECTED} before anything is sent, and a blank reason is
+     * retry reads the state first and checks the bounded newest-first existing comments before posting when still
+     * open so it never posts a second reason comment; a cut newest-first comment read that shows no marker posts the
+     * marked comment once and closes, reusing the comment id when a marker was already found. A merged pull request is
+     * {@link Result.Outcome#REJECTED} and is not touched. A posted comment whose close failed is
+     * {@link PullRequestClosure.Outcome#COMMENT_POSTED_CLOSE_FAILED} carrying the posted comment's id. A pull request on
+     * another origin is {@link Result.Outcome#REJECTED} before anything is sent, and a blank reason is
      * {@link Result.Outcome#REJECTED} too.
      *
      * @param pullRequest the pull request to close
      * @param reason      the comment that names the reason; never blank
-     * @return the closed outcome with the posted comment's id when known
+     * @return the closed outcome with the posted comment's id
      */
     Result<PullRequestClosure> closePullRequest(PullRequestRef pullRequest, String reason);
 

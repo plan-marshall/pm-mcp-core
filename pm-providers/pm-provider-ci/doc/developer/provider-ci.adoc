@@ -111,7 +111,7 @@ pull request's `PullRequestRef` and web URL).
 
 |link:{src}/PullRequestClosure.java[`PullRequestClosure`]
 |The answer of `ci.pr-close`: `CLOSED`, `ALREADY_CLOSED` or `COMMENT_POSTED_CLOSE_FAILED`, with the posted reason
-comment's id.
+comment's id (every outcome that posted a comment carries its id; no unknown-id outcome remains).
 
 |link:{src}/RunCancellation.java[`RunCancellation`]
 |The answer of `ci.cancel-run`: the runs it cancelled, the runs of the head that had already finished, and the runs it
