@@ -219,7 +219,7 @@ public class WaiverRequestAnswer {
             return new Refused(INVALID_WAIVE, "the waiver id is W- and digits: " + waive.waiverId());
         }
         return new Answered(request.toBuilder().outcome(waive.outcome()).waiverId(waive.waiverId())
-                .answered(waive.answered()).build(), waive.outcome(),
+                        .answered(waive.answered()).build(), waive.outcome(),
                 waive.outcome() == WaiverRequestOutcome.RAISED);
     }
 }
