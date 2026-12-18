@@ -354,16 +354,57 @@ public final class PendingEntryCreation {
                 .collect(Collectors.joining("/"));
     }
 
-    /** Copies the entry's decision store into the target's, and deletes the entry's in the workspace transaction. */
+    /**
+     * Copies the entry's decision store into the target's, and deletes the entry's in the workspace transaction. The
+     * copied identifiers are kept, and the new plan scope's {@code decision_id} counter is set to the highest copied
+     * identifier, so the next append continues after it (Store Schemas § Decision Log).
+     */
     private int copyDecision(ScopeTransaction workspaceTransaction, ScopeTransaction target, EntryId entryId) {
         var path = PendingEntryStore.entryPath(entryId, PendingEntryStore.DECISION_LOG);
         var file = workspace.resolve(path);
         if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
             return 0;
         }
+        var highest = DecisionLog.ofEntry(workspace, entryId).read().highestDecisionNumber();
         target.create(PendingEntryStore.DECISION_LOG, read(file));
         workspaceTransaction.delete(path);
+        setDecisionCounter(target, highest);
         return 1;
+    }
+
+    /**
+     * Sets the new plan scope's {@code decision_id} counter to the highest copied identifier. The plan status is read
+     * from the target transaction when the caller composed it there already, or from the store otherwise; a scope
+     * without a status document yet keeps no counter.
+     */
+    private static void setDecisionCounter(ScopeTransaction target, long highest) {
+        if (highest <= 0) {
+            return;
+        }
+        // Layout contract: the plan status document below the plan's metadata directory.
+        var statusPath = "mcp/status.json";
+        var store = new WorkflowStatusStore(target.scope());
+        WorkflowStatus status;
+        if (target.isTarget(store.store())) {
+            var content = target.targetContent(statusPath).orElseThrow(() -> new IllegalStateException(
+                    "The target transaction carries no content for '%s'".formatted(statusPath)));
+            status = WorkflowStatusCodec.read(store.store(), content);
+        } else {
+            status = store.read().orElse(null);
+        }
+        if (status == null) {
+            return;
+        }
+        var counter = status.counters().counter(IdentifierCounters.Kind.DECISION_ID);
+        if (highest <= counter) {
+            return;
+        }
+        var updated = status.withCounters(status.counters().with(IdentifierCounters.Kind.DECISION_ID, highest));
+        if (target.isTarget(store.store())) {
+            target.replaceTargetContent(statusPath, WorkflowStatusCodec.write(updated));
+        } else {
+            store.write(target, updated);
+        }
     }
 
     private static byte[] read(Path file) {

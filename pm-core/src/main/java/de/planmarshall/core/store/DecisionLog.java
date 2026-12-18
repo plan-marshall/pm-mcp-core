@@ -1,0 +1,261 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.store;
+
+import java.io.ByteArrayOutputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.JsonlStoreFile.Accepted;
+import de.planmarshall.core.store.JsonlStoreFile.Entry;
+import de.planmarshall.core.store.JsonlStoreFile.Refused;
+
+/**
+ * The decision log {@code decision-log.jsonl} of one scope (Store Schemas § Decision Log; Model Work § Decision Log):
+ * one {@link DecisionRecord} per decision or correction of the scope, appended and never changed, modelled on
+ * {@link QuestionLog}.
+ * <p>
+ * Every scope that takes decisions has one log: a plan {@code plans/<plan_id>/decision-log.jsonl}, an epic
+ * {@code epics/<epic_id>/decision-log.jsonl}, the workspace {@code workspace/decision-log.jsonl}, and a pending entry
+ * {@code pending/<entry_id>/decision-log.jsonl} ({@link #ofEntry(JournalScope, EntryId)}), which is copied into the
+ * plan scope the entry creates. The directory of a log exists before its first append; this type does not create it.
+ * <p>
+ * An append is never committed on its own: it adds the line as an append target of the caller's
+ * {@link ScopeTransaction}, which holds the lock of the scope. The scope-wide identifier {@code D-0001} is the next
+ * value of the scope's {@code decision_id} counter, taken through {@link IdentifierCounters#allocate} in the same
+ * transaction ({@link #allocateDecisionId(ScopeTransaction)}); a pending entry, which has no status and no counters,
+ * takes the highest identifier its own log holds plus one. A {@code corrected} line names a decision the log holds and
+ * carries no identifier of its own; {@code follows} names a decision the log holds. A log that holds a line refused
+ * when read refuses every append (fail closed, as {@link QuestionLog} does).
+ * <p>
+ * A read without the lock ({@link #read()}) reports a torn tail and refused lines with their line numbers while the
+ * lines around them stay readable. This read is the engine read of the resource
+ * {@code pm://plan/{plan_id}/decision-log}.
+ *
+ * @since 0.1
+ */
+public final class DecisionLog {
+
+    /** The file name of the decision log of a scope. */
+    public static final String FILE_NAME = "decision-log.jsonl";
+
+    private static final String WORKSPACE_DIRECTORY = "workspace";
+    private static final String WORKSPACE_PARAMETER = WORKSPACE_DIRECTORY;
+    private static final Pattern DECISION_ID = Pattern.compile("D-(\\d+)");
+
+    private final JournalScope scope;
+    private final String storePath;
+    private final boolean entry;
+
+    /**
+     * What a read of the log found: one entry per complete line, each a record or a refused line, and a torn tail
+     * apart from them.
+     *
+     * @param store          the log that was read
+     * @param entries        one entry per complete line, in the order of the log
+     * @param tornTailOffset the byte offset where a last line without a newline begins; {@code null} if there is none
+     * @since 0.1
+     */
+    public record Lines(Path store, List<Entry<DecisionRecord>> entries, @Nullable Long tornTailOffset) {
+
+        /** @throws NullPointerException if the store or the entries are {@code null} */
+        public Lines {
+            Objects.requireNonNull(store, "store");
+            entries = List.copyOf(entries);
+        }
+
+        /** @return the decision records that were read, in the order of the log, without the refused lines */
+        public List<DecisionRecord> records() {
+            return entries.stream().filter(entry -> entry instanceof Accepted<DecisionRecord>)
+                    .map(entry -> ((Accepted<DecisionRecord>) entry).value()).toList();
+        }
+
+        /** @return the refused lines with their line numbers and refusals, in the order of the log */
+        public List<Refused<DecisionRecord>> refused() {
+            return entries.stream().filter(entry -> entry instanceof Refused<DecisionRecord>)
+                    .map(entry -> (Refused<DecisionRecord>) entry).toList();
+        }
+
+        /**
+         * @param decisionId a decision identifier
+         * @return whether the readable decided lines name that decision
+         */
+        public boolean holdsDecision(String decisionId) {
+            Objects.requireNonNull(decisionId, "decisionId");
+            return records().stream().anyMatch(record -> record.event() == DecisionRecord.Event.DECIDED
+                    && record.decisionId().equals(decisionId));
+        }
+
+        /**
+         * The highest identifier number the readable lines carry; 0 when the log has no readable line.
+         *
+         * @return the highest {@code D-<n>} number of the readable lines
+         */
+        public long highestDecisionNumber() {
+            var highest = 0L;
+            for (var record : records()) {
+                Matcher matcher = DECISION_ID.matcher(record.decisionId());
+                if (matcher.matches()) {
+                    highest = Math.max(highest, Long.parseLong(matcher.group(1)));
+                }
+            }
+            return highest;
+        }
+    }
+
+    /**
+     * Why an append was refused; nothing was added to the transaction then.
+     *
+     * @param detail the reason, naming the decision or the refused line
+     * @since 0.1
+     */
+    public record Refusal(String detail) {
+
+        /** @throws NullPointerException if the detail is {@code null} */
+        public Refusal {
+            Objects.requireNonNull(detail, "detail");
+        }
+    }
+
+    /**
+     * @param scope the plan, epic or workspace scope whose decision log this is
+     * @throws IllegalArgumentException if the scope is the machine scope or the lesson store, which have no decision log
+     */
+    public DecisionLog(JournalScope scope) {
+        this(Objects.requireNonNull(scope, "scope"), switch (scope.type()) {
+            case PLAN, EPIC -> FILE_NAME;
+            case WORKSPACE -> WORKSPACE_DIRECTORY + "/" + FILE_NAME;
+            case MACHINE, LESSONS -> throw new IllegalArgumentException(
+                    "A decision log lives in a plan, epic or workspace scope, not " + scope.type().wireName());
+        }, false);
+    }
+
+    private DecisionLog(JournalScope scope, String storePath, boolean entry) {
+        this.scope = scope;
+        this.storePath = storePath;
+        this.entry = entry;
+    }
+
+    /**
+     * @param workspace the workspace scope of the project, whose stores include the pending entries
+     * @param entryId   the pending entry
+     * @return the decision log of the entry, {@code pending/<entry_id>/decision-log.jsonl}
+     * @throws IllegalArgumentException if the scope is no workspace scope
+     */
+    public static DecisionLog ofEntry(JournalScope workspace, EntryId entryId) {
+        Objects.requireNonNull(workspace, WORKSPACE_PARAMETER);
+        Objects.requireNonNull(entryId, "entryId");
+        if (workspace.type() != JournalScopeType.WORKSPACE) {
+            throw new IllegalArgumentException("The decision log of an entry belongs to the workspace scope, not to "
+                    + workspace.type().wireName());
+        }
+        return new DecisionLog(workspace,
+                PendingEntryStore.DIRECTORY + "/" + entryId.value() + "/" + FILE_NAME, true);
+    }
+
+    /** @return the log file, absolute and normalized */
+    public Path store() {
+        return scope.resolve(storePath);
+    }
+
+    /** @return the path of the log relative to the path base of its scope, as its journal and sidecar name it */
+    public String storePath() {
+        return storePath;
+    }
+
+    /**
+     * Reads the log without a lock. A torn tail is reported, never read as a line, and a refused line keeps its line
+     * number; nothing is repaired.
+     *
+     * @return what the log holds; no entry if it does not exist
+     * @throws UncheckedIOException if the log exists and cannot be read
+     */
+    public Lines read() {
+        var file = store();
+        var content = new JsonlStoreFile(file, scope.lockKey()).snapshot();
+        return new Lines(file, content.decode(DecisionRecord.FORMAT_VERSION,
+                line -> DecisionRecordCodec.read(file, line)), content.tornTailOffset());
+    }
+
+    /**
+     * Allocates the next scope-wide decision identifier: the next value of the scope's {@code decision_id} counter for
+     * a plan, epic or workspace scope, counted as a target of the caller's transaction through
+     * {@link IdentifierCounters#allocate}, or the highest identifier the entry's own log holds plus one for a pending
+     * entry. A transaction that is not committed leaves the counter unchanged and the same identifier is returned
+     * again.
+     *
+     * @param transaction an open transaction of this log's scope, opened by the caller's lock transaction
+     * @return the decision identifier, {@code D-} and at least four digits
+     * @throws IllegalArgumentException if the transaction belongs to another scope
+     * @throws IllegalStateException    if the log holds a refused line or the scope has no status document
+     */
+    public String allocateDecisionId(ScopeTransaction transaction) {
+        Objects.requireNonNull(transaction, "transaction");
+        WaiverLog.requireOwnScope(transaction, scope, "decision log");
+        var lines = read();
+        if (!lines.refused().isEmpty()) {
+            throw new IllegalStateException("The decision log of %s holds a refused line %d and cannot allocate an id"
+                    .formatted(scope.pathBase(), lines.refused().getFirst().line()));
+        }
+        long next = entry ? lines.highestDecisionNumber() + 1
+                : IdentifierCounters.allocate(IdentifierCounters.Kind.DECISION_ID, transaction);
+        return "D-%04d".formatted(next);
+    }
+
+    /**
+     * Adds one decision record line as an append target of the caller's transaction. The log is read while the
+     * caller's transaction holds the lock of the scope; a log holding a refused line refuses every append, and a
+     * correction or a followed decision must name a decision the log holds.
+     *
+     * @param transaction an open transaction of this log's scope
+     * @param record      the record to append
+     * @return empty if the line was added to the transaction; the refusal naming the reason otherwise, nothing added
+     * @throws IllegalArgumentException if the transaction belongs to another scope or the log is a target of the
+     *                                  transaction already
+     * @throws IllegalStateException    if the transaction was committed
+     * @throws UncheckedIOException     if the log exists and cannot be read
+     */
+    public Optional<Refusal> append(ScopeTransaction transaction, DecisionRecord record) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(record, "record");
+        WaiverLog.requireOwnScope(transaction, scope, "decision log");
+        var lines = read();
+        if (!lines.refused().isEmpty()) {
+            return Optional.of(new Refusal(
+                    "The decision log of %s holds a refused line %d and refuses every append"
+                            .formatted(scope.pathBase(), lines.refused().getFirst().line())));
+        }
+        var records = lines.records();
+        if (record.event() == DecisionRecord.Event.CORRECTED
+                && !holdsDecision(records, record.decisionId())) {
+            return Optional.of(new Refusal(
+                    "The corrected decision '%s' is not held by the decision log".formatted(record.decisionId())));
+        }
+        if (record.follows() != null && !holdsDecision(records, record.follows())) {
+            return Optional.of(new Refusal(
+                    "The followed decision '%s' is not held by the decision log".formatted(record.follows())));
+        }
+        var block = new ByteArrayOutputStream();
+        block.writeBytes(WaiverLog.line(DecisionRecordCodec.write(record)));
+        transaction.append(storePath, block.toByteArray());
+        return Optional.empty();
+    }
+
+    private static boolean holdsDecision(List<DecisionRecord> records, String decisionId) {
+        return records.stream().anyMatch(record -> record.event() == DecisionRecord.Event.DECIDED
+                && record.decisionId().equals(decisionId));
+    }
+}

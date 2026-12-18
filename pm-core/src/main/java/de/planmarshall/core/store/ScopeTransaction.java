@@ -221,6 +221,29 @@ public final class ScopeTransaction {
     }
 
     /**
+     * Replaces the content of a store that is a target of this transaction already, so a store composed by one writer
+     * can be completed by another before the commit.
+     *
+     * @param relativePath a store path of the scope, relative to its path base
+     * @param content      the new content
+     * @throws IllegalArgumentException if the store is no target of the transaction, is a delete target, or does not
+     *                                  lie in a directory the scope owns
+     * @throws IllegalStateException    if the transaction was committed
+     */
+    void replaceTargetContent(String relativePath, byte[] content) {
+        requireOpen();
+        var store = scope.resolveWithoutLinks(relativePath);
+        var existing = targets.get(store);
+        if (existing == null || existing.mode() == Mode.DELETE) {
+            throw new IllegalArgumentException(
+                    "Store '%s' is no writable target of the transaction".formatted(relativePath));
+        }
+        targets.put(store, PendingTarget.builder().path(existing.path()).mode(existing.mode())
+                .content(Objects.requireNonNull(content, "content").clone())
+                .mustBeAbsent(existing.mustBeAbsent()).build());
+    }
+
+    /**
      * @param relativePath a store path of the scope, in the journal's form
      * @return the content the transaction will write to the store; empty if the store is a delete target or no target
      */
