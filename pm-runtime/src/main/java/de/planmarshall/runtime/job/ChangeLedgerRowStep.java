@@ -44,6 +44,7 @@ import de.planmarshall.core.discovery.RoutePrecedence;
 import de.planmarshall.core.domain.BuildMapRole;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Baseline.ProofSource;
@@ -208,7 +209,13 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     @Override
     public Outcome run(Settled settled) {
         var job = Objects.requireNonNull(settled, "settled").job();
-        var maybeInput = Objects.requireNonNull(inputs.forJob(job), "gateInputs");
+        Optional<GateInput> maybeInput;
+        try {
+            maybeInput = Objects.requireNonNull(inputs.forJob(job), "gateInputs");
+        } catch (RuntimeException e) {
+            return new Outcome.Failed("the gate inputs of %s could not be read: %s"
+                    .formatted(job.jobId(), e.getMessage()));
+        }
         if (maybeInput.isEmpty()) {
             return new Outcome.Done("no change-ledger row for this job");
         }
@@ -218,7 +225,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             try (var transaction = lockManager.openTransaction()) {
                 records.writeGateFacts(transaction, job.jobId(), GateFactsWriter.write(facts));
             }
-        } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException e) {
+        } catch (RuntimeException e) {
             return recordAfterFactsFailure(job, input, e);
         }
         return stampByFate(job, input);
@@ -232,21 +239,30 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 case FAILED_UNPARSED, TIMED_OUT, CANCELLED, KILLED, INDETERMINATE, REFUSED ->
                     stampInterrupted(input, job.fate());
             };
-        } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException e) {
-            return new Outcome.Failed("the change-ledger row of %s failed: %s".formatted(job.jobId(), e.getMessage()));
+        } catch (RuntimeException e) {
+            return recordAfterStampFailure(job, input, e);
         }
     }
 
     private Outcome recordAfterFactsFailure(JobRecord job, GateInput input, RuntimeException failure) {
         var message = "gate_facts of %s could not be persisted: %s".formatted(job.jobId(), failure.getMessage());
+        return recordRowAfterFailure(job, input, message);
+    }
+
+    private Outcome recordAfterStampFailure(JobRecord job, GateInput input, RuntimeException failure) {
+        var message = "the change-ledger row of %s failed: %s".formatted(job.jobId(), failure.getMessage());
+        return recordRowAfterFailure(job, input, message);
+    }
+
+    private Outcome recordRowAfterFailure(JobRecord job, GateInput input, String message) {
         if (job.fate() == Fate.SUCCEEDED) {
             return new Outcome.Failed(message);
         }
         try {
-            boolean stamped = appendGateRow(input, outcomeOf(job.fate()));
+            boolean stamped = appendGateRowNow(input, outcomeOf(job.fate()));
             return new Outcome.Failed(message + "; build row " + (stamped ? STAMPED : ALREADY_PRESENT)
                     + " recorded for " + input.gateKind());
-        } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException rowFailure) {
+        } catch (RuntimeException rowFailure) {
             return new Outcome.Failed(message + "; build row could not be recorded: " + rowFailure.getMessage());
         }
     }
@@ -320,6 +336,21 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         return !incomingModules.isEmpty() && row.modules().containsAll(incomingModules);
     }
 
+    private record LedgerSnapshot(List<ChangeLedgerRecord> rows, @Nullable StoreRefusal refusal, long refusedLine) {
+    }
+
+    private static LedgerSnapshot snapshot(List<JsonlStoreFile.Entry<ChangeLedgerRecord>> entries) {
+        var rows = new ArrayList<ChangeLedgerRecord>();
+        for (var entry : entries) {
+            if (entry instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord> accepted) {
+                rows.add(accepted.value());
+            } else if (entry instanceof JsonlStoreFile.Refused<ChangeLedgerRecord> refused) {
+                return new LedgerSnapshot(List.copyOf(rows), refused.refusal(), refused.line());
+            }
+        }
+        return new LedgerSnapshot(List.copyOf(rows), null, 0L);
+    }
+
     private Outcome stampPassing(GateInput input) {
         var problem = populationProblem(input, true);
         if (problem != null) {
@@ -330,32 +361,32 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                     + input.baseFacts().gateCoverage());
         }
         var derived = input.derived();
-        var latest = latestGateRow(ledgerRows(), input.gateKind());
-        boolean alreadyStamped = latest != null && latest.kind() == Kind.BUILD
-                && ChangeLedgerRecord.Outcome.SUCCEEDED.equals(latest.outcome())
-                && input.worktreeSha().equals(latest.worktreeSha())
-                && Objects.equals(derived.head(), latest.head())
-                && covers(latest, derived.modules());
-        if (alreadyStamped) {
-            return new Outcome.Done("gate_facts persisted; fresh row already stamped for " + input.gateKind());
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(ledgerScope.lockKey());
+            var snapshot = snapshot(ledger.read(transaction));
+            if (snapshot.refusal() != null) {
+                return refusalOutcome(input, transaction, snapshot, Fate.SUCCEEDED);
+            }
+            var latest = latestGateRow(snapshot.rows(), input.gateKind());
+            boolean alreadyStamped = latest != null && latest.kind() == Kind.BUILD
+                    && ChangeLedgerRecord.Outcome.SUCCEEDED.equals(latest.outcome())
+                    && input.worktreeSha().equals(latest.worktreeSha())
+                    && Objects.equals(derived.head(), latest.head())
+                    && covers(latest, derived.modules());
+            if (alreadyStamped) {
+                return new Outcome.Done("gate_facts persisted; fresh row already stamped for " + input.gateKind());
+            }
+            appendIn(transaction, buildGateRow(input, ChangeLedgerRecord.Outcome.SUCCEEDED));
+            return new Outcome.Done("gate_facts persisted; fresh build row stamped for " + input.gateKind()
+                    + " (assurance_verdict: full)");
         }
-        var row = ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(input.worktreeSha())
-                .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(input.gateKind())
-                .outcome(ChangeLedgerRecord.Outcome.SUCCEEDED).head(derived.head()).dirtyPaths(derived.dirtyPaths())
-                .testFiles(derived.testFiles()).failedTests(derived.failedTests()).modules(derived.modules())
-                .recordedAt(Instant.now(clock)).build();
-        append(row);
-        return new Outcome.Done("gate_facts persisted; fresh build row stamped for " + input.gateKind()
-                + " (assurance_verdict: full)");
     }
 
     private Outcome stampRed(GateInput input) {
         var problem = populationProblem(input, false);
         if (problem != null) {
-            boolean stamped = appendGateRow(input, ChangeLedgerRecord.Outcome.FAILED);
-            return new Outcome.Done("gate_facts persisted; failed build row "
-                    + (stamped ? STAMPED : ALREADY_PRESENT)
-                    + "; baseline attribution withheld from the ledger: " + problem);
+            return stampFailedGateRow(input, "gate_facts persisted; failed build row ",
+                    "; baseline attribution withheld from the ledger: " + problem);
         }
         var verdict = evaluateVerdict(input);
         var factsText = String.join("; ", verdict.facts());
@@ -367,62 +398,130 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                     .map(FailureFingerprint::of).sorted().toList();
             var coverageModules = verdict.planCausedCoverageFailures().stream()
                     .map(BaselineVerdictEngine.CoverageFailure::module).distinct().sorted().toList();
-            boolean stamped = appendGateRow(input, ChangeLedgerRecord.Outcome.FAILED);
-            return new Outcome.Done("gate_facts persisted; plan-caused red recorded without a baseline_red row: "
-                    + "failed build row " + (stamped ? STAMPED : ALREADY_PRESENT)
-                    + "; plan-caused diagnostics: " + verdict.planCaused().size() + " " + remainder
-                    + ", plan-caused coverage failures: " + verdict.planCausedCoverageFailures().size() + " "
-                    + coverageModules + ", " + baselineDebtReport(verdict) + "; " + factsText);
+            return stampFailedGateRow(input, "gate_facts persisted; plan-caused red recorded without a "
+                    + "baseline_red row: failed build row ",
+                    "; plan-caused diagnostics: " + verdict.planCaused().size() + " " + remainder
+                            + ", plan-caused coverage failures: " + verdict.planCausedCoverageFailures().size() + " "
+                            + coverageModules + ", " + baselineDebtReport(verdict) + "; " + factsText);
         }
         if (unattributedTests) {
-            boolean stamped = appendGateRow(input, ChangeLedgerRecord.Outcome.FAILED);
-            return new Outcome.Done("gate_facts persisted; measured failing tests are not covered by baseline "
-                    + "diagnostics; failed build row " + (stamped ? STAMPED : ALREADY_PRESENT)
-                    + " recorded without a baseline_red row; " + factsText);
+            return stampFailedGateRow(input, "gate_facts persisted; measured failing tests are not covered by "
+                    + "baseline diagnostics; failed build row ",
+                    " recorded without a baseline_red row; " + factsText);
         }
-        var latest = latestGateRow(ledgerRows(), input.gateKind());
         var modules = input.derived().modules();
-        boolean alreadyStamped = latest != null && latest.kind() == Kind.BASELINE_RED
-                && input.worktreeSha().equals(latest.worktreeSha()) && covers(latest, modules);
-        Optional<ChangeLedgerRecord> maybeRow = alreadyStamped ? Optional.empty()
-                : BaselineRedRow.fromVerdict(BaselineRedRow.RowSpec.builder()
-                .gateKind(input.gateKind()).worktreeSha(input.worktreeSha()).modules(modules)
-                .mergeBase(input.mergeBase()).baseCommit(input.baseCommit())
-                .proofSource(input.proofSource()).recordedAt(Instant.now(clock)).build(), verdict);
-        if (maybeRow.isPresent()) {
-            append(maybeRow.get());
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(ledgerScope.lockKey());
+            var snapshot = snapshot(ledger.read(transaction));
+            if (snapshot.refusal() != null) {
+                return refusalOutcome(input, transaction, snapshot, Fate.FAILED);
+            }
+            var latest = latestGateRow(snapshot.rows(), input.gateKind());
+            boolean alreadyStamped = latest != null && latest.kind() == Kind.BASELINE_RED
+                    && input.worktreeSha().equals(latest.worktreeSha()) && covers(latest, modules);
+            Optional<ChangeLedgerRecord> maybeRow = alreadyStamped ? Optional.empty()
+                    : BaselineRedRow.fromVerdict(BaselineRedRow.RowSpec.builder()
+                    .gateKind(input.gateKind()).worktreeSha(input.worktreeSha()).modules(modules)
+                    .mergeBase(input.mergeBase()).baseCommit(input.baseCommit())
+                    .proofSource(input.proofSource()).recordedAt(Instant.now(clock)).build(), verdict);
+            if (maybeRow.isPresent()) {
+                appendIn(transaction, maybeRow.get());
+            }
+            return new Outcome.Done("gate_facts persisted; baseline_red row "
+                    + (maybeRow.isPresent() ? STAMPED : ALREADY_PRESENT) + " for " + input.gateKind()
+                    + " at " + input.worktreeSha() + "; assurance_verdict: degraded; baseline diagnostics: "
+                    + verdict.baseline().size() + "; " + baselineDebtReport(verdict) + "; " + factsText);
         }
-        return new Outcome.Done("gate_facts persisted; baseline_red row "
-                + (maybeRow.isPresent() ? STAMPED : ALREADY_PRESENT) + " for " + input.gateKind()
-                + " at " + input.worktreeSha() + "; assurance_verdict: degraded; baseline diagnostics: "
-                + verdict.baseline().size() + "; " + baselineDebtReport(verdict) + "; " + factsText);
+    }
+
+    private Outcome stampFailedGateRow(GateInput input, String prefix, String suffix) {
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(ledgerScope.lockKey());
+            var snapshot = snapshot(ledger.read(transaction));
+            if (snapshot.refusal() != null) {
+                return refusalOutcome(input, transaction, snapshot, Fate.FAILED);
+            }
+            var latest = latestGateRow(snapshot.rows(), input.gateKind());
+            if (alreadyStampedGateRow(latest, input, ChangeLedgerRecord.Outcome.FAILED)) {
+                return new Outcome.Done(prefix + ALREADY_PRESENT + suffix);
+            }
+            appendIn(transaction, buildGateRow(input, ChangeLedgerRecord.Outcome.FAILED));
+            return new Outcome.Done(prefix + STAMPED + suffix);
+        }
     }
 
     private Outcome stampInterrupted(GateInput input, Fate fate) {
-        boolean stamped = appendGateRow(input, outcomeOf(fate));
-        return new Outcome.Done("gate_facts persisted; interrupted gate recorded without baseline attribution: "
-                + fate.wireName() + "; build row " + (stamped ? STAMPED : ALREADY_PRESENT) + " for "
-                + input.gateKind() + " at " + input.worktreeSha());
+        var outcome = outcomeOf(fate);
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(ledgerScope.lockKey());
+            var snapshot = snapshot(ledger.read(transaction));
+            if (snapshot.refusal() != null) {
+                return refusalOutcome(input, transaction, snapshot, fate);
+            }
+            var latest = latestGateRow(snapshot.rows(), input.gateKind());
+            boolean alreadyStamped = alreadyStampedGateRow(latest, input, outcome);
+            if (!alreadyStamped) {
+                appendIn(transaction, buildGateRow(input, outcome));
+            }
+            return new Outcome.Done("gate_facts persisted; interrupted gate recorded without baseline attribution: "
+                    + fate.wireName() + "; build row " + (alreadyStamped ? ALREADY_PRESENT : STAMPED) + " for "
+                    + input.gateKind() + " at " + input.worktreeSha());
+        }
     }
 
-    private boolean appendGateRow(GateInput input, ChangeLedgerRecord.Outcome outcome) {
-        var derived = input.derived();
-        var latest = latestGateRow(ledgerRows(), input.gateKind());
-        boolean alreadyStamped = latest != null && latest.kind() == Kind.BUILD
-                && outcome.equals(latest.outcome())
-                && input.worktreeSha().equals(latest.worktreeSha())
-                && Objects.equals(derived.head(), latest.head())
-                && covers(latest, derived.modules());
-        if (alreadyStamped) {
+    private Outcome refusalOutcome(GateInput input, LockTransaction transaction, LedgerSnapshot snapshot, Fate fate) {
+        var reason = "the change ledger holds a refused row at line %d: %s"
+                .formatted(snapshot.refusedLine(), snapshot.refusal().getMessage());
+        if (fate == Fate.FAILED) {
+            try {
+                appendIn(transaction, buildGateRow(input, ChangeLedgerRecord.Outcome.FAILED));
+                return new Outcome.Failed(reason + "; failed build row stamped");
+            } catch (RuntimeException rowFailure) {
+                return new Outcome.Failed(reason + "; failed build row could not be recorded: "
+                        + rowFailure.getMessage());
+            }
+        }
+        return new Outcome.Failed(reason);
+    }
+
+    private boolean appendGateRowNow(GateInput input, ChangeLedgerRecord.Outcome outcome) {
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(ledgerScope.lockKey());
+            var snapshot = snapshot(ledger.read(transaction));
+            if (snapshot.refusal() == null) {
+                var latest = latestGateRow(snapshot.rows(), input.gateKind());
+                if (alreadyStampedGateRow(latest, input, outcome)) {
+                    return false;
+                }
+            }
+            appendIn(transaction, buildGateRow(input, outcome));
+            return true;
+        }
+    }
+
+    private static boolean alreadyStampedGateRow(@Nullable ChangeLedgerRecord latest, GateInput input,
+            ChangeLedgerRecord.Outcome outcome) {
+        if (latest == null || latest.kind() != Kind.BUILD || !outcome.equals(latest.outcome())
+                || !input.worktreeSha().equals(latest.worktreeSha())) {
             return false;
         }
-        var row = ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(input.worktreeSha())
+        var derived = input.derived();
+        return Objects.equals(derived.head(), latest.head()) && covers(latest, derived.modules());
+    }
+
+    private ChangeLedgerRecord buildGateRow(GateInput input, ChangeLedgerRecord.Outcome outcome) {
+        var derived = input.derived();
+        return ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(input.worktreeSha())
                 .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).gateKind(input.gateKind())
                 .outcome(outcome).head(derived.head()).dirtyPaths(derived.dirtyPaths())
                 .testFiles(derived.testFiles()).failedTests(derived.failedTests()).modules(derived.modules())
                 .recordedAt(Instant.now(clock)).build();
-        append(row);
-        return true;
+    }
+
+    private void appendIn(LockTransaction transaction, ChangeLedgerRecord row) {
+        var scopeTransaction = ScopeTransaction.open(transaction, ledgerScope, auditSink, clock);
+        ledger.append(scopeTransaction, row);
+        scopeTransaction.commit();
     }
 
     private static BaselineVerdict evaluateVerdict(GateInput input) {
@@ -461,22 +560,4 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         return "baseline_debt: " + verdict.baselineDebt().size() + " " + debtModules;
     }
 
-    private List<ChangeLedgerRecord> ledgerRows() {
-        var rows = new ArrayList<ChangeLedgerRecord>();
-        for (var entry : ledger.read()) {
-            if (entry instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord> accepted) {
-                rows.add(accepted.value());
-            }
-        }
-        return rows;
-    }
-
-    private void append(ChangeLedgerRecord row) {
-        try (var transaction = lockManager.openTransaction()) {
-            transaction.acquire(ledgerScope.lockKey());
-            var scopeTransaction = ScopeTransaction.open(transaction, ledgerScope, auditSink, clock);
-            ledger.append(scopeTransaction, row);
-            scopeTransaction.commit();
-        }
-    }
 }

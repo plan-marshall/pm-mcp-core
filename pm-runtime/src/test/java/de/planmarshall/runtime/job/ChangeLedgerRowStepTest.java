@@ -28,6 +28,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -54,6 +58,8 @@ import de.planmarshall.core.build.TestCounts;
 import de.planmarshall.core.discovery.BuildMap;
 import de.planmarshall.core.discovery.RoutePrecedence;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.InternalFaultException;
+import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Baseline.ProofSource;
@@ -413,6 +419,151 @@ class ChangeLedgerRowStepTest {
                         "outside module build output is recorded"),
                 () -> assertTrue(!facts.contains("mod/core/build/dropped.txt"),
                         "footprint module build output is dropped"));
+    }
+
+    @Test
+    @DisplayName("two concurrent settlements for the same gate tree and head stamp one row")
+    void concurrentSettlementsStampOnce() throws Exception {
+        var input = inputBuilder(passingBuild()).build();
+        seedRunningJob();
+        var firstEnteredAppend = new CountDownLatch(1);
+        var secondFinished = new CountDownLatch(1);
+        var calls = new AtomicInteger();
+        LockManager coordinated = () -> {
+            if (Thread.currentThread().getName().equals("first-settlement") && calls.getAndIncrement() == 1) {
+                firstEnteredAppend.countDown();
+                try {
+                    secondFinished.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return lockManager.openTransaction();
+        };
+        var first = new ChangeLedgerRowStep(records, coordinated, ledger, ledgerScope, auditSink, clock,
+                jobRecord -> Optional.of(input));
+        var second = new ChangeLedgerRowStep(records, lockManager, ledger, ledgerScope, auditSink, clock,
+                jobRecord -> Optional.of(input));
+        var firstOutcome = new AtomicReference<Outcome>();
+        var secondOutcome = new AtomicReference<Outcome>();
+        var firstThread = new Thread(
+                () -> firstOutcome.set(first.run(new SettlementStep.Settled(settled(Fate.SUCCEEDED), null))),
+                "first-settlement");
+        firstThread.start();
+        var reached = firstEnteredAppend.await(10, TimeUnit.SECONDS);
+        secondOutcome.set(second.run(new SettlementStep.Settled(settled(Fate.SUCCEEDED), null)));
+        secondFinished.countDown();
+        firstThread.join(10_000);
+
+        var rows = rows();
+        assertAll("concurrent settlements",
+                () -> assertTrue(reached, "the first settlement reached its append"),
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, secondOutcome.get(),
+                        "the second settlement completes done"),
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, firstOutcome.get(),
+                        "the first settlement completes done"),
+                () -> assertEquals(1, rows.size(), "one fresh row is stamped for the same gate tree and head"));
+    }
+
+    @Test
+    @DisplayName("an unreadable ledger tail is reported instead of read as a partial view")
+    void unreadableLedgerTailIsReported() throws Exception {
+        Files.createDirectories(ledger.store().getParent());
+        Files.writeString(ledger.store(), "{broken\n");
+        var input = inputBuilder(passingBuild()).build();
+
+        var outcome = settle(step(input), Fate.SUCCEEDED);
+
+        assertAll("unreadable ledger tail",
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome,
+                        "the step reports the unreadable ledger"),
+                () -> assertTrue(((SettlementStep.Outcome.Failed) outcome).reason().contains("refused"),
+                        "the report names the refused ledger row"));
+    }
+
+    @Test
+    @DisplayName("a red run with an unreadable ledger tail still records its failed build row")
+    void redRunWithUnreadableLedgerTailRecordsFailedRow() throws Exception {
+        Files.createDirectories(ledger.store().getParent());
+        Files.writeString(ledger.store(), "{broken\n");
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("red run with unreadable ledger tail",
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome,
+                        "the step reports the refused ledger row"),
+                () -> assertEquals(1, rows.size(), "the failed build row is still recorded"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the recorded row carries the failed outcome"));
+    }
+
+    @Test
+    @DisplayName("an adapter NullPointerException returns a failed outcome instead of escaping")
+    void adapterFaultIsReported() {
+        var failing = new ChangeLedgerRowStep(records, lockManager, ledger, ledgerScope, auditSink, clock,
+                jobRecord -> {
+                    throw new NullPointerException("adapter fault");
+                });
+
+        var outcome = failing.run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        assertAll("adapter fault",
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step reports failed"),
+                () -> assertTrue(((SettlementStep.Outcome.Failed) outcome).reason().contains("adapter fault"),
+                        "the report names the adapter fault"));
+    }
+
+    @Test
+    @DisplayName("an InternalFaultException on gate facts still records the red failed row")
+    void internalFaultRecordsFailedRow() {
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
+        seedRunningJob();
+        var calls = new AtomicInteger();
+        LockManager flaky = () -> {
+            if (calls.getAndIncrement() == 0) {
+                throw new InternalFaultException(InternalFaultException.Reason.UNRESOLVED_NAME, "lock fault",
+                        Map.of());
+            }
+            return lockManager.openTransaction();
+        };
+        var step = new ChangeLedgerRowStep(records, flaky, ledger, ledgerScope, auditSink, clock,
+                jobRecord -> Optional.of(input));
+
+        var outcome = step.run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var rows = rows();
+        assertAll("internal fault",
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step reports failed"),
+                () -> assertEquals(1, rows.size(), "the failed build row is recorded"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"));
+    }
+
+    @Test
+    @DisplayName("a lock manager fault on the append still records the red failed row")
+    void lockManagerFaultOnAppendRecordsFailedRow() {
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
+        seedRunningJob();
+        var calls = new AtomicInteger();
+        LockManager flaky = () -> {
+            if (calls.getAndIncrement() == 1) {
+                throw new IllegalStateException("lock manager fault");
+            }
+            return lockManager.openTransaction();
+        };
+        var step = new ChangeLedgerRowStep(records, flaky, ledger, ledgerScope, auditSink, clock,
+                jobRecord -> Optional.of(input));
+
+        var outcome = step.run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var rows = rows();
+        assertAll("lock manager fault",
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step reports failed"),
+                () -> assertEquals(1, rows.size(), "the failed build row is recorded"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"));
     }
 
     @Test

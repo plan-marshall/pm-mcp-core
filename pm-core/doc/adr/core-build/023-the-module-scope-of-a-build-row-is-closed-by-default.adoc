@@ -1,0 +1,46 @@
+= ADR 023: The module scope of a build row is closed by default
+
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-18
+
+== Context
+
+`FreshnessGate.Input.requiredModules` was nullable and `FreshnessGate.covers` answered `true` when `explicitScope` was
+false, so a caller that left the map unset let a `-pl` run satisfy the whole realized footprint (Phase Workflows §
+Worktree Freshness Gate). The reverse case — a newer module-scoped success hiding an older whole-tree success for a
+wider footprint — must not silently pass a fresh gate from an older, wider row either.
+
+== Decision
+
+`FreshnessGate.Input.requiredModules` is mandatory. A notation with no entry requires whole-tree evidence, the same as
+an entry with an empty set: `FreshnessGate.covers` accepts a module-scoped row only when the row's `modules` contain
+every required module, and only a whole-tree row (empty `modules`) satisfies an unknown or empty footprint scope. The
+gate reads only the latest `build` or `baseline_red` row of the notation and answers `MISSING_MODULE_BUILD` when that
+row does not cover the required footprint; it never falls back to an older wider row. That reverse direction is the
+intended fail-closed answer.
+
+== Alternatives Considered
+
+* *Keep `requiredModules` nullable and treat an absent map as no scope requirement.* Not taken: an unset map is an
+  unknown footprint, and reading it as "any scope satisfies" lets a module-scoped run satisfy the whole footprint.
+* *Fall back to an older whole-tree success when the latest module-scoped success is narrower.* Not taken: the latest
+  build row is the tree's state; an older wider success may rest on a tree that has since changed, so the gate answers
+  `MISSING_MODULE_BUILD` instead.
+
+== Consequences
+
+Callers of `FreshnessGate.Input` must supply `requiredModules`. `FreshnessGateTest` pins the unknown-footprint case, the
+whole-tree requirement and the reverse direction with a test.
+
+== Source
+
+* Specification: link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#build-neutral-since-build[Phase Workflows § Worktree Freshness Gate]
+* Work package: PLAN-AR-19 deliverable 2(b) of the closed `build-parsers-and-gate-honesty` package
+* Tests: link:../../../src/test/java/de/planmarshall/core/build/FreshnessGateTest.java[`FreshnessGateTest`]
