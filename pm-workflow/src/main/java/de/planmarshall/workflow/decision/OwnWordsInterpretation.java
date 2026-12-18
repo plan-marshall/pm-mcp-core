@@ -11,12 +11,11 @@ package de.planmarshall.workflow.decision;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.DecisionPart;
@@ -27,6 +26,8 @@ import de.planmarshall.core.store.DecisionRecord.Evidence;
 import de.planmarshall.core.store.DecisionRecord.Measurement;
 import de.planmarshall.core.store.DecisionRecord.Subject;
 import de.planmarshall.core.store.DecisionRecord.SubjectKind;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -148,7 +149,7 @@ public class OwnWordsInterpretation {
      */
     @Builder
     public record Result(ResultKind kind, @Nullable String branchKey, @Nullable String condition,
-            List<String> passages, String reading, int confidence) {
+    List<String> passages, String reading, int confidence) {
 
         /**
          * @throws NullPointerException     if a component is {@code null}
@@ -338,7 +339,7 @@ public class OwnWordsInterpretation {
         Objects.requireNonNull(words, "words");
         Objects.requireNonNull(result, "result");
         var passagesOccur = !result.passages().isEmpty() && result.passages().stream().allMatch(words::contains);
-        var measurements = new java.util.ArrayList<Measurement>();
+        var measurements = new ArrayList<Measurement>();
         String refusal = null;
         switch (result.kind()) {
             case OPTION, OPTION_WITH_CONDITION -> {

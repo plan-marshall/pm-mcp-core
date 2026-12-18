@@ -13,12 +13,13 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import lombok.experimental.UtilityClass;
 
+import de.planmarshall.core.store.QuestionEvent;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.workflow.hypermedia.AnswerFact;
 import de.planmarshall.workflow.hypermedia.Answers;
 import de.planmarshall.workflow.question.QuestionBound;
+import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -229,7 +230,7 @@ public class NoneFitsAndLater {
                 throw new IllegalArgumentException("The part %s carries no envelope to revise".formatted(
                         part.questionId()));
             }
-            var builder = QuestionRecord.builder().event(de.planmarshall.core.store.QuestionEvent.REVISED)
+            var builder = QuestionRecord.builder().event(QuestionEvent.REVISED)
                     .questionId(part.questionId()).revision(next).envelope(part.envelope()).at(at);
             if (index == 0) {
                 builder.decision(decision);

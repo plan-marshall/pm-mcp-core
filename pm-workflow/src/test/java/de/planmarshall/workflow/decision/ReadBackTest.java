@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +33,6 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.decision.OwnWordsInterpretation.Result;
 import de.planmarshall.workflow.decision.OwnWordsInterpretation.ResultKind;
 import de.planmarshall.workflow.decision.ReadBack.Act;
-import de.planmarshall.workflow.decision.ReadBack.Prompt;
 
 /**
  * The read-back of the interpretation of own words (Model Work § Answers in the Operator's Own Words; State Catalogue §

@@ -10,10 +10,10 @@
 package de.planmarshall.workflow.decision;
 
 import java.util.Objects;
-import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.store.DecisionPart;
 import de.planmarshall.core.store.QuestionRecord.AnswerKind;
+import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 /**

@@ -15,13 +15,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -100,7 +101,7 @@ class NoneFitsAndLaterTest {
 
     @Test
     @DisplayName("a quorum's none fits writes the new revision the quorum votes on")
-    void quorumNoneFitsRevises() throws IOException {
+    void quorumNoneFitsRevises() throws Exception {
         var project = CoreGenerators.lowerCaseWords(3, 10).next();
         var plan = CoreGenerators.lowerCaseWords(3, 10).next();
         var base = root.toRealPath();
