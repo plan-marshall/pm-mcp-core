@@ -30,7 +30,9 @@ import org.junit.jupiter.api.Test;
 import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
 import de.planmarshall.core.build.BaselineWorktreePlan.Action;
 import de.planmarshall.core.build.BaselineWorktreePlan.Observation;
+import de.planmarshall.core.build.BaselineWorktreePlan.RunVerdict;
 import de.planmarshall.core.build.BaselineWorktrees.Port;
+import de.planmarshall.core.store.JobRecord.Fate;
 
 /**
  * The pure baseline worktree decision table, its port application, the dirtying-base report and the fail-closed proof
@@ -137,16 +139,58 @@ class BaselineWorktreePlanTest {
         @Test
         @DisplayName("a job that rewrites committed files in the baseline worktree dirties the base and is never accepted")
         void dirtyingBaseIsReported() {
-            var dirty = BaselineWorktreePlan.classifyRun(true, false);
-            var clean = BaselineWorktreePlan.classifyRun(true, true);
-            var failedClean = BaselineWorktreePlan.classifyRun(false, true);
+            var dirty = BaselineWorktreePlan.classifyRun(Fate.SUCCEEDED, false);
+            var clean = BaselineWorktreePlan.classifyRun(Fate.SUCCEEDED, true);
+            var failedClean = BaselineWorktreePlan.classifyRun(Fate.FAILED, true);
+            var timedOut = BaselineWorktreePlan.classifyRun(Fate.TIMED_OUT, true);
+            var killed = BaselineWorktreePlan.classifyRun(Fate.KILLED, true);
 
             assertAll("dirtying base",
                     () -> assertTrue(dirty.dirtyingBase(), "a dirty worktree is reported as dirtying the base"),
                     () -> assertFalse(dirty.accepted(), "a dirty job is never accepted"),
                     () -> assertTrue(clean.accepted(), "clean succeeded control is accepted"),
                     () -> assertTrue(failedClean.accepted(), "a failed clean baseline build is proof"),
-                    () -> assertFalse(clean.dirtyingBase(), "clean control does not dirty the base"));
+                    () -> assertFalse(clean.dirtyingBase(), "clean control does not dirty the base"),
+                    () -> assertFalse(timedOut.accepted(), "a timed-out clean run is refused"),
+                    () -> assertFalse(killed.accepted(), "a killed clean run is refused"),
+                    () -> assertFalse(timedOut.dirtyingBase(), "a timed-out run does not dirty the base"));
+        }
+
+        @Test
+        @DisplayName("replace when the merge base is unreadable, and remove when the plan ended")
+        void unreadableMergeBaseIsDecided() {
+            var plan = planId();
+            var mergeBase = commit();
+            var expected = path(plan, mergeBase);
+            var replace = BaselineWorktreePlan.decide(plan, mergeBase,
+                    new Observation(true, null, true, true));
+            var replaceBlank = BaselineWorktreePlan.decide(plan, mergeBase,
+                    new Observation(true, "   ", true, true));
+            var remove = BaselineWorktreePlan.decide(plan, mergeBase,
+                    new Observation(true, null, true, false));
+
+            assertAll("unreadable merge base",
+                    () -> assertEquals(Action.REPLACE, replace.action(), "unreadable tree is replaced"),
+                    () -> assertEquals(expected, replace.path(), "the replacement keeps the path"),
+                    () -> assertEquals(expected, replace.removePath(), "the unreadable tree is removed"),
+                    () -> assertEquals("merge_base_unreadable", replace.reason(), "the reason names the unreadability"),
+                    () -> assertEquals(Action.REPLACE, replaceBlank.action(), "blank merge base reads as unreadable"),
+                    () -> assertEquals(Action.REMOVE, remove.action(), "ended plan removes unreadable tree"),
+                    () -> assertEquals(expected, remove.removePath(), "the removed path is the existing tree"));
+        }
+
+        @Test
+        @DisplayName("a tree belongs to its exact plan id and never to a prefix plan id")
+        void treeBelongsToExactPlanId() {
+            var mergeBase = commit();
+            var ownPath = path("ab", mergeBase);
+            var longerPath = path("ab-cd", mergeBase);
+
+            assertAll("plan id ownership",
+                    () -> assertTrue(BaselineWorktreePlan.isTreeOf(ownPath, "ab"), "own tree belongs to the plan"),
+                    () -> assertFalse(BaselineWorktreePlan.isTreeOf(longerPath, "ab"), "prefix plan id never matches"),
+                    () -> assertTrue(BaselineWorktreePlan.isTreeOf(longerPath, "ab-cd"), "longer tree belongs to its plan"),
+                    () -> assertFalse(BaselineWorktreePlan.isTreeOf(ownPath, "ab-cd"), "shorter tree is another plan's"));
         }
     }
 
@@ -208,18 +252,133 @@ class BaselineWorktreePlanTest {
 
             verify(port);
         }
+
+        @Test
+        @DisplayName("remove removes the existing tree through the port")
+        void removeRemoves() {
+            var plan = planId();
+            var mergeBase = commit();
+            var baselinePath = path(plan, mergeBase);
+            Port port = createMock(Port.class);
+            port.worktreeRemove(baselinePath);
+            replay(port);
+
+            var decision = BaselineWorktreePlan.decide(plan, mergeBase,
+                    new Observation(true, mergeBase, true, false));
+            BaselineWorktrees.apply(decision, mergeBase, port);
+
+            assertAll("remove",
+                    () -> assertEquals(Action.REMOVE, decision.action(), "ended plan decides remove"),
+                    () -> verify(port));
+        }
+
+        @Test
+        @DisplayName("observe of an absent tree returns the absent observation")
+        void observeAbsent() {
+            var plan = planId();
+            var mergeBase = commit();
+            Port port = createMock(Port.class);
+            expect(port.exists(path(plan, mergeBase))).andReturn(false);
+            replay(port);
+
+            var observation = BaselineWorktrees.observe(plan, mergeBase, true, port);
+
+            assertAll("absent observation",
+                    () -> assertFalse(observation.exists(), "absent tree reads as not existing"),
+                    () -> assertNull(observation.mergeBase(), "absent tree names no merge base"),
+                    () -> assertTrue(observation.clean(), "absent tree reads clean"),
+                    () -> assertTrue(observation.planActive(), "active flag is carried through"),
+                    () -> verify(port));
+        }
+
+        @Test
+        @DisplayName("an unreadable merge base is replaced through the port, and removed when ended")
+        void unreadableMergeBaseThroughPort() {
+            var plan = planId();
+            var mergeBase = commit();
+            var baselinePath = path(plan, mergeBase);
+            Port replacePort = createMock(Port.class);
+            expect(replacePort.exists(baselinePath)).andReturn(true).times(2);
+            expect(replacePort.mergeBaseAt(baselinePath)).andReturn(null);
+            expect(replacePort.isClean(baselinePath)).andReturn(true);
+            replay(replacePort);
+            var replace = BaselineWorktrees.decide(plan, mergeBase, true, replacePort);
+
+            Port removePort = createMock(Port.class);
+            expect(removePort.exists(baselinePath)).andReturn(true).times(2);
+            expect(removePort.mergeBaseAt(baselinePath)).andReturn(null);
+            expect(removePort.isClean(baselinePath)).andReturn(true);
+            replay(removePort);
+            var remove = BaselineWorktrees.decide(plan, mergeBase, false, removePort);
+
+            assertAll("unreadable through port",
+                    () -> assertEquals(Action.REPLACE, replace.action(), "active plan replaces unreadable tree"),
+                    () -> assertEquals(baselinePath, replace.path(), "replacement keeps the observed path"),
+                    () -> assertEquals(Action.REMOVE, remove.action(), "ended plan removes unreadable tree"),
+                    () -> assertEquals(baselinePath, remove.removePath(), "removal names the observed path"),
+                    () -> verify(replacePort),
+                    () -> verify(removePort));
+        }
+
+        @Test
+        @DisplayName("a readable clean tree is kept as it is through the port")
+        void readableTreeControl() {
+            var plan = planId();
+            var mergeBase = commit();
+            var baselinePath = path(plan, mergeBase);
+            Port port = createMock(Port.class);
+            expect(port.exists(baselinePath)).andReturn(true).times(2);
+            expect(port.mergeBaseAt(baselinePath)).andReturn(mergeBase);
+            expect(port.isClean(baselinePath)).andReturn(true);
+            replay(port);
+
+            var decision = BaselineWorktrees.decide(plan, mergeBase, true, port);
+
+            assertAll("readable control",
+                    () -> assertEquals(Action.REUSE, decision.action(), "readable clean tree is reused"),
+                    () -> assertEquals(baselinePath, decision.path(), "reuse keeps the observed path"),
+                    () -> verify(port));
+        }
+
+        @Test
+        @DisplayName("an old tree under another path is replaced at the new merge base")
+        void oldTreeUnderAnotherPath() {
+            var plan = planId();
+            var oldBase = commit();
+            var newBase = commit();
+            var newPath = path(plan, newBase);
+            var oldPath = path(plan, oldBase);
+            Port port = createMock(Port.class);
+            expect(port.exists(newPath)).andReturn(false);
+            expect(port.existingMergeBase(plan)).andReturn(oldBase);
+            expect(port.isClean(oldPath)).andReturn(true);
+            replay(port);
+
+            var decision = BaselineWorktrees.decide(plan, newBase, true, port);
+
+            assertAll("old tree under another path",
+                    () -> assertEquals(Action.REPLACE, decision.action(), "old tree under other path is replaced"),
+                    () -> assertEquals(newPath, decision.path(), "the new tree takes the new base path"),
+                    () -> assertEquals(oldPath, decision.removePath(), "the old tree path is removed"),
+                    () -> assertEquals("merge_base_moved", decision.reason(), "the reason names the move"),
+                    () -> verify(port));
+        }
     }
 
     @Nested
     @DisplayName("proof evaluation")
     class ProofEvaluation {
 
+        private RunVerdict acceptedClean() {
+            return new RunVerdict(true, false, "the baseline job left the worktree clean");
+        }
+
         @Test
         @DisplayName("an unobtainable proof is the fail-closed verdict")
         void unobtainableProofIsFailClosed() {
             var failed = diagnostic("src/App.java", "cannot find symbol");
             var verdict = BaselineWorktrees.evaluate((check, commit) -> Optional.empty(), "quality-gate", commit(),
-                    null, List.of(failed), List.of());
+                    acceptedClean(), null, List.of(failed), List.of());
 
             assertAll("fail-closed",
                     () -> assertTrue(verdict.failClosed(), "no proof leaves the verdict fail-closed"),
@@ -235,8 +394,8 @@ class BaselineWorktreePlanTest {
             var other = diagnostic("src/Other.java", "different failure");
             var source = (BaseResultSource) (check, commit) -> Optional.of(
                     new BaseResultSource.Result(check, commit, false, List.of(same)));
-            var verdict = BaselineWorktrees.evaluate(source, "verify", commit(), null, List.of(same, other),
-                    List.of(new CoverageFailure("untouched", false)));
+            var verdict = BaselineWorktrees.evaluate(source, "verify", commit(), acceptedClean(), null,
+                    List.of(same, other), List.of(new CoverageFailure("untouched", false)));
 
             assertAll("primary attribution",
                     () -> assertFalse(verdict.failClosed(), "a readable base is used"),
@@ -250,11 +409,48 @@ class BaselineWorktreePlanTest {
         void fallbackProofServes() {
             var failed = diagnostic("src/App.java", "cannot find symbol");
             var verdict = BaselineWorktrees.evaluate((check, commit) -> Optional.empty(), "verify", commit(),
-                    List.of(failed), List.of(failed), List.of());
+                    acceptedClean(), List.of(failed), List.of(failed), List.of());
 
             assertAll("fallback",
                     () -> assertFalse(verdict.failClosed(), "the fallback proof is usable"),
                     () -> assertEquals(List.of(failed), verdict.baseline(), "fallback failure matches"));
+        }
+
+        @Test
+        @DisplayName("a dirtying base run withholds its fallback diagnostics and stays fail-closed")
+        void dirtyingRunWithholdsFallback() {
+            var failed = diagnostic("src/App.java", "cannot find symbol");
+            var dirtying = BaselineWorktreePlan.classifyRun(Fate.SUCCEEDED, false);
+            var verdict = BaselineWorktrees.evaluate((check, commit) -> Optional.empty(), "verify", commit(),
+                    dirtying, List.of(failed), List.of(failed), List.of());
+
+            assertAll("dirtying fallback",
+                    () -> assertTrue(verdict.failClosed(), "dirtying run leaves verdict fail-closed"),
+                    () -> assertTrue(verdict.baseline().isEmpty(), "dirtying run proves no baseline"),
+                    () -> assertEquals(List.of(failed), verdict.planCaused(), "the failure stays plan-caused"));
+        }
+
+        @Test
+        @DisplayName("a primary result for another commit or check is not proof")
+        void foreignResultIsNotProof() {
+            var failed = diagnostic("src/App.java", "cannot find symbol");
+            var requestedCommit = commit();
+            var otherCommit = commit();
+            var wrongCommit = (BaseResultSource) (check, commit) -> Optional.of(
+                    new BaseResultSource.Result(check, otherCommit, false, List.of(failed)));
+            var wrongCheck = (BaseResultSource) (check, commit) -> Optional.of(
+                    new BaseResultSource.Result("another-gate", commit, false, List.of(failed)));
+
+            var commitVerdict = BaselineWorktrees.evaluate(wrongCommit, "verify", requestedCommit, acceptedClean(),
+                    null, List.of(failed), List.of());
+            var checkVerdict = BaselineWorktrees.evaluate(wrongCheck, "verify", requestedCommit, acceptedClean(),
+                    null, List.of(failed), List.of());
+
+            assertAll("foreign primary result",
+                    () -> assertTrue(commitVerdict.failClosed(), "a result for another commit is ignored"),
+                    () -> assertTrue(commitVerdict.baseline().isEmpty(), "no baseline from another commit"),
+                    () -> assertTrue(checkVerdict.failClosed(), "a result for another check is ignored"),
+                    () -> assertTrue(checkVerdict.baseline().isEmpty(), "no baseline from another check"));
         }
     }
 }

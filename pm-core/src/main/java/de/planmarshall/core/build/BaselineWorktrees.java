@@ -18,6 +18,7 @@ import de.planmarshall.core.build.BaselineVerdictEngine.BaselineInput;
 import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
 import de.planmarshall.core.build.BaselineWorktreePlan.Decision;
 import de.planmarshall.core.build.BaselineWorktreePlan.Observation;
+import de.planmarshall.core.build.BaselineWorktreePlan.RunVerdict;
 
 /**
  * The baseline scratch worktree lifecycle over a port of the git worktree operations and a status check (Job Runtime
@@ -54,6 +55,12 @@ public class BaselineWorktrees {
         boolean exists(String path);
 
         /**
+         * Returns the merge base of an existing baseline tree that belongs to the plan under the path
+         * {@link BaselineWorktreePlan#path(String, String)} derives, or {@code null} when the plan has no readable
+         * baseline tree. The scan matches only a tree name that {@link BaselineWorktreePlan#isTreeOf(String, String)}
+         * accepts for this plan id — the plan id is matched whole, never as a prefix of another plan id ({@code ab}
+         * must not match a tree of {@code ab-cd}).
+         *
          * @param planId the plan id
          * @return the merge base of an existing baseline tree of the plan under another path, or {@code null}
          */
@@ -160,13 +167,15 @@ public class BaselineWorktrees {
 
     /**
      * Evaluates the baseline verdict with the provider's CI result as the primary proof and the local build of the
-     * merge base as the fallback. A primary result that exists decides the base diagnostics (empty when it is green);
-     * without one, the fallback diagnostics serve when supplied; without either the verdict is fail-closed and
-     * attributes every diagnostic and coverage failure to the plan.
+     * merge base as the fallback. A primary result counts only when it names the requested check and commit. When no
+     * primary result counts, the fallback diagnostics serve only for an accepted {@link RunVerdict}: a dirtying or
+     * uncompleted base run withholds its diagnostics and leaves the verdict fail-closed, as does the absence of both
+     * proofs, so every diagnostic and coverage failure is attributed to the plan.
      *
      * @param source               the primary proof seam
      * @param check                the check the gate evaluates
      * @param commit               the commit the primary result is read at
+     * @param runVerdict           the verdict on the finished local base job
      * @param fallbackDiagnostics  the diagnostics of a local build of the merge base in the baseline worktree, or
      *                             {@code null} when no such build result was obtained
      * @param planDiagnostics      the plan run's located diagnostics
@@ -174,15 +183,19 @@ public class BaselineWorktrees {
      * @return the verdict
      */
     public static BaselineVerdict evaluate(BaseResultSource source, String check, String commit,
-            @Nullable List<Diagnostic> fallbackDiagnostics, List<Diagnostic> planDiagnostics,
+            RunVerdict runVerdict, @Nullable List<Diagnostic> fallbackDiagnostics, List<Diagnostic> planDiagnostics,
             List<CoverageFailure> coverageFailures) {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(check, "check");
         Objects.requireNonNull(commit, "commit");
-        var primary = source.read(check, commit);
+        Objects.requireNonNull(runVerdict, "runVerdict");
+        var primary = source.read(check, commit)
+                .filter(result -> check.equals(result.check()) && commit.equals(result.commit()));
         @Nullable List<Diagnostic> baseDiagnostics;
         if (primary.isPresent()) {
             baseDiagnostics = primary.get().green() ? List.of() : primary.get().diagnostics();
+        } else if (!runVerdict.accepted()) {
+            baseDiagnostics = null;
         } else {
             baseDiagnostics = fallbackDiagnostics;
         }

@@ -22,10 +22,14 @@ implements the primary proof is owed to PLAN-PV-04, and the git worktree operati
 
 `BaseResultSource` is an interface in `pm-core` that takes the check and the commit and answers the provider's CI
 result of the same check at that commit; its implementation belongs to the CI contract and is not built here.
-`BaselineWorktreePlan` carries the pure decision table (create, reuse, replace on a moved merge base, replace on a dirty
-worktree, remove when the plan ended) and reports a job that rewrites committed files in the baseline worktree as
-dirtying the base and never accepted; `BaselineWorktrees` runs the decision over a port of the worktree operations and
-the status check, and evaluates the baseline verdict with the primary result or the fallback diagnostics.
+`BaselineWorktreePlan` carries the pure decision table (create, reuse, replace on a moved merge base, replace on a
+dirty worktree, replace an existing tree with an unreadable merge base, remove when the plan ended) and reports a job
+that rewrites committed files in the baseline worktree as dirtying the base and never accepted; a timed-out, killed or
+otherwise uncompleted clean base run is refused too, and its verdict travels into `BaselineWorktrees.evaluate`, which
+withholds the fallback diagnostics of a refused run and accepts a primary result only when its check and commit match
+the request. Tree names are matched whole against the plan id (`BaselineWorktreePlan.isTreeOf`), so a prefix scan cannot
+match another plan's tree. `BaselineWorktrees` runs the decision over a port of the worktree operations and the status
+check, and evaluates the baseline verdict with the primary result or the fallback diagnostics.
 An unobtainable proof of both sources passes no base diagnostics to `BaselineVerdictEngine`, which is fail-closed:
 every diagnostic and every coverage failure is attributed to the plan and the verdict says so in its facts.
 The paths are repository-relative strings so the port resolves them against the main checkout; no `git` process runs in
@@ -39,6 +43,10 @@ The paths are repository-relative strings so the port resolves them against the 
   the verdict is fail-closed instead.
 * *Accept a dirty baseline worktree after a failed job.* Not taken: a job that rewrote committed files in the baseline
   worktree did not run on the base, so its result is no proof and the tree is replaced.
+* *Accept a timed-out or killed clean baseline run.* Not taken: an uncompleted run produced no completed baseline result,
+  so it is refused and the verdict stays fail-closed rather than treating an interrupted run as proof.
+* *Match a plan's baseline tree by a prefix scan on the plan id.* Not taken: a plan id is a prefix of a longer plan id
+  (`ab` of `ab-cd`), so the tree name is matched whole (`BaselineWorktreePlan.isTreeOf`).
 
 == Consequences
 

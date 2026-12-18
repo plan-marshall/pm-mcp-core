@@ -914,11 +914,18 @@ sorted before the 100-path bound.
 the same check at that commit (the implementation is the CI contract, PLAN-PV-04). The fallback is a local build of
 the merge base in the baseline scratch worktree `.marshall/local/worktrees/baseline-<plan_id>-<sha12>`.
 `BaselineWorktreePlan` is the pure decision table over the observed state: create when absent, reuse while the merge
-base is unchanged and the worktree is clean, replace when the merge base moved or the worktree is dirty, remove when
-the plan left finalize, and never accept a job that rewrote committed files in the baseline worktree (reported as
-dirtying the base). `BaselineWorktrees` observes and applies the decision through its `Port` of worktree operations and
-the status check, and evaluates the baseline verdict with the primary result or the fallback diagnostics; with neither
-available the verdict is fail-closed and attributes every diagnostic and coverage failure to the plan (ADR `core-build/022`).
+base is unchanged and the worktree is clean, replace when the merge base moved or the worktree is dirty, replace an
+existing tree whose merge base is unreadable (`merge_base_unreadable`) while the plan is active and remove it when the
+plan ended, remove when the plan left finalize, and never accept a job that rewrote committed files in the baseline
+worktree (reported as dirtying the base). The plan id grammar and `BaselineWorktreePlan.isTreeOf(path, planId)` match
+the whole tree name, so a scan for a plan's tree never matches another plan id as a prefix (`ab` against `ab-cd`); the
+`Port.existingMergeBase(planId)` contract states that exact match. `classifyRun(Fate, boolean)` judges a finished base
+job: a dirty worktree is never accepted, a timed-out, killed or otherwise uncompleted clean run is refused (no completed
+baseline result), and only a completed succeeded or failed clean run is accepted. `BaselineWorktrees` observes and
+applies the decision through its `Port` of worktree operations and the status check, and evaluates the baseline verdict
+with the primary result or the fallback diagnostics; a primary result counts only when its check and commit match the
+request, a refused `RunVerdict` withholds the fallback diagnostics, and with neither available the verdict is
+fail-closed and attributes every diagnostic and coverage failure to the plan (ADR `core-build/022`).
 `BaselineRedRow` builds the `baseline_red` ledger row of an all-baseline red (returning no row for a mixed or
 plan-caused red) with the gate's `worktree_sha`, merge base, base commit, proof source and the digest of the accepted
 diagnostics; `FreshnessGate` accepts that row as fresh for the same `worktree_sha` and hash version only, with the
