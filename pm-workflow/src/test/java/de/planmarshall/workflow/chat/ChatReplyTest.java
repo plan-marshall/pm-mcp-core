@@ -184,7 +184,7 @@ class ChatReplyTest {
         var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
         reply.begin();
 
-        reply.accept(text(1, "--password \"abc\n"));
+        reply.accept(text(1, "it's --password \"abc\n"));
         reply.accept(text(2, "def "));
         reply.accept(text(3, "ghi\" "));
 
@@ -197,6 +197,42 @@ class ChatReplyTest {
                         "the stored turn should not carry the quoted secret"),
                 () -> assertTrue(stored.text().contains(SecretRedactor.REDACTED),
                         "the stored turn should mask the quoted credential"));
+    }
+
+    @Test
+    @DisplayName("prose contractions stream without holding the reply")
+    void proseContractionDoesNotHoldTheReply() {
+        var deltas = new ArrayList<String>();
+        var events = capturingEvents(deltas, new ArrayList<>(), new ArrayList<>());
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
+        var piece = "It's ready. ";
+        reply.begin();
+
+        reply.accept(text(1, piece));
+
+        assertEquals(List.of(piece), deltas, "an ordinary contraction should not hold the stream");
+    }
+
+    @Test
+    @DisplayName("an incomplete ANSI escape sequence is held until it completes")
+    void incompleteAnsiSequenceIsHeld() {
+        var deltas = new ArrayList<String>();
+        var events = capturingEvents(deltas, new ArrayList<>(), new ArrayList<>());
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
+        reply.begin();
+
+        reply.accept(text(1, "https://deploy:secret\u001b]0;title "));
+        reply.accept(text(2, "\u0007@registry.example/pkg "));
+
+        var streamed = String.join("", deltas);
+        var stored = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
+        assertAll(
+                () -> assertFalse(streamed.contains("secret"),
+                        "no delta should expose the incomplete escape credential"),
+                () -> assertFalse(stored.text().contains("secret"),
+                        "the stored turn should not carry the URL password"),
+                () -> assertTrue(stored.text().contains(SecretRedactor.REDACTED),
+                        "the stored turn should mask the completed URL"));
     }
 
     @Test

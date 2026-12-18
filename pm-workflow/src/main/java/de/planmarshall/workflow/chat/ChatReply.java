@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 import de.planmarshall.core.build.BuildLogText;
 import de.planmarshall.core.id.ChatId;
@@ -65,6 +66,12 @@ public final class ChatReply implements ChatReplySink {
 
     /** The step of a changed worktree file the runtime derives from the activity. */
     public static final String STEP_FILE_CHANGED = "chat.step.file_changed";
+
+    /** A credential label or flag right before a quote, so only credential quotes hold back the stream. */
+    private static final Pattern CREDENTIAL_QUOTE_OPENER = Pattern.compile(
+            "(?i)(?:pass(?:word|wd|phrase|code|key)?|secret|token|(?:api|access|private)[_-]?key|auth|"
+                    + "authorization|bearer|--(?:password|passwd|passphrase|token|secret|auth-token|api-key|"
+                    + "apikey|access-token|client-secret|otp))[\\s:=]*$");
 
     /**
      * The announcements of the reply's progress to the chat's clients. The assembly implements it; the reply emits
@@ -269,11 +276,20 @@ public final class ChatReply implements ChatReplySink {
 
     private void emitStable() {
         var rawText = raw.toString();
-        var boundary = Math.min(lastWhitespace(rawText), unclosedQuoteStart(rawText));
+        var incompleteEscape = incompleteEscapeStart(rawText);
+        var release = incompleteEscape < 0
+                ? rawText
+                : rawText.substring(0, lastWhitespace(rawText.substring(0, incompleteEscape)));
+        var normalized = BuildLogText.stripAnsi(release);
+        var boundary = normalized.length();
+        if (boundary > 0) {
+            boundary = Math.min(boundary, lastWhitespace(normalized));
+            boundary = Math.min(boundary, credentialQuoteStart(normalized));
+        }
         if (boundary <= 0) {
             return;
         }
-        var stable = mask(rawText.substring(0, boundary));
+        var stable = mask(normalized.substring(0, boundary));
         if (!stable.startsWith(emitted) || stable.length() <= emitted.length()) {
             return;
         }
@@ -309,7 +325,12 @@ public final class ChatReply implements ChatReplySink {
     }
 
     private String flushMasked() {
-        return raw.isEmpty() ? emitted : mask(raw.toString());
+        if (raw.isEmpty()) {
+            return emitted;
+        }
+        var masked = mask(raw.toString());
+        return SecretRedactor.redactCutTokenTail(SecretRedactor.redactCutUrlHead(
+                SecretRedactor.redactKeyBlockTail(masked)));
     }
 
     private static String mask(String value) {
@@ -328,30 +349,96 @@ public final class ChatReply implements ChatReplySink {
     }
 
     /**
-     * The index of the last unclosed quote of the raw text, so a quoted credential that spans a newline stays held
-     * back until its closing quote arrives; the length of the text when every quote is closed.
+     * The index of the first ANSI escape sequence the text leaves incomplete, or {@code -1} when every escape is
+     * complete (or the text holds none), so a piece split inside an escape stays held and normalizing never removes a
+     * delimiter the release boundary relied on.
      */
-    private static int unclosedQuoteStart(String rawText) {
+    private static int incompleteEscapeStart(String text) {
+        var index = 0;
+        while (index < text.length()) {
+            var character = text.charAt(index);
+            if (character != '\u001B') {
+                index++;
+                continue;
+            }
+            var next = index + 1;
+            if (next >= text.length()) {
+                return index;
+            }
+            var kind = text.charAt(next);
+            if (kind == ']') {
+                var scan = next + 1;
+                var closed = -1;
+                while (scan < text.length()) {
+                    var candidate = text.charAt(scan);
+                    if (candidate == '\u0007') {
+                        closed = scan + 1;
+                        break;
+                    }
+                    if (candidate == '\u001B') {
+                        if (scan + 1 < text.length() && text.charAt(scan + 1) == '\\') {
+                            closed = scan + 2;
+                            break;
+                        }
+                        break;
+                    }
+                    scan++;
+                }
+                if (closed < 0) {
+                    return index;
+                }
+                index = closed;
+            } else if (kind == '[') {
+                var scan = next + 1;
+                while (scan < text.length() && text.charAt(scan) >= 0x30 && text.charAt(scan) <= 0x3F) {
+                    scan++;
+                }
+                while (scan < text.length() && text.charAt(scan) >= 0x20 && text.charAt(scan) <= 0x2F) {
+                    scan++;
+                }
+                if (scan >= text.length() || text.charAt(scan) < 0x40 || text.charAt(scan) > 0x7E) {
+                    return index;
+                }
+                index = scan + 1;
+            } else if (kind >= '@' && kind <= 'Z' || kind == '\\' || kind >= '^' && kind <= '_') {
+                index = next + 1;
+            } else {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * The index of the last unclosed credential quote of the normalized text, so a quoted credential that spans a
+     * newline stays held back until its closing quote arrives; the length of the text when none is open. Only a quote
+     * that opens right after a credential label or flag is tracked, so prose apostrophes never hold the stream.
+     */
+    private static int credentialQuoteStart(String text) {
         var open = 0;
         var openedAt = -1;
         var index = 0;
-        while (index < rawText.length()) {
-            var character = rawText.charAt(index);
+        while (index < text.length()) {
+            var character = text.charAt(index);
             if (character == '\\') {
                 index += 2;
-            } else {
-                if (open == 0) {
-                    if (character == '"' || character == '\'') {
-                        open = character;
-                        openedAt = index;
-                    }
-                } else if (character == open) {
+            } else if (open != 0) {
+                if (character == open) {
                     open = 0;
                     openedAt = -1;
                 }
                 index++;
+            } else if (character == '"' || character == '\'') {
+                var lineStart = Math.max(text.lastIndexOf('\n', index - 1) + 1, index - 128);
+                if (CREDENTIAL_QUOTE_OPENER.matcher(text.substring(lineStart, index)).find()) {
+                    open = character;
+                    openedAt = index;
+                }
+                index++;
+            } else {
+                index++;
             }
         }
-        return openedAt < 0 ? rawText.length() : openedAt;
+        return openedAt < 0 ? text.length() : openedAt;
     }
 }
