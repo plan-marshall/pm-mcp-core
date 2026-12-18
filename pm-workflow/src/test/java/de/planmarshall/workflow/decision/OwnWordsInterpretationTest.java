@@ -226,7 +226,11 @@ class OwnWordsInterpretationTest {
                     () -> assertFalse(refused.passed(), "forbidden own words should fail"),
                     () -> assertEquals("own_words_not_allowed", refused.refusal(),
                             "the refusal names the own words rule"),
-                    () -> assertFalse(valueRefused.passed(), "own words on a value part should fail"));
+                    () -> assertFalse(valueRefused.passed(), "own words on a value part should fail"),
+                    () -> assertEquals("own_option_not_allowed_for_value", valueRefused.refusal(),
+                            "the refusal names the value answer type reason"),
+                    () -> assertEquals(ResultKind.UNCLEAR, valueRefused.effective().kind(),
+                            "the value part own option counts as unclear"));
         }
     }
 

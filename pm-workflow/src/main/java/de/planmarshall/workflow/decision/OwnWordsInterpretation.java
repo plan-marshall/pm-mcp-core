@@ -346,10 +346,14 @@ public class OwnWordsInterpretation {
                 }
             }
             case OWN_OPTION -> {
-                var ownWords = part.ownWords() && part.answerType() != AnswerType.VALUE;
-                measurements.add(measurement("own_words_allowed", ownWords));
-                if (!ownWords) {
+                if (!part.ownWords()) {
+                    measurements.add(measurement("own_words_allowed", false));
                     refusal = "own_words_not_allowed";
+                } else if (part.answerType() == AnswerType.VALUE) {
+                    measurements.add(measurement("own_option_allowed", false));
+                    refusal = "own_option_not_allowed_for_value";
+                } else {
+                    measurements.add(measurement("own_words_allowed", true));
                 }
             }
             case DELEGATION -> {

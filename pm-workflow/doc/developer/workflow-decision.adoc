@@ -89,17 +89,18 @@ a model request; the caller supplies the instants, the ids and the facts digest.
 
 == Tests
 
-* `OwnWordsInterpretationTest` — the task facts exclude the recommendation, the server check (unknown option, absent
-  passage, delegation, own words), the clarification bound, the task ends and the decided line per result and for a
-  failed check recorded as `unclear`.
-* `ReadBackTest` — "I understood:" beside the words, the own-option rule, the three acts and their recording, and the
-  refusals.
-* `DecisionConfirmationTest` — the confirmation rule for every part count and reversibility, the composed parts and
-  the confirm/back outcomes.
-* `NoneFitsAndLaterTest` — the two offer conditions, the `none_fits` fact and `ask` link within the question bound, the
-  new revision written through `QuestionLog`, and `later` changing no record.
-* `WaiverRequestAnswerTest` — `waive` and `decline` with their outcomes, own words and chat refused, the override
-  flags and no decision-log line.
+* `OwnWordsInterpretationTest` — the task facts carry options with descriptions and consequences and exclude the
+  recommendation; the server check (unknown option, absent passage, delegation, own words, own option on a `value`
+  part); the clarification bound; the task ends; the decided line per result and for a failed check recorded as
+  `unclear`.
+* `ReadBackTest` — "I understood:" beside the words, the own-option rule (including words matching an option key), the
+  three acts and their recording (own option and delegation included), and the refusals.
+* `DecisionConfirmationTest` — the confirmation rule for every part count and reversibility, the composed parts, the
+  empty-parts refusal and the confirm/back outcomes.
+* `NoneFitsAndLaterTest` — the two offer conditions, the `none_fits` fact and `ask` link within the question bound (both
+  axes), the new revision written through `QuestionLog`, and `later` changing no record.
+* `WaiverRequestAnswerTest` — `waive` and `decline` with their outcomes, own words and chat refused, `offeredLinks()`
+  and no decision-log line.
 
 == Decisions
 
