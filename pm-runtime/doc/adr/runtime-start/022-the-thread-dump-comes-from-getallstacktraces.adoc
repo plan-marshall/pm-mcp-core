@@ -60,4 +60,4 @@ image of `pm-mcpd`.
 * Plan spec `PLAN-V2-222` of the epic `pm-mcp-core-m2-m4-v2`
 * link:../../../../doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-self-watch[Runtime Lifecycle
   Specification, Runtime Self-Watch]
-* Work package link:../../../../doc/plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`], task 4
+* Work package the package `stall-clocks-and-overdue-waits` (done), task 4

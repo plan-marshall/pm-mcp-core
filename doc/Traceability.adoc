@@ -238,14 +238,22 @@ no transition and no task progress for at least the stalled threshold, with the 
 span, the scope's position (the call path of its call stack and its plan instance version) and the one `plan_stalled`
 audit record of an episode, which carries the position and the correlation ids its status names, together with the
 shared shapes `Awaited` and `CorrelationIds` the hold `overdue` fills, and the release of a hold that clears by itself;
-the acts of the hold the same bullet names are not traced here. Not implemented yet: the hold `overdue`
-with its causes and its `plan_overdue` record
-(link:plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`]), with its acts
-(link:plans/plan-and-epic-control.adoc[`plan-and-epic-control`])): link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/StalledScopeDetector.java[StalledScopeDetector]
+the acts of the hold the same bullet names are not traced here. The hold `overdue` of a stall-watched wait with its
+causes `no_change` and `long_running`, the two factors read from `stalled-scope.properties`, the one `plan_overdue`
+record per episode, the `NeedsOperatorSource` contribution for the kind `overdue` and its acts `observe_now` and
+`cancel_run` over the ports `WaitObservation` and `RunCancelPort` (the package `stall-clocks-and-overdue-waits`, done;
+the acts of the package `plan-and-epic-control`, done; the provider adapters owed to `plan-marshall-mcp`)):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/StalledScopeDetector.java[StalledScopeDetector],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/OverdueWaitDetector.java[OverdueWaitDetector],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/OverdueNeedsOperator.java[OverdueNeedsOperator],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/OverdueActs.java[OverdueActs],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/WaitObservation.java[WaitObservation],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RunCancelPort.java[RunCancelPort],
+link:../pm-core/src/main/java/de/planmarshall/core/service/AuditEvent.java[AuditEvent]
 
-Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/StalledScopeDetectorTest.java[StalledScopeDetectorTest] (the threshold from one second below to past it, every awaited event, a pause, an operator wait and another hold, one record per episode, the release by itself, the call path at zero, one and the deepest call stack, the instance version where the status has one, the absent `awaited` and correlation ids, and the `THRESHOLD` constant following the limits resource it is loaded with — proven by loading the class under an alternate resource, which a constant hard-coded to 600 fails), link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/StalledScopeDetectorRecordsTest.java[StalledScopeDetectorRecordsTest] (the builders of the four shapes and their null refusals), link:../pm-core/src/test/java/de/planmarshall/core/service/AuditEventTest.java[AuditEventTest] (the stall record with and without the position and the ids)
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/StalledScopeDetectorTest.java[StalledScopeDetectorTest] (the threshold from one second below to past it, every awaited event, a pause, an operator wait and another hold, one record per episode, the release by itself, the call path at zero, one and the deepest call stack, the instance version where the status has one, the absent `awaited` and correlation ids, and the `THRESHOLD` constant following the limits resource it is loaded with — proven by loading the class under an alternate resource, which a constant hard-coded to 600 fails), link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/StalledScopeDetectorRecordsTest.java[StalledScopeDetectorRecordsTest] (the builders of the four shapes and their null refusals), link:../pm-core/src/test/java/de/planmarshall/core/service/AuditEventTest.java[AuditEventTest] (the stall record with and without the position and the ids, and the overdue record with its details and `awaited`), link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/OverdueWaitDetectorTest.java[OverdueWaitDetectorTest] (the factors and limits resource, the threshold and cause rules, the exclusions, one record per episode, the release, the matched controls, the needs-operator contribution, and the scenarios on the real record, awake clock and sleep observer), link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/OverdueActsTest.java[OverdueActsTest] (each overdue act with EasyMock ports, the confirmation refusal, a cleared hold answered released, the audit with channel and device, and the untouched hold keeping its route)
 
-Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_the_stalled_scope_detection[Runtime Start Developer Guide § The Stalled-Scope Detection], link:../pm-runtime/doc/adr/runtime-start/015-stall-derived-on-read-one-record-per-episode.adoc[ADR runtime-start/015], link:../pm-runtime/doc/adr/runtime-start/018-the-hold-record-carries-position-awaited-and-correlation-ids.adoc[ADR runtime-start/018], link:../pm-runtime/doc/adr/runtime-start/025-the-stalled-threshold-is-read-through-a-test-seam.adoc[ADR runtime-start/025]
+Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_the_stalled_scope_detection[Runtime Start Developer Guide § The Stalled-Scope Detection], link:../pm-runtime/doc/developer/runtime-start.adoc#_the_overdue_wait_detection[Runtime Start Developer Guide § The Overdue-Wait Detection], link:../pm-runtime/doc/adr/runtime-start/015-stall-derived-on-read-one-record-per-episode.adoc[ADR runtime-start/015], link:../pm-runtime/doc/adr/runtime-start/018-the-hold-record-carries-position-awaited-and-correlation-ids.adoc[ADR runtime-start/018], link:../pm-runtime/doc/adr/runtime-start/025-the-stalled-threshold-is-read-through-a-test-seam.adoc[ADR runtime-start/025], link:../pm-runtime/doc/adr/runtime-start/032-the-overdue-hold-is-derived-beside-the-stall.adoc[ADR runtime-start/032]
 
 Implementation (the connection independence of the two calls a model holds, as far as the library module
 `pm-workflow` carries it: the server selects a bounded long-poll or a progress-reset wait from the harness profile and
@@ -587,9 +595,15 @@ that emits a frame at every interval after the start that falls before the answe
 the selection from the calling connection's `connection.progress_resets_timeout` and the request's progress token, where
 a qualifying `pm_build` takes the progress upper bound and a `pm_wait` keeps its bounded window. Not implemented yet:
 the binding of `pm_wait` and `pm_build`, the relay's `notifications/progress` sender, cancellation, and the
-representations of a job; the stall-watched CI and analysis waits of the finalize pipeline
-with the hold `overdue` they reach (link:plans/stall-clocks-and-overdue-waits.adoc[`stall-clocks-and-overdue-waits`],
-link:plans/finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]); the open verifier gaps of the guarantee,
+representations of a job; the stall-watched CI and analysis waits of the finalize pipeline — the engine-side detection
+of the hold `overdue` they reach, its acts over the ports `WaitObservation` and `RunCancelPort` and its
+`NeedsOperatorSource` contribution are implemented:
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/OverdueWaitDetector.java[OverdueWaitDetector],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/OverdueNeedsOperator.java[OverdueNeedsOperator],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/OverdueActs.java[OverdueActs],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/WaitObservation.java[WaitObservation],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RunCancelPort.java[RunCancelPort]
+(link:plans/finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]); the open verifier gaps of the guarantee,
 link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-1[PM-WATCH-DSL-1],
 link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-4[PM-WATCH-DSL-4] and
 link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-5[PM-WATCH-DSL-5], which no package owns yet;
@@ -610,12 +624,19 @@ link:../pm-core/src/main/java/de/planmarshall/core/spi/BoundViolation.java[Bound
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ModelWaitTest.java[ModelWaitTest],
 link:../pm-core/src/test/java/de/planmarshall/core/spi/AwaitingBoundsCheckTest.java[AwaitingBoundsCheckTest],
-link:../pm-core/src/test/java/de/planmarshall/core/spi/SpiVocabularyTest.java[SpiVocabularyTest]
+link:../pm-core/src/test/java/de/planmarshall/core/spi/SpiVocabularyTest.java[SpiVocabularyTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/OverdueWaitDetectorTest.java[OverdueWaitDetectorTest]
+(the hold `overdue` of a stall-watched wait: the factors, the causes, the exclusions, one record per episode, the CI-wait
+record and awake-clock scenarios, the matched controls and the clock-gap controls),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/OverdueActsTest.java[OverdueActsTest]
+(the overdue acts `observe_now` and `cancel_run` with EasyMock ports, the confirmation refusal and the unchanged route)
 
 Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc#_waits_held_by_a_model[Workflow Engine Developer Guide § Waits Held by a Model],
 link:../pm-core/doc/developer/core-spi.adoc#bounds-of-awaiting-primitives[`core.spi` Developer Guide § The Bounds of the Awaiting Primitives],
 link:../pm-core/doc/adr/core-spi/019-the-bound-of-an-awaiting-primitive-is-a-row-of-one-table.adoc[ADR core-spi/019],
-link:../pm-workflow/doc/adr/workflow-engine/012-model-waits-selected-from-the-connection-profile-and-token.adoc[ADR workflow-engine/012]
+link:../pm-workflow/doc/adr/workflow-engine/012-model-waits-selected-from-the-connection-profile-and-token.adoc[ADR workflow-engine/012],
+link:../pm-runtime/doc/developer/runtime-start.adoc#_the_overdue_wait_detection[Runtime Start Developer Guide § The Overdue-Wait Detection],
+link:../pm-runtime/doc/adr/runtime-start/032-the-overdue-hold-is-derived-beside-the-stall.adoc[ADR runtime-start/032]
 
 [#PM-WF-9]
 === PM-WF-9: Composite Wait States, Short-Circuit Failure Handling & Finalize Providers

@@ -98,7 +98,7 @@ task protocol.
 
 == Source
 
-* Work package link:../../../../doc/plans/plan-and-epic-control.adoc[`plan-and-epic-control`] (task 1, PLAN-CL-14)
+* Work package the package `plan-and-epic-control` (done) (task 1, PLAN-CL-14)
 * link:../../../../doc/specification/runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#plan-pause[Runtime Lifecycle §
   Pausing and Starting a Plan], link:../../../../doc/specification/store-schemas/02-workflow-state-store.adoc[Store
   Schemas § Workflow State Store]
