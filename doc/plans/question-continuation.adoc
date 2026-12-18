@@ -34,7 +34,7 @@ The starting set of the trace matrix of the project skill `traced-implementation
 * Requirements: link:../../../plan-marshall-documentation/doc/requirements/16-model-work.adoc#PM-WORK-2[PM-WORK-2]; link:../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-12[PM-WF-12]
 * Specification: the sections the tasks name; link:../specification/model-work/02-task-protocol.adoc#worker-states[Model Work § Worker States]; link:../specification/model-work/02-task-protocol.adoc#ack[§ Acknowledge]; link:../specification/model-work/04-worker-launch.adoc#agent-composition[§ Agent Composition per Harness]; link:../specification/model-work/06-envelopes-questions-deadlines.adoc#envelope-early-end[§ Early End of an Envelope Task]; link:../specification/model-work/06-envelopes-questions-deadlines.adoc#task-questions[§ Task Questions]; link:../specification/model-work/01-roles-and-configuration.adoc#role-artifact[§ Role Artifact Schema] (`questions`)
 * Watch: link:../implementation-watch/model-work.adoc[Model Work]
-* Measured by: link:../../../plan-marshall-mcp/doc/plans/question-loop-follow-up.adoc[`plan-marshall-mcp` / `question-loop-follow-up`]
+* Measured by: link:../../../pm-mcp-verification/doc/plans/question-loop-follow-up.adoc[`pm-mcp-verification` / `question-loop-follow-up`]
 
 == Done When
 
