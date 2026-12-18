@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -587,7 +588,7 @@ class GitHubClientTest {
 
         /** Contract: GitHub's comment page wire shape, 100 per page, ascending id within a page. */
         private static String commentPage(int fromInclusive, int toInclusive) {
-            var rows = new java.util.ArrayList<String>();
+            var rows = new ArrayList<String>();
             for (int id = fromInclusive; id <= toInclusive; id++) {
                 rows.add("{\"id\":" + id + ",\"body\":\"comment-" + id + "\"}");
             }
@@ -625,9 +626,9 @@ class GitHubClientTest {
                     () -> assertEquals("102", ids(result).getLast(), "the 100th newest comment is last"),
                     () -> assertEquals(3, requests().size(), "the read costs three page requests"),
                     () -> assertEquals(List.of(firstPage, "/repos/" + owner + "/" + repository + "/issues/" + issue
-                            + "/comments?per_page=100&page=3",
-                            "/repos/" + owner + "/" + repository + "/issues/" + issue
-                                    + "/comments?per_page=100&page=2"),
+                                    + "/comments?per_page=100&page=3",
+                                    "/repos/" + owner + "/" + repository + "/issues/" + issue
+                                            + "/comments?per_page=100&page=2"),
                             requests().stream().map(RecordedRequest::getTarget).toList(),
                             "the first, last and previous pages are requested"),
                     () -> assertEquals(100, ids(result).stream().distinct().count(),

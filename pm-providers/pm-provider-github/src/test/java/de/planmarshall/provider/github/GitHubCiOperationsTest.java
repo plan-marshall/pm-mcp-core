@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -210,7 +211,7 @@ class GitHubCiOperationsTest {
 
     /** Contract: GitHub's comment page wire shape, 100 per page, ascending id within a page. */
     private static String commentPage(int fromInclusive, int toInclusive) {
-        var rows = new java.util.ArrayList<String>();
+        var rows = new ArrayList<String>();
         for (int id = fromInclusive; id <= toInclusive; id++) {
             rows.add("{\"id\":" + id + ",\"body\":\"comment-" + id + "\"}");
         }
