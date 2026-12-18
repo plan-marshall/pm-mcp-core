@@ -39,6 +39,7 @@ public interface RunCancelPort {
      *
      * @param scopeType the type of the scope: {@code plan} or {@code epic}
      * @param scopeId   the id of the plan or epic
+     * @param holdId    the id of the hold episode the operator acted on
      * @param waitId    the state id of the wait
      * @param reason    the operator's reason of the act
      * @param channel   the client of the act
@@ -46,13 +47,14 @@ public interface RunCancelPort {
      * @since 0.1
      */
     @Builder
-    record Request(String scopeType, String scopeId, String waitId, String reason, ScopeEnd.Channel channel,
-    @Nullable String deviceId) {
+    record Request(String scopeType, String scopeId, String holdId, String waitId, String reason,
+    ScopeEnd.Channel channel, @Nullable String deviceId) {
 
         /** @throws NullPointerException if a required component is {@code null} */
         public Request {
             Objects.requireNonNull(scopeType, "scopeType");
             Objects.requireNonNull(scopeId, "scopeId");
+            Objects.requireNonNull(holdId, "holdId");
             Objects.requireNonNull(waitId, "waitId");
             Objects.requireNonNull(reason, "reason");
             Objects.requireNonNull(channel, "channel");

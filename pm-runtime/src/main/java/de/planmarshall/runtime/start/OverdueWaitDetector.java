@@ -294,7 +294,8 @@ public final class OverdueWaitDetector {
                 .sinceWaitBegan(sinceWaitBeganExclusive)
                 .deferredByProvider(deferred)
                 .build();
-        return detect(view, wait, waitRecord.since(), waitRecord.lastObservedChange(), now);
+        return detect(view, wait, waitRecord.since(), waitRecord.lastObservedChange(), now,
+                status.state() + "|" + waitRecord.since());
     }
 
     /**
@@ -312,10 +313,11 @@ public final class OverdueWaitDetector {
         var elapsed = wait.deferredByProvider();
         var waitedSince = now.minus(wait.sinceWaitBegan().plus(elapsed));
         var lastChange = now.minus(wait.sinceLastChange().plus(elapsed));
-        return detect(view, wait, waitedSince, lastChange, now);
+        return detect(view, wait, waitedSince, lastChange, now, view.status().state() + "|fixture");
     }
 
-    private Activity detect(View view, Wait wait, Instant waitedSince, Instant lastChange, Instant now) {
+    private Activity detect(View view, Wait wait, Instant waitedSince, Instant lastChange, Instant now,
+            String occurrence) {
         var status = view.status();
         var key = key(view.projectId(), status);
         announcePending(key);
@@ -324,12 +326,10 @@ public final class OverdueWaitDetector {
             return new Activity(null);
         }
         var expected = wait.expectedDuration();
-        var noChangeThreshold = expected.multipliedBy(OVERDUE_FACTOR);
-        var longWaitThreshold = expected.multipliedBy(LONG_WAIT_FACTOR);
         var effectiveNoChange = wait.sinceLastChange().plus(wait.deferredByProvider());
         var effectiveWait = wait.sinceWaitBegan().plus(wait.deferredByProvider());
-        var longRunning = effectiveWait.compareTo(longWaitThreshold) >= 0;
-        var noChange = effectiveNoChange.compareTo(noChangeThreshold) >= 0;
+        var longRunning = reached(effectiveWait, expected, LONG_WAIT_FACTOR);
+        var noChange = reached(effectiveNoChange, expected, OVERDUE_FACTOR);
         if (!longRunning && !noChange) {
             release(key, false);
             return new Activity(null);
@@ -337,28 +337,36 @@ public final class OverdueWaitDetector {
         var cause = longRunning ? Cause.LONG_RUNNING : Cause.NO_CHANGE;
         var excess = Duration.ZERO;
         if (longRunning) {
-            excess = effectiveWait.minus(longWaitThreshold);
+            excess = effectiveWait.minus(expected.multipliedBy(LONG_WAIT_FACTOR));
         }
         if (noChange) {
-            var noChangeExcess = effectiveNoChange.minus(noChangeThreshold);
+            var noChangeExcess = effectiveNoChange.minus(expected.multipliedBy(OVERDUE_FACTOR));
             if (noChangeExcess.compareTo(excess) > 0) {
                 excess = noChangeExcess;
             }
         }
         var crossing = now.minus(excess);
         var episode = overdue.get(key);
+        if (episode != null && !episode.occurrence().equals(occurrence)) {
+            release(key);
+            episode = null;
+        }
         var since = episode == null ? crossing : episode.hold().since();
         var hold = hold(view, wait, cause, waitedSince, lastChange, since,
                 new Effective(effectiveNoChange, effectiveWait));
         if (episode == null) {
             auditSink.append(overdueRecord(hold));
-            overdue.put(key, new Episode(hold, false));
+            overdue.put(key, new Episode(hold, false, occurrence));
             announcePending(key);
         } else if (episode.cause() != cause || !episode.hold().equals(hold)) {
-            overdue.put(key, new Episode(hold, episode.announced()));
+            overdue.put(key, new Episode(hold, episode.announced(), occurrence));
             announcePending(key);
         }
         return new Activity(hold);
+    }
+
+    private static boolean reached(Duration elapsed, Duration expected, long factor) {
+        return elapsed.dividedBy(factor).compareTo(expected) >= 0;
     }
 
     /**
@@ -492,7 +500,7 @@ public final class OverdueWaitDetector {
         }
         operator.holdOpened(episode.hold());
         overdue.computeIfPresent(key, (ignored, current) -> current == episode
-                ? new Episode(current.hold(), true)
+                ? new Episode(current.hold(), true, current.occurrence())
                 : current);
     }
 
@@ -571,7 +579,7 @@ public final class OverdueWaitDetector {
     private record Effective(Duration noChange, Duration longRunning) {
     }
 
-    private record Episode(Hold hold, boolean announced) {
+    private record Episode(Hold hold, boolean announced, String occurrence) {
 
         private Episode {
             Objects.requireNonNull(hold, "hold");

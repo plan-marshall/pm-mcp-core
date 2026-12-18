@@ -9,7 +9,10 @@
  */
 package de.planmarshall.runtime.start;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * The acts of the hold {@code overdue} (State Catalogue § Holds and Their Acts; PLAN-CL-19 D4): {@code observe_now}
@@ -22,11 +25,31 @@ import java.util.Objects;
  */
 public final class OverdueActs {
 
+    private enum Act {
+        OBSERVE_NOW("observe_now"),
+        CANCEL_RUN("cancel_run");
+
+        private final String wireName;
+
+        Act(String wireName) {
+            this.wireName = wireName;
+        }
+
+        static Optional<Act> of(String name) {
+            return Arrays.stream(values()).filter(act -> act.wireName.equals(name)).findFirst();
+        }
+    }
+
     /** The act name that makes the wait observe what it awaits at once. */
-    public static final String OBSERVE_NOW = "observe_now";
+    public static final String OBSERVE_NOW = Act.OBSERVE_NOW.wireName;
 
     /** The act name that cancels the runs of the head. */
-    public static final String CANCEL_RUN = "cancel_run";
+    public static final String CANCEL_RUN = Act.CANCEL_RUN.wireName;
+
+    /** @return the acts of the hold {@code overdue}, in the order the catalogue lists them */
+    static List<String> offeredActions() {
+        return Arrays.stream(Act.values()).map(act -> act.wireName).toList();
+    }
 
     private final WaitObservation observation;
     private final RunCancelPort cancel;
@@ -52,11 +75,15 @@ public final class OverdueActs {
     public HoldActs.Outcome act(HoldActs.ActRequest request, Hold presented) {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(presented, "presented");
-        return switch (request.act()) {
+        var act = Act.of(request.act());
+        if (act.isEmpty()) {
+            return new HoldActs.Outcome.Refused("act_not_offered",
+                    "a hold of kind overdue offers " + String.join(" and ", offeredActions()) + ", not "
+                            + request.act());
+        }
+        return switch (act.get()) {
             case OBSERVE_NOW -> observeNow(request, presented);
             case CANCEL_RUN -> cancelRun(request, presented);
-            default -> new HoldActs.Outcome.Refused("act_not_offered",
-                    "a hold of kind overdue offers observe_now and cancel_run, not " + request.act());
         };
     }
 
@@ -64,6 +91,7 @@ public final class OverdueActs {
         var result = observation.observeNow(WaitObservation.Request.builder()
                 .scopeType(presented.scopeType().wireName())
                 .scopeId(presented.scopeId())
+                .holdId(presented.holdId())
                 .waitId(waitId(presented))
                 .reason(request.reason())
                 .channel(request.channel())
@@ -83,6 +111,7 @@ public final class OverdueActs {
         var result = cancel.cancelRuns(RunCancelPort.Request.builder()
                 .scopeType(presented.scopeType().wireName())
                 .scopeId(presented.scopeId())
+                .holdId(presented.holdId())
                 .waitId(waitId(presented))
                 .reason(request.reason())
                 .channel(request.channel())

@@ -364,9 +364,9 @@ the status gains no member. `OverdueNeedsOperator` implements `NeedsOperatorSour
 open holds, contributing one entry with the count and the address of the first, and none at zero. The acts
 `observe_now` (the wait observes what it awaits at once through the `WaitObservation` port) and `cancel_run`
 (confirmed first; cancels the runs of the head through the `RunCancelPort` port) are offered beside the scope's
-cancel, audited with channel and device, and answered with the hold as it then stands; the route of the wait is
-unchanged until an act is taken. The provider adapters of the two ports and the endpoints are owed to
-`plan-marshall-mcp`
+cancel, audited with channel and device, and answered with the hold as it then stands; both port requests carry the
+scope and the `holdId` of the episode the operator acted on; the route of the wait is unchanged until an act is
+taken. The provider adapters of the two ports and the endpoints are owed to `plan-marshall-mcp`
 (link:../adr/runtime-start/032-the-overdue-hold-is-derived-beside-the-stall.adoc[ADR runtime-start/032]).
 
 [#_holds_and_their_acts]
@@ -438,8 +438,8 @@ the baseline a second time; a swallowed report hand-off logs WARN
 `accept-edit`/`rebaseline` per cause, for `overdue` `observe_now`/`cancel_run` (built over the `WaitObservation` and
 `RunCancelPort` ports by `OverdueActs`; the provider adapters are owed to `plan-marshall-mcp`), for `held` `retry`
 beside the item's own acts (the clients'), for `landing_failed` `retry` and where relevant `give_up`, and for every hold
-of a plan or epic `cancel`; the names offered and dispatched are the constants of `HoldActs` and `OverdueActs`, so the
-two paths cannot drift. The acts whose seam is not built here (`condition`'s reason-named dialogues, `held`'s item
+of a plan or epic `cancel`; the names offered and dispatched derive from the act sets of `HoldActs` and `OverdueActs`
+(the overdue actions from one enum population), so the two paths cannot drift. The acts whose seam is not built here (`condition`'s reason-named dialogues, `held`'s item
 acts, `landing_failed`) are refused `seam_owed` until their seams land; the endpoints, verbs and renderings are
 `plan-marshall-mcp`'s and `pm-mcp-clients`' (link:../adr/runtime-start/030-one-hold-record-and-one-act-surface.adoc[ADR 030]).
 

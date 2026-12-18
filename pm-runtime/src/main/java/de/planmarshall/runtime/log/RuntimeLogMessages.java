@@ -1434,8 +1434,9 @@ public final class RuntimeLogMessages {
                 .build();
 
         /**
-         * Logged when handing the {@code plan.hold_released} report of a released hold to the report sink failed; the
-         * report stays pending and is retried on the next act. Names the scope and the failure's message.
+         * Logged when handing the {@code plan.hold_released} report of a released hold to the report sink failed. For
+         * a non-stalled hold the report stays pending and is retried on the next act; a stalled hold's detector
+         * reports the release again. Names the scope and the failure's message.
          * <p>
          * The component is {@code HoldActs}.
          */

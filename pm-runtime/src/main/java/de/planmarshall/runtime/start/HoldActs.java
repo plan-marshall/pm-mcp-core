@@ -336,36 +336,42 @@ public final class HoldActs {
         PlanPauseRecord.requireSource(request.channel().wireName(), request.deviceId());
         flushPendingReports();
         var presented = request.hold();
+        Routed routed;
         try {
             var standing = current(presented);
             if (standing.isEmpty() || !standing.get().holdId().equals(presented.holdId())) {
                 return new Outcome.Released();
             }
-            var routed = dispatch(request, presented);
-            if (routed.outcome() instanceof Outcome.Refused) {
-                if (!routed.audited()) {
-                    auditAct(request, presented, false);
-                }
-                return routed.outcome();
-            }
-            if (!routed.acted()) {
-                return routed.outcome();
-            }
-            if (!routed.audited()) {
-                auditAct(request, presented, !(routed.outcome() instanceof Outcome.StillHeld));
-            }
-            if (routed.outcome() instanceof Outcome.StillHeld held) {
-                return held;
-            }
-            var answer = answerAfter(presented);
-            if (answer instanceof Outcome.Released) {
-                reportReleased(request, presented);
-            }
-            return answer;
+            routed = dispatch(request, presented);
         } catch (StoreRefusal | UncheckedIOException e) {
             auditAct(request, presented, false);
             return refused(STORE_UNREADABLE, detailOf(e));
         }
+        if (routed.outcome() instanceof Outcome.Refused) {
+            if (!routed.audited()) {
+                auditAct(request, presented, false);
+            }
+            return routed.outcome();
+        }
+        if (!routed.acted()) {
+            return routed.outcome();
+        }
+        if (!routed.audited()) {
+            auditAct(request, presented, !(routed.outcome() instanceof Outcome.StillHeld));
+        }
+        if (routed.outcome() instanceof Outcome.StillHeld held) {
+            return held;
+        }
+        Outcome answer;
+        try {
+            answer = answerAfter(presented);
+        } catch (StoreRefusal | UncheckedIOException e) {
+            return new Outcome.StillHeld(presented, presented.cause());
+        }
+        if (answer instanceof Outcome.Released) {
+            reportReleased(request, presented);
+        }
+        return answer;
     }
 
     private static String detailOf(Exception e) {
@@ -609,7 +615,7 @@ public final class HoldActs {
             }
             var stale = staleEnrolment(held);
             if (stale.isPresent()) {
-                return new Routed(refused(REBASELINE_STALE, stale.get()), false);
+                return new Routed(stale.get(), false);
             }
             try {
                 enrolments.rebaseline();
@@ -633,7 +639,7 @@ public final class HoldActs {
             }
             var stale = staleStore(scope, held);
             if (stale.isPresent()) {
-                return new Routed(refused(REBASELINE_STALE, stale.get()), false);
+                return new Routed(stale.get(), false);
             }
             List<ScopeIntegrity.Verification> verifications;
             try {
@@ -663,29 +669,32 @@ public final class HoldActs {
         return new Routed(outcome, audited, acted);
     }
 
-    /** @return why the store no longer holds what the cause showed, empty while it still matches */
-    private Optional<String> staleStore(JournalScope scope, WorkflowStatus.Integrity held) {
+    /** @return the refusal when the store no longer matches the cause or cannot be read, empty while it matches */
+    private Optional<Outcome.Refused> staleStore(JournalScope scope, WorkflowStatus.Integrity held) {
         try {
             var content = readIfExists(scope.resolve(held.store()));
             if (staleContent(held, content)) {
-                return Optional.of(THE_PART + held.store() + DIFFERS_FROM_SHOWN);
+                return Optional.of(new Outcome.Refused(REBASELINE_STALE,
+                        THE_PART + held.store() + DIFFERS_FROM_SHOWN));
             }
             return Optional.empty();
         } catch (IOException | IllegalArgumentException e) {
-            return Optional.of(THE_PART + held.store() + "' cannot be read: " + detailOf(e));
+            return Optional.of(new Outcome.Refused(STORE_UNREADABLE,
+                    THE_PART + held.store() + "' cannot be read: " + detailOf(e)));
         }
     }
 
-    /** @return why the enrolment file no longer holds what the cause showed, empty while it still matches */
-    private Optional<String> staleEnrolment(WorkflowStatus.Integrity held) {
+    /** @return the refusal when the enrolment no longer matches the cause or cannot be read, empty while it matches */
+    private Optional<Outcome.Refused> staleEnrolment(WorkflowStatus.Integrity held) {
         Optional<byte[]> content;
         try {
             content = readIfExists(base.resolve("enrolments").resolve(held.store()));
         } catch (IOException e) {
-            return Optional.of(THE_PART + held.store() + "' cannot be read: " + detailOf(e));
+            return Optional.of(new Outcome.Refused(STORE_UNREADABLE,
+                    THE_PART + held.store() + "' cannot be read: " + detailOf(e)));
         }
         return staleContent(held, content)
-                ? Optional.of(THE_PART + held.store() + DIFFERS_FROM_SHOWN)
+                ? Optional.of(new Outcome.Refused(REBASELINE_STALE, THE_PART + held.store() + DIFFERS_FROM_SHOWN))
                 : Optional.empty();
     }
 

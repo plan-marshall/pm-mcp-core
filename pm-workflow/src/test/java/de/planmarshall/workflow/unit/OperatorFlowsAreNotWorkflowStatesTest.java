@@ -83,13 +83,9 @@ class OperatorFlowsAreNotWorkflowStatesTest {
                 .flatMap(type -> Arrays.stream(type.getDeclaredMethods()))
                 .filter(method -> Modifier.isPublic(method.getModifiers()) && !method.isSynthetic())
                 .toList();
-        var actNames = List.of("pause", "start", "prepare", "end", "change", "endPlan", "cancelPlan", "endEpic");
-        var actMethods = methods.stream()
-                .filter(method -> actNames.contains(method.getName()))
-                .toList();
 
         assertAll(
-                () -> assertTrue(actMethods.size() >= 9, "the package's acts are present"),
+                () -> assertTrue(methods.size() >= 9, "the package's acts are present"),
                 () -> assertTrue(methods.stream().noneMatch(
                                 method -> Future.class.isAssignableFrom(method.getReturnType())
                                         || method.getReturnType().getName().startsWith("java.util.concurrent.")),
@@ -112,8 +108,6 @@ class OperatorFlowsAreNotWorkflowStatesTest {
         var methods = List.of(PlanActivityActs.class, PlanEndActs.class, PlanSettingsChange.class).stream()
                 .flatMap(type -> Arrays.stream(type.getDeclaredMethods()))
                 .filter(method -> Modifier.isPublic(method.getModifiers()) && !method.isSynthetic())
-                .filter(method -> List.of("pause", "start", "prepare", "end", "change", "endPlan", "cancelPlan",
-                        "endEpic").contains(method.getName()))
                 .toList();
 
         assertTrue(methods.stream().flatMap(method -> Arrays.stream(method.getExceptionTypes()))

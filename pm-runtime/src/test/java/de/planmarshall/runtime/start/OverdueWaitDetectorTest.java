@@ -300,6 +300,18 @@ class OverdueWaitDetectorTest {
                             "the same episode keeps its start instant"),
                     () -> assertEquals(1, records.size(), "no second record is appended for the new cause"));
         }
+
+        @Test
+        @DisplayName("an expected duration whose threshold overflows is not overdue and throws nothing")
+        void overflowExpectedDurationNeverThrows() {
+            var detector = detector();
+            var expected = Duration.ofSeconds(Long.MAX_VALUE);
+
+            var activity = detector.detect(view(planStatus()),
+                    waitFixture(expected, 0, 0, Duration.ZERO), at());
+
+            assertNull(activity.hold(), "an unbounded expected duration is never overdue");
+        }
     }
 
     @Nested
@@ -427,6 +439,34 @@ class OverdueWaitDetectorTest {
                     () -> assertNotNull(still.hold(), "the long_running hold stands while the wait continues"),
                     () -> assertNull(ended.hold(), "the end of the wait clears the hold"),
                     () -> assertEquals(1, released.size(), "the end of the wait announces the release"));
+        }
+
+        @Test
+        @DisplayName("a scope entering a different wait with no intervening read releases the old and records the new")
+        void differentWaitStartsNewEpisode() {
+            var detector = detector();
+            var planId = RuntimeGenerators.planIds().next();
+            var expected = expected();
+            var threshold = expected.multipliedBy(OverdueWaitDetector.OVERDUE_FACTOR).toSeconds();
+            var now = at();
+            var firstStatus = planStatus().scopeId(planId).state("finalize.watch-ci").build();
+            var secondStatus = planStatus().scopeId(planId).state("finalize.watch-review").build();
+
+            var first = detector.detect(view(firstStatus),
+                    waitFixture(expected, threshold, threshold, Duration.ZERO), now);
+            var second = detector.detect(view(secondStatus),
+                    waitFixture(expected, threshold, threshold, Duration.ZERO), now.plusSeconds(1));
+
+            assertAll(
+                    () -> assertEquals("finalize.watch-ci", first.hold().awaited().id(),
+                            "the first wait keeps its awaited id"),
+                    () -> assertEquals("finalize.watch-review", second.hold().awaited().id(),
+                            "the second wait names its awaited id"),
+                    () -> assertFalse(first.hold().holdId().equals(second.hold().holdId()),
+                            "the new wait gets its own hold id"),
+                    () -> assertEquals(1, released.size(), "the old episode is released"),
+                    () -> assertEquals(2, opened.size(), "each wait is announced once"),
+                    () -> assertEquals(2, records.size(), "the new wait appends its own record"));
         }
 
         @Test

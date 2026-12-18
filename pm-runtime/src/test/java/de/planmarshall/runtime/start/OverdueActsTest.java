@@ -27,6 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -116,8 +118,8 @@ class OverdueActsTest {
     @DisplayName("observe_now calls the observation port once, audited with channel and device, and answers the hold")
     void observeNowCallsPortAndAnswersHold() {
         var hold = overdueHold();
-        var expected = WaitObservation.Request.builder().scopeType("plan").scopeId(PLAN).waitId(WAIT_ID)
-                .reason(REASON).channel(ScopeEnd.Channel.CLI).build();
+        var expected = WaitObservation.Request.builder().scopeType("plan").scopeId(PLAN).holdId(hold.holdId())
+                .waitId(WAIT_ID).reason(REASON).channel(ScopeEnd.Channel.CLI).build();
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
         expect(observation.observeNow(eq(expected))).andReturn(WaitObservation.Result.observed()).once();
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
@@ -135,6 +137,30 @@ class OverdueActsTest {
                 () -> assertEquals("cli", events.getValue().details().get("channel"), "cli channel is audited"),
                 () -> assertEquals(OverdueActs.OBSERVE_NOW, events.getValue().details().get("act"),
                         "the audit names observe_now"));
+        verify(currentHolds, observation, cancel, audit);
+    }
+
+    @Test
+    @DisplayName("a refresh failure after a successful act keeps the success audit and answers still held")
+    void refreshFailureAfterPerformKeepsSuccessAudit() {
+        var hold = overdueHold();
+        expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
+        expect(observation.observeNow(anyObject())).andReturn(WaitObservation.Result.observed()).once();
+        expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN))
+                .andThrow(new UncheckedIOException(new IOException("hold read unavailable"))).once();
+        Capture<AuditEvent> events = newCapture(CaptureType.ALL);
+        audit.append(capture(events));
+        expectLastCall().once();
+        replay(currentHolds, observation, cancel, audit);
+
+        var outcome = acts().act(request(hold, OverdueActs.OBSERVE_NOW, false, null));
+
+        var held = assertInstanceOf(HoldActs.Outcome.StillHeld.class, outcome,
+                "the performed act answers still held");
+        assertAll(
+                () -> assertEquals(Hold.Cause.NO_CHANGE, held.cause(), "the answer keeps the presented cause"),
+                () -> assertEquals(AuditEvent.OUTCOME_SUCCEEDED, events.getValue().outcome(),
+                        "only the success audit is written"));
         verify(currentHolds, observation, cancel, audit);
     }
 
@@ -159,8 +185,8 @@ class OverdueActsTest {
     void confirmedCancelRunCallsPort() {
         var hold = overdueHold();
         var device = "dev-" + Generators.strings("0123456789abcdef", 12, 12).next();
-        var expected = RunCancelPort.Request.builder().scopeType("plan").scopeId(PLAN).waitId(WAIT_ID)
-                .reason(REASON).channel(ScopeEnd.Channel.WEB).deviceId(device).build();
+        var expected = RunCancelPort.Request.builder().scopeType("plan").scopeId(PLAN).holdId(hold.holdId())
+                .waitId(WAIT_ID).reason(REASON).channel(ScopeEnd.Channel.WEB).deviceId(device).build();
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
         expect(cancel.cancelRuns(eq(expected))).andReturn(RunCancelPort.Result.cancelled()).once();
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();

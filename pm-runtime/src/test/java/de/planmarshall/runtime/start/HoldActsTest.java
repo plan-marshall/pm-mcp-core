@@ -1370,6 +1370,32 @@ class HoldActsTest {
     }
 
     @Test
+    @DisplayName("accept-edit refuses a store that cannot be read as store_unreadable, not as stale")
+    void acceptEditUnreadableStoreRefusedUnreadable() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        var acts = storeActs(git, enrol);
+        var recorded = "recorded-content".getBytes(StandardCharsets.UTF_8);
+        var tampered = "tampered-content".getBytes(StandardCharsets.UTF_8);
+        var scope = commitBreachedPlan(PLAN, List.of(storeCause(recorded, tampered)), tampered);
+        var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
+        Files.delete(scope.resolve(STORE));
+        Files.createDirectory(scope.resolve(STORE));
+        replay(git, enrol);
+
+        var outcome = acts.act(integrityRequest(hold, "accept-edit", Map.of("store", STORE), true));
+
+        var refused = assertInstanceOf(HoldActs.Outcome.Refused.class, outcome,
+                "the unreadable store is refused, not thrown");
+        assertAll(
+                () -> assertEquals("store_unreadable", refused.refusal(),
+                        "the refusal names the unreadable store"),
+                () -> assertFalse(refused.detail().isBlank(), "the refusal carries its reason"),
+                () -> assertTrue(conditionOf(scope).isPresent(), "the hold stands after the refusal"));
+        verify(git, enrol);
+    }
+
+    @Test
     @DisplayName("a StoreRefusal from the rebaseline answers a refusal and keeps the hold standing")
     void acceptEditStoreRefusalAnswersRefusal() throws Exception {
         GitBaseline git = createMock(GitBaseline.class);
