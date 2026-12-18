@@ -473,6 +473,39 @@ class ProjectUnitLoaderTest {
             assertRefused(result, UnitFinding.Kind.PIPELINE, PipelineRule.ORDER_UNIQUE.name(),
                     configPath(mutation.file()), mutation.lineOf("state finalize.merge\n"));
         }
+
+        @Test
+        @DisplayName("validates the finalize pipeline when the plan unit is inherited")
+        void pipelineViolationWithInheritedPlan() throws Exception {
+            var mutation = new UnitFixtures.Mutation("the merge state completes the project step",
+                    UnitFixtures.FINALIZE_FILE,
+                    "        merged -> finalize.land\n            completes default:branch-cleanup as done",
+                    "        merged -> finalize.land\n            completes default:branch-cleanup as done\n"
+                            + "            completes " + UnitFixtures.PROJECT_STEP + " as done");
+            UnitFixtures.writeProject(seed, project, mutation);
+            Files.delete(project.resolve(configPath(UnitFixtures.UNIT_FILES.getFirst())));
+
+            var result = UnitFixtures.load(projectId, project,
+                    List.of(UnitFixtures.projectStep(UnitFixtures.PROJECT_STEP, 70)), Set.of(UnitFixtures.PROJECT_STEP));
+
+            assertRefused(result, UnitFinding.Kind.PIPELINE, PipelineRule.ORDER_UNIQUE.name(),
+                    configPath(mutation.file()), mutation.lineOf("state finalize.merge\n"));
+        }
+
+        @Test
+        @DisplayName("checks the inherited plan graph for graph-wide invariants")
+        void inheritedPlanRunsGraphInvariants() throws Exception {
+            var mutation = new UnitFixtures.Mutation("phase-4-plan adds a direct commit", "phase-4-plan.pmwf",
+                    "state plan.derive\n    auto test.proceed\n        done -> plan.qgate",
+                    "state plan.derive\n    auto git.stage-and-commit\n        committed -> plan.qgate");
+            UnitFixtures.writeProject(seed, project, mutation);
+            Files.delete(project.resolve(configPath(UnitFixtures.UNIT_FILES.getFirst())));
+
+            var result = UnitFixtures.load(projectId, project, List.of(), Set.of());
+
+            assertRefused(result, UnitFinding.Kind.INVARIANT, InvariantId.INV_EXEC_2.wireId(),
+                    configPath(mutation.file()), mutation.lineOf("state plan.derive"));
+        }
     }
 
     @Nested
@@ -569,17 +602,18 @@ class ProjectUnitLoaderTest {
     class UnreadableUnits {
 
         @Test
-        @DisplayName("a missing unit is refused and never replaced by the default unit")
+        @DisplayName("a missing project unit loads clean and defers to the machine or compiled level")
         void missingUnit() throws Exception {
             UnitFixtures.writeProject(seed, project);
             Files.delete(project.resolve(configPath(InvariantFixtures.REPLAN_FILE)));
 
             var result = UnitFixtures.load(projectId, project, List.of(), Set.of());
 
-            assertRefused(result, UnitFinding.Kind.MISSING, UnitFinding.UNIT_MISSING,
-                    configPath(InvariantFixtures.REPLAN_FILE), 0);
-            assertFalse(result.units().containsKey("replan"),
-                    "a missing unit is never replaced by its default");
+            assertAll(
+                    () -> assertTrue(result.isVerified(), "an absent project copy is no finding"),
+                    () -> assertEquals(List.of(), result.findings(), "the load reports no finding"),
+                    () -> assertFalse(result.units().containsKey("replan"),
+                            "the project result holds only the units it changes"));
         }
 
         @Test

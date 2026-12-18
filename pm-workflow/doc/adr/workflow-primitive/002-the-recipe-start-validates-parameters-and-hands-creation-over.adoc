@@ -1,0 +1,56 @@
+= ADR 002: The Recipe Start Validates Parameters and Hands Creation Over
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-18
+
+== Context
+
+State Catalogue § Recipe Choice and `start.recipe-create` require the recipe choice to validate the chosen recipe's
+parameters against its own `parameters_schema` and the server-resolved `x-pm-options` lists, to refuse a parameter with
+no option with its reason, to gather a request-scoped recipe's sources like a plan without a chat, and to derive the
+unchangeable plan id `recipe-{recipe_key}-{yyyy-mm-dd-hh-mm-ss}` in UTC while the title stays changeable. The creation
+must re-check that the recipe is still unchanged, the id is free and the start gate holds, and must build no write
+order of its own — the creation belongs to the scope-creation sequence of `PLAN-CL-82`.
+
+== Decision
+
+`RecipeStart` in `workflow.primitive` is the pure recipe-start logic. `planId` renders the UTC recipe plan id and pins
+its grammar; `choose` resolves the recipe from the offered set and returns `RecipeChosen`, `RequestScoped` (no chat),
+`NeedsParameters` or `Refused`. `provideParameters` validates a JSON object against the recipe's schema (type and type
+arrays, schema defaults applied, required, additional properties, enum/const by JSON equality, length in code points,
+unanchored pattern, numeric bounds and multipleOf, array bounds, uniqueItems and items, object constraints without
+properties, resolved `x-pm-options` values, and every declared option set checked even for an omitted optional
+parameter); a violation is `invalid_link_args` naming the parameter and the rule, and an option list that resolves
+nothing is `parameter_no_option` with the parameter and option set named.
+
+`create` re-checks the recipe digest over the descriptor and workflow text, the derived plan id through
+`PlanLocationPort`, the `StartGate` decision and the parameters, returning a `CreationResult` refusal with its cause
+and calling no port on a refusal. When every check holds it calls `RecipePlanCreationPort.create` once with the entry,
+key, effective parameters, derived id and title and maps the answer. The port is declared in `core.spi`; the assembly
+wires the sequence and tests double it with EasyMock.
+
+== Alternatives Considered
+
+1. *Build the creation write order in this class.* Rejected: `PLAN-CL-82` owns `CreateScopeSequence`, and two write
+   orders would drift.
+2. *Treat an empty option list as an empty enum.* Rejected: the operator would see a recipe that cannot run with no
+   reason; the refusal names the parameter and the option set.
+
+== Consequences
+
+A refused start writes nothing and calls the port no time. The plan id and title are separated: the id is derived and
+unchangeable, the title arrives from the operator. The schema walk is a closed, dependency-free subset sufficient for
+the recipe parameter schemas the server admits; `RecipeDescriptorCodec` refuses any keyword outside the subset at
+descriptor load, so no constraint is silently ignored.
+
+== Source
+
+* Plan `PLAN-CL-62`, Deliverable 5.
+* State Catalogue § Recipe Choice, `start.recipe-create`.
+* Domain Extensions § A Recipe Is a Workflow, Recipe Plan ID and Recipe Parameters.

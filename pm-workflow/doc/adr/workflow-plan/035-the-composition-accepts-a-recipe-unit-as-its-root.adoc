@@ -1,0 +1,50 @@
+= ADR 035: The Composition Accepts a Recipe Unit as the Plan's Root
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-18
+
+== Context
+
+Domain Extensions § A Recipe Is a Workflow makes a recipe's workflow the process of its plan: its own harvest and
+outline phases first, then the plan's shared `plan`, `execute`, `sanity-check` and `finalize`. `PlanInstanceComposer`
+hard-coded the default plan unit as the invariant reference (`CompiledInvariants` looks the reference up by the composed
+unit id `plan`), so a recipe template could not compose. The shared phases must still be checked against the settings
+the plan gives every version, while the recipe's own states are checked against the recipe template itself.
+
+== Decision
+
+When the request template's type is `recipe`, the composer composes it in place of the plan unit: the composed unit
+keeps the id `plan`, the header's template reference names the recipe's level, and `CompiledInvariants.check(unit,
+reference, ...)` receives the recipe template as the reference. The general invariants and the plan-wide checks remain
+applicable to the `plan` instance; a phase invariant applies when the recipe's composed graph carries that phase, so
+the `init`, `refine` and `outline` phases a recipe replaces are not required of it while the shared `plan`, `execute`
+and `finalize` invariants and `INV-REM-5` remain checked. The reference's call graph is expanded over the request's
+sub-units so the checks compare the same call-resolved graph. The
+empty-harvest event composes the post-run-only version through the shipped `post-run-empty-harvest` rule, pruning every
+phase 6 step below order 900 with reason `empty_harvest`. The static verifier refuses a call whose callee is a recipe
+under `SUBWORKFLOW_CALL_CONTRACT`; the shipped default units contain no such call.
+
+== Alternatives Considered
+
+1. *Register a recipe template as a default unit under the composed id `plan`.* Rejected: it would overwrite the plan
+   unit reference for subsequent plan compositions.
+2. *Skip compiled-invariant verification for a recipe.* Rejected: a recipe is verified like every unit of its level;
+   only the reference and the applicable invariants differ.
+
+== Consequences
+
+A recipe's harvest and outline phases lead the composed instance and the plan's shared phases follow, bound to the plan
+axes like every plan. A recipe cannot call another recipe, and the plan's general workflow cannot route into one. The
+existing plan composition path is unchanged.
+
+== Source
+
+* Plan `PLAN-CL-62`, Deliverable 4.
+* Domain Extensions § A Recipe Is a Workflow.
+* Workflow DSL § Plan Instance, Composition Rules; § Static AST Verification Rules (Rule 6).

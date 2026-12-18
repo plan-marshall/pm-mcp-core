@@ -50,6 +50,7 @@ import de.planmarshall.workflow.ast.StateMigration;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.StepCompletion;
 import de.planmarshall.workflow.ast.UnitFrontmatter;
+import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.ast.WorkflowScope;
 import de.planmarshall.workflow.setup.MachineOnboarding;
@@ -1576,6 +1577,15 @@ public final class WorkflowValidator {
                     continue;
                 }
                 var callee = calleeOpt.get();
+                if (callee.frontmatter().type() == UnitType.RECIPE) {
+                    violations.add(Violation.builder()
+                            .rule(VerificationRule.SUBWORKFLOW_CALL_CONTRACT)
+                            .stateId(state.id())
+                            .location(state.location())
+                            .message("the state '%s' calls the recipe workflow '%s'; a plan's general workflow routes into no recipe"
+                                    .formatted(state.id(), callee.id()))
+                            .build());
+                }
                 if (callee.scope() != WorkflowScope.SUBWORKFLOW) {
                     violations.add(Violation.builder()
                             .rule(VerificationRule.SUBWORKFLOW_CALL_CONTRACT)

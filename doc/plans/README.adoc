@@ -118,10 +118,10 @@ and the labels check over the shipped descriptors; owed outside to `plan-marshal
 |`epic-ledger-records`; `project-onboarding-unit`; `start-source-intake` (coupling: its rate limits, documents copy or move, source directory and move at creation, screening, failing closed, and claimed lesson build on the setup gate, the sources as a list, and the other sources built here; recorded on this edge, not as a reverse dependency)
 |Milestones 7, 10, and 12; the client work of `pm-mcp-clients`
 
-|link:recipe-workflows.adoc[`recipe-workflows`]
+|`recipe-workflows`
 |A recipe is a workflow
-|`open`
-|`phase-sub-workflows` (the default units as phase sub-workflows); `start-from-clients`
+|`done`
+|nothing
 |Milestone 7; the client work of `pm-mcp-clients`
 
 |link:chat.adoc[`chat`]
@@ -229,7 +229,7 @@ and the labels check over the shipped descriptors; owed outside to `plan-marshal
 |link:process-designer.adoc[`process-designer`]
 |Designing a plan's process: the machine level of workflow units and its precedence, the validation with its composition dry-run, placing and removing at machine and project level (the project's as a short landing) with their audit, the catalogue of building blocks
 |`open`
-|`phase-sub-workflows` (the default units as phase sub-workflows); `recipe-workflows`; `start-source-intake` (the short landings)
+|`phase-sub-workflows` (the default units as phase sub-workflows); `start-source-intake` (the short landings)
 |Milestone 11; the client work of `pm-mcp-clients`
 
 |link:cleanup.adoc[`cleanup`]

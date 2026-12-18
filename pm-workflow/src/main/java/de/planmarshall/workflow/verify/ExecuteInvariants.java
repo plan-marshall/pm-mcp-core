@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 
 import de.planmarshall.workflow.ast.CallValue;
+import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.verify.CompiledInvariants.Check;
@@ -167,6 +168,9 @@ final class ExecuteInvariants {
                 context.reportState(id, state, "the state '%s' commits with '%s' instead of calling '%s'"
                         .formatted(state.id(), COMMIT_PRIMITIVE, CompiledInvariants.GIT_UNIT));
             }
+        }
+        if (!context.expandedUnits().containsKey(Phase.EXECUTE.unitId())) {
+            return;
         }
         context.requirePresent(id, DELIVERABLE_BUILD);
         context.requireDominance(id, DELIVERABLE_BUILD, EXIT_BARRIER);

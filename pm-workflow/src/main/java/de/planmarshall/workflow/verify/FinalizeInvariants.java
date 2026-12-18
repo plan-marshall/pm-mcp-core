@@ -159,6 +159,9 @@ final class FinalizeInvariants {
     private static void pushBarrier(Context context) {
         var id = InvariantId.INV_FIN_4;
         reportSelfPushes(context);
+        if (!context.expandedUnits().containsKey(Phase.FINALIZE.unitId())) {
+            return;
+        }
         var prePullRequestModes = prePullRequestModes(context);
         for (var state : context.states()) {
             if (isCommitCall(state) && !PUSH_BARRIER.equals(state.id())) {
