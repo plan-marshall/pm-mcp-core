@@ -127,6 +127,7 @@ class ChangeLedgerRowStepTest {
                 .budgetSeconds(600)
                 .budgetDerivation(new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null))
                 .argvDigest(digest()).status(Status.ENDED).fate(fate).outcomeRow(7).confinement(Confinement.UNAVAILABLE)
+                .egress(JobRecord.Egress.UNENFORCED)
                 .createdAt(createdAt).spawnedAt(createdAt).endedAt(createdAt.plusSeconds(60)).childWallMs(59_000L)
                 .exitCode(0L).clampedValues(List.of()).build();
     }

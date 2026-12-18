@@ -194,7 +194,11 @@ class LeaseRecoveryStepTest {
                 .budgetSeconds(Generators.integers(300, 3_600).next())
                 .budgetDerivation(new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null))
                 .argvDigest(hex(64)).confinement(Confinement.UNAVAILABLE).createdAt(now).clampedValues(List.of());
-        return worker ? builder.worker(WORKER).egress(Egress.UNENFORCED).gitMetadata(GitMetadata.UNENFORCED) : builder;
+        if (worker) {
+            return builder.worker(WORKER).egress(Egress.UNENFORCED).gitMetadata(GitMetadata.UNENFORCED);
+        }
+        return kind == JobId.Kind.BUILD || kind == JobId.Kind.PROJECT_SCRIPT ? builder.egress(Egress.UNENFORCED)
+                : builder;
     }
 
     /** @return the record of a worker that waits for a slot: it is running and no process started for it */

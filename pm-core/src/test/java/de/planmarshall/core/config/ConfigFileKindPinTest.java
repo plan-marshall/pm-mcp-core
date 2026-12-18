@@ -53,6 +53,9 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code missed_sources} in place under {@code format_version: 1}; no record of the old shape is shipped, because the
  * daemon does not grade yet. The two schemas of the corpus sources left {@code pm-core} for the repository
  * {@code pm-mcp-verification} (ADR 001 of that repository, which supersedes ADR 036).</li>
+ * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds the worker endpoints, profile source and digest,
+ * build egress and hosts, in place under {@code format_version: 1} per PLAN-CL-73 and R13; {@code lease-owner.schema.json}
+ * names the recording build in the entry description.</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -180,8 +183,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/intent.schema.json",
                 p("2ee188725d4423b4cc7342faa20d13ae6a6a5c32db8014a8863f6556c0447b56"));
         pins.put("de/planmarshall/core/store/job-record.schema.json",
-                a("pm-core/doc/adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc",
-                        "a2855e4e2b4116b4559d43bbdbd89f6c6be9f5ed1ff7bdc09d221fe813050995"));
+                a("pm-core/doc/adr/core-store/072-the-job-record-egress-is-a-nullable-enumeration.adoc",
+                        "d6e3a5516dcc9b4a6726582363b3af430e03d33f01635e0ea4e75cb0fc880ee9"));
         pins.put("de/planmarshall/core/store/landing-envelope.schema.json",
                 n("a landing envelope is a type plus codec, not a versioned file kind",
                         "7b12bc4c1491827304e32bf49fdcf153aefcebd463a2ed8b7d0880dc08ef1ba5"));
@@ -189,7 +192,7 @@ class ConfigFileKindPinTest {
                 p("99d5b820a3a9f4fdaac0768dd5faa0ccd16795fb4dcd945b0729b79658a52535"));
         pins.put("de/planmarshall/core/store/lease-owner.schema.json",
                 n("a lease owner is a type plus codec, not a versioned file kind",
-                        "cfe229eeb9df02304571a3854e872600dbb7525ee8002386c8341b38fbcc3d1d"));
+                        "a1106f25772c15efa65f6acc3280cf9f9c2359ff38d4a1ec49bc5d6094f09d7a"));
         pins.put("de/planmarshall/core/store/lesson-front-matter.schema.json",
                 p("0b63613010ed6c1824f2b6f11453035073aaa627f27ea3aa668b41c6f72b095a"));
         pins.put("de/planmarshall/core/store/message-event.schema.json",

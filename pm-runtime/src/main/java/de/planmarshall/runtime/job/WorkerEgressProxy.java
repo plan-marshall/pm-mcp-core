@@ -29,6 +29,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -37,9 +38,10 @@ import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 
 /**
- * The worker egress proxy (PM-SEC-5): the runtime's HTTP {@code CONNECT} proxy on a loopback port, one per worker
- * generation, that admits a tunnel only to a host and port of the harness profile's {@code headless.endpoints} and
- * refuses every other destination.
+ * The egress proxy (PM-SEC-5): the runtime's HTTP {@code CONNECT} proxy on a loopback port, one per worker generation
+ * and one per build or project-script job. It admits a tunnel only to a host and port of its allowlist (the harness
+ * profile's {@code headless.endpoints} for a worker, the enrolment's {@code egress_hosts} for a build job) and refuses
+ * every other destination; in record mode it admits every reachable destination and reports each admitted host.
  * <p>
  * The proxy matches the requested host by name before it resolves anything (ASCII case-insensitive, one trailing dot
  * removed, an IP literal compared as an address), resolves an admitted name through the {@link Resolver} seam and
@@ -152,24 +154,47 @@ public final class WorkerEgressProxy implements AutoCloseable {
     private final AuditSink audit;
     private final Resolver resolver;
     private final TunnelConnector connector;
+    private final boolean recordMode;
+    private final Consumer<String> admittedCallback;
+    private final Set<String> recordedAdmitted = ConcurrentHashMap.newKeySet();
     private final ServerSocket server;
     private final Set<Socket> open = ConcurrentHashMap.newKeySet();
     private final AtomicLong refused = new AtomicLong();
     private final Map<String, AtomicLong> refusedByDestination = new ConcurrentHashMap<>();
 
+    /** The seams through which the proxy resolves names and opens tunnels. */
+    record Connections(Resolver resolver, TunnelConnector connector) {
+
+        Connections {
+            Objects.requireNonNull(resolver, "resolver");
+            Objects.requireNonNull(connector, "connector");
+        }
+    }
+
+    /** The admission and reporting behavior of one proxy. */
+    private record Behavior(boolean recordMode, Consumer<String> admitted, boolean allowEmpty) {
+
+        Behavior {
+            Objects.requireNonNull(admitted, "admitted");
+        }
+    }
+
     /** The most destinations whose refusals are counted per destination; the shared count stays exact beyond it. */
     static final int MAX_REFUSED_DESTINATIONS = 64;
+    private final AtomicReference<@Nullable Thread> acceptor = new AtomicReference<>();
     private volatile boolean closed;
 
     private WorkerEgressProxy(String generationId, List<String> endpoints, Consumer<String> activity, AuditSink audit,
-            Resolver resolver, TunnelConnector connector, ServerSocket server) {
+            Connections connections, Behavior behavior, ServerSocket server) {
         this.generationId = generationId;
         this.endpoints = endpoints.stream().map(WorkerEgressProxy::endpointText).collect(Collectors.toUnmodifiableSet());
         this.admitted = endpoints.stream().map(Endpoint::parse).flatMap(Optional::stream).toList();
         this.activity = activity;
         this.audit = audit;
-        this.resolver = resolver;
-        this.connector = connector;
+        this.resolver = connections.resolver();
+        this.connector = connections.connector();
+        this.recordMode = behavior.recordMode();
+        this.admittedCallback = behavior.admitted();
         this.server = server;
     }
 
@@ -206,27 +231,67 @@ public final class WorkerEgressProxy implements AutoCloseable {
      */
     public static WorkerEgressProxy start(String generationId, List<String> endpoints, Consumer<String> activity,
             AuditSink audit, Resolver resolver, TunnelConnector connector) throws IOException {
+        return start(generationId, endpoints, activity, audit, new Connections(resolver, connector),
+                new Behavior(false, _ -> {
+                }, false));
+    }
+
+    /**
+     * Starts a proxy for a build job, optionally in record mode, which admits every reachable destination and reports
+     * each admitted {@code host:port} through {@code admitted}; the allowlist may be empty.
+     *
+     * @param generationId the job the proxy serves
+     * @param endpoints    the {@code host:port} destinations the proxy admits; may be empty
+     * @param activity     where a refused destination is recorded
+     * @param audit        where the {@code egress_refused} records are handed over
+     * @param recordMode   whether every reachable destination is admitted and recorded
+     * @param admitted     receives each admitted {@code host:port} once in record mode
+     * @return the started proxy
+     * @throws IOException if the loopback port cannot be bound
+     */
+    public static WorkerEgressProxy startForBuild(String generationId, List<String> endpoints,
+            Consumer<String> activity, AuditSink audit, boolean recordMode, Consumer<String> admitted)
+            throws IOException {
+        return start(generationId, endpoints, activity, audit, new Connections(SYSTEM_RESOLVER, DIRECT_CONNECTOR),
+                new Behavior(recordMode, admitted, true));
+    }
+
+    /**
+     * Starts a build job's proxy with the given resolver and connector, for a test that observes refusals and admitted
+     * destinations without opening a connection.
+     */
+    static WorkerEgressProxy startForBuild(String generationId, List<String> endpoints, Consumer<String> activity,
+            AuditSink audit, boolean recordMode, Consumer<String> admitted, Connections connections)
+            throws IOException {
+        return start(generationId, endpoints, activity, audit, connections, new Behavior(recordMode, admitted, true));
+    }
+
+    private static WorkerEgressProxy start(String generationId, List<String> endpoints, Consumer<String> activity,
+            AuditSink audit, Connections connections, Behavior behavior) throws IOException {
         Objects.requireNonNull(generationId, "generationId");
         Objects.requireNonNull(endpoints, "endpoints");
         Objects.requireNonNull(activity, "activity");
         Objects.requireNonNull(audit, "audit");
-        Objects.requireNonNull(resolver, "resolver");
-        Objects.requireNonNull(connector, "connector");
         if (generationId.isEmpty()) {
             throw new IllegalArgumentException("A proxy serves a generation");
         }
-        if (endpoints.isEmpty()) {
+        if (endpoints.isEmpty() && !behavior.allowEmpty()) {
             throw new IllegalArgumentException("A proxy admits at least one endpoint");
         }
         var server = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
-        var proxy = new WorkerEgressProxy(generationId, endpoints, activity, audit, resolver, connector, server);
-        Thread.startVirtualThread(proxy::accept);
+        var proxy = new WorkerEgressProxy(generationId, endpoints, activity, audit, connections, behavior, server);
+        proxy.acceptor.set(Thread.startVirtualThread(proxy::accept));
         return proxy;
     }
 
     /** @return the loopback port the proxy listens on */
     public int port() {
         return server.getLocalPort();
+    }
+
+    /** @return whether the proxy has been closed */
+    boolean isClosed() {
+        return closed;
     }
 
     /** @return the proxy's URL for {@code HTTPS_PROXY} and {@code HTTP_PROXY} */
@@ -288,7 +353,7 @@ public final class WorkerEgressProxy implements AutoCloseable {
                 refuse(client.getOutputStream(), requested, RefusalReason.DESTINATION_NOT_ADMITTED);
                 return;
             }
-            if (admit(destination.get()).isEmpty()) {
+            if (!recordMode && admit(destination.get()).isEmpty()) {
                 refuse(client.getOutputStream(), requested, RefusalReason.DESTINATION_NOT_ADMITTED);
                 return;
             }
@@ -362,8 +427,18 @@ public final class WorkerEgressProxy implements AutoCloseable {
     private void tunnel(Socket client, Destination destination, InetAddress address) throws IOException {
         try (var remote = new Socket()) {
             open.add(remote);
+            if (closed) {
+                return;
+            }
             try {
                 connector.connect(remote, address, destination.port());
+                if (recordMode) {
+                    var key = (destination.host().contains(":") ? "[" + destination.host() + "]"
+                            : destination.host()) + ":" + destination.port();
+                    if (recordedAdmitted.add(key)) {
+                        admittedCallback.accept(key);
+                    }
+                }
                 respond(client.getOutputStream(), "200 Connection Established");
                 var up = Thread.startVirtualThread(() -> copy(client, remote));
                 copy(remote, client);
@@ -430,6 +505,14 @@ public final class WorkerEgressProxy implements AutoCloseable {
             server.close();
         } catch (IOException _) {
             // already closed
+        }
+        var thread = acceptor.get();
+        if (thread != null && thread != Thread.currentThread()) {
+            try {
+                thread.join(1_000);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
         }
         for (var socket : open) {
             try {

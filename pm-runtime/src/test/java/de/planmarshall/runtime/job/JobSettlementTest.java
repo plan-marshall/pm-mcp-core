@@ -140,6 +140,7 @@ class JobSettlementTest {
                 .budgetSeconds(budgetSeconds)
                 .budgetDerivation(new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null))
                 .argvDigest(argvDigest).status(Status.RUNNING).confinement(Confinement.UNAVAILABLE)
+                .egress(JobRecord.Egress.UNENFORCED)
                 .createdAt(createdAt).clampedValues(List.of()).pid(pid).processStartedAt(createdAt.plusMillis(20))
                 .spawnedAt(createdAt).build();
     }

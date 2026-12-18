@@ -1056,6 +1056,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |A signing path that needs a device node or an OS service the confinement does not grant fails the CLI variant's verification job and the setup names the cause where the verification command exists; no plan here builds that verification command, so the cause stays owed outside.
 |`plan-marshall-mcp` (the CLI variant's verification command and setup)
 |none
+
+|The machine outbound proxy reader and the build egress wiring
+|PLAN-CL-73 deliverables 2 and 5 (package `job-confinement-and-environment`)
+|Read `proxy.https_proxy` and `proxy.no_proxy` of `machine-config.json` and pass the outbound proxy to `BuildEgress` and the job environment under `build_network: open`; the proxy forwarding itself remains owed (`PM-WATCH-JOB-50`).
+|`plan-marshall-mcp` (the assembly that builds the runtime configuration)
+|none
+
+|The worker egress activity sink wiring
+|PLAN-CL-73 deliverable 4 (package `job-confinement-and-environment`)
+|`SupervisorEnvironment.egressActivity` defaults to a no-op; the assembly must pass a sink that appends each shaped `ActivityEntry.Egress` to the worker's `ActivityJournal`.
+|`plan-marshall-mcp` (the assembly, `pm-mcp-server`)
+|none
 |===
 
 == To `pm-mcp-clients`
@@ -1161,6 +1173,24 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`scan_speech_model`, `transcribe_browser` and `transcribe_provider` in `pm-api` `ConsentKind`, which keeps its own copy of the enum and refuses an unknown kind; the runtime's `ConsentKind` carries them here.
 |`pm-mcp-clients` (`pm-api`)
 |none
+
+|The enforcement and the launch report's `egress: enforced`
+|PLAN-CL-73 deliverable 5(c) (package `job-confinement-and-environment`)
+|The Landlock and Seatbelt network rules, the worker network namespace and the egress tunnel in `pm-exec`, and the launch report's `egress` member that states `enforced`; until it lands every record states `unenforced`, or `open` under the build-network opt-in.
+|`pm-mcp-clients` (`pm-exec`, `exec-hardening`)
+|none
+
+|The operator's acceptance of unenforced egress and the admission gate (W4)
+|PLAN-CL-73 deliverable 5(c) (package `job-confinement-and-environment`)
+|The operator's acceptance of unenforced egress — its record, the name and fields of its audit record, the command of each client and how it is withdrawn — and the admission gate that refuses a worker or build job until it is accepted; the open question lives in `plan-marshall-documentation`.
+|`pm-mcp-clients` (`exec-hardening`) and `plan-marshall-documentation`
+|none
+
+|The CLI half of the git identity
+|PLAN-CL-73 deliverable 5(c) (package `job-confinement-and-environment`)
+|The CLI variant of the git identity contract: `pm-provider-git` carries only `JGitOperations` and `GitIdentity` resolves against a JGit `Repository`; the CLI half lives with the CLI-variant package.
+|`pm-mcp-clients` (`exec-hardening`)
+|none
 |===
 
 == To `plan-marshall-documentation`
@@ -1247,6 +1277,12 @@ The requirements, use cases, roadmap, concept and user documentation.
 |`corpus-import-out-of-the-release`
 |Module Structure names the repository `pm-mcp-verification` and the module `pm-corpus` (resources and no code, `pm-core` in test scope, consumed by `plan-marshall-mcp` as the corpus of the release) and drops the corpus import from the rows of `pm-core`, `pm-provider-git` and `pm-runtime`.
 |`plan-marshall-documentation` (`doc/specification/module-structure.adoc`)
+|none
+
+|The concept `Job Confinement`
+|PLAN-CL-73 deliverable 5(c) (package `job-confinement-and-environment`)
+|The concept `Job Confinement` in `doc/concepts/`, written from the Job Runtime sections the package tasks name, including Build Egress & Build Read Set.
+|`plan-marshall-documentation` (`doc/concepts/`)
 |none
 |===
 

@@ -399,6 +399,8 @@ class LaunchComposerTest {
     @DisplayName("a refusal block names the role's class and is marked a start failure")
     void refusalBlock() {
         var block = LaunchComposer.refusalBlock(LaunchFixtures.writer(skills), generation, LaunchFixtures.now());
+        var machineBlock = LaunchComposer.refusalBlock(LaunchFixtures.writer(skills), generation,
+                LaunchFixtures.now(), "machine", List.of("api.example:443"));
         assertAll(
                 () -> assertEquals("implementer", block.member("role").orElseThrow().text().orElseThrow(),
                         "the refusal block names the role"),
@@ -409,7 +411,16 @@ class LaunchComposerTest {
                 () -> assertTrue(block.member("start_failure").orElseThrow().booleanValue().orElseThrow(),
                         "the refusal block marks a start failure"),
                 () -> assertTrue(block.member("job_token_sha256").orElseThrow().isNull(),
-                        "a refused worker has no token digest"));
+                        "a refused worker has no token digest"),
+                () -> assertEquals("release", block.member("profile_source").orElseThrow().text().orElseThrow(),
+                        "the default refusal block states the release source"),
+                () -> assertEquals("machine", machineBlock.member("profile_source").orElseThrow().text().orElseThrow(),
+                        "the refusal block states the effective profile source"),
+                () -> assertEquals("api.example:443", machineBlock.member("endpoints").orElseThrow()
+                                .elements().getFirst().text().orElseThrow(),
+                        "the refusal block states the effective endpoints"),
+                () -> assertTrue(machineBlock.member("profile_digest").orElseThrow().isString(),
+                        "the refusal block carries the profile digest"));
     }
 
     @Test
@@ -446,7 +457,7 @@ class LaunchComposerTest {
         var block = HeadlessBlock.of(profile);
         var role = LaunchFixtures.roleWithHarness(client, skills);
         var jobPrivate = root.resolve("run/jobs").resolve(generation);
-        var request = new LaunchRequest(role, block, LaunchFixtures.enrolment(LaunchFixtures.enrolmentPath(root),
+        var request = new LaunchRequest(role, block, "release", LaunchFixtures.enrolment(LaunchFixtures.enrolmentPath(root),
                         LaunchFixtures.executableDigest(), harnessVersion), generation, root.resolve("runtime"),
                 jobPrivate, LaunchRequest.WorkdirKind.PROJECT_CHECKOUT, null, root.resolve("worktree"),
                 root.resolve("daemon.sock"), LaunchFixtures.SHIM, skills, true, false, List.of(), List.of(), null, 0,
@@ -516,6 +527,7 @@ class LaunchComposerTest {
         return LaunchRequest.builder()
                 .role(LaunchFixtures.writer(skills))
                 .block(LaunchFixtures.block())
+                .profileSource("release")
                 .enrolment(LaunchFixtures.enrolment(LaunchFixtures.enrolmentPath(root), LaunchFixtures
                         .executableDigest(), harnessVersion))
                 .generationId(generation)
@@ -576,7 +588,7 @@ class LaunchComposerTest {
         var planId = planIds().next();
         var zeroToolPrompt = Generators.letterStrings(2, 10).next() + " " + Generators.letterStrings(2, 10).next()
                 + ".";
-        return new LaunchRequest(role, block, enrolment, generation,
+        return new LaunchRequest(role, block, "release", enrolment, generation,
                 root.resolve("runtime"), jobPrivate, kind, kind == LaunchRequest.WorkdirKind.PLAN_WORKTREE
                         ? planId : null, workdir, root.resolve("daemon.sock"), LaunchFixtures.SHIM, skills,
                 fresh, freeText, List.of("skill://pm/state/outline/SKILL.md"), List.of(

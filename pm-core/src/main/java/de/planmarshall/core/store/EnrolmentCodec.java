@@ -55,6 +55,7 @@ import de.planmarshall.core.store.ProjectEnrolment.Argv;
 import de.planmarshall.core.store.ProjectEnrolment.Binding;
 import de.planmarshall.core.store.ProjectEnrolment.BooleanValue;
 import de.planmarshall.core.store.ProjectEnrolment.Build;
+import de.planmarshall.core.store.ProjectEnrolment.BuildNetwork;
 import de.planmarshall.core.store.ProjectEnrolment.BuildSystem;
 import de.planmarshall.core.store.ProjectEnrolment.ContainerEngine;
 import de.planmarshall.core.store.ProjectEnrolment.EnumValue;
@@ -81,7 +82,8 @@ import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
  * is refused as {@code format_outdated} or {@code format_newer} naming the file), then every field at most once, only
  * the declared fields at every level of nesting, every required field, and one JSON type per field. Whatever does not
  * parse is a {@link StoreRefusal} naming the file. The optional fields {@code pilot}, {@code container_engine},
- * {@code released_at} and the {@code interpreter} of a host tool read as their defaults when absent.
+ * {@code released_at}, {@code egress_hosts}, {@code build_network}, {@code build_credential_files} and the
+ * {@code interpreter} of a host tool read as their defaults when absent.
  * <p>
  * The writer writes the canonical bytes of an enrolment: every field, defaults included, in the order of the schema,
  * and the entries of every map in the stable order of {@link ProjectEnrolment}. The same enrolment always gives the
@@ -106,6 +108,9 @@ public class EnrolmentCodec {
     private static final String FIELD_LANGUAGE_SERVERS = "language_servers";
     private static final String FIELD_COMMAND_BUDGETS = "command_budgets";
     private static final String FIELD_WRITE_PATHS = "write_paths";
+    private static final String FIELD_EGRESS_HOSTS = "egress_hosts";
+    private static final String FIELD_BUILD_NETWORK = "build_network";
+    private static final String FIELD_BUILD_CREDENTIAL_FILES = "build_credential_files";
     private static final String FIELD_BUILD_ENVIRONMENT = "build_environment";
     private static final String FIELD_SSH_AGENT_SOCKET = "ssh_agent_socket";
     private static final String FIELD_NAME = "name";
@@ -192,6 +197,10 @@ public class EnrolmentCodec {
             }
             generator.writeEndObject();
             writeStrings(generator, FIELD_WRITE_PATHS, enrolment.writePaths());
+            writeStrings(generator, FIELD_EGRESS_HOSTS, enrolment.egressHosts());
+            writeNullableString(generator, FIELD_BUILD_NETWORK,
+                    enrolment.buildNetwork() == null ? null : enrolment.buildNetwork().wireName());
+            writeStrings(generator, FIELD_BUILD_CREDENTIAL_FILES, enrolment.buildCredentialFiles());
             if (enrolment.sshAgentSocket() != null) {
                 generator.writeStringField(FIELD_SSH_AGENT_SOCKET, enrolment.sshAgentSocket());
             }
@@ -396,6 +405,10 @@ public class EnrolmentCodec {
                 case FIELD_COMMAND_BUDGETS -> root.commandBudgets = new TreeMap<>(
                         map(parser, field, StrictJson::integer));
                 case FIELD_WRITE_PATHS -> root.writePaths = stringList(parser, field);
+                case FIELD_EGRESS_HOSTS -> root.egressHosts = stringList(parser, field);
+                case FIELD_BUILD_NETWORK -> root.buildNetwork = nullableEnum(parser, field,
+                        BuildNetwork::fromWireName).orElse(null);
+                case FIELD_BUILD_CREDENTIAL_FILES -> root.buildCredentialFiles = stringList(parser, field);
                 case FIELD_BUILD_ENVIRONMENT -> root.buildEnvironment = new TreeMap<>(
                         map(parser, field, StrictJson::string));
                 case FIELD_SSH_AGENT_SOCKET -> root.sshAgentSocket = nullableString(parser, field).orElse(null);
@@ -409,6 +422,8 @@ public class EnrolmentCodec {
             return new ProjectEnrolment(root.projectId, root.projectRoot, root.enrolledAt, root.pilot,
                     root.containerEngine, root.releasedAt, root.wrappers, root.hostTools, root.build, root.providers,
                     root.projectScripts, root.languageServers, root.commandBudgets, root.writePaths,
+                    root.egressHosts == null ? List.of() : root.egressHosts, root.buildNetwork,
+                    root.buildCredentialFiles == null ? List.of() : root.buildCredentialFiles,
                     root.buildEnvironment, root.sshAgentSocket);
         } catch (IllegalArgumentException e) {
             throw unreadable(e.getMessage(), e);
@@ -741,6 +756,9 @@ public class EnrolmentCodec {
         private SortedMap<String, LanguageServer> languageServers;
         private SortedMap<String, Long> commandBudgets;
         private List<String> writePaths;
+        private List<String> egressHosts;
+        private BuildNetwork buildNetwork;
+        private List<String> buildCredentialFiles;
         private SortedMap<String, String> buildEnvironment;
         private String sshAgentSocket;
     }
