@@ -59,8 +59,9 @@ is one ending; a file without a final newline still has its last line). The adap
 |The disposition write seam over a stored `Finding` and a submitted disposition (Store Schemas § Server-Written
 Resolution, § Closed Suppression Reason, § A `FIX` Reply Follows the Fix): refuses with `invalid_link_args` naming
 the finding a disposition that contradicts the recorded classification, any disposition but `FIX` of a security
-finding, or a `SUPPRESS` without its reason or evidence, derives the `resolution` by the specification's table and
-reports whether the reply is transmittable (a `FIX` reply only once the finding resolves `fixed`). Its five evidence
+finding (source `security_audit` or finding type `security_guard_removed`), or a `SUPPRESS` without its reason or
+evidence, derives the `resolution` by the specification's table and reports whether the reply is transmittable (a
+`FIX` reply only once the finding resolves `fixed`). Its five evidence
 ports (`JobRecordLookup`, `FindingLookup`,
 `RuleExceptionLookup`, `GeneratedCodeLookup`, `StandingDecisionLookup`) have adapters owed to `plan-marshall-mcp`; the
 seam is tested over them with EasyMock (ADR 004).
@@ -190,10 +191,11 @@ link:{test}/FindingGroundingTest.java[`FindingGroundingTest`]:: every case of th
 final newline, a `security.ingress` on an absent path or beyond the last line, a file deleted in the working tree, a
 finding without `file_path`, a source outside the model sources and the LF line-count rule.
 link:{test}/DispositionSeamTest.java[`DispositionSeamTest`]:: the disposition seam over EasyMock ports — the
-contradiction refusal and matched control, `claim_refuted` with a job id, a `file:line`, a URL and a malformed
-reference, the `FIX` transmission gate, `SUPPRESS` without a reason, the `duplicate` preconditions, `rule_exception`
-and `generated_code` (with and without a raised head) through their ports, `tool_limitation`, and `ACCEPT`'s
-resolution by scope class and by a standing decision.
+contradiction refusal and matched control, the security `security_audit` source and `security_guard_removed` type
+accepting only `FIX` with a finding of another type keeping its dispositions, `claim_refuted` with a job id, a
+`file:line`, a URL and a malformed reference, the `FIX` transmission gate, `SUPPRESS` without a reason, the
+`duplicate` preconditions, `rule_exception` and `generated_code` (with and without a raised head) through their
+ports, `tool_limitation`, and `ACCEPT`'s resolution by scope class and by a standing decision.
 link:../../src/test/java/de/planmarshall/core/guard/ProviderNeutralityArchTest.java[`ProviderNeutralityArchTest`]:: the
 neutrality rule on the main classes, the exemption as one constant of the test, the proof that without it the rule fails
 on exactly the two exempt constants, and the controls.

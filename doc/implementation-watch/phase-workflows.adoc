@@ -1761,26 +1761,7 @@ override skips with its reason.
 Source:: Article analysis `agentic-graph-engineering` of plan-marshall-documentation (17 of 105 archived plans of plan-marshall with Maven logs had three or more failed builds in a
 row; plan-marshall has no localisation).
 
-[#PM-WATCH-PHASE-121]
-=== PM-WATCH-PHASE-121: A severity cap only lowers, and a reproduced claim names its run
 
-Anchor:: link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#security-audit-calibration[Phase Workflows § Security Audit Calibration],
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-28[PM-WF-28]
-Hazard:: The cap is applied as an assignment, so a `minor` submission under a `major` cap is raised; or two applicable
-caps are applied in table order instead of taking the lowest; or `evidence_level: test_reproduced` is accepted from the
-model without a build job of the plan's run, which lifts the strongest cap on a claim nobody ran; or the removed-guard
-escalation blames the working tree instead of the base commit, so a guard added by an earlier fix and moved since is
-missed.
-Guard:: Table test over the shipped `security_severity_caps`: each submitted severity crossed with each `security` combination
-yields the minimum of the submission and the applicable caps, `cap_rule` names the lowest cap, and `submitted_severity`
-keeps the input; `test_reproduced` without an `evidence.ref` of a build job of the plan is recorded `reasoned`. Scenario:
-a plan that deletes a validation added by the fix commit of an archived `security_audit` finding gets a blocking
-`security_guard_removed` finding naming it. Matched controls: a submission below every cap is filed unchanged, and
-deleting a guard no security fix added stays a removed-guard candidate for `review-code`.
-Source:: Article analysis `mantis` of plan-marshall-documentation (Mantis's calibration rubric with caps where the most
-restrictive wins and a cap never raises; its lineage of earlier fixes).
-
-[#PM-WATCH-PHASE-122]
 === PM-WATCH-PHASE-122: Hidden characters in a plan's added lines never reach the base branch unseen
 
 Anchor:: link:../specification/phase-workflows/09-sanity-check.adoc#sanity-check-steps[Phase Workflows § Sanity Check, Steps] (`added-lines`),

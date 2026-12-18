@@ -53,6 +53,7 @@ class DispositionSeamTest {
         return CoreGenerators.findings().next().toBuilder()
                 .source(FindingSourceKind.QGATE)
                 .phase(FindingPhase.PHASE_5_EXECUTE)
+                .findingType(null)
                 .security(null)
                 .submittedSeverity(null)
                 .disposition(disposition)
@@ -121,6 +122,54 @@ class DispositionSeamTest {
                 () -> assertEquals(Resolution.TAKEN_INTO_ACCOUNT, control.resolution(),
                         "an accept of out-of-footprint code is taken into account"),
                 () -> assertTrue(control.replyTransmittable(), "an accept reply is transmittable"),
+                () -> verifyAll(ports));
+    }
+
+    @Test
+    @DisplayName("a security_guard_removed finding accepts only FIX")
+    void securityGuardRemovedFindingAcceptsOnlyFix() {
+        var guard = CoreGenerators.findings().next().toBuilder()
+                .source(FindingSourceKind.SELF_REVIEW)
+                .findingType(FindingType.SECURITY_GUARD_REMOVED)
+                .security(null)
+                .submittedSeverity(null)
+                .disposition(null)
+                .suppressReason(null)
+                .resolution(Resolution.PENDING)
+                .evidence(null)
+                .build();
+        var fixed = guard.toBuilder().resolution(Resolution.FIXED).build();
+        var otherType = fresh().toBuilder().findingType(null).build();
+        var ports = unreplayedPorts();
+        replayAll(ports);
+
+        var accept = assertInstanceOf(Refused.class, DispositionSeam.evaluate(guard,
+                        submission(Disposition.ACCEPT, null, null, reply()), ports),
+                "ACCEPT of a security_guard_removed finding is refused");
+        var suppress = assertInstanceOf(Refused.class, DispositionSeam.evaluate(guard,
+                        submission(Disposition.SUPPRESS, SuppressReason.TOOL_LIMITATION, null, reply()), ports),
+                "SUPPRESS of a security_guard_removed finding is refused");
+        var fix = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(fixed,
+                        submission(Disposition.FIX, null, null, reply()), ports),
+                "FIX resolves a fixed security_guard_removed finding");
+        var otherControl = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(otherType,
+                        submission(Disposition.ACCEPT, null, null, reply()), ports),
+                "a finding of another type keeps its dispositions");
+
+        assertAll(
+                () -> assertEquals(DispositionSeam.INVALID_LINK_ARGS, accept.code(),
+                        "the refusal is invalid_link_args"),
+                () -> assertTrue(accept.detail().contains(guard.findingId()),
+                        "the refusal names the finding"),
+                () -> assertTrue(accept.detail().contains("security_guard_removed"),
+                        "the refusal names the finding type"),
+                () -> assertTrue(accept.detail().contains("only FIX"), "the refusal names the only disposition"),
+                () -> assertTrue(suppress.detail().contains(guard.findingId()),
+                        "the SUPPRESS refusal names the finding"),
+                () -> assertEquals(Resolution.FIXED, fix.resolution(), "FIX resolves the guard finding fixed"),
+                () -> assertTrue(fix.replyTransmittable(), "the FIX reply of a fixed guard is transmittable"),
+                () -> assertEquals(Resolution.ACCEPTED, otherControl.resolution(),
+                        "the control of another type keeps its acceptance"),
                 () -> verifyAll(ports));
     }
 

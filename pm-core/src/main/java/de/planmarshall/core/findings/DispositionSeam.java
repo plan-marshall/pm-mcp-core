@@ -21,7 +21,8 @@ import org.jspecify.annotations.Nullable;
  * The disposition write seam (Store Schemas § Server-Written Resolution, § Closed Suppression Reason, § A
  * {@code FIX} Reply Follows the Fix, Phase Workflows § Unified Triage): over a stored {@link Finding} and a submitted
  * disposition it refuses a disposition that contradicts the record, refuses any disposition but {@code FIX} of a
- * security finding, refuses a {@code SUPPRESS} without a reason or with a reason the record cannot support, derives the
+ * security finding (source {@code security_audit} or type {@code security_guard_removed}), refuses a {@code SUPPRESS}
+ * without a reason or with a reason the record cannot support, derives the
  * {@code resolution} by the specification's table, and reports whether the reply is transmittable (a {@code FIX}
  * reply only once the finding resolves {@code fixed}).
  * <p>
@@ -222,6 +223,10 @@ public class DispositionSeam {
         Objects.requireNonNull(ports, "ports");
         if (finding.source() == FindingSourceKind.SECURITY_AUDIT && submission.disposition() != Disposition.FIX) {
             return new Refused(refusal(finding, "a security finding accepts only FIX"));
+        }
+        if (finding.findingType() == FindingType.SECURITY_GUARD_REMOVED
+                && submission.disposition() != Disposition.FIX) {
+            return new Refused(refusal(finding, "a security_guard_removed finding accepts only FIX"));
         }
         var contradiction = contradiction(finding, submission);
         if (contradiction.isPresent()) {

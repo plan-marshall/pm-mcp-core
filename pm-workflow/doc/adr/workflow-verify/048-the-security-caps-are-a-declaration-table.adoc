@@ -84,4 +84,4 @@ schema, not a table in the calibration code.
 * The plan `PLAN-CL-58` (`cl-58-security-calibration`), deliverable 1
 * link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#security-audit-calibration[Phase Workflows § Security Audit Calibration]
 * link:../../../../doc/specification/workflow-dsl/02-units-jobs-decisions.adoc#unit-declarations[Workflow DSL § Unit Declarations]
-* link:../../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-121[PM-WATCH-PHASE-121] (deleted by the plan; its guard is covered by `SecurityCalibrationTest`)
+* `PM-WATCH-PHASE-121` (deleted by the plan; its guard is covered by `SecurityCalibrationTest` and `SecurityGuardRemovedTest`)

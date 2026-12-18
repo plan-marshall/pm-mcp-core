@@ -206,3 +206,19 @@ whose round record names no fix commit is listed with the commit `unknown`. An e
 no history. The adapter `core.store.ArchivedFindingsStoreReader` reads the findings half over `PLAN-CL-15`'s
 `archive/<plan_id>/findings.jsonl`; the round-record half answers empty until `PLAN-CL-41` lands and is reported as
 waiting.
+
+== The Removed Security Guard
+
+A removed guard that a self-review surfacer reports is judged by `SecurityGuardRemoved` (Phase Workflows § Security
+Audit Calibration, item 6; Domain Extensions § Removed Guards; link:../adr/workflow-finalize/008-the-removed-guard-finding-reads-a-blame-port.adoc[ADR 008]).
+Its `Candidate` carries the file, the plan's base commit, the head commit and the removed lines at their base-commit
+line numbers; `file(candidate, blamePort)` blames the file at the base commit through its own `BlamePort` and reads the
+earlier security findings and their fix commits through `ArchivedFindingsReader`. When a removed line was added by the
+fix commit of an earlier `security_audit` finding resolved `fixed`, the outcome is `Filed(Finding)`: a blocking
+`self_review` finding of type `security_guard_removed`, with the earlier finding's severity and a summary naming the
+earlier finding, its plan and its fix commit. Any other removed guard yields `Unchanged`, leaving the candidate to
+`review-code`; an unreadable blame or archive yields `Unreadable(reason)` and leaves the candidate unchanged. The
+blame adapter over `PLAN-PV-01` D4's `git.blame` is owed to `plan-marshall-mcp`; `pm-workflow` calls no git code.
+Detection of the removed guard itself stays the surfacer's. `DispositionSeam` refuses `SUPPRESS` and `ACCEPT` of a
+`security_guard_removed` finding with `invalid_link_args` naming the finding; only `FIX`, which restores the guard,
+resolves it.
