@@ -67,8 +67,8 @@ import de.planmarshall.workflow.verify.DeclarationBounds;
  * <ol>
  * <li>Read {@code .marshall/config/<file>} for every project-ownable file; every path is confined to the workspace
  * ({@link PathConfinement}), a file above the value of {@link #MAX_UNIT_FILE_BYTES} bytes is refused before it is read whole, a
- * refused path is a {@link UnitFinding.Kind#CONFINEMENT} finding and a missing file a
- * {@link UnitFinding.Kind#MISSING} finding.</li>
+ * refused path is a {@link UnitFinding.Kind#CONFINEMENT} finding, an absent file defers to the next level with no
+ * finding, and a file that cannot be read is a {@link UnitFinding.Kind#MISSING} finding.</li>
  * <li>Parse as a {@link UnitOrigin#PROJECT} unit and refuse a DSL format other than {@value #COMPILED_FORMAT_VERSION}
  * with {@value UnitFinding#FORMAT_OUTDATED} or {@value UnitFinding#FORMAT_NEWER}; a unit whose frontmatter names the
  * author {@value #RESERVED_AUTHOR} after NFKC normalisation, removal of its format characters, stripping of its
@@ -87,8 +87,9 @@ import de.planmarshall.workflow.verify.DeclarationBounds;
  * type {@code instance} included, is refused; a violation that only re-reports a finding of the earlier stages is not
  * listed again. A project unit is a template whose lane is unknown, so the check runs without a lane and INV-INIT-2
  * requires the {@code light -> deep} ratchet.</li>
- * <li>Report {@value UnitFinding#PROJECT_STEP_UNBOUND} where the unit, the declared steps and the bound step ids
- * disagree.</li>
+ * <li>Report {@value UnitFinding#PROJECT_STEP_UNBOUND} where the effective plan unit, the declared steps, the
+ * resolved units of every level and the bound step ids disagree, whether the plan unit is the project's, the
+ * machine's or the compiled default.</li>
  * </ol>
  * Every finding is logged as WARN {@code PROJECT_UNIT_REFUSED}; a load without findings logs INFO
  * {@code PROJECT_UNITS_VERIFIED}.
@@ -217,9 +218,10 @@ public final class ProjectUnitLoader {
                     .filter(violation -> !CompiledInvariants.reReports(violation, unit, rules))
                     .forEach(violation -> findings.add(UnitFinding.at(UnitFinding.Kind.INVARIANT,
                             violation.id().wireId(), violation.location(), violation.message())));
-            if (Phase.PLAN_UNIT.equals(unit.id())) {
-                checkProjectSteps(unit, units.values(), steps, bound, findings);
-            }
+        }
+        var effectivePlan = resolved.get(Phase.PLAN_UNIT);
+        if (effectivePlan != null) {
+            checkProjectSteps(effectivePlan, resolved.values(), steps, bound, findings);
         }
         if (findings.isEmpty()) {
             LOGGER.info(INFO.PROJECT_UNITS_VERIFIED, projectId, units.size());

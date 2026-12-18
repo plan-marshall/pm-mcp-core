@@ -40,6 +40,8 @@ import de.planmarshall.workflow.verify.InvariantFixtures;
 @DisplayName("Recipe composition")
 class RecipeCompositionTest {
 
+    // Contract fixtures: the recipe workflow text, phase file names, scope metadata and fixture identifiers are the
+    // workflow DSL contract in this test.
     private static final String RECIPE_FILE = "recipe-sample.pmwf";
 
     private static final String RECIPE_TEXT = """
@@ -173,8 +175,14 @@ class RecipeCompositionTest {
 
     private static CompositionRequest request(CompositionEvent event, PlanFacts facts,
             PlanInstance previous) {
+        return request(event, facts, previous, RECIPE_TEXT);
+    }
+
+    private static CompositionRequest request(CompositionEvent event, PlanFacts facts,
+            PlanInstance previous, String recipeText) {
         var texts = unitTexts();
-        var template = parse(RECIPE_FILE, RECIPE_TEXT);
+        texts.put(RECIPE_FILE, recipeText);
+        var template = parse(RECIPE_FILE, recipeText);
         var subUnits = new ArrayList<CompositionRequest.SubUnit>();
         texts.forEach((file, text) -> {
             if (!RECIPE_FILE.equals(file)) {
@@ -184,7 +192,7 @@ class RecipeCompositionTest {
             }
         });
         return new CompositionRequest("recipe-test-plan", event, template,
-                List.of(new UnitReference("plan", RECIPE_FILE, PlanFacts.sha256(RECIPE_TEXT), UnitOrigin.DEFAULT)),
+                List.of(new UnitReference("plan", RECIPE_FILE, PlanFacts.sha256(recipeText), UnitOrigin.DEFAULT)),
                 subUnits, facts, PlanFacts.sha256("effective configuration"), null, List.of(),
                 InstancePosition.at("recipe.harvest"), previous, List.of(), PlanFixtures.FINALIZE_STEPS);
     }
@@ -263,5 +271,25 @@ class RecipeCompositionTest {
                         "every step below order 900 is pruned with empty_harvest"),
                 () -> assertEquals(postRunSteps, empty.header().steps().phase6(),
                         "the post-run band of steps is kept"));
+    }
+
+    @Test
+    @DisplayName("a recipe instance keeps the plan-wide execute invariant refusing a direct commit")
+    void recipeKeepsPlanWideExecuteInvariant() {
+        var mutated = RECIPE_TEXT.replace("""
+                state recipe.harvest
+                    call recipe-harvest entry start
+                        done -> recipe.outline
+                        stepped_out -> plan.return""", """
+                state recipe.harvest
+                    auto git.stage-and-commit
+                        committed -> recipe.outline""");
+        var result = composer().compose(request(CompositionEvent.START, facts(CompositionEvent.START), null,
+                mutated));
+
+        var refused = assertInstanceOf(CompositionResult.Refused.class, result,
+                "the recipe's direct commit violates the execute invariant");
+        assertTrue(refused.violations().stream().anyMatch(violation -> violation.contains("INV-EXEC-2")),
+                "the refusal names INV-EXEC-2 of the shared execute phase");
     }
 }

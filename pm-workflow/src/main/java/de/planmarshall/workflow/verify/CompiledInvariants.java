@@ -236,13 +236,42 @@ public final class CompiledInvariants {
         Objects.requireNonNull(pipeline, "pipeline");
         var context = new Context(unit, reference, defaultUnits, callable, rules, List.copyOf(pipeline), registry,
                 defaultRoster, subject, lane);
-        var appliesTo = reference.id().equals(unit.id()) ? unit.id() : reference.id();
         for (var id : InvariantId.values()) {
-            if (id.appliesTo(appliesTo)) {
+            if (applies(id, unit, reference, context)) {
                 CHECKS.get(id).run(context);
             }
         }
         return context.ordered();
+    }
+
+    private static boolean applies(InvariantId id, WorkflowDefinition unit, WorkflowDefinition reference,
+            Context context) {
+        if (reference.id().equals(unit.id())) {
+            return id.appliesTo(unit.id());
+        }
+        if (reference.frontmatter().type() != UnitType.RECIPE) {
+            return id.appliesTo(reference.id());
+        }
+        if (!id.appliesTo(unit.id())) {
+            return false;
+        }
+        var expanded = context.expandedUnits().keySet();
+        var phaseBound = false;
+        for (var pattern : id.units()) {
+            if (InvariantId.ALL_UNITS.equals(pattern) || InvariantId.PLAN_UNIT.equals(pattern)) {
+                continue;
+            }
+            phaseBound = true;
+            if (pattern.endsWith(".*")) {
+                var prefix = pattern.substring(0, pattern.length() - 1);
+                if (expanded.stream().anyMatch(unitId -> unitId.startsWith(prefix))) {
+                    return true;
+                }
+            } else if (expanded.contains(pattern)) {
+                return true;
+            }
+        }
+        return !phaseBound;
     }
 
     private static List<InvariantViolation> noReference(WorkflowDefinition unit, VerificationResult rules) {

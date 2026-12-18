@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.primitive;
 
 import java.io.IOException;
+import java.io.StringWriter;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -25,11 +26,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import de.planmarshall.core.recipe.RecipeDescriptor;
+import de.planmarshall.core.recipe.RecipeDescriptorCodec;
 import de.planmarshall.core.recipe.RecipeRegistry;
 import de.planmarshall.core.recipe.RecipeRegistry.RecipeEntry;
 import de.planmarshall.core.spi.PlanLocationPort;
@@ -88,9 +92,6 @@ public class RecipeStart {
     public static final Pattern PLAN_ID_PATTERN = Pattern.compile(
             "^recipe-[a-z][a-z0-9]*(-[a-z0-9]+)*-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}$");
 
-    /** The 27 fixed characters of a recipe plan id; with a 37-character recipe key it reaches 64. */
-    private static final int PLAN_ID_FIXED_LENGTH = 27;
-
     /** The longest plan id the identifier grammar admits. */
     private static final int MAX_PLAN_ID_LENGTH = 64;
 
@@ -141,6 +142,8 @@ public class RecipeStart {
         try {
             var digest = MessageDigest.getInstance("SHA-256");
             digest.update(entry.descriptor().recipeKey().getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+            digest.update(RecipeDescriptorCodec.write(entry.descriptor()));
             digest.update((byte) 0);
             digest.update(entry.workflowText().getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest.digest());
@@ -264,20 +267,22 @@ public class RecipeStart {
             return chosen(entry, "{}", optionLists);
         }
         var supplied = paramsJson == null ? "{}" : paramsJson;
-        var violation = validateParameters(entry.descriptor().parametersSchemaText().orElseThrow(), supplied,
+        var validation = validateParameters(entry.descriptor().parametersSchemaText().orElseThrow(), supplied,
                 optionLists);
-        if (violation != null) {
-            return new Refused(violation.reason(), violation.detail());
+        if (validation.violation() != null) {
+            return new Refused(validation.violation().reason(), validation.violation().detail());
         }
-        return chosen(entry, supplied, optionLists);
+        return chosen(entry, validation.params(), optionLists);
     }
 
     private static Choice chosen(RecipeEntry entry, String params, Map<String, List<String>> optionLists) {
-        var violation = entry.descriptor().parametersSchemaText().isPresent()
-                ? validateParameters(entry.descriptor().parametersSchemaText().orElseThrow(), params, optionLists)
-                : null;
-        if (violation != null) {
-            return new Refused(violation.reason(), violation.detail());
+        if (entry.descriptor().parametersSchemaText().isPresent()) {
+            var validation = validateParameters(entry.descriptor().parametersSchemaText().orElseThrow(), params,
+                    optionLists);
+            if (validation.violation() != null) {
+                return new Refused(validation.violation().reason(), validation.violation().detail());
+            }
+            params = validation.params();
         }
         return entry.descriptor().takesSources() ? new RequestScoped(entry.recipeKey(), params, false)
                 : new RecipeChosen(entry.recipeKey(), params, false);
@@ -313,7 +318,8 @@ public class RecipeStart {
             Objects.requireNonNull(at, "at");
             Objects.requireNonNull(planLocation, "planLocation");
             Objects.requireNonNull(gate, "gate");
-            optionLists = optionLists == null ? Map.of() : Map.copyOf(optionLists);
+            Objects.requireNonNull(optionLists, "optionLists");
+            optionLists = Map.copyOf(optionLists);
         }
     }
 
@@ -383,18 +389,20 @@ public class RecipeStart {
             var detail = refused.detail() != null ? refused.detail() : refused.file();
             return new CreationRefused(refused.reason(), detail);
         }
+        var params = input.params();
         if (entry.get().descriptor().parametersSchemaText().isPresent()) {
-            var violation = validateParameters(entry.get().descriptor().parametersSchemaText().orElseThrow(),
-                    input.params(), input.optionLists());
-            if (violation != null) {
-                return new CreationRefused(violation.reason(), violation.detail());
+            var validation = validateParameters(entry.get().descriptor().parametersSchemaText().orElseThrow(),
+                    params, input.optionLists());
+            if (validation.violation() != null) {
+                return new CreationRefused(validation.violation().reason(), validation.violation().detail());
             }
-        } else if (!isBlankObject(input.params())) {
+            params = validation.params();
+        } else if (!isBlankObject(params)) {
             return new CreationRefused(INVALID_LINK_ARGS,
                     "the recipe takes no parameters, but recipe_params is non-empty");
         }
         var outcome = port.create(RecipePlanCreationPort.Request.builder().entryId(input.entryId())
-                .recipeKey(input.recipeKey()).params(input.params()).planId(planId).title(input.title()).build());
+                .recipeKey(input.recipeKey()).params(params).planId(planId).title(input.title()).build());
         return switch (outcome) {
             case RecipePlanCreationPort.Created created -> new Created(created.planId());
             case RecipePlanCreationPort.Refused refused -> new CreationRefused(refused.reason(), refused.detail());
@@ -405,7 +413,15 @@ public class RecipeStart {
         // a validation violation before it becomes a refusal
     }
 
-    private static @Nullable Violation validateParameters(String schemaText, String paramsJson,
+    private record Validation(@Nullable Violation violation, String params) {
+        // the validated parameters, with schema defaults applied
+    }
+
+    private record Defaults(LinkedHashMap<String, Object> value, boolean changed) {
+        // whether a schema default was added
+    }
+
+    private static Validation validateParameters(String schemaText, String paramsJson,
             Map<String, List<String>> optionLists) {
         Object schema;
         Object params;
@@ -413,23 +429,105 @@ public class RecipeStart {
             schema = parse(schemaText);
             params = parse(paramsJson);
         } catch (IllegalArgumentException exception) {
-            return new Violation(INVALID_LINK_ARGS, "recipe_params is not valid JSON: " + exception.getMessage());
+            return new Validation(new Violation(INVALID_LINK_ARGS,
+                    "recipe_params is not valid JSON: " + exception.getMessage()), paramsJson);
         }
         if (!(schema instanceof Map<?, ?> schemaObject)) {
-            return new Violation(INVALID_LINK_ARGS, "parameters_schema is not a JSON object");
+            return new Validation(new Violation(INVALID_LINK_ARGS, "parameters_schema is not a JSON object"),
+                    paramsJson);
         }
         if (!(params instanceof Map<?, ?> paramsObject)) {
-            return new Violation(INVALID_LINK_ARGS, "recipe_params must be a JSON object");
+            return new Validation(new Violation(INVALID_LINK_ARGS, "recipe_params must be a JSON object"), paramsJson);
         }
-        var violation = validateObject(schemaObject, paramsObject, optionLists, "");
-        if (violation != null) {
-            return violation;
+        var merged = withDefaults(schemaObject, toMutable(paramsObject));
+        var effective = merged.changed() ? render(merged.value()) : paramsJson;
+        var optionViolation = checkDeclaredOptions(schemaObject, optionLists, "");
+        if (optionViolation != null) {
+            return new Validation(optionViolation, paramsJson);
+        }
+        return new Validation(validateObject(schemaObject, merged.value(), optionLists, ""), effective);
+    }
+
+    private static LinkedHashMap<String, Object> toMutable(Map<?, ?> map) {
+        var copy = new LinkedHashMap<String, Object>();
+        map.forEach((key, value) -> copy.put(String.valueOf(key), value));
+        return copy;
+    }
+
+    private static Defaults withDefaults(Map<?, ?> schema, LinkedHashMap<String, Object> value) {
+        var changed = false;
+        var properties = schema.get("properties") instanceof Map<?, ?> map ? map : Map.of();
+        for (var entry : properties.entrySet()) {
+            var name = String.valueOf(entry.getKey());
+            if (!(entry.getValue() instanceof Map<?, ?> propertySchema)) {
+                continue;
+            }
+            if (!value.containsKey(name) && propertySchema.containsKey("default")) {
+                value.put(name, propertySchema.get("default"));
+                changed = true;
+            }
+            if (value.get(name) instanceof Map<?, ?> nested) {
+                var nestedDefaults = withDefaults(propertySchema, toMutable(nested));
+                if (nestedDefaults.changed()) {
+                    value.put(name, nestedDefaults.value());
+                    changed = true;
+                }
+            }
+        }
+        return new Defaults(value, changed);
+    }
+
+    private static @Nullable Violation checkDeclaredOptions(Map<?, ?> schema, Map<String, List<String>> optionLists,
+            String path) {
+        if (schema.get("x-pm-options") instanceof String optionsName) {
+            var options = optionLists.getOrDefault(optionsName, List.of());
+            if (options.isEmpty()) {
+                return new Violation(PARAMETER_NO_OPTION, "%s: parameter has no option: x-pm-options '%s' resolved none"
+                        .formatted(pointer(path), optionsName));
+            }
+        }
+        if (schema.get("properties") instanceof Map<?, ?> properties) {
+            for (var entry : properties.entrySet()) {
+                if (entry.getValue() instanceof Map<?, ?> propertySchema) {
+                    var childPath = path.isEmpty() ? String.valueOf(entry.getKey()) : path + "/" + entry.getKey();
+                    var violation = checkDeclaredOptions(propertySchema, optionLists, childPath);
+                    if (violation != null) {
+                        return violation;
+                    }
+                }
+            }
+        }
+        if (schema.get("items") instanceof Map<?, ?> items) {
+            var violation = checkDeclaredOptions(items, optionLists, path);
+            if (violation != null) {
+                return violation;
+            }
+        }
+        for (var combinator : List.of("allOf", "anyOf", "oneOf")) {
+            if (schema.get(combinator) instanceof List<?> branches) {
+                for (var branch : branches) {
+                    if (branch instanceof Map<?, ?> branchSchema) {
+                        var violation = checkDeclaredOptions(branchSchema, optionLists, path);
+                        if (violation != null) {
+                            return violation;
+                        }
+                    }
+                }
+            }
         }
         return null;
     }
 
     private static @Nullable Violation validateObject(Map<?, ?> schema, Map<?, ?> value,
             Map<String, List<String>> optionLists, String path) {
+        if (schema.get("minProperties") instanceof Number min && value.size() < min.intValue()) {
+            return new Violation(INVALID_LINK_ARGS, "%s: has fewer than minProperties %d"
+                    .formatted(pointer(path), min.intValue()));
+        }
+        if (schema.get("maxProperties") instanceof Number max && value.size() > max.intValue()) {
+            return new Violation(INVALID_LINK_ARGS, "%s: has more than maxProperties %d"
+                    .formatted(pointer(path), max.intValue()));
+        }
         var properties = schema.get("properties") instanceof Map<?, ?> map ? map : Map.of();
         for (var required : stringList(schema.get("required"))) {
             if (!value.containsKey(required)) {
@@ -437,7 +535,8 @@ public class RecipeStart {
                         .formatted(pointer(path), required));
             }
         }
-        var closed = schema.get("additionalProperties") instanceof Boolean allowed && !allowed;
+        var additional = schema.get("additionalProperties");
+        var closed = additional instanceof Boolean allowed && !allowed;
         for (var entry : value.entrySet()) {
             var name = String.valueOf(entry.getKey());
             var childPath = path.isEmpty() ? name : path + "/" + name;
@@ -445,6 +544,12 @@ public class RecipeStart {
                 if (closed) {
                     return new Violation(INVALID_LINK_ARGS,
                             "%s: parameter '%s' is not declared by parameters_schema".formatted(pointer(path), name));
+                }
+                if (additional instanceof Map<?, ?> additionalSchema) {
+                    var violation = validateValue(additionalSchema, entry.getValue(), optionLists, childPath);
+                    if (violation != null) {
+                        return violation;
+                    }
                 }
                 continue;
             }
@@ -474,47 +579,67 @@ public class RecipeStart {
                         "%s: value '%s' is not in the resolved options".formatted(pointer(path), text));
             }
         }
-        if (schema.get("type") instanceof String type && !matchesType(type, value)) {
-            return new Violation(INVALID_LINK_ARGS, "%s: must be of type %s".formatted(pointer(path), type));
+        if (schema.containsKey("type") && !matchesType(schema.get("type"), value)) {
+            return new Violation(INVALID_LINK_ARGS, "%s: must be of type %s"
+                    .formatted(pointer(path), schema.get("type")));
         }
-        if (schema.get("const") != null && !schema.get("const").equals(value)) {
+        if (schema.containsKey("const") && !jsonEquals(schema.get("const"), value)) {
             return new Violation(INVALID_LINK_ARGS, "%s: must equal the declared constant".formatted(pointer(path)));
         }
-        if (schema.get("enum") instanceof List<?> allowed && allowed.stream().noneMatch(item -> item.equals(value))) {
+        if (schema.get("enum") instanceof List<?> allowed
+                && allowed.stream().noneMatch(item -> jsonEquals(item, value))) {
             return new Violation(INVALID_LINK_ARGS, "%s: must be one of the declared enum values"
                     .formatted(pointer(path)));
         }
         if (value instanceof String text) {
-            if (schema.get("minLength") instanceof Number min && text.length() < min.intValue()) {
+            var length = text.codePointCount(0, text.length());
+            if (schema.get("minLength") instanceof Number min && length < min.intValue()) {
                 return new Violation(INVALID_LINK_ARGS, "%s: is shorter than minLength %d"
                         .formatted(pointer(path), min.intValue()));
             }
-            if (schema.get("maxLength") instanceof Number max && text.length() > max.intValue()) {
+            if (schema.get("maxLength") instanceof Number max && length > max.intValue()) {
                 return new Violation(INVALID_LINK_ARGS, "%s: is longer than maxLength %d"
                         .formatted(pointer(path), max.intValue()));
             }
             if (schema.get("pattern") instanceof String pattern) {
                 try {
-                    if (!Pattern.compile(pattern).matcher(text).matches()) {
+                    if (!Pattern.compile(pattern).matcher(text).find()) {
                         return new Violation(INVALID_LINK_ARGS,
                                 "%s: must match the pattern %s".formatted(pointer(path), pattern));
                     }
-                }
-                /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
-                catch (RuntimeException exception) {
+                } catch (PatternSyntaxException exception) {
                     return new Violation(INVALID_LINK_ARGS,
                             "%s: pattern is not valid: %s".formatted(pointer(path), exception.getMessage()));
                 }
             }
         }
         if (value instanceof BigDecimal number) {
-            if (schema.get("minimum") instanceof Number min && number.compareTo(new BigDecimal(min.toString())) < 0) {
+            if (schema.get("minimum") instanceof Number min
+                    && number.compareTo(new BigDecimal(min.toString())) < 0) {
                 return new Violation(INVALID_LINK_ARGS, "%s: is below minimum %s"
                         .formatted(pointer(path), min));
             }
-            if (schema.get("maximum") instanceof Number max && number.compareTo(new BigDecimal(max.toString())) > 0) {
+            if (schema.get("maximum") instanceof Number max
+                    && number.compareTo(new BigDecimal(max.toString())) > 0) {
                 return new Violation(INVALID_LINK_ARGS, "%s: is above maximum %s"
                         .formatted(pointer(path), max));
+            }
+            if (schema.get("exclusiveMinimum") instanceof Number min
+                    && number.compareTo(new BigDecimal(min.toString())) <= 0) {
+                return new Violation(INVALID_LINK_ARGS, "%s: is not above exclusiveMinimum %s"
+                        .formatted(pointer(path), min));
+            }
+            if (schema.get("exclusiveMaximum") instanceof Number max
+                    && number.compareTo(new BigDecimal(max.toString())) >= 0) {
+                return new Violation(INVALID_LINK_ARGS, "%s: is not below exclusiveMaximum %s"
+                        .formatted(pointer(path), max));
+            }
+            if (schema.get("multipleOf") instanceof Number multiple) {
+                var divisor = new BigDecimal(multiple.toString());
+                if (divisor.signum() <= 0 || number.remainder(divisor).compareTo(BigDecimal.ZERO) != 0) {
+                    return new Violation(INVALID_LINK_ARGS, "%s: must be a multiple of %s"
+                            .formatted(pointer(path), multiple));
+                }
             }
         }
         if (value instanceof List<?> list) {
@@ -526,6 +651,16 @@ public class RecipeStart {
                 return new Violation(INVALID_LINK_ARGS, "%s: has more than maxItems %d"
                         .formatted(pointer(path), max.intValue()));
             }
+            if (Boolean.TRUE.equals(schema.get("uniqueItems"))) {
+                for (var index = 0; index < list.size(); index++) {
+                    for (var other = index + 1; other < list.size(); other++) {
+                        if (jsonEquals(list.get(index), list.get(other))) {
+                            return new Violation(INVALID_LINK_ARGS, "%s: items are not unique"
+                                    .formatted(pointer(path)));
+                        }
+                    }
+                }
+            }
             if (schema.get("items") instanceof Map<?, ?> itemSchema) {
                 for (int index = 0; index < list.size(); index++) {
                     var violation = validateValue(itemSchema, list.get(index), optionLists,
@@ -536,10 +671,17 @@ public class RecipeStart {
                 }
             }
         }
-        if (value instanceof Map<?, ?> object && schema.get("properties") instanceof Map<?, ?>) {
+        if (value instanceof Map<?, ?> object) {
             return validateObject(schema, object, optionLists, path);
         }
         return null;
+    }
+
+    private static boolean matchesType(@Nullable Object type, @Nullable Object value) {
+        if (type instanceof List<?> types) {
+            return types.stream().anyMatch(item -> item instanceof String name && matchesType(name, value));
+        }
+        return type instanceof String name && matchesType(name, value);
     }
 
     private static boolean matchesType(String type, @Nullable Object value) {
@@ -553,6 +695,76 @@ public class RecipeStart {
             case "null" -> value == null;
             default -> false;
         };
+    }
+
+    private static boolean jsonEquals(@Nullable Object left, @Nullable Object right) {
+        if (left == null || right == null) {
+            return left == right;
+        }
+        if (left instanceof Number leftNumber && right instanceof Number rightNumber) {
+            return new BigDecimal(leftNumber.toString()).compareTo(new BigDecimal(rightNumber.toString())) == 0;
+        }
+        if (left instanceof Map<?, ?> leftMap && right instanceof Map<?, ?> rightMap) {
+            if (leftMap.size() != rightMap.size()) {
+                return false;
+            }
+            for (var entry : leftMap.entrySet()) {
+                if (!rightMap.containsKey(entry.getKey()) || !jsonEquals(entry.getValue(), rightMap.get(entry.getKey()))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (left instanceof List<?> leftList && right instanceof List<?> rightList) {
+            if (leftList.size() != rightList.size()) {
+                return false;
+            }
+            for (var index = 0; index < leftList.size(); index++) {
+                if (!jsonEquals(leftList.get(index), rightList.get(index))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return left.equals(right);
+    }
+
+    private static String render(Object value) {
+        try (var writer = new StringWriter()) {
+            try (var generator = JSON.createGenerator(writer)) {
+                writeJson(generator, value);
+            }
+            return writer.toString();
+        } catch (IOException exception) {
+            throw new IllegalStateException("the effective recipe parameters cannot be rendered", exception);
+        }
+    }
+
+    private static void writeJson(JsonGenerator generator, @Nullable Object value) throws IOException {
+        if (value == null) {
+            generator.writeNull();
+        } else if (value instanceof String text) {
+            generator.writeString(text);
+        } else if (value instanceof BigDecimal number) {
+            generator.writeNumber(number);
+        } else if (value instanceof Boolean flag) {
+            generator.writeBoolean(flag);
+        } else if (value instanceof Map<?, ?> map) {
+            generator.writeStartObject();
+            for (var entry : map.entrySet()) {
+                generator.writeFieldName(String.valueOf(entry.getKey()));
+                writeJson(generator, entry.getValue());
+            }
+            generator.writeEndObject();
+        } else if (value instanceof List<?> list) {
+            generator.writeStartArray();
+            for (var item : list) {
+                writeJson(generator, item);
+            }
+            generator.writeEndArray();
+        } else {
+            generator.writeString(String.valueOf(value));
+        }
     }
 
     private static String pointer(String path) {

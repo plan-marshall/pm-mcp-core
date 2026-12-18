@@ -20,6 +20,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
@@ -44,6 +45,7 @@ import de.planmarshall.core.store.StoreRefusal;
 @DisplayName("Recipe descriptor codec")
 class RecipeDescriptorCodecTest {
 
+    // Contract fixtures: the schema resource, its identifier and the descriptor's schema bounds are the closed contract.
     private static final String SCHEMA = "de/planmarshall/core/recipe/recipe-descriptor-v1.schema.json";
     private static final String PARAMETERS_SCHEMA =
             "{\"type\":\"object\",\"properties\":{\"module\":{\"type\":\"string\"}},\"required\":[\"module\"],"
@@ -59,7 +61,7 @@ class RecipeDescriptorCodecTest {
                 .scope(Scope.MODULE)
                 .defaultChangeType("tech_debt")
                 .parametersSchema(PARAMETERS_SCHEMA)
-                .prTitleTemplate(Generators.letterStrings(3, 30).next())
+                .prTitleTemplate("feat(recipe): " + Generators.letterStrings(3, 30).next())
                 .targetHarvester(new TargetHarvester(Kind.DISCOVERED_MODULES, null))
                 .deliverableTemplate(DeliverableTemplate.builder().granularity(Granularity.PER_MODULE)
                         .profile(Profile.IMPLEMENTATION).titlePattern("Fix {module}")
@@ -84,7 +86,10 @@ class RecipeDescriptorCodecTest {
     void schemaParity() {
         var written = new String(RecipeDescriptorCodec.write(descriptor("code-review")), UTF_8);
         var schema = SchemaResource.load(SCHEMA);
-        var properties = SchemaResource.object(schema.get("properties")).keySet();
+        var propertiesByMember = schemaProperties(schema);
+        var properties = propertiesByMember.keySet();
+        var harvesterProperties = schemaProperties(propertiesByMember.get("target_harvester"));
+        var deliverableProperties = schemaProperties(propertiesByMember.get("deliverable_template"));
         var errors = SchemaValidation.validate(SchemaValidation.compile(SchemaResource.text(SCHEMA)), written);
 
         assertAll(
@@ -96,7 +101,70 @@ class RecipeDescriptorCodecTest {
                         "the codec fields are the schema members minus two"),
                 () -> assertEquals(Set.copyOf(RecipeDescriptorCodec.REQUIRED),
                         Set.copyOf(SchemaResource.array(schema.get("required")).stream().map(String::valueOf)
-                                .toList()), "the required fields equal the schema's required list"));
+                                .toList()), "the required fields equal the schema's required list"),
+                () -> assertEquals(List.of(Scope.MODULE.wireName(), Scope.CODEBASE_WIDE.wireName()),
+                        enumValues(propertiesByMember, "scope"), "the scope values equal the schema"),
+                () -> assertEquals(List.of(Kind.DISCOVERED_MODULES.wireName(), Kind.MODULE_PACKAGES.wireName(),
+                                Kind.MARKDOWN_SECTIONS.wireName(), Kind.ASCII_DIAGRAM_BLOCKS.wireName(),
+                                Kind.STALLED_LESSONS.wireName(), Kind.FOOTPRINT_DIFF.wireName(),
+                                Kind.PROJECT_SCRIPT.wireName(), Kind.REQUEST_SCOPED.wireName()),
+                        enumValues(harvesterProperties, "kind"), "the harvester kinds equal the schema"),
+                () -> assertEquals(List.of(Granularity.PER_TARGET.wireName(), Granularity.PER_MODULE.wireName(),
+                                Granularity.SINGLE_PLAN_WIDE.wireName()),
+                        enumValues(deliverableProperties, "granularity"),
+                        "the granularity values equal the schema"),
+                () -> assertEquals(List.of(Profile.IMPLEMENTATION.wireName(), Profile.MODULE_TESTING.wireName(),
+                                Profile.INTEGRATION_TESTING.wireName(), Profile.VERIFICATION.wireName(),
+                                Profile.DOCUMENTATION.wireName()),
+                        enumValues(deliverableProperties, "profile"), "the profile values equal the schema"));
+    }
+
+    @Test
+    @DisplayName("refuses invalid schema text, literal titles and code-point bound violations")
+    void refusesInvalidDescriptorContent() {
+        var base = descriptor("code-review");
+        var longTitle = copy(base, base.parametersSchema(), "feat: " + "😀".repeat(66));
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "not-json", base.prTitleTemplate()),
+                        "non-JSON parameters schema text is refused"),
+                () -> assertEquals(base.parametersSchema(),
+                        copy(base, "  " + base.parametersSchema() + "  ", base.prTitleTemplate()).parametersSchema(),
+                        "padded schema text is stripped by the closed record"),
+                () -> assertEquals(copy(base, base.parametersSchema(), base.prTitleTemplate()),
+                        RecipeDescriptorCodec.read(RecipeDescriptorCodec.write(base)),
+                        "the descriptor round-trips for equality"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, base.parametersSchema(), "not a commit"),
+                        "a literal non-conventional pr_title_template is refused"),
+                () -> assertEquals(72, longTitle.prTitleTemplate().codePointCount(0,
+                                longTitle.prTitleTemplate().length()),
+                        "a 72-code-point title is accepted above its UTF-16 length"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> RecipeDescriptor.builder().formatVersion(1).recipeKey("short-name")
+                                .displayName("😀😀").description("x").scope(Scope.MODULE)
+                                .defaultChangeType("tech_debt").prTitleTemplate("feat(recipe): x")
+                                .targetHarvester(new TargetHarvester(Kind.DISCOVERED_MODULES, null))
+                                .deliverableTemplate(base.deliverableTemplate()).build(),
+                        "a two-code-point display name is refused"));
+    }
+
+    private static Map<?, ?> schemaProperties(Object schemaOrMember) {
+        return SchemaResource.object(SchemaResource.object(schemaOrMember).get("properties"));
+    }
+
+    private static List<String> enumValues(Map<?, ?> properties, String member) {
+        return SchemaResource.array(SchemaResource.object(properties.get(member)).get("enum")).stream()
+                .map(String::valueOf).toList();
+    }
+
+    private static RecipeDescriptor copy(RecipeDescriptor base, String schema, String title) {
+        return RecipeDescriptor.builder().formatVersion(base.formatVersion()).recipeKey(base.recipeKey())
+                .displayName(base.displayName()).description(base.description()).domain(base.domain())
+                .scope(base.scope()).defaultChangeType(base.defaultChangeType()).parametersSchema(schema)
+                .prTitleTemplate(title).targetHarvester(base.targetHarvester())
+                .deliverableTemplate(base.deliverableTemplate()).build();
     }
 
     @Test

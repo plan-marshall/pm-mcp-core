@@ -104,6 +104,37 @@ public final class UnitResolver {
     private final Map<String, Resolved> resolved;
 
     /**
+     * Builds the resolver from verified machine and project loads, refusing a refused load before any fallback
+     * replaces its unit.
+     *
+     * @param compiled the verified compiled default units by identifier
+     * @param machine  the result of the machine load
+     * @param project  the result of the project load
+     * @return the resolver over the verified units
+     * @throws NullPointerException     if an argument is {@code null}
+     * @throws IllegalArgumentException if either load carries a finding, naming the first refusal's file and line
+     */
+    public static UnitResolver of(Map<String, WorkflowDefinition> compiled, UnitLoadResult machine,
+            UnitLoadResult project) {
+        Objects.requireNonNull(compiled, "compiled");
+        Objects.requireNonNull(machine, "machine");
+        Objects.requireNonNull(project, "project");
+        if (!machine.isVerified()) {
+            throw refusal("machine", machine);
+        }
+        if (!project.isVerified()) {
+            throw refusal("project", project);
+        }
+        return new UnitResolver(compiled, machine.units(), project.units());
+    }
+
+    private static IllegalArgumentException refusal(String level, UnitLoadResult result) {
+        var refusal = result.refusal().orElseThrow();
+        return new IllegalArgumentException("the %s unit load is refused: %s at %s:%d: %s"
+                .formatted(level, refusal.code(), refusal.file(), refusal.line(), refusal.message()));
+    }
+
+    /**
      * @param compiled the verified compiled default units by identifier
      * @param machine  the verified machine units by identifier
      * @param project  the verified project units by identifier

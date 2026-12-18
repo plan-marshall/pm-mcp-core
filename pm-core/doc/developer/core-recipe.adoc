@@ -19,10 +19,13 @@ three sources of recipes: the compiled recipes of the domains and built-ins, the
 The workflow of a recipe is a workflow unit of `pm-workflow`, kept beside the descriptor of the same key; the
 descriptor carries the declarative part and never the workflow text.
 
-The package is framework-free and reads no store through a transaction. Its descriptor and registry are values; a
-failure to load a descriptor, a missing workflow or a key collision is an `IllegalArgumentException` naming the file
-or key. The machine unit store (`de.planmarshall.core.store.MachineUnitStore`) is the one reader of
-`<PM_MCP_BASE>/workflows/` and lives in `core.store`.
+The package is framework-free and reads no store through a transaction. Its registry values fail closed with an
+`IllegalArgumentException` naming the file or key for a missing workflow, a key collision or a recipe file that is a
+link or breaks the size bound; a descriptor document that violates its schema is refused by the codec with a
+`StoreRefusal`, which the registry propagates. `RecipeDescriptor` also validates the `parameters_schema` text as a JSON
+object carrying `type: object` and the `pr_title_template` as a Conventional Commit title with code-point bounds. The
+machine unit store (`de.planmarshall.core.store.MachineUnitStore`) is the one reader of `<PM_MCP_BASE>/workflows/` and
+lives in `core.store`.
 
 == The Descriptor and Its Codec
 

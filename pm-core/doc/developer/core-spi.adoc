@@ -525,6 +525,16 @@ A new validator, or a new rule of an existing one:
   violations in the order of their lines.
 . Add an accepted text and, for the new key, a rejected text that breaks only that rule, to the test of the validator.
 
+== The Recipe Creation Hand-over Port
+
+`RecipePlanCreationPort` (`pm-core/src/main/java/de/planmarshall/core/spi/RecipePlanCreationPort.java`) is the seam
+through which a recipe's start hands a verified creation to the assembly's scope-creation sequence (`PLAN-CL-82`).
+Its request carries `entryId`, `recipeKey`, the validated `params` JSON, the derived `planId` and the operator's
+`title`; its answer is `Created(planId)` or `Refused(reason, detail)`. The start validates and re-checks the recipe,
+the free plan id and the gate before calling `create` at most once and never after a refusal; the assembly wires the
+sequence and `RecipeStartTest` doubles the port with EasyMock (link:../../../pm-workflow/doc/developer/workflow-primitive.adoc#_the_recipe_start[Workflow Primitive § The Recipe Start],
+link:../adr/core-recipe/002-the-recipe-registry-reads-three-fail-closed-sources.adoc[ADR core-recipe/002]).
+
 == Testing
 
 [horizontal]

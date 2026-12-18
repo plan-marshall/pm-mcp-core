@@ -22,9 +22,10 @@ plan id `recipe-{recipe_key}-{yyyy-mm-dd-hh-mm-ss}` fits the 64-character plan-i
 `RecipeDescriptor` is the closed schema as a record with a `@Builder`: `format_version`, `recipe_key`, `display_name`,
 `description`, optional `domain`, `scope`, `default_change_type`, optional `parameters_schema` as JSON object text,
 `pr_title_template`, `target_harvester` and `deliverable_template`. Its compact constructor validates the closed bounds
-(version 1, the recipe-key grammar and 37-character bound, display-name and title-template lengths, the change-type
-enumeration, the project-script id of a `project_script` harvester); `takesSources()` is the request-scoped harvester
-kind.
+(version 1, the recipe-key grammar and 37-character bound, display-name and title-template lengths in Unicode code
+points, the change-type enumeration, the project-script id of a `project_script` harvester, `parameters_schema` as a
+JSON object with `type: object`, and `pr_title_template` as a Conventional Commit title); `takesSources()` is the
+request-scoped harvester kind.
 
 `RecipeDescriptorCodec` reads and writes the canonical JSON over `StrictJson`, emits the required members in schema
 order, omits absent optional members and refuses any undeclared member, `lane` and `skill_uri` before a value is used.

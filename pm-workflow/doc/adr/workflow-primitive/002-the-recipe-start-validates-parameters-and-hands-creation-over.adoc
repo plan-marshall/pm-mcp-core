@@ -22,15 +22,18 @@ order of its own — the creation belongs to the scope-creation sequence of `PLA
 
 `RecipeStart` in `workflow.primitive` is the pure recipe-start logic. `planId` renders the UTC recipe plan id and pins
 its grammar; `choose` resolves the recipe from the offered set and returns `RecipeChosen`, `RequestScoped` (no chat),
-`NeedsParameters` or `Refused`. `provideParameters` validates a JSON object against the recipe's schema (type, required,
-additional properties, enum/const, length/pattern, numeric bounds, array bounds and items, and resolved `x-pm-options`
-values); a violation is `invalid_link_args` naming the parameter and the rule, and an option list that resolves nothing
-is `parameter_no_option` with the parameter and option set named.
+`NeedsParameters` or `Refused`. `provideParameters` validates a JSON object against the recipe's schema (type and type
+arrays, schema defaults applied, required, additional properties, enum/const by JSON equality, length in code points,
+unanchored pattern, numeric bounds and multipleOf, array bounds, uniqueItems and items, object constraints without
+properties, resolved `x-pm-options` values, and every declared option set checked even for an omitted optional
+parameter); a violation is `invalid_link_args` naming the parameter and the rule, and an option list that resolves
+nothing is `parameter_no_option` with the parameter and option set named.
 
-`create` re-checks the recipe digest, the derived plan id through `PlanLocationPort`, the `StartGate` decision and the
-parameters, returning a `CreationResult` refusal with its cause and calling no port on a refusal. When every check
-holds it calls `RecipePlanCreationPort.create` once with the entry, key, parameters, derived id and title and maps the
-answer. The port is declared in `core.spi`; the assembly wires the sequence and tests double it with EasyMock.
+`create` re-checks the recipe digest over the descriptor and workflow text, the derived plan id through
+`PlanLocationPort`, the `StartGate` decision and the parameters, returning a `CreationResult` refusal with its cause
+and calling no port on a refusal. When every check holds it calls `RecipePlanCreationPort.create` once with the entry,
+key, effective parameters, derived id and title and maps the answer. The port is declared in `core.spi`; the assembly
+wires the sequence and tests double it with EasyMock.
 
 == Alternatives Considered
 

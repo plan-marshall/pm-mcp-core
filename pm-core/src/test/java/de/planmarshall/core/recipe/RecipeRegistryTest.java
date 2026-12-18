@@ -46,6 +46,7 @@ import de.planmarshall.core.recipe.RecipeRegistry.Origin;
 @DisplayName("Recipe registry")
 class RecipeRegistryTest {
 
+    // Contract fixtures: the domain id, recipe keys, file suffixes and wire values are the schema contract.
     private static final String DOMAIN = "pm-dev-java-cui";
 
     @TempDir
@@ -60,7 +61,7 @@ class RecipeRegistryTest {
                 .domain(domain)
                 .scope(Scope.MODULE)
                 .defaultChangeType("tech_debt")
-                .prTitleTemplate(Generators.letterStrings(3, 30).next())
+                .prTitleTemplate("feat(recipe): " + Generators.letterStrings(3, 30).next())
                 .targetHarvester(new TargetHarvester(Kind.MODULE_PACKAGES, null))
                 .deliverableTemplate(DeliverableTemplate.builder().granularity(Granularity.PER_MODULE)
                         .profile(Profile.IMPLEMENTATION).titlePattern("Fix {module}")
@@ -165,14 +166,54 @@ class RecipeRegistryTest {
                 () -> RecipeRegistry.of(compiled, machineBase, projectRoot),
                 "a machine recipe with a compiled key is refused");
 
+        var projectBase = temp.resolve("project-only-machine");
+        var projectOnlyRoot = temp.resolve("project-only");
+        write(projectOnlyRoot.resolve(RecipeRegistry.PROJECT_DIRECTORY), "built-in", null, "project workflow");
+        var project = assertThrows(IllegalArgumentException.class,
+                () -> RecipeRegistry.of(compiled, projectBase, projectOnlyRoot),
+                "a project recipe with a compiled key is refused");
+
         assertAll(
                 () -> assertTrue(machine.getMessage().contains("built-in"),
                         "the refusal names the compiled recipe key"),
                 () -> assertTrue(machine.getMessage().contains("compiled"),
                         "the refusal names the compiled recipe"),
+                () -> assertTrue(project.getMessage().contains("built-in"),
+                        "the project refusal names the compiled recipe key"),
+                () -> assertTrue(project.getMessage().contains("compiled"),
+                        "the project refusal names the compiled recipe"),
                 () -> assertTrue(Files.exists(projectRoot.resolve(RecipeRegistry.PROJECT_DIRECTORY)
                                 .resolve("built-in.json")),
                         "the project fixture stays where it was written"));
+    }
+
+    @Test
+    @DisplayName("refuses a symbolic link and a file above the recipe size bound")
+    void refusesLinkAndOversizedFile() throws Exception {
+        var machineBase = temp.resolve("machine");
+        var recipes = Files.createDirectories(machineBase.resolve(RecipeRegistry.MACHINE_DIRECTORY));
+        var outside = Files.writeString(temp.resolve("outside.json"),
+                new String(RecipeDescriptorCodec.write(descriptor("linked", null)), UTF_8), UTF_8);
+        Files.createSymbolicLink(recipes.resolve("linked.json"), outside);
+        Files.writeString(recipes.resolve("linked.pmwf"), "a linked workflow", UTF_8);
+        var linked = assertThrows(IllegalArgumentException.class,
+                () -> RecipeRegistry.of(List.of(), machineBase, temp.resolve("project")),
+                "a symbolic link recipe file is refused");
+        Files.delete(recipes.resolve("linked.json"));
+        Files.delete(recipes.resolve("linked.pmwf"));
+        var oversized = Files.write(recipes.resolve("large.pmwf"),
+                new byte[RecipeRegistry.MAX_RECIPE_FILE_BYTES + 1]);
+        Files.write(recipes.resolve("large.json"), RecipeDescriptorCodec.write(descriptor("large", null)));
+        var tooLarge = assertThrows(IllegalArgumentException.class,
+                () -> RecipeRegistry.of(List.of(), machineBase, temp.resolve("project")),
+                "an oversized recipe file is refused");
+
+        assertAll(
+                () -> assertTrue(linked.getMessage().contains("symbolic link"),
+                        "the refusal names the symbolic link"),
+                () -> assertTrue(tooLarge.getMessage().contains("more than"),
+                        "the refusal names the size bound"),
+                () -> assertTrue(Files.exists(oversized), "the oversized fixture stays where it was written"));
     }
 
     @Test

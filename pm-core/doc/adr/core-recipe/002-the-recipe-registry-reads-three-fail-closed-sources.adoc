@@ -23,7 +23,8 @@ choose a winner by load order.
 recipes, then project recipes. A compiled recipe carries its owning domain id, which must equal the descriptor's
 `domain`; two compiled recipes with one key fail the registry's build with an `IllegalArgumentException`. A machine or
 project recipe reusing a compiled key is refused, as is a descriptor without its `.pmwf` and a `.pmwf` without its
-descriptor; a project recipe replaces the machine recipe of the same key. Each entry records its origin (`default`,
+descriptor; a symbolic link, a non-regular file or a recipe file above `RecipeRegistry.MAX_RECIPE_FILE_BYTES` is
+refused before it is read whole; a project recipe replaces the machine recipe of the same key. Each entry records its origin (`default`,
 `machine`, `project`), domain id, descriptor file, descriptor and workflow text. `offered(activeDomainIds)` hides a
 domain recipe whose domain is not active and offers built-in, machine and project recipes always.
 

@@ -32,7 +32,6 @@ import java.util.Set;
 
 import org.easymock.Capture;
 import org.easymock.EasyMock;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -67,6 +66,8 @@ import de.planmarshall.workflow.primitive.RecipeStart.RequestScoped;
 @DisplayName("RecipeStart")
 class RecipeStartTest {
 
+    // Contract fixtures: the JSON schema texts, refusal codes, recipe keys, title/change-type values and timestamp are
+    // the closed wire contract of recipes.
     private static final String PARAMETERS_SCHEMA =
             "{\"type\":\"object\",\"properties\":{\"modules\":{\"type\":\"array\",\"minItems\":1,"
                     + "\"items\":{\"type\":\"string\"}}},\"required\":[\"modules\"],\"additionalProperties\":false}";
@@ -79,16 +80,21 @@ class RecipeStartTest {
     Path temp;
 
     private static RecipeDescriptor descriptor(String key, String domain, String parametersSchema, Kind kind) {
+        return descriptor(key, domain, parametersSchema, kind, Scope.MODULE);
+    }
+
+    private static RecipeDescriptor descriptor(String key, String domain, String parametersSchema, Kind kind,
+            Scope scope) {
         return RecipeDescriptor.builder()
                 .formatVersion(RecipeDescriptor.FORMAT_VERSION)
                 .recipeKey(key)
                 .displayName(Generators.letterStrings(3, 30).next())
                 .description(Generators.letterStrings(5, 40).next())
                 .domain(domain)
-                .scope(kind == Kind.REQUEST_SCOPED ? Scope.CODEBASE_WIDE : Scope.MODULE)
+                .scope(kind == Kind.REQUEST_SCOPED ? Scope.CODEBASE_WIDE : scope)
                 .defaultChangeType("tech_debt")
                 .parametersSchema(parametersSchema)
-                .prTitleTemplate(Generators.letterStrings(3, 30).next())
+                .prTitleTemplate("feat(recipe): " + Generators.letterStrings(3, 30).next())
                 .targetHarvester(new TargetHarvester(kind, null))
                 .deliverableTemplate(DeliverableTemplate.builder().granularity(Granularity.PER_MODULE)
                         .profile(Profile.IMPLEMENTATION).titlePattern("Fix {module}")
@@ -230,6 +236,112 @@ class RecipeStartTest {
         }
 
         @Test
+        @DisplayName("refuses a declared optional x-pm-options parameter whose option list resolves none")
+        void refusesOmittedParameterWithoutOption() {
+            var optionalOptionsSchema =
+                    "{\"type\":\"object\",\"properties\":{\"domain\":{\"type\":\"string\","
+                            + "\"enum\":[\"java\",\"kotlin\"],\"x-pm-options\":\"domains\"}},"
+                            + "\"additionalProperties\":false}";
+            var registry = registry(descriptor("optional-options", null, optionalOptionsSchema,
+                    Kind.DISCOVERED_MODULES));
+            var entry = registry.find("optional-options").orElseThrow();
+
+            var refused = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(entry, "{}", Map.of()),
+                    "an omitted optional parameter is refused");
+
+            assertAll(
+                    () -> assertEquals(RecipeStart.PARAMETER_NO_OPTION, refused.reason(),
+                            "the refusal carries parameter_no_option"),
+                    () -> assertTrue(refused.detail().contains("domain"), "the detail names the parameter"),
+                    () -> assertTrue(refused.detail().contains("domains"), "the detail names the option set"));
+        }
+
+        @Test
+        @DisplayName("applies schema defaults to the validated parameters")
+        void appliesSchemaDefaults() {
+            var defaultedSchema =
+                    "{\"type\":\"object\",\"properties\":{\"count\":{\"type\":\"integer\",\"default\":50}},"
+                            + "\"additionalProperties\":false}";
+            var registry = registry(descriptor("defaulted-recipe", null, defaultedSchema,
+                    Kind.DISCOVERED_MODULES));
+            var entry = registry.find("defaulted-recipe").orElseThrow();
+
+            var chosen = RecipeStart.provideParameters(entry, "{}", Map.of());
+            var chosenValue = assertInstanceOf(RecipeChosen.class, chosen,
+                    () -> chosen instanceof Refused refused ? refused.reason() + " " + refused.detail()
+                            : "the schema default is applied to the chosen parameters");
+
+            assertEquals("{\"count\":50}", chosenValue.params(), "the chosen parameters carry the default");
+        }
+
+        @Test
+        @DisplayName("validates type arrays, code points, unanchored patterns, JSON equality and object rules")
+        void validatesExtendedSchemaKeywords() {
+            var schema = "{\"type\":\"object\",\"properties\":{"
+                    + "\"maybe\":{\"type\":[\"integer\",\"null\"]},"
+                    + "\"code\":{\"type\":\"string\",\"pattern\":\"[a-z]+\"},"
+                    + "\"emoji\":{\"type\":\"string\",\"maxLength\":2},"
+                    + "\"ratio\":{\"type\":\"number\",\"multipleOf\":0.5,\"exclusiveMinimum\":0,"
+                    + "\"exclusiveMaximum\":10},"
+                    + "\"tags\":{\"type\":\"array\",\"uniqueItems\":true,\"items\":{\"type\":\"string\"}},"
+                    + "\"cfg\":{\"type\":\"object\",\"required\":[\"name\"]},"
+                    + "\"closed\":{\"type\":\"object\",\"additionalProperties\":false},"
+                    + "\"flag\":{\"const\":null},\"number\":{\"enum\":[1]}},"
+                    + "\"additionalProperties\":false}";
+            var registry = registry(descriptor("extended-recipe", null, schema, Kind.DISCOVERED_MODULES));
+            var entry = registry.find("extended-recipe").orElseThrow();
+            var valid = "{\"maybe\":null,\"code\":\"abc-def\",\"emoji\":\"😀😀\",\"ratio\":1.5,"
+                    + "\"tags\":[\"a\",\"b\"],\"cfg\":{\"name\":\"x\"},\"closed\":{},\"flag\":null,\"number\":1.0}";
+            var validResult = RecipeStart.provideParameters(entry, valid, Map.of());
+            var validChosen = assertInstanceOf(RecipeChosen.class, validResult,
+                    () -> validResult instanceof Refused refused ? refused.reason() + " " + refused.detail()
+                            : "the valid extended parameters are accepted");
+            var wrongType = RecipeStart.provideParameters(entry, "{\"maybe\":\"x\"}", Map.of());
+            var badPattern = RecipeStart.provideParameters(entry, "{\"code\":\"123\"}", Map.of());
+            var longCode = RecipeStart.provideParameters(entry, "{\"emoji\":\"abc\"}", Map.of());
+            var badMultiple = RecipeStart.provideParameters(entry, "{\"ratio\":0.3}", Map.of());
+            var duplicate = RecipeStart.provideParameters(entry, "{\"tags\":[\"a\",\"a\"]}", Map.of());
+            var missingRequired = RecipeStart.provideParameters(entry, "{\"cfg\":{}}", Map.of());
+            var undeclared = RecipeStart.provideParameters(entry, "{\"closed\":{\"x\":1}}", Map.of());
+            var badConst = RecipeStart.provideParameters(entry, "{\"flag\":true}", Map.of());
+            var badEnum = RecipeStart.provideParameters(entry, "{\"number\":2}", Map.of());
+
+            assertAll(
+                    () -> assertEquals("extended-recipe", validChosen.recipeKey(),
+                            "the valid extended parameters are accepted"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, wrongType, "wrong type is refused").reason(),
+                            "a type array refuses an unmatched type"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, badPattern, "pattern mismatch is refused").reason(),
+                            "an unanchored pattern applies find semantics"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, longCode, "long code point value is refused").reason(),
+                            "maxLength counts Unicode code points"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, badMultiple, "non-multiple value is refused").reason(),
+                            "multipleOf refuses a non-multiple value"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, duplicate, "duplicate array item is refused").reason(),
+                            "uniqueItems refuses duplicate items"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, missingRequired,
+                                    "missing required parameter is refused").reason(),
+                            "required is checked without a properties map"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, undeclared,
+                                    "undeclared nested key is refused").reason(),
+                            "additionalProperties false holds without properties"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, badConst, "const null mismatch is refused").reason(),
+                            "const null refuses a non-null value"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            assertInstanceOf(Refused.class, badEnum, "numeric enum mismatch is refused").reason(),
+                            "enum compares numbers by mathematical value"));
+        }
+
+        @Test
         @DisplayName("refuses non-empty parameters for a recipe without a parameters schema")
         void parameterlessRecipeRefusesParameters() {
             var registry = registry(descriptor("plain-recipe", null, null, Kind.DISCOVERED_MODULES));
@@ -300,6 +412,9 @@ class RecipeStartTest {
                     "title"), registry(descriptor("other", null, null, Kind.DISCOVERED_MODULES)), port);
             var changed = RecipeStart.create(input("code-review", RecipeStart.digest(entry), "{}", location,
                     new StartGate.Ready(), "title"), registry(descriptor, "a changed workflow"), port);
+            var changedDescriptor = RecipeStart.create(input("code-review", RecipeStart.digest(entry), "{}", location,
+                    new StartGate.Ready(), "title"), registry(descriptor("code-review", null, null,
+                    Kind.DISCOVERED_MODULES, Scope.CODEBASE_WIDE)), port);
 
             PlanLocationPort takenLocation = createMock(PlanLocationPort.class);
             expect(takenLocation.isFree(planId)).andReturn(false);
@@ -322,6 +437,9 @@ class RecipeStartTest {
                     () -> assertInstanceOf(RecipeStart.CreationRefused.class, changed, "a changed recipe is refused"),
                     () -> assertEquals(RecipeStart.RECIPE_CHANGED, ((RecipeStart.CreationRefused) changed).reason(),
                             "a changed recipe names recipe_changed"),
+                    () -> assertEquals(RecipeStart.RECIPE_CHANGED,
+                            ((RecipeStart.CreationRefused) changedDescriptor).reason(),
+                            "a descriptor-only change names recipe_changed"),
                     () -> assertEquals(RecipeStart.PLAN_ID_TAKEN,
                             ((RecipeStart.CreationRefused) taken).reason(), "a taken id names plan_id_taken"),
                     () -> assertEquals(StartGate.CONFIG_DIRTY,
@@ -329,6 +447,41 @@ class RecipeStartTest {
                     () -> assertTrue(((RecipeStart.CreationRefused) gate).detail()
                                     .contains(".marshall/config/workflow.json"),
                             "the gate refusal keeps its file detail"));
+        }
+
+        @Test
+        @DisplayName("refuses invalid parameters at creation without calling the port")
+        void refusesInvalidParametersAtCreation() {
+            var descriptor = descriptor("code-review", null, PARAMETERS_SCHEMA, Kind.DISCOVERED_MODULES);
+            var registry = registry(descriptor);
+            var entry = registry.find("code-review").orElseThrow();
+            var planId = RecipeStart.planId("code-review", AT);
+            PlanLocationPort location = createMock(PlanLocationPort.class);
+            RecipePlanCreationPort port = createMock(RecipePlanCreationPort.class);
+            expect(location.isFree(planId)).andReturn(true).times(2);
+            replay(location, port);
+
+            var missing = RecipeStart.create(input("code-review", RecipeStart.digest(entry), "{}", location,
+                    new StartGate.Ready(), "title"), registry, port);
+            var undeclared = RecipeStart.create(input("code-review", RecipeStart.digest(entry),
+                    "{\"modules\":[\"pm-core\"],\"x\":1}", location, new StartGate.Ready(), "title"), registry, port);
+
+            verify(location, port);
+            assertAll(
+                    () -> assertInstanceOf(RecipeStart.CreationRefused.class, missing,
+                            "missing parameters refuse the creation"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            ((RecipeStart.CreationRefused) missing).reason(),
+                            "missing parameters are invalid_link_args"),
+                    () -> assertTrue(((RecipeStart.CreationRefused) missing).detail().contains("modules"),
+                            "the refusal names the missing parameter"),
+                    () -> assertInstanceOf(RecipeStart.CreationRefused.class, undeclared,
+                            "undeclared parameters refuse the creation"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS,
+                            ((RecipeStart.CreationRefused) undeclared).reason(),
+                            "undeclared parameters are invalid_link_args"),
+                    () -> assertTrue(((RecipeStart.CreationRefused) undeclared).detail().contains("x"),
+                            "the refusal names the undeclared parameter"));
         }
 
         @Test

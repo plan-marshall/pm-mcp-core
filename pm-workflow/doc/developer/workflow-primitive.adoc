@@ -91,10 +91,11 @@ a `parameters_schema`, or `Refused(recipe_unavailable)`. `provideParameters` val
 schema and the resolved `x-pm-options` lists: a violation is `invalid_link_args` naming the parameter and the rule;
 an option list resolving nothing is `parameter_no_option` naming the parameter and the option set. `planId(recipeKey,
 instant)` renders `recipe-{recipe_key}-{yyyy-mm-dd-hh-mm-ss}` in UTC and pins the grammar; a 38-character key and a
-malformed id are refused. `create(input, registry, port)` re-checks the recipe digest (gone `recipe_gone`, changed
-`recipe_changed`), the free plan id through `PlanLocationPort` (`plan_id_taken`), the `StartGate` decision and the
-parameters; each refusal returns `CreationRefused` with its cause and calls no port. When all hold it calls
-`core.spi.RecipePlanCreationPort.create` once with the entry id, key, parameters, derived id and title.
+malformed id are refused. `create(input, registry, port)` re-checks the recipe digest over the descriptor and workflow
+text (gone `recipe_gone`, changed `recipe_changed`), the free plan id through `PlanLocationPort` (`plan_id_taken`), the
+`StartGate` decision and the parameters (with schema defaults applied); each refusal returns `CreationRefused` with
+its cause and calls no port. When all hold it calls `core.spi.RecipePlanCreationPort.create` once with the entry id,
+key, parameters, derived id and title.
 
 == Failure Modes
 

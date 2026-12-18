@@ -40,6 +40,7 @@ import de.planmarshall.workflow.model.ModelIdentity;
 import de.planmarshall.workflow.model.RoleComposition;
 import de.planmarshall.workflow.model.RoleUse;
 import de.planmarshall.workflow.model.SkillCatalogue;
+import de.planmarshall.workflow.unit.UnitResolver;
 import de.planmarshall.workflow.unit.VerificationContext;
 import de.planmarshall.workflow.verify.CompiledInvariants;
 import de.planmarshall.workflow.verify.DeclarationBounds;
@@ -100,7 +101,8 @@ import org.jspecify.annotations.Nullable;
  * transitions all led into a state pruned with a prune record is settled by the record, so Rule 2 counts it as
  * routed, such as the {@code light} exit of {@code init.ready} in a {@code deep} version), the finalize
  * pipeline over the default descriptors of the kept steps, and the compiled invariants ({@link CompiledInvariants},
- * against the default units, as a {@link CompiledInvariants.Subject#COMPOSED_INSTANCE}, whose type {@code instance}
+ * against the default units; a recipe template is compared against the recipe template itself with the general and
+ * applicable plan-wide checks) as a {@link CompiledInvariants.Subject#COMPOSED_INSTANCE}, whose type {@code instance}
  * INV-GEN-1 admits against its template, with the lane the version is composed for, unknown for {@code start}, so
  * INV-INIT-2 holds per lane), else {@code invariant_failed} with every violation found.</li>
  * </ol>
@@ -211,7 +213,60 @@ public final class PlanInstanceComposer {
      * @throws NullPointerException if the request is {@code null}
      */
     public CompositionResult compose(CompositionRequest request) {
-        return compose(request, null);
+        return compose(request, (LandingVariantValidation.Project) null);
+    }
+
+    /**
+     * Composes and verifies the version the request asks for with the units resolved by level: every template and
+     * sub-unit the resolver holds is taken at its level in force (the project copy, then the machine copy, then the
+     * compiled default) with the origin of that level, a unit the resolver does not hold keeping the request's copy.
+     *
+     * @param request  what the composition reads
+     * @param resolver the resolved units of the project, the machine and the compiled defaults
+     * @return the composed version, or its refusal
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public CompositionResult compose(CompositionRequest request, UnitResolver resolver) {
+        Objects.requireNonNull(resolver, "resolver");
+        return compose(resolvedRequest(request, resolver), (LandingVariantValidation.Project) null);
+    }
+
+    /**
+     * Composes and verifies the version the request asks for with the units resolved by level and the project's
+     * landing variant validation, like {@link #compose(CompositionRequest, LandingVariantValidation.Project)}.
+     *
+     * @param request  what the composition reads
+     * @param project  what the project provides for the landing check; {@code null} where no project is known
+     * @param resolver the resolved units of the project, the machine and the compiled defaults
+     * @return the composed version, or its refusal
+     * @throws NullPointerException if the request or resolver is {@code null}
+     */
+    public CompositionResult compose(CompositionRequest request, LandingVariantValidation.@Nullable Project project,
+            UnitResolver resolver) {
+        Objects.requireNonNull(resolver, "resolver");
+        return compose(resolvedRequest(request, resolver), project);
+    }
+
+    private static CompositionRequest resolvedRequest(CompositionRequest request, UnitResolver resolver) {
+        Objects.requireNonNull(request, "request");
+        var template = resolver.resolve(request.template().id()).map(UnitResolver.Resolved::unit)
+                .orElse(request.template());
+        var templates = request.templates().stream().map(reference -> {
+            if (!reference.unit().equals(request.template().id())) {
+                return reference;
+            }
+            return resolver.resolve(reference.unit()).map(UnitResolver.Resolved::reference).orElse(reference);
+        }).toList();
+        var subUnits = request.subUnits().stream().map(subUnit -> resolver.resolve(subUnit.definition().id())
+                .<CompositionRequest.SubUnit>map(resolved -> new CompositionRequest.SubUnit(resolved.reference(),
+                        resolved.unit())).orElse(subUnit)).toList();
+        if (template == request.template() && templates.equals(request.templates())
+                && subUnits.equals(request.subUnits())) {
+            return request;
+        }
+        return new CompositionRequest(request.planId(), request.event(), template, templates, subUnits,
+                request.facts(), request.configHash(), request.providersDigest(), request.waivers(),
+                request.position(), request.previous(), request.verificationSteps(), request.finalizeSteps());
     }
 
     /**

@@ -3618,6 +3618,16 @@ need the operator, each with its count and the address of the first item (Runtim
 Operator, at a Glance); the kinds are the closed fourteen in `NeedsOperatorSource.Kind` in the specification's order.
 `EpicRegisters` of `pm-workflow` implements it for the kind `findings`; the summary composer is `PLAN-CL-24`'s.
 
+== Machine Unit Store
+
+`MachineUnitStore` (`pm-core/src/main/java/de/planmarshall/core/store/MachineUnitStore.java`) is the one reader of
+the machine level `<PM_MCP_BASE>/workflows/<unit>.pmwf`. A name must be a simple file name; a symbolic link at the
+directory or file, a name that leaves the store and a file above the caller's byte bound are refused before the whole
+file is read. It decodes strict UTF-8 and answers `Present(text)`, `Absent` (the resolver's cue to defer to the next
+level) or `Refused(reason)`. `MachineUnitLoader` of `pm-workflow` reads through it, so `pm-workflow` opens no machine
+path itself (link:../../../pm-workflow/doc/adr/workflow-unit/012-the-unit-resolves-by-level-in-loader-and-composition.adoc[ADR workflow-unit/012]).
+`MachineUnitStoreTest` covers present, absent, traversal, symbolic-link and size-bound cases.
+
 == Testing
 
 The tests run on the JVM over stores in a temporary base. The schema parity tests of this package read the schema file

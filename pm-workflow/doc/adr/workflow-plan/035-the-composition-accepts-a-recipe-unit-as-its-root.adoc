@@ -21,9 +21,11 @@ the plan gives every version, while the recipe's own states are checked against 
 
 When the request template's type is `recipe`, the composer composes it in place of the plan unit: the composed unit
 keeps the id `plan`, the header's template reference names the recipe's level, and `CompiledInvariants.check(unit,
-reference, ...)` receives the recipe template as the reference. The applicability of the phase invariants then
-follows the reference id (the recipe key, matching only the general invariants), and the reference's call graph is
-expanded over the request's sub-units so the general dominance invariant compares the same call-resolved graph. The
+reference, ...)` receives the recipe template as the reference. The general invariants and the plan-wide checks remain
+applicable to the `plan` instance; a phase invariant applies when the recipe's composed graph carries that phase, so
+the `init`, `refine` and `outline` phases a recipe replaces are not required of it while the shared `plan`, `execute`
+and `finalize` invariants and `INV-REM-5` remain checked. The reference's call graph is expanded over the request's
+sub-units so the checks compare the same call-resolved graph. The
 empty-harvest event composes the post-run-only version through the shipped `post-run-empty-harvest` rule, pruning every
 phase 6 step below order 900 with reason `empty_harvest`. The static verifier refuses a call whose callee is a recipe
 under `SUBWORKFLOW_CALL_CONTRACT`; the shipped default units contain no such call.

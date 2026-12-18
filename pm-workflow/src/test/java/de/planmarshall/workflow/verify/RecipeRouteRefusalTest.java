@@ -32,6 +32,7 @@ import de.planmarshall.workflow.dsl.WorkflowParser;
 @DisplayName("No route into a recipe")
 class RecipeRouteRefusalTest {
 
+    // Contract fixtures: the recipe workflow text, unit headers and the verifier rule context are the DSL contract.
     private static final String RECIPE = """
             ---
             name: Recipe sample

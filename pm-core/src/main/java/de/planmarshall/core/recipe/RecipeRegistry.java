@@ -10,13 +10,16 @@
 package de.planmarshall.core.recipe;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -58,6 +61,9 @@ public final class RecipeRegistry {
 
     /** The suffix of a recipe workflow file. */
     public static final String WORKFLOW_SUFFIX = ".pmwf";
+
+    /** The largest recipe file read; a larger file is refused before it is read whole. */
+    public static final int MAX_RECIPE_FILE_BYTES = 1024 * 1024;
 
     private final Map<String, RecipeEntry> entries;
 
@@ -252,12 +258,35 @@ public final class RecipeRegistry {
     }
 
     private static byte[] read(Path file, String label) {
+        if (Files.isSymbolicLink(file)) {
+            throw new IllegalArgumentException("the recipe file '%s' is a symbolic link".formatted(label));
+        }
         try {
-            return Files.readAllBytes(file);
+            var attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!attributes.isRegularFile()) {
+                throw new IllegalArgumentException("the recipe file '%s' is no regular file".formatted(label));
+            }
+            if (attributes.size() > MAX_RECIPE_FILE_BYTES) {
+                throw tooLarge(label);
+            }
+            try (InputStream source = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+                var bytes = source.readNBytes(MAX_RECIPE_FILE_BYTES + 1);
+                if (bytes.length > MAX_RECIPE_FILE_BYTES) {
+                    throw tooLarge(label);
+                }
+                return bytes;
+            }
+        } catch (NoSuchFileException _) {
+            throw new IllegalArgumentException("the recipe file '%s' does not exist".formatted(label));
         } catch (IOException exception) {
             throw new IllegalArgumentException("the recipe file '%s' cannot be read: %s".formatted(label,
                     exception.getMessage()), exception);
         }
+    }
+
+    private static IllegalArgumentException tooLarge(String label) {
+        return new IllegalArgumentException("the recipe file '%s' holds more than %d bytes"
+                .formatted(label, MAX_RECIPE_FILE_BYTES));
     }
 
     private static String decode(byte[] bytes, String label) {

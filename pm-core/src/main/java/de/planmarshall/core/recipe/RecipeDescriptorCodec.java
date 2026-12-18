@@ -221,7 +221,7 @@ public class RecipeDescriptorCodec {
                 .strip();
     }
 
-    private static void requireParametersSchema(String parametersSchema) throws IOException {
+    static void requireParametersSchema(String parametersSchema) {
         if (parametersSchema == null) {
             return;
         }

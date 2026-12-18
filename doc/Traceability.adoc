@@ -1935,6 +1935,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/spi/RecipePlanCreationPort.ja
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitResolverTest.java[UnitResolverTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/MachineUnitLoaderTest.java[MachineUnitLoaderTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/ProjectUnitLoaderTest.java[ProjectUnitLoaderTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/MachineOriginHeaderTest.java[MachineOriginHeaderTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/RecipeCompositionTest.java[RecipeCompositionTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/RecipeRouteRefusalTest.java[RecipeRouteRefusalTest],

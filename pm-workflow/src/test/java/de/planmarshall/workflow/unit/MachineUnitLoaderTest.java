@@ -12,12 +12,14 @@ package de.planmarshall.workflow.unit;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 
 
 import org.junit.jupiter.api.BeforeEach;
@@ -100,16 +102,24 @@ class MachineUnitLoaderTest {
         write(InvariantFixtures.REPLAN_FILE, text);
 
         var result = loader().load();
+        var refusal = result.refusal().orElseThrow();
+        var exception = assertThrows(IllegalArgumentException.class,
+                () -> UnitResolver.of(UnitFixtures.defaultUnits(), result, UnitLoadResult.verified(Map.of())),
+                "a refused machine load cannot build a resolver");
 
         assertAll(
                 () -> assertFalse(result.isVerified(), "an invalid machine unit refuses the load"),
                 () -> assertEquals(0, result.units().size(), "a refused machine unit loads no unit"),
                 () -> assertTrue(result.refusal().isPresent(), "the refusal is a value for the lifecycle"),
                 () -> assertEquals("workflows/" + InvariantFixtures.REPLAN_FILE,
-                        result.refusal().orElseThrow().file(), "the refusal names the machine file"),
-                () -> assertTrue(result.refusal().orElseThrow().line() > 0,
+                        refusal.file(), "the refusal names the machine file"),
+                () -> assertTrue(refusal.line() > 0,
                         "the refusal names the line of the invalid unit"),
                 () -> assertEquals(UnitFinding.Kind.PARSE, result.findings().getFirst().kind(),
-                        "the parser refusal is the first finding"));
+                        "the parser refusal is the first finding"),
+                () -> assertTrue(exception.getMessage().contains(refusal.file()),
+                        "the resolver refuses before any compiled fallback"),
+                () -> assertTrue(exception.getMessage().contains(":" + refusal.line()),
+                        "the resolver refusal names the line"));
     }
 }

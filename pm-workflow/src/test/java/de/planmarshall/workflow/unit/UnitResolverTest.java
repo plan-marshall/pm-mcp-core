@@ -94,6 +94,21 @@ class UnitResolverTest {
     }
 
     @Test
+    @DisplayName("the project loader verifies against the machine units of the next level")
+    void projectLoaderWithMachineUnits() throws Exception {
+        writeMachine(InvariantFixtures.REPLAN_FILE);
+        var machine = machineLoad();
+        var result = new ProjectUnitLoader(UnitFixtures.context(), UnitFixtures.defaultUnits(),
+                InvariantFixtures.defaultRoster(), UnitFixtures.UNIT_FILES, machine.units())
+                .load(projectId, UnitFixtures.roots(project), List.of(), Set.of());
+
+        assertAll(
+                () -> assertTrue(machine.isVerified(), "the machine fixture loads verified"),
+                () -> assertTrue(result.isVerified(), "the project load with machine units is verified"),
+                () -> assertEquals(0, result.units().size(), "no project copy stands in for the machine copy"));
+    }
+
+    @Test
     @DisplayName("resolves project over machine over compiled and returns on removing a copy")
     void precedenceAndFallback() throws Exception {
         writeProject(InvariantFixtures.REPLAN_FILE);

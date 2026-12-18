@@ -16,6 +16,7 @@ import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.spi.validation.ConventionalCommitValidator;
 import de.planmarshall.core.store.OutlineRecord.ChangeType;
 
 /**
@@ -71,7 +72,8 @@ String prTitleTemplate, TargetHarvester targetHarvester, DeliverableTemplate del
                     .formatted(MAX_RECIPE_KEY_LENGTH, recipeKey));
         }
         Objects.requireNonNull(displayName, "displayName");
-        if (displayName.length() < 3 || displayName.length() > 100) {
+        var displayNameLength = displayName.codePointCount(0, displayName.length());
+        if (displayNameLength < 3 || displayNameLength > 100) {
             throw new IllegalArgumentException("'display_name' must have 3 to 100 characters");
         }
         Objects.requireNonNull(description, "description");
@@ -80,12 +82,20 @@ String prTitleTemplate, TargetHarvester targetHarvester, DeliverableTemplate del
         if (ChangeType.fromWireName(defaultChangeType).isEmpty()) {
             throw new IllegalArgumentException("'default_change_type' is no change type: " + defaultChangeType);
         }
-        if (parametersSchema != null && parametersSchema.isBlank()) {
-            throw new IllegalArgumentException("'parameters_schema' must be a JSON object when present");
+        if (parametersSchema != null) {
+            parametersSchema = parametersSchema.strip();
+            if (parametersSchema.isBlank()) {
+                throw new IllegalArgumentException("'parameters_schema' must be a JSON object when present");
+            }
+            RecipeDescriptorCodec.requireParametersSchema(parametersSchema);
         }
         Objects.requireNonNull(prTitleTemplate, "prTitleTemplate");
-        if (prTitleTemplate.isEmpty() || prTitleTemplate.length() > 72) {
+        var titleLength = prTitleTemplate.codePointCount(0, prTitleTemplate.length());
+        if (titleLength < 1 || titleLength > 72) {
             throw new IllegalArgumentException("'pr_title_template' must have 1 to 72 characters");
+        }
+        if (!new ConventionalCommitValidator().validate(prTitleTemplate).isEmpty()) {
+            throw new IllegalArgumentException("'pr_title_template' is no Conventional Commit title");
         }
         Objects.requireNonNull(targetHarvester, "targetHarvester");
         Objects.requireNonNull(deliverableTemplate, "deliverableTemplate");
