@@ -67,7 +67,7 @@ stricter two-way rule the Done-when of PLAN-PV-19 states: a reason exactly when 
 
 * the plan `PLAN-PV-19` (`pv-19-findings-responder-outcome`), deliverables 1 and 2
 * operator decision of 2026-12-18, `handle-open` item 2, layer analysis of `landings/PLAN-PV-06.md` (L1-1 / L3-2)
-* link:../../../../doc/specification/module-structure.adoc#findings-analysis-contracts[Module Structure § Findings &
-  Code-Analysis Contracts]
+* link:../../../../../plan-marshall-documentation/doc/specification/module-structure.adoc#findings-analysis-contracts[Module
+  Structure § Findings & Code-Analysis Contracts]
 * link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store
   Schemas § Findings Ledger Record]
