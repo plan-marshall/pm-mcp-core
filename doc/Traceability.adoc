@@ -1021,8 +1021,7 @@ Forgejo pull-request reviews is not built — operator decision of 2026-12-11. T
 `ci_provider` is the module's too): module link:../pm-providers/pm-provider-forgejo/pom.xml[pm-provider-forgejo] with
 link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoClient.java[ForgejoClient],
 link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoCiProvider.java[ForgejoCiProvider],
-link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoHostProbe.java[ForgejoHostProbe],
-link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/HostProbeResult.java[HostProbeResult]
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoHostProbe.java[ForgejoHostProbe]
 
 Verified by: link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoClientTest.java[ForgejoClientTest],
 link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoCiProviderTest.java[ForgejoCiProviderTest]
@@ -3067,8 +3066,7 @@ not built — operator decision of 2026-12-11): module
 link:../pm-providers/pm-provider-forgejo/pom.xml[pm-provider-forgejo] with
 link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoClient.java[ForgejoClient],
 link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoCiProvider.java[ForgejoCiProvider],
-link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoHostProbe.java[ForgejoHostProbe],
-link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/HostProbeResult.java[HostProbeResult]
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoHostProbe.java[ForgejoHostProbe]
 
 Verified by: link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoClientTest.java[ForgejoClientTest],
 link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoCiProviderTest.java[ForgejoCiProviderTest],

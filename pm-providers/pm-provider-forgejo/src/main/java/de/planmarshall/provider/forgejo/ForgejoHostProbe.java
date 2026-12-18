@@ -36,8 +36,11 @@ import de.planmarshall.provider.http.TokenSource;
  * host exists. The probe is HTTPS only, and a redirect to another origin is refused by the shared HTTP base: the
  * {@code UNDETERMINED} answer, never followed and never retried.
  * <p>
- * A {@code 200} whose body is a version document naming Forgejo or Gitea is {@code DETECTED}; a {@code 200} that is no
- * such document, a {@code 404}, and a {@code 4xx} the host answers with something else are {@code NOT_THIS_PROVIDER}.
+ * A {@code 200} whose body is a version document of the Gitea lineage is {@code DETECTED}: a JSON object whose
+ * {@code version} member is a version string (a digit first, then version characters). The match is by shape alone —
+ * the code checks no forge name in the document, so a bare {@code {"version": ...}} document, such as a marker-free
+ * Gitea answers, is detected; a {@code 200} that is no such document, a {@code 404}, and a {@code 4xx} the host answers
+ * with something else are {@code NOT_THIS_PROVIDER}.
  * A {@code 401} counts as {@code DETECTED} only when the answer carries a Forgejo or Gitea signature: the
  * {@code X-Forgejo-Version} or {@code X-Gitea-Version} header, or a body whose {@code url} member ends in
  * {@code /api/swagger}. The {@code token is required} message alone is not a signature (module ADR

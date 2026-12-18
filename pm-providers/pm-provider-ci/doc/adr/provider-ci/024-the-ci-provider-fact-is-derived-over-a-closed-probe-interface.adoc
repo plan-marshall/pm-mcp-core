@@ -4,8 +4,9 @@
 == Status
 
 Accepted. The GitHub Enterprise meta-document shape and the GitLab version-document shape are documented API shapes; no
-recorded response of a live GitHub Enterprise or GitLab host is carried in this repository and the GitHub Enterprise
-probe's signature rule is an assumption (the probes are documented with their provider modules).
+recorded response of a live GitHub Enterprise host is carried in this repository and the GitHub Enterprise probe's
+signature rule is an assumption (the probes are documented with their provider modules). One recorded instance shows
+GitLab's stock `401` answer (2026-12-18, below).
 
 == Date
 
@@ -42,10 +43,26 @@ answers are undetermined (fail closed, never decided by order), that each probe 
   with a signature.
   * GitHub Enterprise: `/api/v3/meta` with a JSON object whose `installed_version` is a non-blank string, or the
     `X-GitHub-Enterprise-Version` header.
-  * GitLab: `/api/v4/version` with a JSON object carrying non-blank `version` and `revision` strings.
-  * Forgejo/Gitea: `/api/v1/version` with a JSON object whose `version` is a version string; a `401` carries the
+  * GitLab: `/api/v4/version` with a JSON object carrying non-blank `version` and `revision` strings. A `401` is
+    `Detected` when the `WWW-Authenticate` header names GitLab, the `X-Gitlab-Meta` header is present (its presence
+    only; its value is not parsed and no front-proxy header is a signature), or the body is the version document; any
+    other `401` is `NotThisProvider`. The rule rests on one recorded instance: an unauthenticated
+    `GET https://gitlab.com/api/v4/version` of 2026-12-18 answered `401` with no `WWW-Authenticate`, body
+    `{"message":"401 Unauthorized"}`, headers `content-type: application/json`,
+    `x-gitlab-meta: {"correlation_id":"<id>","version":"1"}`, `x-request-id`, `x-runtime`,
+    `ratelimit-name: throttle_unauthenticated_api`, and, from the front proxy only, `gitlab-lb` and
+    `server: cloudflare`.
+  * Forgejo/Gitea: `/api/v1/version` with a JSON object whose `version` is a version string, matched by shape alone;
+    the code checks no forge name, so a bare `{"version": ...}` document (as a marker-free Gitea answers) is
+    `Detected`, and whether to require a marker is not decided here. A `401` carries the
     `X-Forgejo-Version`/`X-Gitea-Version` header or the `/api/swagger` `url` (message alone is not a signature, ADR
     `provider-forgejo/002`).
+* *The trust assumption of a probe.* A probe sends one unauthenticated `https` request to the host and port the caller
+  names — any DNS-shaped name or IP literal, any port from 1 to 65535, the port ignored by the host-table lookup — and
+  the answer is reduced to `Detected`, `NotThisProvider` or `Undetermined`; no response body leaves the probe. Private
+  addresses and ports are allowed, because self-hosted forges live there. The caller (the assembly) must take the host
+  only from the operator's own configuration, never from a remote of an untrusted clone. The assembly-side check is an
+  open note for its intake (`plan-marshall-mcp`).
 * The derivation reads no project override and takes no credential; wiring the effective catalogue and registering the
   kind and the derivation's call are the assembly's (owed outside, `plan-marshall-mcp`).
 * `ForgeUrl.BUILT_IN_HOSTS` stays the shipped table's default and the test fixtures' source; it is not retired.
@@ -70,6 +87,8 @@ answers are undetermined (fail closed, never decided by order), that each probe 
 * The closed list of outbound calls (a specification list owned by the operator) needs one row per probe request; this
   plan drafts the three rows in its pull request and does not edit the list.
 * The specification's `ci_provider` row is corrected to name the three unauthenticated probes and the host-table input.
+* The assembly must take the probed host only from the operator's configuration, never from an untrusted clone's remote;
+  that check is an open note for its intake.
 
 == Source
 
