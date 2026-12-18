@@ -2627,9 +2627,9 @@ readable one that names no epic as `target_undeliverable`, a queue row the epic'
 and a row that is not the addressed plan is `epic_pointer_mismatch` — never re-routed. An
 unreadable or absent status cannot prove the plan's epic, so the write is refused as `target_undeliverable`, matching the
 outbox link; the row, location and origin checks run before the delivery's lock transaction and the window before the
-append is accepted. A readable target's liveness (`running` or `not_running`) never withholds delivery to a deliverable
-target, because the plan reads its mailbox when it resumes; `liveness(planId)` answers `indeterminate` for an unreadable
-`mcp/status.json`, and the write refuses that target above.
+append is accepted. A target with a readable status reports the write's liveness as `running`; an absent or
+unreadable status is refused as `target_undeliverable` before the delivery, because the plan's epic cannot be shown.
+Only `liveness(planId)` answers `not_running` for an absent status and `indeterminate` for an unreadable one.
 
 The read is fail-open: `facts(planId)` answers the mailbox's state and delivery state — `never_delivered` for a mailbox
 that was never written, `delivered_unconsumed` with the unconsumed count for one that holds unconsumed messages,

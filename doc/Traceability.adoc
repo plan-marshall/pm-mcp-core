@@ -1412,7 +1412,8 @@ link:../pm-core/doc/adr/core-store/105-an-epic-is-identified-by-its-header.adoc[
 Implementation (of the plan mailbox's delivery and the plan-scope outbox link of the first bullet: the write that goes
 only into an existing queue row's child plan that exists and is not archived, only from the epic the plan's
 `origin.epic_id` names, refusing an unreadable or absent target status as `target_undeliverable` as the outbox does, and
-reporting the target's liveness without withholding delivery to a deliverable target; the plan's own read as
+reporting the liveness only of a readable target as `running` while an absent or unreadable status is refused before
+the delivery; the plan's own read as
 `facts.mailbox`, fail-open when the mailbox is unreadable; the `consumed` acknowledgement under the mailbox's leaf lock;
 and the outbox link that derives its target inbox from the origin epic, validates kind, summary and body, refuses a text
 holding a hidden character as `invalid_link_args` with the detail code `hidden_characters`, and appends one `message`
@@ -2511,8 +2512,8 @@ completeness rule and the absent merge facts of a plan that did not merge; the s
 `plan_id` under the epic lock and refuses a second one, and answers indeterminate rather than absent when an unreadable
 line prevents establishing a plan's presence; the kept envelope in the plan directory, covered by the plan's
 digest sidecar and appended to by a replace; and the delivery rules — the read-back classification, the keep-or-retry
-decision against the caller's budget, the linkage keep rule and the reconciliation, which skips a plan it cannot
-establish and names it; the `emit-landing` step, the unit
+decision against the caller's budget, the linkage keep rule and the reconciliation, which refuses a plan whose
+presence it cannot establish with an `IllegalStateException` naming the plan and writes nothing; the `emit-landing` step, the unit
 text, the routes and the assembly's wiring are not implemented here):
 link:../pm-core/src/main/java/de/planmarshall/core/store/LandingRecord.java[LandingRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/LandingRecordCodec.java[LandingRecordCodec],
