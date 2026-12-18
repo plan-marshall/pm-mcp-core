@@ -1,0 +1,86 @@
+= ADR workflow-finalize 007: The Security Facts Take Values Through Ports
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-18
+
+== Context
+
+The security audit task receives two facts beside the finding calibration (Phase Workflows § Security Audit
+Calibration, items 4 and 5): the team's optional threat model `.marshall/config/threat-model.adoc` and the project's
+security history, the `security_audit` findings of the archived plans resolved `fixed` on the footprint files.
+
+`pm-workflow` reads no repository files and no git objects: the root POM's dependency guard forbids JGit and the
+module holds no git port. The threat-model file is committed at `HEAD`, so reading it is a git read; the archived
+plans lie in the project's machine store (`archive/<plan_id>/`), which `pm-core` owns. `PLAN-CL-58` declares no git
+port and has no edge to `PLAN-CL-87`.
+
+The server parses nothing of the threat-model AsciiDoc document; the task receives its content as given. The
+history's fix commit is not a member of a resolved finding (`introduced_by` names a fix that introduced a finding);
+`PLAN-CL-41` deliverable 5 adds the per-round record that names the findings a remediation round carried and its fix
+commit, and it has not landed.
+
+== Decision
+
+1. *The threat model is a value.* `ThreatModelFacts` in `de.planmarshall.workflow.finalize` declares the sealed input
+   `ThreatModel` (`Present` with the content, `Absent` and `Unreadable` with its reason) and derives the facts from
+   it. It reads no file and names no git type. The git read adapter that hands the content of
+   `.marshall/config/threat-model.adoc` at `HEAD` or its absent or unreadable state is owed to
+   `plan-marshall-mcp` (H-5).
+2. *The content is size-bounded.* A present content is handed to the task as given under the fact `threat_model`
+   while its UTF-8 length is at most `ThreatModelFacts.MAX_CONTENT_BYTES` (1 MiB, the document bound of
+   `core.domain.BoundedDocumentRead`); above it the facts state `threat_model: oversized` with the measured length
+   and the content is not handed over. An absent file states `threat_model: absent`; a present file that cannot be
+   read states `threat_model: unreadable: <reason>` and is never rendered as absent. The facts carry the state beside
+   the value under `threat_model_state` (`present`, `absent`, `unreadable` or `oversized`) so a present content that
+   spells a state word is never mistaken for that state, and the `Facts` constructor refuses a directly constructed
+   present content above the bound.
+3. *The security history reads the archive through its own port.* `ArchivedFindingsReader` in `core.spi` is the port
+   `SecurityHistory` takes; it answers the archived plans with their findings and their per-round records, and names
+   the archives it could not read. Its adapter over `PLAN-CL-15`'s archive layout is
+   `ArchivedFindingsStoreReader` in `core.store`: it reads `archive/<plan_id>/findings.jsonl` through the findings
+   codec and the plan's directory name as the plan id. The per-round record half answers an empty list until
+   `PLAN-CL-41` lands its record; a finding whose round record names no fix commit is listed with the commit stated
+   as `unknown`. A `plan-marshall-mcp` adapter implements the port where the round records land outside `pm-core`;
+   no edge to `PLAN-CL-41` exists.
+4. *The history is one value.* `SecurityHistory.read(footprintFiles, archiveReader)` returns `History`: newest first
+   by the finding's creation instant, at most `20` entries with the remainder counted, only `security_audit` findings
+   resolved `fixed` on a footprint file; an empty history states `security_history: empty`, and an unreadable
+   archive is named in `security_history_unreadable`, never rendered as no history.
+
+== Alternatives Considered
+
+1. *Reading `.marshall/config/threat-model.adoc` in `pm-workflow`.*
+   _Rejected_: it is a git read at `HEAD`; `pm-workflow` depends on no git module, and the call-site wiring belongs to
+   the assembly.
+2. *Parsing the threat model into structured boundaries, components and assets.*
+   _Rejected_: the specification says the server parses nothing of the document; the model reads the AsciiDoc text as
+   given, and a parser would be a second, drifting reading of the team's document.
+3. *Reading the archived plans directly in `SecurityHistory`.*
+   _Rejected_: `SecurityHistory` lives in `pm-workflow`; the archive is the project machine store of `pm-core`, and
+   `PLAN-CL-41`'s round record is not built yet. The port keeps the history pure and lets its tests hand any archive
+   and round record; its adapter lives where the layout lives.
+4. *Reading only `archive/<plan_id>/findings.jsonl` without a port.*
+   _Rejected_: the per-round record is a member of a record owned by `pm-core`, and `PLAN-CL-41` has not landed; a
+   direct reader would duplicate the store layout and break when the round record arrives.
+
+== Consequences
+
+* `pm-workflow` stays free of file and git reads; `SecurityHistory` and `ThreatModelFacts` are pure and tested over
+  values and an EasyMock port.
+* The assembly owes the git read adapter for the threat model, the wiring of the facts into the security-audit
+  task's facts, and the archive adapter if the round-record half cannot be completed in `pm-core`.
+* `ArchivedFindingsStoreReader` reads the findings half now; until `PLAN-CL-41` lands, every fix commit is `unknown`
+  and the landing reports the round-record half as waiting.
+
+== Source
+
+* The plan `PLAN-CL-58` (`cl-58-security-calibration`), deliverables 2 and 3
+* link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#security-audit-calibration[Phase Workflows § Security Audit Calibration]
+* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc[Store Schemas § Findings and Review Records]
+* link:../../../../doc/specification/filesystem-layout/03-project-store.adoc#archives[Filesystem Layout § Plan & Epic Archives]

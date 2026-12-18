@@ -9,9 +9,9 @@
  */
 package de.planmarshall.provider.ci.testing.generators;
 
+import de.cuioss.test.generator.TypedGenerator;
 import lombok.experimental.UtilityClass;
 
-import de.cuioss.test.generator.TypedGenerator;
 import de.planmarshall.provider.ci.RepositoryRef;
 
 /**

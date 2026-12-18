@@ -61,7 +61,8 @@ import de.planmarshall.core.store.StrictJson;
  * Reads and writes an imported item (PM-WORK-6): one JSON object per file in the corpus item format, the closed
  * schema {@code imported-item.schema.json} of this package.
  * <p>
- * The writer is deterministic: the members in the order of the schema, an optional member only when it has a value.
+ * The writer is deterministic: the members in the order of the schema, led by {@code $schema} naming the item schema,
+ * an optional member only when it has a value.
  * The reader accepts exactly that shape: {@code schema_version} 1 checked first, then every required member exactly
  * once, an optional member at most once and never empty, and no undeclared member; a document the writer wrote reads
  * back to an equal item, and writing it again gives the same bytes. Every refusal is a {@link StoreRefusal} that names
@@ -76,6 +77,7 @@ public class ImportedItemCodec {
     public static final int SCHEMA_VERSION = 1;
 
     private static final String ITEM = "item";
+    private static final String FIELD_SCHEMA = "$schema";
     private static final String FIELD_SCHEMA_VERSION = "schema_version";
     private static final String FIELD_ID = "id";
     private static final String FIELD_TOPIC = "topic";
@@ -152,6 +154,7 @@ public class ImportedItemCodec {
         try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
             generator.useDefaultPrettyPrinter();
             generator.writeStartObject();
+            generator.writeStringField(FIELD_SCHEMA, CorpusValidator.ITEM_SCHEMA_ID);
             generator.writeNumberField(FIELD_SCHEMA_VERSION, SCHEMA_VERSION);
             generator.writeStringField(FIELD_ID, item.id());
             generator.writeStringField(FIELD_TOPIC, item.topic());
@@ -290,6 +293,7 @@ public class ImportedItemCodec {
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
             switch (field) {
+                case FIELD_SCHEMA -> requireSchemaId(string(parser, field));
                 case FIELD_SCHEMA_VERSION -> parser.skipChildren();
                 case FIELD_ID -> values.id = string(parser, field);
                 case FIELD_TOPIC -> values.topic = string(parser, field);
@@ -312,6 +316,12 @@ public class ImportedItemCodec {
         return construct(() -> new ImportedItem(values.id, values.topic, values.role, values.title, values.tags,
                 values.group, values.input, values.target, values.grading, values.provenance, values.review,
                 values.contamination, values.canary));
+    }
+
+    private static void requireSchemaId(String schema) {
+        if (!CorpusValidator.ITEM_SCHEMA_ID.equals(schema)) {
+            throw unreadable("'$schema' must be %s, not %s".formatted(CorpusValidator.ITEM_SCHEMA_ID, schema));
+        }
     }
 
     private static Input readInput(JsonParser parser) throws IOException {

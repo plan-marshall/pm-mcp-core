@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-59",
+  "slug": "start-from-clients",
+  "workstream": "WS-10",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-59-start-from-clients",
+  "pr": "#1053",
+  "landing": "landings/PLAN-CL-59.md",
+  "seq": 59
+}

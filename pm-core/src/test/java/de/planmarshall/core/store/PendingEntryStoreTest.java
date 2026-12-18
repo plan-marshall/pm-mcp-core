@@ -228,6 +228,48 @@ class PendingEntryStoreTest {
         }
 
         @Test
+        @DisplayName("creates a source parent through the link-aware guard")
+        void createsSourceParent() throws Exception {
+            run(write -> {
+                store.create(write, entry(entryId, state));
+                store.create(write, entry(otherId, state));
+            });
+            Files.delete(store.sourcesStore(otherId));
+            Files.delete(store.sourcesDirectory(otherId));
+
+            store.createSourceParent(entryId, "issues/key/issue.md");
+            store.createSourceParent(entryId, "issues/key/issue.md");
+            store.createSourceParent(otherId, "local-changes/capture.json");
+
+            assertTrue(Files.isDirectory(store.sourcesDirectory(entryId).resolve("issues/key")),
+                    "The nested source directory should be created");
+            assertTrue(Files.isDirectory(store.sourcesDirectory(otherId).resolve("local-changes")),
+                    "The guard should create a missing base directory");
+            assertThrows(IllegalArgumentException.class, () -> store.createSourceParent(entryId, "../escape"),
+                    "A path leaving the source directory should be refused");
+            Files.writeString(store.sourcesDirectory(entryId).resolve("blocked"), "x");
+            assertThrows(IllegalArgumentException.class,
+                    () -> store.createSourceParent(entryId, "blocked/file.md"),
+                    "A file in the source path should be refused");
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("refuses a source parent through a symbolic link")
+        void refusesSourceParentSymlink(@TempDir Path outside) throws Exception {
+            run(write -> store.create(write, entry(entryId, state)));
+            Files.createSymbolicLink(store.sourcesDirectory(entryId).resolve("issues"), outside);
+
+            assertThrows(JournalScope.SymbolicLinkRefusal.class,
+                    () -> store.createSourceParent(entryId, "issues/key/issue.md"),
+                    "A symbolic link in the source path should be refused");
+            try (var outsideEntries = Files.list(outside)) {
+                assertTrue(outsideEntries.findAny().isEmpty(),
+                        "The guard should create nothing outside the workspace");
+            }
+        }
+
+        @Test
         @DisplayName("is created in one transaction: a stop after its journal rolls all four stores forward")
         void createdInOneTransaction() throws Exception {
             var sources = new SourceManifest(1, List.of(source()));

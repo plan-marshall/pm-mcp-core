@@ -57,6 +57,7 @@ import de.planmarshall.core.role.RoleClass;
  * @param supportedVersions  the supported version range of the harness CLI
  * @param versionProbeArgv   the argument vector of the version probe; empty when the profile declares none
  * @param versionPattern     the pattern that reads the version out of the probe's output; {@code null} when none
+ * @param endpoints          the {@code headless.endpoints} whose admitted proxy destinations a worker's proxy allows
  * @param writablePaths      the sub-paths the harness must write to run, as the profile declares them
  * @param readablePaths      the sub-paths the harness must read to run beyond its installation, as the profile declares
  *                           them
@@ -73,7 +74,7 @@ AgentMode agentMode, McpConfig mcpConfig, Map<String, String> env, OutputFormat 
 Map<String, String> modelTiers, Map<String, List<String>> modelEfforts, List<String> resourceTools,
 @Nullable DataHome dataHome, SessionResidue sessionResidue, List<String> resumeArgv, Set<String> capabilities,
 UpdateEvidence updateEvidence, SupportedVersions supportedVersions, List<String> versionProbeArgv,
-@Nullable String versionPattern, List<String> writablePaths, List<String> readablePaths,
+@Nullable String versionPattern, List<String> endpoints, List<String> writablePaths, List<String> readablePaths,
 Map<String, String> usagePointers, @Nullable ActivityEventMapping events,
 @Nullable JsonNode inlineSettings) {
 
@@ -99,6 +100,7 @@ Map<String, String> usagePointers, @Nullable ActivityEventMapping events,
         Objects.requireNonNull(updateEvidence, "updateEvidence");
         Objects.requireNonNull(supportedVersions, "supportedVersions");
         versionProbeArgv = List.copyOf(Objects.requireNonNull(versionProbeArgv, "versionProbeArgv"));
+        endpoints = endpoints == null ? List.of() : List.copyOf(endpoints);
         writablePaths = List.copyOf(Objects.requireNonNull(writablePaths, "writablePaths"));
         readablePaths = List.copyOf(Objects.requireNonNull(readablePaths, "readablePaths"));
         usagePointers = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(usagePointers,
@@ -137,6 +139,7 @@ Map<String, String> usagePointers, @Nullable ActivityEventMapping events,
                 versionProbeArgv(profile),
                 text(profile.document().member("identity").orElse(JsonNode.nullValue()), "version_pattern")
                         .orElse(null),
+                strings(headless.member("endpoints").orElse(JsonNode.nullValue())),
                 strings(headless.member("writable_paths").orElse(JsonNode.nullValue())),
                 strings(headless.member("readable_paths").orElse(JsonNode.nullValue())),
                 usagePointers(headless.member("usage").orElse(JsonNode.nullValue())),

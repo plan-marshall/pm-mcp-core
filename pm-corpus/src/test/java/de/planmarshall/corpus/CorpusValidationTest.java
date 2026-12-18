@@ -46,7 +46,6 @@ class CorpusValidationTest {
         try (Stream<Path> files = Files.walk(root)) {
             return files.filter(Files::isRegularFile)
                     .filter(file -> file.getFileName().toString().endsWith(".json"))
-                    .filter(file -> !root.relativize(file).startsWith("schema"))
                     .sorted()
                     .toList();
         }
@@ -77,6 +76,32 @@ class CorpusValidationTest {
         var violations = new CorpusValidator(copy).validate();
 
         assertFalse(violations.isEmpty(), "an item whose id differs from its path is a violation");
+    }
+
+    @Test
+    @DisplayName("the corpus holds no copy of the item schema, which pm-core carries once")
+    void noSchemaCopy() throws Exception {
+        try (Stream<Path> files = Files.walk(corpusRoot())) {
+            var found = files.filter(file -> file.getFileName().toString().endsWith(".schema.json")
+                    || "schema".equals(file.getFileName().toString())).toList();
+
+            assertTrue(found.isEmpty(), "the corpus holds items and context only");
+        }
+    }
+
+    @Test
+    @DisplayName("every item names the item schema by its id")
+    void everyItemNamesTheSchemaId() throws Exception {
+        var named = 0;
+        for (var item : items(corpusRoot())) {
+            if (!corpusRoot().relativize(item).startsWith("context")) {
+                var text = Files.readString(item, StandardCharsets.UTF_8);
+                assertTrue(text.contains("\"$schema\": \"" + CorpusValidator.ITEM_SCHEMA_ID + "\""),
+                        "the item " + item + " names the item schema by its id");
+                named++;
+            }
+        }
+        assertTrue(named > 0, "the check saw items");
     }
 
     @Test

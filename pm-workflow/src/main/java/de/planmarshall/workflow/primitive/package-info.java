@@ -8,7 +8,8 @@
  * the root of this repository.
  */
 /**
- * The plan-domain primitives, which implement the SPI of {@code pm-core}.
+ * The plan-domain primitive logic of the starts and chat states: pure fact functions and store helpers over the ports
+ * of {@code pm-core}, which the assembly wraps and registers as primitives.
  * <p>
  * Specification: {@code doc/specification/workflow-dsl/05-primitives.adoc}.
  */

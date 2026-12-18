@@ -13,7 +13,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,6 +25,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.profile.JsonNode;
 
 /**
@@ -107,6 +111,18 @@ class ConfigFileReaderTest {
     }
 
     @Test
+    @DisplayName("Should refuse a missing or non-integer format version")
+    void shouldRefuseMissingOrNonIntegerFormatVersion() {
+        var missing = ConfigFileReader.read(ConfigFileReader.Kind.PROJECT, "{}");
+        var nonInteger = ConfigFileReader.read(ConfigFileReader.Kind.WORKFLOW, "{\"format_version\":\"1\"}");
+
+        assertEquals("/format_version", missing.findings().getFirst().pointer(),
+                "A missing version should be named at its pointer");
+        assertEquals("/format_version", nonInteger.findings().getFirst().pointer(),
+                "A non-integer version should be named at its pointer");
+    }
+
+    @Test
     @DisplayName("Should read an absent file as no deviation")
     void shouldReadAnAbsentFileAsNoDeviation() {
         var reading = ConfigFileReader.read(ConfigFileReader.Kind.LOCAL_CONFIG, null);
@@ -159,6 +175,17 @@ class ConfigFileReaderTest {
     }
 
     @Test
+    @DisplayName("Should refuse an epic scope beyond the epic consumer's range")
+    void shouldRefuseAnEpicScopeBeyondIntRange() {
+        var reading = ConfigFileReader.read(ConfigFileReader.Kind.LOCAL_CONFIG,
+                "{\"format_version\":1,\"revision\":0,\"epic\":{\"parallelization_scope\":2147483648}}");
+
+        assertEquals(ConfigFileReader.Status.INVALID, reading.status(), "An oversized scope should be refused");
+        assertEquals("/epic/parallelization_scope", reading.findings().getFirst().pointer(),
+                "The finding should name the oversized scope");
+    }
+
+    @Test
     @DisplayName("Should refuse a duplicate member as not JSON in its shape")
     void shouldRefuseADuplicateMember() {
         var reading = ConfigFileReader.read(ConfigFileReader.Kind.PROJECT,
@@ -189,5 +216,61 @@ class ConfigFileReaderTest {
                         ConfigConsequenceClass.DEGRADE),
                 Stream.of(ConfigFileReader.Kind.values()).map(ConfigFileReader.Kind::consequenceClass).toList(),
                 "The kinds should carry the consequence class of their row");
+    }
+
+    @Test
+    @DisplayName("Should equal the open object keys the workflow schema declares")
+    void shouldEqualTheOpenObjectKeysTheSchemaDeclares() {
+        var schema = SchemaResource.load(ConfigFileReader.Kind.WORKFLOW.schemaResource());
+        var open = new LinkedHashSet<String>();
+        collectOpenObjects(schema, "workflow", open);
+
+        assertFalse(open.isEmpty(), "The workflow schema should declare an open object node");
+        assertEquals(open, ConfigFileReader.openObjectKeys(),
+                "The reader's open object keys should equal the schema's");
+    }
+
+    private static void collectOpenObjects(Map<?, ?> node, String prefix, Set<String> open) {
+        if (node.get("properties") instanceof Map<?, ?> properties) {
+            for (var entry : properties.entrySet()) {
+                if (entry.getValue() instanceof Map<?, ?> child) {
+                    var key = prefix + "." + entry.getKey();
+                    if (isOpenObject(child)) {
+                        open.add(key);
+                    }
+                    collectOpenObjects(child, key, open);
+                }
+            }
+        }
+        if (node.get("additionalProperties") instanceof Map<?, ?> additional) {
+            var key = prefix + ".*";
+            if (isOpenObject(additional)) {
+                open.add(key);
+            }
+            collectOpenObjects(additional, key, open);
+        }
+    }
+
+    private static boolean isOpenObject(Map<?, ?> node) {
+        return "object".equals(node.get("type")) && !node.containsKey("additionalProperties")
+                && !node.containsKey("properties") && !node.containsKey("patternProperties");
+    }
+
+    @Test
+    @DisplayName("Should keep an open object node as one value without descending")
+    void shouldKeepAnOpenObjectNodeAsOneValue() {
+        // the wire shape of a schema-valid workflow file with a finalize step's open params object
+        var reading = ConfigFileReader.read(ConfigFileReader.Kind.WORKFLOW,
+                "{\"format_version\":1,\"plan\":{\"phase-6-finalize\":{\"steps\":{\"default:adr-propose\":{"
+                        + "\"params\":{\"free\":{\"deeply\":\"nested\"}}}}}}}");
+
+        assertEquals(ConfigFileReader.Status.VALID, reading.status(),
+                "A schema-valid params member should be accepted");
+        assertTrue(reading.values().containsKey(
+                        "workflow.plan.phase-6-finalize.steps.default:adr-propose.params"),
+                "The open params object should be kept as its registered key");
+        assertFalse(reading.values().containsKey(
+                        "workflow.plan.phase-6-finalize.steps.default:adr-propose.params.free"),
+                "The reader should not descend into the open object");
     }
 }

@@ -29,7 +29,8 @@ import lombok.experimental.UtilityClass;
  * <p>
  * A schema is the closed set of the names a unit declares, each with its type, its bounds and its shipped value. The
  * schemas exist for {@value #ADJUDICATION_UNIT} and {@value #REPLAN_UNIT}, which take a decision with declared
- * parameters, and for the variants of the method and the asking axis, which declare their choices: the method variants
+ * parameters, for {@value #FINALIZE_UNIT}, which declares the security severity cap table ({@value #SECURITY_SEVERITY_CAPS}),
+ * and for the variants of the method and the asking axis, which declare their choices: the method variants
  * {@value #METHOD_TEST_FIRST} and {@value #METHOD_TESTS_AFTER} the {@value #ORDER} of a deliverable's tasks, the asking
  * variants {@value #ASK_EVERY_PHASE}, {@value #ASK_KEY_POINTS} and {@value #ASK_QUESTIONS_ONLY} the phases after
  * which the plan waits for the operator ({@value #WAIT_AFTER}), whether the outline is reviewed ({@value #OUTLINE_REVIEW}) and whether the
@@ -63,6 +64,9 @@ public final class DeclarationBounds {
     /** The re-planning unit. */
     public static final String REPLAN_UNIT = "replan";
 
+    /** The finalize phase unit, which declares the security severity cap table. */
+    public static final String FINALIZE_UNIT = "phase-6-finalize";
+
     /** The method variant that runs each deliverable's testing tasks before its implementing ones. */
     public static final String METHOD_TEST_FIRST = "method.test-first";
 
@@ -89,6 +93,18 @@ public final class DeclarationBounds {
 
     /** The declaration of an asking variant: whether the plan merges itself. */
     public static final String SELF_MERGE = "self_merge";
+
+    /** The declaration of the finalize phase unit: the security severity cap table. */
+    public static final String SECURITY_SEVERITY_CAPS = "security_severity_caps";
+
+    /** The shipped security severity cap table (Phase Workflows § Security Audit Calibration, item 3). */
+    private static final List<String> SHIPPED_SECURITY_SEVERITY_CAPS = List.of(
+            "evidence_level-reasoned-major",
+            "privileges_required-low-major",
+            "privileges_required-high-minor",
+            "attacker_position-adjacent-major",
+            "attacker_position-local-major",
+            "attacker_position-trusted_operator-minor");
 
     /** The values of {@value #ORDER}. */
     private static final EnumOf TASK_ORDERS = new EnumOf(List.of("tests_first", "tests_after"));
@@ -132,6 +148,9 @@ public final class DeclarationBounds {
                     new Declaration("conflict_min_files", new IntRange(1, 50), new CallValue.IntValue(10)),
                     new Declaration("prerequisite_wait_seconds", new IntRange(3600, 604800),
                             new CallValue.IntValue(604800))),
+            FINALIZE_UNIT, List.of(
+                    new Declaration(SECURITY_SEVERITY_CAPS, new CapTable(),
+                            new CallValue.EnumList(SHIPPED_SECURITY_SEVERITY_CAPS))),
             METHOD_TEST_FIRST, methodSchema("tests_first"),
             METHOD_TESTS_AFTER, methodSchema("tests_after"),
             ASK_EVERY_PHASE, askingSchema(List.of("init", "refine", "plan", "execute"), YES, NO),
@@ -288,7 +307,7 @@ public final class DeclarationBounds {
     /**
      * The type and the bounds of a declared value.
      */
-    public sealed interface Bound permits IntRange, DecisionKind, EnumOf, EnumListOf {
+    public sealed interface Bound permits IntRange, DecisionKind, EnumOf, EnumListOf, CapTable {
 
         /**
          * @param value a declared value
@@ -391,6 +410,41 @@ public final class DeclarationBounds {
         @Override
         public String describe() {
             return "list<enum[%s]>".formatted(String.join("|", values));
+        }
+    }
+
+    /**
+     * A list of security severity cap rows (Phase Workflows § Security Audit Calibration, item 3): every element names a
+     * field of the {@code security} object, one of its values and a value of the severity enumeration, in the form
+     * {@code <field>-<value>-<severity>}. The list holds at most one cap per condition, so a condition carries one
+     * highest severity; an empty list removes every cap. A row outside the closed fields and values, a severity outside
+     * the severity enumeration, a malformed or repeated condition and a value that is no list are refused.
+     *
+     * @since 0.1
+     */
+    public record CapTable() implements Bound {
+
+        @Override
+        public boolean admits(CallValue value) {
+            if (!(value instanceof CallValue.EnumList(var tokens))) {
+                return false;
+            }
+            var conditions = new HashSet<String>();
+            for (var token : tokens) {
+                var cap = SecurityCalibration.Cap.parse(token);
+                if (cap.isEmpty()) {
+                    return false;
+                }
+                if (!conditions.add(cap.get().field() + "-" + cap.get().value())) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        @Override
+        public String describe() {
+            return "cap-table[<field>-<value>-<severity>]";
         }
     }
 

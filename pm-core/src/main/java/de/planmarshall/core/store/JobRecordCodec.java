@@ -19,6 +19,7 @@ import static de.planmarshall.core.store.StrictJson.nullableString;
 import static de.planmarshall.core.store.StrictJson.requireFields;
 import static de.planmarshall.core.store.StrictJson.requireObject;
 import static de.planmarshall.core.store.StrictJson.string;
+import static de.planmarshall.core.store.StrictJson.stringList;
 import static de.planmarshall.core.store.StrictJson.undeclared;
 import static de.planmarshall.core.store.StrictJson.unreadable;
 import static de.planmarshall.core.store.StrictJson.writeInstant;
@@ -92,6 +93,7 @@ public class JobRecordCodec {
     private static final String LANDLOCK_ABI = "landlock_abi";
     private static final String SECCOMP = "seccomp";
     private static final String EGRESS = "egress";
+    private static final String EGRESS_HOSTS = "egress_hosts";
     private static final String GIT_METADATA = "git_metadata";
     private static final String OUTCOME_ROW = "outcome_row";
     private static final String REFUSAL_REASON = "refusal_reason";
@@ -114,7 +116,7 @@ public class JobRecordCodec {
     static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, JOB_ID, KIND, EXECUTION, SCOPE, WORKER,
             BUDGET_KEY, BUDGET_SECONDS, BUDGET_DERIVATION, ARGV_DIGEST, STATUS, FATE, PID, PROCESS_STARTED_AT,
             CONFINEMENT, CREATED_AT, SPAWNED_AT, ENDED_AT, CHILD_WALL_MS, EXIT_CODE, SIGNAL, LANDLOCK_ABI, SECCOMP,
-            EGRESS,
+            EGRESS, EGRESS_HOSTS,
             GIT_METADATA,
             OUTCOME_ROW,
             REFUSAL_REASON, CANCEL_BEFORE_GROUP, SELF_REPORT_CONTRADICTION, CLAMPED_VALUES, GATE_FACTS);
@@ -164,6 +166,11 @@ public class JobRecordCodec {
             writeNullable(generator, LANDLOCK_ABI, job.landlockAbi() == null ? null : job.landlockAbi().longValue());
             writeNullable(generator, SECCOMP, job.seccomp() == null ? null : job.seccomp().wireName());
             writeNullable(generator, EGRESS, job.egress() == null ? null : job.egress().wireName());
+            generator.writeArrayFieldStart(EGRESS_HOSTS);
+            for (var host : job.egressHosts()) {
+                generator.writeString(host);
+            }
+            generator.writeEndArray();
             writeNullable(generator, GIT_METADATA,
                     job.gitMetadata() == null ? null : job.gitMetadata().wireName());
             writeNullable(generator, OUTCOME_ROW, job.outcomeRow() == null ? null : job.outcomeRow().longValue());
@@ -231,6 +238,7 @@ public class JobRecordCodec {
                 case LANDLOCK_ABI -> job.landlockAbi(nullableInt(parser, field).orElse(null));
                 case SECCOMP -> job.seccomp(isNull(parser) ? null : closed(parser, field, Seccomp::fromWireName));
                 case EGRESS -> job.egress(isNull(parser) ? null : closed(parser, field, Egress::fromWireName));
+                case EGRESS_HOSTS -> job.egressHosts(stringList(parser, field));
                 case GIT_METADATA -> job.gitMetadata(
                         isNull(parser) ? null : closed(parser, field, GitMetadata::fromWireName));
                 case OUTCOME_ROW -> job.outcomeRow(nullableInt(parser, field).orElse(null));

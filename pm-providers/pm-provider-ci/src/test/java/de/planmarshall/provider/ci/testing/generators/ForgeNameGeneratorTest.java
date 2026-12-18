@@ -12,12 +12,11 @@ package de.planmarshall.provider.ci.testing.generators;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.Locale;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 
 @DisplayName("Forge name generator")
 @EnableGeneratorController

@@ -1010,7 +1010,7 @@ and `gate_facts`, a number or a string for a `ClampedValue`'s `configured`; trai
 the whole store on read. The record carries
 its own vocabularies: `Execution` (`process`, `in_process`), `Status` (`queued`, `refused`, `running`, `ended`),
 `Fate`, `Confinement`, the owning `Scope` (`plan`, `epic`, `workspace`, `project`, `machine`, `entry`), the
-`BudgetDerivation`, a `SelfReportContradiction` and the `ClampedValue` rows. A worker's record carries `egress` (`enforced` or `unenforced`, non-null exactly for kind `llm`, link:../adr/core-store/072-the-job-record-egress-is-a-nullable-enumeration.adoc[ADR 072]): `enforced` only when a launch report states that the platform makes the worker's egress proxy its only route out, `unenforced` until then, and no code path writes `enforced` on its own. A worker's record carries `git_metadata` (`enforced` or `unenforced`, non-null exactly for kind `llm`, link:../adr/core-store/070-the-job-record-git-metadata-is-a-nullable-enumeration.adoc[ADR 070]); every other kind keeps both `egress` and `git_metadata` `null`, and the values a `build` and a `project_script` job will record join the member with their own implementation (link:../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#build-egress[Job Runtime Specification, Build Egress]). `seccomp` (`enforced` or `unavailable`, `null` where no filter applies or the launch report states none) names the launcher's system call filter for every kind. `Confinement` names `confined`, `partial(abi=2)`, `partial(container_engine)`, `seatbelt`, `unavailable` and `not_applicable`; a `confined` record requires a `landlock_abi` of 3 or more, and an ABI-2-only ruleset is `partial(abi=2)` (link:../../../pm-runtime/doc/adr/runtime-job/024-the-record-names-abi-2-seccomp-and-the-real-report.adoc[ADR runtime-job/024]). `isSpawnRecorded()` is true once the record
+`BudgetDerivation`, a `SelfReportContradiction` and the `ClampedValue` rows. A worker's record carries `egress` (`enforced` or `unenforced`, link:../adr/core-store/072-the-job-record-egress-is-a-nullable-enumeration.adoc[ADR 072]): `enforced` only when a launch report states that the platform makes the worker's egress proxy its only route out, `unenforced` until then, and no code path writes `enforced` on its own. A `build` or `project_script` job carries `egress` (`enforced`, `open` or `unenforced`; `unenforced` until a launch report states enforcement, `open` under the project's `build_network: open`) and `egress_hosts` (the admitted `host:port` destinations; empty for every other kind and with no proxy). A worker's record carries `git_metadata` (`enforced` or `unenforced`, non-null exactly for kind `llm`, link:../adr/core-store/070-the-job-record-git-metadata-is-a-nullable-enumeration.adoc[ADR 070]); every other kind keeps `git_metadata` `null` and a `ci`, `git`, `probe` or `speech` job keeps `egress` `null` and no hosts (link:../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#build-egress[Job Runtime Specification, Build Egress]). The worker block carried verbatim in `worker` gains `endpoints`, `profile_source` (`release`, `machine` or `project`) and `profile_digest` beside `harness_version`; `WorkerState` and `WorkerStateCodec` read and write the same three members. `seccomp` (`enforced` or `unavailable`, `null` where no filter applies or the launch report states none) names the launcher's system call filter for every kind. `Confinement` names `confined`, `partial(abi=2)`, `partial(container_engine)`, `seatbelt`, `unavailable` and `not_applicable`; a `confined` record requires a `landlock_abi` of 3 or more, and an ABI-2-only ruleset is `partial(abi=2)` (link:../../../pm-runtime/doc/adr/runtime-job/024-the-record-names-abi-2-seccomp-and-the-real-report.adoc[ADR runtime-job/024]). `isSpawnRecorded()` is true once the record
 carries the PID: only from then on does the job count as running.
 `JobRecordCodec`:: Reads and writes the record over `StrictJson`: `format_version` first, every member once, only the
 declared members, every required member, one JSON type per member, the closed values; the `kind` must be the kind the
@@ -3359,7 +3359,12 @@ one under the project's lock, and the audit intent of the operator writes.
 `HostToolName`, `Interpreter`, `BuildSystem`, `Provider`, `WorkerKind`, `ContainerEngine`, `SchemaType`) carry the
 patterns, closed name sets and bounds, so an instance that exists is one the schema admits. The record carries
 `@Builder(toBuilder = true)`: a copy that changes one component is made through `toBuilder()`, and `build()` re-runs
-the compact constructor's validations. The compact constructors
+the compact constructor's validations. The enrolment's egress members are `egress_hosts` (a list of `host:port`
+entries, each refused when its IP literal is not public), `build_network` (`null` or `open`) and
+`build_credential_files` (entries that must be compiled credential locations, `CredentialLocations.isCompiledFile`);
+`Enrolments.enrol` owes a transition to or from `build_network: open` with `build_network_opened` and
+`build_network_closed` in the same audit intent as the enrolment write, with its own transaction id. The compact
+constructors
 enforce, among others: `project_root` is a normalized absolute path; an argument vector has at least one element and at
 most one module-argument group, and a module-argument group at least one argument; a wrapper `pw` is run by `python3`
 and every other wrapper by none; a project script is run by `python3` and has a budget of at least ten seconds; a
@@ -3379,8 +3384,8 @@ anywhere else.
 `EnrolmentCodec.read(file, content)` and `EnrolmentSidecar.read(file, content)` read through `StrictJson` like every
 codec of the package (<<_format_versions>>): the version first (`format_outdated` or `format_newer` naming
 the file), every field at most once, no undeclared field at any level of nesting, every required field, one JSON type
-per field. The optional fields `pilot`, `container_engine`, `released_at` and the `interpreter` of a host tool
-read as their defaults when absent. A `StoreRefusal` from the sidecar names the sidecar file.
+per field. The optional fields `pilot`, `container_engine`, `released_at`, `egress_hosts` (empty), `build_network`
+(`null`), `build_credential_files` (empty) and the `interpreter` of a host tool read as their defaults when absent. A `StoreRefusal` from the sidecar names the sidecar file.
 
 `EnrolmentSidecar` pairs a `StoreDigest` (size and SHA-256) with the HMAC, 64 lowercase hexadecimal digits; the
 constructor refuses any other HMAC. `matches(content)` compares the size and SHA-256 only; the HMAC is the runtime's to
@@ -4335,3 +4340,19 @@ the two new schema files with the module's other schemas. `SanityTeamFiles.Coord
 
 The server writes the team file on the operator's `accept_kind` act with the plan's own commit; the workflow side is
 `DependenciesStep.accepted(listing)` in `pm-workflow`'s `workflow.sanity`.
+
+[#_epic_settings]
+== Epic Settings
+
+`EpicSettingsStore` reads and writes the three members of a project's root-level `epic` object in `local-config.json`
+(the key is a member of the shared `$defs/settings` block; `parallelization_scope` at least 1 with compiled default
+`1`, `auto_start` default `true`, `overlap_max_files` 0 to 20 default `0`; Store Schemas § Project Configuration
+(Local), `epic-defaults`; Model Work § Epic Workflow). None is asked at an epic's start. Each value falls back to the
+machine's `project_defaults` value, which the store takes as an `EpicSettingsStore.MachineDefaults` input and never
+reads from `machine-config.json`, and then to the compiled default of the configuration model's table
+(`CompiledDefaults`). The store implements the `core.spi.EpicSettingsSource` port that `PLAN-CL-08`'s epic reads; a
+value outside its bound is refused. `EpicSettingsCodec` replaces only the root-level `epic` block, copies every other
+member (including `qualification`) through untouched, and increments the document revision; a write against an older
+revision is refused with `conflict`. A write of `epic` leaves `qualification` byte-equal; a write of `qualification`
+preserves the epic values, while its JSON serializer may normalize whitespace inside the epic object
+(`EpicSettingsStoreTest`).

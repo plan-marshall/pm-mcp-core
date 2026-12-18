@@ -135,8 +135,10 @@
                                  the move packages of pm-runtime load their schema files through it (ADR 016), the
                                  thin guards of pm-runtime, pm-workflow and the provider modules scan their own test
                                  trees through the scanner, and the HTTP tests of pm-runtime and the provider modules
-                                 route through the one helper. The tests of this module are not published, and a fixture
-                                 joins the generator package when a generator needs it. -->
+                                 route through the one helper, and the test extension NonLatinDigits, which the corpus
+                                 import of pm-mcp-verification runs its tests under (ADR 012 amended). The tests of this
+                                 module are not published, and a fixture joins the generator package when a generator
+                                 needs it. -->
                             <includes>
                                 <include>de/planmarshall/core/testing/generators/**</include>
                                 <include>de/planmarshall/core/testing/assertions/**</include>
@@ -144,6 +146,7 @@
                                 <include>de/planmarshall/core/SchemaResource.class</include>
                                 <include>de/planmarshall/core/SchemaResource$*.class</include>
                                 <include>de/planmarshall/core/SchemaValidation.class</include>
+                                <include>de/planmarshall/core/role/corpus/NonLatinDigits.class</include>
                             </includes>
                             <excludes>
                                 <exclude>**/*Test.class</exclude>

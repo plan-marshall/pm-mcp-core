@@ -34,7 +34,7 @@ public enum LinkRelation {
     ESCALATE(Set.of(LinkForm.SUBMIT), LinkForm.SUBMIT),
     /** The consultation of a role, rendered from a consult clause and never declared. */
     CONSULT(Set.of(LinkForm.SUBMIT), LinkForm.SUBMIT),
-    /** The implicit step out of a session-driven sub-workflow alone. */
+    /** The implicit step out of a called sub-workflow, its control outcome. */
     ABORT(Set.of(LinkForm.SUBMIT), LinkForm.SUBMIT);
 
     private final Set<LinkForm> allowedForms;

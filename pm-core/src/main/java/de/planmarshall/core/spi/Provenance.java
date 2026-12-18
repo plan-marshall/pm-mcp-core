@@ -69,7 +69,7 @@ public record Provenance(Trigger trigger, @Nullable String triggerRef) {
         OPERATOR_ACT,
         /** The time a status waited for elapsed. */
         TIME_ELAPSED,
-        /** A session-driven sub-workflow was left through its step out. */
+        /** A called sub-workflow was left through its control outcome. */
         STEP_OUT,
         /** The engine unwound to the fallback of the workflow. */
         FALLBACK;

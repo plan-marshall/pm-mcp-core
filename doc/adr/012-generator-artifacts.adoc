@@ -7,7 +7,8 @@ Accepted, amended by ADR link:016-schemas-are-files-of-the-implementing-module.a
 by the operator's decision of 2026-11-15 (`pm-core:tests` also carries the assertion-message scanner, PLAN-V2-103),
 by the operator's decision of 2026-11-28 (`pm-core:tests` also carries the shared routing helper of the HTTP tests,
 PLAN-V2-204), by the operator's decision of 2026-12-01 (`pm-core:tests` also carries the allow-list ratchet of the
-scanner, PLAN-V2-217), and amended by PLAN-V2-203 of 2026-12-07 (the version generator of `pm-runtime`'s artifact, and
+scanner, PLAN-V2-217), by the work package `no-copy-native-ci-and-safe-removals` of `pm-mcp-verification` (`pm-core:tests`
+also carries the test extension `NonLatinDigits`), and amended by PLAN-V2-203 of 2026-12-07 (the version generator of `pm-runtime`'s artifact, and
 the pull-request fixture, the forge name, the commit id and the repository name of the two provider artifacts with their
 two consumers); corrected 2026-12-02 by PLAN-V2-206 (the artifact contents and the consumer's dependency stated
 as they are)
@@ -130,6 +131,13 @@ test tree with the scanner records every message the scan accepts without measur
 guard fails when the scan finds a message no entry records or when an entry no assertion produces any more. The
 operator chose on 2026-12-01 to publish the ratchet here rather than wait for PLAN-V2-125, which consumes the same three
 methods for the `pm-core` and `pm-workflow` holders.
+
+**Amended (work package `no-copy-native-ci-and-safe-removals` of `pm-mcp-verification`).** `pm-core:tests` also carries the
+test extension `de.planmarshall.core.role.corpus.NonLatinDigits`, which runs a test under the default format locale
+`fa-IR`. It is not a generator either, but `pm-corpus-sources` of `pm-mcp-verification` tests the same
+locale-sensitive number conversions as the corpus codec of `pm-core` and held a byte-identical copy of the class because
+the artifact did not publish it. Its one consumer is that repository, whose copy is deleted once this change is deployed;
+nothing else changes in the artifact, so no consumer breaks. The extension's own use stays in the tests of `pm-core`.
 
 == Alternatives Considered
 
