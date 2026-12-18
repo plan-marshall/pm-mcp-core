@@ -1,0 +1,19 @@
+{
+  "format_version": 1,
+  "domain_id": "bad-refines",
+  "display_name": "Unknown refines",
+  "provides_file_globs": ["**/*.demo"],
+  "skills_by_profile": {
+    "implementation": {"defaults": ["skill://pm/domain/bad-refines/base"], "optionals": []},
+    "module_testing": {"defaults": ["skill://pm/domain/bad-refines/test"], "optionals": []}
+  },
+  "minimal_profiles": ["integration_testing", "quality", "security", "documentation"],
+  "applicability_rules": [],
+  "kit": {
+    "ecosystem": "java",
+    "skills": {
+      "base": {"refines": "practice:absent", "provides": "practice:bad-refines-base"},
+      "test": {"provides": "practice:bad-refines-test"}
+    }
+  }
+}

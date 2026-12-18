@@ -258,7 +258,10 @@ limit below.
 re-baseline checks the enrolment decoded from its snapshot, before the key and before anything is owed, so it never
 blesses a file that violates the rules. A violation is refused through `EnrolmentCheck.invalid` as
 `enrolment_invalid`, its reasons joined with `; ` (logged `PM_RUNTIME-120`, audited, nothing owed, nothing written, no
-key created).
+key created). The enrolment record itself refuses a non-public IP literal in `egress_hosts` and a
+`build_credential_files` entry outside the compiled credential locations at construction; `enrol` owes and confirms a
+transition to or from `build_network: open` together with `enrolment_written` in the project's audit intent, carrying
+the operator records `build_network_opened` and `build_network_closed`.
 
 == The Operator Writes
 
@@ -409,6 +412,22 @@ fills a missing `ENROLMENT_INTEGRITY` or `OWED_ENROLMENT_AUDIT` with a seam that
 then does not run; any other missing name is an `IllegalArgumentException` naming it, and so are two steps of one name.
 
 The reporting of a project whose recovery failed, on stderr and in `pm-operator status`, is the assembly's.
+
+== The Language-Server Proposal
+
+`LanguageServerProposal.propose(records, activeLanguageIds, pathEntries)` is the pure proposal of a language server's
+executable from the operator's login `PATH` (Domain Extensions § Catalogues as Data, Language Servers): it takes the
+records, the `language_id`s of the project's active domains and the `PATH` entries as values, reads no environment
+variable and starts no process. For each active language id that has a record it returns `Found(languageId,
+executablePath, args)` when the record's executable is an executable file inside the first `PATH` entry that holds
+it, or `NotFound(languageId, installHint)` with the record's install hint otherwise; a path outside a `PATH` entry
+is never returned. An active language id with no record yields no proposal, and a record with `enabled: false`
+yields `NotFound` without searching `PATH`, even when the executable exists. A found proposal's `binding(sha256)` is
+the existing `ProjectEnrolment.LanguageServer(executablePath, sha256, args)` binding, keyed by the `language_id` in
+the enrolment's `language_servers`; verifying that binding before every launch is still owed to the assembly, and
+the runtime client today starts the supplied command directly
+(link:../adr/runtime-lsp/003-the-language-server-is-a-record-and-its-executable-is-proposed-not-resolved.adoc[ADR
+003]).
 
 == Known Limits
 

@@ -1,0 +1,19 @@
+{
+  "format_version": 1,
+  "domain_id": "wrong-tech",
+  "display_name": "Technology outside the ecosystem",
+  "provides_file_globs": ["**/*.demo"],
+  "skills_by_profile": {
+    "implementation": {"defaults": ["skill://pm/domain/wrong-tech/base"], "optionals": []},
+    "module_testing": {"defaults": ["skill://pm/domain/wrong-tech/test"], "optionals": []}
+  },
+  "minimal_profiles": ["integration_testing", "quality", "security", "documentation"],
+  "applicability_rules": [],
+  "kit": {
+    "ecosystem": "java",
+    "skills": {
+      "base": {"technology": "foreign-tech", "provides": "practice:wrong-base"},
+      "test": {"provides": "practice:wrong-test"}
+    }
+  }
+}

@@ -15,7 +15,6 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.experimental.UtilityClass;
 
-import de.planmarshall.core.store.IntentRecord.Decider;
 
 /**
  * Renders {@code ## Clarified Request} of {@code request.md} from the accepted intent record (Phase Workflows § The
@@ -63,11 +62,11 @@ public final class ClarifiedRequestRenderer {
         nonGoals(out, intentRecord.nonGoals());
         constraints(out, intentRecord.constraints());
         decisions(out, "Operator Decisions", intentRecord.choices().stream()
-                .filter(item -> item.decider() == Decider.OPERATOR || item.decider() == Decider.QUORUM).toList());
+                .filter(item -> item.decider() == DeciderKind.OPERATOR || item.decider() == DeciderKind.QUORUM).toList());
         decisions(out, "Decisions from Facts", intentRecord.choices().stream()
-                .filter(item -> item.decider() == Decider.FACT).toList());
+                .filter(item -> item.decider() == DeciderKind.FACT).toList());
         decisions(out, "Role's Calls", intentRecord.choices().stream()
-                .filter(item -> item.decider() == Decider.ROLE).toList());
+                .filter(item -> item.decider() == DeciderKind.ROLE).toList());
         assumptions(out, intentRecord.assumptions());
         openQuestions(out, intentRecord.openQuestions());
         deferred(out, intentRecord.deferred());

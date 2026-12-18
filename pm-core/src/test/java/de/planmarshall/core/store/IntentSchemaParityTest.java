@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -33,7 +34,6 @@ import de.planmarshall.core.store.IntentRecord.AdrRelation;
 import de.planmarshall.core.store.IntentRecord.AssumptionStatus;
 import de.planmarshall.core.store.IntentRecord.ConstraintSource;
 import de.planmarshall.core.store.IntentRecord.CriterionKind;
-import de.planmarshall.core.store.IntentRecord.Decider;
 import de.planmarshall.core.store.IntentRecord.Decision;
 import de.planmarshall.core.store.IntentRecord.VerifiedBy;
 import de.planmarshall.core.store.IntentStore.Revision;
@@ -60,7 +60,7 @@ class IntentSchemaParityTest {
 
     private static byte[] writtenWithAdr() {
         var choice = new Decision("DC-1", Generators.letterStrings(10, 60).next(),
-                List.of(Generators.letterStrings(2, 20).next()), Decider.OPERATOR, "q-1", null,
+                List.of(Generators.letterStrings(2, 20).next()), DeciderKind.OPERATOR, "q-1", null,
                 new AdrRef("core-store-1", AdrRelation.FOLLOWS));
         return IntentCodec.write(IntentStore.first(
                 new Revision(1, IntentFixtures.AT, "TASK-001", IntentFixtures.withDecisions(List.of(choice)))));
@@ -243,7 +243,8 @@ class IntentSchemaParityTest {
                         SchemaParity.wireNames(VerifiedBy.values(), VerifiedBy::wireName),
                         "the verified_by values should equal the schema"),
                 () -> assertEquals(SchemaParity.enumOf(choices, "decider"),
-                        SchemaParity.wireNames(Decider.values(), Decider::wireName),
+                        DeciderKind.INTENT_SUBSET.stream().map(DeciderKind::wireName)
+                                .collect(Collectors.toUnmodifiableSet()),
                         "the decider kinds should equal the schema enum"),
                 () -> assertEquals(SchemaParity.enumOf(adr, "relation"),
                         SchemaParity.wireNames(AdrRelation.values(), AdrRelation::wireName),

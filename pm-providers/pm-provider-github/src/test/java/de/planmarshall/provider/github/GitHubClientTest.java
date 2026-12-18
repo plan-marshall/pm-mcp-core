@@ -585,25 +585,154 @@ class GitHubClientTest {
                             "a post without id is a failure"));
         }
 
+        /** Contract: GitHub's comment page wire shape, 100 per page, ascending id within a page. */
+        private static String commentPage(int fromInclusive, int toInclusive) {
+            var rows = new java.util.ArrayList<String>();
+            for (int id = fromInclusive; id <= toInclusive; id++) {
+                rows.add("{\"id\":" + id + ",\"body\":\"comment-" + id + "\"}");
+            }
+            return "[" + String.join(",", rows) + "]";
+        }
+
+        private static List<String> ids(Result<List<GitHubClient.CommentRow>> result) {
+            return result.value().stream().map(GitHubClient.CommentRow::id).toList();
+        }
+
+        private static MockResponse pageWithLast(String body, String linkHeader) {
+            return new MockResponse.Builder().code(200).body(body)
+                    .addHeader("Content-Type", "application/json").addHeader("Link", linkHeader).build();
+        }
+
         @Test
-        @DisplayName("reports omitted middle comment pages as an incomplete read")
-        void omittedMiddleCommentPagesAreIncomplete() {
+        @DisplayName("reads the newest 100 comments from the last and previous pages, finding comment 200")
+        void newest100CommentsCoverLastAndPreviousPages() {
             int issue = number();
             String firstPage = issuePath(issue) + "/comments?per_page=100";
             String lastPage = baseUrl + "repos/" + owner + "/" + repository + "/issues/" + issue
                     + "/comments?per_page=100&page=3";
-            on("GET", firstPage, new MockResponse.Builder().code(200)
-                    .body("[{\"id\":1,\"body\":\"first\"}]")
-                    .addHeader("Content-Type", "application/json")
-                    .addHeader("Link", "<" + lastPage + ">; rel=\"last\"").build());
-            on("GET", issuePath(issue) + "/comments?per_page=100&page=3", json(200, "[{\"id\":3,\"body\":\"last\"}]"));
+            on("GET", firstPage, pageWithLast(commentPage(1, 100), "<" + lastPage + ">; rel=\"last\""));
+            on("GET", issuePath(issue) + "/comments?per_page=100&page=3", json(200, commentPage(201, 201)));
+            on("GET", issuePath(issue) + "/comments?per_page=100&page=2", json(200, commentPage(101, 200)));
 
             var result = client.issueComments(owner, repository, issue);
 
-            assertAll("the omitted middle pages",
-                    () -> assertTrue(result.isOk(), "the read still answers a comment list"),
-                    () -> assertFalse(result.complete(), "omitted middle pages make the read incomplete"),
-                    () -> assertEquals(2, result.value().size(), "the first and last page rows are returned"));
+            assertAll("the newest 100 comments",
+                    () -> assertTrue(result.isOk(), "the comment read succeeds"),
+                    () -> assertFalse(result.complete(), "a list beyond the bound is the cut outcome"),
+                    () -> assertEquals(100, result.value().size(), "the newest 100 comments are returned"),
+                    () -> assertEquals("201", ids(result).getFirst(), "the newest comment is first"),
+                    () -> assertEquals("200", ids(result).get(1), "comment 200 is covered"),
+                    () -> assertEquals("102", ids(result).getLast(), "the 100th newest comment is last"),
+                    () -> assertEquals(3, requests().size(), "the read costs three page requests"),
+                    () -> assertEquals(List.of(firstPage, "/repos/" + owner + "/" + repository + "/issues/" + issue
+                            + "/comments?per_page=100&page=3",
+                            "/repos/" + owner + "/" + repository + "/issues/" + issue
+                                    + "/comments?per_page=100&page=2"),
+                            requests().stream().map(RecordedRequest::getTarget).toList(),
+                            "the first, last and previous pages are requested"),
+                    () -> assertEquals(100, ids(result).stream().distinct().count(),
+                            "the result holds no duplicate comment"));
+        }
+
+        @Test
+        @DisplayName("drops duplicate comment ids from shifted pages before applying the bound")
+        void shiftedCommentPagesKeepDistinctNewestIds() {
+            int issue = number();
+            String firstPage = issuePath(issue) + "/comments?per_page=100";
+            String lastPage = baseUrl + "repos/" + owner + "/" + repository + "/issues/" + issue
+                    + "/comments?per_page=100&page=3";
+            on("GET", firstPage, pageWithLast(commentPage(1, 100), "<" + lastPage + ">; rel=\"last\""));
+            on("GET", issuePath(issue) + "/comments?per_page=100&page=3", json(200, commentPage(201, 201)));
+            on("GET", issuePath(issue) + "/comments?per_page=100&page=2", json(200, commentPage(102, 201)));
+
+            var result = client.issueComments(owner, repository, issue);
+
+            assertAll("the shifted pages",
+                    () -> assertEquals(100, result.value().size(), "the result stays bounded to 100 comments"),
+                    () -> assertEquals(100, result.value().stream().map(GitHubClient.CommentRow::id).distinct().count(),
+                            "duplicate ids across shifted pages are dropped"),
+                    () -> assertEquals("201", result.value().getFirst().id(), "the newest comment stays first"),
+                    () -> assertEquals("102", result.value().getLast().id(),
+                            "the 100th newest distinct comment is last"));
+        }
+
+        @Test
+        @DisplayName("fills a short deduplicated window from the older page and the first page")
+        void deduplicatedShortPagesFillFromOlderPages() {
+            int issue = number();
+            String firstPage = issuePath(issue) + "/comments?per_page=100";
+            String lastPage = baseUrl + "repos/" + owner + "/" + repository + "/issues/" + issue
+                    + "/comments?per_page=100&page=3";
+            on("GET", firstPage, pageWithLast(commentPage(1, 100), "<" + lastPage + ">; rel=\"last\""));
+            on("GET", issuePath(issue) + "/comments?per_page=100&page=3", json(200, commentPage(201, 201)));
+            on("GET", issuePath(issue) + "/comments?per_page=100&page=2", json(200, commentPage(103, 201)));
+
+            var result = client.issueComments(owner, repository, issue);
+
+            assertAll("the short deduplicated window",
+                    () -> assertEquals(100, result.value().size(), "the window is filled to 100 comments"),
+                    () -> assertEquals(100, result.value().stream().map(GitHubClient.CommentRow::id).distinct().count(),
+                            "the filled window holds distinct comment ids"),
+                    () -> assertEquals("201", result.value().getFirst().id(), "the newest comment stays first"),
+                    () -> assertEquals("100", result.value().getLast().id(),
+                            "comment 100 fills the window from the first page"));
+        }
+
+        @Test
+        @DisplayName("a listing beyond the bound ends in the cut outcome with page and request counts")
+        void listingBeyondTheBoundIsCut() {
+            int issue = number();
+            String firstPage = issuePath(issue) + "/comments?per_page=100";
+            String lastPage = baseUrl + "repos/" + owner + "/" + repository + "/issues/" + issue
+                    + "/comments?per_page=100&page=12";
+            on("GET", firstPage, pageWithLast(commentPage(1, 100), "<" + lastPage + ">; rel=\"last\""));
+            on("GET", issuePath(issue) + "/comments?per_page=100&page=12", json(200, commentPage(1201, 1201)));
+            on("GET", issuePath(issue) + "/comments?per_page=100&page=11", json(200, commentPage(1101, 1200)));
+
+            var result = client.issueComments(owner, repository, issue);
+
+            assertAll("the cut comment listing",
+                    () -> assertTrue(result.isOk(), "the cut read still answers the newest comments"),
+                    () -> assertFalse(result.complete(), "more comments than the bound are the cut outcome"),
+                    () -> assertEquals(100, result.value().size(), "the newest 100 comments are returned"),
+                    () -> assertEquals("1201", ids(result).getFirst(), "the newest comment is first"),
+                    () -> assertEquals(3, requests().size(), "three page requests are made"),
+                    () -> assertEquals(3, requests().stream().map(RecordedRequest::getTarget).distinct().count(),
+                            "three distinct pages are requested for a twelve-page listing"));
+        }
+
+        @Test
+        @DisplayName("answers FAILED when the last link target is not a URI")
+        void malformedLastLinkIsFailed() {
+            int issue = number();
+            on("GET", issuePath(issue) + "/comments?per_page=100",
+                    pageWithLast("[]", "<http://[bad>; rel=\"last\""));
+
+            var result = client.issueComments(owner, repository, issue);
+
+            assertAll("the malformed last link",
+                    () -> assertEquals(Result.Outcome.FAILED, result.outcome(),
+                            "a malformed last link is a failed result"),
+                    () -> assertNull(result.value(), "a failed read carries no comment list"));
+        }
+
+        @Test
+        @DisplayName("never reports a comment list complete for a Link page zero or negative")
+        void nonPositiveLinkPageIsCut() {
+            int issue = number();
+            String zeroPage = baseUrl + "repos/" + owner + "/" + repository + "/issues/" + issue
+                    + "/comments?per_page=100&page=0";
+            on("GET", issuePath(issue) + "/comments?per_page=100",
+                    pageWithLast("[{\"id\":1,\"body\":\"comment\"}]", "<" + zeroPage + ">; rel=\"last\""));
+            on("GET", issuePath(issue) + "/comments?per_page=100&page=0",
+                    json(200, "[{\"id\":2,\"body\":\"comment\"}]"));
+
+            var result = client.issueComments(owner, repository, issue);
+
+            assertAll("the non-positive page link",
+                    () -> assertTrue(result.isOk(), "the comment read still answers the list"),
+                    () -> assertFalse(result.complete(), "a non-positive page is never the whole list"),
+                    () -> assertEquals("2", result.value().getFirst().id(), "the last page rows are returned"));
         }
     }
 
@@ -926,6 +1055,178 @@ class GitHubClientTest {
 
         private String rulesPath(String branch) {
             return "/repos/" + owner + "/" + repository + "/rules/branches/" + branch + "?per_page=100";
+        }
+
+        private static String observationDocumentResource() {
+            try (var in = GitHubClientTest.class.getResourceAsStream("graphql/pull-request-observation.graphql")) {
+                assertNotNull(in, "the observation document resource should be readable");
+                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            } catch (IOException exception) {
+                throw new UncheckedIOException("the observation document resource should be readable", exception);
+            }
+        }
+
+        private static String normalizeGraphql(String query) {
+            return query.replaceAll("\\s+", " ").trim();
+        }
+
+        /** Contract: the pinned GraphQL observation document, normalised for whitespace. */
+        private static final String PINNED_OBSERVATION_DOCUMENT = """
+                query PullRequestObservation($owner: String!, $name: String!, $number: Int!) {
+                  repository(owner: $owner, name: $name) {
+                    pullRequest(number: $number) {
+                      state
+                      baseRefName
+                      headRefOid
+                      mergeStateStatus
+                      reviewDecision
+                      commits(last: 1) {
+                        nodes {
+                          commit {
+                            statusCheckRollup {
+                              state
+                              contexts(first: 100) {
+                                pageInfo { hasNextPage }
+                                nodes {
+                                  __typename
+                                  ... on CheckRun {
+                                    name
+                                    status
+                                    conclusion
+                                    isRequired(pullRequestNumber: $number)
+                                  }
+                                  ... on StatusContext {
+                                    context
+                                    state
+                                    isRequired(pullRequestNumber: $number)
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                      mergeQueueEntry { state }
+                      mergeCommit { oid }
+                    }
+                  }
+                }
+                """;
+
+        @Test
+        @DisplayName("pins the review decision and check rollup selections of the observation document")
+        void observationDocumentPinsReviewDecisionAndRollup() {
+            String document = observationDocumentResource();
+            String base = word();
+            String head = word();
+            graphql(json(200, "{\"data\":{\"repository\":{\"pullRequest\":{\"state\":\"OPEN\",\"baseRefName\":\""
+                    + base + "\",\"headRefOid\":\"" + head + "\",\"mergeStateStatus\":\"BLOCKED\","
+                    + "\"reviewDecision\":\"REVIEW_REQUIRED\",\"commits\":{\"nodes\":[{\"commit\":"
+                    + "{\"statusCheckRollup\":{\"state\":\"PENDING\"}}}]}}}}"));
+            String expected = normalizeGraphql(PINNED_OBSERVATION_DOCUMENT);
+
+            client.pullRequestObservation(owner, repository, number());
+            String sent = Json.string(requestJson(0), "query").orElse("");
+
+            assertAll("the observation document selections",
+                    () -> assertTrue(document.contains("reviewDecision"),
+                            "the resource selects the pull request review decision"),
+                    () -> assertTrue(document.contains("statusCheckRollup"),
+                            "the resource selects the head status check rollup"),
+                    () -> assertTrue(document.contains("contexts"),
+                            "the resource selects the head check rollup contexts"),
+                    () -> assertTrue(document.contains("isRequired"),
+                            "the resource selects each check's required flag"),
+                    () -> assertTrue(sent.contains("reviewDecision"),
+                            "the request selects the pull request review decision"),
+                    () -> assertTrue(sent.contains("statusCheckRollup"),
+                            "the request selects the head status check rollup"),
+                    () -> assertTrue(sent.contains("isRequired"),
+                            "the request selects each check's required flag"),
+                    () -> assertEquals(expected, normalizeGraphql(document),
+                            "the resource matches the exact observation document"),
+                    () -> assertEquals(expected, normalizeGraphql(sent),
+                            "the sent request matches the exact observation document"));
+        }
+
+        private static String observationBody(String rollupNode) {
+            return "{\"data\":{\"repository\":{\"pullRequest\":{\"state\":\"OPEN\",\"baseRefName\":\"main\","
+                    + "\"headRefOid\":\"head\",\"mergeStateStatus\":\"BLOCKED\",\"reviewDecision\":"
+                    + "\"APPROVED\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":"
+                    + rollupNode + "}}]}}}}}";
+        }
+
+        @Test
+        @DisplayName("reads the required checks from the head check rollup contexts")
+        void readsRequiredChecksFromContexts() {
+            graphql(json(200, observationBody("{\"state\":\"PENDING\",\"contexts\":{\"pageInfo\":"
+                    + "{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"build\","
+                    + "\"status\":\"IN_PROGRESS\",\"isRequired\":true},{\"__typename\":\"StatusContext\","
+                    + "\"context\":\"ci/lint\",\"state\":\"EXPECTED\",\"isRequired\":true},{\"__typename\":"
+                    + "\"CheckRun\",\"name\":\"optional\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\","
+                    + "\"isRequired\":false}]}}")));
+            graphql(json(200, observationBody("{\"state\":\"FAILURE\",\"contexts\":{\"pageInfo\":"
+                    + "{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"test\","
+                    + "\"status\":\"COMPLETED\",\"conclusion\":\"FAILURE\",\"isRequired\":true},{\"__typename\":"
+                    + "\"StatusContext\",\"context\":\"ci/hook\",\"state\":\"ERROR\",\"isRequired\":true}]}}")));
+
+            var pending = client.pullRequestObservation(owner, repository, number()).value();
+            var failed = client.pullRequestObservation(owner, repository, number()).value();
+
+            assertAll("the required checks",
+                    () -> assertEquals(Boolean.TRUE, pending.requiredCheckPending(),
+                            "a required pending check is read as pending"),
+                    () -> assertEquals(Boolean.FALSE, pending.requiredCheckFailed(),
+                            "a pending required check is not failed"),
+                    () -> assertEquals(Boolean.FALSE, failed.requiredCheckPending(),
+                            "a failed required check is not pending"),
+                    () -> assertEquals(Boolean.TRUE, failed.requiredCheckFailed(),
+                            "a required failed check is read as failed"));
+        }
+
+        @Test
+        @DisplayName("leaves the required checks absent when the source does not name them")
+        void absentRequiredChecksWhenSourceDoesNotNameThem() {
+            graphql(json(200, observationBody("{\"state\":\"PENDING\",\"contexts\":{\"pageInfo\":"
+                    + "{\"hasNextPage\":true},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"build\","
+                    + "\"status\":\"IN_PROGRESS\",\"isRequired\":true}]}}")));
+            graphql(json(200, observationBody("{\"state\":\"PENDING\",\"contexts\":{\"pageInfo\":"
+                    + "{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"build\","
+                    + "\"status\":\"IN_PROGRESS\"}]}}")));
+            graphql(json(200, observationBody("{\"state\":\"PENDING\",\"contexts\":{\"pageInfo\":"
+                    + "{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"UnknownCheck\",\"isRequired\":false}]}}")));
+            graphql(json(200, observationBody("{\"state\":\"FAILURE\",\"contexts\":{\"pageInfo\":"
+                    + "{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"build\","
+                    + "\"status\":\"COMPLETED\",\"isRequired\":true}]}}")));
+            graphql(json(200, observationBody("{\"state\":\"PENDING\"}")));
+
+            var truncated = client.pullRequestObservation(owner, repository, number()).value();
+            var missingFlag = client.pullRequestObservation(owner, repository, number()).value();
+            var unknownKind = client.pullRequestObservation(owner, repository, number()).value();
+            var missingConclusion = client.pullRequestObservation(owner, repository, number()).value();
+            var noContexts = client.pullRequestObservation(owner, repository, number()).value();
+
+            assertAll("the unnamed required checks",
+                    () -> assertNull(truncated.requiredCheckPending(),
+                            "a truncated context page names no required checks"),
+                    () -> assertNull(truncated.requiredCheckFailed(),
+                            "a truncated page names no failed required check"),
+                    () -> assertNull(missingFlag.requiredCheckPending(),
+                            "an absent required flag names no required checks"),
+                    () -> assertNull(missingFlag.requiredCheckFailed(),
+                            "an absent flag names no failed required check"),
+                    () -> assertNull(unknownKind.requiredCheckPending(),
+                            "an unknown context kind names no required checks"),
+                    () -> assertNull(unknownKind.requiredCheckFailed(),
+                            "an unknown kind names no failed required check"),
+                    () -> assertNull(missingConclusion.requiredCheckPending(),
+                            "a completed check without conclusion is unnamed"),
+                    () -> assertNull(missingConclusion.requiredCheckFailed(),
+                            "a missing conclusion names no failed check"),
+                    () -> assertNull(noContexts.requiredCheckPending(),
+                            "an absent contexts block names no required checks"),
+                    () -> assertNull(noContexts.requiredCheckFailed(),
+                            "an absent contexts block names no failed check"));
         }
 
         @Test

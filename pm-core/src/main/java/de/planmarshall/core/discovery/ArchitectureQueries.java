@@ -221,7 +221,12 @@ public final class ArchitectureQueries {
         }
     }
 
+    /** The reason stated when a query needs the tracked listing and the source marks it incomplete or unavailable. */
+    public static final String FILE_LISTING_INCOMPLETE_REASON = "file_listing_incomplete";
+
     private static final String MODULE_DISCOVERY = "module_discovery";
+
+    private static final String FILE_LISTING = "file_listing";
 
     private static final String DERIVATION_MERGE = "derivation_merge";
 
@@ -376,7 +381,7 @@ public final class ArchitectureQueries {
             return notEnrolled();
         }
         return new QueryResult.Answered<>(FileInventory.of(inputs.fileInventorySource()),
-                provenance("categories", "file_listing", "coverage", "file_listing"));
+                provenance("categories", FILE_LISTING, "coverage", FILE_LISTING));
     }
 
     /**
@@ -391,6 +396,9 @@ public final class ArchitectureQueries {
         Objects.requireNonNull(path);
         if (!enrolled()) {
             return notEnrolled();
+        }
+        if (!inputs.fileInventorySource().complete()) {
+            return listingIncomplete();
         }
         var owner = inputs.owningModule().owner(path);
         if (owner.isEmpty()) {
@@ -430,6 +438,9 @@ public final class ArchitectureQueries {
                 return new QueryResult.NotFound<>(moduleId, provenance(MODULES_FACT, MODULE_DISCOVERY));
             }
         }
+        if (!inputs.fileInventorySource().complete()) {
+            return listingIncomplete();
+        }
         if (moduleGraph.isEmptyOverMultipleModules()) {
             return graphIndeterminate();
         }
@@ -452,6 +463,9 @@ public final class ArchitectureQueries {
         }
         if (!enrolled()) {
             return notEnrolled();
+        }
+        if (!inputs.fileInventorySource().complete()) {
+            return listingIncomplete();
         }
         var owners = new TreeSet<String>();
         for (var path : footprint) {
@@ -484,18 +498,20 @@ public final class ArchitectureQueries {
                             RESOLVER_STATUS, DERIVATION_MERGE),
                     moduleGraph.resolverReports());
         }
-        var known = modulesById();
         var reverseDependents = new TreeSet<>(moduleGraph.transitiveReverseDependents(seeds));
         var repositoryWide = ImpactClosure.repositoryWideTestModules(inputs.modules(),
                 inputs.fileInventorySource().tracked());
         var closure = new TreeSet<>(seeds);
         closure.addAll(reverseDependents);
         closure.addAll(repositoryWide);
-        var paths = footprint != null ? footprint : pathsOf(closure, known);
+        var tracked = inputs.fileInventorySource().tracked();
+        var paths = footprint != null ? footprint
+                : pathsOf(closure, inputs.owningModule(), tracked, inputs.modules());
         var outcome = DeriveVerification.derive(inputs.buildMapReading(), inputs.owningModule(), paths,
                 inputs.widenedDomains(), inputs.validatingVerbs());
         var provenance = provenance(MODULES_FACT, MODULE_DISCOVERY, "reverse_dependents", DERIVATION_MERGE,
-                "repository_wide_tests", MODULE_DISCOVERY, "verification", BUILD_MAP);
+                "repository_wide_tests", FILE_LISTING, "verification_paths", FILE_LISTING,
+                "verification", BUILD_MAP);
         return switch (outcome) {
             case DeriveVerification.Outcome.Derived(var plan) -> new QueryResult.Answered<>(ImpactClosure.builder()
                     .modules(List.copyOf(seeds))
@@ -509,19 +525,31 @@ public final class ArchitectureQueries {
         };
     }
 
-    private static List<String> pathsOf(Set<String> modules, Map<String, DiscoveredModuleFacts> known) {
+    private static List<String> pathsOf(Set<String> modules, OwningModule owningModule, Set<String> trackedPaths,
+            List<DiscoveredModuleFacts> discovered) {
         var paths = new TreeSet<String>();
-        for (var moduleId : modules) {
-            var module = known.get(moduleId);
-            if (module == null) {
+        for (var module : discovered) {
+            if (!modules.contains(module.moduleId())) {
                 continue;
             }
             var prefix = ".".equals(module.path()) || module.path().isBlank() ? "" : module.path() + "/";
             for (var file : module.files()) {
-                paths.add(prefix + file);
+                paths.add(PathAttributionMerge.normalizeSpelling(prefix + file));
+            }
+        }
+        for (var tracked : trackedPaths) {
+            var path = PathAttributionMerge.normalizeSpelling(tracked);
+            var owner = owningModule.owner(path);
+            if (owner.isPresent() && modules.contains(owner.get())) {
+                paths.add(path);
             }
         }
         return List.copyOf(paths);
+    }
+
+    private static <T> QueryResult<T> listingIncomplete() {
+        return QueryResult.Indeterminate.of(FILE_LISTING_INCOMPLETE_REASON,
+                List.of(new QueryResult.Provenance(FILE_LISTING, "file_inventory_source")));
     }
 
     private QueryResult<ImpactClosure> graphIndeterminate() {

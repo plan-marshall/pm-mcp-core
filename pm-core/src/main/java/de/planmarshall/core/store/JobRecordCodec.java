@@ -19,6 +19,7 @@ import static de.planmarshall.core.store.StrictJson.nullableString;
 import static de.planmarshall.core.store.StrictJson.requireFields;
 import static de.planmarshall.core.store.StrictJson.requireObject;
 import static de.planmarshall.core.store.StrictJson.string;
+import static de.planmarshall.core.store.StrictJson.stringList;
 import static de.planmarshall.core.store.StrictJson.undeclared;
 import static de.planmarshall.core.store.StrictJson.unreadable;
 import static de.planmarshall.core.store.StrictJson.writeInstant;
@@ -51,6 +52,7 @@ import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecord.Seccomp;
 import de.planmarshall.core.store.JobRecord.SelfReportContradiction;
 import de.planmarshall.core.store.JobRecord.Status;
+import de.planmarshall.core.store.JobRecord.TemplateSource;
 
 /**
  * Reads and writes the job record {@code jobs/<job_id>.json} (PM-EXEC-4, PM-IMPL-2).
@@ -92,6 +94,7 @@ public class JobRecordCodec {
     private static final String LANDLOCK_ABI = "landlock_abi";
     private static final String SECCOMP = "seccomp";
     private static final String EGRESS = "egress";
+    private static final String EGRESS_HOSTS = "egress_hosts";
     private static final String GIT_METADATA = "git_metadata";
     private static final String OUTCOME_ROW = "outcome_row";
     private static final String REFUSAL_REASON = "refusal_reason";
@@ -99,6 +102,7 @@ public class JobRecordCodec {
     private static final String SELF_REPORT_CONTRADICTION = "self_report_contradiction";
     private static final String CLAMPED_VALUES = "clamped_values";
     private static final String GATE_FACTS = "gate_facts";
+    private static final String TEMPLATE_SOURCE = "template_source";
 
     private static final String TYPE = "type";
     private static final String ID = "id";
@@ -114,10 +118,11 @@ public class JobRecordCodec {
     static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, JOB_ID, KIND, EXECUTION, SCOPE, WORKER,
             BUDGET_KEY, BUDGET_SECONDS, BUDGET_DERIVATION, ARGV_DIGEST, STATUS, FATE, PID, PROCESS_STARTED_AT,
             CONFINEMENT, CREATED_AT, SPAWNED_AT, ENDED_AT, CHILD_WALL_MS, EXIT_CODE, SIGNAL, LANDLOCK_ABI, SECCOMP,
-            EGRESS,
+            EGRESS, EGRESS_HOSTS,
             GIT_METADATA,
             OUTCOME_ROW,
-            REFUSAL_REASON, CANCEL_BEFORE_GROUP, SELF_REPORT_CONTRADICTION, CLAMPED_VALUES, GATE_FACTS);
+            REFUSAL_REASON, CANCEL_BEFORE_GROUP, SELF_REPORT_CONTRADICTION, CLAMPED_VALUES, GATE_FACTS,
+            TEMPLATE_SOURCE);
 
     /** The members of the scope, in the order of the schema. */
     static final List<String> SCOPE_MEMBERS = List.of(TYPE, ID);
@@ -164,6 +169,11 @@ public class JobRecordCodec {
             writeNullable(generator, LANDLOCK_ABI, job.landlockAbi() == null ? null : job.landlockAbi().longValue());
             writeNullable(generator, SECCOMP, job.seccomp() == null ? null : job.seccomp().wireName());
             writeNullable(generator, EGRESS, job.egress() == null ? null : job.egress().wireName());
+            generator.writeArrayFieldStart(EGRESS_HOSTS);
+            for (var host : job.egressHosts()) {
+                generator.writeString(host);
+            }
+            generator.writeEndArray();
             writeNullable(generator, GIT_METADATA,
                     job.gitMetadata() == null ? null : job.gitMetadata().wireName());
             writeNullable(generator, OUTCOME_ROW, job.outcomeRow() == null ? null : job.outcomeRow().longValue());
@@ -172,6 +182,8 @@ public class JobRecordCodec {
             writeContradiction(generator, job.selfReportContradiction());
             writeClampedValues(generator, job.clampedValues());
             writeRaw(generator, GATE_FACTS, job.gateFacts());
+            writeNullable(generator, TEMPLATE_SOURCE,
+                    job.templateSource() == null ? null : job.templateSource().wireName());
             generator.writeEndObject();
         } catch (IOException e) {
             throw new UncheckedIOException("Job record cannot be written", e);
@@ -231,6 +243,7 @@ public class JobRecordCodec {
                 case LANDLOCK_ABI -> job.landlockAbi(nullableInt(parser, field).orElse(null));
                 case SECCOMP -> job.seccomp(isNull(parser) ? null : closed(parser, field, Seccomp::fromWireName));
                 case EGRESS -> job.egress(isNull(parser) ? null : closed(parser, field, Egress::fromWireName));
+                case EGRESS_HOSTS -> job.egressHosts(stringList(parser, field));
                 case GIT_METADATA -> job.gitMetadata(
                         isNull(parser) ? null : closed(parser, field, GitMetadata::fromWireName));
                 case OUTCOME_ROW -> job.outcomeRow(nullableInt(parser, field).orElse(null));
@@ -241,6 +254,8 @@ public class JobRecordCodec {
                 case CLAMPED_VALUES -> job.clampedValues(
                         StrictJson.array(parser, field, (element, name) -> readClampedValue(element, name, document)));
                 case GATE_FACTS -> job.gateFacts(rawObjectOrNull(parser, document, field).orElse(null));
+                case TEMPLATE_SOURCE -> job.templateSource(
+                        isNull(parser) ? null : closed(parser, field, TemplateSource::fromWireName));
                 default -> throw undeclared(field);
             }
         }

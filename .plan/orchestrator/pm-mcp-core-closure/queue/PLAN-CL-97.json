@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-CL-32",
-  "slug": "decision-log-writer",
-  "workstream": "WS-06",
+  "id": "PLAN-CL-97",
+  "slug": "identity-marks",
+  "workstream": "WS-05-operator-surfaces",
   "status": "running",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 32
+  "seq": 97
 }

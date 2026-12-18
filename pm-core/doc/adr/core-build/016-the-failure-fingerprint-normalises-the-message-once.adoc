@@ -68,4 +68,4 @@ parser names a category.
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#evidence-gathering[Job Runtime § Evidence Gathering] and link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Gate Honesty Verification, item 4]
 * Schema: link:../../../src/main/resources/de/planmarshall/core/store/failure-envelope.schema.json[`failure-envelope.schema.json` § `fingerprint`]
 * Developer guide: link:../../developer/core-build.adoc[`core.build` § The failure fingerprint and the baseline verdict]
-* Work package: link:../../../../doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1
+* Work package: link:https://github.com/plan-marshall/pm-mcp-core/blob/a9f1006a02f157a510b8dbe8d792dae4532c83ec/doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1

@@ -2403,15 +2403,18 @@ class SubprocessJobRunnerTest {
         }
 
         @Test
-        @DisplayName("a build job records no egress, only a worker does")
-        void buildRecordsNoEgress() throws Exception {
+        @DisplayName("a build job records its egress value and admitted hosts")
+        void buildRecordsEgress() throws Exception {
             FakePmExec.install(home, FakePmExec.Mode.REPORT);
             var jobId = startedBuild("maven:verify",
                     new JobRequest.HostToolCall(HostToolName.GIT, List.of("ok")));
 
-            assertAll("a build job records no egress",
+            assertAll("a build job records its egress",
                     () -> assertEquals(JobId.Kind.BUILD, jobId.kind(), "the job is a build job"),
-                    () -> assertNull(settled(jobId).egress(), "the record leaves the member null"));
+                    () -> assertEquals(JobRecord.Egress.UNENFORCED, settled(jobId).egress(),
+                            "the record states unenforced without a platform report"),
+                    () -> assertTrue(settled(jobId).egressHosts().isEmpty(),
+                            "the build has no admitted hosts in the fixture"));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -2506,7 +2509,9 @@ class SubprocessJobRunnerTest {
                     () -> assertTrue(rawLog.contains(failureLine), "the raw log is kept beside the record"),
                     () -> assertTrue(evidence.excerpt().contains(failureLine), "the excerpt carries the tail"),
                     () -> assertEquals("pm://plan/" + planId + "/builds/" + jobId.value() + "/log",
-                            evidence.excerptUri(), "the evidence names the full log"));
+                            evidence.excerptUri(), "the evidence names the full log"),
+                    () -> assertEquals(JobRecord.TemplateSource.RELEASE,
+                            settledJob.templateSource(), "The record names the release template source"));
         }
     }
 

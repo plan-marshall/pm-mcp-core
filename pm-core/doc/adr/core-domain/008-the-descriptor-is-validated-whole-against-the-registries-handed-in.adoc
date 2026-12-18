@@ -1,0 +1,44 @@
+= 008: The descriptor is validated whole against the registries handed in
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-17
+
+== Context
+
+The domain descriptor schema held the build systems, edge resolvers, arch-gate engines and domain verbs as closed
+enumerations, and `DomainDescriptorValidator` held the same ids as compiled sets. The catalogue contract of Domain
+Extensions § Catalogues as Data makes implementation ids members of closed registries the assembly hands the validator,
+and makes the descriptor a record with `language_servers`, the reserved switch `enabled` and the kit labels.
+
+== Decision
+
+The schema carries the implementation id grammar for these members and no closed enumeration; the validator is handed a
+`DomainDescriptorRegistries` with the skill, domain-verb, edge-resolver, arch-gate-engine, build-system and
+language-server ids, and refuses an id outside the handed set as `unknown_implementation`, naming the member and the id.
+`enabled` (default true) is part of the record and a descriptor with `enabled: false` is valid and reported as switched
+off. `format_version` stays 1 and the change replaces version 1 in place (R13).
+
+== Alternatives considered
+
+* Keeping the closed enumerations in the schema alongside the registries: rejected, because the schema would carry a
+  second copy of the closed set that drifts from the registry the assembly hands in.
+* Bumping `format_version`: rejected under R13; nothing is released.
+
+== Consequences
+
+`DomainDescriptorValidator.validate` callers hand a registry; `DomainDescriptorValidator` declares the compiled id sets
+(`DOMAIN_VERBS`, `EDGE_RESOLVERS`, `ARCH_GATE_ENGINES`, `BUILD_SYSTEMS`) that `DomainDescriptorRegistries.compiled`
+hands in, maintained beside the validator rather than derived from the sealed resolver implementations. The schema
+parity test compares those compiled sets and the handed skill and language-server ids with the fixture catalogue and
+checks the id grammars.
+
+== Source
+
+Domain Extensions § Catalogues as Data and § Domain Records (review of 2026-12-15, Z1 and R4-17a).

@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.worker;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -57,5 +58,23 @@ class LossSignalRecordsTest {
                 "the builder names the missing reason");
 
         assertEquals("reason", refusal.getMessage(), "the refusal names the loss reason");
+    }
+
+    @Test
+    @DisplayName("the constructor refuses a loss observed before its crossed deadline")
+    void lossSignalRefusesLossBeforeDeadline() {
+        var measuredAt = Instant.ofEpochSecond(Generators.longs(0, 1_900_000_000).next());
+        var deadline = measuredAt.plusSeconds(1);
+        var lostGeneration = Generators.letterStrings(1, 40).next();
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new LossSignal(LossReason.ACK_MISSED, lostGeneration,
+                                measuredAt, deadline, false, null),
+                        "a non-exit loss before its deadline is refused"),
+                () -> assertEquals(LossReason.SILENCE,
+                        new LossSignal(LossReason.SILENCE, Generators.letterStrings(1, 40).next(),
+                                deadline, deadline, false, null).reason(),
+                        "a non-exit loss at its deadline is admitted"));
     }
 }

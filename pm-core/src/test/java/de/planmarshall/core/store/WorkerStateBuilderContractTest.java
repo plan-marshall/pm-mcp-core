@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.store.WorkerState.ContextTokens;
 import de.planmarshall.core.store.WorkerState.Form;
+import de.planmarshall.core.store.WorkerState.ProfileSource;
 import de.planmarshall.core.store.WorkerState.RoleClass;
 import de.planmarshall.core.store.WorkerState.State;
 import de.planmarshall.core.store.WorkerState.Workdir;
@@ -35,6 +36,7 @@ class WorkerStateBuilderContractTest {
     @DisplayName("the builder builds the constructor's worker state")
     void builderBuildsWorkerState() {
         var canonical = new WorkerState("writer", DIGEST, RoleClass.WRITER, Form.FRESH, "opencode", "1.2.3",
+                List.of("repo.example.com:443"), ProfileSource.PROJECT, "sha256:" + DIGEST,
                 "claude", null, null, new JobId("l-0123456789abcdef"),
                 new Workdir(Workdir.Kind.PROJECT_CHECKOUT, null), DIGEST, DIGEST, AT, State.WAITING, AT,
                 null, List.of(), null, 0, ContextTokens.NOT_MEASURED, List.of(), null, false, null);
@@ -42,7 +44,9 @@ class WorkerStateBuilderContractTest {
         var built = WorkerState.builder().role(canonical.role())
                 .configurationDigest(canonical.configurationDigest())
                 .roleClass(canonical.roleClass()).form(canonical.form()).harness(canonical.harness())
-                .harnessVersion(canonical.harnessVersion()).model(canonical.model())
+                .harnessVersion(canonical.harnessVersion()).endpoints(canonical.endpoints())
+                .profileSource(canonical.profileSource()).profileDigest(canonical.profileDigest())
+                .model(canonical.model())
                 .effort(canonical.effort()).effortNarrowedFrom(canonical.effortNarrowedFrom())
                 .generationId(canonical.generationId()).workdir(canonical.workdir())
                 .promptDigest(canonical.promptDigest()).jobTokenSha256(canonical.jobTokenSha256())
@@ -56,6 +60,7 @@ class WorkerStateBuilderContractTest {
         var fromConstructor = assertThrows(NullPointerException.class,
                 () -> new WorkerState(null, canonical.configurationDigest(), canonical.roleClass(),
                         canonical.form(), canonical.harness(), canonical.harnessVersion(),
+                        canonical.endpoints(), canonical.profileSource(), canonical.profileDigest(),
                         canonical.model(), canonical.effort(), canonical.effortNarrowedFrom(),
                         canonical.generationId(), canonical.workdir(), canonical.promptDigest(),
                         canonical.jobTokenSha256(), canonical.connectedAt(), canonical.state(),

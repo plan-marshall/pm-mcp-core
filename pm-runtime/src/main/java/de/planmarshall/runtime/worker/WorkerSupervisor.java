@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.worker;
 
 import de.cuioss.tools.logging.CuiLogger;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -23,11 +24,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.CanonicalJson;
+import de.planmarshall.core.profile.ProfileSetKind;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.service.JobRunner;
@@ -35,6 +38,7 @@ import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.WorkerState;
 import de.planmarshall.runtime.job.SubprocessJobRunner;
+import de.planmarshall.runtime.job.WorkerEgressProxy;
 import de.planmarshall.runtime.job.WorkerStart;
 import de.planmarshall.runtime.launch.HarnessEnrolment;
 import de.planmarshall.runtime.launch.HarnessVerification;
@@ -87,6 +91,7 @@ public final class WorkerSupervisor implements GradingWorkers {
     private final SupervisorEnvironment environment;
     private final Object startLock = new Object();
     private final Map<String, WorkerGeneration> generations = new LinkedHashMap<>();
+    private final Map<String, WorkerEgressProxy> egressProxies = new ConcurrentHashMap<>();
     private final AtomicReference<Consumer<WorkerGeneration>> observationBegin =
             new AtomicReference<>(_ -> {
             });
@@ -253,7 +258,21 @@ public final class WorkerSupervisor implements GradingWorkers {
     public synchronized void replaced(WorkerGeneration generation) {
         Objects.requireNonNull(generation, "generation");
         generations.put(generation.generationId(), generation);
+        if (generation.terminal()) {
+            var proxy = egressProxies.remove(generation.generationId());
+            if (proxy != null) {
+                proxy.close();
+            }
+        }
         notifyAll();
+    }
+
+    /** Closes and clears every egress proxy the supervisor still holds, for the drain's close phase. */
+    synchronized void closeEgressProxies() {
+        for (var proxy : egressProxies.values()) {
+            proxy.close();
+        }
+        egressProxies.clear();
     }
 
     /**
@@ -418,13 +437,20 @@ public final class WorkerSupervisor implements GradingWorkers {
         synchronized (this) {
             var started = false;
             var spawned = false;
+            @Nullable WorkerEgressProxy proxy = null;
             try {
                 if (!admitting) {
                     // the drain began while this start waited for its turn: nothing is started or registered
                     environment.slots().release(lease);
                     return new StartOutcome.Declined(WorkerStartRefusal.STOPPED_ADMITTING, null);
                 }
-                var result = startWorker(role, block, launch, lease, request);
+                try {
+                    proxy = startEgressProxy(block, generationId);
+                } catch (IllegalStateException failure) {
+                    environment.slots().release(lease);
+                    throw failure;
+                }
+                var result = startWorker(role, block, launch, lease, request, proxy);
                 if (result instanceof JobRunner.StartResult.Refused refused) {
                     environment.slots().release(lease);
                     var report = environment.startGuard().startFailed(role.artifact().name(), harness,
@@ -434,11 +460,17 @@ public final class WorkerSupervisor implements GradingWorkers {
                 spawned = true;
                 var job = ((JobRunner.StartResult.Started) result).jobId();
                 var generation = register(role, request, launch, job, lease);
+                if (proxy != null) {
+                    egressProxies.put(generationId, proxy);
+                }
                 started = true;
                 LOGGER.info(INFO.WORKER_GENERATION_STARTED, generation.generationId(), generation.role(),
                         generation.harness());
                 return new StartOutcome.Started(generation);
             } finally {
+                if (!started && proxy != null) {
+                    proxy.close();
+                }
                 if (!started && !spawned) {
                     environment.spacing().ended(harness, generationId);
                 }
@@ -501,7 +533,7 @@ public final class WorkerSupervisor implements GradingWorkers {
      * the plan worktree, so the worker's write set follows its role class.
      */
     private JobRunner.StartResult startWorker(EffectiveRole role, HeadlessBlock block, WorkerLaunch launch,
-            ModelSlots.Lease lease, WorkerStartRequest request) {
+            ModelSlots.Lease lease, WorkerStartRequest request, @Nullable WorkerEgressProxy egressProxy) {
         var returned = false;
         try {
             var result = environment.starter().startWorker(WorkerStart.builder()
@@ -513,7 +545,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                     .budgetDerivation(floorDerivation())
                     .writablePaths(block.writablePaths(environment.home()))
                     .readablePaths(block.readablePaths(environment.home()))
-                    .egressProxy(null)
+                    .egressProxy(egressProxy == null ? null : egressProxy.proxyUrl())
                     .roleClass(launch.roleClass())
                     .planWorktree(request.workdirKind() == LaunchRequest.WorkdirKind.PLAN_WORKTREE
                             ? launch.workingDirectory()
@@ -525,6 +557,18 @@ public final class WorkerSupervisor implements GradingWorkers {
             if (!returned) {
                 environment.slots().release(lease);
             }
+        }
+    }
+
+    private @Nullable WorkerEgressProxy startEgressProxy(HeadlessBlock block, String generationId) {
+        if (block.endpoints().isEmpty()) {
+            return null;
+        }
+        var activity = new WorkerEgressActivity(generationId, environment.egressActivity());
+        try {
+            return WorkerEgressProxy.start(generationId, block.endpoints(), activity, environment.audit());
+        } catch (IOException failure) {
+            throw new IllegalStateException("The worker egress proxy cannot be started", failure);
         }
     }
 
@@ -590,11 +634,20 @@ public final class WorkerSupervisor implements GradingWorkers {
                 .budgetKey(budgetKey(role))
                 .budgetSeconds(role.artifact().budgetFloorSeconds())
                 .budgetDerivation(floorDerivation())
-                .workerBlock(CanonicalJson.write(
-                        LaunchComposer.refusalBlock(role, generationId, environment.clock().instant())))
+                .workerBlock(CanonicalJson.write(LaunchComposer.refusalBlock(role, generationId,
+                        environment.clock().instant(), profileSource(environment.profile().kind()),
+                        HeadlessBlock.of(environment.profile()).endpoints())))
                 .reason(refused.reason())
                 .detail(refused.detail())
                 .build());
+    }
+
+    private static String profileSource(ProfileSetKind kind) {
+        return switch (kind) {
+            case SHIPPED -> "release";
+            case MACHINE -> "machine";
+            case PROJECT -> "project";
+        };
     }
 
     private LaunchRequest launchRequest(EffectiveRole role, WorkerStartRequest request, HeadlessBlock block,
@@ -602,6 +655,7 @@ public final class WorkerSupervisor implements GradingWorkers {
         return LaunchRequest.builder()
                 .role(role)
                 .block(block)
+                .profileSource(profileSource(environment.profile().kind()))
                 .enrolment(enrolment)
                 .generationId(generationId)
                 .runtimeHome(environment.runtimeHome())

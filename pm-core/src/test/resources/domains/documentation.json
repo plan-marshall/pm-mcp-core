@@ -21,5 +21,11 @@
       "when": {"build_system": "documentation"},
       "activate_profiles": ["documentation"]
     }
-  ]
+  ],
+  "kit": {
+    "ecosystem": "docs",
+    "skills": {
+      "narrative-styles": {"technology": "asciidoc", "use": "reference"}
+    }
+  }
 }

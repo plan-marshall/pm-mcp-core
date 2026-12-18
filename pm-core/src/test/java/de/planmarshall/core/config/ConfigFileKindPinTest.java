@@ -43,9 +43,12 @@ import org.junit.jupiter.api.io.TempDir;
  * <p>
  * In-place format-version-1 changes covered by this pin:
  * <ul>
- * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds required {@code gate_facts.uncovered_changes} in
- * place under {@code format_version: 1} per standing rule R13 — decided by ADR
- * {@code pm-core/doc/adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc}.</li>
+ * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds required {@code gate_facts.uncovered_changes} and
+ * the build job's {@code template_source} in place under {@code format_version: 1} per standing rule R13 — decided by
+ * ADR {@code pm-core/doc/adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc} and PLAN-AR-15
+ * deliverable 3; {@code de/planmarshall/core/store/fact-module-discovery.schema.json} replaces the closed
+ * {@code build_systems} enumeration by the id grammar and {@code de/planmarshall/core/buildsystem/build-system-v1.schema.json}
+ * is added at version 1 by PLAN-AR-15 deliverable 2.</li>
  * <li>{@code de/planmarshall/core/store/review-draft.schema.json}: adds the disposition's {@code trigger} and the drafted
  * row's shape under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc}.</li>
@@ -53,6 +56,9 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code missed_sources} in place under {@code format_version: 1}; no record of the old shape is shipped, because the
  * daemon does not grade yet. The two schemas of the corpus sources left {@code pm-core} for the repository
  * {@code pm-mcp-verification} (ADR 001 of that repository, which supersedes ADR 036).</li>
+ * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds the worker endpoints, profile source and digest,
+ * build egress and hosts, in place under {@code format_version: 1} per PLAN-CL-73 and R13; {@code lease-owner.schema.json}
+ * names the recording build in the entry description.</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -67,10 +73,13 @@ class ConfigFileKindPinTest {
                 p("49e5cd75ced06572b0800d65c40c4d65c8f2da2a078feb561e7f8fa68c280d25"));
         pins.put("de/planmarshall/core/architecture/enriched.schema.json",
                 p("76a93875f4446837d0de9deba0d986a19d83fa3f7ffe103cf23d9b1341a6fe85"));
+        pins.put("de/planmarshall/core/buildsystem/build-system-v1.schema.json",
+                n("a build-system record is a type plus codec, not a versioned file kind",
+                        "102cef75d40f6c9728f38a8cb95ba79a7b8c519182f5a11ec4a32d4e5bcc1b38"));
         pins.put("de/planmarshall/core/config/config-build-map.schema.json",
                 p("9350122fc1cabee3e7d3dc598767be3aadb647fc64b46125ab60f331c9b9d70f"));
         pins.put("de/planmarshall/core/config/config-domains.schema.json",
-                p("031d6ca6b174e2995006aa6a9863fe71c1c68cb314d2ca7784921a0b7f8bb248"));
+                p("b93c0bbb549ddc6c95274a090048b9cd55f533dc76b08d9241cf258bb94aa45e"));
         pins.put("de/planmarshall/core/config/config-project.schema.json",
                 p("1eff6bfcb36fd5e816658fe215957ab99e5bea18c05bf58a94c311bc1cfe8082"));
         pins.put("de/planmarshall/core/config/config-workflow.schema.json",
@@ -84,7 +93,7 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/config/role-assignments.schema.json",
                 p("2f00d61f8cdd487eea43659759ecba71992aba375de7079d9bfd3b630c473207"));
         pins.put("de/planmarshall/core/domain/domain-descriptor-v1.schema.json",
-                p("31e495ccc3e35f723901b0dc6f29b24f7bc0ca73d7427e2f1f9cde0b58c3cb45"));
+                p("c7471ea9894b02c86be7fd3db5df003d307f666673e16c492b30e88f6a36fc65"));
         pins.put("de/planmarshall/core/findings/finding-record.schema.json",
                 p("edf3891dac33d8fa345260f6e940f1d2f3c7bb0ca272425466cd773ff4f532fb"));
         pins.put("de/planmarshall/core/findings/review-bot-registry.schema.json",
@@ -139,6 +148,8 @@ class ConfigFileKindPinTest {
                 p("671d325c169d08e23430229e8643448fd4502002c4c76ed4e450070cbd6623a0"));
         pins.put("de/planmarshall/core/store/chat-record.schema.json",
                 p("9add9fcef723623c15481e01219eff2e082fa88bcc6be181fef3a1d3e3ac0d23"));
+        pins.put("de/planmarshall/core/store/chat-turn.schema.json",
+                p("70cc338eeccc6c9a179f14ce163a9d991c3f0c87c387c12beb4a8ce78daf15a6"));
         pins.put("de/planmarshall/core/store/cleanup-event.schema.json",
                 p("8d86429d5ae6146bf0a395981e30112795ddfc32526a875ac2118969ab1dc41d"));
         pins.put("de/planmarshall/core/store/decision-record.schema.json",
@@ -159,7 +170,7 @@ class ConfigFileKindPinTest {
                         "6742d82fb7b2872d7e80c7236e4d9727bb0cca0278dd8cd9923b855f7cfa8086"));
         pins.put("de/planmarshall/core/store/fact-module-discovery.schema.json",
                 n("a module discovery fact is a type plus codec, not a versioned file kind",
-                        "1604edb6f606fa9342b044c962ef55b61019fe8a78f8e8f3b76b603138b1f0f0"));
+                        "9778232172c98890baded0eaba07cf3c5ac974e4d229a0d1f33f7bbca4d2b5ce"));
         pins.put("de/planmarshall/core/store/failure-envelope.schema.json",
                 p("3e447165c63183d0659240fa0a7daed8ccff86388685b3cc61b319beb096b28d"));
         pins.put("de/planmarshall/core/store/follow-up-record.schema.json",
@@ -180,8 +191,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/intent.schema.json",
                 p("2ee188725d4423b4cc7342faa20d13ae6a6a5c32db8014a8863f6556c0447b56"));
         pins.put("de/planmarshall/core/store/job-record.schema.json",
-                a("pm-core/doc/adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc",
-                        "a2855e4e2b4116b4559d43bbdbd89f6c6be9f5ed1ff7bdc09d221fe813050995"));
+                a("pm-core/doc/adr/core-store/072-the-job-record-egress-is-a-nullable-enumeration.adoc",
+                        "9909f2b062185f38740bab65460358ddbbb1b703ba2c64ec4cc729912e010c80"));
         pins.put("de/planmarshall/core/store/landing-envelope.schema.json",
                 n("a landing envelope is a type plus codec, not a versioned file kind",
                         "7b12bc4c1491827304e32bf49fdcf153aefcebd463a2ed8b7d0880dc08ef1ba5"));
@@ -189,7 +200,7 @@ class ConfigFileKindPinTest {
                 p("99d5b820a3a9f4fdaac0768dd5faa0ccd16795fb4dcd945b0729b79658a52535"));
         pins.put("de/planmarshall/core/store/lease-owner.schema.json",
                 n("a lease owner is a type plus codec, not a versioned file kind",
-                        "cfe229eeb9df02304571a3854e872600dbb7525ee8002386c8341b38fbcc3d1d"));
+                        "a1106f25772c15efa65f6acc3280cf9f9c2359ff38d4a1ec49bc5d6094f09d7a"));
         pins.put("de/planmarshall/core/store/lesson-front-matter.schema.json",
                 p("0b63613010ed6c1824f2b6f11453035073aaa627f27ea3aa668b41c6f72b095a"));
         pins.put("de/planmarshall/core/store/message-event.schema.json",

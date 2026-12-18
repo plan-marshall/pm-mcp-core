@@ -31,8 +31,8 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
  * <p>
  * The source-set convention is the owning build system's: Maven pairs {@code src/main/java/...} with
  * {@code src/test/java/...} and Gradle pairs {@code src/main/<language>/...} with {@code src/test/<language>/...} or
- * {@code src/integrationTest/<language>/...}. The paired candidate exists only when the owning module's discovered
- * files or the tracked path listing carry it; otherwise the pair is {@code none}. Where the module graph is
+ * {@code src/integrationTest/<language>/...}. The paired candidate exists only when the tracked path listing carries it;
+ * otherwise the pair is {@code none}. Where the module graph is
  * {@code indeterminate} (two or more modules with zero edges) or the owning module's edges are unknown (an Axis-C
  * resolver whose own scope may cover the module has no clean report — a resolver that filters by the module's build
  * system, the markdown resolver over every module, or the project-script resolver, whose absence of an enrolled script
@@ -166,10 +166,10 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
             }
             case QueryResult.Indeterminate<?>(var reason, var provenance, var reports) ->
                 new QueryResult.Indeterminate<List<AdjacentModule>>(reason, provenance, reports);
-            case QueryResult.NotFound<?>(var subject, var provenance) ->
-                new QueryResult.NotFound<List<AdjacentModule>>(subject, provenance);
-            case QueryResult.Unattributed<?>(var unattributedPath, var provenance) ->
-                new QueryResult.Unattributed<List<AdjacentModule>>(unattributedPath, provenance);
+            case QueryResult.NotFound<?>(var subject, var provenance, var code) ->
+                new QueryResult.NotFound<List<AdjacentModule>>(subject, provenance, code);
+            case QueryResult.Unattributed<?>(var unattributedPath, var provenance, var code) ->
+                new QueryResult.Unattributed<List<AdjacentModule>>(unattributedPath, provenance, code);
             case QueryResult.Refused<?>(var code, var reason, var provenance) ->
                 new QueryResult.Refused<List<AdjacentModule>>(code, reason, provenance);
         };
@@ -188,7 +188,7 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
         productionToTest(relative, gradle).forEach(candidates::add);
         testToProduction(relative, gradle).ifPresent(candidates::add);
         for (var candidate : candidates) {
-            if (module.files().contains(candidate) || trackedPaths.contains(modulePrefix + candidate)) {
+            if (trackedPaths.contains(modulePrefix + candidate)) {
                 return Optional.of(modulePrefix + candidate);
             }
         }
@@ -272,7 +272,7 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
 
     private static List<QueryResult.Provenance> provenance() {
         return List.of(new QueryResult.Provenance("owning_module", "module_discovery"),
-                new QueryResult.Provenance("paired_file", "source_set_convention"),
+                new QueryResult.Provenance("paired_file", "file_listing"),
                 new QueryResult.Provenance("adjacent_modules", "derivation_merge"));
     }
 }

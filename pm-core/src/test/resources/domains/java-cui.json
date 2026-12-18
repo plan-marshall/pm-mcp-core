@@ -23,5 +23,12 @@
       "activate_profiles": ["implementation"],
       "promote_optional_skills_to_default": ["skill://pm/domain/java-cui/cui-http-testing"]
     }
-  ]
+  ],
+  "kit": {
+    "ecosystem": "java",
+    "technology": {"name": "java-cui", "parent": "java", "concerns": []},
+    "skills": {
+      "cui-http-testing": {"technology": "java-cui"}
+    }
+  }
 }

@@ -47,18 +47,24 @@ uniqueness, and every string is bounded.
 
 Validation happens in two layers:
 
-* `DomainDescriptorValidator.validate(document, fileName)` validates one document and its cross-member rules: a listed
-  profile names at least one skill, a profile is never both listed and in `minimal_profiles`, `implementation` and
-  `module_testing` are each listed or minimal, a `when` predicate value is not empty and names a declared build system,
-  a rule's `rule_id` occurs once, and one technique never carries diverging preconditions. The document's `domain_id`
-  must be its file's name without `.json`.
-* `DomainDescriptors.validateAll(documents)` validates a whole deployment and resolves the `additive_to` links: a parent
-  no held descriptor names and an `additive_to` cycle each refuse the descriptor that carries the link.
+* `DomainDescriptorValidator.validate(document, fileName, registries)` hands the id sets of the registries the
+  descriptor resolves against (`DomainDescriptorRegistries`: the kit registry's skills, the compiled domain verbs, edge
+  resolvers and arch-gate engines, the build systems and the language servers); an id outside the handed set refuses the
+  descriptor as `unknown_implementation` naming the member and the id. The schema carries the implementation id grammar
+  and the build-system-id grammar for these members, not a closed enumeration. The record carries `enabled` (default
+  true, `active()` false reports the descriptor as switched off) and the `kit` labels (`KitDeclaration`: ecosystem,
+  technology with parent and concerns, per-skill labels). The same call validates one document's cross-member rules: a
+  listed profile names at least one skill, a profile is never both listed and in `minimal_profiles`, `implementation`
+  and `module_testing` are each listed or minimal, a `when` predicate value is not empty and names a declared build
+  system, a rule's `rule_id` occurs once, and one technique never carries diverging preconditions. The document's
+  `domain_id` must be its file's name without `.json`.
+* `DomainDescriptors.validateAll(documents, registries)` validates a whole deployment and resolves the `additive_to`
+  links: a parent no held descriptor names and an `additive_to` cycle each refuse the descriptor that carries the link.
 
 A refusal is a `DomainDescriptorRefusal` naming the file, the closed outcome code and the JSON Pointer of the failing
 member; nothing is applied partially. The outcomes are `descriptor_unreadable` (not JSON, or a broken reader bound),
-`descriptor_invalid` (a broken schema rule) and `descriptor_unresolved` (`domain_id` that is not the file, an unknown
-parent, a cycle).
+`descriptor_invalid` (a broken schema rule), `descriptor_unresolved` (`domain_id` that is not the file, an unknown
+parent, a cycle), and `unknown_implementation` (a skill or implementation id outside the handed registries).
 
 == The Discovered Module Facts
 
@@ -323,6 +329,27 @@ the package.
   rests on the floor alone carries `floor_only`, and the plan's recorded domains carry a `recorded` row, so no result is
   read as a selection it is not.
 
+== Shipped Labels and Delivery
+
+Every optional skill of a descriptor carries a technology (Kits § Labels of the Shipped Skills): the technology the
+descriptor's applicability rules detect when the descriptor is a technology (`kit.technology`), or a narrower technology
+its `kit.skills.<name>` record declares. `DomainDescriptorValidator` refuses an optional skill listed in
+`skills_by_profile.<profile>.optionals` or named in `promote_optional_skills_to_default` that carries neither, naming
+the descriptor and the skill.
+
+`ShippedLabelsCheck.check(Path)` is the reusable check over a directory of descriptor files. For each readable
+descriptor it runs `DomainDescriptorValidator` and then reports the label violations of the descriptors that
+validated: `provides` present and unique, `refines` naming a shipped `provides`, a technology of its skill's
+ecosystem, a non-empty applicability-rule list for every descriptor technology (the check does not inspect a rule's
+predicate for that technology), and no `docs` skill with a testing activity. A descriptor that fails validation is
+reported with that refusal (stopping at its first invalid member, for example a missing optional-skill technology
+before a later `provides` check) and does not undergo the later label checks. The fixture directory
+`src/test/resources/labels/` holds the clean matched control and one violating descriptor per rule, exercised by
+`ShippedLabelsCheckTest`; the assembly's build test that points this check at the shipped descriptors and its fixture
+projects is still owed to `plan-marshall/plan-marshall-mcp` (R24), not delivered here. The delivery of a skill where
+its technology is detected on a module or introduced by a deliverable is Phase 3's and the assembly's; no code of
+`core.domain` delivers a skill.
+
 == Specification Tracing
 
 * link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#four-axis-architecture[Domain
@@ -414,23 +441,47 @@ package and the finding shape and states the alternatives that were not taken.
 `AsciidocLinkChecker.check(roots, document)` is the compiled, line-based `asciidoc.verify-links` checker: it reports
 a cross-reference whose target document does not exist (`asciidoc.xref`), an anchor no target document defines
 (`asciidoc.anchor`, covering explicit `[#id]`, `[[id]]` and `anchor:id[]` anchors and the `_`-prefixed section ids
-Asciidoctor derives through `Section#generate_id`: lower case, every character outside letters, digits, `_`, `-`,
-space and `.` removed, space, `.` and `-` translated to `_`, every run of `_` squeezed to one, a trailing `_` removed,
-and the `_` prefix only when the id does not already begin with `_`, so `_private fields` gives `_private_fields`,
-`a__b` gives `_a_b`, `Foo_ Bar` gives `_foo_bar`, `Pre-1.0 Notes` gives `_pre_1_0_notes`, `Three-Layer Analysis`
-gives `_three_layer_analysis` and `Intro.` gives `_intro`, as a real Asciidoctor 2.0.26 run recorded in
-`pm-core/src/test/resources/asciidoc/section-ids.tsv` confirms; a repeated heading takes the next free `_<n>` suffix
-such as `_intro_2`; the document attributes `idprefix`, `idseparator` and `sectids` and attribute references in a
-heading title are outside the checker's scope, as ADR core-domain/006 records), a `link:`, `image::` or
+Asciidoctor derives through `Section#generate_id`: lower case, every character outside letters, marks (`\p{M}`),
+digits, `_`, `-`, space and `.` removed, space, `.` and `-` translated to `_`, every run of `_` squeezed to one, a
+trailing `_` removed, and the `_` prefix only when the id is non-empty and does not already begin with `_`; common
+named and numeric entity references and inline macros of the link, xref, mailto, http(s) and ftp schemes are reduced as
+Asciidoctor reduces those forms and `--` contributes an em dash the filter drops,
+so `_private fields` gives `_private_fields`, `a__b` gives `_a_b`, `Foo_ Bar` gives `_foo_bar`, `Pre-1.0 Notes`
+gives `_pre_1_0_notes`, `Three-Layer Analysis` gives `_three_layer_analysis`, `Intro.` gives `_intro`, `A &amp; B`
+gives `_a_b`, `!!!` gives the empty id, `See link&#58;a.html[docs] now` gives `_see_docs_now`, `Foo -- bar` gives
+`_foobar`, a decomposed `e` plus U+0301 keeps its mark (`_cafe` with the mark), `Under_` gives `_under` and `Dash-`
+gives `_dash`, as real Asciidoctor 2.0.26 runs recorded in `pm-core/src/test/resources/asciidoc/section-ids.tsv`
+confirm; a repeated heading takes the next free `_<n>` suffix such as `_intro_2`; the document attributes `idprefix`,
+`idseparator` and `sectids` and attribute references in a heading title are outside the checker's scope, as ADR
+core-domain/006 records; the `anchor:` macro scan stops at any `Character.isWhitespace` including U+3000 and U+2028,
+wider than the former ASCII `\s` regex), a `link:`, `image::` or
 `include::` target missing inside the project root (`asciidoc.target`), a target whose confined resolution lies
-refused by confinement because it lies outside the roots or because a filesystem probe was denied (such as a directory
-the process may not search) reported as the warning `asciidoc.target-outside-roots` naming the target as written, never
-opened and with no existence check after the refusal — for a file target of `xref:` and of `<<file.adoc#id>>` as well,
-whose anchor is then not checked — while a missing inside target, an unparseable path, a `..` after a missing component
-and a canonicalization failure that is no denied probe (a name too long, a symlink loop) stay the error
-`asciidoc.target`, and a path through a regular file confines to a missing name inside the roots and stays that error
-too (the `xref:` forms the error `asciidoc.xref` for a missing document), and an attribute
-reference neither defined in the document nor a built-in attribute
+refused by confinement because it lies outside the roots reported as the warning `asciidoc.target-outside-roots`
+naming the target as written, never opened and with no existence check after the refusal — for a file target of `xref:`
+and of `&lt;&lt;file.adoc#id&gt;&gt;` as well, whose anchor is then not checked — while a missing inside target, an unparseable
+path, a `..` after a missing component and a path through a regular file such as `link&#58;README.md/x[]` stay the error
+`asciidoc.target` (the `xref:` forms the error `asciidoc.xref` for a missing document). A denied filesystem probe
+(`PROBE_DENIED`) carries the refused path through `PathConfinement.confineDetailed`: inside the roots it is the error
+`asciidoc.target` with its own "cannot be read inside the project root: the filesystem probe was denied" message,
+naming the target as written and never the refused path, outside the roots the warning `asciidoc.target-outside-roots`.
+A symlink loop or an over-long name
+(`CANONICALIZATION_FAILED`) names the reason (the name or the loop) in its message: inside the roots the error
+`asciidoc.target` (the `xref:` forms `asciidoc.xref`), outside the roots the warning
+`asciidoc.target-outside-roots`. Every `ConfinementOutcome.Reason` and the checker's answer:
+
+[cols="1,3,2",options="header"]
+|===
+| Reason | Checker answer | Why
+| `UNPARSEABLE_PATH` | error `asciidoc.target` (or `asciidoc.xref`): the target does not exist | no platform path, so it names no file
+| `PARENT_NAME_AFTER_MISSING_PART` | error `asciidoc.target` (or `asciidoc.xref`): the target does not exist | a `..` after a missing component resolves to no file
+| `PROBE_DENIED` | in-root: error `asciidoc.target` with the denied-probe message; outside: warning `asciidoc.target-outside-roots` | the refused path lies inside or outside the roots; the finding names the written target, never the refused path
+| `CANONICALIZATION_FAILED` | in-root: error `asciidoc.target` (or `asciidoc.xref`) naming the reason; outside: warning `asciidoc.target-outside-roots` naming the reason | the failure class says whether the name is too long or a symbolic link loops; outside roots is the warning every outside target receives
+| `OUTSIDE_WORKSPACE` | warning `asciidoc.target-outside-roots` | the canonical path lies outside the enrolled root and its live worktrees
+|===
+
+`ConfinementOutcome.Reason.PROBE_DENIED` is appended as the last constant (no ordinal is part of the contract);
+consumers outside this repository in `plan-marshall/plan-marshall-mcp` are owed a recompile (R24). An attribute
+reference neither defined in the document nor a built-in attribute is the warning
 (`asciidoc.attribute`). The
 built-in list follows the Asciidoctor Document Attributes Reference (`blank`, `deg`, `pp` and `cxx` are present;
 `copy`, `reg`, `trade`, `mdash`, `ndash`, `ellipsis` and `cpp-version` are absent). The checked document and anchor
@@ -450,14 +501,19 @@ and table delimiters are tracked in the same grammar the formatter's blank-line 
 house-rule list: `format.trailing-whitespace`, `format.final-newline`, `format.blank-line`, `format.tab-indent` and
 `format.line-ending`. Every changed content line is a warning finding with its rule; literal, listing and passthrough
 blocks keep their tabs and trailing whitespace verbatim, CRLF and lone CR line endings yield one `format.line-ending`
-finding per changed file naming the first line, and `format` and `check` report the same findings. A clean file is
-returned unchanged: a
-block title (`.Steps`, `.Table title`), a table cell line (including a cell specifier before the closing `|===`), a
-description-list term line (`Term::`) and a block-macro or conditional line (`image::x.png[]`, `include::p.adoc[]`,
-`ifdef::x[]`) are no paragraph, no blank line is inserted before the closing delimiter of a compound block (`====`,
-`****`, `____`, `--`) or between a wrapped list-item continuation line and the next item.
-`AsciidocFormatter.check(text, file)` is the `check` form: it returns the findings outcome and no formatted text, and
-writes nothing.
+finding per changed file naming the first line, and `format` and `check` report the same findings. The text of a file
+for which the formatter reports no finding is returned unchanged over the grammar `cleanFileIsUnchanged` and the
+extended `clean.adoc` cover: a block title (`.Steps`, `.Table title`), a table cell line (including a cell specifier
+before the closing `|===`, a quoted multi-character or non-ASCII `separator` such as `[separator="¦"]`, and the row
+lines of a `format=csv` or `format=dsv` table), a closing `|===` after a multi-line table cell, a list continuation
+`+` before a listing, literal, example or table block, a separator attribute line not followed by a table (it does
+not leak to a later table), a description-list term line (`Term:: value`, `Note:: see [x]`), a block-macro or
+conditional line (`image::x.png[]`, `include::p.adoc[]`, `ifdef::x[]`) and a prose line with `::` but no whitespace
+after it (`Note::see [x]`) as a paragraph are classified as the shared `BlockTracker` grammar reads them; no blank
+line is inserted before the closing delimiter of a compound block (`====`, `****`, `____`, `--`) or table, or
+between a wrapped list-item continuation line and the next item. `BlockTracker` holds the one table-cell grammar
+(style letters, punctuation and the separator) the formatter asks. `AsciidocFormatter.check(text, file)` is the
+`check` form: it returns the findings outcome and no formatted text, and writes nothing.
 
 `AsciidoctorInvocation.prepare(enrolment, file)` builds the `asciidoc.validate` argument vector per file,
 `<ruby> <asciidoctor> -v --failure-level=WARN -o /dev/null -- <file>`, from the enrolled Ruby interpreter and

@@ -50,7 +50,10 @@ keyed by installation, repository and permission set, until `REUSE_MARGIN_SECOND
 |link:{src}/GitHubOperation.java[`GitHubOperation`]
 |The operation classes, each with the narrowest repository permission set an installation token is minted with. The
 constants and their permission sets are `GitHubOperation`'s source; this guide names only the set of the pull-request
-read, `PULL_REQUEST_READ`, because the read's `headWritable` and the observation's head check rollup depend on it.
+read, `PULL_REQUEST_READ`: `pull_requests: read`, `contents: read`, `metadata: read`, `checks: read` and `statuses: read`,
+the last two for the head `statusCheckRollup` and its required-check contexts (`reviewDecision` is a pull-request field
+under `pull_requests: read`); a token without `checks: read` and `statuses: read` fails `ci.pr-observe` and every
+follow-up read, and an App installation carries both.
 
 |link:{src}/GitHubCiProvider.java[`GitHubCiProvider`]
 |The adapter of the CI contract: `ci.whoami` (a personal access token's kind from its prefix and its expiry and scopes
@@ -182,9 +185,12 @@ member therefore never decides the answer
 
 *The permission set.* An installation token for the pull-request read is minted for `GitHubOperation.PULL_REQUEST_READ`:
 `pull_requests: read`, `contents: read`, `metadata: read`, `checks: read` and `statuses: read`, the set the specification
-names for this read; the last two carry the observation's head `statusCheckRollup`. The App permission list already
-carries `checks: read` and `statuses: read`; a token credential needs both for the observation. The installation token
-never reads the permission fact; the user access token does.
+names for this read; `pull_requests: read` carries `reviewDecision`, and the last two carry the head
+`statusCheckRollup` and its required-check contexts. A token without `checks: read` or `statuses: read` fails
+`ci.pr-observe` and every follow-up read using this operation — not only the refusal reading. A GitHub App installation
+permission list already carries `checks: read` and `statuses: read`; a token credential needs both for the observation
+(link:../adr/provider-github/002-the-observation-carries-the-review-decision-and-the-head-check-rollup.adoc[ADR 002]).
+The installation token never reads the permission fact; the user access token does.
 
 A refused read (a `404`, a `403`, a `401` or a `5xx`) on the pull request or its files is mapped to its outcome by the
 shared base, and a rate limit is `RATE_LIMITED` with its reset instant; nothing is read after a refused read. Two cases
@@ -206,13 +212,22 @@ identity whose token authors every write. `Identity` carries both and no separat
 
 . `POST /graphql` with the fixed document `pull-request-observation.graphql`
   (`GitHubClient.pullRequestObservation`): `state`, `baseRefName`, `headRefOid`, `mergeStateStatus`, `reviewDecision`,
-  the head commit's `statusCheckRollup { state }` through `commits(last: 1)`, `mergeQueueEntry { state }` and
-  `mergeCommit { oid }`. The REST pull-request read carries neither the merge state nor the queue entry, so the
-  observation is GraphQL (link:../../../pm-provider-ci/doc/adr/provider-ci/015-the-observation-reads-github-through-graphql.adoc[`provider.ci`
-  ADR 015]); the review decision and check rollup feed the refusal reading and are never read by `ci.pr-observe`
+  the head commit's `statusCheckRollup { state }` with its `contexts(first: 100)` (`pageInfo { hasNextPage }` and each
+  `CheckRun`/`StatusContext` naming `isRequired(pullRequestNumber: $number)`) through `commits(last: 1)`,
+  `mergeQueueEntry { state }` and `mergeCommit { oid }`. The REST pull-request read carries neither the merge state nor
+  the queue entry, so the observation is GraphQL
+  (link:../../../pm-provider-ci/doc/adr/provider-ci/015-the-observation-reads-github-through-graphql.adoc[`provider.ci`
+  ADR 015]); the review decision and required checks feed the refusal reading and are never read by `ci.pr-observe`
   (module
   link:../adr/provider-github/002-the-observation-carries-the-review-decision-and-the-head-check-rollup.adoc[ADR 002]).
-  A body without the state, the base ref or the head commit is `FAILED`; a `null` pull request is `NOT_FOUND`.
+  `ObservationPayload.requiredCheckPending()` and `requiredCheckFailed()` are `null` when the answer does not name
+  the required checks (absent contexts, `hasNextPage: true`, a node without `isRequired`, an unknown context kind, a
+  required check without its status, or a completed required check without its conclusion); the `isRequired` GraphQL
+  field is the recorded assumption owed to the assembly's live run. The document is pinned by `GitHubClientTest` (deleting the
+  review decision, rollup, contexts or `isRequired` selection turns the test red) and the request carries them. The
+  operation's credential needs `checks: read` and `statuses: read`; without them `ci.pr-observe` and every follow-up
+  read fail, not only the refusal reading. A body without the state, the base ref or the head commit is `FAILED`; a
+  `null` pull request is `NOT_FOUND`.
 . `GET /repos/{owner}/{repo}/rules/branches/{branch}` (`GitHubClient.branchRules`): the rules of the observed base
   branch, read through the `Link` pagination of the shared base so a rule beyond the first page is not missed. A
   `merge_queue` rule makes `merge_queue_required` `true`; the absence of one makes it `false` only after a complete read.
@@ -297,10 +312,13 @@ reads the pull request first.
 *The refusal.* A `405` or `422` whose text matches no row of the closed class's table is re-read once through the GraphQL
 observation document and classified from its `state` and `mergeStateStatus` (`BEHIND` is `behind`, `DIRTY` `conflict`,
 `DRAFT` `draft`, `UNSTABLE` `checks_failed`, `HAS_HOOKS` `blocked`); a `BLOCKED` state is read from `reviewDecision`
-and the head commit's `statusCheckRollup` state: `REVIEW_REQUIRED` is `review_required`, `PENDING` or `EXPECTED`
-`checks_pending`, `FAILURE` or `ERROR` `checks_failed`, and neither `blocked`. `queue_required` stays the table row's
-alone, so the follow-up read adds no branch-rules request. A case neither recognises is `unknown`. The table and its
-assumptions are ADR `provider-ci/017`'s.
+and the REQUIRED checks of the head: `REVIEW_REQUIRED` is `review_required` (keeping precedence);
+`checks_pending` only when a required check is pending or expected; `checks_failed` only when a required check failed
+or errored; otherwise — a pending or failing non-required check, no required check at all, or a source that does not
+name the required checks — `blocked`, so a non-required check never masks another blocker. The required flag is the
+GraphQL `isRequired(pullRequestNumber:)` selection, a recorded assumption whose live response is owed to the assembly's
+live run. `queue_required` stays the table row's alone, so the follow-up read adds no branch-rules request. A case
+neither recognises is `unknown`. The table and its assumptions are ADR `provider-ci/017`'s.
 
 === The Check Read
 
@@ -333,10 +351,11 @@ repository's owner, so a fork's branch is addressed by its owner.
 `closePullRequest` reads the pull request's state first (`GET .../pulls/{n}`): a merged one is `REJECTED`, an
 already-closed one is `ALREADY_CLOSED`, and an open one reads bounded existing comments (`GET .../issues/{n}/comments`),
 posts the marked reason comment (`POST .../issues/{n}/comments`) if absent, and is then closed (`PATCH .../pulls/{n}`
-with `state: closed`). Both a closed state on retry and an existing marker comment avoid posting a second comment, while
-avoid posting a second comment, while a cut comment read without finding a matching marker posts nothing new and answers
-`COMMENT_POSTED_CLOSE_FAILED` with `null` comment id (if the cut read already found a matching marker, its id is reused
-and the close proceeds); a posted comment whose close failed is `COMMENT_POSTED_CLOSE_FAILED` (module ADR `provider-ci/021`).
+with `state: closed`). Both a closed state on retry and an existing marker comment avoid posting a second comment; the
+comment read covers the newest 100 comments newest-first, and a cut read with a marker reuses its id and closes, while
+a cut read without a marker posts the marked comment once and closes; the no-second-comment guarantee is bounded to
+the newest 100 comments, so a marker older than that window before a retry is missed and posted again. A posted comment
+whose close failed is `COMMENT_POSTED_CLOSE_FAILED` (module ADR `provider-ci/021`).
 `cancelRun` reads `GET .../actions/runs?head_sha={sha}` and cancels each run of that head still in progress or queued
 (`POST .../actions/runs/{id}/cancel`); a finished run is reported as finished and a run of another head is filtered out.
 The permission sets are `GitHubOperation.PULL_REQUEST_CLOSE` and `GitHubOperation.RUNS_CANCEL`; the latter needs
@@ -410,10 +429,13 @@ empty complete list. A page that is not a JSON array, or an alert, instance or a
 commit and the error member for an analysis), is `FAILED`; an alert without a `tool.name` cannot be matched to the
 configured tools and is also `FAILED`.
 
-*Issues.* `analysis.issues` reads the alerts of the pull request's reference for the configured tools and keeps only
-alerts whose first instance lies on the pull request
-(`refs/pull/<n>/merge` or `refs/pull/<n>/head`); a base-branch alert and an unconfigured tool's alert are absent from
-the issue set. Each kept alert becomes a finding of the source `analysis` and the provider `github-code-scanning`:
+*Issues.* `analysis.issues` reads the alerts of the pull request's reference for the configured tools, learns the
+pull request's base branch from the CI provider's observation (`PullRequestObservation.baseBranch`) and excludes an
+alert only when at least one instance of a complete instances read lies on the base reference
+(`refs/heads/<baseBranch>`); an alert with no instance on the base reference stays a finding whatever its first
+instance, and an unconfigured tool's alert is absent from the issue set. A complete empty instances read for an open
+configured alert keeps the alert a finding and marks the issue read incomplete, so the status is never `passed`
+while such an alert exists. A failed observation read (`ci.prObserve`) fails the issue read too. Each kept alert becomes a finding of the source `analysis` and the provider `github-code-scanning`:
 `ruleId` is `<tool>/<rule id>`, `providerRef.prNumber` the pull request and `providerRef.issueKey` the alert number
 (so `findingId` is `F-<alert number>` and a re-run that keeps the alert number returns the same finding), `filePath`
 and `line` the most recent instance's path and start line, and `severity` mapped from the security severity
@@ -422,14 +444,16 @@ and `line` the most recent instance's path and start line, and `severity` mapped
 summary and the rule's help the body: the finding's untrusted text fields, which the server's screening that precedes
 any model covers; the provider fabricates no screen verdict (the server writes `batch_id` and `screen`).
 
-*Status.* `analysis.status` reads the analyses of the head commit for every configured tool. An analysis that reports
-errors makes the status `undecidable`, naming the tool in `analysis_ref`; so does a repository without code scanning
-enabled (`code-scanning-not-enabled`). A tool with no analysis of the head commit keeps the status `running` until
-`CiProvider.checks` answers a complete read whose checks all completed; a read that is incomplete is never CI complete.
-Once CI completed, a missing tool makes the status `undecidable` naming the tool in `analysis_ref`
-(`missing-analysis:<tool>`), never `passed`. With every tool reported and the issue read complete, an open issue makes
-the status `findings` with a measured count and a zero count makes it `passed`; an incomplete issue read is
-`undecidable`. The provider never answers `not_run`.
+*Status.* `analysis.status` reads the analyses of the head commit for every configured tool; an analysis counts as
+that tool's report only when its `tool` names the configured tool. An analysis that reports errors makes the status
+`undecidable`, naming the tool in `analysis_ref`; so does a repository without code scanning enabled
+(`code-scanning-not-enabled`). A tool with no analysis of the head commit keeps the status `running` until
+`CiProvider.checks` answers a complete read that holds at least one check and whose checks all completed; a read that
+is incomplete, or a complete read holding no check at all, is never CI complete. Once CI is complete with checks
+present, a missing tool makes the status `undecidable` naming the tool in `analysis_ref` (`missing-analysis:<tool>`),
+never `passed`. With every tool reported and the issue read complete, an open issue makes the status `findings` with a
+measured count and a zero count makes it `passed`; an incomplete issue read is `undecidable`. The provider never
+answers `not_run`.
 
 === The Dismissal
 
@@ -441,10 +465,10 @@ GitHub code scanning alert dismissal carrying the plan id and the reason: `claim
 through the writer client authenticated with the operator's user access token and the permission set
 `GitHubOperation.CODE_SCANNING_DISMISS` (`security_events: write`); every read uses the read client's installation token
 and `GitHubOperation.CODE_SCANNING_READ`. A dismissal closes the alert for the whole repository, so before sending,
-the adapter re-reads the alert's instances with the read client and dismisses only an alert whose first instance lies
-on the finding's pull request (`refs/pull/<n>/merge` or `/head`); any other first instance is refused as
-`BELONGS_TO_OTHER_PR` without a request, and a failed, incomplete or not-enabled instances read refuses the dismissal
-too. The dismissal comment is `plan <plan-id>: <reason>`, bounded to GitHub's 280 characters. The void
+the adapter re-reads the alert's instances with the read client and dismisses only an alert whose complete, non-empty
+instances read has every instance on the finding's pull request (`refs/pull/<n>/merge` or `/head`); an instance on any
+other reference (the base branch or another branch, in either list order) is refused as `BELONGS_TO_OTHER_PR` without
+a request, and a failed, incomplete or not-enabled instances read refuses the dismissal too. The dismissal comment is `plan <plan-id>: <reason>`, bounded to GitHub's 280 characters. The void
 `FindingResponder.respond` delegates to `GitHubCodeScanningProvider.transmit`, which answers the `Dismissal(outcome,
 reason)` record: `SENT` with no reason on acceptance, `NOT_SENT` or `SKIPPED_NO_ADDRESS` with the closed
 `TransmitReason` otherwise — a refused dismissal is its transmit outcome, never a silent success.
@@ -453,8 +477,8 @@ reason)` record: `SENT` with no reason on acceptance, `NOT_SENT` or `SKIPPED_NO_
 link:../adr/provider-github/003-a-configured-tool-that-did-not-report-is-never-clean.adoc[003] (the status rules),
 link:../adr/provider-github/004-the-severity-map-follows-the-security-severity-then-the-rule-level.adoc[004] (the
 severity map),
-link:../adr/provider-github/005-the-base-branch-exclusion-reads-the-first-instance.adoc[005] (the first-instance
-exclusion and its recorded assumptions),
+link:../adr/provider-github/005-the-base-branch-exclusion-reads-the-first-instance.adoc[005] (the positive-evidence
+base-branch exclusion and its recorded assumptions),
 link:../adr/provider-github/006-the-rule-id-carrier-is-the-findings-rule-id-member.adoc[006] (the rule id carrier) and
 link:../adr/provider-github/007-the-dismissal-is-refused-unless-the-first-instance-is-on-the-pull-request.adoc[007]
 (the dismissal rule).
@@ -479,9 +503,10 @@ PM-EXEC-5).
 is probed at `https://<host>/api/v3/meta` unauthenticated, HTTPS only, without following a cross-origin redirect, with a
 `200` or `401` accepted only on the meta document (`installed_version`) or the `X-GitHub-Enterprise-Version` header.
 
-`ci.pr-close` reads the comments newest-first through the `Link` `rel="last"` page (the newest 100 comments) and keeps
-the already-read first page beside it, so a marker on the first page survives a page rollover; a cut newest-first read
-that shows no marker posts the marked comment and closes (ADR `provider-ci/021`). `ci.org-repos` with a GitHub App installation credential is `COMPLETE` only when the read
+`ci.pr-close` reads the comments newest-first through the first page's `Link` `rel="last"` page and, when that last
+page holds fewer than 100 comments, the page before it, covering the newest 100 comments (a longer listing is the cut
+outcome, `complete=false`, and a malformed `rel="last"` target is `FAILED`); a cut newest-first read that shows no
+marker posts the marked comment and closes (ADR `provider-ci/021`). `ci.org-repos` with a GitHub App installation credential is `COMPLETE` only when the read
 proves the visible set is the whole set: the owner totals (both `public_repos` and `total_private_repos`) reach the list,
 or the installation's `GET /installation/repositories` answers `repository_selection: all` and its `total_count` is
 reached; a selected subset, an absent member and a list below the total stay `NOT_VISIBLE` (ADR `provider-ci/023`).
@@ -515,8 +540,10 @@ pull request GitHub does not know, and one of another origin; and the merge path
 method on the wire, every merge method as its own request, a moved head as `HEAD_MOVED` with no further read, a table
 refusal without a follow-up, an ambiguous refusal classified by exactly one follow-up read, the enqueue counted only from
 the membership, an empty membership as `ENQUEUED_INDETERMINATE`, a moved head reading no membership, the membership
-read's base branch and completeness, another origin refused before sending, and the walk of GitHub's refusal rows and
-its status set.
+read's base branch and completeness, another origin refused before sending, the walk of GitHub's refusal rows and
+its status set, and the `BLOCKED` refusal from the REQUIRED checks of the head (a required pending or failing check,
+a non-required pending or failing check answering `blocked`, no required check, a source not naming the required
+checks, and the review decision's precedence).
 link:{test}/GitHubClientTest.java[`GitHubClientTest`]:: each GraphQL operation with its fixed document and its typed
 result (the observation read among them), the branch rules three ways, the merge with its expected head and method, the
 merge refusals and the credential refusal, the node id read, the merge-queue entries across pages and the absent queue,
@@ -530,14 +557,17 @@ comment-endpoint rule, the code scanning read's `security_events: read` without 
 `security_events: write`.
 link:{test}/GitHubCodeScanningProviderTest.java[`GitHubCodeScanningProviderTest`]:: the code scanning fixture of two
 tools (hand-authored to the REST documentation wire shapes; no live capture) over the mock GitHub API: the missing
-tool's `undecidable` after CI completed and the `running` status
-while CI is in progress or the check read incomplete, the passed and findings controls, the severity map, the
-base-branch exclusion, the ignored unconfigured tool, the second poll without a duplicate, analysis errors, code
-scanning not enabled, and the dismissal scenarios of `== The GitHub Code Scanning Provider`.
-link:{test}/GitHubClientTest.java[`GitHubClientTest`] among them the code scanning reads: the recorded-shape alerts of
-two tools and an unconfigured tool, the instances in GitHub's order, the analyses and their error member, the refusals of
-a response without a required member, the distinction of code scanning not enabled from no alerts, and a page cap
-reported incomplete.
+tool's `undecidable` after CI completed with a check and the `running` status while CI is in progress, the check read
+is incomplete or the complete read holds no check, an analysis of another tool, the passed and findings controls, the
+severity map, the positive-evidence base-branch exclusion in both instance list orders, the alert with an empty
+instances list never passed, the PM-WATCH-PHASE-120 scenario, the ignored unconfigured tool, the second poll without a
+duplicate, analysis errors, code scanning not enabled, and the dismissal scenarios (every instance on the pull request,
+refused in both orders for an off-pull-request instance) of `== The GitHub Code Scanning Provider`.
+link:{test}/GitHubClientTest.java[`GitHubClientTest`] among them the newest-100 comment read across the last and
+previous pages, the cut comment listing with its page and request counts, the malformed last link answering `FAILED`,
+the code scanning reads: the recorded-shape alerts of two tools and an unconfigured tool, the instances carrying their
+references, the analyses and their error member, the refusals of a response without a required member, the distinction
+of code scanning not enabled from no alerts, and a page cap reported incomplete.
 
 == Pitfalls
 

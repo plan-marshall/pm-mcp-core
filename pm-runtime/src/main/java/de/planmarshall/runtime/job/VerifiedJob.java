@@ -10,13 +10,12 @@
 package de.planmarshall.runtime.job;
 
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.store.JobRecord.TemplateSource;
 import de.planmarshall.core.store.ProjectEnrolment;
 
 /**
@@ -37,37 +36,6 @@ import de.planmarshall.core.store.ProjectEnrolment;
 @Builder
 public record VerifiedJob(Path workingDirectory, List<String> argv, @Nullable TemplateSource templateSource,
 JobRequest.@Nullable Value projectScriptArguments, ProjectEnrolment enrolment) {
-
-    /**
-     * Where the template of a build job came from. The code is the source as it is recorded.
-     *
-     * @since 0.1
-     */
-    public enum TemplateSource {
-        /** The template enrolled for the build system and verb. */
-        ENROLLED("enrolled"),
-        /** The default template the caller supplied, because none is enrolled. */
-        COMPILED_DEFAULT("compiled_default");
-
-        private final String code;
-
-        TemplateSource(String code) {
-            this.code = code;
-        }
-
-        /** @return the name of the source as it is recorded */
-        public String code() {
-            return code;
-        }
-
-        /**
-         * @param code the name of a source as it is recorded
-         * @return the source of that name; empty if no source has it
-         */
-        public static Optional<TemplateSource> fromCode(String code) {
-            return Arrays.stream(values()).filter(value -> value.code.equals(code)).findFirst();
-        }
-    }
 
     /**
      * @throws NullPointerException     if a non-nullable component or an argument is {@code null}

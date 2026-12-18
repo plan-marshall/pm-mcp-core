@@ -1,0 +1,30 @@
+{
+  "format_version": 1,
+  "records": [
+    {
+      "language_id": "java",
+      "executable": "jdtls",
+      "args": [],
+      "install_hint": "Install the Eclipse JDT Language Server (jdtls) and put its executable on your login PATH.",
+      "file_globs": ["**/*.java"],
+      "enabled": true
+    },
+    {
+      "language_id": "javascript",
+      "executable": "typescript-language-server",
+      "args": ["--stdio"],
+      "install_hint": "Install the TypeScript language server (npm install -g typescript typescript-language-server) and put its executable on your login PATH.",
+      "file_globs": ["**/*.js", "**/*.jsx", "**/*.ts", "**/*.tsx"],
+      "enabled": true
+    },
+    {
+      "language_id": "python",
+      "executable": "pyright-langserver",
+      "args": ["--stdio"],
+      "install_hint": "Install the Pyright language server (npm install -g pyright) and put its executable on your login PATH.",
+      "file_globs": ["**/*.py"],
+      "enabled": true
+    }
+  ],
+  "retired": []
+}

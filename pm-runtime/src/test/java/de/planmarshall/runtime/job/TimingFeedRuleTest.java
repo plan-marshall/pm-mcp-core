@@ -169,6 +169,17 @@ class TimingFeedRuleTest {
                 Arguments.of("a process run without a measured duration feeds nothing",
                         processRun(JobId.Kind.BUILD, Fate.SUCCEEDED, BUILD_KEY, START, ended),
                         TimingFeedFacts.none(), new Ignore("the run measured no duration")),
+                Arguments.of("an in-process run without a measured duration feeds nothing",
+                        inProcessRun(Fate.SUCCEEDED, ended),
+                        TimingFeedFacts.none(), new Ignore("the run measured no duration")),
+                Arguments.of("an in-process run whose deferral exceeds its duration feeds nothing",
+                        inProcessRun(Fate.SUCCEEDED, ended),
+                        TimingFeedFacts.ofInProcess(Duration.ofSeconds(20), Duration.ofSeconds(40)),
+                        new Ignore("the deferral covers the whole run")),
+                Arguments.of("a warm worker whose closed attempt is shorter than a second feeds nothing",
+                        workerRun(Fate.SUCCEEDED, START, ended),
+                        TimingFeedFacts.ofWarmAttempt(attempt(AttemptEnd.CLOSED, ended.minusMillis(500), ended)),
+                        new Ignore("the run measured less than a second")),
                 Arguments.of("a run shorter than a second feeds nothing",
                         processRun(JobId.Kind.BUILD, Fate.SUCCEEDED, BUILD_KEY, START, ended),
                         TimingFeedFacts.of(Duration.ofMillis(500)),
@@ -212,6 +223,28 @@ class TimingFeedRuleTest {
                 "a measured duration is positive");
     }
 
+    @Test
+    @DisplayName("refuses a negative measured duration")
+    void refusesANegativeDuration() {
+        var negative = Duration.ofSeconds(-1);
+        assertThrows(IllegalArgumentException.class, () -> TimingFeedFacts.of(negative),
+                "a measured duration is positive");
+    }
+
+    @Test
+    @DisplayName("refuses a feed without a duration")
+    void refusesAnEmptyFeed() {
+        assertThrows(IllegalArgumentException.class, Feed::of, "a feed carries at least one duration");
+    }
+
+    @Test
+    @DisplayName("refuses a fed duration below one second")
+    void refusesAFedDurationBelowOneSecond() {
+        var belowOneSecond = Duration.ofMillis(500);
+        assertThrows(IllegalArgumentException.class, () -> Feed.of(belowOneSecond),
+                "a fed duration is at least one second");
+    }
+
     /** @return the settled record of a process run of that kind, fate and key */
     private static JobRecord processRun(JobId.Kind kind, Fate fate, String key, Instant spawnedAt, Instant endedAt) {
         var pid = Generators.longs(2, 4_000_000).next();
@@ -233,7 +266,8 @@ class TimingFeedRuleTest {
                 .budgetSeconds(Generators.longs(1, 3600).next())
                 .budgetDerivation(new BudgetDerivation(Kind.FLOOR_DEFAULT, null)).status(Status.REFUSED)
                 .fate(Fate.REFUSED).outcomeRow(Generators.integers(1, 13).next()).refusalReason(words().next())
-                .confinement(Confinement.UNAVAILABLE).createdAt(START).clampedValues(List.of()).build();
+                .confinement(Confinement.UNAVAILABLE).egress(JobRecord.Egress.UNENFORCED).createdAt(START)
+                .clampedValues(List.of()).build();
     }
 
     /** @return the settled record of an in-process operation, which carries no process field */
@@ -253,11 +287,13 @@ class TimingFeedRuleTest {
     /** @return the builder of a settled record of that kind, fate, execution and key */
     private static JobRecord.JobRecordBuilder runRecord(JobId.Kind kind, Fate fate, Execution execution, String key,
             @Nullable Instant spawnedAt, Instant endedAt) {
+        var build = kind == JobId.Kind.BUILD || kind == JobId.Kind.PROJECT_SCRIPT;
         return JobRecord.builder().jobId(new JobId(RuntimeGenerators.jobIds(kind).next())).execution(execution)
                 .scope(new Scope(kind == JobId.Kind.PROBE ? Scope.Type.MACHINE : Scope.Type.PROJECT, null))
                 .budgetKey(key).budgetSeconds(Generators.longs(1, 3600).next())
                 .budgetDerivation(new BudgetDerivation(Kind.FLOOR_DEFAULT, null)).status(Status.ENDED).fate(fate)
                 .outcomeRow(Generators.integers(1, 13).next()).confinement(Confinement.UNAVAILABLE)
+                .egress(build ? Egress.UNENFORCED : null)
                 .createdAt(spawnedAt == null ? endedAt.minusSeconds(60) : spawnedAt).spawnedAt(spawnedAt)
                 .endedAt(endedAt).clampedValues(List.of());
     }

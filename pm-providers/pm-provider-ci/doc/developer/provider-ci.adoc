@@ -111,7 +111,7 @@ pull request's `PullRequestRef` and web URL).
 
 |link:{src}/PullRequestClosure.java[`PullRequestClosure`]
 |The answer of `ci.pr-close`: `CLOSED`, `ALREADY_CLOSED` or `COMMENT_POSTED_CLOSE_FAILED`, with the posted reason
-comment's id.
+comment's id (every outcome that posted a comment carries its id; no unknown-id outcome remains).
 
 |link:{src}/RunCancellation.java[`RunCancellation`]
 |The answer of `ci.cancel-run`: the runs it cancelled, the runs of the head that had already finished, and the runs it
@@ -344,10 +344,13 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-13[PM-WF-13]_
 (`<!-- plan-marshall:ci.pr-close -->`), never merges it and leaves its head branch alone. The comment is posted first and
 the pull request is closed afterwards; an already-closed pull request is `ALREADY_CLOSED`, a merged one is `REJECTED`
 and is not touched, and when still open a retry reads the comments newest-first first so it reuses the existing comment
-and posts no second one: GitLab notes read with `sort=desc&order_by=created_at`, GitHub through the `Link` `rel="last"`
-page (the newest page), whose answer is the page read. A marker comment is by construction among the newest, so the
-marked comment is posted and the pull request closed even when that newest-first read is cut and showed no marker
-(module ADR `provider-ci/021`). A comment that was posted and a close that failed is `COMMENT_POSTED_CLOSE_FAILED`. `cancelRun(RepositoryRef, String commitSha)` cancels the runs of one head commit that are
+and posts no second one: GitLab notes read with `sort=desc&order_by=created_at` within the page bound, GitHub through
+the first page's `Link` `rel="last"` page and, when that last page holds fewer than 100 comments, the page before it,
+covering the newest 100 comments; a longer listing is the cut outcome (`complete=false`) and a malformed `rel="last"`
+target is `FAILED`, never a thrown exception. A marker comment is normally among the newest comments the read covers
+(newest 100 on GitHub, the ten-page bound on GitLab), so the marked comment is posted and the pull request closed even
+when that newest-first read is cut and showed no marker; a marker that has left that window before a retry is missed
+and the retry posts the marked comment again (module ADR `provider-ci/021`). A comment that was posted and a close that failed is `COMMENT_POSTED_CLOSE_FAILED`. `cancelRun(RepositoryRef, String commitSha)` cancels the runs of one head commit that are
 still in progress or queued and answers the runs it cancelled, the runs that had already finished and the runs it could
 not cancel with their cause; a run of another head is not listed at all (module ADR `provider-ci/021`). GitHub closes
 with `PATCH /repos/{o}/{r}/pulls/{n}` after the comment and cancels with `POST .../actions/runs/{id}/cancel`; GitLab
