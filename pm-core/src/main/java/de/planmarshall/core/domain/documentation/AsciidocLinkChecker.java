@@ -77,6 +77,7 @@ public final class AsciidocLinkChecker {
     private static final String RULE_UNREADABLE = "asciidoc.unreadable";
     private static final String ANCHOR_PREFIX = "anchor '";
     private static final String THIS_DOCUMENT = "this document";
+    private static final String TARGET_QUOTED = " target '";
     private static final String KIND_XREF = "xref";
     private static final String KIND_LINK = "link";
     private static final String KIND_IMAGE = "image";
@@ -89,7 +90,7 @@ public final class AsciidocLinkChecker {
     private static final Pattern HEADING = Pattern.compile("^={1,6}\\s+(\\S.*)$");
     private static final Pattern INVALID_SECTION_ID = Pattern.compile("[^\\p{L}\\p{M}\\p{N}_\\-. ]");
     private static final Pattern ENTITY_REFERENCE = Pattern.compile(
-            "&(#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]+);");
+            "&(#[xX][\\da-fA-F]+|#\\d+|[a-zA-Z][a-zA-Z\\d]+);");
     private static final Pattern INLINE_MACRO = Pattern.compile(
             "(?<![\\p{L}\\p{N}_])(?:link|xref|mailto|https?|ftp):([^\\s\\[\\]]*)\\[([^\\]]*)\\]");
 
@@ -479,7 +480,7 @@ public final class AsciidocLinkChecker {
         if (resolved.path() != null) {
             if (!Files.exists(resolved.path())) {
                 addFinding(scan, line, Severity.ERROR, RULE_TARGET,
-                        kind + " target '" + token + "' does not exist inside the project root");
+                        kind + TARGET_QUOTED + token + "' does not exist inside the project root");
             }
             return;
         }
@@ -487,7 +488,7 @@ public final class AsciidocLinkChecker {
             var message = resolved.reason() == Reason.CANONICALIZATION_FAILED
                     ? kind + " target is outside the project roots: " + failurePhrase(resolved.failure())
                     + namedTarget(token)
-                    : kind + " target '" + token + "' is outside the project roots";
+                    : kind + TARGET_QUOTED + token + "' is outside the project roots";
             addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS, message);
         } else if (resolved.reason() == Reason.PROBE_DENIED) {
             addFinding(scan, line, Severity.ERROR, RULE_TARGET,
@@ -499,7 +500,7 @@ public final class AsciidocLinkChecker {
                             + failurePhrase(resolved.failure()) + namedTarget(token));
         } else {
             addFinding(scan, line, Severity.ERROR, RULE_TARGET,
-                    kind + " target '" + token + "' does not exist inside the project root");
+                    kind + TARGET_QUOTED + token + "' does not exist inside the project root");
         }
     }
 
@@ -797,7 +798,8 @@ public final class AsciidocLinkChecker {
         var macro = INLINE_MACRO.matcher(withoutTags);
         var macrosReduced = new StringBuilder();
         while (macro.find()) {
-            var replacement = macro.group(2).isEmpty() ? macro.group(1) : macro.group(2);
+            var text = macro.group(2);
+            var replacement = text.isEmpty() ? macro.group(1) : text;
             macro.appendReplacement(macrosReduced, Matcher.quoteReplacement(replacement));
         }
         macro.appendTail(macrosReduced);

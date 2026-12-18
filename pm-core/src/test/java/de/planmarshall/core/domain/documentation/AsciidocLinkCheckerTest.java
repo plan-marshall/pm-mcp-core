@@ -453,7 +453,7 @@ class AsciidocLinkCheckerTest {
                     .sorted(Comparator.comparing(Class::getSimpleName))
                     .toList();
             var components = records.stream()
-                    .flatMap(record -> Arrays.stream(record.getRecordComponents()))
+                    .flatMap(type -> Arrays.stream(type.getRecordComponents()))
                     .toList();
             var nullableRoles = components.stream()
                     .filter(component -> List.of("path", "failure", "target", "reason").contains(component.getName()))
@@ -474,7 +474,7 @@ class AsciidocLinkCheckerTest {
                     () -> assertEquals(Set.of("path", "failure", "target", "reason"),
                             nullableRoles.stream().map(RecordComponent::getName).collect(Collectors.toSet()),
                             "The nullable roles are all present"),
-                    () -> assertTrue(nullableRoles.stream().allMatch(component -> isNullable(component)),
+                    () -> assertTrue(nullableRoles.stream().allMatch(Conformance::isNullable),
                             "Every nullable role carries @Nullable"));
         }
 

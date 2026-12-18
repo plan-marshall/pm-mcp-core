@@ -133,11 +133,7 @@ final class BlockTracker {
         var stripped = rawLine.stripTrailing();
         var top = stack.peek();
         if (top != null && top.kind() == Kind.LITERAL_STYLE) {
-            if (matches(top, stripped)) {
-                popBlock();
-                return true;
-            }
-            return false;
+            return closeLiteralIfMatching(top, stripped);
         }
         if (top != null && top.kind() == Kind.TABLE) {
             updateTableCellStyle(stripped, tableSeparator(), csvTable());
@@ -147,15 +143,7 @@ final class BlockTracker {
             clearPendingTableAttribute();
             return true;
         }
-        var attributeSeparator = tableSeparatorAttribute(stripped);
-        if (!attributeSeparator.isEmpty()) {
-            pendingTableSeparator = attributeSeparator;
-        }
-        var attributeFormat = tableFormatAttribute(stripped);
-        if (attributeFormat != FORMAT_NONE) {
-            pendingTableFormat = attributeFormat;
-        }
-        if (!attributeSeparator.isEmpty() || attributeFormat != FORMAT_NONE) {
+        if (readTableAttribute(stripped)) {
             return false;
         }
         var delimiter = delimiter(rawLine);
@@ -165,7 +153,30 @@ final class BlockTracker {
             }
             return false;
         }
-        var opener = delimiter.get();
+        return openBlock(delimiter.get(), top);
+    }
+
+    private boolean closeLiteralIfMatching(Delimiter top, String stripped) {
+        if (!matches(top, stripped)) {
+            return false;
+        }
+        popBlock();
+        return true;
+    }
+
+    private boolean readTableAttribute(String stripped) {
+        var separator = tableSeparatorAttribute(stripped);
+        var format = tableFormatAttribute(stripped);
+        if (!separator.isEmpty()) {
+            pendingTableSeparator = separator;
+        }
+        if (format != FORMAT_NONE) {
+            pendingTableFormat = format;
+        }
+        return !separator.isEmpty() || format != FORMAT_NONE;
+    }
+
+    private boolean openBlock(Delimiter opener, Delimiter top) {
         if (isNestedTableOutsideAsciiDocCell(opener, top)) {
             clearPendingTableAttribute();
             return false;
@@ -306,29 +317,38 @@ final class BlockTracker {
         var limit = stripped.length() - 1;
         var index = 1;
         while (index < limit) {
-            while (index < limit && (Character.isWhitespace(stripped.charAt(index))
-                    || stripped.charAt(index) == ',')) {
-                index++;
-            }
+            index = skipAttributeSeparators(stripped, index, limit);
             if (stripped.startsWith(attribute, index)) {
                 return index + attribute.length();
             }
-            var quote = '\0';
-            while (index < limit) {
-                var character = stripped.charAt(index);
-                if (quote != '\0') {
-                    if (character == quote) {
-                        quote = '\0';
-                    }
-                } else if (character == '"' || character == '\'') {
-                    quote = character;
-                } else if (character == ',') {
-                    break;
-                }
-                index++;
-            }
+            index = skipAttribute(stripped, index, limit);
         }
         return -1;
+    }
+
+    private static int skipAttributeSeparators(String text, int index, int limit) {
+        while (index < limit && (Character.isWhitespace(text.charAt(index)) || text.charAt(index) == ',')) {
+            index++;
+        }
+        return index;
+    }
+
+    private static int skipAttribute(String text, int index, int limit) {
+        var quote = '\0';
+        while (index < limit) {
+            var character = text.charAt(index);
+            if (quote != '\0') {
+                if (character == quote) {
+                    quote = '\0';
+                }
+            } else if (character == '"' || character == '\'') {
+                quote = character;
+            } else if (character == ',') {
+                break;
+            }
+            index++;
+        }
+        return index;
     }
 
     /**
