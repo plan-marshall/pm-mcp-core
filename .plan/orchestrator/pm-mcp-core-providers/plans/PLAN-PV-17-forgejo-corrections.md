@@ -76,16 +76,27 @@ Operator decisions owed (R07): none.
 ## Claim Labels
 
 - OBSERVED: `createPullRequest` reads every pull request of the repository through `ForgejoClient.pullRequests()` and refuses with `FAILED` when that read is incomplete — read at `ForgejoCiProvider.java` § `createPullRequest` (`:336-352`) at `4eab77126`
+  - verdict: corroborated | checked_at: f484f031f | by: pm-mcp-core-providers/next | rescoped: n/a | evidence: re-read at f484f031f: ForgejoCiProvider.createPullRequest :328-352 reads client.pullRequests() and answers FAILED when rows.complete() is false (:346-349)
 - OBSERVED: `pullRequests()` lists `/pulls?state=all` in pages of 50 up to 50 pages — read at `ForgejoClient.java` § `LIST_PAGE_SIZE`, `MAX_LIST_PAGES` (`:60-63`) and `pullRequests` (`:698-712`) at `4eab77126`
+  - verdict: corroborated | checked_at: f484f031f | by: pm-mcp-core-providers/next | rescoped: n/a | evidence: re-read at f484f031f: ForgejoClient LIST_PAGE_SIZE 50 (:60), MAX_LIST_PAGES 50 (:62), pullRequests reads /pulls?state=all (:694-703)
 - OBSERVED: `headMoved(status, reason)` answers `true` for every `409` before any table or follow-up read — read at `ForgejoCiProvider.java` § `headMoved` (`:255-258`) at `4eab77126`
+  - verdict: corroborated | checked_at: f484f031f | by: pm-mcp-core-providers/next | rescoped: n/a | evidence: re-read at f484f031f: ForgejoCiProvider.headMoved :255-256 returns true for status 409 before any table or follow-up read
 - OBSERVED: `MergeAnswer` and `PullRequestRow` are records of four components without `@Builder` — read at `ForgejoClient.java` (`:539`, `:680`) at `4eab77126`
+  - verdict: corroborated | checked_at: f484f031f | by: pm-mcp-core-providers/next | rescoped: n/a | evidence: re-read at f484f031f: MergeAnswer (:539) and PullRequestRow (:680) are four-component records, no @Builder on either
 - OBSERVED: `HostProbeResult` is a public production record that only `ForgejoHostProbeTest` (`:376`) and a row of `provider-forgejo.adoc` use — read at `4eab77126`
+  - verdict: corroborated | checked_at: f484f031f | by: pm-mcp-core-providers/next | rescoped: n/a | evidence: re-read at f484f031f: HostProbeResult is a public production record; its only users are ForgejoHostProbeTest:377 and the row of provider-forgejo.adoc:54 (plus the Traceability bookkeeping)
 - OBSERVED: `GitLabCiProvider.headMoved` answers true for every `409` and its one caller serves both the merge and the merge-train add — read at `GitLabCiProvider.java` (`:664-667`, `:681-686`) and `GitLabClient.java` (`:86`, `:337-340`) at `origin/main` `bde9e5ff9`
+  - verdict: corroborated | checked_at: f484f031f | by: pm-mcp-core-providers/next | rescoped: n/a | evidence: re-read at f484f031f: GitLabCiProvider.headMoved :681-682 returns true for 409; callers refusedOutcome :660 and :676 serve merge and enqueue; GitLabClient REFUSAL_STATUSES :86 includes 409; mergeTrainAdd :337
 - HYPOTHESIS: GitLab documents or returns a `409` on the merge-train add for a cause other than a moved head — confirm/refute at GitLab's merge-train API page or a recorded answer (verify-at-outline); the code does not depend on it once deliverable 4 is built
+  - verdict: unverifiable | checked_at: f484f031f | by: pm-mcp-core-providers/next | rescoped: n/a | evidence: a claim about GitLab's merge-train API; no recorded answer; verify-at-outline
 - HYPOTHESIS: the Forgejo list endpoint accepts `state=open` and returns only open pull requests, the way the Gitea API documents it — confirm/refute at a recorded response or the forge's API page (verify-at-outline)
+  - verdict: unverifiable | checked_at: f484f031f | by: pm-mcp-core-providers/next | rescoped: n/a | evidence: a claim about the live Forgejo list endpoint; no recorded response; verify-at-outline
 - OBSERVED: an unauthenticated GitLab version read answers `401` with `x-gitlab-meta` and no `WWW-Authenticate` — recorded at `https://gitlab.com/api/v4/version` on 2026-12-18 (one instance, behind a CDN)
+  - verdict: corroborated | checked_at: f484f031f | by: pm-mcp-core-providers/next | rescoped: n/a | evidence: recorded by the orchestrator on 2026-12-18 (unauthenticated GET https://gitlab.com/api/v4/version): 401, x-gitlab-meta header, no WWW-Authenticate, body {"message":"401 Unauthorized"}; one instance behind a CDN
 - HYPOTHESIS: `X-Gitlab-Meta` is sent by every GitLab instance on its API errors, not by gitlab.com's front proxy alone — confirm/refute at a second GitLab instance or GitLab's source (verify-at-outline)
+  - verdict: unverifiable | checked_at: f484f031f | by: pm-mcp-core-providers/next | rescoped: n/a | evidence: needs a second GitLab instance; verify-at-outline
 - HYPOTHESIS: a Forgejo or Gitea merge conflict is answered with `409` — confirm/refute at a recorded response or the forge's API page (verify-at-outline); the code does not depend on it once deliverable 2 is built
+  - verdict: unverifiable | checked_at: f484f031f | by: pm-mcp-core-providers/next | rescoped: n/a | evidence: live Forgejo behaviour; no recorded response; the code does not depend on it once deliverable 2 is built
 - Verify-first clause: before scoping, re-read every point above at the head of `main` and say in the progress note which line numbers moved; a refutation loops back to re-scope.
 
 ## Expected Surface
