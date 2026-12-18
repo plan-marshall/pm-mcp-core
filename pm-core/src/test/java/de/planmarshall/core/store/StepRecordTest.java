@@ -16,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -23,8 +25,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -49,7 +49,7 @@ class StepRecordTest {
                 .cause(Firing.Cause.FIRST).loopBackIteration(0).jobId(JOB).queueTaskIds(List.of(TASK))
                 .outcome(Firing.Outcome.RUNNING).headAtCompletion(HEAD).productive(true)
                 .refused("reason").proposals(List.of(new Firing.Proposal("SP-1", "a.java", "change", "why",
-                        Firing.Proposal.Disposition.OPEN)))
+                Firing.Proposal.Disposition.OPEN)))
                 .build();
     }
 

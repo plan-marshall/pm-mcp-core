@@ -11,11 +11,12 @@ package de.planmarshall.core.findings;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,8 +25,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.findings.ReviewBotRemedy.FullReviewRemedy;
 import de.planmarshall.core.findings.ReviewBotRemedy.Refused;
 
@@ -51,8 +50,7 @@ class ReviewBotRemedyTest {
                 () -> assertEquals("@coderabbitai full review", remedy.trigger(),
                         "the remedy is the declared full verb"),
                 () -> assertEquals("coderabbit", remedy.botKind(), "the remedy names the bot kind"),
-                () -> assertFalse(remedy.trigger().equals("@coderabbitai review"),
-                        "the incremental trigger is never chosen as the full remedy"));
+                () -> assertNotEquals("@coderabbitai review", remedy.trigger(), "the incremental trigger is never chosen as the full remedy"));
     }
 
     @Test
@@ -88,8 +86,7 @@ class ReviewBotRemedyTest {
 
         var resolution = ReviewBotRemedy.noNewCommitsRemedy(catalogue, botKind);
 
-        assertTrue(resolution instanceof Refused,
-                "a record with only an incremental verb has no full remedy");
+        assertInstanceOf(Refused.class, resolution, "a record with only an incremental verb has no full remedy");
         assertEquals("no_unreviewed_commit", ((Refused) resolution).mode(),
                 "the bot without a full verb resolves no_unreviewed_commit");
     }
