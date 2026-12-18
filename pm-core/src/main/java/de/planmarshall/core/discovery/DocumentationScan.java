@@ -245,11 +245,9 @@ public final class DocumentationScan {
         if (canonical.isPresent() && ThirdPartyTrees.contains(root, canonical.get())) {
             diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, file),
                     "the document resolves into a third-party tree"));
-        } else if (canonical.isPresent() && ModuleDiscovery.isIgnored(root, ignored, canonical.get())) {
-            return;
-        } else if (canonical.isPresent()) {
+        } else if (canonical.isPresent() && !ModuleDiscovery.isIgnored(root, ignored, canonical.get())) {
             candidates.add(file);
-        } else if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+        } else if (canonical.isEmpty() && Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
             diagnostics.add(new DiscoveryDiagnostic(repositoryPath(root, file),
                     "the document resolves outside the project root"));
         }
