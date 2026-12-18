@@ -39,6 +39,7 @@ import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.findings.ResolveState;
 import de.planmarshall.core.findings.Severity;
 import de.planmarshall.core.findings.SuppressReason;
+import de.planmarshall.core.findings.Transmission;
 import de.planmarshall.core.findings.TransmitOutcome;
 import de.planmarshall.core.findings.TransmitReason;
 import de.planmarshall.provider.ci.CheckRuns;
@@ -88,23 +89,6 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
     private final CiProvider ci;
     private final String planId;
     private final Clock clock;
-
-    /**
-     * The outcome of one dismissal attempt: the closed transmission outcome and its reason.
-     *
-     * @param outcome the transmission outcome
-     * @param reason  the reason the transmission did not fully succeed; {@code null} when the outcome is
-     *                {@link TransmitOutcome#SENT}
-     */
-    public record Dismissal(TransmitOutcome outcome, @Nullable TransmitReason reason) {
-
-        /**
-         * @throws NullPointerException if the outcome is {@code null}
-         */
-        public Dismissal {
-            Objects.requireNonNull(outcome, "outcome");
-        }
-    }
 
     /**
      * @param repository the repository the adapter reads; its forge is {@code github}
@@ -440,76 +424,73 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
         return FindingSourceKey.analysis(PROVIDER_ID);
     }
 
-    @Override
-    public void respond(Finding finding, Disposition disposition, String reason) {
-        transmit(finding, disposition, reason);
-    }
-
     /**
-     * Transmits the disposition of one finding on the provider and answers its transmission outcome. Only a
+     * Answers the disposition of one finding on the provider and reports its transmission outcome. Only a
      * {@link Disposition#SUPPRESS} with a transmittable {@link SuppressReason} is sent, as a dismissal of the alert
      * after re-reading its instances: a dismissal is sent only when every instance of a complete, non-empty instances
      * read lies on the finding's pull request ({@code refs/pull/<n>/merge} or {@code refs/pull/<n>/head}); an alert
      * with any instance off the pull request, an empty or incomplete or failed instances read, and a refused
-     * dismissal are never a success.
+     * dismissal are never a success. A refused dismissal is the returned {@link Transmission}, never an exception.
      *
      * @param finding     the finding to answer
      * @param disposition the disposition of triage
      * @param reason      the reason the dismissal carries
-     * @return the transmission outcome and its reason; the reason is {@code null} for {@link TransmitOutcome#SENT}
+     * @return the transmission outcome and its reason; {@link TransmitOutcome#SENT} with no reason on acceptance, the
+     *         closed refusal otherwise
      * @throws NullPointerException if an argument is {@code null}
      */
-    public Dismissal transmit(Finding finding, Disposition disposition, String reason) {
+    @Override
+    public Transmission respond(Finding finding, Disposition disposition, String reason) {
         Objects.requireNonNull(finding, "finding");
         Objects.requireNonNull(disposition, "disposition");
         Objects.requireNonNull(reason, "reason");
         if (disposition != Disposition.SUPPRESS) {
-            return new Dismissal(TransmitOutcome.NOT_SENT, TransmitReason.NOTHING_TO_TRANSMIT);
+            return new Transmission(TransmitOutcome.NOT_SENT, TransmitReason.NOTHING_TO_TRANSMIT);
         }
         SuppressReason suppressReason = finding.suppressReason();
         if (suppressReason == null) {
-            return new Dismissal(TransmitOutcome.NOT_SENT, TransmitReason.NOTHING_TO_TRANSMIT);
+            return new Transmission(TransmitOutcome.NOT_SENT, TransmitReason.NOTHING_TO_TRANSMIT);
         }
         Optional<String> dismissedReason = dismissedReason(suppressReason);
         if (dismissedReason.isEmpty()) {
-            return new Dismissal(TransmitOutcome.NOT_SENT, TransmitReason.NOTHING_TO_TRANSMIT);
+            return new Transmission(TransmitOutcome.NOT_SENT, TransmitReason.NOTHING_TO_TRANSMIT);
         }
         Finding.ProviderRef ref = finding.providerRef();
         if (ref == null || ref.issueKey() == null || ref.issueKey().isBlank()) {
-            return new Dismissal(TransmitOutcome.SKIPPED_NO_ADDRESS, TransmitReason.NO_PROVIDER_ADDRESS);
+            return new Transmission(TransmitOutcome.SKIPPED_NO_ADDRESS, TransmitReason.NO_PROVIDER_ADDRESS);
         }
         int alertNumber;
         try {
             alertNumber = Integer.parseInt(ref.issueKey());
         } catch (NumberFormatException _) {
-            return new Dismissal(TransmitOutcome.SKIPPED_NO_ADDRESS, TransmitReason.NO_PROVIDER_ADDRESS);
+            return new Transmission(TransmitOutcome.SKIPPED_NO_ADDRESS, TransmitReason.NO_PROVIDER_ADDRESS);
         }
         if (alertNumber < 1) {
-            return new Dismissal(TransmitOutcome.SKIPPED_NO_ADDRESS, TransmitReason.NO_PROVIDER_ADDRESS);
+            return new Transmission(TransmitOutcome.SKIPPED_NO_ADDRESS, TransmitReason.NO_PROVIDER_ADDRESS);
         }
         if (ref.prNumber() == null) {
-            return new Dismissal(TransmitOutcome.NOT_SENT, TransmitReason.PR_NUMBER_UNRECORDED);
+            return new Transmission(TransmitOutcome.NOT_SENT, TransmitReason.PR_NUMBER_UNRECORDED);
         }
         Result<CodeScanningRead> instancesRead = reader.codeScanningAlertInstances(repository.ownerOrPath(),
                 repository.name(), alertNumber);
         if (!instancesRead.isOk()) {
-            return new Dismissal(TransmitOutcome.NOT_SENT, transmitReason(instancesRead));
+            return new Transmission(TransmitOutcome.NOT_SENT, transmitReason(instancesRead));
         }
         if (instancesRead.value() instanceof CodeScanningRead.NotEnabled) {
-            return new Dismissal(TransmitOutcome.NOT_SENT, TransmitReason.PROVIDER_REJECTED);
+            return new Transmission(TransmitOutcome.NOT_SENT, TransmitReason.PROVIDER_REJECTED);
         }
         var instances = (CodeScanningRead.Available<List<CodeScanningAlert.Instance>>) instancesRead.value();
         if (!instances.complete()) {
-            return new Dismissal(TransmitOutcome.NOT_SENT, TransmitReason.PROVIDER_UNREACHABLE);
+            return new Transmission(TransmitOutcome.NOT_SENT, TransmitReason.PROVIDER_UNREACHABLE);
         }
         if (instances.value().isEmpty()
                 || instances.value().stream().anyMatch(instance -> !onPullRequest(instance, ref.prNumber()))) {
-            return new Dismissal(TransmitOutcome.NOT_SENT, TransmitReason.BELONGS_TO_OTHER_PR);
+            return new Transmission(TransmitOutcome.NOT_SENT, TransmitReason.BELONGS_TO_OTHER_PR);
         }
         Result<Boolean> written = writer.dismissCodeScanningAlert(repository.ownerOrPath(), repository.name(),
                 alertNumber, dismissedReason.get(), dismissalComment(reason));
-        return written.isOk() ? new Dismissal(TransmitOutcome.SENT, null)
-                : new Dismissal(TransmitOutcome.NOT_SENT, transmitReason(written));
+        return written.isOk() ? new Transmission(TransmitOutcome.SENT, null)
+                : new Transmission(TransmitOutcome.NOT_SENT, transmitReason(written));
     }
 
     private static Optional<String> dismissedReason(SuppressReason reason) {
