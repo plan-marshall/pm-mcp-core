@@ -858,41 +858,47 @@ public final class AsciidocLinkChecker {
             if (colon < 0) {
                 return null;
             }
-            var prefix = prefixEndingAt(text, colon);
-            if (prefix == null) {
-                searchFrom = colon + 1;
-                continue;
+            var scan = scanMacroAt(text, colon);
+            if (scan.macro() != null) {
+                return scan.macro();
             }
-            var start = colon + 1 - prefix.length();
-            if (!isMacroBoundary(text, start)) {
-                searchFrom = colon + 1;
-                continue;
-            }
-            var targetStart = colon + 1;
-            var open = targetStart;
-            while (open < text.length() && text.charAt(open) != '[' && text.charAt(open) != ']'
-                    && !Character.isWhitespace(text.charAt(open))) {
-                open++;
-            }
-            if (open >= text.length()) {
-                return null;
-            }
-            if (text.charAt(open) != '[') {
-                searchFrom = open + 1;
-                continue;
-            }
-            var close = text.indexOf(']', open + 1);
-            if (close < 0) {
-                return null;
-            }
-            var target = text.substring(targetStart, open);
-            var label = text.substring(open + 1, close);
-            var replacement = label.isEmpty()
-                    ? (URL_MACRO_SCHEMES.contains(prefix) ? prefix + target : target)
-                    : label;
-            return new InlineMacro(start, close + 1, replacement);
+            searchFrom = scan.nextIndex();
         }
         return null;
+    }
+
+    private static MacroScan scanMacroAt(String text, int colon) {
+        var prefix = prefixEndingAt(text, colon);
+        if (prefix == null || !isMacroBoundary(text, colon + 1 - prefix.length())) {
+            return new MacroScan(colon + 1, null);
+        }
+        var targetStart = colon + 1;
+        var open = targetStart;
+        while (open < text.length() && text.charAt(open) != '[' && text.charAt(open) != ']'
+                && !Character.isWhitespace(text.charAt(open))) {
+            open++;
+        }
+        if (open >= text.length()) {
+            return new MacroScan(text.length(), null);
+        }
+        if (text.charAt(open) != '[') {
+            return new MacroScan(open + 1, null);
+        }
+        var close = text.indexOf(']', open + 1);
+        if (close < 0) {
+            return new MacroScan(text.length(), null);
+        }
+        var target = text.substring(targetStart, open);
+        var label = text.substring(open + 1, close);
+        return new MacroScan(close + 1, new InlineMacro(colon + 1 - prefix.length(), close + 1,
+                inlineReplacement(prefix, target, label)));
+    }
+
+    private static String inlineReplacement(String prefix, String target, String label) {
+        if (!label.isEmpty()) {
+            return label;
+        }
+        return URL_MACRO_SCHEMES.contains(prefix) ? prefix + target : target;
     }
 
     private static @Nullable String prefixEndingAt(String text, int colon) {
@@ -911,6 +917,9 @@ public final class AsciidocLinkChecker {
         }
         var previous = text.charAt(index - 1);
         return previous != '\\' && !Character.isLetterOrDigit(previous) && previous != '_';
+    }
+
+    private record MacroScan(int nextIndex, @Nullable InlineMacro macro) {
     }
 
     private record InlineMacro(int start, int end, String replacement) {
