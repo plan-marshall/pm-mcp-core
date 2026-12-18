@@ -365,7 +365,7 @@ public final class HoldActs {
         Outcome answer;
         try {
             answer = answerAfter(presented);
-        } catch (StoreRefusal | UncheckedIOException e) {
+        } catch (StoreRefusal | UncheckedIOException _) {
             return new Outcome.StillHeld(presented, presented.cause());
         }
         if (answer instanceof Outcome.Released) {
