@@ -1,0 +1,50 @@
+= ADR 001: The Recipe Descriptor Is a Closed Record Over Its Schema
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-18
+
+== Context
+
+Domain Extensions § A Recipe Is a Workflow defines a recipe as a workflow unit beside a declarative descriptor;
+`recipe-descriptor-v1.schema.json` is shipped in `pm-core/src/main/resources/de/planmarshall/core/recipe/` and the
+schema still lists `lane` and `skill_uri` although the specification's prose removed both from a recipe. The
+descriptor needs a typed record, a codec and a schema-parity test, with a 37-character `recipe_key` bound so the recipe
+plan id `recipe-{recipe_key}-{yyyy-mm-dd-hh-mm-ss}` fits the 64-character plan-id grammar.
+
+== Decision
+
+`RecipeDescriptor` is the closed schema as a record with a `@Builder`: `format_version`, `recipe_key`, `display_name`,
+`description`, optional `domain`, `scope`, `default_change_type`, optional `parameters_schema` as JSON object text,
+`pr_title_template`, `target_harvester` and `deliverable_template`. Its compact constructor validates the closed bounds
+(version 1, the recipe-key grammar and 37-character bound, display-name and title-template lengths, the change-type
+enumeration, the project-script id of a `project_script` harvester); `takesSources()` is the request-scoped harvester
+kind.
+
+`RecipeDescriptorCodec` reads and writes the canonical JSON over `StrictJson`, emits the required members in schema
+order, omits absent optional members and refuses any undeclared member, `lane` and `skill_uri` before a value is used.
+
+== Alternatives Considered
+
+1. *Keep `lane` and `skill_uri` because the shipped schema lists them.* Rejected: the specification states a
+   descriptor holds no execution-profile seed and no skill of its own, and the schema file stays byte-stable.
+2. *Hold `parameters_schema` as a parsed tree type.* Rejected: the schema is an arbitrary JSON Schema object; holding
+   its canonical JSON text keeps the codec's round-trip exact without restating a schema vocabulary.
+
+== Consequences
+
+The descriptor's schema parity test pins the required and optional members and validates a written descriptor against
+the shipped schema. `lane` and `skill_uri` stay in the schema resource byte for byte and are refused by the codec; a
+later schema change that removes them changes no codec behaviour. The 37-character bound keeps the longest recipe plan
+id at exactly 64 characters.
+
+== Source
+
+* Plan `PLAN-CL-62`, Deliverable 2.
+* Domain Extensions § A Recipe Is a Workflow, Declarative Recipe Descriptor Schema.
+* Identifier Registry § Recipe Plan ID (`id-recipe-plan-id`).

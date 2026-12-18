@@ -1,0 +1,312 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.recipe;
+
+import static de.planmarshall.core.store.StrictJson.FIELD_FORMAT_VERSION;
+import static de.planmarshall.core.store.StrictJson.integer;
+import static de.planmarshall.core.store.StrictJson.nextField;
+import static de.planmarshall.core.store.StrictJson.requireFields;
+import static de.planmarshall.core.store.StrictJson.requireObject;
+import static de.planmarshall.core.store.StrictJson.string;
+import static de.planmarshall.core.store.StrictJson.stringList;
+import static de.planmarshall.core.store.StrictJson.undeclared;
+import static de.planmarshall.core.store.StrictJson.unreadable;
+
+import com.fasterxml.jackson.core.JsonEncoding;
+import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
+import lombok.experimental.UtilityClass;
+
+import de.planmarshall.core.recipe.RecipeDescriptor.DeliverableTemplate;
+import de.planmarshall.core.recipe.RecipeDescriptor.DeliverableTemplate.Granularity;
+import de.planmarshall.core.recipe.RecipeDescriptor.DeliverableTemplate.Profile;
+import de.planmarshall.core.recipe.RecipeDescriptor.Scope;
+import de.planmarshall.core.recipe.RecipeDescriptor.TargetHarvester;
+import de.planmarshall.core.recipe.RecipeDescriptor.TargetHarvester.Kind;
+import de.planmarshall.core.store.StrictJson;
+
+/**
+ * Reads and writes the canonical JSON of a {@link RecipeDescriptor} over {@code recipe-descriptor-v1.schema.json}
+ * (Domain Extensions § A Recipe Is a Workflow, Declarative Recipe Descriptor Schema). The schema is the closed contract:
+ * an unknown member is refused, and the two members the schema still lists but the specification removed from a recipe
+ * descriptor — {@code lane} and {@code skill_uri} — are refused as well.
+ * <p>
+ * The writer emits the members the schema requires, in schema order, omitting an absent {@code domain} and an absent
+ * {@code parameters_schema}. The reader accepts any member order, refuses a member twice and enforces the schema's
+ * bounds before a value of the descriptor is used.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class RecipeDescriptorCodec {
+
+    /** The descriptor's file format version. */
+    public static final int FORMAT_VERSION = RecipeDescriptor.FORMAT_VERSION;
+
+    /** The members the codec reads and writes, in schema order. */
+    static final List<String> FIELDS = List.of(FIELD_FORMAT_VERSION, "recipe_key", "display_name", "description",
+            "domain", "scope", "default_change_type", "pr_title_template", "parameters_schema", "target_harvester",
+            "deliverable_template");
+
+    /** The members the schema requires. */
+    static final List<String> REQUIRED = List.of(FIELD_FORMAT_VERSION, "recipe_key", "display_name", "description",
+            "scope", "default_change_type", "pr_title_template", "target_harvester", "deliverable_template");
+
+    private static final String RECIPE_KEY = "recipe_key";
+    private static final String DISPLAY_NAME = "display_name";
+    private static final String DESCRIPTION = "description";
+    private static final String DOMAIN = "domain";
+    private static final String SCOPE = "scope";
+    private static final String DEFAULT_CHANGE_TYPE = "default_change_type";
+    private static final String PR_TITLE_TEMPLATE = "pr_title_template";
+    private static final String PARAMETERS_SCHEMA = "parameters_schema";
+    private static final String TARGET_HARVESTER = "target_harvester";
+    private static final String DELIVERABLE_TEMPLATE = "deliverable_template";
+    private static final String KIND = "kind";
+    private static final String PROJECT_SCRIPT_ID = "project_script_id";
+    private static final String GRANULARITY = "granularity";
+    private static final String PROFILE = "profile";
+    private static final String TITLE_PATTERN = "title_pattern";
+    private static final String STEPS = "steps";
+    private static final String LANE = "lane";
+    private static final String SKILL_URI = "skill_uri";
+
+    /**
+     * @param descriptor a descriptor
+     * @return its canonical JSON, UTF-8 encoded, without a newline
+     */
+    public static byte[] write(RecipeDescriptor descriptor) {
+        Objects.requireNonNull(descriptor, "descriptor");
+        var out = new ByteArrayOutputStream();
+        try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
+            write(generator, descriptor);
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Recipe descriptor cannot be written", exception);
+        }
+        return out.toByteArray();
+    }
+
+    /**
+     * @param document one recipe descriptor document, UTF-8 encoded
+     * @return the descriptor
+     * @throws de.planmarshall.core.store.StoreRefusal if the document is not one valid descriptor
+     */
+    public static RecipeDescriptor read(byte[] document) {
+        return read(Path.of("recipe-descriptor.json"), document);
+    }
+
+    /**
+     * @param file     the file the document was read from, named by a refusal
+     * @param document one recipe descriptor document, UTF-8 encoded
+     * @return the descriptor
+     * @throws de.planmarshall.core.store.StoreRefusal if the document is not one valid descriptor
+     */
+    public static RecipeDescriptor read(Path file, byte[] document) {
+        return StrictJson.read(file, document, FORMAT_VERSION, parser -> readObject(parser, document));
+    }
+
+    private static void write(JsonGenerator generator, RecipeDescriptor descriptor) throws IOException {
+        generator.writeStartObject();
+        generator.writeNumberField(FIELD_FORMAT_VERSION, descriptor.formatVersion());
+        generator.writeStringField(RECIPE_KEY, descriptor.recipeKey());
+        generator.writeStringField(DISPLAY_NAME, descriptor.displayName());
+        generator.writeStringField(DESCRIPTION, descriptor.description());
+        if (descriptor.domain() != null) {
+            generator.writeStringField(DOMAIN, descriptor.domain());
+        }
+        generator.writeStringField(SCOPE, descriptor.scope().wireName());
+        generator.writeStringField(DEFAULT_CHANGE_TYPE, descriptor.defaultChangeType());
+        if (descriptor.parametersSchema() != null) {
+            generator.writeFieldName(PARAMETERS_SCHEMA);
+            generator.writeRawValue(descriptor.parametersSchema());
+        }
+        generator.writeStringField(PR_TITLE_TEMPLATE, descriptor.prTitleTemplate());
+        generator.writeObjectFieldStart(TARGET_HARVESTER);
+        generator.writeStringField(KIND, descriptor.targetHarvester().kind().wireName());
+        if (descriptor.targetHarvester().projectScriptId() != null) {
+            generator.writeStringField(PROJECT_SCRIPT_ID, descriptor.targetHarvester().projectScriptId());
+        }
+        generator.writeEndObject();
+        generator.writeObjectFieldStart(DELIVERABLE_TEMPLATE);
+        generator.writeStringField(GRANULARITY, descriptor.deliverableTemplate().granularity().wireName());
+        generator.writeStringField(PROFILE, descriptor.deliverableTemplate().profile().wireName());
+        generator.writeStringField(TITLE_PATTERN, descriptor.deliverableTemplate().titlePattern());
+        generator.writeArrayFieldStart(STEPS);
+        for (var step : descriptor.deliverableTemplate().steps()) {
+            generator.writeString(step);
+        }
+        generator.writeEndArray();
+        generator.writeEndObject();
+        generator.writeEndObject();
+    }
+
+    private static RecipeDescriptor readObject(JsonParser parser, byte[] document) throws IOException {
+        requireObject(parser, "recipe descriptor");
+        int formatVersion = 0;
+        String recipeKey = null;
+        String displayName = null;
+        String description = null;
+        String domain = null;
+        Scope scope = null;
+        String defaultChangeType = null;
+        String parametersSchema = null;
+        String prTitleTemplate = null;
+        TargetHarvester targetHarvester = null;
+        DeliverableTemplate deliverableTemplate = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case FIELD_FORMAT_VERSION -> formatVersion = Math.toIntExact(integer(parser, field));
+                case RECIPE_KEY -> recipeKey = string(parser, field);
+                case DISPLAY_NAME -> displayName = string(parser, field);
+                case DESCRIPTION -> description = string(parser, field);
+                case DOMAIN -> domain = string(parser, field);
+                case SCOPE -> scope = closed(parser, field, Scope::fromWireName);
+                case DEFAULT_CHANGE_TYPE -> defaultChangeType = string(parser, field);
+                case PR_TITLE_TEMPLATE -> prTitleTemplate = string(parser, field);
+                case PARAMETERS_SCHEMA -> parametersSchema = parametersSchema(parser, document);
+                case TARGET_HARVESTER -> targetHarvester = readTargetHarvester(parser);
+                case DELIVERABLE_TEMPLATE -> deliverableTemplate = readDeliverableTemplate(parser);
+                case LANE, SKILL_URI -> throw unreadable("'%s' is not admitted in a recipe descriptor".formatted(field));
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, "recipe descriptor", REQUIRED.toArray(String[]::new));
+        try {
+            requireFormatVersion(formatVersion);
+            requireParametersSchema(parametersSchema);
+            return RecipeDescriptor.builder().formatVersion(formatVersion).recipeKey(recipeKey)
+                    .displayName(displayName).description(description).domain(domain).scope(scope)
+                    .defaultChangeType(defaultChangeType).parametersSchema(parametersSchema)
+                    .prTitleTemplate(prTitleTemplate).targetHarvester(targetHarvester)
+                    .deliverableTemplate(deliverableTemplate).build();
+        } catch (IllegalArgumentException exception) {
+            throw unreadable("recipe descriptor: " + exception.getMessage(), exception);
+        }
+    }
+
+    private static void requireFormatVersion(int formatVersion) {
+        if (formatVersion != FORMAT_VERSION) {
+            throw new IllegalArgumentException("'format_version' must be %d, found %d".formatted(FORMAT_VERSION,
+                    formatVersion));
+        }
+    }
+
+    private static String parametersSchema(JsonParser parser, byte[] document) throws IOException {
+        requireObject(parser, PARAMETERS_SCHEMA);
+        var start = parser.currentTokenLocation().getByteOffset();
+        parser.skipChildren();
+        parser.finishToken();
+        var end = parser.currentLocation().getByteOffset();
+        return new String(document, Math.toIntExact(start), Math.toIntExact(end - start), StandardCharsets.UTF_8)
+                .strip();
+    }
+
+    private static void requireParametersSchema(String parametersSchema) throws IOException {
+        if (parametersSchema == null) {
+            return;
+        }
+        try (var parser = StrictJson.factory().createParser(parametersSchema)) {
+            if (parser.nextToken() != JsonToken.START_OBJECT) {
+                throw new IllegalArgumentException("'parameters_schema' must be a JSON object");
+            }
+            var sawType = false;
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                var name = parser.currentName();
+                parser.nextToken();
+                if ("type".equals(name)) {
+                    if (parser.currentToken() != JsonToken.VALUE_STRING
+                            || !"object".equals(parser.getText())) {
+                        throw new IllegalArgumentException("'parameters_schema.type' must be 'object'");
+                    }
+                    sawType = true;
+                } else {
+                    parser.skipChildren();
+                }
+            }
+            if (!sawType) {
+                throw new IllegalArgumentException("'parameters_schema' must declare the member 'type': 'object'");
+            }
+            if (parser.nextToken() != null) {
+                throw new IllegalArgumentException("'parameters_schema' carries content after its object");
+            }
+        } catch (IOException exception) {
+            throw new IllegalArgumentException("'parameters_schema' is not JSON: " + exception.getMessage(),
+                    exception);
+        }
+    }
+
+    private static TargetHarvester readTargetHarvester(JsonParser parser) throws IOException {
+        requireObject(parser, TARGET_HARVESTER);
+        Kind kind = null;
+        String projectScriptId = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case KIND -> kind = closed(parser, field, Kind::fromWireName);
+                case PROJECT_SCRIPT_ID -> projectScriptId = parser.currentToken() == JsonToken.VALUE_NULL ? null
+                        : string(parser, field);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, TARGET_HARVESTER, KIND);
+        try {
+            return new TargetHarvester(kind, projectScriptId);
+        } catch (IllegalArgumentException exception) {
+            throw unreadable("target_harvester: " + exception.getMessage(), exception);
+        }
+    }
+
+    private static DeliverableTemplate readDeliverableTemplate(JsonParser parser) throws IOException {
+        requireObject(parser, DELIVERABLE_TEMPLATE);
+        Granularity granularity = null;
+        Profile profile = null;
+        String titlePattern = null;
+        List<String> steps = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case GRANULARITY -> granularity = closed(parser, field, Granularity::fromWireName);
+                case PROFILE -> profile = closed(parser, field, Profile::fromWireName);
+                case TITLE_PATTERN -> titlePattern = string(parser, field);
+                case STEPS -> steps = stringList(parser, STEPS);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, DELIVERABLE_TEMPLATE, GRANULARITY, PROFILE, TITLE_PATTERN, STEPS);
+        try {
+            return DeliverableTemplate.builder().granularity(granularity).profile(profile).titlePattern(titlePattern)
+                    .steps(steps).build();
+        } catch (IllegalArgumentException exception) {
+            throw unreadable("deliverable_template: " + exception.getMessage(), exception);
+        }
+    }
+
+    private static <E> E closed(JsonParser parser, String field, Function<String, Optional<E>> values)
+            throws IOException {
+        var name = string(parser, field);
+        return values.apply(name).orElseThrow(() -> unreadable("'%s' has the unknown value '%s'".formatted(field,
+                name)));
+    }
+}
