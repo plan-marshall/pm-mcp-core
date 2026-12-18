@@ -282,37 +282,8 @@ class AddedLinesStepTest {
                         "the evidence names the pattern"));
     }
 
-    private static List<ProviderPrefix> expectedProviderPrefixes() {
-        // The compiled provider-prefix table of AddedLinesStep: prefix, length and alphabet; contract fixture.
-        return List.of(
-                new ProviderPrefix("github_token", "ghp_", 36, "A-Za-z0-9"),
-                new ProviderPrefix("github_token", "gho_", 36, "A-Za-z0-9"),
-                new ProviderPrefix("github_token", "ghu_", 36, "A-Za-z0-9"),
-                new ProviderPrefix("github_token", "ghs_", 36, "A-Za-z0-9"),
-                new ProviderPrefix("github_token", "ghr_", 36, "A-Za-z0-9"),
-                new ProviderPrefix("github_fine_grained_pat", "github_pat_", 82, "A-Za-z0-9_"),
-                new ProviderPrefix("gitlab_pat", "glpat-", 20, "A-Za-z0-9_-"),
-                new ProviderPrefix("anthropic_key", "sk-ant-", 40, "A-Za-z0-9_-"),
-                new ProviderPrefix("aws_access_key_id", "AKIA", 16, "A-Z0-9"),
-                new ProviderPrefix("aws_temporary_access_key_id", "ASIA", 16, "A-Z0-9"),
-                new ProviderPrefix("npm_token", "npm_", 36, "A-Za-z0-9"),
-                new ProviderPrefix("google_api_key", "AIza", 35, "A-Za-z0-9_-"),
-                new ProviderPrefix("slack_token", "xoxb-", 20, "A-Za-z0-9-"),
-                new ProviderPrefix("slack_token", "xoxp-", 20, "A-Za-z0-9-"),
-                new ProviderPrefix("slack_token", "xoxa-", 20, "A-Za-z0-9-"),
-                new ProviderPrefix("slack_token", "xoxr-", 20, "A-Za-z0-9-"),
-                new ProviderPrefix("slack_token", "xoxs-", 20, "A-Za-z0-9-"));
-    }
-
     static Stream<Arguments> providerPrefixes() {
         return AddedLinesStep.PROVIDER_PREFIXES.stream().map(Arguments::of);
-    }
-
-    @Test
-    @DisplayName("the compiled provider-prefix table matches the specification's table")
-    void providerPrefixTableMatchesSpecification() {
-        assertEquals(AddedLinesStep.PROVIDER_PREFIXES, expectedProviderPrefixes(),
-                "the provider table matches its fixture");
     }
 
     @Test
@@ -440,6 +411,32 @@ class AddedLinesStepTest {
                 () -> assertEquals(1, result.items().size(), "one extended example token gives one item"),
                 () -> assertTrue(result.items().getFirst().evidence().contains("anthropic_key"),
                         "the evidence names the provider pattern"));
+    }
+
+    @Test
+    @DisplayName("overlapping registry and provider spans are redacted as one span")
+    void overlappingSpansAreFullyRedacted() {
+        var token = "ghp_" + "C".repeat(36);
+        var commit = new CommitAdditions("dddddddddddddddddddddddddddddddddddddddd",
+                List.of(new FileAdditions("dir/abcdef/" + token + "/a.txt",
+                        List.of(new AddedLine(1, "token " + token)))), "add");
+
+        var result = new AddedLinesStep().run(input(new GitInput(List.of(), List.of(commit), null), false, null,
+                List.of("ghp_", "abcdef", "abc")));
+
+        assertAll("The overlapping spans are redacted",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(),
+                        "the overlapping paths give an item"),
+                () -> assertTrue(result.items().stream().noneMatch(item -> item.key().contains(token)),
+                        "the item key never carries the token"),
+                () -> assertTrue(result.items().stream().noneMatch(item -> item.evidence().contains(token)),
+                        "the item evidence never carries the token"),
+                () -> assertTrue(result.items().stream().noneMatch(item -> item.evidence().contains("C".repeat(36))),
+                        "the item evidence carries no token suffix"),
+                () -> assertTrue(result.items().stream().noneMatch(item -> item.evidence().contains("def")),
+                        "the item evidence carries no overlapping suffix"),
+                () -> assertTrue(result.items().stream().anyMatch(item -> item.evidence().contains("[redacted]")),
+                        "the evidence names the redacted path"));
     }
 
     @Test

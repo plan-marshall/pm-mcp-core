@@ -11,6 +11,7 @@ package de.planmarshall.workflow.sanity;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -220,17 +221,69 @@ public final class AddedLinesStep implements SanityStep {
         return count == 1 ? baseIdentity : baseIdentity + "#" + count;
     }
 
+    private record Span(int start, int end) {
+    }
+
     static String redactedDisplayPath(String text, SanityRun.Input input) {
-        var result = text;
+        var spans = redactionSpans(text, input);
+        if (spans.isEmpty()) {
+            return text;
+        }
+        var merged = mergeSpans(spans);
+        var result = new StringBuilder();
+        var cursor = 0;
+        for (var span : merged) {
+            result.append(text, cursor, span.start()).append(REDACTED);
+            cursor = span.end();
+        }
+        return result.append(text, cursor, text.length()).toString();
+    }
+
+    private static List<Span> redactionSpans(String text, SanityRun.Input input) {
+        var spans = new ArrayList<Span>();
         for (var value : input.redactionValues()) {
             if (value != null && !value.isEmpty()) {
-                result = result.replace(value, REDACTED);
+                addValueSpans(spans, text, value);
             }
         }
         for (var compiled : COMPILED_PREFIXES) {
-            result = compiled.pattern().matcher(result).replaceAll(REDACTED);
+            addPatternSpans(spans, compiled.pattern(), text);
         }
-        return PEM_PRIVATE_KEY_HEADER.matcher(result).replaceAll(REDACTED);
+        addPatternSpans(spans, PEM_PRIVATE_KEY_HEADER, text);
+        return spans;
+    }
+
+    private static void addValueSpans(List<Span> spans, String text, String value) {
+        var from = 0;
+        while (from <= text.length() - value.length()) {
+            var at = text.indexOf(value, from);
+            if (at < 0) {
+                break;
+            }
+            spans.add(new Span(at, at + value.length()));
+            from = at + 1;
+        }
+    }
+
+    private static void addPatternSpans(List<Span> spans, Pattern pattern, String text) {
+        var matcher = pattern.matcher(text);
+        while (matcher.find()) {
+            spans.add(new Span(matcher.start(), matcher.end()));
+        }
+    }
+
+    private static List<Span> mergeSpans(List<Span> spans) {
+        spans.sort(Comparator.comparingInt(Span::start).thenComparingInt(Span::end));
+        var merged = new ArrayList<Span>();
+        for (var span : spans) {
+            if (!merged.isEmpty() && span.start() <= merged.getLast().end()) {
+                var last = merged.getLast();
+                merged.set(merged.size() - 1, new Span(last.start(), Math.max(last.end(), span.end())));
+            } else {
+                merged.add(span);
+            }
+        }
+        return List.copyOf(merged);
     }
 
     private static final int ZERO_WIDTH_JOINER = 0x200D;
