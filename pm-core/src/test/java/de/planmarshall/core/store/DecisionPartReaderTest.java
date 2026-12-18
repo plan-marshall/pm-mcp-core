@@ -78,6 +78,10 @@ class DecisionPartReaderTest {
                 () -> assertEquals(AnswerType.ONE, part.answerType(), "the part should be of the type one"),
                 () -> assertEquals(List.of("light", "deep"), part.optionKeys(),
                         "the part should offer both options"),
+                () -> assertEquals("The light lane", part.options().getFirst().description(),
+                        "the option should carry its description"),
+                () -> assertEquals("A short outline", part.options().getFirst().consequences(),
+                        "the option should carry its consequences"),
                 () -> assertTrue(part.ownWords(), "the part should allow own words"),
                 () -> assertFalse(part.note(), "the part should allow no note"));
     }
@@ -116,6 +120,80 @@ class DecisionPartReaderTest {
         assertAll("A non-object is a refusal value",
                 () -> assertTrue(read.part().isEmpty(), "a non-object should read no part"),
                 () -> assertTrue(read.reason().isPresent(), "the refusal should carry its reason"));
+    }
+
+    @Test
+    @DisplayName("a part outside the schema bounds is refused while reading")
+    void refusesSchemaBoundsWhileReading() {
+        var noRecommendation = """
+                {"part_key":"lane","question_text":"Which planning lane does this work take?",
+                 "decision_kind":"approach","answer_type":"one",
+                 "options":[{"branch_key":"light","label":"Light","description":"The light lane","consequences":"A short outline"},
+                 {"branch_key":"deep","label":"Deep","description":"The deep lane","consequences":"A narrowed domain set"}],
+                 "own_words":false,"note":false,"delegation":false}""";
+        var oneOption = """
+                {"part_key":"lane","question_text":"Which planning lane does this work take?",
+                 "decision_kind":"approach","answer_type":"one",
+                 "options":[{"branch_key":"light","label":"Light","description":"The light lane","consequences":"A short outline"}],
+                 "recommendation":{"branch_key":"light","confidence":80,"rationale":"few files are touched"},
+                 "own_words":false,"note":false,"delegation":false}""";
+        var nullRecommendation = """
+                {"part_key":"lane","question_text":"Which planning lane does this work take?",
+                 "decision_kind":"approach","answer_type":"one",
+                 "options":[{"branch_key":"light","label":"Light","description":"The light lane","consequences":"A short outline"},
+                 {"branch_key":"deep","label":"Deep","description":"The deep lane","consequences":"A narrowed domain set"}],
+                 "recommendation":null,
+                 "own_words":false,"note":false,"delegation":false}""";
+        var sixOptions = """
+                {"part_key":"lane","question_text":"Which planning lane does this work take?",
+                 "decision_kind":"approach","answer_type":"one",
+                 "options":[{"branch_key":"one","label":"One","description":"Option one","consequences":"Takes one"},
+                 {"branch_key":"two","label":"Two","description":"Option two","consequences":"Takes two"},
+                 {"branch_key":"three","label":"Three","description":"Option three","consequences":"Takes three"},
+                 {"branch_key":"four","label":"Four","description":"Option four","consequences":"Takes four"},
+                 {"branch_key":"five","label":"Five","description":"Option five","consequences":"Takes five"},
+                 {"branch_key":"six","label":"Six","description":"Option six","consequences":"Takes six"}],
+                 "recommendation":{"branch_key":"one","confidence":80,"rationale":"few files are touched"},
+                 "own_words":false,"note":false,"delegation":false}""";
+        var valueWithRecommendation = """
+                {"part_key":"cap","question_text":"Which retry cap does the plan carry?",
+                 "decision_kind":"assurance","answer_type":"value",
+                 "value_schema":{"type":"integer","minimum":1,"maximum":5},
+                 "options":[],"recommendation":{"branch_key":"cap","confidence":50,"rationale":"one retry is enough"},
+                 "own_words":false,"note":false,"delegation":false}""";
+
+        assertAll("The schema bounds are enforced while reading",
+                () -> assertTrue(DecisionPartReader.read("Q-007", noRecommendation).part().isEmpty(),
+                        "the part should be refused without its recommendation"),
+                () -> assertTrue(DecisionPartReader.read("Q-007", oneOption).part().isEmpty(),
+                        "the part should be refused with only one option"),
+                () -> assertTrue(DecisionPartReader.read("Q-007", nullRecommendation).part().isEmpty(),
+                        "the part should be refused with a null recommendation"),
+                () -> assertTrue(DecisionPartReader.read("Q-007", sixOptions).part().isEmpty(),
+                        "the part should be refused with six options"),
+                () -> assertTrue(DecisionPartReader.read("Q-007", valueWithRecommendation).part().isEmpty(),
+                        "the value part should be refused with a recommendation"));
+    }
+
+    @Test
+    @DisplayName("a part with the lower and upper option bounds is accepted")
+    void acceptsOptionBounds() {
+        var two = read("Q-007", ONE_PART);
+        var fiveOptions = """
+                {"part_key":"lane","question_text":"Which planning lane does this work take?",
+                 "decision_kind":"approach","answer_type":"several",
+                 "options":[{"branch_key":"one","label":"One","description":"Option one","consequences":"Takes one"},
+                 {"branch_key":"two","label":"Two","description":"Option two","consequences":"Takes two"},
+                 {"branch_key":"three","label":"Three","description":"Option three","consequences":"Takes three"},
+                 {"branch_key":"four","label":"Four","description":"Option four","consequences":"Takes four"},
+                 {"branch_key":"five","label":"Five","description":"Option five","consequences":"Takes five"}],
+                 "recommendation":{"branch_key":"one","confidence":80,"rationale":"few files are touched"},
+                 "own_words":false,"note":false,"delegation":false}""";
+        var five = read("Q-008", fiveOptions);
+
+        assertAll("Two to five options are read",
+                () -> assertEquals(2, two.options().size(), "the two-option part is accepted"),
+                () -> assertEquals(5, five.options().size(), "the five-option part is accepted"));
     }
 
     @ParameterizedTest(name = "[{index}] {0}")

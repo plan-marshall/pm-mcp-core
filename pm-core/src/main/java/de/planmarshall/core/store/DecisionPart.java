@@ -160,29 +160,42 @@ boolean delegation) {
     }
 
     /**
-     * One option of a part.
+     * One option of a part with the description of its trade-off and its consequences, as the interpreting task and
+     * the operator's clients receive them.
      *
-     * @param branchKey the stable key of the option
-     * @param label     the option's label
+     * @param branchKey    the stable key of the option
+     * @param label        the option's label
+     * @param description  the option's trade-off, 5 to 240 characters
+     * @param consequences what follows from choosing the option, 5 to 500 characters
      * @since 0.1
      */
-    public record PartOption(String branchKey, String label) {
+    @Builder
+    public record PartOption(String branchKey, String label, String description, String consequences) {
 
         private static final Pattern BRANCH_KEY = Pattern.compile("[a-z][a-z0-9_]{1,31}");
 
         /**
          * @throws NullPointerException     if a component is {@code null}
-         * @throws IllegalArgumentException if the key breaks its form or the label its length
+         * @throws IllegalArgumentException if the key breaks its form or a text its length
          */
         public PartOption {
             Objects.requireNonNull(branchKey, "branchKey");
             Objects.requireNonNull(label, "label");
+            Objects.requireNonNull(description, "description");
+            Objects.requireNonNull(consequences, "consequences");
             if (!BRANCH_KEY.matcher(branchKey).matches()) {
                 throw new IllegalArgumentException("Not a branch key: " + branchKey);
             }
-            var length = label.codePointCount(0, label.length());
-            if (length < 2 || length > 80) {
-                throw new IllegalArgumentException("A label has 2 to 80 characters, not " + length);
+            requireLength(label, "label", 2, 80);
+            requireLength(description, "description", 5, 240);
+            requireLength(consequences, "consequences", 5, 500);
+        }
+
+        private static void requireLength(String value, String name, int min, int max) {
+            var length = value.codePointCount(0, value.length());
+            if (length < min || length > max) {
+                throw new IllegalArgumentException(
+                        "A %s has %d to %d characters, not %d".formatted(name, min, max, length));
             }
         }
     }

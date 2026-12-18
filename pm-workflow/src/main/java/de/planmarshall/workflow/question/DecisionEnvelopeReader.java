@@ -280,7 +280,7 @@ public class DecisionEnvelopeReader {
             if (!evidenceSupplied) {
                 throw new IllegalArgumentException(LACKS_FIELD.formatted(FIELD_EVIDENCE));
             }
-            if (parts.isEmpty() || parts.size() > MAX_PARTS) {
+            if (parts.isEmpty()) {
                 throw new IllegalArgumentException(LACKS_FIELD.formatted(FIELD_PARTS));
             }
         }
@@ -297,6 +297,10 @@ public class DecisionEnvelopeReader {
             while (parser.nextToken() != JsonToken.END_ARRAY) {
                 if (parser.currentToken() != JsonToken.START_OBJECT) {
                     throw new IllegalArgumentException("a part of a decision is one JSON object");
+                }
+                if (parts.size() >= MAX_PARTS) {
+                    throw new IllegalArgumentException(
+                            "'%s' has at most %d parts".formatted(FIELD_PARTS, MAX_PARTS));
                 }
                 parts.add(DecisionPartReader.read(null, parser));
             }
