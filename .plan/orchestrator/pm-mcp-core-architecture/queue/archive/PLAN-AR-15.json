@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-AR-15",
+  "slug": "catalogue-records-and-parser-registries",
+  "workstream": "WS-04",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "catalogue-records-and-parser-registries",
+  "pr": "1040",
+  "landing": "landings/PLAN-AR-15.md",
+  "seq": 15
+}
