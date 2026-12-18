@@ -68,6 +68,7 @@ Five deliverables, one commit per concern, in this order. Each re-reads its poin
 - **Out of scope:** the residue sweeps, the settings and the unenrolment record (PLAN-CL-29); the journal and the decisions (PLAN-CL-30); the report record, catalogue and store (PLAN-CL-20); the models' hourly windows that read the rows (PLAN-CL-26); the archive layout and its writer (PLAN-CL-15).
 - **Owed outside:** `GET /api/v1/system/cleanup` and its decision routes; the privilege checks of the writes; the `pm-operator` verbs and the clients' cleanup views (`pm-mcp-server` of `plan-marshall/plan-marshall-mcp`; `pm-mcp-clients`).
 - **Operator decisions still owed (R07):** none. The journaled rewrite is a design decision taken inside the plan and recorded in its ADR.
+- **Operator decision (2026-12-18, handle-open; the orchestrator, confidence 80 over threshold 70) — deliverable 8, who measures the machine store:** the periodic sweep pass calls `MachineStoreSize.measure()` (`DiskUse.measure`, `DiskUse.java:61`) on every pass, as the specification, ADR core-store/110 and the `MachineStoreSize` Javadoc say; `PeriodicSweep` has no call today (`SweepRun.java:169` is the only caller). The Javadoc sentence that the figure is "unavailable until PLAN-CL-29 lands" is corrected in the same deliverable.
 - Orchestrator (2026-12-11, grilling pass 2): the port `UsageRows` is declared by PLAN-CL-26 in `pm-core` (`core.spi`), so the `pm-core` row store of deliverable 2 can implement it; `NeedsOperatorSource` is declared here only if PLAN-CL-24 has not landed it (the clause PLAN-CL-19 carries); a plan the cleanup deleted is left out of ended work, as PLAN-CL-24 D4 reads it.
 - Operator (2026-12-11, grilling pass 3, I17): the usage-aggregate row gets `epic_id`, exactly one of `plan_id` and `epic_id` per row; this plan amends `12-machine-stores.adoc:292` and the schema it writes for the row.
 - Orchestrator (2026-12-11, grilling pass 3, C-9, ~75 %): `ReportSink` is declared here only if PLAN-CL-20 has not landed it, with PLAN-CL-20's name and shape (`core.service.ReportSink`); PLAN-CL-20 is a hard edge of this plan, so the clause is a guard only.
@@ -82,12 +83,19 @@ Five deliverables, one commit per concern, in this order. Each re-reads its poin
 ## Claim Labels
 
 - OBSERVED: `doc/specification/timeouts/03-retention-harness-config.adoc:43-79` holds the due rules, the never-due list, the check, the journal's events and the deletion and tombstone rules; `doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc:46-57` names the check as the third sweep item.
-- OBSERVED: `JsonlStoreFile.java:38` states a JSONL store is never rewritten; no usage-aggregate row or store exists (`UsageAggregate` is never persisted, ADR 030) and no archive writer exists (`ProjectStore.Directory.ARCHIVE` only).
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: timeouts/03-retention-harness-config.adoc:43-79 (tombstone :76); runtime-lifecycle/01:46-57
+- OBSERVED: `JsonlStoreFile.java:38` states a JSONL store is never rewritten; no usage-aggregate row or store exists (`UsageAggregate` is never persisted, ADR 030); the archive writer exists: `PlanArchive.archive()` (`PlanArchive.java:129`, PLAN-CL-15 landed; layout `archive/<plan_id>/`, `PlanArchive.java:20-35`) (re-grounded 2026-12-18 at `a69fa7afc`, cleanup).
+  - verdict: contradicted | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: JsonlStoreFile.java:38 and UsageAggregate.java:67 hold, but PlanArchive.java:129 is an archive writer (CL-15 landed) (spec corrected in place)
 - OBSERVED: `doc/specification/store-schemas/12-machine-stores.adoc:292` specifies the usage-aggregate row that survives a deletion, with `plan_id` (the deleted plan) and no `epic_id`; this plan amends it (I17).
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: store-schemas/12-machine-stores.adoc:319 row has plan_id, no epic_id
 - OBSERVED: the machine-scope precedent for a journaled removal is `OwedAuditEvents` and the transaction journal of `core.store`.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: OwedAuditEvents.java:42,56 and the journal in core.store
 - HYPOTHESIS: the usage-aggregate row has no schema file at `820d9a5c` and the plan writes one with its parity test (a file of the module that implements it, ADR 016) — verify-first by listing `core/store` schemas; if the specification names a schema, the plan uses it.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no usage-aggregate schema in pm-core resources; ModelWindows.java:42 folds such rows
 - HYPOTHESIS: the archived plan's records are enumerable through the PLAN-CL-15 layout, and their metrics rows give the aggregate's figures through `UsageAggregate` (`pm-core` `core.store`), not `PlanTokens` (`pm-workflow`, which `pm-runtime` and `pm-core` may not read) — verify-first at PLAN-CL-15's landing.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PlanArchive.java:20-35 layout archive/<plan_id>/; UsageAggregate.java:67; PlanTokens.java
 - Verify-first clause: the outline reads the specification, the journal of PLAN-CL-30 and the archive of PLAN-CL-15 at the head of `main` before it scopes; a refutation loops back to re-scope.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: CleanupEvent, CleanupDecisions (CL-30) and PlanArchive (CL-15) are on main
 
 ## Expected Surface
 

@@ -78,12 +78,19 @@ Five deliverables, one pull request, one commit per concern, in this order. Each
 Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820d9a5c`.
 
 - OBSERVED: no `LaneRouter`, `lane_route`, `evidence_class`, `builder_open_questions` or `low_confidence_manual_review` exists in `pm-*/src` (a `git grep` of those strings finds the specification only).
-- OBSERVED: `status.schema.json:285` declares `outline_review_revisions`; `WorkflowStatusCodec.MEMBERS` (`:166-171`) does not name it; `WorkflowStatusSchemaParityTest.java:84-89` is `@Disabled` for it and six other members (`title`, `created_at`, `phase_entered_at`, `pause`, `terminal_reason`, `setup_aspect`; the reason string at `:84-86`).
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no LaneRouter, lane_route, evidence_class or builder_open_questions in pm-*/src
+- OBSERVED: `status.schema.json:285` declares `outline_review_revisions`; `WorkflowStatusCodec.MEMBERS` (`:203-211`) does not name it; `WorkflowStatusSchemaParityTest.java:93` `OWED_MEMBERS` is now `[outline_review_revisions]` only — the six other members (`title`, `created_at`, `phase_entered_at`, `pause`, `terminal_reason`, `setup_aspect`) are in `MEMBERS` and no longer `@Disabled` (re-grounded 2026-12-18 at `a69fa7afc`, cleanup).
+  - verdict: contradicted | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: status.schema.json:285 and codec MEMBERS lack outline_review_revisions (holds); but WorkflowStatusSchemaParityTest.java:93 OWED_MEMBERS is now [outline_review_revisions] only, six others are in MEMBERS (spec corrected in place)
 - OBSERVED: `BuilderCheck` exists and its facts carry the intent record only (`BuilderCheck.java`, `BuilderCheckTest`); `IntentAcceptance.AnswerChannel` has `WEB`, `CLI` and `QUORUM` (`IntentAcceptance.java:42`).
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: BuilderCheck.java:15 facts carry the intent record only; IntentAcceptance.java:42-48 AnswerChannel
 - OBSERVED: `audit-record.schema.json` carries `event` as a free string and `details` as an event-specific object, so a `lane_route` record needs no schema change.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: audit-record.schema.json:18,23 event is a free string, details an object
 - OBSERVED: `WorkflowStatusCodec` carries `refine_relaunch_count` (`:171`).
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WorkflowStatusCodec.java:208 MEMBERS holds refine_relaunch_count
 - HYPOTHESIS: the router belongs to `pm-workflow.plan` or `classification` with its inputs handed in as values, and the `lane_route` write goes through the `AuditSink` port; verify first (Deliverable 1(a)).
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: workflow/classification exists; AuditSink in core.service; no router built
 - HYPOTHESIS: the clarification bound and the first-pass routing are checks of a submit primitive that the assembly registers; their pure logic lives here; verify first (Deliverable 2(a)).
+  - verdict: unverifiable | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no submit primitive or clarification-bound logic exists to read
 
 ## Expected Surface
 

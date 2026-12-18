@@ -81,16 +81,27 @@ Two deliverables, one commit per concern, tests first (R10). Each re-reads its p
 At HEAD `d9f4aa11` (origin/main; its one change since `820d9a5c` is the epic header record, #847).
 
 - OBSERVED: `LessonStore` has `claimedBy(planId)`, `retire(transaction, lessonId, retirement)` and `release(transaction, lessonId, planId)` — `pm-core/src/main/java/de/planmarshall/core/store/LessonStore.java:331, 431, 506`.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: LessonStore.java:331 claimedBy, :431 retire, :506 release hold
 - OBSERVED: the plan status codec has the member `branch_pushed_at` — `pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java:168`.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WorkflowStatusCodec.java:205 MEMBERS holds branch_pushed_at
 - OBSERVED: the queue row's `held` member carries `reason` and `at`, and its description names `prerequisite_ended` as a reason a row relies on an ended plan — `queue-row.schema.json` (`held`).
-- OBSERVED: `landing-record.schema.json` references the landing envelope and no resource holds that schema; no class holds `landings.jsonl`, the landing analysis state, or the plan mailbox; `emit-landing` is owed outside (the old epic's register D3) — `pm-core/src/main/resources/de/planmarshall/core/store/landing-record.schema.json`, `doc/plans/epic-ledger-records.adoc:19`.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: queue-row.schema.json:19-26 held{reason,at}; :21 names prerequisite_ended
+- OBSERVED: Re-grounded 2026-12-18 at `a69fa7afc` (cleanup): the landing envelope schema `landing-envelope.schema.json` exists, and so do `LandingStore` (`landings.jsonl`, `LandingStore.java:46`), `LandingRecord`, `LandingEnvelope`, `KeptLandingEnvelope` and `PlanMailbox` (PLAN-CL-81 landed); only `emit-landing` is still owed outside (`doc/plans/epic-ledger-records.adoc`, the entry left out and owed to PLAN-CL-84). A deliverable that reads the landing facts reads that store; it builds none of it.
+  - verdict: contradicted | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: landing-envelope.schema.json exists; LandingStore.java:46, PlanMailbox, LandingRecord, LandingEnvelope, KeptLandingEnvelope exist (CL-81 landed); only emit-landing is owed outside
 - OBSERVED: the landing envelope carries the plan's unplanned changes with their provenance — `doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc` (Waivers & Gaps, `## Unplanned Changes`); no overlap member exists.
-- OBSERVED: no resolver of the epic linkage exists in the three modules.
-- OBSERVED: no `ci.pr-observe` type exists in `pm-provider-ci` (`PLAN-PV-02`'s).
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: 05-finalize-review-metrics-descriptor.adoc:155,362-364; landing-envelope schema has no overlap member
+- OBSERVED: Re-grounded 2026-12-18 at `a69fa7afc` (cleanup): the resolver of the epic linkage exists: `EpicLinkage` (`pm-core/.../store/EpicLinkage.java:85-137`, `State` at `:191`: `ORCHESTRATED`, `DETACHED`, `NOT_ORCHESTRATED`, `INDETERMINATE`) with `EpicLinkageTest` (PLAN-CL-81 landed). A deliverable that needs the linkage calls it and builds no second resolver.
+  - verdict: contradicted | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: EpicLinkage.java:85-137 resolves the linkage, :191 enum State; EpicLinkageTest exists (re-read)
+- OBSERVED: Re-grounded 2026-12-18 at `a69fa7afc` (cleanup): `ci.pr-observe` exists: `CiProvider#prObserve(PullRequestRef)` and `PullRequestObservation` in `pm-provider-ci` (PLAN-PV-02 landed; `pm-provider-ci/doc/developer/provider-ci.adoc:33,195,577`). A deliverable that needs the re-observing read of a pull request uses it.
+  - verdict: contradicted | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: CiProvider declares prObserve; PullRequestObservation exists (PLAN-PV-02 landed; provider-ci.adoc:33,195,577 re-read)
 - HYPOTHESIS: the epic linkage (`orchestrated`, `detached`, `not_orchestrated`, `indeterminate`) is read from `PLAN-CL-81` deliverable 3's resolver — confirm its landed API against `doc/specification/store-schemas/02-workflow-state-store.adoc` § Origin and Epic Linkage (verify-at-outline).
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: EpicLinkage.java:191-197 State = ORCHESTRATED, DETACHED, NOT_ORCHESTRATED, INDETERMINATE
 - HYPOTHESIS: the landing facts of a shipped row are read from `PLAN-CL-81` deliverable 2's landing store, their derivation from the plan's archive and git history supplied by the caller — settle against that plan's landed code at the outline.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: LandingStore.java:46,85,109,126 append/contains/find(planId)
 - HYPOTHESIS: `PLAN-CL-43`'s follow-up record (`FollowUpRecord`, name at its outline) carries what a staged row needs (the plan it continues, the surface, the section) — confirm against that plan's landed code (verify-at-outline); a missing member is reported, not invented.
+  - verdict: unverifiable | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no Java FollowUpRecord (CL-43 not landed); only the schema and EpicQueueRow.java:368 FollowUp exist
 - Verify-first clause: `PLAN-CL-05`'s row statuses, `PLAN-CL-06`'s inbox and `PLAN-CL-08`'s `EpicNextWork` and `EpicPlanFollow` are read at the head before the deliverables are scoped; a refutation loops back to re-scope.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: EpicNextWork, EpicPlanFollow, EpicInbox, queue-row.schema.json exist
 
 ## Expected Surface
 
