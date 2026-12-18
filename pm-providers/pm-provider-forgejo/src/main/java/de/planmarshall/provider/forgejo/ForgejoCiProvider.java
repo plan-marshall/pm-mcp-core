@@ -229,33 +229,50 @@ public final class ForgejoCiProvider implements CiProvider {
         if (value.accepted()) {
             return Result.ok(MergeOutcome.accepted(value.mergeCommitSha()));
         }
-        if (headMoved(value.status(), value.reason())) {
-            return Result.ok(MergeOutcome.headMoved());
+        return Result.ok(refusalOutcome(client(pullRequest.repository()), pullRequest, value, expectedHeadSha));
+    }
+
+    /**
+     * Classifies a refused merge: a moved-head text decides without a read, the table comes next, and an unclassified
+     * {@code 409} takes one follow-up read of the pull request whose head against the expected head decides
+     * {@code head_moved}, {@code conflict} or {@code unknown} — never {@code head_moved} by status alone. An unclassified
+     * {@code 405}/{@code 422} re-reads the pull request's state, as before.
+     */
+    private static MergeOutcome refusalOutcome(ForgejoClient client, PullRequestRef pullRequest,
+            ForgejoClient.MergeAnswer answer, String expectedHeadSha) {
+        if (movedHeadText(answer.reason())) {
+            return MergeOutcome.headMoved();
         }
-        Optional<MergeRefusal> row = MergeRefusal.bySignature(PROVIDER_ID, value.status(), value.reason());
+        Optional<MergeRefusal> row = MergeRefusal.bySignature(PROVIDER_ID, answer.status(), answer.reason());
         if (row.isPresent()) {
-            return Result.ok(MergeOutcome.notMergeable(row.get()));
+            return MergeOutcome.notMergeable(row.get());
         }
-        if (AMBIGUOUS_REFUSAL_STATUSES.contains(value.status())) {
-            Result<ForgejoClient.PullRequestPayload> reread = client(pullRequest.repository())
-                    .pullRequest(pullRequest.number());
+        if (answer.status() == 409) {
+            Result<ForgejoClient.PullRequestPayload> reread = client.pullRequest(pullRequest.number());
+            if (!reread.isOk()) {
+                return MergeOutcome.notMergeable(MergeRefusal.UNKNOWN);
+            }
+            ForgejoClient.PullRequestPayload payload = Objects.requireNonNull(reread.value());
+            return payload.headSha().equals(expectedHeadSha)
+                    ? MergeOutcome.notMergeable(MergeRefusal.CONFLICT)
+                    : MergeOutcome.headMoved();
+        }
+        if (AMBIGUOUS_REFUSAL_STATUSES.contains(answer.status())) {
+            Result<ForgejoClient.PullRequestPayload> reread = client.pullRequest(pullRequest.number());
             if (reread.isOk()) {
                 PullRequest.State state = Objects.requireNonNull(reread.value()).state();
                 if (state == PullRequest.State.CLOSED) {
-                    return Result.ok(MergeOutcome.notMergeable(MergeRefusal.CLOSED));
+                    return MergeOutcome.notMergeable(MergeRefusal.CLOSED);
                 }
                 if (state == PullRequest.State.MERGED) {
-                    return Result.ok(MergeOutcome.notMergeable(MergeRefusal.MERGED));
+                    return MergeOutcome.notMergeable(MergeRefusal.MERGED);
                 }
             }
         }
-        return Result.ok(MergeOutcome.notMergeable(MergeRefusal.UNKNOWN));
+        return MergeOutcome.notMergeable(MergeRefusal.UNKNOWN);
     }
 
-    private static boolean headMoved(int status, String reason) {
-        if (status == 409) {
-            return true;
-        }
+    private static boolean movedHeadText(String reason) {
         String lowered = reason.toLowerCase(Locale.ROOT);
         return HEAD_MOVED_MARKERS.stream().anyMatch(lowered::contains);
     }

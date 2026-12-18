@@ -444,8 +444,16 @@ and no detected answer is undetermined with the outcome `ci_provider_undetermine
 each probe, supplied by the assembly from the effective provider catalogue; the shipped records carry the three built-in
 hosts. Each probe lives with its provider (`GitHubHostProbe`, `GitLabHostProbe`, `ForgejoHostProbe`), is
 unauthenticated, HTTPS only, never follows a cross-origin redirect, and needs a provider signature — never a bare
-`200`; a `401` counts as `Detected` only on a provider signature. The assembly registers the kind and calls the
-derivation (owed outside this repository).
+`200`; a `401` counts as `Detected` only on a provider signature: GitHub's version header or meta document, GitLab's
+`WWW-Authenticate` naming GitLab, the presence of an `X-Gitlab-Meta` header (a stock GitLab's `401`; its value is not
+parsed and no front-proxy header is a signature) or its version document, Forgejo's version header or `/api/swagger`
+`url`. Forgejo's version document is matched by shape alone (a JSON object whose `version` is a version string, no
+forge name checked), so a marker-free Gitea document is detected. A probe sends one unauthenticated `https` request to
+the host and port the caller names (any DNS-shaped name or IP literal, any port 1 to 65535, the port ignored by the
+host-table lookup); the answer is reduced to `Detected`, `NotThisProvider` or `Undetermined` and no response body
+leaves the probe; private addresses and ports are allowed because self-hosted forges live there, and the caller (the
+assembly) must take the host only from the operator's own configuration, never from a remote of an untrusted clone
+(module ADR 024). The assembly registers the kind and calls the derivation (owed outside this repository).
 
 *A rate limit is its own outcome.* A read the forge refuses for its rate limit is `RATE_LIMITED` with the reset
 instant of the forge's answer, and the read is not retried by itself: the consumer decides whether to wait.
@@ -725,7 +733,7 @@ corrected. The order of a forge's rows is part of the table, because the first m
 |Forgejo |405 |`required status check`, `is expected` |`checks_pending`
 |Forgejo |405 |`review required`, `approving review` |`review_required`
 |Forgejo |405, 422 |`draft` |`draft`
-|Forgejo |405, 422 |`conflict` |`conflict`
+|Forgejo |405, 409, 422 |`conflict` |`conflict`
 |Forgejo |405 |`behind` |`behind`
 |Forgejo |405, 422 |`not allowed` |`method_not_allowed`
 |Forgejo |405 |`blocked` |`blocked`
@@ -737,8 +745,11 @@ statuses.
 The Forgejo rows are assumptions (no recorded response shows them; module ADR `provider-forgejo/003`); a body text the
 rows do not match falls to `unknown`.
 
-A refusal status whose text no row matches is re-read once — unless the moved-head fast path (`409` or a marker text)
-decided it — and classified from the pull request's state: GitHub's
+A refusal status whose text no row matches is re-read once — unless the moved-head fast path (a marker text, or the
+documented `409` of GitLab's merge call) decided it — and classified from the pull request's state: Forgejo's
+unclassified `409` compares the re-read head with the expected head (`head_moved` when it moved, `conflict` when it did
+not, `unknown` when the read fails); GitLab's merge-train add does the same on its `409` and answers `unknown` for an
+unchanged head; an unclassified `405`/`422` reads the state: GitHub's
 `mergeStateStatus`, `state`, `reviewDecision` and the head commit's `statusCheckRollup` state (the observation
 document), GitLab's `detailed_merge_status` and `state`. GitLab's `422` carries no row and is never assumed a conflict:
 unless the moved-head fast path decides the refusal, the follow-up read classifies it, so `conflict` is returned only

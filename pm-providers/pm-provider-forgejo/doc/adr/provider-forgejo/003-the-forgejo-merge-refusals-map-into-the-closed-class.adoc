@@ -19,11 +19,14 @@ style) and `head_commit_id` (the expected head). Its refusals must reach the clo
 
 == Decision
 
-* The head bind travels in the merge request itself (`head_commit_id`); a `409` or a moved-head marker text answers
-  `MergeOutcome.HEAD_MOVED`, never a merge and with no follow-up read.
-* Forgejo's table rows live in `MergeRefusal` under the forge id `forgejo`: `405`/`422` conflict, `405` behind, required
-  check pending and failing, review required, draft, method not allowed and blocked; the failing-check row precedes the
-  pending row as on GitHub.
+* The head bind travels in the merge request itself (`head_commit_id`). A moved-head marker text answers
+  `MergeOutcome.HEAD_MOVED` with no follow-up read. A `409` is never `head_moved` by status alone: it takes the table
+  first (`409` conflict is `conflict`), and an unclassified `409` takes one follow-up read of the pull request, whose
+  head against the expected head decides `head_moved` (another head), `conflict` (the same head) or `unknown` (a failed
+  read). A `409` whose text carries a moved-head marker is `head_moved` before the read.
+* Forgejo's table rows live in `MergeRefusal` under the forge id `forgejo`: `405`/`422` conflict, `409` conflict, `405`
+  behind, required check pending and failing, review required, draft, method not allowed and blocked; the failing-check
+  row precedes the pending row as on GitHub.
 * A status-and-text match maps by the first matching row. An unmapped `405`/`422` takes one pull-request re-read: a
   closed pull request is `closed`, a merged one `merged`; an open one is `unknown`. Any other unmapped refusal status is
   `unknown` without a read.

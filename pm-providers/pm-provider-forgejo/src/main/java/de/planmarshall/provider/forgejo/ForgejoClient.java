@@ -536,6 +536,7 @@ public final class ForgejoClient {
      * @param status          the refusal's HTTP status; {@code 0} when accepted
      * @param reason          the refusal's text; empty when accepted
      */
+    @Builder
     public record MergeAnswer(boolean accepted, @Nullable String mergeCommitSha, int status, String reason) {
 
         /**
@@ -677,6 +678,7 @@ public final class ForgejoClient {
      * @param headRef         the head branch ({@code head.ref})
      * @param headRepository  the head repository's full name ({@code head.repo.full_name}); {@code null} when absent
      */
+    @Builder
     public record PullRequestRow(int number, PullRequest.State state, String headRef,
     @Nullable String headRepository) {
     }

@@ -169,6 +169,7 @@ public enum MergeRefusal {
         rows.add(new Row(FORGEJO, 405, "behind", BEHIND));
         rows.add(new Row(FORGEJO, 405, NOT_ALLOWED_FRAGMENT, METHOD_NOT_ALLOWED));
         rows.add(new Row(FORGEJO, 405, "blocked", BLOCKED));
+        rows.add(new Row(FORGEJO, 409, CONFLICT.wireName(), CONFLICT));
         rows.add(new Row(FORGEJO, 422, CONFLICT.wireName(), CONFLICT));
         rows.add(new Row(FORGEJO, 422, DRAFT.wireName(), DRAFT));
         rows.add(new Row(FORGEJO, 422, NOT_ALLOWED_FRAGMENT, METHOD_NOT_ALLOWED));
