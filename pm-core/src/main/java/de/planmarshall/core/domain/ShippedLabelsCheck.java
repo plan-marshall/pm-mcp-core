@@ -257,23 +257,27 @@ public class ShippedLabelsCheck {
     private static void checkProvides(String descriptor, DomainDescriptor model, Map<String, SkillOwner> owners,
             Set<String> checkedSkills, Map<String, String> provides, List<Violation> violations) {
         for (var skill : listedSkills(model)) {
-            if (!checkedSkills.add(skill)) {
-                continue;
+            if (checkedSkills.add(skill)) {
+                checkProvidesForSkill(descriptor, skill, owners, provides, violations);
             }
-            var owner = owners.get(skill);
-            var value = owner == null ? null : owner.declaration().provides();
-            if (value == null || value.isBlank()) {
-                violations.add(new Violation(descriptor, RULE_PROVIDES_MISSING,
-                        "the skill '%s' declares no provides".formatted(skill)));
-                continue;
-            }
-            var ownerName = owner.descriptor() + "/" + owner.shortName();
-            var previous = provides.putIfAbsent(value, ownerName);
-            if (previous != null) {
-                violations.add(new Violation(owner.descriptor(), RULE_PROVIDES_DUPLICATE,
-                        "the provides '%s' of skill '%s' is already held by %s".formatted(value, owner.shortName(),
-                                previous)));
-            }
+        }
+    }
+
+    private static void checkProvidesForSkill(String descriptor, String skill, Map<String, SkillOwner> owners,
+            Map<String, String> provides, List<Violation> violations) {
+        var owner = owners.get(skill);
+        var value = owner == null ? null : owner.declaration().provides();
+        if (value == null || value.isBlank()) {
+            violations.add(new Violation(descriptor, RULE_PROVIDES_MISSING,
+                    "the skill '%s' declares no provides".formatted(skill)));
+            return;
+        }
+        var ownerName = owner.descriptor() + "/" + owner.shortName();
+        var previous = provides.putIfAbsent(value, ownerName);
+        if (previous != null) {
+            violations.add(new Violation(owner.descriptor(), RULE_PROVIDES_DUPLICATE,
+                    "the provides '%s' of skill '%s' is already held by %s".formatted(value, owner.shortName(),
+                            previous)));
         }
     }
 
