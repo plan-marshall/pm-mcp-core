@@ -18,10 +18,12 @@ with the operator's user access token under the `security_events: write` permiss
 It transmits only a `SUPPRESS` finding whose `suppressReason` maps to a GitHub dismissal reason: `claim_refuted` to
 `false positive`, `rule_exception`, `generated_code` and `tool_limitation` to `won't fix`; `duplicate` is not
 transmitted, and `FIX` and `ACCEPT` transmit nothing. Before the `PATCH /repos/{owner}/{repo}/code-scanning/alerts/{n}`
-it re-reads the alert's instances with the installation-token read client and requires a complete instances read whose
-first instance lies on the finding's pull request (`refs/pull/<n>/merge` or `/head`). An alert of another reference is
-refused as `BELONGS_TO_OTHER_PR`, a failed or incomplete instances read as `PROVIDER_UNREACHABLE`, a not-enabled
-repository as `PROVIDER_REJECTED` — all without a `PATCH`. The dismissal body carries `state: dismissed`, the mapped
+it re-reads the alert's instances with the installation-token read client and requires a complete, non-empty
+instances read every instance of which lies on the finding's pull request (`refs/pull/<n>/merge` or
+`refs/pull/<n>/head`); an instance on any other reference — the base branch or another branch, in any list order —
+refuses the dismissal, because a dismissal closes the alert repository-wide and cannot be undone. An alert with an
+instance off the pull request is refused as `BELONGS_TO_OTHER_PR`, a failed or incomplete instances read as
+`PROVIDER_UNREACHABLE`, a not-enabled repository as `PROVIDER_REJECTED` — all without a `PATCH`. The dismissal body carries `state: dismissed`, the mapped
 `dismissed_reason` and a `dismissed_comment` of `plan <plan-id>: <reason>` bounded to 280 characters. `respond` delegates
 to `transmit`, which returns the `Dismissal(TransmitOutcome, TransmitReason)` record so a refused dismissal is its
 transmission outcome, never a silent success. The core `FindingResponder.respond` contract is `void`, and `FindingRegistry`
@@ -36,6 +38,9 @@ for the assembly that wires the responder (owed outside this repository), which 
   undone by this adapter.
 * *Treat an incomplete instances read as the first instance seen.* Rejected: fail-closed on an irreversible write; an
   incomplete read is not evidence the list is the whole one.
+* *Decide from the first instance alone.* Rejected (PLAN-PV-18 deliverable 1): GitHub's list order is not a
+  contract, and a dismissal is repository-wide; only every instance on the pull request's references proves the
+  alert belongs to this pull request.
 
 == Consequences
 

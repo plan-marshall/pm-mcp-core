@@ -14,19 +14,24 @@ all instances of the alert, each with its Git reference and commit.
 
 == Decision
 
-The issue set keeps an alert only when the first element of the instances list lies on the plan's pull request: a
-reference equal to `refs/pull/<number>/merge` (the reference the alerts read queries) or `refs/pull/<number>/head`.
-An alert whose first instance is on the base branch or any other reference is absent from the issue set and is not
-dismissed by the responder. The instances read is paged with the shared `Link` pagination and its completeness enters
-the completeness of `analysis.issues`; a failed instances read fails the issue read, never an empty alert set, and an
-alert list with no instances is not shown to lie on the pull request.
+The exclusion rests on positive evidence about the base branch, not on the order of GitHub's instances list. The
+adapter learns the pull request's base branch from the CI provider's observation (`PullRequestObservation.baseBranch`,
+read through `CiProvider.prObserve`) and forms the base reference `refs/heads/<baseBranch>`. An alert is excluded as
+the base branch's only when at least one instance of a complete instances read lies on that base reference; an alert
+with no instance on the base reference stays a finding of the pull request whatever its first instance (the alert
+read queries the pull request's own reference, so the instances list carries an instance on `refs/pull/<n>/merge` or
+`refs/pull/<n>/head` for a pull-request alert). The instances read is paged with the shared `Link` pagination and its
+completeness enters the completeness of `analysis.issues`; a failed instances read fails the issue read, never an
+empty alert set, and an incomplete instances read excludes no alert. A complete empty instances read for an open
+configured alert keeps the alert a finding and marks the issue read incomplete, so the status is never `passed`
+while such an alert exists.
 
 *Recorded assumptions.* No live GitHub response is captured in this repository: the fixtures under
 `src/test/resources/.../code-scanning/` are hand-authored to the wire shapes of GitHub's code scanning REST
 documentation. The read and the fixtures make these assumptions, none of them shown by a live capture:
 
-* GitHub's instances endpoint documents no ordering; the fixture fixes the order as first instance first, and the read
-  trusts that order as GitHub returns it.
+* GitHub's instances endpoint documents no ordering of the list; the decision reads every instance of the complete
+  list and never relies on the order, so the list order is not an assumption.
 * The reference spellings `refs/pull/<number>/merge` and `refs/pull/<number>/head`, and the alerts query
   `state=open&ref=...&per_page=100` and analyses query `ref=...&tool_name=...&per_page=100`, follow the REST
   documentation.
@@ -51,8 +56,9 @@ documentation. The read and the fixtures make these assumptions, none of them sh
 
 == Consequences
 
-Each configured alert of the pull request costs one instances read; a base-branch alert costs the same read and is
-excluded. Changing the assumed instances order changes the decision and must change the fixture and this ADR.
+Each configured alert of the pull request costs one instances read, plus one observation read of the pull request
+for the base branch; a base-branch alert costs the same read and is excluded by any instance on the base reference,
+not by its list position. Amended by PLAN-PV-18 deliverable 1 (operator decision of 2026-12-18).
 
 == Source
 

@@ -410,10 +410,13 @@ empty complete list. A page that is not a JSON array, or an alert, instance or a
 commit and the error member for an analysis), is `FAILED`; an alert without a `tool.name` cannot be matched to the
 configured tools and is also `FAILED`.
 
-*Issues.* `analysis.issues` reads the alerts of the pull request's reference for the configured tools and keeps only
-alerts whose first instance lies on the pull request
-(`refs/pull/<n>/merge` or `refs/pull/<n>/head`); a base-branch alert and an unconfigured tool's alert are absent from
-the issue set. Each kept alert becomes a finding of the source `analysis` and the provider `github-code-scanning`:
+*Issues.* `analysis.issues` reads the alerts of the pull request's reference for the configured tools, learns the
+pull request's base branch from the CI provider's observation (`PullRequestObservation.baseBranch`) and excludes an
+alert only when at least one instance of a complete instances read lies on the base reference
+(`refs/heads/<baseBranch>`); an alert with no instance on the base reference stays a finding whatever its first
+instance, and an unconfigured tool's alert is absent from the issue set. A complete empty instances read for an open
+configured alert keeps the alert a finding and marks the issue read incomplete, so the status is never `passed`
+while such an alert exists. Each kept alert becomes a finding of the source `analysis` and the provider `github-code-scanning`:
 `ruleId` is `<tool>/<rule id>`, `providerRef.prNumber` the pull request and `providerRef.issueKey` the alert number
 (so `findingId` is `F-<alert number>` and a re-run that keeps the alert number returns the same finding), `filePath`
 and `line` the most recent instance's path and start line, and `severity` mapped from the security severity
@@ -422,14 +425,16 @@ and `line` the most recent instance's path and start line, and `severity` mapped
 summary and the rule's help the body: the finding's untrusted text fields, which the server's screening that precedes
 any model covers; the provider fabricates no screen verdict (the server writes `batch_id` and `screen`).
 
-*Status.* `analysis.status` reads the analyses of the head commit for every configured tool. An analysis that reports
-errors makes the status `undecidable`, naming the tool in `analysis_ref`; so does a repository without code scanning
-enabled (`code-scanning-not-enabled`). A tool with no analysis of the head commit keeps the status `running` until
-`CiProvider.checks` answers a complete read whose checks all completed; a read that is incomplete is never CI complete.
-Once CI completed, a missing tool makes the status `undecidable` naming the tool in `analysis_ref`
-(`missing-analysis:<tool>`), never `passed`. With every tool reported and the issue read complete, an open issue makes
-the status `findings` with a measured count and a zero count makes it `passed`; an incomplete issue read is
-`undecidable`. The provider never answers `not_run`.
+*Status.* `analysis.status` reads the analyses of the head commit for every configured tool; an analysis counts as
+that tool's report only when its `tool` names the configured tool. An analysis that reports errors makes the status
+`undecidable`, naming the tool in `analysis_ref`; so does a repository without code scanning enabled
+(`code-scanning-not-enabled`). A tool with no analysis of the head commit keeps the status `running` until
+`CiProvider.checks` answers a complete read that holds at least one check and whose checks all completed; a read that
+is incomplete, or a complete read holding no check at all, is never CI complete. Once CI is complete with checks
+present, a missing tool makes the status `undecidable` naming the tool in `analysis_ref` (`missing-analysis:<tool>`),
+never `passed`. With every tool reported and the issue read complete, an open issue makes the status `findings` with a
+measured count and a zero count makes it `passed`; an incomplete issue read is `undecidable`. The provider never
+answers `not_run`.
 
 === The Dismissal
 
@@ -441,10 +446,10 @@ GitHub code scanning alert dismissal carrying the plan id and the reason: `claim
 through the writer client authenticated with the operator's user access token and the permission set
 `GitHubOperation.CODE_SCANNING_DISMISS` (`security_events: write`); every read uses the read client's installation token
 and `GitHubOperation.CODE_SCANNING_READ`. A dismissal closes the alert for the whole repository, so before sending,
-the adapter re-reads the alert's instances with the read client and dismisses only an alert whose first instance lies
-on the finding's pull request (`refs/pull/<n>/merge` or `/head`); any other first instance is refused as
-`BELONGS_TO_OTHER_PR` without a request, and a failed, incomplete or not-enabled instances read refuses the dismissal
-too. The dismissal comment is `plan <plan-id>: <reason>`, bounded to GitHub's 280 characters. The void
+the adapter re-reads the alert's instances with the read client and dismisses only an alert whose complete, non-empty
+instances read has every instance on the finding's pull request (`refs/pull/<n>/merge` or `/head`); an instance on any
+other reference (the base branch or another branch, in either list order) is refused as `BELONGS_TO_OTHER_PR` without
+a request, and a failed, incomplete or not-enabled instances read refuses the dismissal too. The dismissal comment is `plan <plan-id>: <reason>`, bounded to GitHub's 280 characters. The void
 `FindingResponder.respond` delegates to `GitHubCodeScanningProvider.transmit`, which answers the `Dismissal(outcome,
 reason)` record: `SENT` with no reason on acceptance, `NOT_SENT` or `SKIPPED_NO_ADDRESS` with the closed
 `TransmitReason` otherwise — a refused dismissal is its transmit outcome, never a silent success.
@@ -453,8 +458,8 @@ reason)` record: `SENT` with no reason on acceptance, `NOT_SENT` or `SKIPPED_NO_
 link:../adr/provider-github/003-a-configured-tool-that-did-not-report-is-never-clean.adoc[003] (the status rules),
 link:../adr/provider-github/004-the-severity-map-follows-the-security-severity-then-the-rule-level.adoc[004] (the
 severity map),
-link:../adr/provider-github/005-the-base-branch-exclusion-reads-the-first-instance.adoc[005] (the first-instance
-exclusion and its recorded assumptions),
+link:../adr/provider-github/005-the-base-branch-exclusion-reads-the-first-instance.adoc[005] (the positive-evidence
+base-branch exclusion and its recorded assumptions),
 link:../adr/provider-github/006-the-rule-id-carrier-is-the-findings-rule-id-member.adoc[006] (the rule id carrier) and
 link:../adr/provider-github/007-the-dismissal-is-refused-unless-the-first-instance-is-on-the-pull-request.adoc[007]
 (the dismissal rule).
@@ -530,14 +535,16 @@ comment-endpoint rule, the code scanning read's `security_events: read` without 
 `security_events: write`.
 link:{test}/GitHubCodeScanningProviderTest.java[`GitHubCodeScanningProviderTest`]:: the code scanning fixture of two
 tools (hand-authored to the REST documentation wire shapes; no live capture) over the mock GitHub API: the missing
-tool's `undecidable` after CI completed and the `running` status
-while CI is in progress or the check read incomplete, the passed and findings controls, the severity map, the
-base-branch exclusion, the ignored unconfigured tool, the second poll without a duplicate, analysis errors, code
-scanning not enabled, and the dismissal scenarios of `== The GitHub Code Scanning Provider`.
+tool's `undecidable` after CI completed with a check and the `running` status while CI is in progress, the check read
+is incomplete or the complete read holds no check, an analysis of another tool, the passed and findings controls, the
+severity map, the positive-evidence base-branch exclusion in both instance list orders, the alert with an empty
+instances list never passed, the PM-WATCH-PHASE-120 scenario, the ignored unconfigured tool, the second poll without a
+duplicate, analysis errors, code scanning not enabled, and the dismissal scenarios (every instance on the pull request,
+refused in both orders for an off-pull-request instance) of `== The GitHub Code Scanning Provider`.
 link:{test}/GitHubClientTest.java[`GitHubClientTest`] among them the code scanning reads: the recorded-shape alerts of
-two tools and an unconfigured tool, the instances in GitHub's order, the analyses and their error member, the refusals of
-a response without a required member, the distinction of code scanning not enabled from no alerts, and a page cap
-reported incomplete.
+two tools and an unconfigured tool, the instances carrying their references, the analyses and their error member, the
+refusals of a response without a required member, the distinction of code scanning not enabled from no alerts, and a
+page cap reported incomplete.
 
 == Pitfalls
 
