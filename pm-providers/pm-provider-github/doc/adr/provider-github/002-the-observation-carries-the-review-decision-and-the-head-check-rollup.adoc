@@ -33,9 +33,10 @@ and is deferred to a later plan).
 
 The document also selects the check rollup's contexts (`contexts(first: 100)` with `pageInfo { hasNextPage }`) and each
 context's `isRequired(pullRequestNumber: $number)` flag on the `CheckRun` and `StatusContext` inline fragments, read into
-`ObservationPayload.requiredChecks()`. A source that does not name every check's required flag — absent contexts, a
-truncated page (`hasNextPage: true`), a node without `isRequired`, a context kind the read does not know, or a required
-check without its status or conclusion — reads as `null`, never as a guessed list (PLAN-PV-18 deliverable 6).
+`ObservationPayload.requiredCheckPending()` and `ObservationPayload.requiredCheckFailed()`. A source that does not
+name every check's required flag — absent contexts, a truncated page (`hasNextPage: true`), a node without
+`isRequired`, a context kind the read does not know, or a required check without its status or conclusion — reads both
+as `null`, never as a guessed value (PLAN-PV-18 deliverable 6).
 
 Inside the single follow-up read, a `BLOCKED` merge state is classified from the required checks of the head, never from
 the aggregate rollup state alone: a `REVIEW_REQUIRED` review decision is `review_required`; `checks_pending` only when a
@@ -65,8 +66,9 @@ rule of ADR `provider-ci/017` holds.
 
 == Consequences
 
-* Each observation answer is read into extra nullable fields (`reviewDecision`, `statusCheckRollupState` and
-  `requiredChecks`); the consumer-visible members of `ci.pr-observe` are unchanged and never read the new fields.
+* Each observation answer is read into extra nullable fields (`reviewDecision`, `statusCheckRollupState`,
+  `requiredCheckPending` and `requiredCheckFailed`); the consumer-visible members of `ci.pr-observe` are unchanged and
+  never read the new fields.
 * A missing `reviewDecision`, a missing `statusCheckRollup` state and a source that does not name the required checks
   leave the BLOCKED classification `blocked`, never a pending or failing class; only a required check's own pending,
   expected, failed or errored state names `checks_pending` or `checks_failed`.

@@ -1130,10 +1130,14 @@ class GitHubClientTest {
             var failed = client.pullRequestObservation(owner, repository, number()).value();
 
             assertAll("the required checks",
-                    () -> assertEquals(new GitHubClient.RequiredChecks(true, false),
-                            pending.requiredChecks(), "a required pending check is read as pending"),
-                    () -> assertEquals(new GitHubClient.RequiredChecks(false, true),
-                            failed.requiredChecks(), "a required failed check is read as failed"));
+                    () -> assertEquals(Boolean.TRUE, pending.requiredCheckPending(),
+                            "a required pending check is read as pending"),
+                    () -> assertEquals(Boolean.FALSE, pending.requiredCheckFailed(),
+                            "a pending required check is not failed"),
+                    () -> assertEquals(Boolean.FALSE, failed.requiredCheckPending(),
+                            "a failed required check is not pending"),
+                    () -> assertEquals(Boolean.TRUE, failed.requiredCheckFailed(),
+                            "a required failed check is read as failed"));
         }
 
         @Test
@@ -1159,12 +1163,26 @@ class GitHubClientTest {
             var noContexts = client.pullRequestObservation(owner, repository, number()).value();
 
             assertAll("the unnamed required checks",
-                    () -> assertNull(truncated.requiredChecks(), "a truncated context page names no required checks"),
-                    () -> assertNull(missingFlag.requiredChecks(), "an absent required flag names no required checks"),
-                    () -> assertNull(unknownKind.requiredChecks(), "an unknown context kind names no required checks"),
-                    () -> assertNull(missingConclusion.requiredChecks(),
-                            "a completed check without conclusion names none"),
-                    () -> assertNull(noContexts.requiredChecks(), "an absent contexts block names no required checks"));
+                    () -> assertNull(truncated.requiredCheckPending(),
+                            "a truncated context page names no required checks"),
+                    () -> assertNull(truncated.requiredCheckFailed(),
+                            "a truncated page names no failed required check"),
+                    () -> assertNull(missingFlag.requiredCheckPending(),
+                            "an absent required flag names no required checks"),
+                    () -> assertNull(missingFlag.requiredCheckFailed(),
+                            "an absent flag names no failed required check"),
+                    () -> assertNull(unknownKind.requiredCheckPending(),
+                            "an unknown context kind names no required checks"),
+                    () -> assertNull(unknownKind.requiredCheckFailed(),
+                            "an unknown kind names no failed required check"),
+                    () -> assertNull(missingConclusion.requiredCheckPending(),
+                            "a completed check without conclusion is unnamed"),
+                    () -> assertNull(missingConclusion.requiredCheckFailed(),
+                            "a missing conclusion names no failed check"),
+                    () -> assertNull(noContexts.requiredCheckPending(),
+                            "an absent contexts block names no required checks"),
+                    () -> assertNull(noContexts.requiredCheckFailed(),
+                            "an absent contexts block names no failed check"));
         }
 
         @Test

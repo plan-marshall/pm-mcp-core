@@ -976,14 +976,15 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
         if ("REVIEW_REQUIRED".equals(payload.reviewDecision())) {
             return MergeRefusal.REVIEW_REQUIRED;
         }
-        var required = payload.requiredChecks();
-        if (required == null) {
+        var pending = payload.requiredCheckPending();
+        var failed = payload.requiredCheckFailed();
+        if (pending == null || failed == null) {
             return MergeRefusal.BLOCKED;
         }
-        if (required.pending()) {
+        if (Boolean.TRUE.equals(pending)) {
             return MergeRefusal.CHECKS_PENDING;
         }
-        if (required.failed()) {
+        if (Boolean.TRUE.equals(failed)) {
             return MergeRefusal.CHECKS_FAILED;
         }
         return MergeRefusal.BLOCKED;

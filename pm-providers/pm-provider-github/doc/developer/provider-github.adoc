@@ -220,9 +220,10 @@ identity whose token authors every write. `Identity` carries both and no separat
   ADR 015]); the review decision and required checks feed the refusal reading and are never read by `ci.pr-observe`
   (module
   link:../adr/provider-github/002-the-observation-carries-the-review-decision-and-the-head-check-rollup.adoc[ADR 002]).
-  `ObservationPayload.requiredChecks()` is `null` when the answer does not name the required checks (absent contexts,
-  `hasNextPage: true`, a node without `isRequired`, an unknown context kind, or a required check without its status or
-  conclusion); the `isRequired` GraphQL field is the recorded assumption owed to the assembly's live run. The document is pinned by `GitHubClientTest` (deleting the
+  `ObservationPayload.requiredCheckPending()` and `requiredCheckFailed()` are `null` when the answer does not name
+  the required checks (absent contexts, `hasNextPage: true`, a node without `isRequired`, an unknown context kind, or a
+  required check without its status or conclusion); the `isRequired` GraphQL field is the recorded assumption owed to
+  the assembly's live run. The document is pinned by `GitHubClientTest` (deleting the
   review decision, rollup, contexts or `isRequired` selection turns the test red) and the request carries them. The
   operation's credential needs `checks: read` and `statuses: read`; without them `ci.pr-observe` and every follow-up
   read fail, not only the refusal reading. A body without the state, the base ref or the head commit is `FAILED`; a

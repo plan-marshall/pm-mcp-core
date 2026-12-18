@@ -153,6 +153,8 @@ public final class GitHubClient {
     private static final String JSON_FALSE = "false";
     private static final String CHECK_RUN = "CheckRun";
     private static final String STATUS_CONTEXT = "StatusContext";
+    private static final int REQUIRED_PENDING = 1;
+    private static final int REQUIRED_FAILED = 2;
 
     static final String REVIEW_THREADS = document("review-threads");
     static final String RESOLVE_REVIEW_THREAD = document("resolve-review-thread");
@@ -288,17 +290,6 @@ public final class GitHubClient {
     }
 
     /**
-     * The required checks of the head commit's check rollup, read from each context's
-     * {@code isRequired(pullRequestNumber:)} flag: whether at least one required check is pending or expected and
-     * whether at least one required check failed or errored.
-     *
-     * @param pending whether at least one required check is pending or expected
-     * @param failed  whether at least one required check failed or errored
-     */
-    public record RequiredChecks(boolean pending, boolean failed) {
-    }
-
-    /**
      * One pull-request observation read: the fields of the GraphQL observation document, which the REST pull-request
      * read does not carry.
      *
@@ -315,16 +306,18 @@ public final class GitHubClient {
      * @param statusCheckRollupState the combined status of the head commit's check rollup ({@code PENDING},
      *                             {@code EXPECTED}, {@code SUCCESS}, {@code FAILURE} or {@code ERROR});
      *                             {@code null} when the answer carries none
-     * @param requiredChecks       the required checks of the head commit's check rollup; {@code null} when the answer
-     *                             does not name the required checks (no contexts, an absent or truncated required flag
-     *                             list, a context kind the read does not know, or a required check without its status
-     *                             or conclusion)
+     * @param requiredCheckPending whether at least one required check of the head commit is pending or expected;
+     *                             {@code null} when the answer does not name the required checks
+     * @param requiredCheckFailed  whether at least one required check of the head commit failed or errored;
+     *                             {@code null} when the answer does not name the required checks (no contexts, an
+     *                             absent or truncated required flag list, a context kind the read does not know, or
+     *                             a required check without its status or conclusion)
      */
     @Builder
     public record ObservationPayload(PullRequest.State state, String baseBranch, String headSha,
     @Nullable String mergeStateStatus, boolean inMergeQueue, @Nullable String mergeCommitSha,
     @Nullable String reviewDecision, @Nullable String statusCheckRollupState,
-    @Nullable RequiredChecks requiredChecks) {
+    @Nullable Boolean requiredCheckPending, @Nullable Boolean requiredCheckFailed) {
 
         /**
          * @return the merge commit; empty unless the pull request is merged
@@ -591,8 +584,9 @@ public final class GitHubClient {
     /**
      * Reads one pull request for the observation ({@code ci.pr-observe}) through the fixed GraphQL document: its
      * state, the base ref, the head commit, GitHub's merge state, the review decision, the head commit's check rollup
-     * state with its contexts and each context's required flag (read into {@link RequiredChecks}; {@code null} when
-     * the source does not name them), its merge-queue entry and its merge commit. The REST pull-request read carries
+     * state with its contexts and each context's required flag (read into {@code requiredCheckPending} and
+     * {@code requiredCheckFailed}; {@code null} when the source does not name them), its merge-queue entry and its
+     * merge commit. The REST pull-request read carries
      * neither the merge state nor the queue entry, which is why the observation is GraphQL (module ADR
      * {@code provider-ci/015}).
      *
@@ -637,48 +631,36 @@ public final class GitHubClient {
                 .orElse(null);
         @Nullable String statusCheckRollupState = rollup == null ? null
                 : Json.string(rollup, STATE).filter(value -> !value.isBlank()).orElse(null);
-        Optional<RequiredChecks> requiredChecks = requiredChecksOf(rollup);
+        Optional<Integer> requiredFlags = requiredChecksOf(rollup);
+        @Nullable Boolean requiredPending = requiredFlags.map(mask -> (mask & REQUIRED_PENDING) != 0).orElse(null);
+        @Nullable Boolean requiredFailed = requiredFlags.map(mask -> (mask & REQUIRED_FAILED) != 0).orElse(null);
         return Result.ok(ObservationPayload.builder().state(state.get()).baseBranch(baseBranch.get())
                 .headSha(headSha.get()).mergeStateStatus(mergeStateStatus)
                 .inMergeQueue(Json.at(pullRequest, "mergeQueueEntry").isPresent()).mergeCommitSha(mergeCommitSha)
                 .reviewDecision(reviewDecision).statusCheckRollupState(statusCheckRollupState)
-                .requiredChecks(requiredChecks.orElse(null)).build());
+                .requiredCheckPending(requiredPending).requiredCheckFailed(requiredFailed).build());
     }
 
     /**
-     * Reads the required checks of the head commit's check rollup from its contexts: a source that does not name every
-     * check's required flag — an absent contexts connection, a truncated page ({@code hasNextPage: true}), a node
-     * without {@code isRequired}, a context kind the read does not know, or a required check without its status or
-     * conclusion — is empty, never a guessed list.
+     * Reads the required checks of the head commit's check rollup from its contexts into a flag mask: empty when the
+     * source does not name every check's required flag — an absent contexts connection, a truncated page
+     * ({@code hasNextPage: true}), a node without {@code isRequired}, a context kind the read does not know, or a
+     * required check without its status or conclusion — never a guessed list.
      */
-    private static Optional<RequiredChecks> requiredChecksOf(@Nullable Object rollup) {
+    private static Optional<Integer> requiredChecksOf(@Nullable Object rollup) {
         Optional<List<?>> nodes = contextNodes(rollup);
         if (nodes.isEmpty()) {
             return Optional.empty();
         }
-        boolean pending = false;
-        boolean failed = false;
+        int mask = 0;
         for (Object node : nodes.get()) {
-            String required = Json.string(node, "isRequired").orElse("");
-            if (!JSON_TRUE.equals(required) && !JSON_FALSE.equals(required)) {
+            int flag = requiredNodeFlag(node);
+            if (flag < 0) {
                 return Optional.empty();
             }
-            String type = Json.string(node, "__typename").orElse("");
-            if (!CHECK_RUN.equals(type) && !STATUS_CONTEXT.equals(type)) {
-                return Optional.empty();
-            }
-            if (JSON_FALSE.equals(required)) {
-                continue;
-            }
-            Optional<RequiredChecks> state = CHECK_RUN.equals(type) ? requiredCheckRun(node)
-                    : requiredStatusContext(node);
-            if (state.isEmpty()) {
-                return Optional.empty();
-            }
-            pending = pending || state.get().pending();
-            failed = failed || state.get().failed();
+            mask |= flag;
         }
-        return Optional.of(new RequiredChecks(pending, failed));
+        return Optional.of(mask);
     }
 
     private static Optional<List<?>> contextNodes(@Nullable Object rollup) {
@@ -691,29 +673,45 @@ public final class GitHubClient {
                 : Optional.empty();
     }
 
-    private static Optional<RequiredChecks> requiredCheckRun(Object node) {
+    private static int requiredNodeFlag(Object node) {
+        String required = Json.string(node, "isRequired").orElse("");
+        if (!JSON_TRUE.equals(required) && !JSON_FALSE.equals(required)) {
+            return -1;
+        }
+        String type = Json.string(node, "__typename").orElse("");
+        if (!CHECK_RUN.equals(type) && !STATUS_CONTEXT.equals(type)) {
+            return -1;
+        }
+        if (JSON_FALSE.equals(required)) {
+            return 0;
+        }
+        return CHECK_RUN.equals(type) ? requiredCheckRunFlag(node) : requiredStatusContextFlag(node);
+    }
+
+    private static int requiredCheckRunFlag(Object node) {
         String status = Json.string(node, STATUS).orElse("");
         if (status.isBlank()) {
-            return Optional.empty();
+            return -1;
         }
         if (!"COMPLETED".equals(status)) {
-            return Optional.of(new RequiredChecks(true, false));
+            return REQUIRED_PENDING;
         }
         String conclusion = Json.string(node, "conclusion").orElse("");
         if (conclusion.isBlank()) {
-            return Optional.empty();
+            return -1;
         }
-        return Optional.of(new RequiredChecks(false, FAILED_CHECK_RUN_CONCLUSIONS.contains(conclusion)));
+        return FAILED_CHECK_RUN_CONCLUSIONS.contains(conclusion) ? REQUIRED_FAILED : 0;
     }
 
-    private static Optional<RequiredChecks> requiredStatusContext(Object node) {
+    private static int requiredStatusContextFlag(Object node) {
         String state = Json.string(node, STATE).orElse("");
         if (state.isBlank()) {
-            return Optional.empty();
+            return -1;
         }
-        boolean pending = "PENDING".equals(state) || "EXPECTED".equals(state);
-        boolean failed = "FAILURE".equals(state) || "ERROR".equals(state);
-        return Optional.of(new RequiredChecks(pending, failed));
+        if ("PENDING".equals(state) || "EXPECTED".equals(state)) {
+            return REQUIRED_PENDING;
+        }
+        return "FAILURE".equals(state) || "ERROR".equals(state) ? REQUIRED_FAILED : 0;
     }
 
     /**
