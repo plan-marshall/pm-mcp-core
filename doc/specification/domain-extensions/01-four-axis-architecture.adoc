@@ -129,7 +129,9 @@ inside the roots, an unparseable path, a `..` after a missing component and a pa
 `link&#58;README.md/x[]` stay the error `asciidoc.target` (the `xref:` forms the error `asciidoc.xref` for a missing
 document). A denied filesystem probe (`PROBE_DENIED`) carries where the probe was refused: inside the roots the error
 `asciidoc.target` with its own message naming the target as written and never the refused path, outside the roots the
-warning `asciidoc.target-outside-roots`. A symlink loop or an over-long name (`CANONICALIZATION_FAILED`) names the
+warning `asciidoc.target-outside-roots`. The roots classification of a refused path comes from the confinement's own
+probe, never from a second walk or a normalisation before the roots test; a refusal whose location cannot be
+classified is the error `asciidoc.target` saying so. A symlink loop or an over-long name (`CANONICALIZATION_FAILED`) names the
 reason (the name or the loop) in its message; inside the roots the error `asciidoc.target` (the `xref:` forms
 `asciidoc.xref`), outside the roots the warning `asciidoc.target-outside-roots`. The anchor id forms the checker accepts are explicit `[#id]`, `[[id]]` and `anchor:id[]`, besides the
 heading-derived id, which it derives as Asciidoctor does: lower case, every character outside letters, marks

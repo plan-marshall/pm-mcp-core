@@ -21,6 +21,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -584,6 +585,26 @@ class PathConfinementTest {
             Files.createSymbolicLink(root.resolve("loop-b"), root.resolve("loop-a"));
 
             assertRejected(Reason.CANONICALIZATION_FAILED, confine("loop-a"));
+        }
+
+        @Test
+        @DisplayName("falls back to the neutral failure class for an unknown message")
+        void unknownFailureMessageFallsBackToOther() {
+            var denied = root.resolve("README.md");
+
+            var detailed = PathConfinement.confineDetailed(roots, "README.md", path -> {
+                if (path.normalize().equals(denied.normalize())) {
+                    throw new FileSystemException(path.toString(), null, "disconnected volume");
+                }
+                return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            });
+            var rejected = assertInstanceOf(Rejected.class, detailed.outcome(), "The probe failure is refused");
+
+            assertAll("The unknown failure class",
+                    () -> assertEquals(Reason.CANONICALIZATION_FAILED, rejected.reason(),
+                            "An I/O failure is a canonicalization failure"),
+                    () -> assertEquals(PathConfinement.CanonicalizationFailure.OTHER, detailed.failure(),
+                            "An unknown message falls back to OTHER"));
         }
     }
 

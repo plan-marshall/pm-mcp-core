@@ -3785,6 +3785,16 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/ConfinementOutcome.java
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/PathConfinementTest.java[PathConfinementTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocLinkCheckerTest.java[AsciidocLinkCheckerTest]
 
+Implementation (PLAN-AR-21: `PathConfinement.Detailed` classifies a refused path — the canonical deepest resolvable
+ancestor and whether it lies under the roots — through its probe seam by binary search without normalising the path
+before the roots test; the checker's ancestor walk is gone, an unlocated refusal is the error `asciidoc.target`
+saying so, and the real-filesystem EACCES chain has a test again):
+link:../pm-core/src/main/java/de/planmarshall/core/store/PathConfinement.java[PathConfinement],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocLinkChecker.java[AsciidocLinkChecker]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/PathConfinementTest.java[PathConfinementTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocLinkCheckerTest.java[AsciidocLinkCheckerTest]
+
 Implementation (the four granted provider reads, as far as a provider module carries them: the target of a read is a
 checked `GrantedTarget`, a repository of another origin is refused before anything is sent, a repository-file path with
 a segment outside the repository is refused before anything is sent, and a directory, a symbolic link and a submodule

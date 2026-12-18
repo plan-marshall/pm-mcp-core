@@ -75,6 +75,16 @@ warning every outside target receives
 `ConfinementOutcome.Reason.PROBE_DENIED` is the last constant of the enum (ordinals are not part of the contract);
 consumers outside this repository in `plan-marshall/plan-marshall-mcp` are owed a recompile (R24) for that enum change.
 
+`PathConfinement.Detailed` carries the classification of a refused path — the canonical deepest resolvable ancestor
+and whether it lies under the roots — derived through the same probe seam the confinement uses, by binary search
+over the path's components (O(log N) probes rather than one filesystem call per ancestor). The classification never
+normalises the refused path before the roots test, so a symlink followed by `..` is classified where the operating
+system resolves it, and the checker never walks or existence-checks a refused path again (PLAN-AR-21). A refused
+probe or canonicalization failure whose location cannot be established is the error `asciidoc.target` saying that
+the refused path has no location, never read as inside the roots. The canonicalization failure class derived from
+the JDK or operating-system message is best effort; a message matching no known class falls back to
+`CanonicalizationFailure.OTHER`, whose neutral phrase is "the path cannot be resolved".
+
 The hardening decisions of PLAN-AR-16 and PLAN-AR-17 are:
 
 * *One block tracker.* The link checker and the formatter share `BlockTracker`. A delimiter starts in column 0; an

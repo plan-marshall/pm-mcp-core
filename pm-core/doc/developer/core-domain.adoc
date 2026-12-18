@@ -464,10 +464,16 @@ path, a `..` after a missing component and a path through a regular file such as
 (`PROBE_DENIED`) carries the refused path through `PathConfinement.confineDetailed`: inside the roots it is the error
 `asciidoc.target` with its own "cannot be read inside the project root: the filesystem probe was denied" message,
 naming the target as written and never the refused path, outside the roots the warning `asciidoc.target-outside-roots`.
-A symlink loop or an over-long name
+The roots classification comes from `PathConfinement.Detailed.classification`: the canonical deepest resolvable
+ancestor and whether it lies under the roots, found by binary search through the confinement's probe seam, never by
+normalising the path before the roots test and never by a second ancestor walk in the checker. A refused probe or
+canonicalization failure whose location cannot be classified is the error `asciidoc.target` saying that the refused
+path has no location, never read as inside the roots. A symlink loop or an over-long name
 (`CANONICALIZATION_FAILED`) names the reason (the name or the loop) in its message: inside the roots the error
 `asciidoc.target` (the `xref:` forms `asciidoc.xref`), outside the roots the warning
-`asciidoc.target-outside-roots`. Every `ConfinementOutcome.Reason` and the checker's answer:
+`asciidoc.target-outside-roots`; the failure class comes best effort from the JDK or operating-system message and a
+message matching no known class falls back to `OTHER` with the neutral phrase "the path cannot be resolved". Every
+`ConfinementOutcome.Reason` and the checker's answer:
 
 [cols="1,3,2",options="header"]
 |===

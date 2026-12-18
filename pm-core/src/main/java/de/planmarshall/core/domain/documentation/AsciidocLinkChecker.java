@@ -12,9 +12,7 @@ package de.planmarshall.core.domain.documentation;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -41,6 +39,7 @@ import de.planmarshall.core.store.ConfinementOutcome.Reason;
 import de.planmarshall.core.store.ConfinementOutcome.Rejected;
 import de.planmarshall.core.store.PathConfinement;
 import de.planmarshall.core.store.PathConfinement.CanonicalizationFailure;
+import de.planmarshall.core.store.PathConfinement.Classification;
 import de.planmarshall.core.store.WorkspaceRoots;
 
 /**
@@ -57,10 +56,14 @@ import de.planmarshall.core.store.WorkspaceRoots;
  * {@link BoundedDocumentRead} confined by {@code PathConfinement}, never through a path check of this class. A target
  * refused because it lies outside the roots, or a denied filesystem probe outside the roots, is reported as the
  * warning {@code asciidoc.target-outside-roots} and never opened or existence-checked after the refusal — a file target
- * of {@code xref:} or {@code <<file.adoc#id>>} refused the same way is that warning too, its anchor not checked. An
+ * of {@code xref:} or {@code <<file.adoc#id>>} refused the same way is that warning too, its anchor not checked. The
+ * roots classification of a refused path is read from {@code PathConfinement.Detailed.classification()} with no
+ * second walk here. An
  * in-root denied probe is the error {@code asciidoc.target} with its own denied-probe message; a canonicalization
  * failure (a name too long, a symlink loop) names its reason, as an error inside the roots and as the outside-roots
- * warning outside them; an unparseable path or a {@code ..} after a missing component stays the target error. Every
+ * warning outside them; a refused probe or canonicalization failure whose location cannot be classified is the error
+ * {@code asciidoc.target} saying that the refused path has no location, never read as inside the roots; an unparseable
+ * path or a {@code ..} after a missing component stays the target error. Every
  * finding
  * message passes {@link DiagnosticText}, so it is single-line and bounded. The checker starts no process, changes no
  * file and opens no connection; the outbound-call guard {@code OutboundCallsArchTest} of {@code pm-runtime} proves the
@@ -143,23 +146,30 @@ public final class AsciidocLinkChecker {
     private record AttributeEntry(String name, String value, boolean unset) {
     }
 
+    private enum Location {INSIDE_ROOTS, OUTSIDE_ROOTS, UNLOCATED}
+
     @Builder
-    private record Resolution(@Nullable Path path, @Nullable Reason reason, boolean insideRoots,
+    private record Resolution(@Nullable Path path, @Nullable Reason reason, Location location,
     @Nullable CanonicalizationFailure failure) {
 
         private static Resolution confined(Path path) {
-            return new Resolution(path, null, true, null);
+            return new Resolution(path, null, Location.UNLOCATED, null);
         }
 
-        private static Resolution rejected(Reason reason, boolean insideRoots,
+        private static Resolution rejected(Reason reason, Location location,
                 @Nullable CanonicalizationFailure failure) {
-            return new Resolution(null, reason, insideRoots, failure);
+            return new Resolution(null, reason, location, failure);
         }
 
         private boolean outsideRoots() {
             return reason == Reason.OUTSIDE_WORKSPACE
-                    || reason == Reason.PROBE_DENIED && !insideRoots
-                    || reason == Reason.CANONICALIZATION_FAILED && !insideRoots;
+                    || reason == Reason.PROBE_DENIED && location == Location.OUTSIDE_ROOTS
+                    || reason == Reason.CANONICALIZATION_FAILED && location == Location.OUTSIDE_ROOTS;
+        }
+
+        private boolean unlocated() {
+            return location == Location.UNLOCATED
+                    && (reason == Reason.PROBE_DENIED || reason == Reason.CANONICALIZATION_FAILED);
         }
     }
 
@@ -304,6 +314,12 @@ public final class AsciidocLinkChecker {
                     + namedTarget(token)
                     : "xref target '" + token + "' is outside the project roots";
             addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS, message);
+            return;
+        }
+        if (resolved.unlocated()) {
+            addFinding(scan, line, Severity.ERROR, RULE_TARGET,
+                    "xref target cannot be classified inside or outside the project root: "
+                            + "the refused path has no location" + namedTarget(token));
             return;
         }
         if (resolved.reason() == Reason.PROBE_DENIED) {
@@ -493,6 +509,10 @@ public final class AsciidocLinkChecker {
                     + namedTarget(token)
                     : kind + TARGET_QUOTED + token + "' is outside the project roots";
             addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS, message);
+        } else if (resolved.unlocated()) {
+            addFinding(scan, line, Severity.ERROR, RULE_TARGET,
+                    kind + " target cannot be classified inside or outside the project root: "
+                            + "the refused path has no location" + namedTarget(token));
         } else if (resolved.reason() == Reason.PROBE_DENIED) {
             addFinding(scan, line, Severity.ERROR, RULE_TARGET,
                     kind + " target cannot be read inside the project root: the filesystem probe was denied"
@@ -582,65 +602,19 @@ public final class AsciidocLinkChecker {
                 return Resolution.confined(path);
             }
             if (detail.outcome() instanceof Rejected(var reason)) {
-                return Resolution.rejected(reason, isInsideRoots(scan.roots(), detail.refusedAt()),
-                        detail.failure());
+                return Resolution.rejected(reason, location(detail.classification()), detail.failure());
             }
-            return Resolution.rejected(Reason.CANONICALIZATION_FAILED, false, null);
+            return Resolution.rejected(Reason.CANONICALIZATION_FAILED, Location.UNLOCATED, null);
         } catch (InvalidPathException _) {
-            return Resolution.rejected(Reason.UNPARSEABLE_PATH, false, null);
+            return Resolution.rejected(Reason.UNPARSEABLE_PATH, Location.UNLOCATED, null);
         }
     }
 
-    private static boolean isInsideRoots(WorkspaceRoots roots, @Nullable Path refusedAt) {
-        if (refusedAt == null) {
-            return true;
+    private static Location location(@Nullable Classification classification) {
+        if (classification == null) {
+            return Location.UNLOCATED;
         }
-        var candidate = canonicalAncestor(refusedAt);
-        if (underRoot(candidate, roots.enrolledRoot())) {
-            return true;
-        }
-        for (var worktree : roots.liveWorktrees()) {
-            if (underRoot(candidate, worktree)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static Path canonicalAncestor(Path path) {
-        var normalized = path.toAbsolutePath().normalize();
-        var existing = normalized;
-        var missing = new ArrayDeque<String>();
-        while (existing != null) {
-            try {
-                if (!Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
-                    missing.push(existing.getFileName().toString());
-                    existing = existing.getParent();
-                    continue;
-                }
-                var canonical = existing.toRealPath();
-                for (var name : missing) {
-                    canonical = canonical.resolve(name);
-                }
-                return canonical;
-            } catch (IOException | InvalidPathException _) {
-                var parent = existing.getParent();
-                if (parent == null) {
-                    return normalized;
-                }
-                missing.push(existing.getFileName().toString());
-                existing = parent;
-            }
-        }
-        return normalized;
-    }
-
-    private static boolean underRoot(Path candidate, Path root) {
-        try {
-            return candidate.startsWith(root.toRealPath());
-        } catch (IOException | InvalidPathException _) {
-            return candidate.startsWith(root.toAbsolutePath().normalize());
-        }
+        return classification.insideRoots() ? Location.INSIDE_ROOTS : Location.OUTSIDE_ROOTS;
     }
 
     private static String stripTargetSuffix(String token) {
