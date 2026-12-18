@@ -16,6 +16,7 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -378,26 +379,24 @@ class StartSourceNetworkTest {
         replay(provider);
 
         var bounded = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class, StartSources.storeIssue(tx,
-                entries, entryId, new SourceRequest(longUrl, longOwn, null, GrantCheckPort.none(), provider), NOW),
+                        entries, entryId, new SourceRequest(longUrl, longOwn, null, GrantCheckPort.none(), provider), NOW),
                 "The long GitLab names should store"));
         var first = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class, StartSources.storeIssue(tx,
-                entries, entryId,
-                new SourceRequest("https://gitlab.com/a-b/c/-/issues/22",
-                        new Repository("gitlab.com", "a-b", "c"), null, GrantCheckPort.none(), provider), NOW),
+                        entries, entryId,
+                        new SourceRequest("https://gitlab.com/a-b/c/-/issues/22",
+                                new Repository("gitlab.com", "a-b", "c"), null, GrantCheckPort.none(), provider), NOW),
                 "The first ambiguous repository should store"));
         var second = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class, StartSources.storeIssue(tx,
-                entries, entryId,
-                new SourceRequest("https://gitlab.com/a/b-c/-/issues/22",
-                        new Repository("gitlab.com", "a", "b-c"), null, GrantCheckPort.none(), provider), NOW),
+                        entries, entryId,
+                        new SourceRequest("https://gitlab.com/a/b-c/-/issues/22",
+                                new Repository("gitlab.com", "a", "b-c"), null, GrantCheckPort.none(), provider), NOW),
                 "The second ambiguous repository should store"));
 
         var json = bounded.source().files().stream().filter(file -> file.path().endsWith(".json"))
                 .findFirst().orElseThrow();
         var key = json.path().substring("issues/".length(), json.path().length() - "/issue.json".length());
         assertTrue(key.length() <= 255, "The generated directory key should fit a path segment");
-        assertFalse(first.source().files().getFirst().path()
-                .equals(second.source().files().getFirst().path()),
-                "Two ambiguous repositories should have distinct keys");
+        assertNotEquals(first.source().files().getFirst().path(), second.source().files().getFirst().path(), "Two ambiguous repositories should have distinct keys");
         verify(provider);
     }
 
@@ -413,7 +412,7 @@ class StartSourceNetworkTest {
         replay(provider);
 
         inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class, StartSources.storeIssue(tx, entries, entryId,
-                new SourceRequest(firstUrl, own, null, GrantCheckPort.none(), provider), NOW),
+                        new SourceRequest(firstUrl, own, null, GrantCheckPort.none(), provider), NOW),
                 "The first issue should store"));
         var duplicate = assertInstanceOf(StoreOutcome.Failed.class, withoutCommit(tx -> StartSources.storeIssue(tx,
                 entries, entryId, new SourceRequest(secondUrl, own, null, GrantCheckPort.none(), provider), NOW)),

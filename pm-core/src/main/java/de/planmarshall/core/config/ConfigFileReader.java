@@ -76,7 +76,7 @@ public class ConfigFileReader {
 
         /** The team file {@code project.json}. */
         PROJECT("project", "project.json", ConfigConsequenceClass.REFUSE_LIFECYCLE,
-                "de/planmarshall/core/config/config-project.schema.json"),
+            "de/planmarshall/core/config/config-project.schema.json"),
 
         /** The team file {@code workflow.json}. */
         WORKFLOW("workflow", "workflow.json", ConfigConsequenceClass.REFUSE_LIFECYCLE,

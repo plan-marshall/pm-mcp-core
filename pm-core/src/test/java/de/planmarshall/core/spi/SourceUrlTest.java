@@ -18,6 +18,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -33,7 +34,7 @@ class SourceUrlTest {
     private static final Map<String, String> HOSTS = Map.of("github.com", "github", "gitlab.com", "gitlab",
             "codeberg.org", "forgejo");
 
-    private static java.util.function.Function<String, Optional<String>> hosts() {
+    private static Function<String, Optional<String>> hosts() {
         return host -> Optional.ofNullable(HOSTS.get(host));
     }
 

@@ -275,7 +275,7 @@ public record SourceUrl(String forge, String origin, String ownerOrPath, String 
             case "issues" -> segments.size() == 4 ? Kind.ISSUE : null;
             case "pull" -> PRIMARY_PROVIDER.equals(forge)
                     || (!"forgejo".equals(forge) && !NAMESPACED_PROVIDER.equals(forge))
-                            ? Kind.PULL_REQUEST : null;
+                    ? Kind.PULL_REQUEST : null;
             case "pulls" -> PRIMARY_PROVIDER.equals(forge) ? null : Kind.PULL_REQUEST;
             default -> null;
         };
