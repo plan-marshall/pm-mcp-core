@@ -24,7 +24,6 @@ import de.planmarshall.core.store.IntentRecord.Constraint;
 import de.planmarshall.core.store.IntentRecord.ConstraintSource;
 import de.planmarshall.core.store.IntentRecord.Criterion;
 import de.planmarshall.core.store.IntentRecord.CriterionKind;
-import de.planmarshall.core.store.IntentRecord.Decider;
 import de.planmarshall.core.store.IntentRecord.Decision;
 import de.planmarshall.core.store.IntentRecord.NonGoal;
 import de.planmarshall.core.store.IntentRecord.SourceClaim;
@@ -56,8 +55,8 @@ final class IntentFixtures {
                 List.of(new NonGoal("NG-1", CoreGenerators.punctuatedTexts(5, 40).next())),
                 List.of(new Constraint("CN-1", CoreGenerators.punctuatedTexts(10, 60).next(),
                         ConstraintSource.OPERATOR, null)),
-                List.of(new Decision("DC-1", CoreGenerators.punctuatedTexts(10, 60).next(), options(), Decider.ROLE,
-                        null, null, null)),
+                List.of(new Decision("DC-1", CoreGenerators.punctuatedTexts(10, 60).next(), options(),
+                        DeciderKind.ROLE, null, null, null)),
                 List.of(new Assumption("AN-1", CoreGenerators.punctuatedTexts(5, 40).next(),
                         AssumptionStatus.VERIFIED, false, null)),
                 List.of(),
@@ -127,7 +126,7 @@ final class IntentFixtures {
     }
 
     static Decision operatorDecision(String id, String questionId) {
-        return new Decision(id, Generators.letterStrings(10, 60).next(), options(), Decider.OPERATOR, questionId,
+        return new Decision(id, Generators.letterStrings(10, 60).next(), options(), DeciderKind.OPERATOR, questionId,
                 null, null);
     }
 
