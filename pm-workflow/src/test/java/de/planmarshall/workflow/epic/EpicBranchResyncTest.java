@@ -75,9 +75,12 @@ class EpicBranchResyncTest {
         var fetch = EpicBranchResync.decide(Operation.FETCH);
 
         assertAll("the refused operations",
-                () -> assertEquals(EpicBranchResync.RESET_REFUSED, refusal(reset), "reset is refused"),
-                () -> assertEquals(EpicBranchResync.REBASE_REFUSED, refusal(rebase), "rebase is refused"),
-                () -> assertEquals(EpicBranchResync.RECREATE_REFUSED, refusal(recreate), "recreation is refused"),
+                () -> assertEquals(EpicBranchResync.RESET_REFUSED, refusal(reset),
+                        "the reset operation is refused"),
+                () -> assertEquals(EpicBranchResync.REBASE_REFUSED, refusal(rebase),
+                        "the rebase operation is refused"),
+                () -> assertEquals(EpicBranchResync.RECREATE_REFUSED, refusal(recreate),
+                        "the recreation operation is refused"),
                 () -> assertInstanceOf(Decision.Allowed.class, fetch, "the fetch is allowed"));
     }
 
@@ -98,7 +101,7 @@ class EpicBranchResyncTest {
                     LOCAL_HEAD, LANDED_HEAD, true));
 
             assertAll("the behind fact",
-                    () -> assertTrue(behind.isPresent(), "the fact is set"),
+                    () -> assertTrue(behind.isPresent(), "the primary checkout behind fact is set"),
                     () -> assertEquals("main", behind.orElseThrow().branch(), "the fact names the default branch"),
                     () -> assertEquals(LOCAL_HEAD, behind.orElseThrow().localHead(), "the fact names the local head"),
                     () -> assertEquals(LANDED_HEAD, behind.orElseThrow().landedHead(),

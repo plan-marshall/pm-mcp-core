@@ -85,11 +85,13 @@ class LandingOutcomeTest {
     @DisplayName("the wire names of the observed states and exits are the closed specification values")
     void wireNames() {
         assertAll("the wire names",
-                () -> assertEquals("merged", Observed.MERGED.wireName(), "merged wire name"),
-                () -> assertEquals("ejected", Observed.EJECTED.wireName(), "ejected wire name"),
-                () -> assertEquals("closed", Observed.CLOSED.wireName(), "closed wire name"),
-                () -> assertEquals("timed_out", Observed.TIMED_OUT.wireName(), "timed_out wire name"),
-                () -> assertEquals("succeeded", Exit.SUCCEEDED.wireName(), "succeeded wire name"),
-                () -> assertEquals("failed", Exit.FAILED.wireName(), "failed wire name"));
+                () -> assertEquals("merged", Observed.MERGED.wireName(), "merged wire name matches the spec"),
+                () -> assertEquals("ejected", Observed.EJECTED.wireName(), "ejected wire name matches the spec"),
+                () -> assertEquals("closed", Observed.CLOSED.wireName(), "closed wire name matches the spec"),
+                () -> assertEquals("timed_out", Observed.TIMED_OUT.wireName(),
+                        "timed_out wire name matches the spec"),
+                () -> assertEquals("succeeded", Exit.SUCCEEDED.wireName(),
+                        "succeeded wire name matches the spec"),
+                () -> assertEquals("failed", Exit.FAILED.wireName(), "failed wire name matches the spec"));
     }
 }

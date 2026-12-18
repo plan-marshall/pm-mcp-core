@@ -102,7 +102,7 @@ class EpicLandingSnapshotTest {
 
         assertAll("the stray paths",
                 () -> assertEquals(List.of(archived, stray), snapshot.strayPaths(false),
-                        "the non-ledger path is reported and the archive while not archiving"),
+                        "the non-ledger path and archive are reported"),
                 () -> assertEquals(List.of(stray), snapshot.strayPaths(true),
                         "the archive is a ledger path while archiving"),
                 () -> assertFalse(snapshot.strayPaths(true).contains(active),
