@@ -11,10 +11,10 @@ package de.planmarshall.core.discovery;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 
@@ -68,7 +68,7 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
         for (var path : trackedPaths) {
             var normalized = path.replace('\\', '/');
             var owner = owningModule(modules, normalized);
-            if (owner == null || !owner.moduleId().equals(module.moduleId())) {
+            if (owner.isEmpty() || !owner.get().moduleId().equals(module.moduleId())) {
                 continue;
             }
             var relative = relativeTo(module, normalized);
@@ -85,9 +85,9 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
      *
      * @param modules the discovered modules
      * @param path    the repository-relative path or module path
-     * @return the owning module, or {@code null} when no module bounds the path
+     * @return the owning module; empty when no module bounds the path
      */
-    static @Nullable DiscoveredModuleFacts owningModule(List<DiscoveredModuleFacts> modules, String path) {
+    static Optional<DiscoveredModuleFacts> owningModule(List<DiscoveredModuleFacts> modules, String path) {
         var normalized = path.replace('\\', '/');
         DiscoveredModuleFacts best = null;
         var bestLength = -1;
@@ -101,7 +101,7 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
                 bestLength = prefix.length();
             }
         }
-        return best;
+        return Optional.ofNullable(best);
     }
 
     private static String modulePathPrefix(DiscoveredModuleFacts module) {

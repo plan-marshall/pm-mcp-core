@@ -26,6 +26,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 2000,
+      "pattern": "\\S",
       "description": "The text the operator is shown when the executable is not found."
     },
     "file_globs": {

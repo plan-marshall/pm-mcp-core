@@ -10,10 +10,10 @@
 package de.planmarshall.core.build;
 
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -54,11 +54,14 @@ public final class CoverageParsers {
 
     /** @return the registry of the four compiled coverage parsers */
     public static CoverageParsers compiled() {
-        return new CoverageParsers(List.of(
-                parser(CoverageFormat.JACOCO, JacocoReportParser::parse, JacocoReportParser::parse),
-                parser(CoverageFormat.COBERTURA, CoberturaReportParser::parse, CoberturaReportParser::parse),
-                parser(CoverageFormat.LCOV, LcovReportParser::parse, LcovReportParser::parse),
-                parser(CoverageFormat.ISTANBUL, IstanbulSummaryParser::parse, IstanbulSummaryParser::parse)));
+        return new CoverageParsers(Arrays.stream(CoverageFormat.values())
+                .map(format -> switch (format) {
+                    case JACOCO -> parser(format, JacocoReportParser::parse, JacocoReportParser::parse);
+                    case COBERTURA -> parser(format, CoberturaReportParser::parse, CoberturaReportParser::parse);
+                    case LCOV -> parser(format, LcovReportParser::parse, LcovReportParser::parse);
+                    case ISTANBUL -> parser(format, IstanbulSummaryParser::parse, IstanbulSummaryParser::parse);
+                })
+                .toList());
     }
 
     private static Parser parser(CoverageFormat format, TextParse text, FileParse file) {

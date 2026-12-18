@@ -67,14 +67,16 @@ public final class DiscoveryParsers {
     public static DiscoveryParsers compiled() {
         return new DiscoveryParsers(List.of(
                 new CompiledParser(MAVEN, MavenDiscoveryOutputParser::parse, DiscoveryParsers::mavenMembers,
-                        DiscoveryParsers::maven),
+                        (root, file, path, content, modules, ignored) -> maven(root, file, path, content, modules)),
                 new CompiledParser(GRADLE, GradleDiscoveryOutputParser::parse, DiscoveryParsers::gradleMembers,
-                        (root, file, path, content, modules) -> gradle(root, file.getParent(), path, content, modules)),
+                        (root, file, path, content, modules, ignored) -> gradle(root, file.getParent(), path, content,
+                                modules, ignored)),
                 new CompiledParser(NPM, null, DiscoveryParsers::npmMembers,
-                        (root, file, path, content, modules) -> npm(root, file.getParent(), path, content, modules)),
+                        (root, file, path, content, modules, ignored) -> npm(root, file.getParent(), path, content,
+                                modules)),
                 new CompiledParser(PYPROJECT, null, DiscoveryParsers::pyprojectMembers,
-                        (root, file, path, content, modules) -> pyproject(root, file.getParent(), path, content,
-                                modules))));
+                        (root, file, path, content, modules, ignored) -> pyproject(root, file.getParent(), path,
+                                content, modules))));
     }
 
     /**
@@ -107,7 +109,7 @@ public final class DiscoveryParsers {
 
     private static void mavenMembers(Path root, ModuleDiscovery.Descriptor descriptor, byte[] content,
             Map<String, Set<String>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
-            List<DiscoveryDiagnostic> diagnostics) {
+            List<DiscoveryDiagnostic> diagnostics, Set<String> ignored) {
         var pom = PomDescriptorParser.parse(content, descriptor.path());
         var base = descriptor.file().getParent();
         for (var module : pom.modules()) {
@@ -120,7 +122,8 @@ public final class DiscoveryParsers {
             }
             var pomPath = ModuleDiscovery.POM.equals(fileName.toString()) ? declared
                     : declared.resolve(ModuleDiscovery.POM);
-            if (pomPath.startsWith(root) && Files.exists(pomPath, LinkOption.NOFOLLOW_LINKS)) {
+            if (pomPath.startsWith(root) && !ModuleDiscovery.isIgnored(root, ignored, pomPath)
+                    && Files.exists(pomPath, LinkOption.NOFOLLOW_LINKS)) {
                 ModuleDiscovery.addMember(root, members, MAVEN, pomPath.getParent());
             }
         }
@@ -128,18 +131,19 @@ public final class DiscoveryParsers {
 
     private static void gradleMembers(Path root, ModuleDiscovery.Descriptor descriptor, byte[] content,
             Map<String, Set<String>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
-            List<DiscoveryDiagnostic> diagnostics) {
+            List<DiscoveryDiagnostic> diagnostics, Set<String> ignored) {
         var settings = GradleDescriptorParser.parse(content, descriptor.path());
         for (var included : settings.includedProjects()) {
             ConfinedFiles.canonicalUnder(root, descriptor.file().getParent(), included)
                     .filter(directory -> !ThirdPartyTrees.contains(root, directory))
+                    .filter(directory -> !ModuleDiscovery.isIgnored(root, ignored, directory))
                     .ifPresent(directory -> ModuleDiscovery.addMember(root, members, GRADLE, directory));
         }
     }
 
     private static void npmMembers(Path root, ModuleDiscovery.Descriptor descriptor, byte[] content,
             Map<String, Set<String>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
-            List<DiscoveryDiagnostic> diagnostics) {
+            List<DiscoveryDiagnostic> diagnostics, Set<String> ignored) {
         var npm = PackageJsonParser.parse(content, descriptor.path());
         var globs = ModuleDiscovery.admissibleGlobs(npm.workspaces(), descriptor.path(), diagnostics);
         if (globs.isEmpty()) {
@@ -160,7 +164,7 @@ public final class DiscoveryParsers {
 
     private static void pyprojectMembers(Path root, ModuleDiscovery.Descriptor descriptor, byte[] content,
             Map<String, Set<String>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
-            List<DiscoveryDiagnostic> diagnostics) {
+            List<DiscoveryDiagnostic> diagnostics, Set<String> ignored) {
         var pyproject = PyprojectParser.parse(content, descriptor.file().getParent(), descriptor.path());
         var globs = ModuleDiscovery.admissibleGlobs(pyproject.members(), descriptor.path(), diagnostics);
         if (globs.isEmpty()) {
@@ -211,7 +215,7 @@ public final class DiscoveryParsers {
     }
 
     private static void gradle(Path root, Path settingsDirectory, String path, byte[] content,
-            Map<String, ModuleDiscovery.Facts> modules) {
+            Map<String, ModuleDiscovery.Facts> modules, Set<String> ignored) {
         var settings = GradleDescriptorParser.parse(content, path);
         var directory = settingsDirectory;
         var rootPath = ModuleDiscovery.repositoryPath(root, directory);
@@ -230,7 +234,8 @@ public final class DiscoveryParsers {
                 .build());
         for (var included : settings.includedProjects()) {
             var projectDirectory = ConfinedFiles.canonicalUnder(root, directory, included)
-                    .filter(candidate -> !ThirdPartyTrees.contains(root, candidate));
+                    .filter(candidate -> !ThirdPartyTrees.contains(root, candidate))
+                    .filter(candidate -> !ModuleDiscovery.isIgnored(root, ignored, candidate));
             if (projectDirectory.isPresent() && Files.isDirectory(projectDirectory.get())) {
                 var projectPath = ModuleDiscovery.repositoryPath(root, projectDirectory.get());
                 ModuleDiscovery.merge(modules, projectPath, ModuleDiscovery.ModuleInput.builder()
@@ -307,10 +312,11 @@ public final class DiscoveryParsers {
          * @param members     the reactor members accumulated by build system id
          * @param descriptors every descriptor of the crawl
          * @param diagnostics the crawl's diagnostics
+         * @param ignored     the git-ignored paths of the project, never module roots
          */
         void reactorMembers(Path root, ModuleDiscovery.Descriptor descriptor, byte[] content,
                 Map<String, Set<String>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
-                List<DiscoveryDiagnostic> diagnostics);
+                List<DiscoveryDiagnostic> diagnostics, Set<String> ignored);
 
         /**
          * Reads one descriptor into the module facts it declares.
@@ -320,9 +326,10 @@ public final class DiscoveryParsers {
          * @param path           the descriptor's repository-relative path
          * @param content        the descriptor content
          * @param modules        the module facts accumulated by path
+         * @param ignored        the git-ignored paths of the project, never module roots
          */
         void parseModule(Path root, Path descriptorFile, String path, byte[] content,
-                Map<String, ModuleDiscovery.Facts> modules);
+                Map<String, ModuleDiscovery.Facts> modules, Set<String> ignored);
     }
 
     @FunctionalInterface
@@ -334,13 +341,13 @@ public final class DiscoveryParsers {
     private interface ReactorMembers {
         void read(Path root, ModuleDiscovery.Descriptor descriptor, byte[] content,
                 Map<String, Set<String>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
-                List<DiscoveryDiagnostic> diagnostics);
+                List<DiscoveryDiagnostic> diagnostics, Set<String> ignored);
     }
 
     @FunctionalInterface
     private interface ModuleParse {
         void read(Path root, Path descriptorFile, String path, byte[] content,
-                Map<String, ModuleDiscovery.Facts> modules);
+                Map<String, ModuleDiscovery.Facts> modules, Set<String> ignored);
     }
 
     @Builder
@@ -355,14 +362,14 @@ public final class DiscoveryParsers {
         @Override
         public void reactorMembers(Path root, ModuleDiscovery.Descriptor descriptor, byte[] content,
                 Map<String, Set<String>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
-                List<DiscoveryDiagnostic> diagnostics) {
-            this.members.read(root, descriptor, content, members, descriptors, diagnostics);
+                List<DiscoveryDiagnostic> diagnostics, Set<String> ignored) {
+            this.members.read(root, descriptor, content, members, descriptors, diagnostics, ignored);
         }
 
         @Override
         public void parseModule(Path root, Path descriptorFile, String path, byte[] content,
-                Map<String, ModuleDiscovery.Facts> modules) {
-            this.parse.read(root, descriptorFile, path, content, modules);
+                Map<String, ModuleDiscovery.Facts> modules, Set<String> ignored) {
+            this.parse.read(root, descriptorFile, path, content, modules, ignored);
         }
     }
 }

@@ -11,10 +11,10 @@ package de.planmarshall.core.domain;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -107,11 +107,12 @@ public class ShippedLabelsCheck {
         var violations = new ArrayList<Violation>();
         scanFiles(directory, trees, skills, languageServers, violations);
         var descriptors = validateDescriptors(trees, skills, languageServers, violations);
-        var technologies = technologies(descriptors);
+        var technologies = technologies(descriptors, violations);
         var provides = new LinkedHashMap<String, String>();
         var refines = new ArrayList<Refines>();
         checkDescriptors(descriptors, technologies, provides, refines, violations);
         checkRefines(refines, provides, violations);
+        violations.sort(Comparator.comparing(Violation::descriptor));
         return List.copyOf(violations);
     }
 
@@ -121,13 +122,9 @@ public class ShippedLabelsCheck {
             var name = file.getFileName().toString();
             try {
                 var content = Files.readAllBytes(file);
-                var text = new String(content, StandardCharsets.UTF_8);
-                var matcher = SKILL_URI.matcher(text);
-                while (matcher.find()) {
-                    skills.add(matcher.group());
-                }
                 var tree = JsonDocument.parse(content, name);
                 trees.put(name, tree);
+                collectSkillRefs(tree, skills);
                 tree.member("language_servers").ifPresent(node -> {
                     for (var element : node.elements()) {
                         element.text().ifPresent(languageServers::add);
@@ -138,6 +135,19 @@ public class ShippedLabelsCheck {
             } catch (ProfileRefusal refusal) {
                 violations.add(new Violation(name, RULE_DESCRIPTOR_INVALID, refusal.detail()));
             }
+        }
+    }
+
+    private static void collectSkillRefs(JsonNode node, Set<String> skills) {
+        if (node.isString()) {
+            var matcher = SKILL_URI.matcher(node.text().orElseThrow());
+            while (matcher.find()) {
+                skills.add(matcher.group());
+            }
+        } else if (node.isObject()) {
+            node.members().values().forEach(member -> collectSkillRefs(member, skills));
+        } else if (node.isArray()) {
+            node.elements().forEach(element -> collectSkillRefs(element, skills));
         }
     }
 
@@ -158,12 +168,19 @@ public class ShippedLabelsCheck {
         return descriptors;
     }
 
-    private static Map<String, String> technologies(Map<String, DomainDescriptor> descriptors) {
+    private static Map<String, String> technologies(Map<String, DomainDescriptor> descriptors,
+            List<Violation> violations) {
         var technologies = new LinkedHashMap<String, String>();
-        for (var descriptor : descriptors.values()) {
-            var kit = descriptor.kit();
+        for (var entry : descriptors.entrySet()) {
+            var kit = entry.getValue().kit();
             if (kit != null && kit.technology() != null) {
-                technologies.put(kit.technology().name(), kit.ecosystem());
+                var name = kit.technology().name();
+                var previous = technologies.putIfAbsent(name, kit.ecosystem());
+                if (previous != null && !previous.equals(kit.ecosystem())) {
+                    violations.add(new Violation(entry.getKey(), RULE_TECHNOLOGY_ECOSYSTEM,
+                            "the technology '%s' belongs to ecosystem '%s', not '%s'".formatted(name, previous,
+                                    kit.ecosystem())));
+                }
             }
         }
         return technologies;
@@ -181,6 +198,7 @@ public class ShippedLabelsCheck {
             }
             checkProvides(name, descriptor, kit, provides, violations);
             checkTechnologies(name, kit, technologies, violations);
+            checkTechnologyParent(name, kit, technologies, violations);
             checkDocsActivity(name, descriptor, kit, violations);
             if (kit.technology() != null && descriptor.applicabilityRules().isEmpty()) {
                 violations.add(new Violation(name, RULE_TECHNOLOGY_DETECTION_RULE,
@@ -262,6 +280,23 @@ public class ShippedLabelsCheck {
                                         kit.ecosystem())));
             }
         });
+    }
+
+    private static void checkTechnologyParent(String descriptor, KitDeclaration kit, Map<String, String> technologies,
+            List<Violation> violations) {
+        if (kit.technology() == null) {
+            return;
+        }
+        var parent = kit.technology().parent();
+        if (parent.equals(kit.ecosystem())) {
+            return;
+        }
+        var parentEcosystem = technologies.get(parent);
+        if (!kit.ecosystem().equals(parentEcosystem)) {
+            violations.add(new Violation(descriptor, RULE_TECHNOLOGY_ECOSYSTEM,
+                    "the technology '%s' names parent '%s' outside ecosystem '%s'"
+                            .formatted(kit.technology().name(), parent, kit.ecosystem())));
+        }
     }
 
     private static void checkDocsActivity(String descriptor, DomainDescriptor model, KitDeclaration kit,

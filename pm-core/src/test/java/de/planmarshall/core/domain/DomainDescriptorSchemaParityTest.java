@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.networknt.schema.Schema;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -32,6 +33,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
+import de.planmarshall.core.profile.JsonDocument;
+import de.planmarshall.core.profile.JsonNode;
 
 /**
  * {@link DomainDescriptorValidator} keeps parity with the descriptor schema (Domain Extensions § Declarative Domain
@@ -127,6 +130,16 @@ class DomainDescriptorSchemaParityTest {
     }
 
     @Test
+    @DisplayName("the ecosystem enumeration is the kit declaration's closed set")
+    void ecosystemEnumIsTheKitDeclarations() {
+        var kit = member(properties(), "kit");
+        var ecosystem = member(member(kit, "properties"), "ecosystem");
+
+        assertEquals(new TreeSet<>(KitDeclaration.ECOSYSTEMS), new TreeSet<>(values(member(ecosystem, "enum"))),
+                "The ecosystems are the kit declaration's set");
+    }
+
+    @Test
     @DisplayName("the implementation members carry the id grammar, not a closed enum")
     void implementationMembersCarryTheIdGrammar() {
         var id = definition("id");
@@ -156,13 +169,15 @@ class DomainDescriptorSchemaParityTest {
     @DisplayName("the compiled registries agree with the fixture catalogue")
     void registriesAgreeWithTheFixtureCatalogue() {
         var fixtureSkills = new TreeSet<String>();
+        var fixtureBuildSystems = new TreeSet<String>();
         for (var fixture : List.of("domains/java.json", "domains/java-cui.json", "domains/documentation.json",
                 "domains/full.json")) {
             var document = SchemaResource.text(fixture);
             fixtureSkills.addAll(skillUris(document));
+            fixtureBuildSystems.addAll(buildSystems(JsonDocument.parse(document.getBytes(UTF_8), fixture)));
         }
         var registry = DomainDescriptorValidatorTest.REGISTRIES;
-        var fixtureBuildSystems = Set.of("maven", "gradle", "documentation");
+        var compiledEngines = Arrays.stream(ArchGateEngine.values()).map(ArchGateEngine::wire).toList();
 
         assertAll(
                 () -> assertTrue(registry.skills().containsAll(fixtureSkills),
@@ -176,10 +191,21 @@ class DomainDescriptorSchemaParityTest {
                 () -> assertEquals(Set.of("marker-detect", "rewrite-log-parse", "asciidoc.validate",
                                 "asciidoc.verify-links", "asciidoc.format"), registry.domainVerbs(),
                         "The verb registry is the compiled set"),
-                () -> assertEquals(Set.of("archunit", "import-linter", "dependency-cruiser"),
-                        registry.archGateEngines(), "The arch-gate registry is the compiled set"),
+                () -> assertEquals(Set.copyOf(compiledEngines), registry.archGateEngines(),
+                        "The arch-gate registry is the compiled enum's set"),
                 () -> assertEquals(Set.of("java", "javascript", "python"), registry.languageServers(),
                         "The language-server registry is the fixture set"));
+    }
+
+    private static Set<String> buildSystems(JsonNode root) {
+        var values = new TreeSet<String>();
+        for (var list : List.of("applicability_rules", "technique_preconditions")) {
+            root.member(list).ifPresent(node -> node.elements().forEach(element -> element.member("when")
+                    .flatMap(when -> when.member("build_system"))
+                    .flatMap(JsonNode::text)
+                    .ifPresent(values::add)));
+        }
+        return values;
     }
 
     private static List<String> skillUris(String document) {

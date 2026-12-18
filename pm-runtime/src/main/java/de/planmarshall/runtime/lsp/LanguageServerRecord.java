@@ -20,7 +20,8 @@ import lombok.Builder;
  * The record names the language id, the executable the enrolment looks for in the operator's login {@code PATH}, its
  * default argument vector, the install hint shown when the executable is not found, the file globs it serves and the
  * reserved {@code enabled} switch. A record alone starts nothing; the operator's confirmation writes the binding into
- * the project's enrolment, which the pool verifies before every launch.
+ * the project's enrolment. The verification of that binding before every launch is owed to the assembly until it lands;
+ * this module's {@code LspClient} starts the command it is given.
  *
  * @param languageId   the key; the language id of the LSP pool's instances and of {@code pm_lsp}
  * @param executable   the executable name looked for in the login {@code PATH}

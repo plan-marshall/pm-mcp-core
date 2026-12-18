@@ -173,6 +173,57 @@ class ModuleDiscoveryReactorOnlyTest {
     }
 
     @Test
+    @DisplayName("a git-ignored Gradle include is not a module of the snapshot")
+    void ignoredGradleIncludeIsNotAModule(@TempDir Path root) throws Exception {
+        DiscoveryFixtures.file(root, "settings.gradle", "rootProject.name = 'root'\ninclude 'generated', 'service'\n");
+        DiscoveryFixtures.file(root, "generated/build.gradle", "// generated\n");
+        DiscoveryFixtures.file(root, "service/build.gradle", "// service\n");
+
+        var snapshot = discover(root, List.of("generated/"));
+
+        assertAll(
+                () -> assertTrue(hasModuleAt(snapshot, "service"), "The ordinary Gradle include is a module"),
+                () -> assertFalse(hasModuleAt(snapshot, "generated"), "The ignored Gradle include is no module"));
+    }
+
+    @Test
+    @DisplayName("an npm descriptor below a Maven test root is excluded with a test-root diagnostic")
+    void npmDescriptorBelowMavenTestRootIsExcluded(@TempDir Path root) throws Exception {
+        DiscoveryFixtures.file(root, "pom.xml", """
+                <project><groupId>g</groupId><artifactId>root</artifactId><version>1</version></project>
+                """);
+        DiscoveryFixtures.file(root, "src/test/resources/web/package.json", "{ \"name\": \"web-fixture\" }");
+
+        var snapshot = discover(root, List.of());
+
+        assertAll(
+                () -> assertTrue(snapshot.module("root").isPresent(), "The Maven root module is discovered"),
+                () -> assertFalse(hasModuleAt(snapshot, "src/test/resources/web"),
+                        "The npm fixture below the test root is no module"),
+                () -> assertTrue(snapshot.diagnostics().stream()
+                                .anyMatch(diagnostic -> "src/test/resources/web/package.json".equals(diagnostic.path())
+                                        && diagnostic.message().contains("test root")),
+                        "The excluded npm descriptor names its test root"));
+    }
+
+    @Test
+    @DisplayName("git-ignored documentation roots, files and plugin bundles are not modules")
+    void ignoredDocumentationAndPluginTreesAreNotModules(@TempDir Path root) throws Exception {
+        DiscoveryFixtures.file(root, "docs/guide.adoc", "the guide\n");
+        DiscoveryFixtures.file(root, "README.adoc", "readme\n");
+        DiscoveryFixtures.file(root, "marketplace/.claude-plugin/marketplace.json", """
+                { "name": "plan-marshall", "plugins": [ { "name": "bundle", "source": "./bundles/b" } ] }
+                """);
+        DiscoveryFixtures.file(root, "marketplace/bundles/b/.claude-plugin/plugin.json",
+                "{ \"name\": \"bundle\" }");
+
+        var snapshot = discover(root, List.of("docs/", "README.adoc", "marketplace/bundles/b/"));
+
+        assertTrue(snapshot.modules().isEmpty(),
+                "Ignored documentation and bundle paths yield no module");
+    }
+
+    @Test
     @DisplayName("an untracked path git does not ignore is still a module")
     void untrackedUnignoredPathIsStillAModule(@TempDir Path root) throws Exception {
         DiscoveryFixtures.file(root, "pyproject.toml", "[project]\nname = \"root\"\n");

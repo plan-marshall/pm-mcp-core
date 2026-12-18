@@ -36,6 +36,7 @@ import de.planmarshall.core.store.JobRecord.GitMetadata;
 import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecord.Seccomp;
 import de.planmarshall.core.store.JobRecord.Status;
+import de.planmarshall.core.store.JobRecord.TemplateSource;
 import de.planmarshall.core.store.WorkerState.EndReason;
 import de.planmarshall.core.store.WorkerState.Form;
 import de.planmarshall.core.store.WorkerState.RoleClass;
@@ -141,7 +142,10 @@ class JobRecordSchemaParityTest {
                         "the derivation kinds are the schema's kinds"),
                 () -> assertEquals(enumOf(clampedProperties, "source"),
                         wireNames(ClampedValue.Source.values(), ClampedValue.Source::wireName),
-                        "the clamped sources are the schema's sources"));
+                        "the clamped sources are the schema's sources"),
+                () -> assertEquals(enumOf(properties, "template_source"),
+                        wireNames(TemplateSource.values(), TemplateSource::wireName),
+                        "the template sources are the schema's sources"));
     }
 
     @Test

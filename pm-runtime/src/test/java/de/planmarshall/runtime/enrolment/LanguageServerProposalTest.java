@@ -174,6 +174,42 @@ class LanguageServerProposalTest {
                         "The first executable entry wins over skipped ones"));
     }
 
+    // The NUL character is the contract-literal probe of an invalid path name, not test data.
+    @Test
+    @DisplayName("an executable name that is not a valid path is answered as not found")
+    void invalidExecutablePathIsNotFound(@TempDir Path root) throws Exception {
+        executable(root, "jdtls");
+        var invalid = LanguageServerRecord.builder()
+                .languageId("java")
+                .executable("jdtls\u0000")
+                .args(List.of())
+                .installHint("Install jdtls on the login PATH.")
+                .fileGlobs(List.of())
+                .enabled(true)
+                .build();
+
+        var proposal = LanguageServerProposal.propose(invalid, List.of(root.toString()));
+
+        assertInstanceOf(NotFound.class, proposal, "An invalid executable path is not found");
+    }
+
+    @Test
+    @DisplayName("a PATH entry that is not a valid path is skipped")
+    void invalidPathEntryIsSkipped(@TempDir Path root) throws Exception {
+        var bin = root.resolve("bin");
+        executable(bin, "jdtls");
+        var invalid = root.toString() + "\u0000";
+
+        var proposals = LanguageServerProposal.propose(LanguageServerRecords.compiled(), Set.of("java"),
+                List.of(invalid, bin.toString()));
+
+        assertAll(
+                () -> assertInstanceOf(Found.class, proposals.getFirst(), "The valid PATH entry is proposed"),
+                () -> assertEquals(bin.resolve("jdtls").normalize(),
+                        ((Found) proposals.getFirst()).executablePath(),
+                        "The executable is found in the valid entry"));
+    }
+
     @Test
     @DisplayName("a found proposal becomes the enrolment binding without a new member")
     void foundProposalBecomesTheEnrolmentBinding(@TempDir Path root) throws Exception {

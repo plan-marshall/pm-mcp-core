@@ -152,6 +152,17 @@ class BuildSystemRecordsParityTest {
     }
 
     @Test
+    @DisplayName("the Gradle integration-tests default is the standard check task")
+    void gradleIntegrationTestsDefaultIsCheck() {
+        var template = RECORDS.require("gradle").canonicalTemplates().get("integration-tests");
+
+        assertAll(
+                () -> assertTrue(template != null, "Gradle declares an integration-tests template"),
+                () -> assertEquals(List.of("check"), arguments(template),
+                        "The Gradle integration-tests default runs check"));
+    }
+
+    @Test
     @DisplayName("an unknown build-system id is absent and never a default record")
     void unknownBuildSystemIsAbsent() {
         assertAll(

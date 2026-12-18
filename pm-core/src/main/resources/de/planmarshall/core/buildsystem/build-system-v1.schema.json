@@ -19,13 +19,34 @@
     "template": {
       "type": "array",
       "minItems": 1,
+      "maxItems": 64,
+      "allOf": [
+        { "contains": { "type": "string" }, "minContains": 1 },
+        { "contains": { "type": "array" }, "minContains": 0, "maxContains": 1 }
+      ],
       "items": {
         "anyOf": [
-          { "type": "string", "minLength": 1 },
-          { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "not": { "pattern": "\\{[^{}]*\\}" }
+          },
+          {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "not": { "pattern": "\\{(?!module\\})[^{}]*\\}" }
+            },
+            "contains": { "type": "string", "pattern": "\\{module\\}" },
+            "minContains": 1
+          }
         ]
       },
-      "description": "An argument vector in the form of the enrolled templates: literal strings and at most one module-argument group (the nested array carrying {module}); {module} appears only inside the group."
+      "description": "An argument vector in the form of the enrolled templates: literal strings without placeholders and at most one module-argument group (the nested array carrying {module}, which must contain it); {module} appears only inside the group and at least one literal stands outside it."
     }
   },
   "properties": {
