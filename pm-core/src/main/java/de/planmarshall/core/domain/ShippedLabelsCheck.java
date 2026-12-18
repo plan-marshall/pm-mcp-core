@@ -108,9 +108,11 @@ public class ShippedLabelsCheck {
         scanFiles(directory, trees, skills, languageServers, violations);
         var descriptors = validateDescriptors(trees, skills, languageServers, violations);
         var technologies = technologies(descriptors, violations);
+        var owners = owningSkills(descriptors);
+        var checkedSkills = new LinkedHashSet<String>();
         var provides = new LinkedHashMap<String, String>();
         var refines = new ArrayList<Refines>();
-        checkDescriptors(descriptors, technologies, provides, refines, violations);
+        checkDescriptors(descriptors, technologies, owners, checkedSkills, provides, refines, violations);
         checkRefines(refines, provides, violations);
         violations.sort(Comparator.comparing(Violation::descriptor));
         return List.copyOf(violations);
@@ -186,8 +188,26 @@ public class ShippedLabelsCheck {
         return technologies;
     }
 
+    private static Map<String, SkillOwner> owningSkills(Map<String, DomainDescriptor> descriptors) {
+        var skills = new LinkedHashMap<String, SkillOwner>();
+        for (var entry : descriptors.entrySet()) {
+            var kit = entry.getValue().kit();
+            if (kit == null) {
+                continue;
+            }
+            var prefix = "skill://pm/domain/" + entry.getValue().domainId() + "/";
+            kit.skills().forEach((shortName, declaration) -> skills.putIfAbsent(prefix + shortName,
+                    new SkillOwner(entry.getKey(), shortName, declaration)));
+        }
+        return skills;
+    }
+
+    private record SkillOwner(String descriptor, String shortName, KitDeclaration.KitSkill declaration) {
+    }
+
     private static void checkDescriptors(Map<String, DomainDescriptor> descriptors, Map<String, String> technologies,
-            Map<String, String> provides, List<Refines> refines, List<Violation> violations) {
+            Map<String, SkillOwner> owners, Set<String> checkedSkills, Map<String, String> provides,
+            List<Refines> refines, List<Violation> violations) {
         for (var entry : descriptors.entrySet()) {
             var name = entry.getKey();
             var descriptor = entry.getValue();
@@ -196,7 +216,7 @@ public class ShippedLabelsCheck {
                 violations.add(new Violation(name, RULE_KIT_MISSING, "the descriptor declares no kit labels"));
                 continue;
             }
-            checkProvides(name, descriptor, kit, provides, violations);
+            checkProvides(name, descriptor, owners, checkedSkills, provides, violations);
             checkTechnologies(name, kit, technologies, violations);
             checkTechnologyParent(name, kit, technologies, violations);
             checkDocsActivity(name, descriptor, kit, violations);
@@ -234,22 +254,24 @@ public class ShippedLabelsCheck {
         }
     }
 
-    private static void checkProvides(String descriptor, DomainDescriptor model, KitDeclaration kit,
-            Map<String, String> provides, List<Violation> violations) {
+    private static void checkProvides(String descriptor, DomainDescriptor model, Map<String, SkillOwner> owners,
+            Set<String> checkedSkills, Map<String, String> provides, List<Violation> violations) {
         for (var skill : listedSkills(model)) {
-            var shortName = skill.substring(skill.lastIndexOf('/') + 1);
-            var declaration = kit.skills().get(shortName);
-            var value = declaration == null ? null : declaration.provides();
+            if (!checkedSkills.add(skill)) {
+                continue;
+            }
+            var owner = owners.get(skill);
+            var value = owner == null ? null : owner.declaration().provides();
             if (value == null || value.isBlank()) {
                 violations.add(new Violation(descriptor, RULE_PROVIDES_MISSING,
                         "the skill '%s' declares no provides".formatted(skill)));
                 continue;
             }
-            var owner = descriptor + "/" + shortName;
-            var previous = provides.putIfAbsent(value, owner);
+            var ownerName = owner.descriptor() + "/" + owner.shortName();
+            var previous = provides.putIfAbsent(value, ownerName);
             if (previous != null) {
-                violations.add(new Violation(descriptor, RULE_PROVIDES_DUPLICATE,
-                        "the provides '%s' of skill '%s' is already held by %s".formatted(value, shortName,
+                violations.add(new Violation(owner.descriptor(), RULE_PROVIDES_DUPLICATE,
+                        "the provides '%s' of skill '%s' is already held by %s".formatted(value, owner.shortName(),
                                 previous)));
             }
         }

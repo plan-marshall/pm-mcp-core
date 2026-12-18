@@ -83,7 +83,7 @@ class BuildSystemRecordValidatorTest {
         @Test
         @DisplayName("the clean fixture validates into its members")
         void cleanFixtureValidates() {
-            var buildSystem = validate(fixture());
+            var buildSystem = validate(mutated(",\n  \"enabled\": true", ""));
 
             assertAll(
                     () -> assertEquals("maven", buildSystem.buildSystemId(), "The build system id is the record's"),
@@ -234,7 +234,7 @@ class BuildSystemRecordValidatorTest {
         @DisplayName("a template with two module groups is refused")
         void twoModuleGroupsRefused() {
             var document = mutated("[\"test\", [\"-pl\", \"{module}\"]]",
-                    "[\"test\", [\"-pl\", \"{module}\"], [\"-am\"]]");
+                    "[\"test\", [\"-pl\", \"{module}\"], [\"-am\", \"{module}\"]]");
             assertRefused(refused(document), "canonical_templates", Outcome.BUILD_SYSTEM_RECORD_INVALID);
         }
 
@@ -359,7 +359,7 @@ class BuildSystemRecordValidatorTest {
                     mutated("[\"test\", [\"-pl\", \"{module}\"]]",
                             "[[\"-pl\", \"{module}\"]]"),
                     mutated("[\"test\", [\"-pl\", \"{module}\"]]",
-                            "[\"test\", [\"-pl\", \"{module}\"], [\"-am\"]]"));
+                            "[\"test\", [\"-pl\", \"{module}\"], [\"-am\", \"{module}\"]]"));
 
             assertAll(
                     () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(0)).isEmpty(),

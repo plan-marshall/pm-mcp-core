@@ -114,9 +114,9 @@ public class LanguageServerRecordValidator {
             var args = strings(required(root, NAME_ARGS), NAME_ARGS, MAX_ARGS, false);
             var installHint = text(required(root, NAME_INSTALL_HINT), pointer("", NAME_INSTALL_HINT),
                     NAME_INSTALL_HINT, MAX_INSTALL_HINT);
-            if (installHint.isBlank()) {
+            if (installHint.isEmpty()) {
                 throw LanguageServerRecordRefusal.invalid(document, pointer("", NAME_INSTALL_HINT),
-                        "'install_hint' is not blank");
+                        "'install_hint' is not empty");
             }
             var fileGlobs = strings(required(root, NAME_FILE_GLOBS), NAME_FILE_GLOBS, MAX_FILE_GLOBS, true);
             var enabled = root.member(NAME_ENABLED).map(node -> bool(node, pointer("", NAME_ENABLED), NAME_ENABLED))

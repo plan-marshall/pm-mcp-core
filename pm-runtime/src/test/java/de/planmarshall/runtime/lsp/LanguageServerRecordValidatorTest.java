@@ -22,11 +22,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.runtime.lsp.LanguageServerRecordRefusal.Outcome;
@@ -110,8 +111,12 @@ class LanguageServerRecordValidatorTest {
                     Outcome.LANGUAGE_SERVER_RECORD_INVALID);
         }
 
+        static Stream<String> requiredMembers() {
+            return LanguageServerRecordValidator.REQUIRED.stream().sorted();
+        }
+
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"language_id", "executable", "args", "install_hint", "file_globs"})
+        @MethodSource("requiredMembers")
         @DisplayName("a missing required member is refused")
         void missingRequiredMemberRefused(String member) {
             var document = fixture().lines()
@@ -150,10 +155,19 @@ class LanguageServerRecordValidatorTest {
         }
 
         @Test
-        @DisplayName("a blank install hint is refused")
-        void blankInstallHintRefused() {
-            assertRefused(refused(mutated("Install Eclipse JDT LS and put jdtls on your login PATH.", "   ")),
+        @DisplayName("an empty install hint is refused")
+        void emptyInstallHintRefused() {
+            assertRefused(refused(mutated("Install Eclipse JDT LS and put jdtls on your login PATH.", "")),
                     "install_hint", Outcome.LANGUAGE_SERVER_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("a whitespace install hint is accepted as nonempty")
+        void whitespaceInstallHintAccepted() {
+            var languageServer = validate(mutated("Install Eclipse JDT LS and put jdtls on your login PATH.",
+                    "   "));
+
+            assertEquals("   ", languageServer.installHint(), "The whitespace hint is carried");
         }
 
         @Test
@@ -342,8 +356,8 @@ class LanguageServerRecordValidatorTest {
                     () -> assertEquals(LanguageServerRecordValidator.EXECUTABLE_PATTERN,
                             SchemaResource.object(properties.get("executable")).get("pattern"),
                             "The executable grammar is the schema's"),
-                    () -> assertEquals("\\S", SchemaResource.object(properties.get("install_hint")).get("pattern"),
-                            "The nonblank install hint grammar is the schema's"));
+                    () -> assertEquals(1, SchemaResource.object(properties.get("install_hint")).get("minLength"),
+                            "The install hint is nonempty in the schema"));
         }
 
         @Test

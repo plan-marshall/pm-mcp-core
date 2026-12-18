@@ -45,6 +45,7 @@ public final class BuildSystemRecords {
     private static final String MEMBER_FORMAT_VERSION = "format_version";
     private static final String MEMBER_RECORDS = "records";
     private static final String MEMBER_RETIRED = "retired";
+    private static final String SHIPPED_FILE = "catalogues/build-systems.json";
 
     /** The compiled build-log parser ids of the shipped records. */
     public static final Set<String> COMPILED_LOG_PARSERS = Set.of("maven", "gradle", "npm", "pyproject");
@@ -73,7 +74,7 @@ public final class BuildSystemRecords {
      *                                  implementation id
      */
     public static BuildSystemRecords shipped(Registries registries) {
-        return parse(shippedDocument(), "catalogues/build-systems.json", registries);
+        return parse(shippedDocument(), SHIPPED_FILE, registries);
     }
 
     /**
@@ -135,11 +136,13 @@ public final class BuildSystemRecords {
     private static byte[] shippedDocument() {
         try (InputStream stream = BuildSystemRecords.class.getResourceAsStream(SHIPPED_RESOURCE)) {
             if (stream == null) {
-                throw new IllegalStateException("The shipped build-system catalogue is absent: " + SHIPPED_RESOURCE);
+                throw BuildSystemRecordRefusal.unreadable(SHIPPED_FILE, "",
+                        "the shipped build-system catalogue is absent: " + SHIPPED_RESOURCE);
             }
             return stream.readAllBytes();
         } catch (IOException e) {
-            throw new IllegalStateException("The shipped build-system catalogue is unreadable", e);
+            throw BuildSystemRecordRefusal.unreadable(SHIPPED_FILE, "",
+                    "the shipped build-system catalogue is unreadable: " + e.getMessage());
         }
     }
 

@@ -140,9 +140,11 @@ public final class DocumentationScan {
             reportDirectoryRefusal(root, candidate, name, directory, diagnostics);
         }
         for (var entry : directories.entrySet()) {
+            var candidate = root.resolve(entry.getKey());
             var directory = entry.getValue();
             if (directory.isPresent() && Files.isDirectory(directory.get())
                     && !ThirdPartyTrees.contains(root, directory.get())
+                    && !ModuleDiscovery.isIgnored(root, ignored, candidate)
                     && !ModuleDiscovery.isIgnored(root, ignored, directory.get())) {
                 List<Path> files;
                 try {

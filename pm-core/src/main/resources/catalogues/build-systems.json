@@ -40,7 +40,6 @@
         "compile": ["classes"],
         "test-compile": ["testClasses"],
         "module-tests": ["test", ["-p", "{module}"]],
-        "integration-tests": ["check"],
         "verify": ["check"],
         "quality-gate": ["check"],
         "coverage": ["check", "jacocoTestReport"],
@@ -92,8 +91,7 @@
         "verify": ["-m", "pytest"],
         "quality-gate": ["-m", "ruff", "check", "."],
         "coverage": ["-m", "pytest", "--cov"],
-        "install": ["-m", "pip", "install", "-e", "."],
-        "clean-install": ["-m", "pip", "install", "-e", "."]
+        "install": ["-m", "pip", "install", "-e", "."]
       },
       "discovery_templates": {},
       "discovery": "pyproject",

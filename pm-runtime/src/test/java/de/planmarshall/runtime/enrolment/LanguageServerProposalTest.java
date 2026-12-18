@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -35,6 +36,7 @@ import de.planmarshall.runtime.enrolment.LanguageServerProposal.NotFound;
 import de.planmarshall.runtime.enrolment.LanguageServerProposal.Proposal;
 import de.planmarshall.runtime.lsp.LanguageServerRecord;
 import de.planmarshall.runtime.lsp.LanguageServerRecords;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The pure proposal of a language-server executable from the login {@code PATH} as values (Domain Extensions §
@@ -99,7 +101,7 @@ class LanguageServerProposalTest {
                 .languageId("java")
                 .executable("../jdtls")
                 .args(List.of())
-                .installHint("Install jdtls on the login PATH.")
+                .installHint(Generators.letterStrings(8, 32).next())
                 .fileGlobs(List.of("**/*.java"))
                 .enabled(true)
                 .build();
@@ -144,7 +146,7 @@ class LanguageServerProposalTest {
                 .languageId("java")
                 .executable(executableName)
                 .args(List.of())
-                .installHint("Install jdtls on the login PATH.")
+                .installHint(Generators.letterStrings(8, 32).next())
                 .fileGlobs(List.of())
                 .enabled(true)
                 .build();
@@ -183,7 +185,7 @@ class LanguageServerProposalTest {
                 .languageId("java")
                 .executable("jdtls\u0000")
                 .args(List.of())
-                .installHint("Install jdtls on the login PATH.")
+                .installHint(Generators.letterStrings(8, 32).next())
                 .fileGlobs(List.of())
                 .enabled(true)
                 .build();
@@ -214,7 +216,7 @@ class LanguageServerProposalTest {
     @DisplayName("a found proposal becomes the enrolment binding without a new member")
     void foundProposalBecomesTheEnrolmentBinding(@TempDir Path root) throws Exception {
         var executable = executable(root.resolve("bin"), "jdtls");
-        var sha256 = "0123456789abcdef".repeat(4);
+        var sha256 = RuntimeGenerators.sha256Digests().next();
         var proposal = (Found) LanguageServerProposal.propose(LanguageServerRecords.compiled(), Set.of("java"),
                 List.of(root.resolve("bin").toString())).getFirst();
 
@@ -238,7 +240,7 @@ class LanguageServerProposalTest {
                 .languageId("java")
                 .executable("jdtls")
                 .args(List.of())
-                .installHint("Enable the java language server.")
+                .installHint(Generators.letterStrings(8, 32).next())
                 .fileGlobs(List.of())
                 .enabled(false)
                 .build();
