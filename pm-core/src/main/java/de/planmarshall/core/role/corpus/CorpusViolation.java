@@ -34,8 +34,6 @@ public record CorpusViolation(String subject, Rule rule, String detail) {
          * {@code items} of the cache root is no directory, or a directory cannot be listed.
          */
         UNREADABLE("unreadable"),
-        /** The item schema {@code schema/verification-item.schema.json} of the corpus root is absent or no JSON. */
-        ITEM_SCHEMA("item_schema"),
         /** An item is no JSON document. */
         NOT_JSON("not_json"),
         /** An item breaks the item schema of the corpus. */

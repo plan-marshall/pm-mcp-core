@@ -28,6 +28,9 @@ The CI provider contract `CiProvider` of `pm-provider-ci` and its adapters for G
 | PLAN-PV-06-github-code-scanning | staged | The adapter `github-code-scanning`: the configuration key, the reads, status and issues (rule id as `Finding.ruleId`; waits on PLAN-CL-51 D1), the dismissal |
 | PLAN-PV-07-granted-provider-reads | staged | `ci.org-repos`, `ci.code-search`, `ci.repo-file`, `ci.labels` with completeness and the rate limit |
 | PLAN-PV-08-provider-completeness | staged | Forgejo's merge, checks, create, find, close and granted reads, the `ci_provider` registration and derivation, the GitHub CLI variant `GhCommands` |
+| PLAN-PV-17-forgejo-corrections | staged | The Forgejo create reads open pull requests only, a `409` merge answer is classified by the follow-up read, the three host probes are proven on their production factories |
+| PLAN-PV-18-github-corrections | staged | Code scanning on an empty CI read, the close comment read and the `Link` guard, the observation document test and the permission record, the duplicate `core-config/014`, the dead close outcome |
+| PLAN-PV-19-findings-responder-outcome | staged | `FindingResponder.respond` returns the provider-neutral `Transmission`; the adapter answers it and loses `Dismissal` and the public `transmit`; depends on PLAN-PV-18 |
 
 ## Sequencing and Surface Notes
 

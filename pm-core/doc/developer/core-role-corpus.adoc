@@ -25,11 +25,12 @@ _Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6]
 [source]
 ----
 <corpus root>                              pm-corpus/src/main/resources/corpus/
-├── schema/verification-item.schema.json   the item schema, read by the validator from the root
 ├── context/                               context files the items name (no items)
 ├── <topic>/<slug>.json                    the corpus's own items
 └── sources/                               a root `sources/` is skipped; the public sources are in pm-mcp-verification
 ----
+
+The corpus root holds items and context files only. The item schema is not part of it: it is the resource `verification-item.schema.json` of this package, beside `imported-item.schema.json`, so the one schema serves the corpus of `pm-corpus` and the import of `pm-mcp-verification` (link:../adr/core-role-corpus/010-the-item-schema-once-in-pm-core.adoc[ADR 010]). Its `$id` is `CorpusValidator.ITEM_SCHEMA_ID`; an item that names a schema in `$schema` names that id, and the schema refuses any other value.
 
 == Formats
 
@@ -47,7 +48,7 @@ The source records `SourceManifest` and `SourceOverlay` follow the same rules an
 link:{src}/ImportedItem.java[`ImportedItem`]:: The corpus item format, tightened: `provenance.kind` is `fetched` and `provenance.origin` requires `repository`, `commit`, `path` and `line`; an optional member has one shape only (an absent list is empty, `expected_empty` is present only when `true`; `input.answer_schema` is written when the row's `answer_schema` has a value and left out when it is `null`; `group`, directly after `tags`, and `contamination`, directly after `review`, are written when the row gives them and left out when it does not, and a present one holds a character other than a line feed, `ImportedItem.TEXT_PATTERN`). Context files and the location of a rubric item are the only members of the corpus item format the generation never writes. The origin `repository` follows the rule of the manifest's `repository` (an absolute `https` URI without user, query or fragment; `CorpusFields.requireRepository` checks both, the two schemas carry the same pattern), so every source a valid manifest names yields items the import accepts, on GitHub or elsewhere. An imported item is accepted by link:{res}/imported-item.schema.json[`imported-item.schema.json`]; the item schema of the corpus in plan-marshall-mcp still admits `https://github.com/<owner>/<repo>` origins only, so a source outside GitHub needs that pattern widened there before its generated items pass the corpus's `schema` rule.
 link:{src}/CorpusFields.java[`CorpusFields`]:: The field rules the item format and the source formats share: the corpus canary, the commit, SHA-256 and repository-relative path patterns with their bounds, the repository URI bound, the checks `require` and `requireRepository`, and `fragment`, which cuts an echoed value to its first 256 characters.
 
-link:{src}/ImportedItemCodec.java[`ImportedItemCodec`] checks `schema_version` 1 first and writes deterministically: members in schema order, an optional member only when it has a value, so a written item reads back equal and writes to the same bytes.
+link:{src}/ImportedItemCodec.java[`ImportedItemCodec`] checks `schema_version` 1 first and writes deterministically: members in schema order, led by `$schema` with the id of the item schema (a document without it is read; one with another value is refused), an optional member only when it has a value, so a written item reads back equal and writes to the same bytes.
 Every refusal of the codec is a `StoreRefusal` that names the file; `CorpusJson` holds the reading helpers the codecs of the corpus share beside `StrictJson`.
 
 == Validation
@@ -57,7 +58,7 @@ _Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-6[PM-WORK-6]
 link:{src}/CorpusValidator.java[`CorpusValidator`] is the Java form of `validate.py` of the corpus for its own items.
 It takes the corpus root as a parameter; `validate()` checks the corpus, `validate(itemsRoot)` also the items in the imported format below a further directory, such as the items an import of `pm-mcp-verification` generated; the validator of the sources there composes it.
 Every violation is a link:{src}/CorpusViolation.java[`CorpusViolation`] value (subject, `Rule`, detail); none is thrown.
-The item schema stays with the corpus and is read from `schema/verification-item.schema.json` of the root (link:../adr/core-role-corpus/004-validator-reads-the-item-schema-from-the-corpus-root.adoc[ADR 004]).
+The validator reads the item schema from its own class path, as it reads `imported-item.schema.json`; a corpus root carries none (link:../adr/core-role-corpus/010-the-item-schema-once-in-pm-core.adoc[ADR 010], which supersedes the place ADR 004 gave it).
 
 An item is every `*.json` file below the root outside a directory `schema/` or `context/` at any depth, as `validate.py` skips them, and outside the `sources/` directory of the root, which belongs to the sources and is not read here; a `sources` directory deeper in the tree (`screening/sources/q-1.json`) holds items and is checked as such.
 An absent further items directory holds no item; an entry that is no directory, and a directory whose files cannot be listed, are `unreadable` violations under the subject `items`; a corpus whose files cannot be listed is one under the subject `.`.
@@ -67,7 +68,6 @@ An absent further items directory holds no item; an entry that is no directory, 
 |Rule |Checked
 
 |`unreadable` |a file cannot be read, a directory cannot be listed, or the corpus root or the further items directory is no directory
-|`item_schema` |the item schema is absent or no JSON
 |`not_json` |an item is no JSON document
 |`schema` |an item breaks the item schema, evaluated with `SchemaSubset`
 |`imported_item` |an item of the further directory breaks `imported-item.schema.json`
@@ -98,7 +98,7 @@ Every fixture is written by the test into a temporary directory, never copied fr
 
 [horizontal]
 link:{test}/ImportedItemCodecTest.java[`ImportedItemCodecTest`]:: A valid item reads, a written one round-trips byte for byte, and each refusal names the file. Every string member the record bounds reads at exactly its bound and is refused one code point over with `'<field>' is longer than <N> characters`, except `topic`, which is bounded only from above because the id embeds it; the `group` and the `contamination` note are written after `tags` and after `review` only when present, read back as `null` when absent, and a written `null`, a value that is no string and one that is empty or a line feed only are refused by the codec and by the schema.
-link:{test}/CorpusSchemaResourcesTest.java[`CorpusSchemaResourcesTest`]:: Every codec-written item validates against `imported-item.schema.json` with the JSON schema validator of the tests, the schema uses only the keyword subset, is closed and bounds every patterned string, an item with an empty contamination note is rejected, and `pm-core` carries no schema of the source formats.
+link:{test}/CorpusSchemaResourcesTest.java[`CorpusSchemaResourcesTest`]:: Every codec-written item validates against `imported-item.schema.json` and against `verification-item.schema.json` with the JSON schema validator of the tests, both schemas name one id (`CorpusValidator.ITEM_SCHEMA_ID`) in `$schema`, the imported schema uses only the keyword subset, is closed and bounds every patterned string, an item with an empty contamination note is rejected, and `pm-core` carries no schema of the source formats.
 link:{test}/CorpusValidatorTest.java[`CorpusValidatorTest`], link:{test}/SchemaSubsetTest.java[`SchemaSubsetTest`]:: One negative fixture per rule of the own items next to a matched valid corpus; an item in the imported format below the further directory accepted, and a further directory that is a file or cannot be listed (POSIX, `@EnabledOnOs`) reported `unreadable`; the files below `schema/` and `context/` at any depth and below the root `sources/` skipped, while an item below a nested `sources` directory is checked; a DEL character written as `\u007f`, as `json.dumps` writes it; a stage named in a group and a transient tool in a contamination note reported `transient_name`; a passing and a failing value per keyword, and the length checked before the pattern for an over-long value.
 link:{test}/PythonRegexTest.java[`PythonRegexTest`]:: Each difference between the two dialects, pinned to what `re.search` of Python 3 answers for the same pattern and string; `SchemaSubsetTest` refuses a commit ending in `\r`, U+0085, U+2028 or U+2029 and accepts one ending in a single `\n`, as `validate.py` does.
 link:{test}/NonLatinDigits.java[`NonLatinDigits`]:: A test extension that runs a test under the default format locale `fa-IR`, whose digits are not ASCII, and restores the previous one. The codec and validator tests that compare a number in a document or a detail run under it, so a locale-sensitive number conversion fails them.
