@@ -50,5 +50,5 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 == Done When
 
-* Watch: link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-57[PM-WATCH-STORE-57], with its matched controls; `PM-WATCH-PHASE-121` is retired, its guard covered by `SecurityCalibrationTest` and `SecurityGuardRemovedTest`.
+* Watch: link:../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-57[PM-WATCH-STORE-57], with its matched controls; the watch item of the severity cap is retired, its guard covered by `SecurityCalibrationTest` and `SecurityGuardRemovedTest`.
 * Tests: `FindingSchemaParityTest` enabled and passing; a code-scanning fixture of two tools (hand-authored from GitHub's REST documentation wire shapes), one without an analysis of the head commit, and a refuted alert the pull request raised.
