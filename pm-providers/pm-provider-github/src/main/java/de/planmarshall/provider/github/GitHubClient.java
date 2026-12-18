@@ -146,6 +146,9 @@ public final class GitHubClient {
     private static final Pattern LAST_LINK = Pattern.compile("<([^>]+)>\\s*;[^,]*rel=\"?last\"?");
     /** The newest comments one close-retry read covers (one page of 100); a longer list is the cut outcome. */
     static final int NEWEST_COMMENT_BOUND = 100;
+    /** The check-run conclusions that report a failed required check for the merge refusal. */
+    private static final Set<String> FAILED_CHECK_RUN_CONCLUSIONS =
+            Set.of("FAILURE", "TIMED_OUT", "STARTUP_FAILURE");
 
     static final String REVIEW_THREADS = document("review-threads");
     static final String RESOLVE_REVIEW_THREAD = document("resolve-review-thread");
@@ -281,6 +284,17 @@ public final class GitHubClient {
     }
 
     /**
+     * The required checks of the head commit's check rollup, read from each context's
+     * {@code isRequired(pullRequestNumber:)} flag: whether at least one required check is pending or expected and
+     * whether at least one required check failed or errored.
+     *
+     * @param pending whether at least one required check is pending or expected
+     * @param failed  whether at least one required check failed or errored
+     */
+    public record RequiredChecks(boolean pending, boolean failed) {
+    }
+
+    /**
      * One pull-request observation read: the fields of the GraphQL observation document, which the REST pull-request
      * read does not carry.
      *
@@ -297,11 +311,15 @@ public final class GitHubClient {
      * @param statusCheckRollupState the combined status of the head commit's check rollup ({@code PENDING},
      *                             {@code EXPECTED}, {@code SUCCESS}, {@code FAILURE} or {@code ERROR});
      *                             {@code null} when the answer carries none
+     * @param requiredChecks       the required checks of the head commit's check rollup; {@code null} when the answer
+     *                             does not name the required checks (no contexts, an absent or truncated required flag
+     *                             list, or a context kind the read does not know)
      */
     @Builder
     public record ObservationPayload(PullRequest.State state, String baseBranch, String headSha,
     @Nullable String mergeStateStatus, boolean inMergeQueue, @Nullable String mergeCommitSha,
-    @Nullable String reviewDecision, @Nullable String statusCheckRollupState) {
+    @Nullable String reviewDecision, @Nullable String statusCheckRollupState,
+    @Nullable RequiredChecks requiredChecks) {
 
         /**
          * @return the merge commit; empty unless the pull request is merged
@@ -606,14 +624,78 @@ public final class GitHubClient {
         @Nullable String mergeCommitSha = text(pullRequest, "mergeCommit", "oid").orElse(null);
         @Nullable String reviewDecision = Json.string(pullRequest, "reviewDecision")
                 .filter(value -> !value.isBlank()).orElse(null);
-        @Nullable String statusCheckRollupState = Json.list(pullRequest, "commits", NODES).stream()
+        @Nullable Object rollup = Json.list(pullRequest, "commits", NODES).stream()
                 .findFirst()
-                .flatMap(node -> Json.string(node, "commit", "statusCheckRollup", STATE))
-                .filter(value -> !value.isBlank()).orElse(null);
+                .flatMap(node -> Json.at(node, "commit", "statusCheckRollup"))
+                .orElse(null);
+        @Nullable String statusCheckRollupState = rollup == null ? null
+                : Json.string(rollup, STATE).filter(value -> !value.isBlank()).orElse(null);
+        @Nullable RequiredChecks requiredChecks = requiredChecksOf(rollup);
         return Result.ok(ObservationPayload.builder().state(state.get()).baseBranch(baseBranch.get())
                 .headSha(headSha.get()).mergeStateStatus(mergeStateStatus)
                 .inMergeQueue(Json.at(pullRequest, "mergeQueueEntry").isPresent()).mergeCommitSha(mergeCommitSha)
-                .reviewDecision(reviewDecision).statusCheckRollupState(statusCheckRollupState).build());
+                .reviewDecision(reviewDecision).statusCheckRollupState(statusCheckRollupState)
+                .requiredChecks(requiredChecks).build());
+    }
+
+    /**
+     * Reads the required checks of the head commit's check rollup from its contexts: a source that does not name every
+     * check's required flag — an absent contexts connection, a truncated page ({@code hasNextPage: true}), a node
+     * without {@code isRequired}, or a context kind the read does not know — answers {@code null}, never a guessed
+     * list.
+     */
+    private static @Nullable RequiredChecks requiredChecksOf(@Nullable Object rollup) {
+        Object contexts = Json.at(rollup, "contexts").orElse(null);
+        if (!(contexts instanceof Map<?, ?>)) {
+            return null;
+        }
+        if (!(Json.at(contexts, "pageInfo", "hasNextPage").orElse(null) instanceof Boolean hasNext) || hasNext) {
+            return null;
+        }
+        if (!(Json.at(contexts, "nodes").orElse(null) instanceof List<?> nodes)) {
+            return null;
+        }
+        boolean pending = false;
+        boolean failed = false;
+        for (Object node : nodes) {
+            if (!(Json.at(node, "isRequired").orElse(null) instanceof Boolean required)) {
+                return null;
+            }
+            if (!required) {
+                continue;
+            }
+            String type = Json.string(node, "__typename").orElse("");
+            switch (type) {
+                case "CheckRun" -> {
+                    String status = Json.string(node, "status").orElse("");
+                    if (status.isBlank()) {
+                        return null;
+                    }
+                    if (!"COMPLETED".equals(status)) {
+                        pending = true;
+                    } else if (FAILED_CHECK_RUN_CONCLUSIONS
+                            .contains(Json.string(node, "conclusion").orElse(""))) {
+                        failed = true;
+                    }
+                }
+                case "StatusContext" -> {
+                    String state = Json.string(node, "state").orElse("");
+                    if (state.isBlank()) {
+                        return null;
+                    }
+                    if ("PENDING".equals(state) || "EXPECTED".equals(state)) {
+                        pending = true;
+                    }
+                    if ("FAILURE".equals(state) || "ERROR".equals(state)) {
+                        failed = true;
+                    }
+                }
+                default -> {
+                    return null;
+                }
+            }
+        }
+        return new RequiredChecks(pending, failed);
     }
 
     /**

@@ -943,7 +943,8 @@ bound to the expected head SHA, the closed `MergeOutcome` whose `accepted`, `enq
 project key `merge_method`, the queue membership's finding with its completeness, the closed `MergeRefusal` of the twelve
 members with its status-and-text table per forge and its one follow-up read on an ambiguous refusal, the GitHub
 enqueue's moved head read from the observation's head comparison beside the marker fast path and the GitHub `BLOCKED`
-merge state read from the review decision and head check rollup, GitLab's `422` classified from the merge request's
+merge state read from the review decision and the required checks of the head check rollup (each context's
+`isRequired(pullRequestNumber:)` flag), GitLab's `422` classified from the merge request's
 `detailed_merge_status` with no table row, the GitHub merge
 through `PUT /repos/{owner}/{repo}/pulls/{n}/merge` with `MERGE` and the merge-queue entries through the GraphQL
 `mergeQueue` document with `MERGE_QUEUE_READ`, and the GitLab merge bound to the project's derived fact

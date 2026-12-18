@@ -935,9 +935,10 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
     /**
      * The refusal the follow-up read yields: the pull request's state decides {@code closed} and {@code merged}, and
      * GitHub's merge state the rest. {@code UNSTABLE} is read as {@code checks_failed} and {@code HAS_HOOKS} as
-     * {@code blocked}; a {@code BLOCKED} state is read from the review decision and the head commit's check rollup
-     * state: {@code REVIEW_REQUIRED} is {@code review_required}, a rollup {@code PENDING} or {@code EXPECTED} is
-     * {@code checks_pending}, {@code FAILURE} or {@code ERROR} is {@code checks_failed}, and neither is
+     * {@code blocked}; a {@code BLOCKED} state is read from the review decision and the REQUIRED checks of the head:
+     * {@code REVIEW_REQUIRED} is {@code review_required}, a required pending or expected check is
+     * {@code checks_pending}, a required failed or errored check is {@code checks_failed}, and anything else — a
+     * non-required check, no required check, or a source that does not name the required checks — is
      * {@code blocked}. A state the mapping does not recognise is {@code unknown}.
      */
     private static MergeRefusal refusalOf(GitHubClient.ObservationPayload payload) {
@@ -963,19 +964,26 @@ public final class GitHubCiProvider implements CiProvider, AutoCloseable {
     }
 
     /**
+     * The refusal of a {@code BLOCKED} pull request: {@code review_required} for a missing review decision,
+     * {@code checks_pending} only when a required check of the head is pending or expected, {@code checks_failed} only
+     * when a required check failed or errored, and {@code blocked} otherwise. A source that does not name the required
+     * checks leaves the answer {@code blocked}, never {@code checks_pending} or {@code checks_failed}.
+     *
      * @param payload the follow-up observation of a {@code BLOCKED} pull request
-     * @return the refusal its review decision and head check rollup state name, or {@code blocked} when neither names
-     *         a pending or failing check or a missing review
+     * @return the refusal its review decision and required checks name, or {@code blocked}
      */
     private static MergeRefusal blockedRefusal(GitHubClient.ObservationPayload payload) {
         if ("REVIEW_REQUIRED".equals(payload.reviewDecision())) {
             return MergeRefusal.REVIEW_REQUIRED;
         }
-        @Nullable String rollup = payload.statusCheckRollupState();
-        if ("PENDING".equals(rollup) || "EXPECTED".equals(rollup)) {
+        var required = payload.requiredChecks();
+        if (required == null) {
+            return MergeRefusal.BLOCKED;
+        }
+        if (required.pending()) {
             return MergeRefusal.CHECKS_PENDING;
         }
-        if ("FAILURE".equals(rollup) || "ERROR".equals(rollup)) {
+        if (required.failed()) {
             return MergeRefusal.CHECKS_FAILED;
         }
         return MergeRefusal.BLOCKED;

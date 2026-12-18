@@ -1022,10 +1022,72 @@ class GitHubClientTest {
                             "the resource selects the pull request review decision"),
                     () -> assertTrue(document.contains("statusCheckRollup"),
                             "the resource selects the head status check rollup"),
+                    () -> assertTrue(document.contains("contexts"),
+                            "the resource selects the head check rollup contexts"),
+                    () -> assertTrue(document.contains("isRequired"),
+                            "the resource selects each check's required flag"),
                     () -> assertTrue(sent.contains("reviewDecision"),
                             "the request selects the pull request review decision"),
                     () -> assertTrue(sent.contains("statusCheckRollup"),
-                            "the request selects the head status check rollup"));
+                            "the request selects the head status check rollup"),
+                    () -> assertTrue(sent.contains("isRequired"),
+                            "the request selects each check's required flag"));
+        }
+
+        private static String observationBody(String rollupNode) {
+            return "{\"data\":{\"repository\":{\"pullRequest\":{\"state\":\"OPEN\",\"baseRefName\":\"main\","
+                    + "\"headRefOid\":\"head\",\"mergeStateStatus\":\"BLOCKED\",\"reviewDecision\":"
+                    + "\"APPROVED\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":"
+                    + rollupNode + "}}]}}}}}";
+        }
+
+        @Test
+        @DisplayName("reads the required checks from the head check rollup contexts")
+        void readsRequiredChecksFromContexts() {
+            graphql(json(200, observationBody("{\"state\":\"PENDING\",\"contexts\":{\"pageInfo\":"
+                    + "{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"build\","
+                    + "\"status\":\"IN_PROGRESS\",\"isRequired\":true},{\"__typename\":\"StatusContext\","
+                    + "\"context\":\"ci/lint\",\"state\":\"EXPECTED\",\"isRequired\":true},{\"__typename\":"
+                    + "\"CheckRun\",\"name\":\"optional\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\","
+                    + "\"isRequired\":false}]}}")));
+            graphql(json(200, observationBody("{\"state\":\"FAILURE\",\"contexts\":{\"pageInfo\":"
+                    + "{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"test\","
+                    + "\"status\":\"COMPLETED\",\"conclusion\":\"FAILURE\",\"isRequired\":true},{\"__typename\":"
+                    + "\"StatusContext\",\"context\":\"ci/hook\",\"state\":\"ERROR\",\"isRequired\":true}]}}")));
+
+            var pending = client.pullRequestObservation(owner, repository, number()).value();
+            var failed = client.pullRequestObservation(owner, repository, number()).value();
+
+            assertAll("the required checks",
+                    () -> assertEquals(new GitHubClient.RequiredChecks(true, false),
+                            pending.requiredChecks(), "a required pending check is read as pending"),
+                    () -> assertEquals(new GitHubClient.RequiredChecks(false, true),
+                            failed.requiredChecks(), "a required failed check is read as failed"));
+        }
+
+        @Test
+        @DisplayName("leaves the required checks absent when the source does not name them")
+        void absentRequiredChecksWhenSourceDoesNotNameThem() {
+            graphql(json(200, observationBody("{\"state\":\"PENDING\",\"contexts\":{\"pageInfo\":"
+                    + "{\"hasNextPage\":true},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"build\","
+                    + "\"status\":\"IN_PROGRESS\",\"isRequired\":true}]}}")));
+            graphql(json(200, observationBody("{\"state\":\"PENDING\",\"contexts\":{\"pageInfo\":"
+                    + "{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"build\","
+                    + "\"status\":\"IN_PROGRESS\"}]}}")));
+            graphql(json(200, observationBody("{\"state\":\"PENDING\",\"contexts\":{\"pageInfo\":"
+                    + "{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"UnknownCheck\",\"isRequired\":true}]}}")));
+            graphql(json(200, observationBody("{\"state\":\"PENDING\"}")));
+
+            var truncated = client.pullRequestObservation(owner, repository, number()).value();
+            var missingFlag = client.pullRequestObservation(owner, repository, number()).value();
+            var unknownKind = client.pullRequestObservation(owner, repository, number()).value();
+            var noContexts = client.pullRequestObservation(owner, repository, number()).value();
+
+            assertAll("the unnamed required checks",
+                    () -> assertNull(truncated.requiredChecks(), "a truncated context page names no required checks"),
+                    () -> assertNull(missingFlag.requiredChecks(), "an absent required flag names no required checks"),
+                    () -> assertNull(unknownKind.requiredChecks(), "an unknown context kind names no required checks"),
+                    () -> assertNull(noContexts.requiredChecks(), "an absent contexts block names no required checks"));
         }
 
         @Test
