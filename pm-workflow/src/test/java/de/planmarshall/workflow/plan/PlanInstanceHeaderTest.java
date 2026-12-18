@@ -806,11 +806,11 @@ class PlanInstanceHeaderTest {
         }
 
         /**
-         * The pinned drifts: {@code BoundArgument.Source} carries no {@code override} and {@code UnitOrigin} no
-         * {@code machine}; the {@code plan-marshall-mcp} assembly builds them (tasks 12 and 1).
+         * The pinned drift: {@code BoundArgument.Source} carries no {@code override}; the
+         * {@code plan-marshall-mcp} assembly builds it. The origin set now includes {@code machine}.
          */
         @Test
-        @DisplayName("the other wire names equal their files, with two named drifts pinned")
+        @DisplayName("the other wire names equal their files, with the source drift pinned")
         void otherEnumerations() {
             var kinds = Arrays.stream(PrunedElement.Kind.values()).map(PrunedElement.Kind::wireName).toList();
             var sources = Arrays.stream(BoundArgument.Source.values()).map(BoundArgument.Source::wireName).toList();
@@ -828,8 +828,8 @@ class PlanInstanceHeaderTest {
                             "the source drift is pinned to the assembly"),
                     () -> assertEquals(fileLanes(), lanes, "the lanes should equal the file's"),
                     () -> assertEquals(filePostures(), postures, "the postures should equal the file's"),
-                    () -> assertEquals(List.of("file-only:machine"), closedSetDiffs(fileUnitOrigins(), origins),
-                            "the origin drift is pinned to the assembly"),
+                    () -> assertEquals(List.of(), closedSetDiffs(fileUnitOrigins(), origins),
+                            "the origins equal the file's after machine is admitted"),
                     () -> assertEquals(Optional.of(PrunedElement.Kind.POLICY_ACTION),
                             PrunedElement.Kind.fromWireName("policy_action"), "a policy action kind should read back"),
                     () -> assertEquals(Optional.empty(), BoundArgument.Source.fromWireName("operator"),

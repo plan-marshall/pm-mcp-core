@@ -511,7 +511,7 @@ class HeaderSchemaCheckTest {
                 Arguments.of("template file type", "/inputs/templates/0/file", "1",
                         HeaderSchemaCheck.NOT_STRING_OR_NULL),
                 Arguments.of("sub-unit origin enumeration", "/inputs/sub_units/0/origin", "\"vendor\"",
-                        "must be one of [default, project]"),
+                        "must be one of [default, machine, project]"),
                 Arguments.of("rules digest pattern", "/inputs/composition_rules/digest", "\"" + "A".repeat(64) + "\"",
                         digestPattern),
                 Arguments.of("plan facts digest pattern", "/inputs/plan_facts_digest", "\"abc\"", digestPattern),

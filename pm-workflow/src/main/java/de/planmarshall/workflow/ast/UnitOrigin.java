@@ -17,6 +17,8 @@ package de.planmarshall.workflow.ast;
 public enum UnitOrigin {
     /** A default unit compiled into the binary. */
     DEFAULT,
+    /** A unit placed at the machine level, read from {@code <PM_MCP_BASE>/workflows/}. */
+    MACHINE,
     /** A unit owned by the project, read from its configuration directory. */
     PROJECT
 }

@@ -80,15 +80,24 @@ Four deliverables, one commit per concern, in this order. Each re-reads its poin
 
 ## Claim Labels
 
-- OBSERVED: the only `needs_operator` code in main is `StalledScopeDetector.java:219-220` (`Activity.needsOperator()`) and the Javadoc at `runtime/start/package-info.java:129`; no summary, overview or ended-work type exists in `pm-core`, `pm-workflow` or `pm-runtime`.
+- OBSERVED: Re-grounded 2026-12-18 at `a69fa7afc` (cleanup): `needs_operator` code is no longer only `StalledScopeDetector`: the port `NeedsOperatorSource` (`pm-core/.../service/NeedsOperatorSource.java:30`, a 14-kind `Kind` enum, `:43-65`), `OverdueNeedsOperator` (`:26`, PLAN-CL-19) and `EpicRegisters` (`:56`, findings) exist. Still no summary composer, overview or ended-work type in `pm-core`, `pm-workflow` or `pm-runtime`.
+  - verdict: contradicted | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: NeedsOperatorSource.java:30 (14-kind enum), OverdueNeedsOperator.java:26, EpicRegisters.java:56 exist (re-read); still no summary composer or overview/ended-work type
 - OBSERVED: `pm-runtime/.../runtime/web/` holds `ActivityService`, `ActivityPage`, `ActivityStream`, `ActivityLinks`, the cursor-page and pull-stream precedent (ADR `runtime-web/001`).
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: pm-runtime/web holds ActivityService, ActivityPage, ActivityStream, ActivityLinks
 - OBSERVED: the Runtime Model sections `needs-operator` (14 kinds in a closed order, `:376-386`; a paused plan is no kind, `:388`), `overview`, `ended-work` and `event-streams` (documentation repository, `origin/main`, `01-processes-and-transport.adoc`), and the event buffer of 1000 events (`doc/specification/timeouts/02-runtime-leases-operator-web.adoc:114`), fix the contract.
-- OBSERVED: `ProjectStore.Directory.ARCHIVE` exists, with no archive writer or reader yet (PLAN-CL-15).
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: runtime-model/01-processes-and-transport.adoc:285,375-396,402,436 (docs ref 7cb76f8, may lag the remote)
+- OBSERVED: `ProjectStore.Directory.ARCHIVE` exists, and the archive writer exists: `PlanArchive.archive()` (`PlanArchive.java:129`, PLAN-CL-15 landed); the only reader of archived content is `ArchivedFindingsStoreReader`, a findings-only reader (re-grounded 2026-12-18 at `a69fa7afc`, cleanup).
+  - verdict: contradicted | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: PlanArchive.java:129 archive() writer exists (CL-15 landed); ArchivedFindingsStoreReader is a findings-only reader (spec corrected in place)
 - OBSERVED: the closed order and the 14 names are those listed in deliverable 1 (documentation repository `origin/main` `c7f4686`, `01-processes-and-transport.adoc:378-386`); the outline re-reads them at the head and a test pins them.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: NeedsOperatorSource.java:44-65 Kind has the same 14 kinds in the order of runtime-model/01:375-396
 - OBSERVED: ended work leaves a deleted plan or epic out (`doc/specification/timeouts/03-retention-harness-config.adoc:76`; use case `07-system.adoc:234`); `roadmap.adoc:706` says "as its tombstone" and is the statement to correct.
-- HYPOTHESIS: the kinds whose stores are other plans' (`overdue` PLAN-CL-19, `held` PLAN-CL-17, `findings` PLAN-CL-11, `cleanup_due` PLAN-CL-31, `credential`, `bundle_drift`) are not landed when this plan outlines — verify-first at the head of `main`.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: timeouts/03-retention-harness-config.adoc:76; roadmap.adoc:720; use-cases/07-system.adoc:234
+- HYPOTHESIS: Re-grounded 2026-12-18 at `a69fa7afc` (cleanup): two of the sources landed — `overdue` (`OverdueNeedsOperator.java:26`, PLAN-CL-19) and `findings` (`EpicRegisters.java:56`, PLAN-CL-11) — and a held producer exists (`Hold.java:85-93`, `HoldActs`); `cleanup_due`, `credential`, `bundle_drift` and `setup` have no source. The deliverables compose the sources that exist and leave the rest to their owners.
+  - verdict: contradicted | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: landed as NeedsOperatorSource: overdue (OverdueNeedsOperator.java:26, CL-19) and findings (EpicRegisters.java:56); held producer Hold.java:85-93; cleanup_due, credential, bundle_drift, setup have no source
 - HYPOTHESIS: the setup scope's record that `setup` needs is readable from `pm-workflow` — verify-first; if not, this plan enters `setup` in the owed-outside register `doc/plans/owed-outside.adoc` (D-8, A-3).
+  - verdict: unverifiable | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: only SetupRun, SetupAspect and SetupRunDerivation exist; no setup-scope record identifiable (PLAN-CL-34 staged)
 - Verify-first clause: the outline reads the specification sections and the landed stores at the head of `main` before it scopes; a refutation loops back to re-scope.
+  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: the specification sections and landed stores it names exist
 
 ## Expected Surface
 

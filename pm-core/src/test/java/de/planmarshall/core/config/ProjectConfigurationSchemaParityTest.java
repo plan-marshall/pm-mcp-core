@@ -21,6 +21,7 @@ import com.networknt.schema.Schema;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.lang.reflect.RecordComponent;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -132,6 +133,41 @@ class ProjectConfigurationSchemaParityTest {
             assertAll("The valid code scanning configuration",
                     () -> assertTrue(errors.isEmpty(), "a non-empty tools list should validate"),
                     () -> assertTrue(reading.usable(), "the closed reader should accept the key"));
+        }
+
+        @Test
+        @DisplayName("accepts 64 tool names and refuses 65 in the schema and the reader")
+        void boundsTheToolListAtSixtyFour() {
+            var names = new ArrayList<String>();
+            for (int index = 0; index < 65; index++) {
+                names.add("\"" + Generators.letterStrings(3, 12).next() + index + "\"");
+            }
+            String accepted = projectConfig("[" + String.join(",", names.subList(0, 64)) + "]");
+            String refused = projectConfig("[" + String.join(",", names) + "]");
+            var schema = projectSchema();
+
+            assertAll("The 64-item tool list bound",
+                    () -> assertTrue(SchemaValidation.validate(schema, accepted).isEmpty(),
+                            "64 tool names are schema valid"),
+                    () -> assertTrue(ConfigFileReader.read(ConfigFileReader.Kind.PROJECT, accepted).usable(),
+                            "the closed reader accepts 64 tool names"),
+                    () -> assertFalse(SchemaValidation.validate(schema, refused).isEmpty(),
+                            "65 tool names are refused by the schema"),
+                    () -> assertFalse(ConfigFileReader.read(ConfigFileReader.Kind.PROJECT, refused).usable(),
+                            "the closed reader refuses 65 tool names"));
+        }
+
+        @Test
+        @DisplayName("refuses an empty tool name in the schema and the reader")
+        void refusesEmptyToolName() {
+            String document = projectConfig("[\"\"]");
+            var schema = projectSchema();
+
+            assertAll("The empty tool-name refusal",
+                    () -> assertFalse(SchemaValidation.validate(schema, document).isEmpty(),
+                            "an empty tool name is refused by the schema"),
+                    () -> assertFalse(ConfigFileReader.read(ConfigFileReader.Kind.PROJECT, document).usable(),
+                            "the closed reader refuses an empty tool name"));
         }
 
         @Test

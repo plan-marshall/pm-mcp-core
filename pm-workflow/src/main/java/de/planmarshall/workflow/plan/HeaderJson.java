@@ -528,10 +528,18 @@ final class HeaderJson {
     private static List<UnitReference> unitRefs(Node node) {
         return elements(node).stream().map(element -> {
             var ref = ((ObjectNode) element).members();
-            var origin = "project".equals(text(ref.get(ORIGIN))) ? UnitOrigin.PROJECT : UnitOrigin.DEFAULT;
             return new UnitReference(text(ref.get(UNIT)), ref.get(FILE) instanceof StringNode(var file) ? file : null,
-                    text(ref.get(DIGEST)), origin);
+                    text(ref.get(DIGEST)), origin(text(ref.get(ORIGIN))));
         }).toList();
+    }
+
+    private static UnitOrigin origin(String wireName) {
+        for (var origin : UnitOrigin.values()) {
+            if (UnitReference.wireName(origin).equals(wireName)) {
+                return origin;
+            }
+        }
+        return UnitOrigin.DEFAULT;
     }
 
     private static PrunedElement prunedElement(Node node) {

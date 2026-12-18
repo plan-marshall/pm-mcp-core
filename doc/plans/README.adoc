@@ -22,6 +22,12 @@ The register of everything this repository owes to, or waits for from, another r
 |`done`
 |nothing
 |Milestone 6
+|link:catalogue-records.adoc[`catalogue-records`]
+|The domain, build-system and language-server records, their closed schemas, validators, registries and shipped files,
+and the labels check over the shipped descriptors; owed outside to `plan-marshall-mcp`
+|`open`
+|nothing
+|Milestone 6
 |`z3-deferred-code-removal`
 |The code of the deferred mechanisms removed (capability specs and EARS, interfaces and key links, the protocol `system_one` and the judgment vote, the qualification and decision members beyond the baseline, the navigation figures; link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-36[L-36] to link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-41[L-41]), and stale class documentation corrected
 |`done`
@@ -112,10 +118,10 @@ The register of everything this repository owes to, or waits for from, another r
 |`epic-ledger-records`; `project-onboarding-unit`; `start-source-intake` (coupling: its rate limits, documents copy or move, source directory and move at creation, screening, failing closed, and claimed lesson build on the setup gate, the sources as a list, and the other sources built here; recorded on this edge, not as a reverse dependency)
 |Milestones 7, 10, and 12; the client work of `pm-mcp-clients`
 
-|link:recipe-workflows.adoc[`recipe-workflows`]
+|`recipe-workflows`
 |A recipe is a workflow
-|`open`
-|`phase-sub-workflows` (the default units as phase sub-workflows); `start-from-clients`
+|`done`
+|nothing
 |Milestone 7; the client work of `pm-mcp-clients`
 
 |link:chat.adoc[`chat`]
@@ -223,7 +229,7 @@ The register of everything this repository owes to, or waits for from, another r
 |link:process-designer.adoc[`process-designer`]
 |Designing a plan's process: the machine level of workflow units and its precedence, the validation with its composition dry-run, placing and removing at machine and project level (the project's as a short landing) with their audit, the catalogue of building blocks
 |`open`
-|`phase-sub-workflows` (the default units as phase sub-workflows); `recipe-workflows`; `start-source-intake` (the short landings)
+|`phase-sub-workflows` (the default units as phase sub-workflows); `start-source-intake` (the short landings)
 |Milestone 11; the client work of `pm-mcp-clients`
 
 |link:cleanup.adoc[`cleanup`]
