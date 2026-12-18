@@ -9,9 +9,11 @@
  */
 package de.planmarshall.runtime.start;
 
+import de.cuioss.tools.logging.CuiLogger;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -44,18 +46,21 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsStore;
+import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeIntegrity;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.TransactionId;
 import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WaitRow;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
+import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
 /**
  * The acts a hold offers (State Catalogue § Holds and Their Acts; PM-WF-23): each act is validated like every
@@ -71,6 +76,8 @@ import de.planmarshall.core.store.WorkflowStatusStore;
  * @since 0.1
  */
 public final class HoldActs {
+
+    private static final CuiLogger LOGGER = new CuiLogger(HoldActs.class);
 
     /** The act name that steps a stalled scope at once. */
     public static final String RETRY_NOW = "retry_now";
@@ -93,6 +100,8 @@ public final class HoldActs {
     private static final String REBASELINE_STALE = "rebaseline_stale";
     private static final String ACT_NOT_OFFERED = "act_not_offered";
     private static final String THE_PART = "the part '";
+    private static final String STORE_UNREADABLE = "store_unreadable";
+    private static final String DIFFERS_FROM_SHOWN = "' differs from what was shown";
 
     /**
      * The holds the act surface does not derive itself, read fresh for the stale check and for the answer: the
@@ -247,6 +256,7 @@ public final class HoldActs {
     private final ReportSink reports;
     private final EnrolmentRebaseline enrolments;
     private final GitBaseline gitBaseline;
+    private final OverdueActs overdueActs;
     /**
      * Serializes the integrity resolutions that release the scope lock before their baseline move and cause clear,
      * shared by every instance of this JVM (two instances for one project serialize on the same monitor).
@@ -286,13 +296,14 @@ public final class HoldActs {
      *                      (the self-clear report stays with the detector path's port)
      * @param enrolments    the re-baseline of the project's enrolment file
      * @param gitBaseline   the git-metadata baseline of the project
+     * @param overdueActs   the acts of the hold {@code overdue}, over the observation and run-cancel ports
      * @throws NullPointerException if an argument is {@code null}
      */
     @SuppressWarnings("java:S107") // the act surface is built once by the assembly from its runtime seams; the
     // seams stay explicit collaborators so no class of this module reaches into the engine or the assembly.
     public HoldActs(Path base, String projectId, LockManager locks, AuditSink audit, Clock clock,
             CurrentHold currentHolds, ScopeStepNow stepNow, StalledWorkerEnd workers, ScopeEnd scopeEnd,
-            ReportSink reports, EnrolmentRebaseline enrolments, GitBaseline gitBaseline) {
+            ReportSink reports, EnrolmentRebaseline enrolments, GitBaseline gitBaseline, OverdueActs overdueActs) {
         this.base = Objects.requireNonNull(base, "base");
         this.projectId = Objects.requireNonNull(projectId, "projectId");
         this.locks = Objects.requireNonNull(locks, "locks");
@@ -305,6 +316,7 @@ public final class HoldActs {
         this.reports = Objects.requireNonNull(reports, "reports");
         this.enrolments = Objects.requireNonNull(enrolments, "enrolments");
         this.gitBaseline = Objects.requireNonNull(gitBaseline, "gitBaseline");
+        this.overdueActs = Objects.requireNonNull(overdueActs, "overdueActs");
     }
 
     /**
@@ -324,12 +336,21 @@ public final class HoldActs {
         PlanPauseRecord.requireSource(request.channel().wireName(), request.deviceId());
         flushPendingReports();
         var presented = request.hold();
-        var standing = current(presented);
-        if (standing.isEmpty() || !standing.get().holdId().equals(presented.holdId())) {
-            return new Outcome.Released();
+        Routed routed;
+        try {
+            var standing = current(presented);
+            if (standing.isEmpty() || !standing.get().holdId().equals(presented.holdId())) {
+                return new Outcome.Released();
+            }
+            routed = dispatch(request, presented);
+        } catch (StoreRefusal | UncheckedIOException e) {
+            auditAct(request, presented, false);
+            return refused(STORE_UNREADABLE, detailOf(e));
         }
-        var routed = dispatch(request, presented);
         if (routed.outcome() instanceof Outcome.Refused) {
+            if (!routed.audited()) {
+                auditAct(request, presented, false);
+            }
             return routed.outcome();
         }
         if (!routed.acted()) {
@@ -341,11 +362,20 @@ public final class HoldActs {
         if (routed.outcome() instanceof Outcome.StillHeld held) {
             return held;
         }
-        var answer = answerAfter(presented);
+        Outcome answer;
+        try {
+            answer = answerAfter(presented);
+        } catch (StoreRefusal | UncheckedIOException _) {
+            return new Outcome.StillHeld(presented, presented.cause());
+        }
         if (answer instanceof Outcome.Released) {
             reportReleased(request, presented);
         }
         return answer;
+    }
+
+    private static String detailOf(Exception e) {
+        return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
     }
 
     /**
@@ -368,18 +398,20 @@ public final class HoldActs {
         return switch (presented.kind()) {
             case STALLED -> new Routed(stalledAct(request, presented), false);
             case INTEGRITY_HOLD -> integrityAct(request, presented);
-            case OVERDUE, CONDITION, HELD, LANDING_FAILED -> new Routed(refused("seam_owed",
+            case OVERDUE -> new Routed(overdueActs.act(request, presented), false);
+            case CONDITION, HELD, LANDING_FAILED -> new Routed(refused("seam_owed",
                     "the acts of a hold of kind " + presented.kind().wireName() + " are owed with their seam"),
                     false);
         };
     }
 
     /**
-     * The cancel every hold of a plan or an epic offers (PLAN-CL-17 D4): a plan ends through the plan half of
-     * {@link ScopeEnd} with the outcome {@link PlanOutcome#classify(WorkflowStatus)} gives it — {@code aborted}
-     * under an integrity hold, {@code abandoned} for a paused plan, {@code cancelled} otherwise, with no outcome
-     * table of this surface's own; an epic ends through the epic half, its integrity hold naming the direct entry
-     * into {@code epic.aborted} ({@link ScopeEnd.TerminalReason#ABORTED}).
+     * The cancel every hold of a plan or an epic offers (PLAN-CL-17 D4): a plan's cancel hands the presented hold to
+     * {@link ScopeEnd#cancelPlan}, which checks the hold under the end lock and classifies the outcome there — the
+     * engine's {@code PlanEndActs} under that lock calls {@link PlanOutcome#classify(WorkflowStatus)} ({@code aborted}
+     * under an integrity hold, {@code abandoned} for a paused plan, {@code cancelled} otherwise); no outcome table of
+     * this surface's own. An epic ends through the epic half, its integrity hold naming the direct entry into
+     * {@code epic.aborted} ({@link ScopeEnd.TerminalReason#ABORTED}).
      */
     private Routed cancelAct(ActRequest request, Hold presented) {
         var scope = journalOf(presented.scopeType(), presented.scopeId());
@@ -485,7 +517,8 @@ public final class HoldActs {
             if (stalled) {
                 HoldReleaseDedupe.markActReleased(projectId, presented);
             }
-        } catch (UncheckedIOException _) {
+        } catch (UncheckedIOException e) {
+            LOGGER.warn(e, WARN.HOLD_RELEASE_REPORT_FAILED, presented.scopeId(), detailOf(e));
             if (stalled) {
                 HoldReleaseDedupe.abandonActReleased(projectId, presented);
             } else {
@@ -502,8 +535,9 @@ public final class HoldActs {
                 reports.report(ReportKind.PLAN_HOLD_RELEASED, pending.from(), pending.subjectArgs(),
                         pending.bodyArgs(), null);
                 pendingReports.remove(entry.getKey(), pending);
-            } catch (UncheckedIOException _) {
-                // still pending; the next act retries it
+            } catch (UncheckedIOException e) {
+                LOGGER.warn(e, WARN.HOLD_RELEASE_REPORT_FAILED,
+                        pending.subjectArgs().getOrDefault(SCOPE_ID_ARG, ""), detailOf(e));
             }
         }
     }
@@ -569,14 +603,30 @@ public final class HoldActs {
         }
         var held = cause.get();
         if (IntegrityKind.ENROLMENT_TAMPERED.wireName().equals(held.kind())) {
-            synchronized (resolutionGuard()) {
-                if (!carries(scopeOf(presented), held)) {
-                    return new Routed(answerAfter(presented), false, false);
-                }
-                enrolments.rebaseline();
-                return clearRouted(request, presented, held, List.of(scopeOf(presented)), null);
-            }
+            return acceptEditEnrolment(request, presented, held);
         }
+        return acceptEditStore(request, presented, held);
+    }
+
+    private Routed acceptEditEnrolment(ActRequest request, Hold presented, WorkflowStatus.Integrity held) {
+        synchronized (resolutionGuard()) {
+            if (!carries(scopeOf(presented), held)) {
+                return new Routed(answerAfter(presented), false, false);
+            }
+            var stale = staleEnrolment(held);
+            if (stale.isPresent()) {
+                return new Routed(stale.get(), false);
+            }
+            try {
+                enrolments.rebaseline();
+            } catch (StoreRefusal | UncheckedIOException e) {
+                return new Routed(refused(STORE_UNREADABLE, detailOf(e)), false);
+            }
+            return clearRouted(request, presented, held, List.of(scopeOf(presented)), null);
+        }
+    }
+
+    private Routed acceptEditStore(ActRequest request, Hold presented, WorkflowStatus.Integrity held) {
         var scope = scopeOf(presented);
         Outcome outcome;
         boolean audited;
@@ -587,7 +637,18 @@ public final class HoldActs {
             if (!carriesLocked(scope, held)) {
                 return new Routed(answerAfter(presented), false, false);
             }
-            var verifications = ScopeIntegrity.rebaseline(transaction, scope, held.store(), audit);
+            var stale = staleStore(scope, held);
+            if (stale.isPresent()) {
+                return new Routed(stale.get(), false);
+            }
+            List<ScopeIntegrity.Verification> verifications;
+            try {
+                verifications = ScopeIntegrity.rebaseline(transaction, scope, held.store(), audit);
+            } catch (IllegalArgumentException e) {
+                return new Routed(refused(REBASELINE_STALE, detailOf(e)), false);
+            } catch (StoreRefusal | UncheckedIOException e) {
+                return new Routed(refused(STORE_UNREADABLE, detailOf(e)), false);
+            }
             if (verifications.stream().anyMatch(JournalRecovery.InvariantViolation.class::isInstance)) {
                 return new Routed(new Outcome.StillHeld(presented, presented.cause()), false, false);
             }
@@ -606,6 +667,52 @@ public final class HoldActs {
             outcome = acted ? new Outcome.Released() : answerAfter(presented);
         }
         return new Routed(outcome, audited, acted);
+    }
+
+    /** @return the refusal when the store no longer matches the cause or cannot be read, empty while it matches */
+    private Optional<Outcome.Refused> staleStore(JournalScope scope, WorkflowStatus.Integrity held) {
+        try {
+            var content = readIfExists(scope.resolve(held.store()));
+            if (staleContent(held, content)) {
+                return Optional.of(new Outcome.Refused(REBASELINE_STALE,
+                        THE_PART + held.store() + DIFFERS_FROM_SHOWN));
+            }
+            return Optional.empty();
+        } catch (IOException | IllegalArgumentException e) {
+            return Optional.of(new Outcome.Refused(STORE_UNREADABLE,
+                    THE_PART + held.store() + "' cannot be read: " + detailOf(e)));
+        }
+    }
+
+    /** @return the refusal when the enrolment no longer matches the cause or cannot be read, empty while it matches */
+    private Optional<Outcome.Refused> staleEnrolment(WorkflowStatus.Integrity held) {
+        Optional<byte[]> content;
+        try {
+            content = readIfExists(base.resolve("enrolments").resolve(held.store()));
+        } catch (IOException e) {
+            return Optional.of(new Outcome.Refused(STORE_UNREADABLE,
+                    THE_PART + held.store() + "' cannot be read: " + detailOf(e)));
+        }
+        return staleContent(held, content)
+                ? Optional.of(new Outcome.Refused(REBASELINE_STALE, THE_PART + held.store() + DIFFERS_FROM_SHOWN))
+                : Optional.empty();
+    }
+
+    private static Optional<byte[]> readIfExists(Path path) throws IOException {
+        try {
+            return Optional.of(Files.readAllBytes(path));
+        } catch (NoSuchFileException _) {
+            return Optional.empty();
+        }
+    }
+
+    private static boolean staleContent(WorkflowStatus.Integrity held, Optional<byte[]> content) {
+        if (content.isEmpty()) {
+            return held.currentDigest() != null || held.currentSize() != null;
+        }
+        var digest = StoreDigest.of(content.get());
+        return !digest.sha256().equals(held.currentDigest())
+                || (held.currentSize() != null && digest.size() != held.currentSize());
     }
 
     private Routed rebaseline(ActRequest request, Hold presented) {
@@ -649,7 +756,7 @@ public final class HoldActs {
             SortedMap<String, String> baseline, boolean withheld) {
         for (var part : held.parts()) {
             if (!Objects.equals(current.get(part.path()), part.currentDigest())) {
-                return Optional.of(THE_PART + part.path() + "' differs from what was shown");
+                return Optional.of(THE_PART + part.path() + DIFFERS_FROM_SHOWN);
             }
         }
         if (withheld) {
@@ -733,7 +840,8 @@ public final class HoldActs {
         var subject = Map.of(SCOPE_ID_ARG, scope.scopeId(), STATE_ARG, state);
         try {
             reports.report(ReportKind.PLAN_HOLD_RELEASED, from, subject, body, null);
-        } catch (UncheckedIOException _) {
+        } catch (UncheckedIOException e) {
+            LOGGER.warn(e, WARN.HOLD_RELEASE_REPORT_FAILED, scope.scopeId(), detailOf(e));
             pendingReports.put(pendingKey(from, subject), new PendingReport(from, subject, body));
         }
     }

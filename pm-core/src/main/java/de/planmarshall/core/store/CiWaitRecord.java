@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
@@ -93,10 +94,23 @@ public record CiWaitRecord(Duration expectedDuration, Instant since, Instant las
             throw new IllegalArgumentException("'ci_waits.observed_at' is before 'ci_waits.last_change': %s < %s"
                     .formatted(observedAt, lastObservedChange));
         }
-        if (retryAfter != null && retryAfter.isAfter(observedAt.plus(RETRY_AFTER_CAP))) {
+        if (retryAfter != null) {
+            var cap = capFrom(observedAt);
+            if (retryAfter.isAfter(cap)) {
+                throw new IllegalArgumentException(
+                        "'ci_waits.retry_after' is beyond the cap of %d seconds after 'ci_waits.observed_at': %s > %s"
+                                .formatted(RETRY_AFTER_CAP.toSeconds(), retryAfter, cap));
+            }
+        }
+    }
+
+    private static Instant capFrom(Instant observedAt) {
+        try {
+            return observedAt.plus(RETRY_AFTER_CAP);
+        } catch (DateTimeException | ArithmeticException e) {
             throw new IllegalArgumentException(
-                    "'ci_waits.retry_after' is beyond the cap of %d seconds after 'ci_waits.observed_at': %s > %s"
-                            .formatted(RETRY_AFTER_CAP.toSeconds(), retryAfter, observedAt.plus(RETRY_AFTER_CAP)));
+                    "'ci_waits.retry_after' overflows the instant range after 'ci_waits.observed_at': "
+                            + observedAt, e);
         }
     }
 
@@ -123,7 +137,7 @@ public record CiWaitRecord(Duration expectedDuration, Instant since, Instant las
         var lastChange = changed ? observedAt : lastObservedChange;
         Instant deferral = null;
         if (statedRetryAfter != null) {
-            var cap = observedAt.plus(RETRY_AFTER_CAP);
+            var cap = capFrom(observedAt);
             deferral = statedRetryAfter.isAfter(cap) ? cap : statedRetryAfter;
         }
         return new CiWaitRecord(expectedDuration, since, lastChange, observedAt, deferral);

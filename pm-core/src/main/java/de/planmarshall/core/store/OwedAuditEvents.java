@@ -47,7 +47,8 @@ import de.planmarshall.core.service.AuditSink;
  * duplicate.
  * <p>
  * An owed record is the object {@code {"event", "category", "outcome", "details": {<name>: <value>}}}; a detail value
- * is a string, an integer or an array of strings, and the details are written in the sorted order of their names.
+ * is a string, an integer, an array of strings or a non-empty nested object of those values, and the details are
+ * written in the sorted order of their names.
  *
  * @since 0.1
  */
@@ -87,30 +88,38 @@ class OwedAuditEvents {
     /**
      * @param event a record to owe
      * @return the record
-     * @throws IllegalArgumentException if a detail value is not a string, an integer or a list of strings
+     * @throws IllegalArgumentException if a detail value is not a string, an integer, a list of strings or a non-empty
+     *                                  nested object of those values
      */
     static AuditEvent requireWritable(AuditEvent event) {
         Objects.requireNonNull(event, "event");
         for (var detail : event.details().entrySet()) {
-            var writable = switch (detail.getValue()) {
-                case String _, Long _, Integer _ -> true;
-                case List<?> items -> items.stream().allMatch(String.class::isInstance);
-                default -> false;
-            };
-            if (!writable) {
+            if (!writable(detail.getValue())) {
                 throw new IllegalArgumentException(
-                        "Detail '%s' of an owed record is not a string, an integer or a list of strings: %s"
-                                .formatted(detail.getKey(), detail.getValue()));
+                        ("Detail '%s' of an owed record is not a string, an integer, a list of strings or a nested "
+                                + "object of those: %s").formatted(detail.getKey(), detail.getValue()));
             }
         }
         return event;
+    }
+
+    private static boolean writable(Object value) {
+        return switch (value) {
+            case String _, Long _, Integer _ -> true;
+            case List<?> items -> items.stream().allMatch(String.class::isInstance);
+            case Map<?, ?> map -> !map.isEmpty() && map.entrySet().stream()
+                    .allMatch(entry -> entry.getKey() instanceof String && entry.getValue() != null
+                            && writable(entry.getValue()));
+            default -> false;
+        };
     }
 
     /**
      * @param generator the generator, positioned where a value is written
      * @param event     the owed record
      * @throws IOException              if the generator cannot write
-     * @throws IllegalArgumentException if a detail value is not a string, an integer or a list of strings
+     * @throws IllegalArgumentException if a detail value is not a string, an integer, a list of strings or a non-empty
+     *                                  nested object of those values
      */
     static void write(JsonGenerator generator, AuditEvent event) throws IOException {
         generator.writeStartObject();
@@ -167,14 +176,37 @@ class OwedAuditEvents {
                 }
                 generator.writeEndArray();
             }
+            case Map<?, ?> map -> {
+                generator.writeObjectFieldStart(name);
+                for (var entry : new TreeMap<String, Object>(stringKeys(map)).entrySet()) {
+                    writeDetail(generator, entry.getKey(), entry.getValue());
+                }
+                generator.writeEndObject();
+            }
             default -> throw new IllegalArgumentException(
-                    "Detail '%s' of an owed record is not a string, an integer or a list of strings: %s"
-                            .formatted(name, value));
+                    ("Detail '%s' of an owed record is not a string, an integer, a list of strings or a nested "
+                            + "object of those: %s").formatted(name, value));
         }
     }
 
+    private static Map<String, Object> stringKeys(Map<?, ?> map) {
+        var copy = new HashMap<String, Object>();
+        map.forEach((key, value) -> {
+            if (!(key instanceof String text) || value == null) {
+                throw new IllegalArgumentException("Detail nested key '%s' is not a string with a value".formatted(key));
+            }
+            copy.put(text, value);
+        });
+        return copy;
+    }
+
     private static Map<String, Object> readDetails(JsonParser parser) throws IOException {
-        requireObject(parser, FIELD_DETAILS);
+        return readDetails(parser, FIELD_DETAILS, false);
+    }
+
+    private static Map<String, Object> readDetails(JsonParser parser, String field, boolean nested)
+            throws IOException {
+        requireObject(parser, field);
         var details = new HashMap<String, Object>();
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
@@ -183,8 +215,13 @@ class OwedAuditEvents {
                 case VALUE_STRING -> parser.getText();
                 case VALUE_NUMBER_INT -> parser.getLongValue();
                 case START_ARRAY -> readStrings(parser, name);
-                default -> throw unreadable("detail '%s' is not a string, an integer or an array".formatted(name));
+                case START_OBJECT -> readDetails(parser, name, true);
+                default -> throw unreadable(("detail '%s' is not a string, an integer, an array or a nested "
+                        + "object").formatted(name));
             });
+        }
+        if (nested && details.isEmpty()) {
+            throw unreadable("detail '%s' is an empty nested object".formatted(field));
         }
         return details;
     }

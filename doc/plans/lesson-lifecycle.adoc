@@ -20,7 +20,7 @@ The specification sections named are the single statement of what each task buil
 . *The operator acts on a lesson*: `accept-edit` (§ Lesson Record, _Lesson-Store Digest_), the retirement of a `present_unreadable` lesson (§ Lesson Record, _Retirement_) and the release of a stale claim, both answered per lesson in the review task of the recipe `lesson-cleanup`, the release accepted only once the repaired lesson resolves `found` (§ Lesson Record, _Claim_; link:../specification/domain-extensions/05-recipes-and-extension-points.adoc#recipe-harvest[Domain Extensions § Recipe Workflows: Harvest, Deliverables & Parameters], item 6).
 . *The `stalled_lessons` population*: § Lesson Record, _Claim_.
 
-Left out: the calls of `start.create-scope`, the plan end and the recovery (link:start-source-intake.adoc[`start-source-intake`], link:plan-and-epic-control.adoc[`plan-and-epic-control`]), which call the `LessonStore` this repository ships.
+Left out: the calls of `start.create-scope`, the plan end and the recovery (link:start-source-intake.adoc[`start-source-intake`], the package `plan-and-epic-control`, done), which call the `LessonStore` this repository ships.
 
 == Trace
 

@@ -664,4 +664,92 @@ class AuditEventTest {
                         () -> AuditEvent.planStarted(planId, PlanPauseRecord.CLI, null, null),
                         "a start needs its transaction id"));
     }
+
+    @Test
+    @DisplayName("the overdue record names the scope, the state, the cause, the wait reason, the awaited and the crossing")
+    void planOverdue() {
+        var progress = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+        var scopeId = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var awaited = Map.<String, Object>of("kind", "wait", "id", "finalize.watch-ci", "since",
+                progress.minusSeconds(3_000).toString(), "duration", 600L, "last_change",
+                progress.minusSeconds(1_000).toString());
+        var overdueSince = progress.plusSeconds(600);
+
+        var event = AuditEvent.planOverdue("plan", scopeId, STATE, "no_change", "ci", awaited, overdueSince,
+                TRANSACTION_ID, JOB_ID, QUEUE_TASK_ID, GENERATION_ID);
+
+        assertAll(
+                () -> assertEquals("plan_overdue", event.event(), "overdue record event name is plan_overdue"),
+                () -> assertEquals(AuditEvent.PLAN_OVERDUE, event.event(), "the overdue constant agrees"),
+                () -> assertEquals("transition", event.category(), "overdue record category is transition"),
+                () -> assertEquals("warning", event.outcome(), "overdue record outcome is warning"),
+                () -> assertEquals(Map.ofEntries(Map.entry("scope_type", "plan"), Map.entry("scope_id", scopeId),
+                                Map.entry("state", STATE), Map.entry("cause", "no_change"),
+                                Map.entry("wait_reason", "ci"), Map.entry("awaited", awaited),
+                                Map.entry("overdue_since", overdueSince.toString()),
+                                Map.entry("transaction_id", TRANSACTION_ID), Map.entry("job_id", JOB_ID),
+                                Map.entry("queue_task_id", QUEUE_TASK_ID),
+                                Map.entry("generation_id", GENERATION_ID)), event.details(),
+                        "overdue details name scope, wait and awaited"));
+    }
+
+    @Test
+    @DisplayName("an overdue record leaves the correlation ids it does not have out of its details")
+    void planOverdueWithoutIds() {
+        var progress = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+        var scopeId = "e" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var awaited = Map.<String, Object>of("kind", "wait", "id", "finalize.watch-ci",
+                "since", progress.toString());
+
+        var event = AuditEvent.planOverdue("epic", scopeId, "epic.active", "long_running", "ci", awaited,
+                progress.plusSeconds(600), null, null, null, null);
+
+        assertAll(
+                () -> assertEquals(Map.of("scope_type", "epic", "scope_id", scopeId, "state", "epic.active",
+                                "cause", "long_running", "wait_reason", "ci", "awaited", awaited,
+                                "overdue_since", progress.plusSeconds(600).toString()), event.details(),
+                        "the seven required details stay exactly as named"),
+                () -> assertFalse(event.details().containsKey("transaction_id"), "a null transaction is left out"),
+                () -> assertFalse(event.details().containsKey("job_id"), "a null job id is left out"),
+                () -> assertFalse(event.details().containsKey("queue_task_id"), "a null task id is left out"),
+                () -> assertFalse(event.details().containsKey("generation_id"), "a null generation is left out"));
+    }
+
+    @Test
+    @DisplayName("an overdue record refuses a missing scope, state, cause, wait reason, awaited or instant")
+    void planOverdueRefusesMissingValues() {
+        var progress = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+        var scopeId = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var awaited = Map.<String, Object>of("kind", "wait", "id", "finalize.watch-ci");
+
+        assertAll(
+                () -> assertThrows(NullPointerException.class,
+                        () -> AuditEvent.planOverdue(null, scopeId, STATE, "no_change", "ci", awaited, progress,
+                                null, null, null, null),
+                        "an overdue record needs a scope type"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> AuditEvent.planOverdue("plan", null, STATE, "no_change", "ci", awaited, progress,
+                                null, null, null, null),
+                        "an overdue record needs a scope id"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> AuditEvent.planOverdue("plan", scopeId, null, "no_change", "ci", awaited, progress,
+                                null, null, null, null),
+                        "an overdue record needs a state"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> AuditEvent.planOverdue("plan", scopeId, STATE, null, "ci", awaited, progress,
+                                null, null, null, null),
+                        "an overdue record needs a cause"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> AuditEvent.planOverdue("plan", scopeId, STATE, "no_change", null, awaited, progress,
+                                null, null, null, null),
+                        "an overdue record needs a wait reason"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> AuditEvent.planOverdue("plan", scopeId, STATE, "no_change", "ci", null, progress,
+                                null, null, null, null),
+                        "an overdue record needs the awaited value"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> AuditEvent.planOverdue("plan", scopeId, STATE, "no_change", "ci", awaited, null,
+                                null, null, null, null),
+                        "an overdue record needs its overdue instant"));
+    }
 }
