@@ -670,8 +670,8 @@ class AstNodeModelTest {
         void unitOrigins() {
             var names = Arrays.stream(UnitOrigin.values()).map(Enum::name).toList();
 
-            assertEquals(List.of(UnitOrigin.DEFAULT.name(), UnitOrigin.MACHINE.name(), UnitOrigin.PROJECT.name()),
-                    names, "the unit origin names equal the pinned list");
+            assertEquals(List.of("DEFAULT", "MACHINE", "PROJECT"), names,
+                    "the unit origin names equal the pinned list");
         }
 
         @Test

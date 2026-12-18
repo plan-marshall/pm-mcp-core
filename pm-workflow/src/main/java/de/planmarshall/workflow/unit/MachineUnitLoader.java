@@ -148,7 +148,7 @@ public final class MachineUnitLoader {
     }
 
     private static Optional<WorkflowDefinition> parse(String path, String source, List<UnitFinding> findings) {
-        ProjectUnitLoader.checkAuthor(path, source, findings);
+        ProjectUnitLoader.checkAuthor(path, source, findings, "machine");
         return switch (WorkflowParser.parse(path, source, UnitOrigin.MACHINE)) {
             case ParseResult.Refused(var diagnostic) -> {
                 findings.add(UnitFinding.builder()

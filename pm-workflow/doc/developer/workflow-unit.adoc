@@ -144,7 +144,7 @@ and takes every template and sub-unit it holds from the resolved level in force,
 
 `MachineUnitStore` (ADR `workflow-unit/012`) is the one reader of `<PM_MCP_BASE>/workflows/`: it accepts a
 simple file name only, bounds the file at `ProjectUnitLoader.MAX_UNIT_FILE_BYTES`, decodes strict UTF-8 and answers
-`Absent`, `Present` or `Refused`. `MachineUnitLoader` separates the records like the project loader and answers a
+`Absent`, `Present` or `Refused(kind, reason)`. `MachineUnitLoader` separates the records like the project loader and answers a
 `UnitLoadResult` whose findings carry `workflows/<file>` and the line. `UnitResolver` is the one precedence rule: its
 `resolve(id)` names the unit, its `Level` and the digest of its printed text; `configUnits()` publishes one
 `ConfigUnit` row per resolved unit with origin `project`, `machine` or `default`; and `reference()` yields the

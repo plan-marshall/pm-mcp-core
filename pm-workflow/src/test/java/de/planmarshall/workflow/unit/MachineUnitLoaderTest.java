@@ -124,6 +124,23 @@ class MachineUnitLoaderTest {
     }
 
     @Test
+    @DisplayName("refuses a machine unit naming the reserved author as a machine unit")
+    void reservedAuthorRefused() throws Exception {
+        write(InvariantFixtures.REPLAN_FILE, InvariantFixtures.read(InvariantFixtures.REPLAN_FILE));
+
+        var result = loader().load();
+        var finding = result.findings().stream()
+                .filter(item -> UnitFinding.AUTHOR_RESERVED.equals(item.code())).findFirst().orElseThrow();
+
+        assertAll(
+                () -> assertFalse(result.isVerified(), "the reserved machine author refuses the load"),
+                () -> assertTrue(finding.message().contains("machine unit"),
+                        "the finding names the machine level"),
+                () -> assertTrue(finding.message().contains(UnitFixtures.DEFAULT_AUTHOR),
+                        "the finding names the reserved author"));
+    }
+
+    @Test
     @DisplayName("refuses a symbolic-link machine unit as a confinement finding")
     void symbolicLinkRefused() throws Exception {
         var workflows = Files.createDirectories(machineBase.resolve(MachineUnitStore.DIRECTORY));

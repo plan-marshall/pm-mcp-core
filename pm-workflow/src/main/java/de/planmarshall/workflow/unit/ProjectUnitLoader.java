@@ -355,14 +355,18 @@ public final class ProjectUnitLoader {
      * unit whose frontmatter is refused for a format character is still reported as naming the reserved author.
      */
     static void checkAuthor(String path, String source, List<UnitFinding> findings) {
+        checkAuthor(path, source, findings, "project");
+    }
+
+    static void checkAuthor(String path, String source, List<UnitFinding> findings, String level) {
         rawAuthor(source).filter(author -> RESERVED_AUTHOR.equals(normalised(author.value())))
                 .ifPresent(author -> findings.add(UnitFinding.builder()
                         .kind(UnitFinding.Kind.RULE)
                         .code(UnitFinding.AUTHOR_RESERVED)
                         .file(path)
                         .line(author.line())
-                        .message("the project unit '%s' names the author '%s', which only a delivered unit carries"
-                                .formatted(path, RESERVED_AUTHOR))
+                        .message("the %s unit '%s' names the author '%s', which only a delivered unit carries"
+                                .formatted(level, path, RESERVED_AUTHOR))
                         .build()));
     }
 

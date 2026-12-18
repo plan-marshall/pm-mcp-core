@@ -311,7 +311,7 @@ public class RecipeStart {
     Instant at, PlanLocationPort planLocation, StartGate.Decision gate, Map<String, List<String>> optionLists) {
 
         /**
-         * @throws NullPointerException if a required component is {@code null}; an absent option map is empty
+         * @throws NullPointerException if a required component is {@code null}
          */
         public CreateInput {
             Objects.requireNonNull(entryId, "entryId");

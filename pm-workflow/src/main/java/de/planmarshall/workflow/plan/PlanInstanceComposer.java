@@ -249,13 +249,18 @@ public final class PlanInstanceComposer {
 
     private static CompositionRequest resolvedRequest(CompositionRequest request, UnitResolver resolver) {
         Objects.requireNonNull(request, "request");
-        var template = resolver.resolve(request.template().id()).map(UnitResolver.Resolved::unit)
-                .orElse(request.template());
+        var resolvedTemplate = resolver.resolve(request.template().id());
+        var template = resolvedTemplate.map(UnitResolver.Resolved::unit).orElse(request.template());
         var templates = request.templates().stream().map(reference -> {
-            if (!reference.unit().equals(request.template().id())) {
+            if (resolvedTemplate.isEmpty()) {
                 return reference;
             }
-            return resolver.resolve(reference.unit()).map(UnitResolver.Resolved::reference).orElse(reference);
+            if (!reference.unit().equals(request.template().id()) && !PLAN_UNIT.equals(reference.unit())) {
+                return reference;
+            }
+            var resolved = resolvedTemplate.get().reference();
+            return UnitReference.builder().unit(reference.unit()).file(resolved.file()).digest(resolved.digest())
+                    .origin(resolved.origin()).build();
         }).toList();
         var subUnits = request.subUnits().stream().map(subUnit -> resolver.resolve(subUnit.definition().id())
                 .<CompositionRequest.SubUnit>map(resolved -> new CompositionRequest.SubUnit(resolved.reference(),

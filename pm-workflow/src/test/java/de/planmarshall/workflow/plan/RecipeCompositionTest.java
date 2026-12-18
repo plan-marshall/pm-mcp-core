@@ -29,6 +29,7 @@ import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.plan.PlanInstanceHeader.Posture;
+import de.planmarshall.workflow.unit.UnitResolver;
 import de.planmarshall.workflow.unit.VerificationContext;
 import de.planmarshall.workflow.verify.InvariantFixtures;
 
@@ -271,6 +272,39 @@ class RecipeCompositionTest {
                         "every step below order 900 is pruned with empty_harvest"),
                 () -> assertEquals(postRunSteps, empty.header().steps().phase6(),
                         "the post-run band of steps is kept"));
+    }
+
+    @Test
+    @DisplayName("a resolved recipe template carries its level origin into the plan template reference")
+    void recipeTemplateOriginFromResolver() {
+        var texts = unitTexts();
+        var compiled = new LinkedHashMap<String, WorkflowDefinition>();
+        texts.forEach((file, text) -> {
+            var definition = parse(file, text);
+            compiled.put(definition.id(), definition);
+        });
+        var recipe = compiled.get("recipe-sample");
+        var request = request(CompositionEvent.START, facts(CompositionEvent.START), null);
+        var project = composed(composer().compose(request,
+                new UnitResolver(compiled, Map.of(), Map.of("recipe-sample", recipe))));
+        var machine = composed(composer().compose(request,
+                new UnitResolver(compiled, Map.of("recipe-sample", recipe), Map.of())));
+        var compiledUnit = composed(composer().compose(request,
+                new UnitResolver(compiled, Map.of(), Map.of())));
+
+        assertAll(
+                () -> assertEquals(UnitOrigin.PROJECT, templateOrigin(project),
+                        "the project recipe template origin is in the header"),
+                () -> assertEquals(UnitOrigin.MACHINE, templateOrigin(machine),
+                        "the machine recipe template origin is in the header"),
+                () -> assertEquals(UnitOrigin.DEFAULT, templateOrigin(compiledUnit),
+                        "the compiled recipe template origin is in the header"),
+                () -> assertEquals("plan", project.header().inputs().templates().getFirst().unit(),
+                        "the template reference keeps the plan unit name"));
+    }
+
+    private static UnitOrigin templateOrigin(PlanInstance instance) {
+        return instance.header().inputs().templates().getFirst().origin();
     }
 
     @Test
