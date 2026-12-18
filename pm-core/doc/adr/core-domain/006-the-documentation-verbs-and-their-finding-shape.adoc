@@ -39,7 +39,7 @@ checker, `format.<rule>` for the formatter, and `asciidoctor` and `asciidoc.unpa
 existence-checked after the refusal; a file target of `xref:` and of the `<<file.adoc#id>>` form that the confinement
 refuses the same way is that warning as well, never opened and its anchor not checked. A denied filesystem probe
 (`PROBE_DENIED`) carries the path where the probe was refused: inside the roots it is the error `asciidoc.target` with
-its own message naming the denied probe and no path, while outside the roots it is the warning
+its own message naming the target as written and never the refused path, while outside the roots it is the warning
 `asciidoc.target-outside-roots`. A symlink loop or an over-long name (`CANONICALIZATION_FAILED`) names the reason
 (the name or the loop) in its message; inside the roots it stays the error `asciidoc.target` (the `xref:` forms
 `asciidoc.xref`), and outside the roots it is the warning `asciidoc.target-outside-roots`. A missing target inside the
@@ -60,8 +60,8 @@ the error `asciidoc.xref` for a missing document) (PLAN-AR-16, PLAN-AR-17, PLAN-
 | `PROBE_DENIED`
 | in-root: error `asciidoc.target`, "cannot be read inside the project root: the filesystem probe was denied"; outside:
 warning `asciidoc.target-outside-roots`
-| the probe was denied where the refused path lies; the refused path is never named, and outside the roots stays the
-warning the other outside targets receive
+| the probe was denied where the refused path lies; the finding names the written target, never the refused path, and
+outside the roots stays the warning the other outside targets receive
 | `CANONICALIZATION_FAILED`
 | in-root: error `asciidoc.target` (or `asciidoc.xref`), naming a name too long, a symlink loop or another failure to
 resolve; outside: warning `asciidoc.target-outside-roots`, naming the same reason

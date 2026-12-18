@@ -152,8 +152,9 @@ public final class PathConfinement {
         if (rawPath.indexOf('\0') >= 0) {
             return rejected(Reason.UNPARSEABLE_PATH);
         }
+        Path root = null;
         try {
-            var root = roots.enrolledRoot().toRealPath();
+            root = roots.enrolledRoot().toRealPath();
             var canonical = canonicalize(root.resolve(rawPath), probe);
             if (canonical.isEmpty()) {
                 return rejected(Reason.PARENT_NAME_AFTER_MISSING_PART);
@@ -165,9 +166,9 @@ public final class PathConfinement {
         } catch (InvalidPathException _) {
             return rejected(Reason.UNPARSEABLE_PATH);
         } catch (AccessDeniedException denied) {
-            return new Detailed(new Rejected(Reason.PROBE_DENIED), refusedPath(denied), null);
+            return new Detailed(new Rejected(Reason.PROBE_DENIED), refusedPath(denied, root), null);
         } catch (IOException failure) {
-            return new Detailed(new Rejected(Reason.CANONICALIZATION_FAILED), refusedPath(failure),
+            return new Detailed(new Rejected(Reason.CANONICALIZATION_FAILED), refusedPath(failure, root),
                     canonicalizationFailure(failure));
         }
     }
@@ -176,10 +177,11 @@ public final class PathConfinement {
         return new Detailed(new Rejected(reason), null, null);
     }
 
-    private static @Nullable Path refusedPath(IOException exception) {
+    private static @Nullable Path refusedPath(IOException exception, @Nullable Path root) {
         if (exception instanceof FileSystemException fileException && fileException.getFile() != null) {
             try {
-                return Path.of(fileException.getFile());
+                var path = Path.of(fileException.getFile());
+                return path.isAbsolute() || root == null ? path : root.resolve(path);
             } catch (InvalidPathException _) {
                 return null;
             }

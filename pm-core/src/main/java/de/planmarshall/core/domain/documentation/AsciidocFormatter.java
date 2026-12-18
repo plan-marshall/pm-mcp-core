@@ -310,18 +310,12 @@ public final class AsciidocFormatter {
             return false;
         }
         var open = stripped.indexOf('[', colon + 2);
-        if (open < colon + 2 || open >= stripped.length() - 1) {
-            return false;
-        }
-        var target = stripped.substring(colon + 2, open);
-        return target.chars().noneMatch(Character::isWhitespace);
+        return open >= colon + 2 && open < stripped.length() - 1;
     }
 
     private static boolean isBlockMacroName(String name) {
         return switch (name) {
-            case "image", "include", "video", "audio", "toc", "float", "icons", "preface", "colophon",
-                "appendix", "glossary", "bibliography", "index", "anchor", "link", "xref", "pass",
-                "stem", "latexmath", "asciimath", "ifdef", "ifndef", "ifeval", "endif" -> true;
+            case "image", "include", "video", "audio", "toc", "ifdef", "ifndef", "ifeval", "endif" -> true;
             default -> false;
         };
     }

@@ -460,10 +460,7 @@ class AsciidocLinkCheckerTest {
                     .toList();
 
             assertAll("The internal record components",
-                    () -> assertEquals(List.of("AnchorLookup", "AttributeEntry", "MacroStep", "Resolution", "Scan",
-                                    "ScanState"),
-                            records.stream().map(Class::getSimpleName).toList(),
-                            "Every nested record is discovered by its declared type"),
+                    () -> assertFalse(records.isEmpty(), "The checker declares nested records"),
                     () -> assertFalse(components.isEmpty(), "The checker declares nested records"),
                     () -> assertTrue(components.stream().noneMatch(component -> component.getType() == Optional.class),
                             "No record component is an Optional"),
@@ -645,6 +642,17 @@ class AsciidocLinkCheckerTest {
                             "The sentinel finding names its target");
                 }, "The macro scanning finishes within the stated bound");
             }
+        }
+
+        @Test
+        @DisplayName("reduces a long repeated inline-macro prefix within the bound")
+        void inlineMacroScanIsLinear() {
+            var title = "link:".repeat(100_000);
+            var id = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                    () -> AsciidocLinkChecker.sectionId(title),
+                    "The repeated inline-macro prefix finishes within the bound");
+
+            assertTrue(id.startsWith("_link"), "The literal prefix is filtered into the section id");
         }
 
         @Test

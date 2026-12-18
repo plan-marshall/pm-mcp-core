@@ -315,6 +315,19 @@ class AsciidocFormatterTest {
         }
 
         @Test
+        @DisplayName("clears CSV handling when an explicit format overrides it")
+        void explicitFormatOverridesCsv() {
+            var source = "[format=csv]\n[format=psv]\n|===\n|foo\nparagraph\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "csv-overridden.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The overridden CSV format",
+                    () -> assertEquals(1, blanks.size(), "The table paragraph regains its list blank line"),
+                    () -> assertTrue(result.text().contains("paragraph\n\n* item"),
+                            "The override leaves the paragraph outside CSV handling"));
+        }
+
+        @Test
         @DisplayName("does not leak a separator attribute line from inside a table")
         void separatorAttributeInsideTableDoesNotLeak() {
             var source = "|===\n|foo\n[separator=\"##\"]\n|===\n|===\na|b\n* item\n|===\n";

@@ -46,6 +46,7 @@ final class BlockTracker {
     private static final char FORMAT_NONE = '\0';
     private static final char FORMAT_CSV = 'C';
     private static final char FORMAT_DSV = 'D';
+    private static final char FORMAT_OTHER = 'P';
 
     private final Deque<Delimiter> stack = new ArrayDeque<>();
     private final Deque<Boolean> tableCellAsciiDoc = new ArrayDeque<>();
@@ -283,13 +284,16 @@ final class BlockTracker {
 
     private static char tableFormatAttribute(String stripped) {
         var value = attributeValue(stripped, TABLE_FORMAT_ATTRIBUTE).toLowerCase(Locale.ROOT);
+        if (value.isEmpty()) {
+            return FORMAT_NONE;
+        }
         if ("csv".equals(value)) {
             return FORMAT_CSV;
         }
         if ("dsv".equals(value)) {
             return FORMAT_DSV;
         }
-        return FORMAT_NONE;
+        return FORMAT_OTHER;
     }
 
     private static String attributeValue(String stripped, String attribute) {

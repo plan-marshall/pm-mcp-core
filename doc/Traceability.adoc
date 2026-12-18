@@ -3420,8 +3420,8 @@ Documentation: link:../pm-core/doc/developer/core-store.adoc#_project_resolution
 link:../pm-core/doc/adr/core-store/037-project-resolution-file-based-from-the-pointer-files.adoc[ADR core-store/037]
 
 Implementation (PLAN-AR-20: the denied-probe seam and refusal location of `PathConfinement`, the appended
-`ConfinementOutcome.Reason.PROBE_DENIED` constant and the sealed outcome that carries the refused path; the
-consumers outside this repository in `plan-marshall/plan-marshall-mcp` are owed a recompile):
+`ConfinementOutcome.Reason.PROBE_DENIED` constant and the `PathConfinement.Detailed` record that carries the refused
+path; the consumers outside this repository in `plan-marshall/plan-marshall-mcp` are owed a recompile):
 link:../pm-core/src/main/java/de/planmarshall/core/store/PathConfinement.java[PathConfinement],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ConfinementOutcome.java[ConfinementOutcome]
 

@@ -435,8 +435,9 @@ and of `<<file.adoc#id>>` as well, whose anchor is then not checked — while a 
 path, a `..` after a missing component and a path through a regular file such as `link:README.md/x[]` stay the error
 `asciidoc.target` (the `xref:` forms the error `asciidoc.xref` for a missing document). A denied filesystem probe
 (`PROBE_DENIED`) carries the refused path through `PathConfinement.confineDetailed`: inside the roots it is the error
-`asciidoc.target` with its own "cannot be read inside the project root: the filesystem probe was denied" message and
-no path named, outside the roots the warning `asciidoc.target-outside-roots`. A symlink loop or an over-long name
+`asciidoc.target` with its own "cannot be read inside the project root: the filesystem probe was denied" message,
+naming the target as written and never the refused path, outside the roots the warning `asciidoc.target-outside-roots`.
+A symlink loop or an over-long name
 (`CANONICALIZATION_FAILED`) names the reason (the name or the loop) in its message: inside the roots the error
 `asciidoc.target` (the `xref:` forms `asciidoc.xref`), outside the roots the warning
 `asciidoc.target-outside-roots`. Every `ConfinementOutcome.Reason` and the checker's answer:
@@ -446,7 +447,7 @@ no path named, outside the roots the warning `asciidoc.target-outside-roots`. A 
 | Reason | Checker answer | Why
 | `UNPARSEABLE_PATH` | error `asciidoc.target` (or `asciidoc.xref`): the target does not exist | no platform path, so it names no file
 | `PARENT_NAME_AFTER_MISSING_PART` | error `asciidoc.target` (or `asciidoc.xref`): the target does not exist | a `..` after a missing component resolves to no file
-| `PROBE_DENIED` | in-root: error `asciidoc.target` with the denied-probe message; outside: warning `asciidoc.target-outside-roots` | the refused path lies inside or outside the roots; the path is never named
+| `PROBE_DENIED` | in-root: error `asciidoc.target` with the denied-probe message; outside: warning `asciidoc.target-outside-roots` | the refused path lies inside or outside the roots; the finding names the written target, never the refused path
 | `CANONICALIZATION_FAILED` | in-root: error `asciidoc.target` (or `asciidoc.xref`) naming the reason; outside: warning `asciidoc.target-outside-roots` naming the reason | the failure class says whether the name is too long or a symbolic link loops; outside roots is the warning every outside target receives
 | `OUTSIDE_WORKSPACE` | warning `asciidoc.target-outside-roots` | the canonical path lies outside the enrolled root and its live worktrees
 |===

@@ -12,7 +12,9 @@ package de.planmarshall.core.domain.documentation;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -91,8 +93,9 @@ public final class AsciidocLinkChecker {
     private static final Pattern INVALID_SECTION_ID = Pattern.compile("[^\\p{L}\\p{M}\\p{N}_\\-. ]");
     private static final Pattern ENTITY_REFERENCE = Pattern.compile(
             "&(#[xX][\\da-fA-F]+|#\\d+|[a-zA-Z][a-zA-Z\\d]+);");
-    private static final Pattern INLINE_MACRO = Pattern.compile(
-            "(?<![\\p{L}\\p{N}_])(?:link|xref|mailto|https?|ftp):([^\\s\\[\\]]*)\\[([^\\]]*)\\]");
+    private static final String[] INLINE_MACRO_PREFIXES = {"link:", "xref:", "mailto:", "https:", "http:",
+            "ftp:"};
+    private static final Set<String> URL_MACRO_SCHEMES = Set.of("https:", "http:", "ftp:");
 
     /**
      * The intrinsic attributes Asciidoctor documents (Asciidoctor Document Attributes Reference); the compiled checker
@@ -590,9 +593,9 @@ public final class AsciidocLinkChecker {
 
     private static boolean isInsideRoots(WorkspaceRoots roots, @Nullable Path refusedAt) {
         if (refusedAt == null) {
-            return false;
+            return true;
         }
-        var candidate = refusedAt.toAbsolutePath().normalize();
+        var candidate = canonicalAncestor(refusedAt);
         if (underRoot(candidate, roots.enrolledRoot())) {
             return true;
         }
@@ -604,14 +607,39 @@ public final class AsciidocLinkChecker {
         return false;
     }
 
-    private static boolean underRoot(Path candidate, Path root) {
-        if (candidate.startsWith(root.toAbsolutePath().normalize())) {
-            return true;
+    private static Path canonicalAncestor(Path path) {
+        var normalized = path.toAbsolutePath().normalize();
+        var existing = normalized;
+        var missing = new ArrayDeque<String>();
+        while (existing != null) {
+            try {
+                if (!Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
+                    missing.push(existing.getFileName().toString());
+                    existing = existing.getParent();
+                    continue;
+                }
+                var canonical = existing.toRealPath();
+                for (var name : missing) {
+                    canonical = canonical.resolve(name);
+                }
+                return canonical;
+            } catch (IOException | InvalidPathException _) {
+                var parent = existing.getParent();
+                if (parent == null) {
+                    return normalized;
+                }
+                missing.push(existing.getFileName().toString());
+                existing = parent;
+            }
         }
+        return normalized;
+    }
+
+    private static boolean underRoot(Path candidate, Path root) {
         try {
             return candidate.startsWith(root.toRealPath());
         } catch (IOException | InvalidPathException _) {
-            return false;
+            return candidate.startsWith(root.toAbsolutePath().normalize());
         }
     }
 
@@ -794,16 +822,8 @@ public final class AsciidocLinkChecker {
     }
 
     private static String reduceTitle(String title) {
-        var withoutTags = stripHtmlTags(title);
-        var macro = INLINE_MACRO.matcher(withoutTags);
-        var macrosReduced = new StringBuilder();
-        while (macro.find()) {
-            var text = macro.group(2);
-            var replacement = text.isEmpty() ? macro.group(1) : text;
-            macro.appendReplacement(macrosReduced, Matcher.quoteReplacement(replacement));
-        }
-        macro.appendTail(macrosReduced);
-        var entity = ENTITY_REFERENCE.matcher(macrosReduced.toString());
+        var macrosReduced = reduceInlineMacros(stripHtmlTags(title));
+        var entity = ENTITY_REFERENCE.matcher(macrosReduced);
         var entitiesReduced = new StringBuilder();
         while (entity.find()) {
             entity.appendReplacement(entitiesReduced, Matcher.quoteReplacement(decodeEntity(entity.group(1))));
@@ -813,6 +833,87 @@ public final class AsciidocLinkChecker {
                 .replace(" -- ", "\u2009\u2014\u2009")
                 .replace("--", "\u2014")
                 .replace("...", "\u2026");
+    }
+
+    private static String reduceInlineMacros(String text) {
+        var reduced = new StringBuilder(text.length());
+        var index = 0;
+        while (index < text.length()) {
+            var match = nextInlineMacro(text, index);
+            if (match == null) {
+                reduced.append(text, index, text.length());
+                break;
+            }
+            reduced.append(text, index, match.start());
+            reduced.append(match.replacement());
+            index = match.end();
+        }
+        return reduced.toString();
+    }
+
+    private static @Nullable InlineMacro nextInlineMacro(String text, int from) {
+        var searchFrom = from;
+        while (searchFrom < text.length()) {
+            var colon = text.indexOf(':', searchFrom);
+            if (colon < 0) {
+                return null;
+            }
+            var prefix = prefixEndingAt(text, colon);
+            if (prefix == null) {
+                searchFrom = colon + 1;
+                continue;
+            }
+            var start = colon + 1 - prefix.length();
+            if (!isMacroBoundary(text, start)) {
+                searchFrom = colon + 1;
+                continue;
+            }
+            var targetStart = colon + 1;
+            var open = targetStart;
+            while (open < text.length() && text.charAt(open) != '[' && text.charAt(open) != ']'
+                    && !Character.isWhitespace(text.charAt(open))) {
+                open++;
+            }
+            if (open >= text.length()) {
+                return null;
+            }
+            if (text.charAt(open) != '[') {
+                searchFrom = open + 1;
+                continue;
+            }
+            var close = text.indexOf(']', open + 1);
+            if (close < 0) {
+                return null;
+            }
+            var target = text.substring(targetStart, open);
+            var label = text.substring(open + 1, close);
+            var replacement = label.isEmpty()
+                    ? (URL_MACRO_SCHEMES.contains(prefix) ? prefix + target : target)
+                    : label;
+            return new InlineMacro(start, close + 1, replacement);
+        }
+        return null;
+    }
+
+    private static @Nullable String prefixEndingAt(String text, int colon) {
+        for (var prefix : INLINE_MACRO_PREFIXES) {
+            var start = colon + 1 - prefix.length();
+            if (start >= 0 && text.startsWith(prefix, start)) {
+                return prefix;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isMacroBoundary(String text, int index) {
+        if (index == 0) {
+            return true;
+        }
+        var previous = text.charAt(index - 1);
+        return previous != '\\' && !Character.isLetterOrDigit(previous) && previous != '_';
+    }
+
+    private record InlineMacro(int start, int end, String replacement) {
     }
 
     private static String decodeEntity(String name) {

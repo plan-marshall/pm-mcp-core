@@ -9,3 +9,7 @@ include::p.adoc[]	block-macro	nonparagraph
 ifdef::x[]	conditional	nonparagraph
 Text before image::x.png[]	paragraph	paragraph
 foo::bar[baz]	paragraph	paragraph
+image::my image.png[]	block-macro	nonparagraph
+link::foo[bar]	paragraph	paragraph
+xref::foo[bar]	paragraph	paragraph
+pass::foo[]	paragraph	paragraph
