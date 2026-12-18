@@ -144,38 +144,36 @@ class StepRecordTest {
         @Test
         @DisplayName("a waived step requires its waiver id and another outcome refuses one")
         void waiverRules() {
+            var firings = List.of(firing());
             var waiver = StepRecord.builder().outcome(StepRecord.Outcome.WAIVED).waiverRef("W-1")
-                    .firings(List.of(firing())).build();
+                    .firings(firings).build();
             assertAll("Waiver rules",
                     () -> assertEquals("W-1", waiver.waiverRef(), "a waived step keeps its waiver id"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> buildStepRecord(StepRecord.Outcome.WAIVED, null, null, null, null,
-                                    List.of(firing())),
+                            () -> buildStepRecord(StepRecord.Outcome.WAIVED, null, null, null, null, firings),
                             "a waived step without its waiver id is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> buildStepRecord(StepRecord.Outcome.DONE, null, "W-1", null, null,
-                                    List.of(firing())),
+                            () -> buildStepRecord(StepRecord.Outcome.DONE, null, "W-1", null, null, firings),
                             "a non-waived step with a waiver id is refused"));
         }
 
         @Test
         @DisplayName("the step record refuses empty firings and malformed closed values")
         void stepRecordRefusals() {
+            var firings = List.of(firing());
+            var noFirings = List.<Firing>of();
             assertAll("Step record refusals",
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> buildStepRecord(StepRecord.Outcome.DONE, null, null, null, null, List.of()),
+                            () -> buildStepRecord(StepRecord.Outcome.DONE, null, null, null, null, noFirings),
                             "empty firings are refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> buildStepRecord(StepRecord.Outcome.DONE, "short", null, null, null,
-                                    List.of(firing())),
+                            () -> buildStepRecord(StepRecord.Outcome.DONE, "short", null, null, null, firings),
                             "a short head is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> buildStepRecord(StepRecord.Outcome.DONE, null, null, "nope", null,
-                                    List.of(firing())),
+                            () -> buildStepRecord(StepRecord.Outcome.DONE, null, null, "nope", null, firings),
                             "an unknown landing delivery is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> buildStepRecord(StepRecord.Outcome.DONE, null, null, null, "nope",
-                                    List.of(firing())),
+                            () -> buildStepRecord(StepRecord.Outcome.DONE, null, null, null, "nope", firings),
                             "an unknown assurance verdict is refused"));
         }
 
@@ -227,6 +225,9 @@ class StepRecordTest {
             var wrongLengthHead = hex(41);
             var nonHexHead = Generators.strings("ghijklmnopqrstuv", 40, 40).next();
             var at = Instant.parse("2026-10-12T09:00:00Z");
+            var firings = List.of(firing());
+            var emptyTasks = List.<String>of();
+            var emptyProposals = List.<Firing.Proposal>of();
 
             assertAll("Proposal bounds and head form",
                     () -> assertDoesNotThrow(
@@ -238,22 +239,20 @@ class StepRecordTest {
                                     Firing.Proposal.Disposition.OPEN),
                             "4001 code points exceed the proposal bound"),
                     () -> assertDoesNotThrow(
-                            () -> buildStepRecord(StepRecord.Outcome.DONE, longHead, null, null, null,
-                                    List.of(firing())),
+                            () -> buildStepRecord(StepRecord.Outcome.DONE, longHead, null, null, null, firings),
                             "a 64-digit step head is accepted by the schema"),
                     () -> assertDoesNotThrow(
-                            () -> buildFiring(at, 0, null, List.of(), longHead, List.of()),
+                            () -> buildFiring(at, 0, null, emptyTasks, longHead, emptyProposals),
                             "a 64-digit firing head is accepted by the schema"),
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> buildStepRecord(StepRecord.Outcome.DONE, wrongLengthHead, null, null, null,
-                                    List.of(firing())),
+                                    firings),
                             "a 41-digit step head is refused by the schema"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> buildFiring(at, 0, null, List.of(), wrongLengthHead, List.of()),
+                            () -> buildFiring(at, 0, null, emptyTasks, wrongLengthHead, emptyProposals),
                             "a 41-digit firing head is refused by the schema"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> buildStepRecord(StepRecord.Outcome.DONE, nonHexHead, null, null, null,
-                                    List.of(firing())),
+                            () -> buildStepRecord(StepRecord.Outcome.DONE, nonHexHead, null, null, null, firings),
                             "a non-hex step head is refused by the schema"));
         }
 

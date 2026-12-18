@@ -834,53 +834,55 @@ public class WorkflowStatusCodec {
             var field = nextField(parser, seen);
             if (STEPS.equals(field)) {
                 status.steps(StrictJson.map(parser, field, WorkflowStatusCodec::readStepRecord));
-                continue;
-            }
-            if (WATCH_RESTARTS.equals(field)) {
+            } else if (WATCH_RESTARTS.equals(field)) {
                 status.watchRestarts(integer(parser, field));
-                continue;
-            }
-            switch (field) {
-                case FIELD_FORMAT_VERSION -> parser.skipChildren();
-                case SCOPE_TYPE -> status.scopeType(scopeType(string(parser, field)));
-                case SCOPE_ID -> status.scopeId(nullableString(parser, field).orElse(null));
-                case TITLE -> status.title(nullableString(parser, field).orElse(null));
-                case CREATED_AT -> status.createdAt(instant(parser, field));
-                case PHASE_ENTERED_AT -> status.phaseEnteredAt(instant(parser, field));
-                case PAUSE -> status.pause(isNull(parser) ? null : readPause(parser));
-                case TERMINAL_REASON -> status.terminalReason(nullableString(parser, field).orElse(null));
-                case OUTCOME -> status.outcome(readOutcome(parser, field).orElse(null));
-                case SETUP_ASPECT -> status.setupAspect(nullableString(parser, field).orElse(null));
-                case PHASE -> status.phase(string(parser, field));
-                case STATE -> status.state(string(parser, field));
-                case CALL_STACK -> status.callStack(StrictJson.array(parser, field, WorkflowStatusCodec::readFrame));
-                case SLOTS -> status.slots(StrictJson.map(parser, field, WorkflowStatusCodec::readSlot));
-                case LOOP_BACK_ITERATION -> status.loopBackIteration(integer(parser, field));
-                case COUNTERS -> status.counters(readCounters(parser));
-                case AMENDMENTS -> status.amendments(
-                        StrictJson.array(parser, field, WorkflowStatusCodec::readAmendment));
-                case INSTANCE_VERSION -> status.instanceVersion(
-                        isNull(parser) ? null : intOf(integer(parser, field), field));
-                case RETRY_COUNTERS -> status.retryCounters(readRetryCounters(parser));
-                case COMMIT_ATTEMPT_CAPS -> status.commitAttemptCaps(
-                        isNull(parser) ? null : readCommitAttemptCaps(parser));
-                case OUTLINE_LOOP_BACKS -> status.outlineLoopBacks(integer(parser, field));
-                case POLICY_COUNTERS -> status.policyCounters(
-                        StrictJson.map(parser, field, WorkflowStatusCodec::readPolicyCounter));
-                case WAIVER_REQUESTS -> status.waiverRequests(
-                        StrictJson.array(parser, field, WorkflowStatusCodec::readWaiverRequest));
-                case CI_WAITS -> status.ciWaits(StrictJson.map(parser, field, WorkflowStatusCodec::readCiWait));
-                case ACTIVE_JOBS -> status.activeJobs(StrictJson.map(parser, field, WorkflowStatusCodec::readJob));
-                case ACTIVE_JOB -> status.activeJob(isNull(parser) ? null : readActiveJob(parser));
-                case ACTIVE_TASKS -> status.activeTasks(StrictJson.map(parser, field, WorkflowStatusCodec::readTask));
-                case PENDING_CONDITION -> status.pendingCondition(
-                        isNull(parser) ? null : readCondition(parser, document));
-                case UPDATED_AT -> status.updatedAt(instant(parser, field));
-                default -> {
-                    if (!RETAINED_MEMBERS.contains(field)) {
-                        throw undeclared(field);
+            } else {
+                switch (field) {
+                    case FIELD_FORMAT_VERSION -> parser.skipChildren();
+                    case SCOPE_TYPE -> status.scopeType(scopeType(string(parser, field)));
+                    case SCOPE_ID -> status.scopeId(nullableString(parser, field).orElse(null));
+                    case TITLE -> status.title(nullableString(parser, field).orElse(null));
+                    case CREATED_AT -> status.createdAt(instant(parser, field));
+                    case PHASE_ENTERED_AT -> status.phaseEnteredAt(instant(parser, field));
+                    case PAUSE -> status.pause(isNull(parser) ? null : readPause(parser));
+                    case TERMINAL_REASON -> status.terminalReason(nullableString(parser, field).orElse(null));
+                    case OUTCOME -> status.outcome(readOutcome(parser, field).orElse(null));
+                    case SETUP_ASPECT -> status.setupAspect(nullableString(parser, field).orElse(null));
+                    case PHASE -> status.phase(string(parser, field));
+                    case STATE -> status.state(string(parser, field));
+                    case CALL_STACK -> status.callStack(
+                            StrictJson.array(parser, field, WorkflowStatusCodec::readFrame));
+                    case SLOTS -> status.slots(StrictJson.map(parser, field, WorkflowStatusCodec::readSlot));
+                    case LOOP_BACK_ITERATION -> status.loopBackIteration(integer(parser, field));
+                    case COUNTERS -> status.counters(readCounters(parser));
+                    case AMENDMENTS -> status.amendments(
+                            StrictJson.array(parser, field, WorkflowStatusCodec::readAmendment));
+                    case INSTANCE_VERSION -> status.instanceVersion(
+                            isNull(parser) ? null : intOf(integer(parser, field), field));
+                    case RETRY_COUNTERS -> status.retryCounters(readRetryCounters(parser));
+                    case COMMIT_ATTEMPT_CAPS -> status.commitAttemptCaps(
+                            isNull(parser) ? null : readCommitAttemptCaps(parser));
+                    case OUTLINE_LOOP_BACKS -> status.outlineLoopBacks(integer(parser, field));
+                    case POLICY_COUNTERS -> status.policyCounters(
+                            StrictJson.map(parser, field, WorkflowStatusCodec::readPolicyCounter));
+                    case WAIVER_REQUESTS -> status.waiverRequests(
+                            StrictJson.array(parser, field, WorkflowStatusCodec::readWaiverRequest));
+                    case CI_WAITS -> status.ciWaits(
+                            StrictJson.map(parser, field, WorkflowStatusCodec::readCiWait));
+                    case ACTIVE_JOBS -> status.activeJobs(
+                            StrictJson.map(parser, field, WorkflowStatusCodec::readJob));
+                    case ACTIVE_JOB -> status.activeJob(isNull(parser) ? null : readActiveJob(parser));
+                    case ACTIVE_TASKS -> status.activeTasks(
+                            StrictJson.map(parser, field, WorkflowStatusCodec::readTask));
+                    case PENDING_CONDITION -> status.pendingCondition(
+                            isNull(parser) ? null : readCondition(parser, document));
+                    case UPDATED_AT -> status.updatedAt(instant(parser, field));
+                    default -> {
+                        if (!RETAINED_MEMBERS.contains(field)) {
+                            throw undeclared(field);
+                        }
+                        retained.put(field, raw(parser, document));
                     }
-                    retained.put(field, raw(parser, document));
                 }
             }
         }

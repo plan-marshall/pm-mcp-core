@@ -257,8 +257,8 @@ class CompositeWaitEvaluatorTest {
         @Test
         @DisplayName("remediation runs CI, then analysis, then review findings")
         void remediationOrder() {
-            assertEquals(List.of(RemediationClass.CI, RemediationClass.ANALYSIS, RemediationClass.REVIEW_FINDINGS),
-                    CompositeWaitEvaluator.REMEDIATION_ORDER,
+            assertEquals(CompositeWaitEvaluator.REMEDIATION_ORDER,
+                    List.of(RemediationClass.CI, RemediationClass.ANALYSIS, RemediationClass.REVIEW_FINDINGS),
                     "the remediation order is CI, analysis, review findings");
 
             var ciFirst = CompositeWaitEvaluator.evaluate(
