@@ -132,14 +132,14 @@ The register of everything this repository owes to, or waits for from, another r
 
 |link:chat-reply-stream.adoc[`chat-reply-stream`]
 |The chat's reply as it is written: the operator's message recorded at once, the reply's pieces and steps, its stop, the turns read in pages
-|`open`
+|`done`
 |`chat`
 |Milestone 8; the client work of `pm-mcp-clients`
 
 |link:chat-context.adoc[`chat-context`]
 |What a chat knows: one warm `read_only` worker per open chat, re-primed with its subject's core and the transcript window within the chat's budgets, released when idle; the chat skill; the context summary; a paused plan's chat; an act named, never performed; the origin of every change a chat leads to
 |`open`
-|`chat`; `chat-reply-stream` (the turns and their ids); `chat-plan-revision` (the revision's record)
+|`chat`; `chat-plan-revision` (the revision's record)
 |Milestone 9; the client work of `pm-mcp-clients`
 
 |link:chat-narrative.adoc[`chat-narrative`]
