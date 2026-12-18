@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
@@ -48,8 +49,33 @@ public class EpicSettingsCodec {
     private static final String FIELD_AUTO_START = "auto_start";
     private static final String FIELD_OVERLAP = "overlap_max_files";
 
+    private enum EpicField {
+        SCOPE(FIELD_SCOPE),
+        AUTO_START(FIELD_AUTO_START),
+        OVERLAP(FIELD_OVERLAP);
+
+        private final String wireName;
+
+        EpicField(String wireName) {
+            this.wireName = wireName;
+        }
+
+        static Optional<EpicField> of(String wireName) {
+            for (var field : values()) {
+                if (field.wireName.equals(wireName)) {
+                    return Optional.of(field);
+                }
+            }
+            return Optional.empty();
+        }
+    }
+
     static Set<String> epicFields() {
-        return Set.of(FIELD_SCOPE, FIELD_AUTO_START, FIELD_OVERLAP);
+        var fields = new HashSet<String>();
+        for (var field : EpicField.values()) {
+            fields.add(field.wireName);
+        }
+        return Set.copyOf(fields);
     }
 
     /**
@@ -311,12 +337,12 @@ public class EpicSettingsCodec {
             var seen = new HashSet<String>();
             while (parser.nextToken() == JsonToken.FIELD_NAME) {
                 var field = nextField(parser, seen);
-                switch (field) {
-                    case FIELD_SCOPE -> scope = (int) bounded(parser, field, 1, Integer.MAX_VALUE);
-                    case FIELD_AUTO_START -> autoStart = bool(parser, field);
-                    case FIELD_OVERLAP -> overlap = (int) bounded(parser, field, 0,
+                var epicField = EpicField.of(field).orElseThrow(() -> undeclared(field));
+                switch (epicField) {
+                    case SCOPE -> scope = (int) bounded(parser, field, 1, Integer.MAX_VALUE);
+                    case AUTO_START -> autoStart = bool(parser, field);
+                    case OVERLAP -> overlap = (int) bounded(parser, field, 0,
                             EpicSettingsStore.MAX_OVERLAP_MAX_FILES);
-                    default -> throw undeclared(field);
                 }
             }
         }

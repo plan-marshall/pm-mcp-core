@@ -205,6 +205,7 @@ public class StartSources {
             Objects.requireNonNull(host, "host");
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");
+            host = normalizeHost(host);
             if (host.isBlank() || owner.isBlank() || name.isBlank()) {
                 throw new IllegalArgumentException("A repository names its host, owner and name");
             }
@@ -949,8 +950,13 @@ public class StartSources {
         return failed.reason();
     }
 
-    private static String forgeOf(String host) {
+    private static String normalizeHost(String host) {
         var name = host.toLowerCase(Locale.ROOT);
+        return name.endsWith(":443") ? name.substring(0, name.length() - 4) : name;
+    }
+
+    private static String forgeOf(String host) {
+        var name = normalizeHost(host);
         var colon = name.lastIndexOf(':');
         if (colon > 0 && name.indexOf(':') == colon) {
             name = name.substring(0, colon);

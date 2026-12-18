@@ -38,10 +38,12 @@ import org.jspecify.annotations.Nullable;
  * @param name        the repository or project name
  * @param number      the issue or pull-request number, at least 1
  * @param kind        whether the URL names an issue or a pull request
+ * @param pluralPull  whether a custom forge's pull request uses the plural {@code /pulls/} route
  * @since 0.1
  */
 @Builder
-public record SourceUrl(String forge, String origin, String ownerOrPath, String name, int number, Kind kind) {
+public record SourceUrl(String forge, String origin, String ownerOrPath, String name, int number, Kind kind,
+boolean pluralPull) {
 
     private static final String HTTPS = "https://";
     private static final String PRIMARY_PROVIDER = "github";
@@ -182,6 +184,18 @@ public record SourceUrl(String forge, String origin, String ownerOrPath, String 
         }
     }
 
+    /**
+     * @param forge       the provider id or custom host key
+     * @param origin      the normalized web origin
+     * @param ownerOrPath the owner or group path
+     * @param name        the repository or project name
+     * @param number      the number, at least 1
+     * @param kind        the kind
+     */
+    public SourceUrl(String forge, String origin, String ownerOrPath, String name, int number, Kind kind) {
+        this(forge, origin, ownerOrPath, name, number, kind, false);
+    }
+
     /** @return the host, with a non-default port when the origin carries one */
     public String hostPort() {
         return origin.startsWith(HTTPS) ? origin.substring(HTTPS.length()) : origin;
@@ -198,7 +212,7 @@ public record SourceUrl(String forge, String origin, String ownerOrPath, String 
         if (NAMESPACED_PROVIDER.equals(forge)) {
             return base + (kind == Kind.PULL_REQUEST ? "/-/merge_requests/" : "/-/issues/") + number;
         }
-        if (SECONDARY_PROVIDER.equals(forge)) {
+        if (SECONDARY_PROVIDER.equals(forge) || kind == Kind.PULL_REQUEST && pluralPull) {
             return base + (kind == Kind.PULL_REQUEST ? "/pulls/" : "/issues/") + number;
         }
         return base + (kind == Kind.PULL_REQUEST ? "/pull/" : "/issues/") + number;
@@ -296,7 +310,9 @@ public record SourceUrl(String forge, String origin, String ownerOrPath, String 
             return Resolution.invalid(Failure.REPOSITORY, "the repository contains a non-plain segment");
         }
         return new Resolution(Outcome.RESOLVED,
-                new SourceUrl(forge, origin, segments.get(0), segments.get(1), number.value(), kind), "", Failure.NONE);
+                new SourceUrl(forge, origin, segments.get(0), segments.get(1), number.value(), kind,
+                        "pulls".equals(marker)),
+                "", Failure.NONE);
     }
 
     /** @return the one tab segment the forge's pull-request web interface puts after the number */
@@ -382,14 +398,14 @@ public record SourceUrl(String forge, String origin, String ownerOrPath, String 
         if (segment.isEmpty()) {
             return new ParsedNumber(0, Failure.NON_NUMERIC, NUMBER_ERROR);
         }
-        if (segment.length() > MAX_NUMBER_DIGITS || segment.charAt(0) == '0') {
-            return new ParsedNumber(0, Failure.NUMBER_RANGE, NUMBER_ERROR);
-        }
         for (int index = 0; index < segment.length(); index++) {
             var digit = segment.charAt(index);
             if (digit < '0' || digit > '9') {
                 return new ParsedNumber(0, Failure.NON_NUMERIC, NUMBER_ERROR);
             }
+        }
+        if (segment.length() > MAX_NUMBER_DIGITS || segment.charAt(0) == '0') {
+            return new ParsedNumber(0, Failure.NUMBER_RANGE, NUMBER_ERROR);
         }
         return new ParsedNumber(Integer.parseInt(segment), Failure.NONE, "");
     }

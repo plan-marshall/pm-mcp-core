@@ -190,8 +190,12 @@ public final class PendingEntryStore {
     private Path ensureSourceBase(Path base) throws IOException {
         var created = false;
         if (!Files.exists(base, LinkOption.NOFOLLOW_LINKS)) {
-            createDirectory(base);
-            created = true;
+            created = createDirectory(base);
+        } else if (Files.isSymbolicLink(base)) {
+            throw new JournalScope.SymbolicLinkRefusal(
+                    "The source base is a symbolic link: " + base);
+        } else if (!Files.isDirectory(base, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IllegalArgumentException("The source base %s is not a directory".formatted(base));
         }
         var baseReal = base.toRealPath();
         if (!baseReal.startsWith(scope.pathBase().toRealPath())) {
@@ -211,8 +215,7 @@ public final class PendingEntryStore {
         }
         var created = false;
         if (!Files.exists(current, LinkOption.NOFOLLOW_LINKS)) {
-            createDirectory(current);
-            created = true;
+            created = createDirectory(current);
         } else if (!Files.isDirectory(current, LinkOption.NOFOLLOW_LINKS)) {
             throw new IllegalArgumentException("The source parent %s is not a directory".formatted(current));
         }
@@ -232,14 +235,16 @@ public final class PendingEntryStore {
         }
     }
 
-    private static void createDirectory(Path directory) throws IOException {
+    private static boolean createDirectory(Path directory) throws IOException {
         try {
             Files.createDirectory(directory);
+            return true;
         } catch (FileAlreadyExistsException _) {
             if (Files.isSymbolicLink(directory) || !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
                 throw new JournalScope.SymbolicLinkRefusal(
                         "The source parent is not a directory or is a symbolic link: " + directory);
             }
+            return false;
         }
     }
 

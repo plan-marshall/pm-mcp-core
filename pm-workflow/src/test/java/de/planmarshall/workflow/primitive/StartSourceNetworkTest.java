@@ -29,13 +29,18 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
-
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.service.AuditSink;
@@ -63,6 +68,7 @@ import de.planmarshall.workflow.task.TestLocks;
  * a public issue reads without a credential and a private one fails naming the forge credential, and a pull request's
  * changed files are trusted only for the operator's forge login.
  */
+@EnableGeneratorController
 @DisplayName("Issue and pull request sources")
 class StartSourceNetworkTest {
 
@@ -181,6 +187,13 @@ class StartSourceNetworkTest {
         assertEquals("https://github.com:8443/plan-marshall/pm-mcp-core", ported.reference().target(),
                 "A non-default port should stay in the grant target");
         assertTrue(ported.reference().otherRepository(), "A different port should be another repository");
+        var defaultPortOwn = new Repository("github.com:443", "plan-marshall", "pm-mcp-core");
+        var defaultPortUrl = (Resolved) StartSources.resolvePullRequestReference(
+                "https://github.com:443/plan-marshall/pm-mcp-core/pull/7", defaultPortOwn);
+        assertFalse(defaultPortUrl.reference().otherRepository(),
+                "The default HTTPS port should normalize away");
+        assertEquals("https://github.com/plan-marshall/pm-mcp-core/pull/7", defaultPortUrl.reference().url(),
+                "The canonical URL should drop the default HTTPS port");
     }
 
     @Test
@@ -194,41 +207,57 @@ class StartSourceNetworkTest {
                 "A failed read should expose no value");
     }
 
-    @Test
-    @DisplayName("Should refuse every malformed or unsupported reference form")
-    void refusesMalformedReferences() {
-        assertRefused(StartSources.resolveIssueReference("0", OWN), "not_found");
-        assertRefused(StartSources.resolveIssueReference("999999999999999999999", OWN), "not_found");
-        assertRefused(StartSources.resolveIssueReference("abc", OWN), "unknown_forge");
-        assertRefused(StartSources.resolveIssueReference("http://github.com/o/r/issues/1", OWN), "unknown_forge");
-        assertRefused(StartSources.resolveIssueReference("https://[bad", OWN), "unknown_forge");
-        assertRefused(StartSources.resolveIssueReference("https://github.com", OWN), "unknown_forge");
-        assertRefused(StartSources.resolveIssueReference("https://github.com/", OWN), "unknown_forge");
-        assertRefused(StartSources.resolveIssueReference("https://github.com/o/r", OWN), "not_readable");
-        assertRefused(StartSources.resolveIssueReference("https://github.com/o/r/pull/1", OWN), "not_readable");
-        assertRefused(StartSources.resolveIssueReference("https://github.com/o/../r/issues/1", OWN),
-                "unknown_forge");
-        assertRefused(StartSources.resolveIssueReference("https://github.com/o/r/issues/abc", OWN), "not_readable");
-        assertRefused(StartSources.resolveIssueReference("https://github.com/o/r/issues/999999999999999999999",
-                OWN), "not_found");
-        assertRefused(StartSources.resolveIssueReference("https://gitlab.com/team/repo/issues/1", OWN),
-                "not_readable");
-        assertRefused(StartSources.resolveIssueReference("https://gitlab.com/team/repo/-/merge_requests/1", OWN),
-                "not_readable");
-        assertRefused(StartSources.resolvePullRequestReference("https://gitlab.com/team/repo/-/issues/1/changes",
-                OWN), "not_readable");
-        assertRefused(StartSources.resolvePullRequestReference(
-                "https://gitlab.com/team/repo/-/merge_requests/1/issues", OWN), "not_readable");
-        assertRefused(StartSources.resolveIssueReference("https://gitlab.com/team/repo/-/issues/0", OWN),
-                "not_found");
-        assertRefused(StartSources.resolvePullRequestReference("https://github.com/o/r/pull/1/unknown", OWN),
-                "not_readable");
-        assertRefused(StartSources.resolvePullRequestReference("https://codeberg.org/o/r/pull/1", OWN),
-                "not_readable");
+    private static Stream<Arguments> malformedReferences() {
         var longOwner = "o".repeat(250);
         var longName = "r".repeat(250);
-        assertRefused(StartSources.resolveIssueReference(
-                "https://github.com/" + longOwner + "/" + longName + "/issues/1", OWN), "not_readable");
+        return Stream.of(
+                Arguments.of("a zero number is not_found", "0", false, "not_found"),
+                Arguments.of("an over-long number is not_found", "999999999999999999999", false, "not_found"),
+                Arguments.of("a non-numeric reference is unknown_forge", "abc", false, "unknown_forge"),
+                Arguments.of("a cleartext URL is unknown_forge", "http://github.com/o/r/issues/1", false,
+                        "unknown_forge"),
+                Arguments.of("a malformed URL is unknown_forge", "https://[bad", false, "unknown_forge"),
+                Arguments.of("a host without a path is unknown_forge", "https://github.com", false,
+                        "unknown_forge"),
+                Arguments.of("a root path is unknown_forge", "https://github.com/", false, "unknown_forge"),
+                Arguments.of("a URL without an issue path is not_readable", "https://github.com/o/r", false,
+                        "not_readable"),
+                Arguments.of("a pull URL as an issue is not_readable", "https://github.com/o/r/pull/1", false,
+                        "not_readable"),
+                Arguments.of("a parent segment is unknown_forge", "https://github.com/o/../r/issues/1", false,
+                        "unknown_forge"),
+                Arguments.of("a non-numeric issue number is not_readable",
+                        "https://github.com/o/r/issues/abc", false, "not_readable"),
+                Arguments.of("a prefixed issue number is not_readable", "https://github.com/o/r/issues/0x1", false,
+                        "not_readable"),
+                Arguments.of("an over-long issue number is not_found",
+                        "https://github.com/o/r/issues/999999999999999999999", false, "not_found"),
+                Arguments.of("a GitLab path without separator is not_readable",
+                        "https://gitlab.com/team/repo/issues/1", false, "not_readable"),
+                Arguments.of("a merge request as an issue is not_readable",
+                        "https://gitlab.com/team/repo/-/merge_requests/1", false, "not_readable"),
+                Arguments.of("a GitLab issue tab as a pull is not_readable",
+                        "https://gitlab.com/team/repo/-/issues/1/changes", true, "not_readable"),
+                Arguments.of("a GitLab unknown tab is not_readable",
+                        "https://gitlab.com/team/repo/-/merge_requests/1/issues", true, "not_readable"),
+                Arguments.of("a GitLab zero number is not_found", "https://gitlab.com/team/repo/-/issues/0", false,
+                        "not_found"),
+                Arguments.of("a GitHub unknown pull tab is not_readable",
+                        "https://github.com/o/r/pull/1/unknown", true, "not_readable"),
+                Arguments.of("a Codeberg pull path is not_readable", "https://codeberg.org/o/r/pull/1", true,
+                        "not_readable"),
+                Arguments.of("an over-long reference URL is not_readable",
+                        "https://github.com/" + longOwner + "/" + longName + "/issues/1", false,
+                        "not_readable"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("malformedReferences")
+    @DisplayName("Should refuse every malformed or unsupported reference form")
+    void refusesMalformedReferences(String label, String reference, boolean pullRequest, String cause) {
+        var referenced = pullRequest ? StartSources.resolvePullRequestReference(reference, OWN)
+                : StartSources.resolveIssueReference(reference, OWN);
+        assertRefused(referenced, cause);
     }
 
     @Test
@@ -242,8 +271,10 @@ class StartSourceNetworkTest {
                 "https://codeberg.org/o/r/pulls/1/commits", OWN), "A Codeberg PR tab should resolve");
         assertInstanceOf(Resolved.class, StartSources.resolveIssueReference(
                 "https://codeberg.org/o/r/issues/1", OWN), "A Codeberg issue should resolve");
-        assertInstanceOf(Resolved.class, StartSources.resolvePullRequestReference(
-                "https://gitlab.example.test/team/repo/pulls/1", OWN), "An unknown host pulls path should resolve");
+        var customPulls = (Resolved) StartSources.resolvePullRequestReference(
+                "https://gitlab.example.test/team/repo/pulls/1", OWN);
+        assertEquals("https://gitlab.example.test/team/repo/pulls/1", customPulls.reference().url(),
+                "An unknown host pulls route should resolve");
         assertInstanceOf(Resolved.class, StartSources.resolvePullRequestReference(
                         "https://gitlab.example.test/team/repo/pulls/1/files", OWN),
                 "An unknown host pull tab should resolve");
@@ -284,9 +315,7 @@ class StartSourceNetworkTest {
     void readsPublicIssueWithoutCredential() {
         ProviderReadPort provider = createMock(ProviderReadPort.class);
         var url = "https://github.com/plan-marshall/pm-mcp-core/issues/12";
-        expect(provider.readIssue(url)).andReturn(ProviderReadResult.ok(IssueView.builder().url(url)
-                .title("public").body("body").state("open").labels(List.of()).assignees(List.of())
-                .publicIssue(true).build()));
+        expect(provider.readIssue(url)).andReturn(ProviderReadResult.ok(issueView(url)));
         expect(provider.credentialIdentity("github")).andReturn(Optional.empty());
         replay(provider);
 
@@ -301,10 +330,7 @@ class StartSourceNetworkTest {
     void trustsOperatorAuthoredPullRequests() throws Exception {
         var url = "https://github.com/plan-marshall/pm-mcp-core/pull/8";
         ProviderReadPort provider = createMock(ProviderReadPort.class);
-        expect(provider.readPullRequest(url)).andReturn(ProviderReadResult.ok(PullRequestView.builder().url(url)
-                .state(PullRequestView.State.OPEN).title("pr").body("body").author("operator")
-                .baseBranch("main").headBranch("feature").headSha("abc").headWritable(true)
-                .changedPaths(List.of("src/A.java")).build()));
+        expect(provider.readPullRequest(url)).andReturn(ProviderReadResult.ok(pullRequestView(url, "operator")));
         expect(provider.credentialIdentity("github"))
                 .andReturn(Optional.of(new CredentialIdentity("github", "operator", null)));
         replay(provider);
@@ -331,9 +357,7 @@ class StartSourceNetworkTest {
     void storesGitLabSubgroupIssue() {
         ProviderReadPort provider = createMock(ProviderReadPort.class);
         var url = "https://gitlab.com/team/sub/repo/-/issues/16";
-        expect(provider.readIssue(url)).andReturn(ProviderReadResult.ok(IssueView.builder().url(url)
-                .title("issue").body("body").state("open").labels(List.of()).assignees(List.of())
-                .publicIssue(true).build()));
+        expect(provider.readIssue(url)).andReturn(ProviderReadResult.ok(issueView(url)));
         replay(provider);
 
         var own = new Repository("gitlab.com", "team/sub", "repo");
@@ -455,7 +479,18 @@ class StartSourceNetworkTest {
     }
 
     private static IssueView issueView(String url) {
-        return IssueView.builder().url(url).title("issue").body("body").state("open").labels(List.of())
-                .assignees(List.of()).publicIssue(true).build();
+        return IssueView.builder().url(url).title(Generators.letterStrings(3, 12).next())
+                .body(Generators.letterStrings(5, 20).next()).state("open")
+                .labels(List.of(Generators.letterStrings(3, 8).next()))
+                .assignees(List.of(Generators.letterStrings(3, 8).next())).publicIssue(true).build();
+    }
+
+    private static PullRequestView pullRequestView(String url, String author) {
+        return PullRequestView.builder().url(url).state(PullRequestView.State.OPEN)
+                .title(Generators.letterStrings(3, 12).next()).body(Generators.letterStrings(5, 20).next())
+                .author(author).baseBranch(Generators.letterStrings(3, 8).next())
+                .headBranch(Generators.letterStrings(3, 8).next()).headSha(Generators.letterStrings(8, 16).next())
+                .headWritable(true).changedPaths(List.of("src/" + Generators.letterStrings(3, 8).next() + ".java"))
+                .build();
     }
 }

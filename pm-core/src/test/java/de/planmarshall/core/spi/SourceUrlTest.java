@@ -19,8 +19,12 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The shared framework-free forge URL contract: each forge's issue and pull-request grammar, tabs, origin
@@ -62,6 +66,8 @@ class SourceUrlTest {
                 .formatted(name, number), hosts()).url().orElseThrow();
         var custom = SourceUrl.resolve("https://forge.example.test/%s/%s/issues/%s".formatted(owner, name, number),
                 host -> Optional.of("forge.example.test")).url().orElseThrow();
+        var customPlural = SourceUrl.resolve("https://forge.example.test/%s/%s/pulls/%s/files"
+                .formatted(owner, name, number), host -> Optional.of("forge.example.test")).url().orElseThrow();
 
         assertAll("The forge grammars",
                 () -> assertEquals("github", githubIssue.forge(), "github maps to its provider id"),
@@ -79,7 +85,9 @@ class SourceUrlTest {
                         gitlabMerge.canonicalUrl(), "GitLab merge request canonical URL drops the tab"),
                 () -> assertEquals("forge.example.test", custom.forge(), "a custom host is its own forge"),
                 () -> assertEquals("https://forge.example.test/%s/%s".formatted(owner, name),
-                        custom.target(), "the custom target is the origin and repository"));
+                        custom.target(), "the custom target is the origin and repository"),
+                () -> assertEquals("https://forge.example.test/%s/%s/pulls/%s".formatted(owner, name, number),
+                        customPlural.canonicalUrl(), "a custom pulls route is preserved"));
     }
 
     @Test
@@ -101,46 +109,50 @@ class SourceUrlTest {
                 () -> assertEquals("https://github.com", defaultPort.origin(), "the default port is dropped"));
     }
 
-    @Test
-    @DisplayName("maps each invalid form to its closed failure category")
-    void reportsFailureCategories() {
+    private static Stream<Arguments> failureCategories() {
         var owner = segment();
         var name = segment();
+        return Stream.of(
+                Arguments.of("an unknown host is unknown_forge",
+                        "https://unknown.example/%s/%s/issues/1".formatted(owner, name),
+                        SourceUrl.Failure.UNKNOWN_FORGE),
+                Arguments.of("cleartext URL is malformed",
+                        "http://github.com/%s/%s/issues/1".formatted(owner, name),
+                        SourceUrl.Failure.MALFORMED_URL),
+                Arguments.of("a backslash path is refused",
+                        "https://github.com/%s/%%5C%s/issues/1".formatted(owner, name), SourceUrl.Failure.PATH),
+                Arguments.of("a dotted segment is refused",
+                        "https://github.com/%s/../%s/issues/1".formatted(owner, name),
+                        SourceUrl.Failure.SEGMENTS),
+                Arguments.of("a plural pulls path is refused",
+                        "https://github.com/%s/%s/pulls/1".formatted(owner, name), SourceUrl.Failure.GRAMMAR),
+                Arguments.of("an unknown tab is refused",
+                        "https://github.com/%s/%s/pull/1/settings".formatted(owner, name),
+                        SourceUrl.Failure.TAB),
+                Arguments.of("a non-numeric number is refused",
+                        "https://github.com/%s/%s/issues/abc".formatted(owner, name),
+                        SourceUrl.Failure.NON_NUMERIC),
+                Arguments.of("a prefixed number is not numeric",
+                        "https://github.com/%s/%s/issues/0x1".formatted(owner, name),
+                        SourceUrl.Failure.NON_NUMERIC),
+                Arguments.of("a padded number is refused",
+                        "https://github.com/%s/%s/issues/007".formatted(owner, name),
+                        SourceUrl.Failure.NUMBER_RANGE),
+                Arguments.of("an over-long number is refused",
+                        "https://github.com/%s/%s/issues/1234567890".formatted(owner, name),
+                        SourceUrl.Failure.NUMBER_RANGE),
+                Arguments.of("a decoded fragment delimiter is refused",
+                        "https://github.com/%s/repo%%23suffix/issues/1".formatted(owner),
+                        SourceUrl.Failure.REPOSITORY),
+                Arguments.of("a decoded query delimiter is refused",
+                        "https://gitlab.com/g1/repo%3Fsuffix/-/issues/1", SourceUrl.Failure.REPOSITORY));
+    }
 
-        assertAll("The failure categories",
-                () -> assertEquals(SourceUrl.Failure.UNKNOWN_FORGE,
-                        SourceUrl.resolve("https://unknown.example/%s/%s/issues/1".formatted(owner, name), hosts())
-                                .failure(), "an unknown host is unknown_forge"),
-                () -> assertEquals(SourceUrl.Failure.MALFORMED_URL,
-                        SourceUrl.resolve("http://github.com/%s/%s/issues/1".formatted(owner, name), hosts())
-                                .failure(), "cleartext URL is malformed"),
-                () -> assertEquals(SourceUrl.Failure.PATH,
-                        SourceUrl.resolve("https://github.com/%s/%%5C%s/issues/1".formatted(owner, name), hosts())
-                                .failure(), "a backslash path is refused"),
-                () -> assertEquals(SourceUrl.Failure.SEGMENTS,
-                        SourceUrl.resolve("https://github.com/%s/../%s/issues/1".formatted(owner, name), hosts())
-                                .failure(), "a dotted segment is refused"),
-                () -> assertEquals(SourceUrl.Failure.GRAMMAR,
-                        SourceUrl.resolve("https://github.com/%s/%s/pulls/1".formatted(owner, name), hosts())
-                                .failure(), "github plural pulls is refused"),
-                () -> assertEquals(SourceUrl.Failure.TAB,
-                        SourceUrl.resolve("https://github.com/%s/%s/pull/1/settings".formatted(owner, name),
-                                hosts()).failure(), "an unknown tab is refused"),
-                () -> assertEquals(SourceUrl.Failure.NON_NUMERIC,
-                        SourceUrl.resolve("https://github.com/%s/%s/issues/abc".formatted(owner, name), hosts())
-                                .failure(), "a non-numeric number is refused"),
-                () -> assertEquals(SourceUrl.Failure.NUMBER_RANGE,
-                        SourceUrl.resolve("https://github.com/%s/%s/issues/007".formatted(owner, name), hosts())
-                                .failure(), "a padded number is refused"),
-                () -> assertEquals(SourceUrl.Failure.NUMBER_RANGE,
-                        SourceUrl.resolve("https://github.com/%s/%s/issues/1234567890".formatted(owner, name),
-                                hosts()).failure(), "an over-long number is refused"),
-                () -> assertEquals(SourceUrl.Failure.REPOSITORY,
-                        SourceUrl.resolve("https://github.com/%s/repo%%23suffix/issues/1".formatted(owner), hosts())
-                                .failure(), "a decoded fragment delimiter is refused"),
-                () -> assertEquals(SourceUrl.Failure.REPOSITORY,
-                        SourceUrl.resolve("https://gitlab.com/g1/repo%3Fsuffix/-/issues/1", hosts()).failure(),
-                        "a decoded query delimiter is refused"));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("failureCategories")
+    @DisplayName("maps each invalid form to its closed failure category")
+    void reportsFailureCategories(String label, String url, SourceUrl.Failure expected) {
+        assertEquals(expected, SourceUrl.resolve(url, hosts()).failure(), label);
     }
 
     @Test
