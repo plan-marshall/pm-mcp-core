@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -175,5 +176,56 @@ class DiagnosticPathsTest {
         assertAll("unlocated",
                 () -> assertEquals(diagnostic, result.diagnostic(), "the diagnostic is unchanged"),
                 () -> assertFalse(result.pathOutsideRoot(), "no path lies outside the root"));
+    }
+
+    @Test
+    @DisplayName("a file-less message carrying root occurrences relativises across two worktrees")
+    void filelessMessageRootsRelativise() {
+        var plan = new Diagnostic(null, null, null,
+                "/worktree/one/src/App.java:3 first, /worktree/one/src/B.java:4 second",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+        var base = new Diagnostic(null, null, null,
+                "/worktree/two/src/App.java:3 first, /worktree/two/src/B.java:4 second",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+        var control = new Diagnostic(null, null, null, "src/App.java:3 boom",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+
+        var relPlan = DiagnosticPaths.relativize(plan, Path.of("/worktree/one"));
+        var relBase = DiagnosticPaths.relativize(base, Path.of("/worktree/two"));
+        var relControl = DiagnosticPaths.relativize(control, Path.of("/worktree/one"));
+
+        assertAll("file-less message roots",
+                () -> assertNull(relPlan.diagnostic().file(), "the file-less diagnostic keeps no file"),
+                () -> assertEquals("src/App.java:3 first, src/B.java:4 second",
+                        relPlan.diagnostic().message(), "every root occurrence is relativised"),
+                () -> assertEquals(FailureFingerprint.of(relPlan.diagnostic()),
+                        FailureFingerprint.of(relBase.diagnostic()), "both worktrees give one fingerprint"),
+                () -> assertEquals(control, relControl.diagnostic(), "a message without root is unchanged"),
+                () -> assertFalse(relControl.pathOutsideRoot(), "no path lies outside the root"));
+    }
+
+    @Test
+    @DisplayName("a root-prefix sibling in a message is kept absolute")
+    void rootPrefixSiblingInMessageKept() {
+        var sibling = new Diagnostic(null, null, null, "see /work/plan-x/src/App.java:1 boom",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+
+        var result = DiagnosticPaths.relativize(sibling, Path.of("/work/plan"));
+
+        assertEquals(sibling, result.diagnostic(), "a sibling root path in a message is kept absolute");
+    }
+
+    @Test
+    @DisplayName("an absolute file carrying a NUL character is kept verbatim as outside")
+    void pathWithNulIsKeptVerbatim() {
+        var diagnostic = new Diagnostic("/worktree/one/src/A\u0000B.java", 1, null, "boom",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+
+        var result = DiagnosticPaths.relativize(diagnostic, Path.of("/worktree/one"));
+
+        assertAll("NUL path",
+                () -> assertEquals("/worktree/one/src/A\u0000B.java", result.diagnostic().file(),
+                        "the NUL path is kept verbatim"),
+                () -> assertTrue(result.pathOutsideRoot(), "an unnormalisable path is outside the root"));
     }
 }

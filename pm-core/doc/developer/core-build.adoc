@@ -705,7 +705,7 @@ not widened.
 
 `GateCoverage` is the honest verdict of a coverage boundary: `COMPLETE` needs an affirmative signal (something checked
 over its full scope) and nothing degraded, `PARTIAL` names the degraded dimensions with their reasons, and `UNKNOWN` is
-the empty boundary, which certifies nothing. `GateFacts` types all nine members of the `gate_facts` object of
+the empty boundary, which certifies nothing. `GateFacts` types all ten members of the `gate_facts` object of
 `job-record.schema.json` and derives the six a gate run produces:
 
 * `gate_coverage` and `degraded` — the verdict and the dimensions it does not certify; `degraded` is non-empty exactly
@@ -722,9 +722,12 @@ the empty boundary, which certifies nothing. `GateFacts` types all nine members 
   `88fcfc9ef`. It is a recorded literal, not a derivation, and it is never empty: a parity table over nothing reads as
   perfect parity.
 
-`skipped_tests` and `side_state` are typed here because the schema requires them; the steps that produce them fill them
-through the public constructor (`GateFacts.withSkippedTests`, `GateFacts.withSideState`), and the record never grows a
-member the schema does not declare. `GateFactsWriter` emits the object in the schema's member order, and
+`skipped_tests`, `side_state` and `diagnostic_paths_outside_root` are typed here because the schema requires them; the
+steps that produce them fill them through the public constructor (`GateFacts.withSkippedTests`, `GateFacts.withSideState`,
+`GateFacts.withDiagnosticPathsOutsideRoot`), and the record never grows a member the schema does not declare.
+`diagnostic_paths_outside_root` carries the count of located diagnostics whose absolute path lay outside the worktree
+root (or could not be normalised) and therefore stayed absolute, so the "kept absolute and says so" rule of the
+baseline verdict reaches the persisted gate facts. `GateFactsWriter` emits the object in the schema's member order, and
 `GateFactsSchemaParityTest` validates the written text against the `gate_facts` block through `SchemaResource` and
 `SchemaValidation`. `JobRecord.gateFacts` keeps the text unchanged.
 
@@ -898,7 +901,8 @@ example JaCoCo package paths), merging contiguous uncovered lines into `[start, 
 `not_derived` (`file_not_reported`, `no_line_data`, or `stale_report`) when a required source file cannot be joined;
 `GateFacts.derive` defaults the member to `not_derived` with the closed reason `not_computed` until the settlement's join
 replaces it.
-`GateFacts` carries `uncoveredChanges` as its ninth required member, written by `GateFactsWriter` in schema order.
+`GateFacts` carries `uncoveredChanges` as its ninth required member and `diagnosticPathsOutsideRoot` as the tenth,
+written by `GateFactsWriter` in schema order.
 `GateFacts.derive` defaults it to `not_derived` with the closed reason `not_computed`, never a derived empty result;
 the settlement alone replaces it with the join result, passing the staleness flag derived from the coverage report's
 modification time against the job's start and a predicate that requires a report entry only for changed files the build
@@ -941,8 +945,13 @@ requires an error-severity, non-summary baseline diagnostic or a baseline-debt f
 evidence, and a debt-only red stamps its `baseline_red` row naming the merge base, base commit and proof source it rests
 on. That row certifies that the gate's only unattributed failure is coverage debt of modules the plan did not change,
 attributed from the named base proof. `DiagnosticPaths.relativize` rewrites an absolute diagnostic path under a worktree
-root to its root-relative form in both `file` and the message before fingerprinting, so the same failure from two
-worktrees has one `FailureFingerprint`; a path outside the root stays absolute and is reported as outside.
+root to its root-relative form in both `file` and the message before fingerprinting, and relativises every root occurrence
+with a path boundary in the message — a file-less diagnostic included — so the same failure from two worktrees has one
+`FailureFingerprint`. A path outside the root, a root-prefixed sibling and an absolute path that cannot be normalised
+(for example one carrying a NUL character) stay absolute and are counted in `gate_facts.diagnostic_paths_outside_root`,
+so the gate facts say so. The limits that remain are a miss in the safe direction: symlink and real-path spellings and
+drive-letter case are not matched, and a `./x` relative file is kept verbatim; each keeps the failure from matching a
+base path it cannot be proved to be, which attributes it to the plan rather than to the base.
 
 == Specification Tracing
 

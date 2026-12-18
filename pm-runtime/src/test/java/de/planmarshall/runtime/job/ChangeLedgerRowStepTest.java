@@ -28,10 +28,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
 import de.planmarshall.core.build.BuildRowMembers;
@@ -322,6 +326,93 @@ class ChangeLedgerRowStepTest {
                 () -> assertEquals(1, rows.size(), "the failed row is stamped only once"),
                 () -> assertTrue(((SettlementStep.Outcome.Done) rerun).report().contains("already present"),
                         "the report says the row was already present"));
+    }
+
+    @Test
+    @DisplayName("a diagnostic file with a NUL character still records the red failed row")
+    void nulPathDiagnosticStillRecordsFailedRow() {
+        var nulFile = "/outside-root/A\u0000B.java";
+        var diagnostic = new Diagnostic(nulFile, 1, null, "cannot find symbol", Category.COMPILATION_ERROR,
+                Severity.ERROR, null);
+        var input = inputBuilder(failingBuild(List.of(diagnostic))).baseDiagnostics(null).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("NUL diagnostic path",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"));
+    }
+
+    @Test
+    @DisplayName("a diagnostic path outside the worktree root is counted in the gate facts")
+    void outsideRootDiagnosticIsCountedInGateFacts() {
+        var diagnostic = new Diagnostic("/outside-root/Other.java", 3, null, "cannot find symbol",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+        var input = inputBuilder(failingBuild(List.of(diagnostic))).baseDiagnostics(null).build();
+
+        settle(step(input), Fate.FAILED);
+
+        var facts = records.read(job).orElseThrow().gateFacts();
+        assertTrue(facts.contains("\"diagnostic_paths_outside_root\":1"),
+                "the gate facts count the outside-root diagnostic");
+    }
+
+    @Test
+    @DisplayName("a relative diagnostic path counts zero outside-root diagnostics")
+    void insideRootDiagnosticCountsZero() {
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
+
+        settle(step(input), Fate.FAILED);
+
+        var facts = records.read(job).orElseThrow().gateFacts();
+        assertTrue(facts.contains("\"diagnostic_paths_outside_root\":0"),
+                "the gate facts count zero outside-root diagnostics");
+    }
+
+    static Stream<Arguments> moduleFamilies() {
+        return Stream.of(
+                Arguments.of("maven", ModuleInput.maven("mod/core", "Core Engine"), "mod/core/build/out.txt"),
+                Arguments.of("gradle", ModuleInput.gradle("subprojects/app-core", ":subprojects:app-core"),
+                        "subprojects/app-core/build/out.txt"),
+                Arguments.of("jest", ModuleInput.jest("packages/web", "packages/web/web.test.ts"),
+                        "packages/web/build/out.txt"),
+                Arguments.of("pytest", ModuleInput.pytest("services/api", "tests/test_api.py"),
+                        "services/api/build/out.txt"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("moduleFamilies")
+    @DisplayName("the side-state filter drops a module build output directory per build system")
+    void sideStateDropsBuildOutputPerModuleFamily(String family, ModuleInput module, String ignoredBuildOutput) {
+        var input = inputBuilder(passingBuild()).footprintModules(List.of(module))
+                .ignoredPaths(List.of(ignoredBuildOutput)).build();
+
+        var outcome = settle(step(input), Fate.TIMED_OUT);
+
+        var facts = records.read(job).orElseThrow().gateFacts();
+        assertAll("module build output dropped",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertTrue(!facts.contains(ignoredBuildOutput),
+                        "module build output is not recorded as side state"));
+    }
+
+    @Test
+    @DisplayName("a build output of a module outside the footprint stays side state")
+    void moduleOutsideFootprintBuildOutputIsSideState() {
+        var input = inputBuilder(passingBuild())
+                .ignoredPaths(List.of("outside/build/secret.txt", "mod/core/build/dropped.txt")).build();
+
+        settle(step(input), Fate.TIMED_OUT);
+
+        var facts = records.read(job).orElseThrow().gateFacts();
+        assertAll("outside module side state",
+                () -> assertTrue(facts.contains("outside/build/secret.txt"),
+                        "outside module build output is recorded"),
+                () -> assertTrue(!facts.contains("mod/core/build/dropped.txt"),
+                        "footprint module build output is dropped"));
     }
 
     @Test

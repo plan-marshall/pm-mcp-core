@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.build;
 
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Objects;
 import lombok.experimental.UtilityClass;
@@ -20,10 +21,14 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * A failure on the base is fingerprinted in the baseline worktree, whose absolute root differs from the plan worktree's;
  * the Maven and Gradle parsers print a diagnostic's absolute file path in both {@code file} and its message. This
- * helper rewrites an absolute file path that lies under the worktree root to its root-relative form in both places, so
- * one failure read in two worktrees gives one {@link FailureFingerprint}. A path outside the root (including one that
- * merely contains the root as a substring) is kept absolute and the result's {@code pathOutsideRoot} says so; a
- * diagnostic without a file is returned unchanged. The helper takes values alone and touches no file system.
+ * helper rewrites an absolute file path that lies under the worktree root to its root-relative form in both places, and
+ * every occurrence of the worktree root with a path boundary in the message is relativised as well — a file-less
+ * diagnostic included, so one failure read in two worktrees gives one {@link FailureFingerprint}. A path outside the
+ * root (including one that merely contains the root as a substring or a root-prefixed sibling such as
+ * {@code /work/plan-x} beside {@code /work/plan}) is kept absolute and the result's {@code pathOutsideRoot} says so. An
+ * absolute path that cannot be normalised (for instance one carrying a NUL character) is kept verbatim and reported
+ * outside the root. A relative file path is left verbatim as it is. The helper takes values alone and touches no file
+ * system.
  *
  * @since 0.1
  */
@@ -56,42 +61,90 @@ public class DiagnosticPaths {
     public static Relativized relativize(Diagnostic diagnostic, Path worktreeRoot) {
         Objects.requireNonNull(diagnostic, "diagnostic");
         Objects.requireNonNull(worktreeRoot, "worktreeRoot");
+        String root = rootOf(worktreeRoot);
         @Nullable String file = diagnostic.file();
-        if (file == null) {
-            return new Relativized(diagnostic, false);
+        @Nullable String rewrittenFile = file;
+        boolean outsideRoot = false;
+        if (file != null) {
+            String rawFile = slashes(file);
+            boolean absolute = rawFile.startsWith("/") || rawFile.matches("^[A-Za-z]:/.*");
+            if (absolute) {
+                String normalizedFile;
+                try {
+                    normalizedFile = Path.of(rawFile).normalize().toString().replace('\\', '/');
+                } catch (InvalidPathException _) {
+                    return new Relativized(diagnostic, true);
+                }
+                String prefix = "/".equals(root) ? "/" : root + "/";
+                if (!normalizedFile.startsWith(prefix) || normalizedFile.length() == prefix.length()) {
+                    outsideRoot = true;
+                } else {
+                    String relative = normalizedFile.substring(prefix.length());
+                    rewrittenFile = relative;
+                }
+            }
         }
+        String message = relativizeMessage(diagnostic.message(), root, file, rewrittenFile);
+        if (message.equals(diagnostic.message()) && Objects.equals(rewrittenFile, file)) {
+            return new Relativized(diagnostic, outsideRoot);
+        }
+        var rewritten = new Diagnostic(rewrittenFile, diagnostic.line(), diagnostic.column(), message,
+                diagnostic.category(), diagnostic.severity(), diagnostic.stackTrace());
+        return new Relativized(rewritten, outsideRoot);
+    }
+
+    private static String rootOf(Path worktreeRoot) {
         String root = slashes(worktreeRoot.toAbsolutePath().normalize().toString());
         while (root.length() > 1 && root.endsWith("/")) {
             root = root.substring(0, root.length() - 1);
         }
-        String rawFile = slashes(file);
-        boolean absolute = rawFile.startsWith("/") || rawFile.matches("^[A-Za-z]:/.*");
-        if (!absolute) {
-            return new Relativized(diagnostic, false);
-        }
-        String normalizedFile = Path.of(rawFile).normalize().toString().replace('\\', '/');
-        String prefix = "/".equals(root) ? "/" : root + "/";
-        if (!normalizedFile.startsWith(prefix) || normalizedFile.length() == prefix.length()) {
-            return new Relativized(diagnostic, true);
-        }
-        String relative = normalizedFile.substring(prefix.length());
-        if (relative.isEmpty()) {
-            return new Relativized(diagnostic, true);
-        }
-        var rewritten = new Diagnostic(relative, diagnostic.line(), diagnostic.column(),
-                replacePath(diagnostic.message(), file, normalizedFile, relative), diagnostic.category(),
-                diagnostic.severity(), diagnostic.stackTrace());
-        return new Relativized(rewritten, false);
+        return root;
     }
 
-    private static String replacePath(String message, String originalFile, String normalizedFile, String relative) {
-        if (message.contains(originalFile)) {
-            return message.replace(originalFile, relative);
+    private static String relativizeMessage(String message, String root, @Nullable String originalFile,
+            @Nullable String rewrittenFile) {
+        String result = message;
+        if (originalFile != null && rewrittenFile != null) {
+            if (result.contains(originalFile)) {
+                result = result.replace(originalFile, rewrittenFile);
+            }
+            String normalizedFile = slashes(originalFile);
+            if (!normalizedFile.equals(originalFile) && result.contains(normalizedFile)) {
+                result = result.replace(normalizedFile, rewrittenFile);
+            }
         }
-        if (message.contains(normalizedFile)) {
-            return message.replace(normalizedFile, relative);
+        result = replaceRoot(result, "/".equals(root) ? "/" : root + "/");
+        if (root.length() > 1 && !root.contains("\\")) {
+            String backslashPrefix = root.replace('/', '\\') + "\\";
+            result = replaceRoot(result, backslashPrefix);
         }
-        return message;
+        return result;
+    }
+
+    private static String replaceRoot(String message, String prefix) {
+        var result = new StringBuilder(message.length());
+        int index = 0;
+        while (index < message.length()) {
+            int found = message.indexOf(prefix, index);
+            if (found < 0) {
+                result.append(message, index, message.length());
+                break;
+            }
+            result.append(message, index, found);
+            boolean boundaryBefore = found == 0 || !isPathChar(message.charAt(found - 1));
+            if (boundaryBefore) {
+                index = found + prefix.length();
+            } else {
+                result.append(prefix);
+                index = found + prefix.length();
+            }
+        }
+        return result.toString();
+    }
+
+    private static boolean isPathChar(char value) {
+        return Character.isLetterOrDigit(value) || value == '/' || value == '\\'
+                || value == '.' || value == '_' || value == '-' || value == ':';
     }
 
     private static String slashes(String path) {

@@ -275,10 +275,14 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 input.worktreeRoot(), staleReport, requiresCoverage);
         var moduleDirectories = input.footprintModules().stream()
                 .map(FootprintLabels.ModuleInput::modulePath).toList();
+        long outsideRoot = input.parsedBuild().diagnostics().stream()
+                .filter(diagnostic -> DiagnosticPaths.relativize(diagnostic, input.worktreeRoot()).pathOutsideRoot())
+                .count();
         return input.baseFacts()
                 .withSkippedTests(input.parsedBuild().skippedTests())
                 .withSideState(SideStateFilter.filter(input.ignoredPaths(), moduleDirectories))
-                .withUncoveredChanges(uncovered);
+                .withUncoveredChanges(uncovered)
+                .withDiagnosticPathsOutsideRoot(Math.toIntExact(outsideRoot));
     }
 
     private static Instant jobStarted(JobRecord job) {
