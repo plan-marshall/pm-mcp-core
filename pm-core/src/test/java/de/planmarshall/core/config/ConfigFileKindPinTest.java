@@ -108,7 +108,10 @@ class ConfigFileKindPinTest {
                 p("d7d828e239c984bed5d0a20b203acef87395ca624c81d1eaf7e66136d2e1d518"));
         pins.put("de/planmarshall/core/role/corpus/imported-item.schema.json",
                 n("a corpus item is a type plus codec, not a versioned file kind",
-                        "991971bb762c3bd19e0070e06e04b960ccde4e530be3c8dbb44c1314390dbb5c"));
+                        "370b510e2e033f811fd4f98c60600eae18c981d172559ac9d8805ac24e1338cb"));
+        pins.put("de/planmarshall/core/role/corpus/verification-item.schema.json",
+                n("a verification item is a published contract pinned by schema_version",
+                        "0ed9b16e8d577bb8b9c7ab1dcce3088cd86acba53a2931a9a38bbba397dc4ad6"));
         pins.put("de/planmarshall/core/role/qualification/decision-calibration-record.schema.json",
                 p("cc8f7d9088f2fbc4278d74a371a34ad8effc9ee9db74214841c869e6f65d7ea5"));
         pins.put("de/planmarshall/core/role/qualification/judge-check-record.schema.json",
