@@ -59,13 +59,18 @@ class ArchivedFindingsReaderTest {
                 () -> assertEquals(1, plan.roundRecords().size(), "the plan copies its round records"),
                 () -> assertEquals(1, archive.plans().size(), "the archive copies its plans"),
                 () -> assertEquals(List.of("plan-lost"), archive.unreadable(), "the archive names its unreadable"));
-        assertThrows(IllegalArgumentException.class, () -> new Plan(" ", List.of(), List.of()),
+        var noFindings = List.<Finding>of();
+        var noRounds = List.<RoundRecord>of();
+        var noPlans = List.<Plan>of();
+        var noUnreadable = List.<String>of();
+        var blankUnreadable = List.of(" ");
+        assertThrows(IllegalArgumentException.class, () -> new Plan(" ", noFindings, noRounds),
                 "a blank plan id is refused");
-        assertThrows(NullPointerException.class, () -> new Plan(null, List.of(), List.of()),
+        assertThrows(NullPointerException.class, () -> new Plan(null, noFindings, noRounds),
                 "a null plan id is refused");
-        assertThrows(IllegalArgumentException.class, () -> new Archive(List.of(), List.of(" ")),
+        assertThrows(IllegalArgumentException.class, () -> new Archive(noPlans, blankUnreadable),
                 "a blank unreadable name is refused");
-        assertThrows(NullPointerException.class, () -> new Archive(null, List.of()),
+        assertThrows(NullPointerException.class, () -> new Archive(null, noUnreadable),
                 "a null plan list is refused");
     }
 
@@ -77,15 +82,20 @@ class ArchivedFindingsReaderTest {
         assertAll(
                 () -> assertEquals(2, valid.round(), "the round keeps its number"),
                 () -> assertEquals(List.of("F-1", "F-2"), valid.findingIds(), "the findings keep their order"));
-        assertThrows(IllegalArgumentException.class, () -> new RoundRecord(0, List.of(), null),
+        var noIds = List.<String>of();
+        var duplicateIds = List.of("F-1", "F-1");
+        var blankId = List.of(" ");
+        var malformedSha = "not-a-sha";
+        var upperSha = "A".repeat(40);
+        assertThrows(IllegalArgumentException.class, () -> new RoundRecord(0, noIds, null),
                 "a round below one is refused");
-        assertThrows(IllegalArgumentException.class, () -> new RoundRecord(1, List.of("F-1", "F-1"), null),
+        assertThrows(IllegalArgumentException.class, () -> new RoundRecord(1, duplicateIds, null),
                 "a finding listed twice is refused");
-        assertThrows(IllegalArgumentException.class, () -> new RoundRecord(1, List.of(" "), null),
+        assertThrows(IllegalArgumentException.class, () -> new RoundRecord(1, blankId, null),
                 "a blank finding id is refused");
-        assertThrows(IllegalArgumentException.class, () -> new RoundRecord(1, List.of(), "not-a-sha"),
+        assertThrows(IllegalArgumentException.class, () -> new RoundRecord(1, noIds, malformedSha),
                 "a malformed fix commit is refused");
-        assertThrows(IllegalArgumentException.class, () -> new RoundRecord(1, List.of(), "A".repeat(40)),
+        assertThrows(IllegalArgumentException.class, () -> new RoundRecord(1, noIds, upperSha),
                 "an upper-case fix commit is refused");
     }
 }

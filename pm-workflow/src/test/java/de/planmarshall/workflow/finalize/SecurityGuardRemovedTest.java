@@ -96,11 +96,17 @@ class SecurityGuardRemovedTest {
     }
 
     private static Candidate candidate(String file, String baseCommit, String headCommit, int line) {
+        return candidateWithRemovedLines(file, baseCommit, headCommit,
+                List.of(new RemovedLine(line, "if (check) { allow(); }")));
+    }
+
+    private static Candidate candidateWithRemovedLines(String file, String baseCommit, String headCommit,
+            List<RemovedLine> removedLines) {
         return Candidate.builder()
                 .filePath(file)
                 .baseCommit(baseCommit)
                 .headCommit(headCommit)
-                .removedLines(List.of(new RemovedLine(line, "if (check) { allow(); }")))
+                .removedLines(removedLines)
                 .build();
     }
 
@@ -346,6 +352,10 @@ class SecurityGuardRemovedTest {
             var base = sha();
             var head = sha();
             var sha = sha();
+            var noRemovedLines = List.<RemovedLine>of();
+            var noIds = (Supplier<String>) () -> findingId(1);
+            var clock = Clock.systemUTC();
+            var emptyArchive = archiveReader(new Archive(List.of(), List.of()));
             assertThrows(IllegalArgumentException.class, () -> candidate(" ", base, head, 1),
                     "a blank candidate file is refused");
             assertThrows(IllegalArgumentException.class, () -> candidate("src/App.java", "bad", head, 1),
@@ -353,8 +363,7 @@ class SecurityGuardRemovedTest {
             assertThrows(IllegalArgumentException.class, () -> candidate("src/App.java", base, "bad", 1),
                     "a malformed head commit is refused");
             assertThrows(IllegalArgumentException.class,
-                    () -> Candidate.builder().filePath("src/App.java").baseCommit(base).headCommit(head)
-                            .removedLines(List.of()).build(),
+                    () -> candidateWithRemovedLines("src/App.java", base, head, noRemovedLines),
                     "a candidate without removed lines is refused");
             assertThrows(IllegalArgumentException.class, () -> new RemovedLine(0, "x"),
                     "a removed line below one is refused");
@@ -372,16 +381,11 @@ class SecurityGuardRemovedTest {
                     "a blank unreadable outcome reason is refused");
             assertThrows(NullPointerException.class, () -> new Unreadable(null),
                     "a null unreadable outcome reason is refused");
-            assertThrows(NullPointerException.class,
-                    () -> new SecurityGuardRemoved(null, () -> findingId(1), Clock.systemUTC()),
+            assertThrows(NullPointerException.class, () -> new SecurityGuardRemoved(null, noIds, clock),
                     "a null archive port is refused");
-            assertThrows(NullPointerException.class,
-                    () -> new SecurityGuardRemoved(archiveReader(new Archive(List.of(), List.of())), null,
-                            Clock.systemUTC()),
+            assertThrows(NullPointerException.class, () -> new SecurityGuardRemoved(emptyArchive, null, clock),
                     "a null finding id supplier is refused");
-            assertThrows(NullPointerException.class,
-                    () -> new SecurityGuardRemoved(archiveReader(new Archive(List.of(), List.of())),
-                            () -> findingId(1), null),
+            assertThrows(NullPointerException.class, () -> new SecurityGuardRemoved(emptyArchive, noIds, null),
                     "a null clock is refused");
         }
 

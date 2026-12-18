@@ -360,11 +360,11 @@ class SecurityCalibrationTest {
                     () -> assertEquals(shipped, new CallValue.EnumList(
                                     caps.stream().map(Cap::token).toList()),
                             "the cap tokens round trip through the declaration value"));
-            assertThrows(IllegalArgumentException.class,
-                    () -> SecurityCalibration.caps(new CallValue.EnumValue("major")),
+            var singleCap = new CallValue.EnumValue("major");
+            var unknownCap = new CallValue.EnumList(List.of("no-such-cap"));
+            assertThrows(IllegalArgumentException.class, () -> SecurityCalibration.caps(singleCap),
                     "a single value is no cap table");
-            assertThrows(IllegalArgumentException.class,
-                    () -> SecurityCalibration.caps(new CallValue.EnumList(List.of("no-such-cap"))),
+            assertThrows(IllegalArgumentException.class, () -> SecurityCalibration.caps(unknownCap),
                     "an unknown cap token is refused");
         }
 

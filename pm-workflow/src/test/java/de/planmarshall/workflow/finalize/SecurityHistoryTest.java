@@ -355,32 +355,42 @@ class SecurityHistoryTest {
         @DisplayName("entries and histories refuse states that contradict their contract")
         void entriesAndHistoriesAreValidated() {
             var sha = sha();
-            var valid = new Entry(summary(1), file("App"), 3, planId(0), sha);
+            var file = file("App");
+            var planId = planId(0);
+            var valid = new Entry(summary(1), file, 3, planId, sha);
+            var firstSummary = summary(1);
+            var noEntries = List.<Entry>of();
+            var validEntries = List.of(valid);
+            var noUnreadable = List.<String>of();
+            var blankUnreadable = List.of(" ");
+            var malformedSha = "not-a-sha";
+            ArchivedFindingsReader mockReader = createMock(ArchivedFindingsReader.class);
+            var noFiles = List.<String>of();
+            ArchivedFindingsReader nullArchiveReader = reader(null);
 
             assertAll(
                     () -> assertEquals(sha, valid.fixCommitText(), "a present commit is its text"),
                     () -> assertTrue(valid.value().contains(":3"), "the rendered entry names the line"));
-            assertThrows(NullPointerException.class, () -> new Entry(null, file("App"), 3, planId(0), sha),
+            assertThrows(NullPointerException.class, () -> new Entry(null, file, 3, planId, sha),
                     "an entry needs a summary");
-            assertThrows(IllegalArgumentException.class, () -> new Entry("", file("App"), 3, planId(0), sha),
+            assertThrows(IllegalArgumentException.class, () -> new Entry("", file, 3, planId, sha),
                     "an empty summary is refused");
-            assertEquals(" ", new Entry(" ", file("App"), 3, planId(0), sha).summary(),
+            assertEquals(" ", new Entry(" ", file, 3, planId, sha).summary(),
                     "a whitespace summary matches the finding contract");
-            assertThrows(IllegalArgumentException.class, () -> new Entry(summary(1), file("App"), 0, planId(0), sha),
+            assertThrows(IllegalArgumentException.class, () -> new Entry(firstSummary, file, 0, planId, sha),
                     "a line below one is refused");
             assertThrows(IllegalArgumentException.class,
-                    () -> new Entry(summary(1), file("App"), 3, planId(0), "not-a-sha"),
+                    () -> new Entry(firstSummary, file, 3, planId, malformedSha),
                     "a malformed fix commit is refused");
-            assertThrows(IllegalArgumentException.class, () -> new History(List.of(valid), 0, List.of()),
+            assertThrows(IllegalArgumentException.class, () -> new History(validEntries, 0, noUnreadable),
                     "a total below the entry count is refused");
-            assertThrows(IllegalArgumentException.class, () -> new History(List.of(), 0, List.of(" ")),
+            assertThrows(IllegalArgumentException.class, () -> new History(noEntries, 0, blankUnreadable),
                     "a blank unreadable name is refused");
-            assertThrows(NullPointerException.class,
-                    () -> SecurityHistory.read(null, createMock(ArchivedFindingsReader.class)),
+            assertThrows(NullPointerException.class, () -> SecurityHistory.read(null, mockReader),
                     "a null footprint is refused");
-            assertThrows(NullPointerException.class, () -> SecurityHistory.read(List.of(), null),
+            assertThrows(NullPointerException.class, () -> SecurityHistory.read(noFiles, null),
                     "a null reader is refused");
-            assertThrows(NullPointerException.class, () -> SecurityHistory.read(List.of(), reader(null)),
+            assertThrows(NullPointerException.class, () -> SecurityHistory.read(noFiles, nullArchiveReader),
                     "a null archive read result is refused");
         }
 
