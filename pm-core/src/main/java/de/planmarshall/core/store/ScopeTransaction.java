@@ -240,7 +240,8 @@ public final class ScopeTransaction {
      *
      * @param event the record, carrying its own {@link #recordId()} as {@code transaction_id}, so that a record handed
      *              over again is recognised
-     * @throws IllegalArgumentException if a detail of the record is not a string, an integer or a list of strings
+     * @throws IllegalArgumentException if a detail of the record is not a string, an integer, a list of strings or a
+     *                                  non-empty nested object of those values
      * @throws IllegalStateException    if the transaction was committed
      */
     public void owe(AuditEvent event) {

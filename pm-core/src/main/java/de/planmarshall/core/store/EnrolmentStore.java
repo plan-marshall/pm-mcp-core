@@ -240,8 +240,8 @@ public final class EnrolmentStore {
      * @param projectId   the project
      * @param event       the record to owe; it carries the transaction of the mutation
      * @throws InternalFaultException   if the transaction does not hold the project's lock; nothing was written then
-     * @throws IllegalArgumentException if a detail value of the record is not a string, an integer or a list of
-     *                                  strings; nothing was written then
+     * @throws IllegalArgumentException if a detail value of the record is not a string, an integer, a list of strings
+     *                                  or a non-empty nested object of those values; nothing was written then
      * @throws StoreRefusal             if the intent file is unreadable or of another format version, naming it;
      *                                  nothing was written then
      * @throws UncheckedIOException     if the intent file cannot be read or written
@@ -271,8 +271,8 @@ public final class EnrolmentStore {
      * @param confirmed   the record of the completed mutation; it carries the transaction of the owed record
      * @throws NullPointerException     if the record carries no transaction id
      * @throws InternalFaultException   if the transaction does not hold the project's lock; nothing was written then
-     * @throws IllegalArgumentException if a detail value of the record is not a string, an integer or a list of
-     *                                  strings; nothing was written then
+     * @throws IllegalArgumentException if a detail value of the record is not a string, an integer, a list of strings
+     *                                  or a non-empty nested object of those values; nothing was written then
      * @throws StoreRefusal             if the intent file is unreadable or of another format version, naming it;
      *                                  nothing was written then
      * @throws UncheckedIOException     if the intent file cannot be read or written

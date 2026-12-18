@@ -152,6 +152,21 @@
  * report {@code plan.hold_released}, and the hold's count is what a {@code needs_operator} summary counts on read.
  * Its acts are {@code plan-and-epic-control}'s.
  * <p>
+ * The overdue-wait detection ({@link de.planmarshall.runtime.start.OverdueWaitDetector}) decides on read whether a
+ * plan or an epic resting in a stall-watched wait is held {@code overdue} (Runtime Lifecycle Specification, Overdue
+ * Waits): with cause {@code no_change} after no observed change for the overdue factor (3) times the expected
+ * duration recorded with the wait, or with cause {@code long_running} after the wait lasted the long-wait factor (10)
+ * times it, whatever changed. Time a provider deferred counts toward both spans; a paused or pausing plan, a scope in
+ * an operator wait and a scope under an integrity hold are never overdue. The detector keeps its episodes in memory;
+ * the first detection of an episode hands one {@code plan_overdue} transition record with outcome {@code warning} to
+ * the audit sink and announces the hold, a change of cause continues the same episode and appends no second record,
+ * and a release announces {@code plan.hold_released}. The hold carries its {@code awaited} wait, its cause facts and
+ * the scope's position and is never stored. {@link de.planmarshall.runtime.start.OverdueNeedsOperator} implements
+ * {@code NeedsOperatorSource} for the kind {@code overdue} over the current holds. The acts {@code observe_now} and
+ * {@code cancel_run} are built over the ports {@link de.planmarshall.runtime.start.WaitObservation} and
+ * {@link de.planmarshall.runtime.start.RunCancelPort} by {@link de.planmarshall.runtime.start.OverdueActs}; the
+ * provider adapters and the endpoints are owed to the assembly.
+ * <p>
  * The version-mismatch detection ({@link de.planmarshall.runtime.start.RelayVersionCheck}) compares the
  * {@code PM-MCP-Relay-Version} header of every relayed request with the version of the runtime; a request without
  * the header is ignored. A relay of another version forwards normally. The mismatch is operator-only

@@ -16,9 +16,9 @@ import java.util.Set;
 import de.planmarshall.core.config.LimitProperties;
 
 /**
- * Loads the detector and the limit reader itself, so the reader resolves a limits resource through this loader. An
- * alternate resource therefore reaches {@code THRESHOLD} when the class initializes, which is what a hard-coded
- * constant cannot follow.
+ * Loads the detectors and the limit reader itself, so the reader resolves a limits resource through this loader. An
+ * alternate resource therefore reaches the threshold and factor constants when the classes initialize, which is what
+ * hard-coded constants cannot follow.
  * <p>
  * The isolated names are derived from the classes, so a rename fails to compile instead of silently leaving the old
  * name in the set.
@@ -27,6 +27,7 @@ final class AlternateLimitsLoader extends ClassLoader {
 
     private static final Set<String> ISOLATED = Set.of(
             StalledScopeDetector.class.getName(),
+            OverdueWaitDetector.class.getName(),
             LimitProperties.class.getName());
 
     private final String resource;
