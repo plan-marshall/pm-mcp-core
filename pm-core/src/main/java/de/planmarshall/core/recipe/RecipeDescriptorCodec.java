@@ -37,6 +37,7 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.recipe.RecipeDescriptor.DeliverableTemplate;
 import de.planmarshall.core.recipe.RecipeDescriptor.DeliverableTemplate.Granularity;
@@ -256,6 +257,38 @@ public class RecipeDescriptorCodec {
                 .strip();
     }
 
+    static Set<String> parameterNames(@Nullable String parametersSchema) {
+        if (parametersSchema == null) {
+            return Set.of();
+        }
+        try (var parser = StrictJson.factory().createParser(parametersSchema)) {
+            if (parser.nextToken() != JsonToken.START_OBJECT) {
+                throw new IllegalArgumentException("'parameters_schema' must be a JSON object");
+            }
+            var names = new HashSet<String>();
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                var name = parser.currentName();
+                parser.nextToken();
+                if (SCHEMA_PROPERTIES.equals(name)) {
+                    if (parser.currentToken() != JsonToken.START_OBJECT) {
+                        throw new IllegalArgumentException("'parameters_schema.properties' must be a JSON object");
+                    }
+                    while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                        names.add(parser.currentName());
+                        parser.nextToken();
+                        parser.skipChildren();
+                    }
+                } else {
+                    parser.skipChildren();
+                }
+            }
+            return Set.copyOf(names);
+        } catch (IOException exception) {
+            throw new IllegalArgumentException("'parameters_schema' is not JSON: " + exception.getMessage(),
+                    exception);
+        }
+    }
+
     static void requireParametersSchema(String parametersSchema) {
         try (var parser = StrictJson.factory().createParser(parametersSchema)) {
             if (parser.nextToken() != JsonToken.START_OBJECT) {
@@ -362,7 +395,7 @@ public class RecipeDescriptorCodec {
         } else if (SCHEMA_MULTIPLE_OF.equals(name)) {
             validatePositiveMultiple(parser, token);
         } else if (SCHEMA_CONST.equals(name) || SCHEMA_DEFAULT.equals(name)) {
-            parser.skipChildren();
+            validateLiteralValue(parser, token);
         } else {
             validateCategorizedSchemaKeyword(parser, name, token);
         }
@@ -372,7 +405,31 @@ public class RecipeDescriptorCodec {
         if (token != JsonToken.START_ARRAY) {
             throw new IllegalArgumentException("'parameters_schema.%s' must be an array".formatted(keyword));
         }
-        parser.skipChildren();
+        while (parser.nextToken() != JsonToken.END_ARRAY) {
+            validateLiteralValue(parser, parser.currentToken());
+        }
+    }
+
+    private static void validateLiteralValue(JsonParser parser, JsonToken token) throws IOException {
+        if (token == JsonToken.START_OBJECT) {
+            var members = new HashSet<String>();
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                var name = parser.currentName();
+                if (!members.add(name)) {
+                    throw new IllegalArgumentException(
+                            "'parameters_schema' literal member '%s' occurs twice".formatted(name));
+                }
+                parser.nextToken();
+                validateLiteralValue(parser, parser.currentToken());
+            }
+            if (parser.currentToken() != JsonToken.END_OBJECT) {
+                throw new IllegalArgumentException("'parameters_schema' literal object is malformed");
+            }
+        } else if (token == JsonToken.START_ARRAY) {
+            while (parser.nextToken() != JsonToken.END_ARRAY) {
+                validateLiteralValue(parser, parser.currentToken());
+            }
+        }
     }
 
     private static void validatePositiveMultiple(JsonParser parser, JsonToken token) throws IOException {
@@ -399,7 +456,7 @@ public class RecipeDescriptorCodec {
 
     private static void requireNonNegativeInteger(JsonParser parser, String name, JsonToken token)
             throws IOException {
-        if (token != JsonToken.VALUE_NUMBER_INT || parser.getLongValue() < 0) {
+        if (token != JsonToken.VALUE_NUMBER_INT || parser.getBigIntegerValue().signum() < 0) {
             throw new IllegalArgumentException("'parameters_schema.%s' must be a non-negative integer".formatted(name));
         }
     }

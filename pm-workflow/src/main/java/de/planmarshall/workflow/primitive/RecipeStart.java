@@ -468,8 +468,8 @@ public class RecipeStart {
         // the validated parameters, with schema defaults applied
     }
 
-    private record Defaults(LinkedHashMap<String, Object> value, boolean changed) {
-        // whether a schema default was added
+    private record Defaults(Object value, boolean changed) {
+        // whether a schema default was added, and the value with its defaults
     }
 
     private static Validation validateParameters(String schemaText, String paramsJson,
@@ -496,7 +496,7 @@ public class RecipeStart {
         if (optionViolation != null) {
             return new Validation(optionViolation, paramsJson);
         }
-        return new Validation(validateObject(schemaObject, merged.value(), optionLists, ""), effective);
+        return new Validation(validateValue(schemaObject, merged.value(), optionLists, ""), effective);
     }
 
     private static LinkedHashMap<String, Object> toMutable(Map<?, ?> map) {
@@ -517,15 +517,48 @@ public class RecipeStart {
                 value.put(name, propertySchema.get("default"));
                 changed = true;
             }
-            if (value.get(name) instanceof Map<?, ?> nested) {
-                var nestedDefaults = withDefaults(propertySchema, toMutable(nested));
-                if (nestedDefaults.changed()) {
-                    value.put(name, nestedDefaults.value());
+            var current = value.get(name);
+            if (current instanceof Map<?, ?> || current instanceof List<?>) {
+                var nested = withDefaultsValue(propertySchema, current);
+                if (nested.changed()) {
+                    value.put(name, nested.value());
                     changed = true;
                 }
             }
         }
+        if (schema.get("additionalProperties") instanceof Map<?, ?> additionalSchema) {
+            for (var entry : value.entrySet()) {
+                if (properties.containsKey(entry.getKey())) {
+                    continue;
+                }
+                var current = entry.getValue();
+                if (current instanceof Map<?, ?> || current instanceof List<?>) {
+                    var nested = withDefaultsValue(additionalSchema, current);
+                    if (nested.changed()) {
+                        entry.setValue(nested.value());
+                        changed = true;
+                    }
+                }
+            }
+        }
         return new Defaults(value, changed);
+    }
+
+    private static Defaults withDefaultsValue(Map<?, ?> schema, Object value) {
+        if (value instanceof Map<?, ?> map) {
+            return withDefaults(schema, toMutable(map));
+        }
+        if (value instanceof List<?> list && schema.get("items") instanceof Map<?, ?> itemSchema) {
+            var values = new ArrayList<Object>();
+            var changed = false;
+            for (var item : list) {
+                var itemDefaults = withDefaultsValue(itemSchema, item);
+                values.add(itemDefaults.value());
+                changed |= itemDefaults.changed();
+            }
+            return new Defaults(values, changed);
+        }
+        return new Defaults(value, false);
     }
 
     private static @Nullable Violation checkDeclaredOptions(Map<?, ?> schema, Map<String, List<String>> optionLists,
@@ -537,6 +570,10 @@ public class RecipeStart {
         var propertiesViolation = checkDeclaredPropertyOptions(schema, optionLists, path);
         if (propertiesViolation != null) {
             return propertiesViolation;
+        }
+        var additionalViolation = checkDeclaredAdditionalOptions(schema, optionLists, path);
+        if (additionalViolation != null) {
+            return additionalViolation;
         }
         var itemsViolation = checkDeclaredItemsOptions(schema, optionLists, path);
         if (itemsViolation != null) {
@@ -571,6 +608,14 @@ public class RecipeStart {
                     return violation;
                 }
             }
+        }
+        return null;
+    }
+
+    private static @Nullable Violation checkDeclaredAdditionalOptions(Map<?, ?> schema,
+            Map<String, List<String>> optionLists, String path) {
+        if (schema.get("additionalProperties") instanceof Map<?, ?> additionalSchema) {
+            return checkDeclaredOptions(additionalSchema, optionLists, path);
         }
         return null;
     }
@@ -619,15 +664,23 @@ public class RecipeStart {
     }
 
     private static @Nullable Violation validateObjectBounds(Map<?, ?> schema, Map<?, ?> value, String path) {
-        if (schema.get("minProperties") instanceof Number min && value.size() < min.intValue()) {
-            return new Violation(INVALID_LINK_ARGS, "%s: has fewer than minProperties %d"
-                    .formatted(pointer(path), min.intValue()));
+        if (schema.get("minProperties") instanceof Number min && belowBound(value.size(), min)) {
+            return new Violation(INVALID_LINK_ARGS, "%s: has fewer than minProperties %s"
+                    .formatted(pointer(path), min));
         }
-        if (schema.get("maxProperties") instanceof Number max && value.size() > max.intValue()) {
-            return new Violation(INVALID_LINK_ARGS, "%s: has more than maxProperties %d"
-                    .formatted(pointer(path), max.intValue()));
+        if (schema.get("maxProperties") instanceof Number max && aboveBound(value.size(), max)) {
+            return new Violation(INVALID_LINK_ARGS, "%s: has more than maxProperties %s"
+                    .formatted(pointer(path), max));
         }
         return null;
+    }
+
+    private static boolean belowBound(long value, Number bound) {
+        return BigDecimal.valueOf(value).compareTo(new BigDecimal(bound.toString())) < 0;
+    }
+
+    private static boolean aboveBound(long value, Number bound) {
+        return BigDecimal.valueOf(value).compareTo(new BigDecimal(bound.toString())) > 0;
     }
 
     private static @Nullable Violation validateRequired(Map<?, ?> schema, Map<?, ?> value, String path) {
@@ -722,9 +775,9 @@ public class RecipeStart {
             return new Violation(PARAMETER_NO_OPTION, "%s: parameter has no option: x-pm-options '%s' resolved none"
                     .formatted(pointer(path), optionsName));
         }
-        if (value instanceof String text && !options.contains(text)) {
+        if (!(value instanceof String text) || !options.contains(text)) {
             return new Violation(INVALID_LINK_ARGS,
-                    "%s: value '%s' is not in the resolved options".formatted(pointer(path), text));
+                    "%s: value '%s' is not in the resolved options".formatted(pointer(path), value));
         }
         return null;
     }
@@ -743,13 +796,13 @@ public class RecipeStart {
 
     private static @Nullable Violation validateString(Map<?, ?> schema, String text, String path) {
         var length = text.codePointCount(0, text.length());
-        if (schema.get("minLength") instanceof Number min && length < min.intValue()) {
-            return new Violation(INVALID_LINK_ARGS, "%s: is shorter than minLength %d"
-                    .formatted(pointer(path), min.intValue()));
+        if (schema.get("minLength") instanceof Number min && belowBound(length, min)) {
+            return new Violation(INVALID_LINK_ARGS, "%s: is shorter than minLength %s"
+                    .formatted(pointer(path), min));
         }
-        if (schema.get("maxLength") instanceof Number max && length > max.intValue()) {
-            return new Violation(INVALID_LINK_ARGS, "%s: is longer than maxLength %d"
-                    .formatted(pointer(path), max.intValue()));
+        if (schema.get("maxLength") instanceof Number max && aboveBound(length, max)) {
+            return new Violation(INVALID_LINK_ARGS, "%s: is longer than maxLength %s"
+                    .formatted(pointer(path), max));
         }
         if (schema.get("pattern") instanceof String pattern) {
             try {
@@ -818,13 +871,13 @@ public class RecipeStart {
     }
 
     private static @Nullable Violation validateArrayBounds(Map<?, ?> schema, List<?> list, String path) {
-        if (schema.get("minItems") instanceof Number min && list.size() < min.intValue()) {
-            return new Violation(INVALID_LINK_ARGS, "%s: has fewer than minItems %d"
-                    .formatted(pointer(path), min.intValue()));
+        if (schema.get("minItems") instanceof Number min && belowBound(list.size(), min)) {
+            return new Violation(INVALID_LINK_ARGS, "%s: has fewer than minItems %s"
+                    .formatted(pointer(path), min));
         }
-        if (schema.get("maxItems") instanceof Number max && list.size() > max.intValue()) {
-            return new Violation(INVALID_LINK_ARGS, "%s: has more than maxItems %d"
-                    .formatted(pointer(path), max.intValue()));
+        if (schema.get("maxItems") instanceof Number max && aboveBound(list.size(), max)) {
+            return new Violation(INVALID_LINK_ARGS, "%s: has more than maxItems %s"
+                    .formatted(pointer(path), max));
         }
         return null;
     }

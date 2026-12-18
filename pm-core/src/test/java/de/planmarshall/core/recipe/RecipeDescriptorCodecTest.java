@@ -236,7 +236,11 @@ class RecipeDescriptorCodecTest {
                         "a non-array required keyword is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> copy(base, "{\"type\":\"object\",\"required\":[\"a\",1]}", title),
-                        "a non-string required item is refused"));
+                        "a non-string required item is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"object\","
+                                + "\"default\":{\"a\":1,\"a\":2}}}}", title),
+                        "a duplicate default literal member is refused"));
     }
 
     @Test
@@ -362,6 +366,30 @@ class RecipeDescriptorCodecTest {
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> withDisplayName(base, "😀😀"),
                         "a two-code-point display name is refused"));
+    }
+
+    @Test
+    @DisplayName("refuses unbound placeholders, malformed placeholders and multi-line title templates")
+    void validatesTitleTemplatePlaceholders() {
+        var base = descriptor("code-review");
+        var schema = base.parametersSchema();
+        var bound = copy(base, schema, "feat: fix {module}");
+        var unbound = "feat: fix {other}";
+        var noSchemaUnbound = "feat: fix {module}";
+        var malformed = "feat: fix {module";
+        var multiline = "feat: fix\n\nDetails";
+
+        assertAll(
+                () -> assertEquals("feat: fix {module}", bound.prTitleTemplate(),
+                        "a bound placeholder is accepted in the title"),
+                () -> assertThrows(IllegalArgumentException.class, () -> copy(base, schema, unbound),
+                        "an unbound placeholder is refused at load"),
+                () -> assertThrows(IllegalArgumentException.class, () -> copy(base, null, noSchemaUnbound),
+                        "a placeholder without schema is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> copy(base, schema, malformed),
+                        "a malformed placeholder is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> copy(base, schema, multiline),
+                        "a multi-line title template is refused"));
     }
 
     @Test

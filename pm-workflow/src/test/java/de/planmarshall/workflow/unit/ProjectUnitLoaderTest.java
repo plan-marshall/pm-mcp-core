@@ -473,6 +473,24 @@ class ProjectUnitLoaderTest {
             assertRefused(result, UnitFinding.Kind.PIPELINE, PipelineRule.ORDER_UNIQUE.name(),
                     configPath(mutation.file()), mutation.lineOf("state finalize.merge\n"));
         }
+
+        @Test
+        @DisplayName("validates the finalize pipeline when the plan unit is inherited")
+        void pipelineViolationWithInheritedPlan() throws Exception {
+            var mutation = new UnitFixtures.Mutation("the merge state completes the project step",
+                    UnitFixtures.FINALIZE_FILE,
+                    "        merged -> finalize.land\n            completes default:branch-cleanup as done",
+                    "        merged -> finalize.land\n            completes default:branch-cleanup as done\n"
+                            + "            completes " + UnitFixtures.PROJECT_STEP + " as done");
+            UnitFixtures.writeProject(seed, project, mutation);
+            Files.delete(project.resolve(configPath(UnitFixtures.UNIT_FILES.getFirst())));
+
+            var result = UnitFixtures.load(projectId, project,
+                    List.of(UnitFixtures.projectStep(UnitFixtures.PROJECT_STEP, 70)), Set.of(UnitFixtures.PROJECT_STEP));
+
+            assertRefused(result, UnitFinding.Kind.PIPELINE, PipelineRule.ORDER_UNIQUE.name(),
+                    configPath(mutation.file()), mutation.lineOf("state finalize.merge\n"));
+        }
     }
 
     @Nested

@@ -255,6 +255,9 @@ public final class CompiledInvariants {
         if (!id.appliesTo(unit.id())) {
             return false;
         }
+        if (id == InvariantId.INV_EXEC_2 || id == InvariantId.INV_FIN_4) {
+            return true;
+        }
         var expanded = context.expandedUnits().keySet();
         var phaseBound = false;
         for (var pattern : id.units()) {

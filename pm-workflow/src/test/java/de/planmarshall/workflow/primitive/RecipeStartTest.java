@@ -583,6 +583,116 @@ class RecipeStartTest {
         }
 
         @Test
+        @DisplayName("enforces root enum and applies defaults inside arrays and additional objects")
+        void enforcesRootEnumAndAppliesDeepDefaults() {
+            var rootSchema = "{\"type\":\"object\",\"enum\":[{\"mode\":\"safe\"}],"
+                    + "\"properties\":{\"mode\":{\"type\":\"string\"}},\"additionalProperties\":false}";
+            var rootEntry = registry(descriptor("root-enum", null, rootSchema, Kind.DISCOVERED_MODULES))
+                    .find("root-enum").orElseThrow();
+            var excluded = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(rootEntry, "{\"mode\":\"other\"}", Map.of()),
+                    "a root enum excludes another parameter object");
+            var included = assertInstanceOf(RecipeChosen.class,
+                    RecipeStart.provideParameters(rootEntry, "{\"mode\":\"safe\"}", Map.of()),
+                    "a root enum accepts its declared parameter object");
+
+            var arrayDefaultsSchema = "{\"type\":\"object\",\"properties\":{\"items\":{\"type\":\"array\","
+                    + "\"items\":{\"type\":\"object\",\"properties\":{\"mode\":{\"type\":\"string\","
+                    + "\"default\":\"safe\"}},\"required\":[\"mode\"]}}},\"additionalProperties\":false}";
+            var arrayEntry = registry(descriptor("array-defaults", null, arrayDefaultsSchema,
+                    Kind.DISCOVERED_MODULES)).find("array-defaults").orElseThrow();
+            var withArrayDefaults = assertInstanceOf(RecipeChosen.class,
+                    RecipeStart.provideParameters(arrayEntry, "{\"items\":[{}]}", Map.of()),
+                    "defaults inside array item objects are applied");
+
+            var additionalDefaultsSchema = "{\"type\":\"object\",\"additionalProperties\":{\"type\":\"object\","
+                    + "\"properties\":{\"mode\":{\"type\":\"string\",\"default\":\"safe\"}},"
+                    + "\"required\":[\"mode\"]}}";
+            var additionalEntry = registry(descriptor("additional-defaults", null, additionalDefaultsSchema,
+                    Kind.DISCOVERED_MODULES)).find("additional-defaults").orElseThrow();
+            var withAdditionalDefaults = assertInstanceOf(RecipeChosen.class,
+                    RecipeStart.provideParameters(additionalEntry, "{\"extra\":{}}", Map.of()),
+                    "defaults inside additional property objects are applied");
+
+            var explicitNullSchema = "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":[\"string\",\"null\"],"
+                    + "\"default\":\"x\"}},\"additionalProperties\":false}";
+            var nullEntry = registry(descriptor("explicit-null", null, explicitNullSchema,
+                    Kind.DISCOVERED_MODULES)).find("explicit-null").orElseThrow();
+            var explicitNull = assertInstanceOf(RecipeChosen.class,
+                    RecipeStart.provideParameters(nullEntry, "{\"value\":null}", Map.of()),
+                    "an explicit null parameter is preserved");
+
+            assertAll(
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS, excluded.reason(),
+                            "a value outside the root enum is invalid_link_args"),
+                    () -> assertEquals("root-enum", included.recipeKey(), "a root enum match is accepted"),
+                    () -> assertTrue(withArrayDefaults.params().contains("\"mode\":\"safe\""),
+                            "the array item default is applied"),
+                    () -> assertTrue(withAdditionalDefaults.params().contains("\"extra\":{\"mode\":\"safe\"}"),
+                            "the additional property default is applied"),
+                    () -> assertTrue(explicitNull.params().contains("\"value\":null"),
+                            "the explicit null parameter is preserved"));
+        }
+
+        @Test
+        @DisplayName("checks additionalProperties options and compares bounds without int overflow")
+        void checksAdditionalOptionsAndLargeBounds() {
+            var additionalOptionsSchema = "{\"type\":\"object\",\"additionalProperties\":{\"type\":\"string\","
+                    + "\"x-pm-options\":\"modules\"}}";
+            var additionalEntry = registry(descriptor("additional-options", null, additionalOptionsSchema,
+                    Kind.DISCOVERED_MODULES)).find("additional-options").orElseThrow();
+            var optionless = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(additionalEntry, "{}", Map.of()),
+                    "additionalProperties options are checked without extras");
+            var withOptions = assertInstanceOf(RecipeChosen.class,
+                    RecipeStart.provideParameters(additionalEntry, "{}", Map.of("modules", List.of("pm-core"))),
+                    "nonempty additionalProperties options accept an empty object");
+
+            var nonStringSchema = "{\"type\":\"object\",\"properties\":{\"choice\":{\"type\":[\"string\",\"integer\"],"
+                    + "\"enum\":[\"pm-core\",1],\"x-pm-options\":\"modules\"}},\"required\":[\"choice\"],"
+                    + "\"additionalProperties\":false}";
+            var nonStringEntry = registry(descriptor("non-string-option", null, nonStringSchema,
+                    Kind.DISCOVERED_MODULES)).find("non-string-option").orElseThrow();
+            var nonString = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(nonStringEntry, "{\"choice\":1}",
+                            Map.of("modules", List.of("pm-core"))),
+                    "a non-string option value is refused");
+            var stringChoice = assertInstanceOf(RecipeChosen.class,
+                    RecipeStart.provideParameters(nonStringEntry, "{\"choice\":\"pm-core\"}",
+                            Map.of("modules", List.of("pm-core"))),
+                    "a resolved string option value is accepted");
+
+            var boundsSchema = "{\"type\":\"object\",\"properties\":{"
+                    + "\"arr\":{\"type\":\"array\",\"minItems\":2147483648},"
+                    + "\"str\":{\"type\":\"string\",\"minLength\":0,\"maxLength\":2147483648}},"
+                    + "\"additionalProperties\":false}";
+            var boundsEntry = registry(descriptor("large-bounds", null, boundsSchema, Kind.DISCOVERED_MODULES))
+                    .find("large-bounds").orElseThrow();
+            var emptyArray = assertInstanceOf(Refused.class,
+                    RecipeStart.provideParameters(boundsEntry, "{\"arr\":[]}", Map.of()),
+                    "a large minItems bound refuses an empty array");
+            var boundedString = assertInstanceOf(RecipeChosen.class,
+                    RecipeStart.provideParameters(boundsEntry, "{\"str\":\"x\"}", Map.of()),
+                    "a large maxLength bound accepts a short string");
+
+            assertAll(
+                    () -> assertEquals(RecipeStart.PARAMETER_NO_OPTION, optionless.reason(),
+                            "the additional optionless schema is refused"),
+                    () -> assertTrue(optionless.detail().contains("modules"),
+                            "the optionless refusal names the option set"),
+                    () -> assertEquals("additional-options", withOptions.recipeKey(),
+                            "the additional option set accepts an empty object"),
+                    () -> assertEquals(RecipeStart.INVALID_LINK_ARGS, nonString.reason(),
+                            "the non-string option value is invalid_link_args"),
+                    () -> assertEquals("non-string-option", stringChoice.recipeKey(),
+                            "the resolved string option value is accepted"),
+                    () -> assertTrue(emptyArray.detail().contains("2147483648"),
+                            "the minItems refusal keeps the large bound"),
+                    () -> assertEquals("large-bounds", boundedString.recipeKey(),
+                            "the large maxLength bound accepts the short string"));
+        }
+
+        @Test
         @DisplayName("refuses malformed parameter JSON, non-objects and duplicate members")
         void refusesMalformedParameterJson() {
             var schema = "{\"type\":\"object\",\"additionalProperties\":true}";

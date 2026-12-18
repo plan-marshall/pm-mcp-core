@@ -12,6 +12,7 @@ package de.planmarshall.core.recipe;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -94,11 +95,45 @@ String prTitleTemplate, TargetHarvester targetHarvester, DeliverableTemplate del
         if (titleLength < 1 || titleLength > 72) {
             throw new IllegalArgumentException("'pr_title_template' must have 1 to 72 characters");
         }
+        validateTitleTemplate(prTitleTemplate, RecipeDescriptorCodec.parameterNames(parametersSchema));
         if (!new ConventionalCommitValidator().validate(prTitleTemplate).isEmpty()) {
             throw new IllegalArgumentException("'pr_title_template' is no Conventional Commit title");
         }
         Objects.requireNonNull(targetHarvester, "targetHarvester");
         Objects.requireNonNull(deliverableTemplate, "deliverableTemplate");
+    }
+
+    private static void validateTitleTemplate(String template, Set<String> bindings) {
+        if (template.indexOf('\n') >= 0 || template.indexOf('\r') >= 0) {
+            throw new IllegalArgumentException("'pr_title_template' must be a single line");
+        }
+        var placeholderStart = -1;
+        for (var index = 0; index < template.length(); index++) {
+            var character = template.charAt(index);
+            if (character == '{') {
+                if (placeholderStart >= 0) {
+                    throw malformedPlaceholder();
+                }
+                placeholderStart = index;
+            } else if (character == '}') {
+                if (placeholderStart < 0) {
+                    throw malformedPlaceholder();
+                }
+                var name = template.substring(placeholderStart + 1, index);
+                if (!bindings.contains(name)) {
+                    throw new IllegalArgumentException(
+                            "'pr_title_template' names the unbound placeholder '%s'".formatted(name));
+                }
+                placeholderStart = -1;
+            }
+        }
+        if (placeholderStart >= 0) {
+            throw malformedPlaceholder();
+        }
+    }
+
+    private static IllegalArgumentException malformedPlaceholder() {
+        return new IllegalArgumentException("'pr_title_template' has a malformed placeholder");
     }
 
     /**

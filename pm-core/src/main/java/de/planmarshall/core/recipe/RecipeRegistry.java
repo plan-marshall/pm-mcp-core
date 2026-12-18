@@ -202,7 +202,7 @@ public final class RecipeRegistry {
     }
 
     private static Map<String, RecipeEntry> load(Path directory, String label, Origin origin, Set<String> compiled) {
-        if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
+        if (!directoryExists(directory)) {
             return Map.of();
         }
         requireReadableDirectory(directory);
@@ -215,6 +215,18 @@ public final class RecipeRegistry {
         }
         requireEveryWorkflowHasDescriptor(descriptors, workflows, label);
         return entries;
+    }
+
+    private static boolean directoryExists(Path directory) {
+        try {
+            Files.readAttributes(directory, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            return true;
+        } catch (NoSuchFileException _) {
+            return false;
+        } catch (IOException exception) {
+            throw new IllegalArgumentException("the recipe directory '%s' cannot be inspected: %s"
+                    .formatted(directory, exception.getMessage()), exception);
+        }
     }
 
     private static void requireReadableDirectory(Path directory) {

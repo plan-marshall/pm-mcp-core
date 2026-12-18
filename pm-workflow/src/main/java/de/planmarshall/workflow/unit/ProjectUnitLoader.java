@@ -47,7 +47,6 @@ import de.planmarshall.workflow.dsl.UnitLimits;
 import de.planmarshall.workflow.dsl.WorkflowParser;
 import de.planmarshall.workflow.finalize.FinalizePipelineValidator;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
-import de.planmarshall.workflow.finalize.PipelineViolation;
 import de.planmarshall.workflow.log.WorkflowLogMessages.INFO;
 import de.planmarshall.workflow.log.WorkflowLogMessages.WARN;
 import de.planmarshall.workflow.verify.CompiledInvariants;
@@ -208,16 +207,17 @@ public final class ProjectUnitLoader {
             DeclarationBounds.check(unit).forEach(finding -> findings.add(UnitFinding.at(
                     UnitFinding.Kind.DECLARATION, finding.code(), finding.location(),
                     "'%s' (bound %s): %s".formatted(finding.name(), finding.bound(), finding.message()))));
-            var finalizeUnit = resolved.getOrDefault(Phase.FINALIZE.unitId(), unit);
-            var pipeline = Phase.PLAN_UNIT.equals(unit.id())
-                    ? FinalizePipelineValidator.validate(roster(finalizeUnit, steps)) : List.<PipelineViolation>of();
-            pipeline.forEach(violation -> findings.add(UnitFinding.at(UnitFinding.Kind.PIPELINE,
-                    violation.rule().name(), completingStateOrHeader(finalizeUnit, violation.stepName()),
-                    "step '%s': %s".formatted(violation.stepName(), violation.message()))));
-            invariants.check(unit, subUnits, rules, pipeline, null).stream()
+            invariants.check(unit, subUnits, rules, List.of(), null).stream()
                     .filter(violation -> !CompiledInvariants.reReports(violation, unit, rules))
                     .forEach(violation -> findings.add(UnitFinding.at(UnitFinding.Kind.INVARIANT,
                             violation.id().wireId(), violation.location(), violation.message())));
+        }
+        var effectiveFinalize = resolved.get(Phase.FINALIZE.unitId());
+        if (effectiveFinalize != null) {
+            FinalizePipelineValidator.validate(roster(effectiveFinalize, steps)).forEach(violation -> findings.add(
+                    UnitFinding.at(UnitFinding.Kind.PIPELINE, violation.rule().name(),
+                            completingStateOrHeader(effectiveFinalize, violation.stepName()),
+                            "step '%s': %s".formatted(violation.stepName(), violation.message()))));
         }
         var effectivePlan = resolved.get(Phase.PLAN_UNIT);
         if (effectivePlan != null) {

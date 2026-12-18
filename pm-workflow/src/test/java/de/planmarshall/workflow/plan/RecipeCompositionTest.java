@@ -326,4 +326,39 @@ class RecipeCompositionTest {
         assertTrue(refused.violations().stream().anyMatch(violation -> violation.contains("INV-EXEC-2")),
                 "the refusal names INV-EXEC-2 of the shared execute phase");
     }
+
+    @Test
+    @DisplayName("a recipe without execute still refuses a direct commit through the graph-wide invariant")
+    void recipeWithoutExecuteKeepsDirectCommitProhibition() {
+        var withoutExecute = RECIPE_TEXT.replace("""
+                state phases.plan
+                    call phase-4-plan entry start
+                        done -> phases.execute
+                        stepped_out -> plan.return
+
+                state phases.execute
+                    call phase-5-execute entry start
+                        done -> phases.sanity
+                        stepped_out -> plan.return
+                """, """
+                state phases.plan
+                    call phase-4-plan entry start
+                        done -> phases.sanity
+                        stepped_out -> plan.return
+                """).replace("""
+                state recipe.harvest
+                    call recipe-harvest entry start
+                        done -> recipe.outline
+                        stepped_out -> plan.return""", """
+                state recipe.harvest
+                    auto git.stage-and-commit
+                        committed -> recipe.outline""");
+        var result = composer().compose(request(CompositionEvent.START, facts(CompositionEvent.START), null,
+                withoutExecute));
+
+        var refused = assertInstanceOf(CompositionResult.Refused.class,
+                result, "a direct commit is refused without an execute phase");
+        assertTrue(refused.violations().stream().anyMatch(violation -> violation.contains("INV-EXEC-2")),
+                "the refusal names INV-EXEC-2 without the execute phase");
+    }
 }
