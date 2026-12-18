@@ -265,7 +265,7 @@ final class EngineFixtures {
     /** A second {@code auto} primitive, which contributes the facts of a result record: {@code done}, {@code failed}. */
     final Scripted<StepOutcome> mark = new Scripted<>("test.mark", StepOutcome.class, AwaitedEvent.NONE);
 
-    /** A link primitive of a session-driven state: {@code done}, {@code failed}. */
+    /** A link primitive of a resting link state: {@code done}, {@code failed}. */
     final Scripted<StepOutcome> proceed = new Scripted<>("test.proceed", StepOutcome.class, AwaitedEvent.NONE);
 
     /** A link primitive with a free text parameter: {@code done}. */

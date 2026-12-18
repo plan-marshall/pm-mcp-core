@@ -406,6 +406,35 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/ExplorerCodecTest.java[
 Documentation: link:../pm-core/doc/developer/core-store.adoc[Scope Stores Developer Guide] (§ The Operator's Projects),
 link:../pm-core/doc/adr/core-store/073-the-explorer-store-prunes-on-every-write.adoc[ADR core-store/073]
 
+Implementation (the framework-free start logic the operator's two clients drive over the local API: the start gate
+and creation re-check over the shipped `SetupGate` and the `plan-location`, epic-row, grant-check and provider-read
+ports; the source offers and the description, issue, pull request, lesson and local-changes source stores; the
+options asked when needed; the `.pmwf` units, the `/api/v1` routes and the primitive registration are owed to
+`plan-marshall-mcp`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartGate.java[StartGate],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartSourceOffer.java[StartSourceOffer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartSources.java[StartSources],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/InitOptionsNeed.java[InitOptionsNeed],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicSettingsStore.java[EpicSettingsStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicSettingsCodec.java[EpicSettingsCodec]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartGateTest.java[StartGateTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourcesTest.java[StartSourcesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceNetworkTest.java[StartSourceNetworkTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceLessonLocalTest.java[StartSourceLessonLocalTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/InitOptionsNeedTest.java[InitOptionsNeedTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicSettingsStoreTest.java[EpicSettingsStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/CompiledDefaultsTest.java[CompiledDefaultsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigurationResolverTest.java[EffectiveConfigurationResolverTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigHashTest.java[ConfigHashTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigCheckTest.java[ConfigCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.java[ConfigFileKindPinTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/ConfigFileKindPinTest.java[pm-runtime ConfigFileKindPinTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ConfigFileKindPinTest.java[pm-workflow ConfigFileKindPinTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-primitive.adoc[Workflow Primitives Developer Guide],
+link:../pm-workflow/doc/adr/workflow-primitive/001-start-decisions-are-pure-fact-functions-over-ports.adoc[ADR workflow-primitive/001]
+
 == link:../../plan-marshall-documentation/doc/requirements/02-workflow.adoc[Workflow]
 
 [#PM-WF-1]
@@ -703,6 +732,37 @@ link:../pm-core/doc/adr/core-store/083-the-store-level-creation-carries-a-plans-
 link:../pm-core/doc/adr/core-store/084-the-move-carries-the-manifests-files-and-no-other.adoc[ADR core-store/084],
 link:../pm-core/doc/adr/core-store/085-the-pending-entry-record-keeps-format-version-1.adoc[ADR core-store/085],
 link:../pm-core/doc/adr/core-store/086-the-cross-commit-window-belongs-to-the-assembly.adoc[ADR core-store/086]
+
+Implementation (the start gate of `start.open` / `start-epic.open` and the re-check of `start.create-scope`, the
+source offers and the per-kind source logic, and the options asked when needed; the `.pmwf` units and their routes
+are owed to `plan-marshall-mcp`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartGate.java[StartGate],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartSourceOffer.java[StartSourceOffer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartSources.java[StartSources],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/InitOptionsNeed.java[InitOptionsNeed],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/PlanLocationPort.java[PlanLocationPort],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicQueueRowPort.java[EpicQueueRowPort],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/GrantCheckPort.java[GrantCheckPort],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/ProviderReadPort.java[ProviderReadPort],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicSettingsStore.java[EpicSettingsStore]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartGateTest.java[StartGateTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourcesTest.java[StartSourcesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceNetworkTest.java[StartSourceNetworkTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceLessonLocalTest.java[StartSourceLessonLocalTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/InitOptionsNeedTest.java[InitOptionsNeedTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicSettingsStoreTest.java[EpicSettingsStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileReaderTest.java[ConfigFileReaderTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/CompiledDefaultsTest.java[CompiledDefaultsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigurationResolverTest.java[EffectiveConfigurationResolverTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigHashTest.java[ConfigHashTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigCheckTest.java[ConfigCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.java[ConfigFileKindPinTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-primitive.adoc[Workflow Primitives Developer Guide],
+link:../pm-workflow/doc/developer/workflow-setup.adoc[Setup Gate Developer Guide],
+link:../pm-core/doc/developer/core-store.adoc#_epic_settings[Scope Stores Developer Guide § Epic Settings],
+link:../pm-workflow/doc/adr/workflow-primitive/001-start-decisions-are-pure-fact-functions-over-ports.adoc[ADR workflow-primitive/001]
 
 Implementation (the widen-only domain re-merge of Phase 2 and the single narrowing pass of Phase 3, as far as `pm-core`
 carries them as values and pure functions: the tied top candidates under the over-provisioning reason, the `floor_only`
@@ -5457,10 +5517,17 @@ link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileReaderTest.j
 link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigurationResolverTest.java[EffectiveConfigurationResolverTest],
 link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigHashTest.java[ConfigHashTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeBudgetTest.java[EnvelopeBudgetTest],
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/CleanupDurationDefaultPinTest.java[CleanupDurationDefaultPinTest]
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/CleanupDurationDefaultPinTest.java[CleanupDurationDefaultPinTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.java[ConfigFileKindPinTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/ConfigFileKindPinTest.java[pm-runtime ConfigFileKindPinTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ConfigFileKindPinTest.java[pm-workflow ConfigFileKindPinTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigConsequenceClassTest.java[ConfigConsequenceClassTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigCheckTest.java[ConfigCheckTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_derived_facts_store[Developer Guide § Derived Facts Store],
 link:../pm-core/doc/developer/core-config.adoc#_the_effective_configuration_key_table[Developer Guide § The Effective Configuration Key Table],
+link:../pm-core/doc/developer/core-config.adoc#_the_checkout_check_units_consequence_classes_and_pin_tests[Developer Guide § The Checkout Check, Units, Consequence Classes and Pin Tests],
+link:../pm-core/doc/adr/core-config/012-the-compiled-default-table-is-pinned-to-the-key-flags-and-its-owners.adoc[ADR core-config/012],
 link:../pm-core/doc/developer/core-config.adoc#_the_compiled_default_table[Developer Guide § The Compiled Default Table],
 link:../pm-core/doc/developer/core-config.adoc#_the_closed_readers[Developer Guide § The Closed Readers],
 link:../pm-core/doc/developer/core-config.adoc#_the_resolver[Developer Guide § The Resolver],

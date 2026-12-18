@@ -1,13 +1,13 @@
 ---
 name: Parser session unit
-description: A session-driven workspace unit written for the parser tests.
+description: A workspace unit written for the parser tests.
 type: system
 icon: unit.start
 modification_date: 2026-01-15
 version: 0.1.0
 author: plan-marshall
 ---
-# A session-driven unit written for the parser tests, not taken from any default unit.
+# A workspace unit written for the parser tests, not taken from any default unit.
 # It covers every link relation and form, the link id patterns, every type spec,
 # the guard atoms with their precedence, depends_on_config and the question states.
 workflow setup.session version 2 format 1

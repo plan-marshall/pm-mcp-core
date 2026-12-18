@@ -4340,3 +4340,19 @@ the two new schema files with the module's other schemas. `SanityTeamFiles.Coord
 
 The server writes the team file on the operator's `accept_kind` act with the plan's own commit; the workflow side is
 `DependenciesStep.accepted(listing)` in `pm-workflow`'s `workflow.sanity`.
+
+[#_epic_settings]
+== Epic Settings
+
+`EpicSettingsStore` reads and writes the three members of a project's root-level `epic` object in `local-config.json`
+(the key is a member of the shared `$defs/settings` block; `parallelization_scope` at least 1 with compiled default
+`1`, `auto_start` default `true`, `overlap_max_files` 0 to 20 default `0`; Store Schemas § Project Configuration
+(Local), `epic-defaults`; Model Work § Epic Workflow). None is asked at an epic's start. Each value falls back to the
+machine's `project_defaults` value, which the store takes as an `EpicSettingsStore.MachineDefaults` input and never
+reads from `machine-config.json`, and then to the compiled default of the configuration model's table
+(`CompiledDefaults`). The store implements the `core.spi.EpicSettingsSource` port that `PLAN-CL-08`'s epic reads; a
+value outside its bound is refused. `EpicSettingsCodec` replaces only the root-level `epic` block, copies every other
+member (including `qualification`) through untouched, and increments the document revision; a write against an older
+revision is refused with `conflict`. A write of `epic` leaves `qualification` byte-equal; a write of `qualification`
+preserves the epic values, while its JSON serializer may normalize whitespace inside the epic object
+(`EpicSettingsStoreTest`).
