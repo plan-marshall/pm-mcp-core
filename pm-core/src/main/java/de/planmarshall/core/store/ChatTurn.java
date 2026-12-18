@@ -114,7 +114,7 @@ public record ChatTurn(TurnId turnId, Kind kind, Status status, Format format, b
         if (untrusted && format != Format.PLAIN) {
             throw new IllegalArgumentException("An untrusted turn is plain text, not " + format.wireName());
         }
-        if (model != null && (model.isBlank() || model.length() > MODEL_BOUND)) {
+        if (model != null && (model.isBlank() || model.codePointCount(0, model.length()) > MODEL_BOUND)) {
             throw new IllegalArgumentException(
                     "A model identifier has 1 to %d characters: %s".formatted(MODEL_BOUND, model));
         }
@@ -135,7 +135,7 @@ public record ChatTurn(TurnId turnId, Kind kind, Status status, Format format, b
             if (kind != Kind.MESSAGE) {
                 throw new IllegalArgumentException("Only the operator's message carries a client_turn_id");
             }
-            if (clientTurnId.isBlank() || clientTurnId.length() > CLIENT_TURN_ID_BOUND) {
+            if (clientTurnId.isBlank() || clientTurnId.codePointCount(0, clientTurnId.length()) > CLIENT_TURN_ID_BOUND) {
                 throw new IllegalArgumentException(
                         "A client_turn_id has 1 to %d characters".formatted(CLIENT_TURN_ID_BOUND));
             }
@@ -311,7 +311,7 @@ public record ChatTurn(TurnId turnId, Kind kind, Status status, Format format, b
         }
 
         private static void requireMember(@Nullable String value, String name) {
-            if (value == null || value.isBlank() || value.length() > REF_BOUND) {
+            if (value == null || value.isBlank() || value.codePointCount(0, value.length()) > REF_BOUND) {
                 throw new IllegalArgumentException(
                         "A reference's '%s' has 1 to %d characters".formatted(name, REF_BOUND));
             }

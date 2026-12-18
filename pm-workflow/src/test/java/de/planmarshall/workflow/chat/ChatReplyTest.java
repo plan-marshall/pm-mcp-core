@@ -177,6 +177,46 @@ class ChatReplyTest {
     }
 
     @Test
+    @DisplayName("a multiline quoted credential is held until its quote closes and masked")
+    void multilineQuotedCredentialIsMasked() {
+        var deltas = new ArrayList<String>();
+        var events = capturingEvents(deltas, new ArrayList<>(), new ArrayList<>());
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
+        reply.begin();
+
+        reply.accept(text(1, "--password \"abc\n"));
+        reply.accept(text(2, "def "));
+        reply.accept(text(3, "ghi\" "));
+
+        var streamed = String.join("", deltas);
+        var stored = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
+        assertAll(
+                () -> assertFalse(streamed.contains("def"),
+                        "the unclosed quoted credential should stay held"),
+                () -> assertFalse(stored.text().contains("abc"),
+                        "the stored turn should not carry the quoted secret"),
+                () -> assertTrue(stored.text().contains(SecretRedactor.REDACTED),
+                        "the stored turn should mask the quoted credential"));
+    }
+
+    @Test
+    @DisplayName("an ANSI-split credential is normalized before masking")
+    void ansiSplitCredentialIsMasked() {
+        var events = capturingEvents(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
+        reply.begin();
+
+        reply.accept(text(1, "pass\u001b[0mword=hunter2 "));
+
+        var stored = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
+        assertAll(
+                () -> assertFalse(stored.text().contains("hunter2"),
+                        "the stored turn should not carry the ANSI-split secret"),
+                () -> assertTrue(stored.text().contains(SecretRedactor.REDACTED),
+                        "the stored turn should mask the ANSI-split secret"));
+    }
+
+    @Test
     @DisplayName("steps derived from the activity are message keys and never the model's words")
     void stepsAreMessageKeys() {
         var progress = new ArrayList<String>();

@@ -7,17 +7,17 @@
   "additionalProperties": false,
   "properties": {
     "format_version": { "type": "integer", "const": 1 },
-    "turn_id": { "type": "string", "pattern": "^t-[0-9]{4,}$", "maxLength": 32, "description": "identifiers.adoc, turn_id." },
+    "turn_id": { "type": "string", "pattern": "^t-[0-9]{4,}(?![\\s\\S])", "maxLength": 32, "description": "identifiers.adoc, turn_id." },
     "kind": { "type": "string", "enum": ["message", "reply"] },
     "status": { "type": "string", "enum": ["recorded", "streaming", "answered", "stopped", "failed"] },
     "format": { "type": "string", "enum": ["plain", "markdown"] },
     "untrusted": { "type": "boolean" },
-    "model": { "type": ["string", "null"], "minLength": 1, "maxLength": 128, "description": "The model that wrote the reply; null for a message or before it is known." },
+    "model": { "type": ["string", "null"], "minLength": 1, "maxLength": 128, "pattern": "\\S", "description": "The model that wrote the reply; null for a message or before it is known." },
     "text": { "type": "string", "description": "The turn's text, masked; never logged." },
     "reason": { "type": ["string", "null"], "enum": [null, "infeasible", "lost", "too_long"], "description": "The failure reason of a failed turn; null otherwise." },
     "steps": {
       "type": "array",
-      "items": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z0-9_:-]+)+$", "maxLength": 128, "description": "A message key derived from the worker's activity." }
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z0-9_:-]+)+(?![\\s\\S])", "maxLength": 128, "description": "A message key derived from the worker's activity." }
     },
     "refs": {
       "type": "array",
@@ -27,9 +27,9 @@
         "additionalProperties": false,
         "properties": {
           "kind": { "type": "string", "enum": ["act", "hold"] },
-          "act": { "type": ["string", "null"], "minLength": 1, "maxLength": 128 },
-          "subject": { "type": ["string", "null"], "minLength": 1, "maxLength": 128 },
-          "id": { "type": ["string", "null"], "minLength": 1, "maxLength": 128 }
+          "act": { "type": ["string", "null"], "minLength": 1, "maxLength": 128, "pattern": "\\S" },
+          "subject": { "type": ["string", "null"], "minLength": 1, "maxLength": 128, "pattern": "\\S" },
+          "id": { "type": ["string", "null"], "minLength": 1, "maxLength": 128, "pattern": "\\S" }
         },
         "allOf": [
           {
@@ -43,7 +43,7 @@
         ]
       }
     },
-    "client_turn_id": { "type": ["string", "null"], "minLength": 1, "maxLength": 128, "description": "The idempotency key of the operator's message request; null on a reply." }
+    "client_turn_id": { "type": ["string", "null"], "minLength": 1, "maxLength": 128, "pattern": "\\S", "description": "The idempotency key of the operator's message request; null on a reply." }
   },
   "allOf": [
     {

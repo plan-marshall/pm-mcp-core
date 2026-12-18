@@ -183,7 +183,8 @@ class ChatTranscriptStoreTest {
     void restartsStreamingReplyClearingText() {
         var first = store.startReply(chatId, subject, scope, false);
         store.writeTurn(chatId, subject, scope, first.toBuilder().text("partial text")
-                .steps(List.of("chat.step.tool_call")).build());
+                .steps(List.of("chat.step.tool_call"))
+                .refs(List.of(new Ref(Ref.Kind.ACT, "pause", planId, null))).build());
         var restarted = store.restartReply(chatId, subject, scope, first.turnId());
 
         assertAll(
@@ -192,6 +193,8 @@ class ChatTranscriptStoreTest {
                 () -> assertEquals("", restarted.text(), "the restarted reply should clear its text"),
                 () -> assertTrue(restarted.steps().isEmpty(),
                         "the restarted reply should clear its steps"),
+                () -> assertTrue(restarted.refs().isEmpty(),
+                        "the restarted reply should clear its references"),
                 () -> assertEquals(Status.STREAMING, restarted.status(),
                         "the restarted reply should keep streaming"),
                 () -> assertEquals(1, store.turns(chatId, subject, scope).size(),

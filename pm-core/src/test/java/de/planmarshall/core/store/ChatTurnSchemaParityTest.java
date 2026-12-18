@@ -121,10 +121,10 @@ class ChatTurnSchemaParityTest {
                 () -> assertEquals(TurnId.MAX_LENGTH,
                         ((Number) SchemaResource.object(properties.get("turn_id")).get("maxLength")).intValue(),
                         "the turn id maximum length should match the schema"),
-                () -> assertEquals("^t-[0-9]{4,}$",
+                () -> assertEquals("^t-[0-9]{4,}(?![\\s\\S])",
                         SchemaResource.object(properties.get("turn_id")).get("pattern"),
                         "the turn id pattern should match the schema"),
-                () -> assertEquals("^[a-z][a-z0-9_-]*(\\.[a-z0-9_:-]+)+$", schemaKeyPattern.pattern(),
+                () -> assertEquals("^[a-z][a-z0-9_-]*(\\.[a-z0-9_:-]+)+(?![\\s\\S])", schemaKeyPattern.pattern(),
                         "the step pattern should be the contract grammar"),
                 () -> assertTrue(Stream
                                 .of("chat.step.tool_call", "a.b.c", "onboard.link.change:language")
@@ -134,7 +134,11 @@ class ChatTurnSchemaParityTest {
                 () -> assertTrue(Stream.of("not a key", "a", "A.b")
                                 .noneMatch(key -> ChatTurn.MESSAGE_KEY.matcher(key).matches()
                                         || schemaKeyPattern.matcher(key).matches()),
-                        "the step patterns should refuse the same keys"));
+                        "the step patterns should refuse the same keys"),
+                () -> assertFalse(schemaKeyPattern.matcher("chat.step.tool_call\n").matches(),
+                        "the schema step pattern should refuse a trailing newline"),
+                () -> assertFalse(Pattern.compile("^t-[0-9]{4,}(?![\\s\\S])").matcher("t-0001\n").matches(),
+                        "the schema turn pattern should refuse a trailing newline"));
     }
 
     @Test

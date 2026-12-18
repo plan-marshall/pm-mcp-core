@@ -139,14 +139,13 @@ public final class ChatTranscriptStore {
     }
 
     /**
-     * Starts a reply turn of the chat, or restarts the streaming reply turn of an attempt offered again to a new
-     * worker, clearing the text written so far.
+     * Starts a new reply turn of the chat.
      *
      * @param chatId    the chat's id
      * @param subject   the chat's subject
      * @param scope     the subject's scope
      * @param untrusted whether the reply's text is untrusted and so stays plain
-     * @return the started or restarted streaming reply turn
+     * @return the started streaming reply turn
      * @throws StoreRefusal if the transcript cannot be read or written
      */
     public ChatTurn startReply(ChatId chatId, ChatRecord.Subject subject, ChatRecord.Scope scope, boolean untrusted) {
@@ -198,7 +197,7 @@ public final class ChatTranscriptStore {
                         throw new IllegalStateException(
                                 "Not a streaming reply turn: " + turnId.value());
                     }
-                    var restarted = turn.toBuilder().text("").reason(null).steps(List.of()).build();
+                    var restarted = turn.toBuilder().text("").reason(null).steps(List.of()).refs(List.of()).build();
                     turns.set(index, restarted);
                     writeTurns(path, turns);
                     return restarted;
@@ -305,9 +304,15 @@ public final class ChatTranscriptStore {
         }
         var lines = lineRanges(path, content.get());
         var selected = new ArrayList<ChatTurn>();
+        TurnId newer = null;
         for (int index = lines.size() - 1; index >= 0; index--) {
             var range = lines.get(index);
             var turn = ChatTurnCodec.read(path, Arrays.copyOfRange(content.get(), range[0], range[1]));
+            if (newer != null && turn.turnId().number().compareTo(newer.number()) >= 0) {
+                throw StoreRefusal.unreadable(path, ChatTurn.FORMAT_VERSION,
+                        "turn '%s' is out of order".formatted(turn.turnId().value()), null);
+            }
+            newer = turn.turnId();
             if (before == null || turn.turnId().number().compareTo(before.number()) < 0) {
                 selected.add(turn);
                 if (selected.size() > bound) {

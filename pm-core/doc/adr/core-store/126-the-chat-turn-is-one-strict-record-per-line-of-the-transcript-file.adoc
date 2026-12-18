@@ -31,9 +31,10 @@ message alone.
 `ChatTranscriptStore` keeps one JSONL file `turns-<chat_id>.jsonl` in the chat directory of the chat's subject, one
 turn per line in ascending `turn_id` order. It owns the monotonic turn id (the next id of the chat), the idempotent
 `recordMessage` (a repeated `client_turn_id` answers the first turn and writes nothing; the message is always
-`plain`), `startReply` (reusing the streaming turn of a restarted attempt and clearing its text) and the page read of
-at most 50 turns with the cursor of the next older page. An update rewrites the file atomically under the same
-in-process lock and sibling `.lock` file as the chat record store.
+`plain`), `startReply` (creating a new streaming reply turn), `restartReply` (restarting a named streaming turn,
+clearing its text, steps and references) and the page read of at most 50 turns with the cursor of the next older page.
+An update rewrites the file atomically under the same in-process lock and sibling `.lock` file as the chat record
+store.
 
 == Alternatives Considered
 
@@ -51,8 +52,8 @@ in-process lock and sibling `.lock` file as the chat record store.
 
 * One turn is one strict record through `StrictJson`; a line outside the closed schema, out of order, or of another
   format version is refused as a `StoreRefusal` naming the transcript file.
-* The store rewrites the transcript file on each piece of a streaming reply; its size is bounded by the chat reply
-  bound (64 KiB) and the turn count by the chat's history.
+* The store rewrites the transcript file on each piece of a streaming reply; one reply's text is bounded by the chat
+  reply bound (64 KiB), while the transcript file's size grows with the chat's history (one line per turn).
 * `ChatTurnSchemaParityTest` pins the record's members, enumerations, patterns and conditionals to the schema and
   `ChatTurnCodecTest` round-trips every member.
 

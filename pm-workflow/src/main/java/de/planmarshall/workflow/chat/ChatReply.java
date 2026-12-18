@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+import de.planmarshall.core.build.BuildLogText;
 import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.id.TurnId;
 import de.planmarshall.core.queue.ActivityEntry;
@@ -184,8 +185,7 @@ public final class ChatReply implements ChatReplySink {
         ensureStarted();
         var refs = new ArrayList<>(turn.refs());
         refs.add(ref);
-        turn = turn.toBuilder().refs(List.copyOf(refs)).build();
-        store.writeTurn(chat.chatId(), chat.subject(), chat.scope(), turn);
+        persist(turn.toBuilder().refs(List.copyOf(refs)).build());
     }
 
     @Override
@@ -201,11 +201,11 @@ public final class ChatReply implements ChatReplySink {
             failTooLong();
             return;
         }
-        turn = turn.toBuilder().text(masked).status(ChatTurn.Status.ANSWERED).reason(null)
+        var next = turn.toBuilder().text(masked).status(ChatTurn.Status.ANSWERED).reason(null)
                 .model(model == null ? turn.model() : model).build();
-        store.writeTurn(chat.chatId(), chat.subject(), chat.scope(), turn);
+        persist(next);
         finished = true;
-        events.completed(chat.chatId(), turn.turnId(), turn);
+        events.completed(chat.chatId(), next.turnId(), next);
     }
 
     @Override
@@ -220,10 +220,10 @@ public final class ChatReply implements ChatReplySink {
             default -> throw new IllegalArgumentException("Not a failure reason of a reply: " + reason);
         };
         ensureStarted();
-        turn = turn.toBuilder().status(ChatTurn.Status.FAILED).reason(failure).text(flushMasked()).build();
-        store.writeTurn(chat.chatId(), chat.subject(), chat.scope(), turn);
+        var next = turn.toBuilder().status(ChatTurn.Status.FAILED).reason(failure).text(flushMasked()).build();
+        persist(next);
         finished = true;
-        events.completed(chat.chatId(), turn.turnId(), turn);
+        events.completed(chat.chatId(), next.turnId(), next);
     }
 
     @Override
@@ -233,10 +233,10 @@ public final class ChatReply implements ChatReplySink {
         }
         ensureStarted();
         askStop();
-        turn = turn.toBuilder().status(ChatTurn.Status.STOPPED).reason(null).text(flushMasked()).build();
-        store.writeTurn(chat.chatId(), chat.subject(), chat.scope(), turn);
+        var next = turn.toBuilder().status(ChatTurn.Status.STOPPED).reason(null).text(flushMasked()).build();
+        persist(next);
         finished = true;
-        events.completed(chat.chatId(), turn.turnId(), turn);
+        events.completed(chat.chatId(), next.turnId(), next);
     }
 
     private void ensureStarted() {
@@ -262,14 +262,14 @@ public final class ChatReply implements ChatReplySink {
     private void deriveStep(String messageKey) {
         var steps = new ArrayList<>(turn.steps());
         steps.add(messageKey);
-        turn = turn.toBuilder().steps(List.copyOf(steps)).build();
-        store.writeTurn(chat.chatId(), chat.subject(), chat.scope(), turn);
-        events.progress(chat.chatId(), turn.turnId(), messageKey);
+        var next = turn.toBuilder().steps(List.copyOf(steps)).build();
+        persist(next);
+        events.progress(chat.chatId(), next.turnId(), messageKey);
     }
 
     private void emitStable() {
         var rawText = raw.toString();
-        var boundary = lastWhitespace(rawText);
+        var boundary = Math.min(lastWhitespace(rawText), unclosedQuoteStart(rawText));
         if (boundary <= 0) {
             return;
         }
@@ -278,19 +278,24 @@ public final class ChatReply implements ChatReplySink {
             return;
         }
         var piece = stable.substring(emitted.length());
+        var next = turn.toBuilder().text(stable).build();
+        persist(next);
         emitted = stable;
-        turn = turn.toBuilder().text(emitted).build();
-        store.writeTurn(chat.chatId(), chat.subject(), chat.scope(), turn);
-        events.delta(chat.chatId(), turn.turnId(), piece);
+        events.delta(chat.chatId(), next.turnId(), piece);
     }
 
     private void failTooLong() {
         askStop();
-        turn = turn.toBuilder().status(ChatTurn.Status.FAILED).reason(ChatTurn.Reason.TOO_LONG)
+        var next = turn.toBuilder().status(ChatTurn.Status.FAILED).reason(ChatTurn.Reason.TOO_LONG)
                 .text(flushMasked()).build();
-        store.writeTurn(chat.chatId(), chat.subject(), chat.scope(), turn);
+        persist(next);
         finished = true;
-        events.completed(chat.chatId(), turn.turnId(), turn);
+        events.completed(chat.chatId(), next.turnId(), next);
+    }
+
+    private void persist(ChatTurn next) {
+        store.writeTurn(chat.chatId(), chat.subject(), chat.scope(), next);
+        turn = next;
     }
 
     private void askStop() {
@@ -308,16 +313,43 @@ public final class ChatReply implements ChatReplySink {
     }
 
     private static String mask(String value) {
-        return SecretRedactor.redactText(value).orElse(value);
+        var normalized = BuildLogText.stripAnsi(value);
+        return SecretRedactor.redactText(normalized).orElse(normalized);
     }
 
     /** The length of the raw text up to and including its final whitespace delimiter; 0 when it holds none. */
     private static int lastWhitespace(String rawText) {
         for (var index = rawText.length() - 1; index >= 0; index--) {
-            if (Character.isWhitespace(rawText.charAt(index))) {
+            if (SecretRedactor.isWhiteSpace(rawText.charAt(index))) {
                 return index + 1;
             }
         }
         return 0;
+    }
+
+    /**
+     * The index of the last unclosed quote of the raw text, so a quoted credential that spans a newline stays held
+     * back until its closing quote arrives; the length of the text when every quote is closed.
+     */
+    private static int unclosedQuoteStart(String rawText) {
+        var open = 0;
+        var openedAt = -1;
+        for (var index = 0; index < rawText.length(); index++) {
+            var character = rawText.charAt(index);
+            if (character == '\\') {
+                index++;
+                continue;
+            }
+            if (open == 0) {
+                if (character == '"' || character == '\'') {
+                    open = character;
+                    openedAt = index;
+                }
+            } else if (character == open) {
+                open = 0;
+                openedAt = -1;
+            }
+        }
+        return openedAt < 0 ? rawText.length() : openedAt;
     }
 }
