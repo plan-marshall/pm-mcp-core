@@ -91,6 +91,8 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     private static final String DECISION_LOG = WORKSPACE_DIRECTORY + "/decision-log.jsonl";
     private static final String PENDING = "pending";
     private static final String DECISION_LOG_FILE = "decision-log.jsonl";
+    private static final String PENDING_ENTRY_DIRECTORY = PENDING + "/%s";
+    private static final String PENDING_DECISION_LOG = PENDING_ENTRY_DIRECTORY + "/" + DECISION_LOG_FILE;
     private static final String SCREEN_VERDICTS = WORKSPACE_DIRECTORY + "/screen-verdicts.jsonl";
     private static final String DECISION_FACTS = WORKSPACE_DIRECTORY + "/decision-facts/";
     private static final String ANSWERED = "answered";
@@ -343,7 +345,9 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
 
     private boolean addEntryDigests(JournalScope workspace, Path entry, Set<String> digests,
             List<String> skipped) {
-        var label = PENDING + "/" + entry.getFileName();
+        var name = entry.getFileName().toString();
+        var label = PENDING_ENTRY_DIRECTORY.formatted(name);
+        var storePath = PENDING_DECISION_LOG.formatted(name);
         if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
             skipped.add(label + " (not a directory)");
             return false;
@@ -353,10 +357,9 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             return true;
         }
         if (!Files.isRegularFile(log, LinkOption.NOFOLLOW_LINKS)) {
-            skipped.add(label + "/" + DECISION_LOG_FILE + " (not a regular file)");
+            skipped.add(storePath + " (not a regular file)");
             return false;
         }
-        var storePath = label + "/" + DECISION_LOG_FILE;
         var rows = jsonl(workspace, storePath, skipped,
                 (fields, path, index, bytes) -> decisionRow(fields, path, bytes));
         if (rows.isEmpty()) {
