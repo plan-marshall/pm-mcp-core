@@ -11,7 +11,7 @@ package de.planmarshall.runtime.question;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -111,6 +111,9 @@ class DecisionAnswerEndpointTest {
             var outcome = endpoint.answer(scope, transaction, request);
             if (outcome.accepted()) {
                 transaction.commit();
+            } else {
+                assertThrows(IllegalStateException.class, transaction::commit,
+                        "a refusal stages no transaction target");
             }
             return outcome;
         }
@@ -376,18 +379,22 @@ class DecisionAnswerEndpointTest {
     }
 
     @Test
-    @DisplayName("a part the answer does not open stays open for a later answer")
-    void unopenedPartStaysOpen() {
+    @DisplayName("a part the answer does not open is closed withdrawn in the same transaction")
+    void unopenedPartIsClosedWithdrawn() {
         askDependentPart();
 
         var outcome = answer(request(1, Map.of(SET, chosen("light"))));
 
-        assertAll("The inapplicable part is not answered",
+        assertAll("The inapplicable part is closed withdrawn (contract reason dependency_not_taken)",
                 () -> assertTrue(outcome.accepted(), "the opened part should be answered"),
                 () -> assertEquals(QuestionEvent.ANSWERED, log().read().current(SET).orElseThrow().event(),
                         "the opened part should be closed"),
-                () -> assertFalse(log().read().isClosed(SECOND),
-                        "the unopened part should stay open"));
+                () -> assertEquals(QuestionEvent.WITHDRAWN, log().read().current(SECOND).orElseThrow().event(),
+                        "the unopened part should be withdrawn"),
+                () -> assertEquals("dependency_not_taken", log().read().current(SECOND).orElseThrow().reason(),
+                        "the withdrawn part names dependency_not_taken"),
+                () -> assertTrue(log().read().isClosed(SECOND),
+                        "no part stays open and unanswerable"));
     }
 
     @Test

@@ -173,7 +173,7 @@ public class DecisionPartReader {
             fields.read(parser, StrictJson.nextField(parser, fields.seen));
         }
         StrictJson.requireFields(fields.seen, PART, FIELD_QUESTION_TEXT, FIELD_DECISION_KIND, FIELD_ANSWER_TYPE,
-                FIELD_OPTIONS, FIELD_OWN_WORDS, FIELD_NOTE, FIELD_DELEGATION);
+                FIELD_OPTIONS, FIELD_RECOMMENDATION, FIELD_OWN_WORDS, FIELD_NOTE, FIELD_DELEGATION);
         return fields.toPart(questionId);
     }
 
@@ -214,6 +214,24 @@ public class DecisionPartReader {
             if (partKey != null && !PART_KEY.matcher(partKey).matches()) {
                 throw StrictJson.unreadable("Not a part key: " + partKey);
             }
+            var type = required(answerType, FIELD_ANSWER_TYPE);
+            if (type == AnswerType.VALUE) {
+                if (!options.isEmpty()) {
+                    throw StrictJson.unreadable("A part of the answer type value offers no options");
+                }
+                if (recommendation != null) {
+                    throw StrictJson.unreadable("A part of the answer type value carries no recommendation");
+                }
+            } else {
+                if (options.size() < 2 || options.size() > 5) {
+                    throw StrictJson.unreadable("A part of the answer type %s offers 2 to 5 options, not %d".formatted(
+                            type.wireName(), options.size()));
+                }
+                if (recommendation == null) {
+                    throw StrictJson.unreadable("A part of the answer type %s carries its recommendation".formatted(
+                            type.wireName()));
+                }
+            }
             if (recommendation != null && options.stream().noneMatch(option -> option.branchKey()
                     .equals(recommendation.branchKey()))) {
                 throw StrictJson.unreadable("the recommendation names an option the part does not offer");
@@ -223,7 +241,7 @@ public class DecisionPartReader {
                     .partKey(partKey)
                     .questionText(required(questionText, FIELD_QUESTION_TEXT))
                     .decisionKind(required(decisionKind, FIELD_DECISION_KIND))
-                    .answerType(required(answerType, FIELD_ANSWER_TYPE))
+                    .answerType(type)
                     .options(options)
                     .valueSchema(valueSchema)
                     .dependsOn(dependsOn)

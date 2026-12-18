@@ -13,6 +13,7 @@ import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -60,6 +61,9 @@ import de.planmarshall.runtime.question.AnswerOutcome.Reason;
  * @since 0.1
  */
 public final class DecisionAnswerEndpoint {
+
+    /** The reason a dependent part an answer did not take is closed with. */
+    public static final String DEPENDENCY_NOT_TAKEN = "dependency_not_taken";
 
     private final Path base;
     private final String projectId;
@@ -142,14 +146,28 @@ public final class DecisionAnswerEndpoint {
             return refusal2;
         }
         var accepted = new ArrayList<>(((PartsAnswered.Answered) answered).lines());
+        accepted.addAll(withdrawnNotTaken(parts, keys, clock.instant()));
         return append(transaction, log, accepted);
+    }
+
+    /** Closes the dependent parts an answer did not take, so no part stays open and unanswerable. */
+    private static List<QuestionRecord> withdrawnNotTaken(Map<String, DecisionPart> parts, Set<String> offeredKeys,
+            Instant at) {
+        var lines = new ArrayList<QuestionRecord>();
+        for (var entry : parts.entrySet()) {
+            if (!offeredKeys.contains(entry.getKey()) && entry.getValue().dependsOn() != null) {
+                lines.add(QuestionRecord.builder().event(QuestionEvent.WITHDRAWN).questionId(entry.getKey())
+                        .reason(DEPENDENCY_NOT_TAKEN).at(at).build());
+            }
+        }
+        return lines;
     }
 
     /** Adds the accepted lines to the caller's transaction, or refuses when the store cannot write them. */
     private static AnswerOutcome append(ScopeTransaction transaction, QuestionLog log,
             List<QuestionRecord> accepted) {
         try {
-            var storeRefusal = log.answer(transaction, accepted);
+            var storeRefusal = log.append(transaction, accepted);
             if (storeRefusal.isPresent()) {
                 return fromStore(storeRefusal.get());
             }

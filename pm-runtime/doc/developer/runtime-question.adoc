@@ -162,9 +162,10 @@ The validation reads the current revision of every part each supplied answer nam
 type, a confirmed interpretation that names an option the part does not offer, and own words, a note, a delegation or
 none-fits where the part does not allow them `invalid_answer`, and a part whose dependency is unanswered or answered with
 an option the dependency does not name `dependency_unanswered`. Every part the answer offers must be answered, and a part
-it does not offer must be omitted; a part whose dependency is not taken stays open in the log, so the decision closes on
-the parts that apply (an open question the specification's dependency rule leaves for the decision unit of
-`PLAN-V2-295`).
+it does not offer must be omitted. The decision unit closes a dependent part an answer did not take in the same
+transaction: the endpoint appends a `withdrawn` line with the reason `dependency_not_taken`
+(`DecisionAnswerEndpoint.withdrawnNotTaken`), so no part stays open and unanswerable. A refused answer stages nothing:
+the refusal tests commit the transaction after a refusal and assert that it has no target.
 
 == Testing
 
