@@ -176,7 +176,7 @@ class JobRecordSchemaParityTest {
                                 SchemaResource.object(allOf.get(5)).get("then")).get("properties")), "egress"),
                         "build jobs admit enforced, open and unenforced egress"),
                 () -> assertEquals("null", typeOf(
-                                SchemaResource.object(SchemaResource.object(allOf.get(6)).get("then")), "egress"),
+                        SchemaResource.object(SchemaResource.object(allOf.get(6)).get("then")), "egress"),
                         "a ci, git, probe or speech job carries no egress value"),
                 () -> assertEquals("process", constOf(probe, "then", "execution"), "a probe job runs as a process"),
                 () -> assertEquals(Set.of("machine", "entry"), enumAt(probeThen, "scope", "type"),

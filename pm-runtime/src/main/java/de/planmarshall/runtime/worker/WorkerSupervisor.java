@@ -30,6 +30,7 @@ import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.profile.CanonicalJson;
+import de.planmarshall.core.profile.ProfileSetKind;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.service.JobRunner;
@@ -627,7 +628,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                 .build());
     }
 
-    private static String profileSource(de.planmarshall.core.profile.ProfileSetKind kind) {
+    private static String profileSource(ProfileSetKind kind) {
         return switch (kind) {
             case SHIPPED -> "release";
             case MACHINE -> "machine";

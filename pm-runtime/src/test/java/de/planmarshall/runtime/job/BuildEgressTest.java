@@ -97,8 +97,8 @@ class BuildEgressTest {
         var audit = new CopyOnWriteArrayList<AuditEvent>();
 
         try (var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), null), audit::add, false,
-                _ -> {
-                }, null, publicResolver(), connector())) {
+                     _ -> {
+                     }, null, publicResolver(), connector())) {
             assertEquals(200, status(egress, "allowed.example:443"),
                     "the admitted host opens the tunnel");
             assertEquals(403, status(egress, "denied.example:443"),
@@ -107,7 +107,7 @@ class BuildEgressTest {
                     () -> assertTrue(egress.refusedHosts().contains("denied.example:443"),
                             "the refused host is recorded"),
                     () -> assertTrue(audit.stream().anyMatch(event -> AuditEvent.EGRESS_REFUSED.equals(event.event())
-                            && "denied.example:443".equals(event.details().get(AuditEvent.DETAIL_DESTINATION))),
+                                    && "denied.example:443".equals(event.details().get(AuditEvent.DETAIL_DESTINATION))),
                             "the egress_refused record names the refused destination"),
                     () -> assertTrue(egress.failureEnvelope().orElseThrow().contains("denied.example:443"),
                             "the failure envelope names the refused host"),
@@ -124,7 +124,7 @@ class BuildEgressTest {
         var audit = new CopyOnWriteArrayList<AuditEvent>();
 
         try (var egress = BuildEgress.start(jobId, enrolment(List.of(), null), audit::add, true, admitted::add, null,
-                publicResolver(), connector())) {
+                     publicResolver(), connector())) {
             assertEquals(200, status(egress, "recorded.example:443"),
                     "record mode admits a reachable destination");
             assertTrue(admitted.contains("recorded.example:443"),
@@ -138,9 +138,9 @@ class BuildEgressTest {
         var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
 
         try (var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), BuildNetwork.OPEN),
-                _ -> {
-                }, false, _ -> {
-                }, "http://proxy.example:3128")) {
+                     _ -> {
+                     }, false, _ -> {
+                     }, "http://proxy.example:3128")) {
             var maven = egress.toolArguments(List.of("/repo/mvnw", "verify"), "maven:verify");
             assertAll("the open network starts no proxy and points the tool",
                     () -> assertEquals(Egress.OPEN, egress.egress(), "the egress value is open"),
@@ -162,8 +162,8 @@ class BuildEgressTest {
         var audit = new CopyOnWriteArrayList<AuditEvent>();
 
         try (var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), null), audit::add, false,
-                _ -> {
-                }, null, publicResolver(), connector())) {
+                     _ -> {
+                     }, null, publicResolver(), connector())) {
             var port = URI.create(egress.proxyUrl().orElseThrow()).getPort();
             var url = egress.proxyUrl().orElseThrow();
             var maven = egress.toolArguments(List.of("/repo/mvnw", "verify"), "maven:verify");

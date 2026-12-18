@@ -22,7 +22,6 @@ import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditSink;
-import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.Egress;
 import de.planmarshall.core.store.ProjectEnrolment;
 
@@ -115,9 +114,9 @@ public final class BuildEgress implements AutoCloseable {
         var refused = ConcurrentHashMap.<String>newKeySet();
         var proxy = resolver != null && connector != null
                 ? WorkerEgressProxy.startForBuild(jobId, enrolment.egressHosts(), refused::add, audit, recordMode,
-                        admitted, resolver, connector)
+                admitted, resolver, connector)
                 : WorkerEgressProxy.startForBuild(jobId, enrolment.egressHosts(), refused::add, audit, recordMode,
-                        admitted);
+                admitted);
         return new BuildEgress(proxy, Egress.UNENFORCED, proxy.proxyUrl(), enrolment.egressHosts(), refused);
     }
 

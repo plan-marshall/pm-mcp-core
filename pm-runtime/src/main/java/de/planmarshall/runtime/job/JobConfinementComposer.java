@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -336,7 +337,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             }
         }
         var baseRead = WorkerReadSet.builder().home(home).executables(executables).build().compose().readPaths();
-        var paths = new java.util.LinkedHashSet<Path>(baseRead);
+        var paths = new LinkedHashSet<Path>(baseRead);
         paths.addAll(readPathsFor(jobId, projectRoot, writePaths, daemonStore(base, systemTemp, deviceRoot, enrolment),
                 home, enrolment));
         var read = new ArrayList<>(paths);
