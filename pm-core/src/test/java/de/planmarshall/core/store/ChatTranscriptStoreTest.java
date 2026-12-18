@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -178,20 +179,36 @@ class ChatTranscriptStoreTest {
     }
 
     @Test
-    @DisplayName("restarting a streaming reply clears the text so far and keeps the turn")
+    @DisplayName("restarting a streaming reply clears the text and steps so far and keeps the turn")
     void restartsStreamingReplyClearingText() {
         var first = store.startReply(chatId, subject, scope, false);
-        store.writeTurn(chatId, subject, scope, first.toBuilder().text("partial text").build());
-        var restarted = store.startReply(chatId, subject, scope, false);
+        store.writeTurn(chatId, subject, scope, first.toBuilder().text("partial text")
+                .steps(List.of("chat.step.tool_call")).build());
+        var restarted = store.restartReply(chatId, subject, scope, first.turnId());
 
         assertAll(
                 () -> assertEquals(first.turnId(), restarted.turnId(),
                         "the restarted reply should keep its turn id"),
                 () -> assertEquals("", restarted.text(), "the restarted reply should clear its text"),
+                () -> assertTrue(restarted.steps().isEmpty(),
+                        "the restarted reply should clear its steps"),
                 () -> assertEquals(Status.STREAMING, restarted.status(),
                         "the restarted reply should keep streaming"),
                 () -> assertEquals(1, store.turns(chatId, subject, scope).size(),
                         "the restart should add no new turn"));
+    }
+
+    @Test
+    @DisplayName("a new reply starts its own turn and never reuses an abandoned streaming one")
+    void newReplyStartsItsOwnTurn() {
+        var abandoned = store.startReply(chatId, subject, scope, false);
+        var next = store.startReply(chatId, subject, scope, false);
+
+        assertAll(
+                () -> assertNotEquals(abandoned.turnId(), next.turnId(),
+                        "a new reply should take a new turn id"),
+                () -> assertEquals(2, store.turns(chatId, subject, scope).size(),
+                        "both reply turns should stay in the transcript"));
     }
 
     @Test
@@ -205,7 +222,7 @@ class ChatTranscriptStoreTest {
     }
 
     @Test
-    @DisplayName("the store refuses a transcript of another version")
+    @DisplayName("the store refuses a transcript of another version or with a blank line")
     void storeRefusesCorruptTranscript() throws Exception {
         var path = store.transcriptPath(chatId, subject, scope);
         Files.createDirectories(path.getParent());
@@ -213,5 +230,11 @@ class ChatTranscriptStoreTest {
 
         assertThrows(StoreRefusal.class, () -> store.turns(chatId, subject, scope),
                 "another transcript format version should be refused");
+
+        Files.delete(path);
+        store.recordMessage(chatId, subject, scope, "hello", null);
+        Files.writeString(path, Files.readString(path, UTF_8) + "\n", UTF_8);
+        assertThrows(StoreRefusal.class, () -> store.turns(chatId, subject, scope),
+                "a blank transcript line should be refused");
     }
 }

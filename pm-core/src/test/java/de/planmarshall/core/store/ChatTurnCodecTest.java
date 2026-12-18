@@ -130,7 +130,11 @@ class ChatTurnCodecTest {
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new ChatTurn(turnId, Kind.MESSAGE, Status.RECORDED, Format.PLAIN, true,
                                 null, text, null, steps, refs, null),
-                        "an untrusted operator message should be refused"));
+                        "an untrusted operator message should be refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new ChatTurn(turnId, Kind.REPLY, Status.ANSWERED, Format.PLAIN, false,
+                                null, text, null, steps, refs, null),
+                        "a trusted plain reply should be refused"));
     }
 
     @Test

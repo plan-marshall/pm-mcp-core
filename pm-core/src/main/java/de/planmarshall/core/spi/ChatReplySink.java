@@ -12,6 +12,7 @@ package de.planmarshall.core.spi;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.queue.ActivityEntry;
+import de.planmarshall.core.store.ChatTurn;
 
 /**
  * The port through which the assembly feeds a running {@code chat.reply} task's worker activity to the reply written
@@ -40,6 +41,13 @@ public interface ChatReplySink {
      * @param model the model that wrote it, or {@code null} when unknown
      */
     void submitted(String reply, @Nullable String model);
+
+    /**
+     * Records a reference the role's reply names (an operator act or a hold) on the reply's turn.
+     *
+     * @param ref the reference
+     */
+    void referenced(ChatTurn.Ref ref);
 
     /**
      * Ends the reply as failed ({@code infeasible} or {@code lost}), keeping the text written so far with the reason.

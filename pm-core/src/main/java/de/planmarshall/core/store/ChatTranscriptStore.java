@@ -20,6 +20,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -153,15 +154,6 @@ public final class ChatTranscriptStore {
         var path = transcriptPath(chatId, subject, scope);
         return locked(path, () -> {
             var turns = new ArrayList<>(readTurns(path));
-            for (int index = turns.size() - 1; index >= 0; index--) {
-                var turn = turns.get(index);
-                if (turn.kind() == Kind.REPLY && turn.status() == Status.STREAMING) {
-                    var restarted = turn.toBuilder().text("").reason(null).build();
-                    turns.set(index, restarted);
-                    writeTurns(path, turns);
-                    return restarted;
-                }
-            }
             var created = ChatTurn.builder()
                     .turnId(nextTurnId(turns))
                     .kind(Kind.REPLY)
@@ -178,6 +170,41 @@ public final class ChatTranscriptStore {
             turns.add(created);
             writeTurns(path, turns);
             return created;
+        });
+    }
+
+    /**
+     * Restarts the named streaming reply turn of the chat when the task is offered to a new worker: its text so far
+     * and its attempt-derived steps are cleared and the turn stays {@code streaming}.
+     *
+     * @param chatId  the chat's id
+     * @param subject the chat's subject
+     * @param scope   the subject's scope
+     * @param turnId  the streaming reply turn to restart
+     * @return the restarted streaming reply turn
+     * @throws IllegalStateException if the turn is unknown or not a streaming reply
+     * @throws StoreRefusal          if the transcript cannot be read or written
+     */
+    public ChatTurn restartReply(ChatId chatId, ChatRecord.Subject subject, ChatRecord.Scope scope, TurnId turnId) {
+        Objects.requireNonNull(chatId, CHAT_ID);
+        Objects.requireNonNull(turnId, "turnId");
+        var path = transcriptPath(chatId, subject, scope);
+        return locked(path, () -> {
+            var turns = new ArrayList<>(readTurns(path));
+            for (int index = turns.size() - 1; index >= 0; index--) {
+                var turn = turns.get(index);
+                if (turn.turnId().equals(turnId)) {
+                    if (turn.kind() != Kind.REPLY || turn.status() != Status.STREAMING) {
+                        throw new IllegalStateException(
+                                "Not a streaming reply turn: " + turnId.value());
+                    }
+                    var restarted = turn.toBuilder().text("").reason(null).steps(List.of()).build();
+                    turns.set(index, restarted);
+                    writeTurns(path, turns);
+                    return restarted;
+                }
+            }
+            throw new IllegalStateException("No turn of the chat has the id: " + turnId.value());
         });
     }
 
@@ -271,17 +298,49 @@ public final class ChatTranscriptStore {
             throw new IllegalArgumentException("A page holds at least one turn: " + limit);
         }
         var bound = Math.min(limit, PAGE_SIZE);
-        var all = turns(chatId, subject, scope);
-        var candidates = new ArrayList<ChatTurn>();
-        for (var turn : all) {
-            if (before == null || turn.turnId().number().compareTo(before.number()) < 0) {
-                candidates.add(turn);
+        var path = transcriptPath(chatId, subject, scope);
+        var content = StoreSnapshot.read(path).content();
+        if (content.isEmpty()) {
+            return new Page(List.of(), null);
+        }
+        var lines = lineRanges(path, content.get());
+        var selected = new ArrayList<ChatTurn>();
+        for (int index = lines.size() - 1; index >= 0; index--) {
+            var range = lines.get(index);
+            var turn = ChatTurnCodec.read(path, Arrays.copyOfRange(content.get(), range[0], range[1]));
+            if (before != null && turn.turnId().number().compareTo(before.number()) >= 0) {
+                continue;
+            }
+            selected.add(turn);
+            if (selected.size() > bound) {
+                break;
             }
         }
-        var from = Math.max(0, candidates.size() - bound);
-        var page = List.copyOf(candidates.subList(from, candidates.size()));
-        var cursor = from > 0 ? page.getFirst().turnId() : null;
-        return new Page(page, cursor);
+        Collections.reverse(selected);
+        if (selected.size() > bound) {
+            var page = List.copyOf(selected.subList(1, selected.size()));
+            return new Page(page, page.getFirst().turnId());
+        }
+        return new Page(List.copyOf(selected), null);
+    }
+
+    private static List<int[]> lineRanges(Path path, byte[] bytes) {
+        var ranges = new ArrayList<int[]>();
+        var start = 0;
+        for (var index = 0; index < bytes.length; index++) {
+            if (bytes[index] == '\n') {
+                if (index == start) {
+                    throw StoreRefusal.unreadable(path, ChatTurn.FORMAT_VERSION,
+                            "blank line in the transcript", null);
+                }
+                ranges.add(new int[]{start, index});
+                start = index + 1;
+            }
+        }
+        if (start < bytes.length) {
+            ranges.add(new int[]{start, bytes.length});
+        }
+        return ranges;
     }
 
     /**
@@ -317,14 +376,8 @@ public final class ChatTranscriptStore {
         }
         var bytes = content.get();
         var turns = new ArrayList<ChatTurn>();
-        var start = 0;
-        for (var index = 0; index <= bytes.length; index++) {
-            if (index == bytes.length || bytes[index] == '\n') {
-                if (index > start) {
-                    turns.add(ChatTurnCodec.read(path, Arrays.copyOfRange(bytes, start, index)));
-                }
-                start = index + 1;
-            }
+        for (var range : lineRanges(path, bytes)) {
+            turns.add(ChatTurnCodec.read(path, Arrays.copyOfRange(bytes, range[0], range[1])));
         }
         BigInteger last = null;
         for (var turn : turns) {

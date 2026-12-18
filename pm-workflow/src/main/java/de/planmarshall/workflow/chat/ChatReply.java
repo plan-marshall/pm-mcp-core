@@ -31,20 +31,23 @@ import org.jspecify.annotations.Nullable;
  * The role's reply written into its turn while the {@code chat.reply} job runs (State Catalogue § The Reply as It Is
  * Written; Store Schemas § Chat Records, Chat Turn).
  * <p>
- * Each text entry of the worker's activity is a piece of the reply. The pieces are joined and masked like the
- * activity over the joined text of the reply, with a carry-over window that holds the trailing characters back until
- * no secret pattern can still span the end of a piece; the safe masked prefix is appended to the reply's turn and
- * announced as a {@code delta}. A secret split across two pieces is therefore masked in both the stored turn and the
- * announcement. Each step the reply derives from the activity (a tool call, a tool result, a changed file) is a
- * message key of the turn and never the model's words, announced as a progress. At the end the submitted reply
- * replaces the pieces.
+ * Each text entry of the worker's activity is a piece of the reply. The pieces are joined in memory; only complete
+ * tokens (up to and including a whitespace delimiter) are masked like the activity over the joined text and released
+ * to the turn and the {@code delta} announcement, and the trailing non-whitespace token is held back until a
+ * delimiter closes it, so an unbounded credential-shaped token (a URL's user information, a token value, a quoted
+ * credential) is masked before any part of it can be announced or stored. A secret split across two pieces is
+ * therefore masked in both the stored turn and the announcement. Each step the reply derives from the activity (a
+ * tool call, a tool result, a changed file) is a message key of the turn and never the model's words, announced as a
+ * progress; a reference the role names is recorded on the turn. At the end the submitted reply replaces the pieces.
  * <p>
- * The reply is bounded to {@value #REPLY_BOUND_BYTES} bytes of text. A longer reply, or a submitted reply over the
- * bound, ends its job through the {@link ChatReplyStopPort} and fails the turn with the reason {@code too_long},
- * keeping the text written so far. The implicit operator link {@code stop} asks the same port to stop the job and
- * keeps the text so far with the status {@code stopped}; an {@code infeasible} or {@code lost} task ends the turn
- * {@code failed} with its reason. A reply of no event stream ({@code headless.events: null}) sends no pieces and
- * appears whole at its end.
+ * The reply is bounded to {@value #REPLY_BOUND_BYTES} bytes of masked text and of raw text. A longer reply, or a
+ * submitted reply over the bound, ends its job through the {@link ChatReplyStopPort} and fails the turn with the
+ * reason {@code too_long}, keeping the text written so far. The implicit operator link {@code stop} asks the same
+ * port to stop the job and keeps the text so far with the status {@code stopped}; an {@code infeasible} or
+ * {@code lost} task ends the turn {@code failed} with its reason. A reply of no event stream ({@code headless.events:
+ * null}) sends no pieces and appears whole at its end. The terminal state is persisted before its announcement and
+ * every entry point is serialized on the reply, so an activity callback, a submission and a stop never interleave
+ * or update a terminal turn.
  *
  * @since 0.1
  */
@@ -52,12 +55,6 @@ public final class ChatReply implements ChatReplySink {
 
     /** The chat reply bound: at most 64 KiB of text. */
     public static final int REPLY_BOUND_BYTES = 64 * 1024;
-
-    /**
-     * The carry-over window of the joined reply: the trailing characters held back from masking and announcement
-     * until they leave the window, so no secret pattern can span the end of a piece.
-     */
-    public static final int CARRY_OVER = 256;
 
     /** The step of a tool call the runtime derives from the activity. */
     public static final String STEP_TOOL_CALL = "chat.step.tool_call";
@@ -140,12 +137,14 @@ public final class ChatReply implements ChatReplySink {
 
     /**
      * Starts the reply's turn, or restarts the streaming reply turn when the task is offered to a new worker and its
-     * text so far is cleared and announced again.
+     * text and steps so far are cleared and announced again.
      *
      * @return the streaming reply turn
      */
-    public ChatTurn begin() {
-        turn = store.startReply(chat.chatId(), chat.subject(), chat.scope(), untrusted);
+    public synchronized ChatTurn begin() {
+        var streaming = turn != null && !finished ? store.restartReply(chat.chatId(), chat.subject(), chat.scope(),
+                turn.turnId()) : store.startReply(chat.chatId(), chat.subject(), chat.scope(), untrusted);
+        turn = streaming;
         raw.setLength(0);
         emitted = "";
         finished = false;
@@ -154,12 +153,12 @@ public final class ChatReply implements ChatReplySink {
     }
 
     /** @return the reply's turn; empty before it started */
-    public Optional<ChatTurn> turn() {
+    public synchronized Optional<ChatTurn> turn() {
         return Optional.ofNullable(turn);
     }
 
     @Override
-    public void accept(ActivityEntry entry) {
+    public synchronized void accept(ActivityEntry entry) {
         Objects.requireNonNull(entry, "entry");
         if (finished) {
             return;
@@ -177,26 +176,40 @@ public final class ChatReply implements ChatReplySink {
     }
 
     @Override
-    public void submitted(String reply, @Nullable String model) {
+    public synchronized void referenced(ChatTurn.Ref ref) {
+        Objects.requireNonNull(ref, "ref");
+        if (finished) {
+            return;
+        }
+        ensureStarted();
+        var refs = new ArrayList<>(turn.refs());
+        refs.add(ref);
+        turn = turn.toBuilder().refs(List.copyOf(refs)).build();
+        store.writeTurn(chat.chatId(), chat.subject(), chat.scope(), turn);
+    }
+
+    @Override
+    public synchronized void submitted(String reply, @Nullable String model) {
         Objects.requireNonNull(reply, "reply");
         if (finished) {
             return;
         }
         ensureStarted();
         var masked = mask(reply);
-        if (masked.getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES) {
+        if (masked.getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES
+                || reply.getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES) {
             failTooLong();
             return;
         }
         turn = turn.toBuilder().text(masked).status(ChatTurn.Status.ANSWERED).reason(null)
                 .model(model == null ? turn.model() : model).build();
         store.writeTurn(chat.chatId(), chat.subject(), chat.scope(), turn);
-        events.completed(chat.chatId(), turn.turnId(), turn);
         finished = true;
+        events.completed(chat.chatId(), turn.turnId(), turn);
     }
 
     @Override
-    public void failed(String reason) {
+    public synchronized void failed(String reason) {
         Objects.requireNonNull(reason, "reason");
         if (finished) {
             return;
@@ -209,12 +222,12 @@ public final class ChatReply implements ChatReplySink {
         ensureStarted();
         turn = turn.toBuilder().status(ChatTurn.Status.FAILED).reason(failure).text(flushMasked()).build();
         store.writeTurn(chat.chatId(), chat.subject(), chat.scope(), turn);
-        events.completed(chat.chatId(), turn.turnId(), turn);
         finished = true;
+        events.completed(chat.chatId(), turn.turnId(), turn);
     }
 
     @Override
-    public void stop() {
+    public synchronized void stop() {
         if (finished) {
             return;
         }
@@ -222,8 +235,8 @@ public final class ChatReply implements ChatReplySink {
         askStop();
         turn = turn.toBuilder().status(ChatTurn.Status.STOPPED).reason(null).text(flushMasked()).build();
         store.writeTurn(chat.chatId(), chat.subject(), chat.scope(), turn);
-        events.completed(chat.chatId(), turn.turnId(), turn);
         finished = true;
+        events.completed(chat.chatId(), turn.turnId(), turn);
     }
 
     private void ensureStarted() {
@@ -237,7 +250,8 @@ public final class ChatReply implements ChatReplySink {
             return;
         }
         var prospective = raw.toString() + piece;
-        if (mask(prospective).getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES) {
+        if (prospective.getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES
+                || mask(prospective).getBytes(StandardCharsets.UTF_8).length > REPLY_BOUND_BYTES) {
             failTooLong();
             return;
         }
@@ -254,7 +268,12 @@ public final class ChatReply implements ChatReplySink {
     }
 
     private void emitStable() {
-        var stable = stableMasked(raw.toString());
+        var rawText = raw.toString();
+        var boundary = lastWhitespace(rawText);
+        if (boundary <= 0) {
+            return;
+        }
+        var stable = mask(rawText.substring(0, boundary));
         if (!stable.startsWith(emitted) || stable.length() <= emitted.length()) {
             return;
         }
@@ -270,8 +289,8 @@ public final class ChatReply implements ChatReplySink {
         turn = turn.toBuilder().status(ChatTurn.Status.FAILED).reason(ChatTurn.Reason.TOO_LONG)
                 .text(flushMasked()).build();
         store.writeTurn(chat.chatId(), chat.subject(), chat.scope(), turn);
-        events.completed(chat.chatId(), turn.turnId(), turn);
         finished = true;
+        events.completed(chat.chatId(), turn.turnId(), turn);
     }
 
     private void askStop() {
@@ -291,23 +310,13 @@ public final class ChatReply implements ChatReplySink {
         return SecretRedactor.redactText(value).orElse(value);
     }
 
-    /**
-     * The safe masked prefix of the joined raw text: the common prefix of its masked form and the masked form of the
-     * text before the carry-over window, so nothing inside the window is emitted until its shape can no longer
-     * change by a later piece.
-     */
-    private static String stableMasked(String rawText) {
-        var boundary = Math.max(0, rawText.length() - CARRY_OVER);
-        if (boundary == 0) {
-            return "";
+    /** The length of the raw text up to and including its final whitespace delimiter; 0 when it holds none. */
+    private static int lastWhitespace(String rawText) {
+        for (var index = rawText.length() - 1; index >= 0; index--) {
+            if (Character.isWhitespace(rawText.charAt(index))) {
+                return index + 1;
+            }
         }
-        var masked = mask(rawText);
-        var olderMasked = mask(rawText.substring(0, boundary));
-        var limit = Math.min(masked.length(), olderMasked.length());
-        var common = 0;
-        while (common < limit && masked.charAt(common) == olderMasked.charAt(common)) {
-            common++;
-        }
-        return masked.substring(0, common);
+        return 0;
     }
 }

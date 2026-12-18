@@ -59,6 +59,9 @@ public record ChatTurn(TurnId turnId, Kind kind, Status status, Format format, b
     /** The longest client turn id a message carries. */
     public static final int CLIENT_TURN_ID_BOUND = 128;
 
+    /** The bound of the operator's message text, 1 to 8000 characters. */
+    public static final int MESSAGE_BOUND = 8000;
+
     /** The grammar of a message key, the one vocabulary {@code steps} uses; possessive to keep the match linear. */
     public static final Pattern MESSAGE_KEY = Pattern.compile("^[a-z][a-z0-9_-]*+(\\.[a-z0-9_:-]++)++$");
 
@@ -95,9 +98,18 @@ public record ChatTurn(TurnId turnId, Kind kind, Status status, Format format, b
             if (model != null) {
                 throw new IllegalArgumentException("The operator's message names no model");
             }
+            var length = text.codePointCount(0, text.length());
+            if (length < 1 || length > MESSAGE_BOUND) {
+                throw new IllegalArgumentException(
+                        "A chat message has 1 to %d characters, not %d".formatted(MESSAGE_BOUND, length));
+            }
         }
         if (kind == Kind.REPLY && status == Status.RECORDED) {
             throw new IllegalArgumentException("A reply is not recorded as a message");
+        }
+        if (kind == Kind.REPLY && !untrusted && format != Format.MARKDOWN) {
+            throw new IllegalArgumentException(
+                    "A trusted reply is markdown, not " + format.wireName());
         }
         if (untrusted && format != Format.PLAIN) {
             throw new IllegalArgumentException("An untrusted turn is plain text, not " + format.wireName());

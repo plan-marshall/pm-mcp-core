@@ -118,6 +118,9 @@ class ChatTurnSchemaParityTest {
                 () -> assertEquals(ChatTurn.FORMAT_VERSION,
                         ((Number) SchemaResource.object(properties.get("format_version")).get("const")).intValue(),
                         "the format version should be the schema const"),
+                () -> assertEquals(TurnId.MAX_LENGTH,
+                        ((Number) SchemaResource.object(properties.get("turn_id")).get("maxLength")).intValue(),
+                        "the turn id maximum length should match the schema"),
                 () -> assertEquals("^t-[0-9]{4,}$",
                         SchemaResource.object(properties.get("turn_id")).get("pattern"),
                         "the turn id pattern should match the schema"),
@@ -175,6 +178,7 @@ class ChatTurnSchemaParityTest {
         var untrustedMarkdown = reply.replace("\"untrusted\":false", "\"untrusted\":true");
         var replyWithClient = reply.replace("\"client_turn_id\":null", "\"client_turn_id\":\"client-1\"");
         var failedWithoutReason = failed.replace("\"reason\":\"lost\"", "\"reason\":null");
+        var trustedPlain = reply.replace("\"format\":\"markdown\"", "\"format\":\"plain\"");
 
         assertAll(
                 () -> assertFalse(SchemaValidation.validate(validator, messageMarkdown).isEmpty(),
@@ -184,7 +188,9 @@ class ChatTurnSchemaParityTest {
                 () -> assertFalse(SchemaValidation.validate(validator, replyWithClient).isEmpty(),
                         "a reply with a client turn id should be refused"),
                 () -> assertFalse(SchemaValidation.validate(validator, failedWithoutReason).isEmpty(),
-                        "a failed reply without a reason should be refused"));
+                        "a failed reply without a reason should be refused"),
+                () -> assertFalse(SchemaValidation.validate(validator, trustedPlain).isEmpty(),
+                        "a trusted plain reply should be refused by the schema"));
     }
 
     private static List<String> violations(Schema validator, ChatTurn turn) {

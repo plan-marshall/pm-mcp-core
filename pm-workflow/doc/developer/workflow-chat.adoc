@@ -125,25 +125,30 @@ five.
 
 == The Reply as It Is Written
 
-`ChatReply` implements the `core.spi.ChatReplySink` the assembly feeds from a `chat-reply` task's mapped activity.
-Each `text` entry is a piece of the reply: the pieces are joined in memory, masked over the joined text like the
-activity and written into the reply's turn through `ChatTranscriptStore`; a trailing carry-over window of 256
-characters is held back until no secret pattern can still span the end of a piece, so a secret split across two
-pieces is masked in both the stored turn and its announcement. The masked delta is announced as `delta`; a derived
-step (`chat.step.tool_call`, `chat.step.tool_result`, `chat.step.file_changed`) becomes a step message key of the
-turn and is announced as `progress`, never the tool's or the model's words. At the end, the submitted reply replaces
-the pieces and the turn ends `answered` with the model. A reply whose text is untrusted stays plain; a reply of no
-event stream sends no pieces and appears whole at its end.
+`ChatReply` implements the `core.spi.ChatReplySink` the assembly feeds from the `chat-reply` task's mapped activity.
+Each `text` entry is a piece of the reply: the pieces are joined in memory, the complete tokens (up to and including
+a whitespace delimiter) are masked like the activity over the joined text and released to the reply's turn through
+`ChatTranscriptStore`, and the trailing non-whitespace token is held back until a delimiter closes it, so an
+unbounded credential-shaped token (a URL's user information, a token value, a quoted credential) is masked before any
+part of it is stored or announced and a secret split across two pieces is masked in both. Each released piece is
+announced as `delta`; a derived step (`chat.step.tool_call`, `chat.step.tool_result`, `chat.step.file_changed`)
+becomes a step message key of the turn and is announced as `progress`, never the tool's or the model's words; a
+reference the reply names reaches the turn through `referenced`. At the end, the submitted reply replaces the pieces
+and the turn ends `answered` with the model. A reply whose text is untrusted stays plain; a reply of no event stream
+sends no pieces and appears whole at its end.
 
-The reply is bounded to 64 KiB (`ChatReply.REPLY_BOUND_BYTES`). A longer streamed or submitted reply asks the
-`core.spi.ChatReplyStopPort` to stop its job and fails the turn `failed` with `too_long`, keeping the text written
-before the overflow. The implicit operator link `stop` asks the same port (via `ChatReplyStopPort.StopRequest` with
-the chat, the routed role and the turn) to withdraw the task and stop the job, and keeps the text with the status
-`stopped`; `infeasible` and `lost` keep the text with status `failed` and the reason. `begin` starts the reply's turn
-or restarts the streaming turn of a task offered to a new worker, clearing the text and announcing the turn again.
-`ChatReplyTest` covers the order of the pieces, the split secret in the turn and the announcement, the step message
-keys, the submitted reply replacing the pieces, the stop port asserted with EasyMock, the two failure reasons, the
-bound on both the streamed and the submitted path, and the restart.
+The reply is bounded to 64 KiB (`ChatReply.REPLY_BOUND_BYTES`, on both the masked and the raw text). A longer
+streamed or submitted reply asks the `core.spi.ChatReplyStopPort` to stop its job and fails the turn `failed` with
+`too_long`, keeping the text written before the overflow. The implicit operator link `stop` asks the same port (via
+`ChatReplyStopPort.StopRequest` with the chat, the routed role and the turn) to withdraw the task and stop the job,
+and keeps the text with the status `stopped`; `infeasible` and `lost` keep the text with status `failed` and the
+reason. `begin` starts a new reply's turn, or restarts its own streaming turn through `ChatTranscriptStore.restartReply`
+clearing the text and steps of the attempt and announcing the turn again; a later reply never reuses an abandoned
+streaming turn. The entry points are serialized: a terminal state is persisted and the reply marked finished before
+its completion is announced. `ChatReplyTest` covers the order of the pieces, the split secret and a long URL
+credential in the turn and the announcement, the step message keys, the recorded reference, the submitted reply
+replacing the pieces, the stop port asserted with EasyMock, the two failure reasons, the bound at and beyond
+64 KiB on both paths, and the restart.
 
 == Writing On While a Proposal Is Open
 

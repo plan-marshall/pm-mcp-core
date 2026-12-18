@@ -32,6 +32,7 @@ import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -139,7 +140,8 @@ public class ChatTurnCodec {
                 case UNTRUSTED -> builder.untrusted(bool(parser, field));
                 case MODEL -> builder.model(nullableString(parser, field).orElse(null));
                 case TEXT -> builder.text(string(parser, field));
-                case REASON -> builder.reason(reason(nullableString(parser, field).orElse(null)));
+                case REASON -> nullableString(parser, field).flatMap(ChatTurnCodec::reason)
+                        .ifPresent(builder::reason);
                 case STEPS -> builder.steps(stringList(parser, field));
                 case REFS -> builder.refs(array(parser, field, ChatTurnCodec::readRef));
                 case CLIENT_TURN_ID -> builder.clientTurnId(nullableString(parser, field).orElse(null));
@@ -207,12 +209,9 @@ public class ChatTurnCodec {
                 .orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(FORMAT, wireName)));
     }
 
-    private static @Nullable Reason reason(@Nullable String wireName) {
-        if (wireName == null) {
-            return null;
-        }
-        return Reason.fromWireName(wireName)
-                .orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(REASON, wireName)));
+    private static Optional<Reason> reason(String wireName) {
+        return Optional.of(Reason.fromWireName(wireName)
+                .orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(REASON, wireName))));
     }
 
     private static Ref.Kind refKind(String wireName) {

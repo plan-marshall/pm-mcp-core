@@ -77,7 +77,7 @@ public final class ChatReadBack {
      * @param change the proposed change
      * @return the new open proposal
      */
-    public Proposal propose(TurnId turnId, String change) {
+    public synchronized Proposal propose(TurnId turnId, String change) {
         Objects.requireNonNull(turnId, "turnId");
         Objects.requireNonNull(change, "change");
         if (change.isBlank()) {
@@ -106,10 +106,12 @@ public final class ChatReadBack {
      * @param clientTurnId the idempotency key of the request, or {@code null}
      * @return the recorded message turn
      */
-    public ChatTurn message(String text, @Nullable String clientTurnId) {
+    public synchronized ChatTurn message(String text, @Nullable String clientTurnId) {
         Objects.requireNonNull(text, "text");
-        if (text.length() > MESSAGE_BOUND) {
-            throw new IllegalArgumentException("A chat message has at most %d characters".formatted(MESSAGE_BOUND));
+        var length = text.codePointCount(0, text.length());
+        if (length < 1 || length > MESSAGE_BOUND) {
+            throw new IllegalArgumentException(
+                    "A chat message has 1 to %d characters, not %d".formatted(MESSAGE_BOUND, length));
         }
         return transcripts.recordMessage(chatId, subject, scope, text, clientTurnId);
     }
@@ -119,7 +121,7 @@ public final class ChatReadBack {
      *
      * @return the dropped proposal; empty when no proposal was open
      */
-    public Optional<Proposal> end() {
+    public synchronized Optional<Proposal> end() {
         if (openProposalId == null) {
             return Optional.empty();
         }
@@ -136,7 +138,7 @@ public final class ChatReadBack {
      * @param proposalId the proposal the accept names
      * @return the answer
      */
-    public Answer accept(String proposalId) {
+    public synchronized Answer accept(String proposalId) {
         Objects.requireNonNull(proposalId, PROPOSAL_ID);
         var proposal = proposals.get(proposalId);
         if (proposal == null) {
@@ -163,7 +165,7 @@ public final class ChatReadBack {
      * @param proposalId the proposal the reject names
      * @return the answer
      */
-    public Answer reject(String proposalId) {
+    public synchronized Answer reject(String proposalId) {
         Objects.requireNonNull(proposalId, PROPOSAL_ID);
         var proposal = proposals.get(proposalId);
         if (proposal == null) {
@@ -182,7 +184,7 @@ public final class ChatReadBack {
     }
 
     /** @return the chat's open proposal; empty when none is open */
-    public Optional<Proposal> openProposal() {
+    public synchronized Optional<Proposal> openProposal() {
         return Optional.ofNullable(openProposalId).map(proposals::get);
     }
 
@@ -190,7 +192,7 @@ public final class ChatReadBack {
      * @param proposalId a proposal id
      * @return the proposal of that id; empty when the chat holds none
      */
-    public Optional<Proposal> proposal(String proposalId) {
+    public synchronized Optional<Proposal> proposal(String proposalId) {
         Objects.requireNonNull(proposalId, PROPOSAL_ID);
         return Optional.ofNullable(proposals.get(proposalId));
     }

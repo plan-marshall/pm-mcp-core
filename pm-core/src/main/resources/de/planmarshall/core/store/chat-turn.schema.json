@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "properties": {
     "format_version": { "type": "integer", "const": 1 },
-    "turn_id": { "type": "string", "pattern": "^t-[0-9]{4,}$", "description": "identifiers.adoc, turn_id." },
+    "turn_id": { "type": "string", "pattern": "^t-[0-9]{4,}$", "maxLength": 32, "description": "identifiers.adoc, turn_id." },
     "kind": { "type": "string", "enum": ["message", "reply"] },
     "status": { "type": "string", "enum": ["recorded", "streaming", "answered", "stopped", "failed"] },
     "format": { "type": "string", "enum": ["plain", "markdown"] },
@@ -51,12 +51,17 @@
       "then": {
         "properties": {
           "format": { "const": "plain" },
+          "text": { "minLength": 1, "maxLength": 8000 },
           "untrusted": { "const": false },
           "status": { "const": "recorded" },
           "model": { "type": "null" },
           "reason": { "type": "null" }
         }
       }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "reply" }, "untrusted": { "const": false } }, "required": ["kind", "untrusted"] },
+      "then": { "properties": { "format": { "const": "markdown" } } }
     },
     {
       "if": { "properties": { "kind": { "const": "reply" } }, "required": ["kind"] },

@@ -88,9 +88,9 @@ class ChatReplyTest {
         var completed = new ArrayList<ChatTurn>();
         var events = capturingEvents(deltas, new ArrayList<>(), completed);
         var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
-        var pieceOne = "a".repeat(300);
-        var pieceTwo = "b".repeat(300);
-        var pieceThree = "c".repeat(300);
+        var pieceOne = "alpha ".repeat(50);
+        var pieceTwo = "beta ".repeat(50);
+        var pieceThree = "gamma ".repeat(50);
         var submitted = pieceOne + pieceTwo + pieceThree;
         var turn = reply.begin();
 
@@ -99,13 +99,10 @@ class ChatReplyTest {
         reply.accept(text(3, pieceThree));
         reply.submitted(submitted, "model-a");
 
-        var streamed = String.join("", deltas);
         var stored = store.turns(chat.chatId(), chat.subject(), chat.scope());
         assertAll(
-                () -> assertFalse(deltas.isEmpty(), "the reply should announce its streamed pieces"),
-                () -> assertTrue(submitted.startsWith(streamed), "the deltas should be pieces in order"),
-                () -> assertTrue(streamed.indexOf('a') < streamed.indexOf('b'),
-                        "the pieces should append in the fed order"),
+                () -> assertEquals(List.of(pieceOne, pieceTwo, pieceThree), deltas,
+                        "the deltas should be the pieces in the fed order"),
                 () -> assertEquals(submitted, completed.getLast().text(),
                         "the completed turn should carry the submitted reply"),
                 () -> assertEquals(Status.ANSWERED, completed.getLast().status(),
@@ -128,8 +125,8 @@ class ChatReplyTest {
         var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
         var secret = "Authorization: Bearer abcdefghijklmnop";
         var first = secret.substring(0, 24);
-        var second = secret.substring(24);
-        var tail = "z".repeat(400);
+        var second = secret.substring(24) + " ";
+        var tail = "z ".repeat(200);
         var joined = first + second + tail;
         reply.begin();
 
@@ -157,6 +154,30 @@ class ChatReplyTest {
     }
 
     @Test
+    @DisplayName("a credentialed URL longer than any window is held back and masked")
+    void longUrlCredentialIsMaskedBeforeItIsAnnounced() {
+        var deltas = new ArrayList<String>();
+        var events = capturingEvents(deltas, new ArrayList<>(), new ArrayList<>());
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
+        var password = "s".repeat(600);
+        var url = "https://deploy:" + password + "@registry.example/pkg ";
+        reply.begin();
+
+        reply.accept(text(1, "see https://deploy:" + password.substring(0, 300)));
+        reply.accept(text(2, password.substring(300) + "@registry.example/pkg "));
+
+        var streamed = String.join("", deltas);
+        var stored = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
+        assertAll(
+                () -> assertFalse(streamed.contains(password),
+                        "no announcement should carry the raw password"),
+                () -> assertFalse(stored.text().contains(password),
+                        "the stored turn should not carry the raw password"),
+                () -> assertTrue(stored.text().contains(SecretRedactor.REDACTED),
+                        "the stored turn should carry the masked URL"));
+    }
+
+    @Test
     @DisplayName("steps derived from the activity are message keys and never the model's words")
     void stepsAreMessageKeys() {
         var progress = new ArrayList<String>();
@@ -180,7 +201,7 @@ class ChatReplyTest {
         reply.submitted("done", "model-a");
 
         var stored = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
-        var expected = List.of(ChatReply.STEP_TOOL_CALL, ChatReply.STEP_TOOL_RESULT, ChatReply.STEP_FILE_CHANGED);
+        var expected = List.of("chat.step.tool_call", "chat.step.tool_result", "chat.step.file_changed");
         assertAll(
                 () -> assertEquals(expected, stored.steps(), "the steps should be the derived message keys"),
                 () -> assertEquals(expected, progress, "the progress should announce the same message keys"),
@@ -296,13 +317,46 @@ class ChatReplyTest {
                 .andReturn(new StopResult.Stopped());
         replay(stopPort);
 
-        reply.submitted("y".repeat(ChatReply.REPLY_BOUND_BYTES + 1), "model-a");
+        reply.submitted("y".repeat(64 * 1024 + 1), "model-a");
 
         verify(stopPort);
         var stored = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
         assertAll(
+                () -> assertEquals(ChatReply.REPLY_BOUND_BYTES, 64 * 1024,
+                        "the reply bound should be the contract sixty-four KiB"),
                 () -> assertEquals(Status.FAILED, stored.status(), "the oversized reply should fail"),
                 () -> assertEquals(Reason.TOO_LONG, stored.reason(), "the oversized reply should say too_long"));
+    }
+
+    @Test
+    @DisplayName("a submitted reply exactly at the bound is accepted")
+    void submittedAtTheBoundIsAccepted() {
+        var reply = new ChatReply(store, chat, createNiceMock(ChatReply.Events.class),
+                createNiceMock(ChatReplyStopPort.class), false);
+        reply.begin();
+        var exact = "z".repeat(64 * 1024);
+
+        reply.submitted(exact, "model-a");
+
+        var stored = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
+        assertAll(
+                () -> assertEquals(Status.ANSWERED, stored.status(), "the exact bound should be answered"),
+                () -> assertEquals(exact, stored.text(), "the exact bound should keep the whole reply"));
+    }
+
+    @Test
+    @DisplayName("a reference the role names is recorded on the reply turn")
+    void referenceIsRecordedOnTheTurn() {
+        ChatReply.Events events = createNiceMock(ChatReply.Events.class);
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
+        reply.begin();
+        var ref = new ChatTurn.Ref(ChatTurn.Ref.Kind.ACT, "pause", chat.subject().id(), null);
+
+        reply.referenced(ref);
+        reply.submitted("done", "model-a");
+
+        var stored = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
+        assertEquals(List.of(ref), stored.refs(), "the stored reply should carry the named reference");
     }
 
     @Test

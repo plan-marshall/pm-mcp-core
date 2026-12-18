@@ -4249,11 +4249,13 @@ Records, Chat Turn]).
 `archive/<plan_id>/chat` or `epics/<epic_id>/chat`) and names the file `turns-<chat_id>.jsonl` in that directory, so a
 transcript and the chat record of its subject share the chat directory. `ChatTranscriptStore` takes the per-project
 machine store root: `recordMessage` records the operator's message as its own plain turn before any reply starts and
-answers the existing turn when the same `client_turn_id` repeats (recording nothing); `startReply` creates the
-streaming reply turn or reuses the streaming turn of a restarted attempt and clears its text; `writeTurn` replaces a
-turn; `page` reads at most 50 turns older than a `before` cursor, newest page first, with the cursor of the next older
-page. Turn ids are monotonic within a chat (`t-0001`, `t-0002`, ...); each update rewrites the transcript atomically
-under the same per-file in-process lock and sibling `.lock` file as the chat record store.
+answers the existing turn when the same `client_turn_id` repeats (recording nothing); `startReply` creates a new
+streaming reply turn and `restartReply` restarts that same attempt's streaming turn clearing its text and steps;
+`writeTurn` replaces a turn; `page` reads at most 50 turns older than a `before` cursor, newest page first, with the
+cursor of the next older page, scanning the JSONL lines from the end so a newest page decodes only its bounded
+window. Turn ids are monotonic within a chat (`t-0001`, `t-0002`, ...); each update rewrites the transcript
+atomically under the same per-file in-process lock and sibling `.lock` file as the chat record store. A blank line in
+the transcript is refused as unreadable.
 
 Tested by `ChatTurnCodecTest` (every member round-trips, malformed documents and record rules refused),
 `ChatTurnSchemaParityTest` (schema parity and the message, reply, untrusted and reason conditionals),
