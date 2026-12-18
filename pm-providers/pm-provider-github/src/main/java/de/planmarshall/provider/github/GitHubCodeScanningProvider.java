@@ -43,6 +43,8 @@ import de.planmarshall.core.findings.TransmitOutcome;
 import de.planmarshall.core.findings.TransmitReason;
 import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.CiProvider;
+import de.planmarshall.provider.ci.PullRequestObservation;
+import de.planmarshall.provider.ci.PullRequestRef;
 import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.http.Result;
 
@@ -52,12 +54,17 @@ import de.planmarshall.provider.http.Result;
  * names; it never runs a tool and never answers {@code not_run}.
  * <p>
  * A configured tool that uploaded no analysis of the head commit is never read as clean: while the head's CI is not
- * complete the status is {@code running}; once {@code ci.checks} reports the head's CI complete (a complete read whose
- * checks all completed) the status is {@code undecidable}, naming the tool in the analysis result's provider-owned
- * {@code analysis_ref} identifier. An analysis that reports errors, and a repository whose code scanning is not
- * enabled, are {@code undecidable} too. The issues are the open alerts of the configured tools on the pull request
- * whose first instance lies on the pull request; an alert whose first instance is on the base branch and an alert of
- * an unconfigured tool are not issues.
+ * complete — including a complete check read that holds no check at all, the checks of the head not being registered
+ * yet — the status is {@code running}; once {@code ci.checks} reports the head's CI complete (a complete read that
+ * holds at least one check and whose checks all completed) the status is {@code undecidable}, naming the tool in the
+ * analysis result's provider-owned {@code analysis_ref} identifier. An analysis whose tool is not the configured tool
+ * is not that tool's report. An analysis that reports errors, and a repository whose code scanning is not enabled, are
+ * {@code undecidable} too. The issues are the open alerts of the configured tools that are no base-branch alert: an
+ * alert is excluded as the base branch's only when at least one instance, read completely, lies on the base branch's
+ * reference (the observation's {@code baseBranch}); an alert with no instance on the base reference stays a finding of
+ * the pull request whatever its first instance, and an alert of an unconfigured tool is no issue. An open configured
+ * alert whose complete instances read is empty marks the issue read incomplete, so the status is never {@code passed}
+ * while such an alert exists.
  * <p>
  * As a {@link FindingResponder} under the same key, the adapter transmits a {@code SUPPRESS} disposition as a GitHub
  * code scanning alert dismissal carrying the plan id and the reason; a finding the repository already has on its base
@@ -105,7 +112,8 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
      * @param reader     the GitHub client authenticated for {@link GitHubOperation#CODE_SCANNING_READ}
      * @param writer     the GitHub client authenticated with the user access token for the dismissal
      *                   ({@link GitHubOperation#CODE_SCANNING_DISMISS})
-     * @param ci         the CI provider of the module, the source of the head's {@code ci.checks} read
+     * @param ci         the CI provider of the module, the source of the head's {@code ci.checks} read and of the
+     *                   pull request observation ({@code prObserve}) that names the base branch reference
      * @param planId     the id of the plan the dismissal comment names, non-blank
      * @param clock      the clock of the observation and finding creation instants
      * @throws NullPointerException     if an argument is {@code null}
@@ -190,7 +198,7 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
             List<CodeScanningAlert.Analysis> analyses) {
         boolean headSeen = false;
         for (CodeScanningAlert.Analysis analysis : analyses) {
-            if (!analysis.commitSha().equals(target.commitSha())) {
+            if (!tool.equals(analysis.tool()) || !analysis.commitSha().equals(target.commitSha())) {
                 continue;
             }
             headSeen = true;
@@ -265,7 +273,7 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
     }
 
     private static boolean ciComplete(CheckRuns runs) {
-        return runs.completeness().complete()
+        return runs.completeness().complete() && !runs.checks().isEmpty()
                 && runs.checks().stream().allMatch(check -> check.state() == CheckRuns.State.COMPLETED);
     }
 
@@ -308,27 +316,69 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
             return new IssueNotEnabled();
         }
         var availableAlerts = (CodeScanningRead.Available<List<CodeScanningAlert>>) alertsRead.value();
+        Result<String> baseRead = baseBranchReference(prNumber, availableAlerts.value(), configured);
+        if (!baseRead.isOk()) {
+            return new IssueFailure(outcomeOf(baseRead));
+        }
+        String baseRef = Objects.requireNonNull(baseRead.value());
         boolean complete = availableAlerts.complete();
         var findings = new ArrayList<Finding>();
         for (CodeScanningAlert alert : availableAlerts.value()) {
             if (!configured.contains(alert.tool())) {
                 continue;
             }
-            Result<CodeScanningRead> instancesRead = reader.codeScanningAlertInstances(repository.ownerOrPath(),
-                    repository.name(), alert.number());
-            if (!instancesRead.isOk()) {
-                return new IssueFailure(outcomeOf(instancesRead));
+            AlertRead read = readAlert(alert, baseRef, prNumber);
+            if (read instanceof AlertFailure(var failure)) {
+                return failure;
             }
-            if (instancesRead.value() instanceof CodeScanningRead.NotEnabled) {
-                return new IssueNotEnabled();
-            }
-            var instances = (CodeScanningRead.Available<List<CodeScanningAlert.Instance>>) instancesRead.value();
-            complete = complete && instances.complete();
-            if (!instances.value().isEmpty() && onPullRequest(instances.value().getFirst(), prNumber)) {
-                findings.add(findingOf(alert, prNumber));
+            if (read instanceof AlertFound(var alertComplete, var finding)) {
+                complete = complete && alertComplete;
+                findings.add(finding);
+            } else if (read instanceof AlertSkipped(var alertComplete)) {
+                complete = complete && alertComplete;
             }
         }
         return new IssueOk(List.copyOf(findings), complete ? Completeness.COMPLETE : Completeness.INCOMPLETE);
+    }
+
+    private sealed interface AlertRead permits AlertFound, AlertSkipped, AlertFailure {
+    }
+
+    private record AlertFound(boolean complete, Finding finding) implements AlertRead {
+    }
+
+    private record AlertSkipped(boolean complete) implements AlertRead {
+    }
+
+    private record AlertFailure(IssueAnswer failure) implements AlertRead {
+    }
+
+    private AlertRead readAlert(CodeScanningAlert alert, String baseRef, int prNumber) {
+        Result<CodeScanningRead> instancesRead = reader.codeScanningAlertInstances(repository.ownerOrPath(),
+                repository.name(), alert.number());
+        if (!instancesRead.isOk()) {
+            return new AlertFailure(new IssueFailure(outcomeOf(instancesRead)));
+        }
+        if (instancesRead.value() instanceof CodeScanningRead.NotEnabled) {
+            return new AlertFailure(new IssueNotEnabled());
+        }
+        var instances = (CodeScanningRead.Available<List<CodeScanningAlert.Instance>>) instancesRead.value();
+        boolean complete = instances.complete() && !instances.value().isEmpty();
+        boolean liesOnBase = instances.complete()
+                && instances.value().stream().anyMatch(instance -> baseRef.equals(instance.ref()));
+        return liesOnBase ? new AlertSkipped(complete) : new AlertFound(complete, findingOf(alert, prNumber));
+    }
+
+    private Result<String> baseBranchReference(int prNumber, List<CodeScanningAlert> alerts, Set<String> configured) {
+        if (alerts.stream().noneMatch(alert -> configured.contains(alert.tool()))) {
+            return Result.ok("");
+        }
+        Result<PullRequestObservation> observation = ci.prObserve(new PullRequestRef(repository, prNumber));
+        if (!observation.isOk()) {
+            return observation.asFailure();
+        }
+        String baseBranch = Objects.requireNonNull(observation.value()).baseBranch();
+        return Result.ok("refs/heads/" + baseBranch);
     }
 
     private Finding findingOf(CodeScanningAlert alert, int prNumber) {
@@ -398,8 +448,10 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
     /**
      * Transmits the disposition of one finding on the provider and answers its transmission outcome. Only a
      * {@link Disposition#SUPPRESS} with a transmittable {@link SuppressReason} is sent, as a dismissal of the alert
-     * after re-reading its instances: an alert whose first instance does not lie on the finding's pull request, an
-     * incomplete or failed instances read, and a refused dismissal are never a success.
+     * after re-reading its instances: a dismissal is sent only when every instance of a complete, non-empty instances
+     * read lies on the finding's pull request ({@code refs/pull/<n>/merge} or {@code refs/pull/<n>/head}); an alert
+     * with any instance off the pull request, an empty or incomplete or failed instances read, and a refused
+     * dismissal are never a success.
      *
      * @param finding     the finding to answer
      * @param disposition the disposition of triage
@@ -450,7 +502,8 @@ public final class GitHubCodeScanningProvider implements CodeAnalysisProvider, F
         if (!instances.complete()) {
             return new Dismissal(TransmitOutcome.NOT_SENT, TransmitReason.PROVIDER_UNREACHABLE);
         }
-        if (instances.value().isEmpty() || !onPullRequest(instances.value().getFirst(), ref.prNumber())) {
+        if (instances.value().isEmpty()
+                || instances.value().stream().anyMatch(instance -> !onPullRequest(instance, ref.prNumber()))) {
             return new Dismissal(TransmitOutcome.NOT_SENT, TransmitReason.BELONGS_TO_OTHER_PR);
         }
         Result<Boolean> written = writer.dismissCodeScanningAlert(repository.ownerOrPath(), repository.name(),

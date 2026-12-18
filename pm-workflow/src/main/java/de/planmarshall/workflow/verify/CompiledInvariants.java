@@ -36,6 +36,7 @@ import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.SourceLocation;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
+import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
 import de.planmarshall.workflow.finalize.PipelineViolation;
@@ -202,28 +203,89 @@ public final class CompiledInvariants {
     public List<InvariantViolation> check(WorkflowDefinition unit, Collection<WorkflowDefinition> callable,
             VerificationResult rules, List<PipelineViolation> pipeline, @Nullable String lane) {
         Objects.requireNonNull(unit, "unit");
+        var reference = defaultUnits.get(unit.id());
+        if (reference == null) {
+            return noReference(unit, rules);
+        }
+        return check(unit, reference, callable, rules, pipeline, lane);
+    }
+
+    /**
+     * Checks one unit against the invariants that apply to it, using an explicit reference unit instead of the
+     * default unit of the same identifier: a composed recipe instance is checked against the recipe template it is
+     * composed from, which is no default unit of the plan.
+     *
+     * @param unit      the unit under check
+     * @param reference the reference unit the invariants compare with
+     * @param callable  the sub-workflows a call of the unit or of a reachable unit may enter
+     * @param rules     the result of {@link WorkflowValidator} for the unit
+     * @param pipeline  the violations of the finalize pipeline validator over the project's roster
+     * @param lane      the wire name of the plan's lane; {@code null} where the lane is unknown
+     * @return every violation, ordered by the declaration order of its state, violations of the unit as a whole after
+     *         every state, and within a state by invariant; empty when the unit satisfies every invariant
+     * @throws NullPointerException if the unit, the reference, the callable units, the rules or the pipeline is
+     *                              {@code null}
+     */
+    public List<InvariantViolation> check(WorkflowDefinition unit, WorkflowDefinition reference,
+            Collection<WorkflowDefinition> callable, VerificationResult rules, List<PipelineViolation> pipeline,
+            @Nullable String lane) {
+        Objects.requireNonNull(unit, "unit");
+        Objects.requireNonNull(reference, "reference");
         Objects.requireNonNull(callable, "callable");
         Objects.requireNonNull(rules, "rules");
         Objects.requireNonNull(pipeline, "pipeline");
-        var reference = defaultUnits.get(unit.id());
-        if (reference == null) {
-            var found = new ArrayList<>(ruleViolations(unit, rules));
-            found.add(InvariantViolation.builder()
-                    .id(InvariantId.INV_GEN_1)
-                    .stateId(unit.id())
-                    .location(unit.location())
-                    .message("there is no default unit '%s' to compare the unit with".formatted(unit.id()))
-                    .build());
-            return ordered(unit, found);
-        }
         var context = new Context(unit, reference, defaultUnits, callable, rules, List.copyOf(pipeline), registry,
                 defaultRoster, subject, lane);
         for (var id : InvariantId.values()) {
-            if (id.appliesTo(unit.id())) {
+            if (applies(id, unit, reference, context)) {
                 CHECKS.get(id).run(context);
             }
         }
         return context.ordered();
+    }
+
+    private static boolean applies(InvariantId id, WorkflowDefinition unit, WorkflowDefinition reference,
+            Context context) {
+        if (reference.id().equals(unit.id())) {
+            return id.appliesTo(unit.id());
+        }
+        if (reference.frontmatter().type() != UnitType.RECIPE) {
+            return id.appliesTo(reference.id());
+        }
+        if (!id.appliesTo(unit.id())) {
+            return false;
+        }
+        if (id == InvariantId.INV_EXEC_2 || id == InvariantId.INV_FIN_4) {
+            return true;
+        }
+        var expanded = context.expandedUnits().keySet();
+        var phaseBound = false;
+        for (var pattern : id.units()) {
+            if (InvariantId.ALL_UNITS.equals(pattern) || InvariantId.PLAN_UNIT.equals(pattern)) {
+                continue;
+            }
+            phaseBound = true;
+            if (pattern.endsWith(".*")) {
+                var prefix = pattern.substring(0, pattern.length() - 1);
+                if (expanded.stream().anyMatch(unitId -> unitId.startsWith(prefix))) {
+                    return true;
+                }
+            } else if (expanded.contains(pattern)) {
+                return true;
+            }
+        }
+        return !phaseBound;
+    }
+
+    private static List<InvariantViolation> noReference(WorkflowDefinition unit, VerificationResult rules) {
+        var found = new ArrayList<>(ruleViolations(unit, rules));
+        found.add(InvariantViolation.builder()
+                .id(InvariantId.INV_GEN_1)
+                .stateId(unit.id())
+                .location(unit.location())
+                .message("there is no default unit '%s' to compare the unit with".formatted(unit.id()))
+                .build());
+        return ordered(unit, found);
     }
 
     /**
@@ -409,10 +471,13 @@ public final class CompiledInvariants {
             callable.forEach(definition -> unitCatalog.put(definition.id(), definition));
             unitCatalog.put(unit.id(), unit);
             var referenceCatalog = new LinkedHashMap<>(defaults);
+            callable.forEach(definition -> referenceCatalog.putIfAbsent(definition.id(), definition));
             referenceCatalog.put(reference.id(), reference);
             this.expansion = expands(unit.id()) ? CallGraphExpansion.of(unit, unitCatalog)
                     : CallGraphExpansion.single(unit);
-            this.referenceExpansion = expands(reference.id()) ? CallGraphExpansion.of(reference, referenceCatalog)
+            this.referenceExpansion = Phase.PLAN_UNIT.equals(reference.id())
+                    || reference.frontmatter().type() == UnitType.RECIPE
+                    ? CallGraphExpansion.of(reference, referenceCatalog)
                     : CallGraphExpansion.single(reference);
             this.graph = expansion.graph();
             this.referenceGraph = referenceExpansion.graph();

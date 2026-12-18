@@ -49,6 +49,7 @@ public record UnitReference(String unit, @Nullable String file, String digest, U
     static String wireName(UnitOrigin origin) {
         return switch (origin) {
             case DEFAULT -> "default";
+            case MACHINE -> "machine";
             case PROJECT -> "project";
         };
     }

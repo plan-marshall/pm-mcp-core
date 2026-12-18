@@ -17,14 +17,41 @@ recorded response shows them, and a missed phrase classifies those cases as `blo
 The observation document (`pull-request-observation.graphql`) selects `reviewDecision` on the pull request and the head
 commit's `statusCheckRollup { state }` through `commits(last: 1)`, read into
 `ObservationPayload.reviewDecision()` and `ObservationPayload.statusCheckRollupState()`. Both are nullable: an answer
-that lacks one reads it as absent, never as a default class. `GitHubOperation.PULL_REQUEST_READ` carries `checks: read`
-and `statuses: read` so the head check rollup is readable by the same observation credential; the specification's App
-permission list already names both.
+that lacks one reads it as absent, never as a default class.
 
-Inside the single follow-up read, a `BLOCKED` merge state is classified: a `REVIEW_REQUIRED` review decision is
-`review_required`; a `PENDING` or `EXPECTED` rollup state is `checks_pending`; a `FAILURE` or `ERROR` rollup state is
-`checks_failed`; a `BLOCKED` state with neither is `blocked`. `UNSTABLE` stays `checks_failed`, `HAS_HOOKS` stays
+*The widened permission, recorded.* `GitHubOperation.PULL_REQUEST_READ` carries `checks: read` and `statuses: read`
+beside `pull_requests: read`, `contents: read` and `metadata: read`, so the observation's `statusCheckRollup` (its state
+and required-check contexts) is readable by the same credential that reads the pull request; `reviewDecision` is a
+pull-request field under `pull_requests: read` (PLAN-PV-18 deliverable 3).
+A token without both permissions fails `ci.pr-observe` and every follow-up read that uses `PULL_REQUEST_READ` — not
+only the refusal reading: the operation's read set is fixed per operation, so the failure hits the observation itself
+and the merge/enqueue follow-up reads alike. A GitHub App installation carries both permissions (`checks: read`,
+`statuses: read`) in the App's repository permission list; a token credential needs both for the observation. Whether
+to read the review decision and the check rollup in a request of their own so that a missing permission degrades only
+the refusal reading is an OPEN design choice and is NOT decided here (the split costs a second read on every refusal
+and is deferred to a later plan).
+
+The document also selects the check rollup's contexts (`contexts(first: 100)` with `pageInfo { hasNextPage }`) and each
+context's `isRequired(pullRequestNumber: $number)` flag on the `CheckRun` and `StatusContext` inline fragments, read into
+`ObservationPayload.requiredCheckPending()` and `ObservationPayload.requiredCheckFailed()`. A source that does not
+name every check's required flag — absent contexts, a truncated page (`hasNextPage: true`), a node without
+`isRequired`, a context kind the read does not know, a required check without its status, or a completed required
+check without its conclusion — reads both as `null`, never as a guessed value (PLAN-PV-18 deliverable 6).
+
+Inside the single follow-up read, a `BLOCKED` merge state is classified from the required checks of the head, never from
+the aggregate rollup state alone: a `REVIEW_REQUIRED` review decision is `review_required`; `checks_pending` only when a
+REQUIRED check of the head is pending or expected (`CheckRun` not `COMPLETED`, or `StatusContext` `PENDING`/`EXPECTED`);
+`checks_failed` only when a REQUIRED check failed or errored (`CheckRun` `COMPLETED` with `FAILURE`, `TIMED_OUT` or
+`STARTUP_FAILURE`, or `StatusContext` `FAILURE`/`ERROR`); anything else — a pending or failing check that is not
+required, no required check at all, or a source that does not name the required checks — is `blocked`, so a non-required
+check no longer masks another blocker (a merge-queue requirement, code-owner approval, an unresolved conversation, a
+missing signature). The review decision keeps its precedence. `UNSTABLE` stays `checks_failed`, `HAS_HOOKS` stays
 `blocked`, and the table rows stay the fast path before the read.
+
+*Recorded assumption.* The `isRequired(pullRequestNumber: $number)` field on `CheckRun` and `StatusContext` is taken from
+GitHub's GraphQL schema; no live response is recorded in this repository. The watch L3-1 of PLAN-PV-16 (the refusal
+classification rests on a required flag the observation did not read) is thereby retired except for the recorded live
+response of the required flag, which stays owed to the assembly's live run in `plan-marshall-mcp`.
 
 `queue_required` stays the table row's only source: the observation read makes no branch-rules request, so the one-read
 rule of ADR `provider-ci/017` holds.
@@ -39,14 +66,22 @@ rule of ADR `provider-ci/017` holds.
 
 == Consequences
 
-* Each observation answer is read into two extra nullable fields; the consumer-visible members of `ci.pr-observe` are
-  unchanged and never read the new fields.
-* A missing `reviewDecision` and a missing `statusCheckRollup` state are absent, and a `BLOCKED` state with neither is
-  `blocked`, never a pending class.
+* Each observation answer is read into extra nullable fields (`reviewDecision`, `statusCheckRollupState`,
+  `requiredCheckPending` and `requiredCheckFailed`); the consumer-visible members of `ci.pr-observe` are unchanged and
+  never read the new fields.
+* A missing `reviewDecision`, a missing `statusCheckRollup` state and a source that does not name the required checks
+  leave the BLOCKED classification `blocked`, never a pending or failing class; only a required check's own pending,
+  expected, failed or errored state names `checks_pending` or `checks_failed`.
 * A GraphQL answer lacking either member does not fail the observation; only the state, base ref and head commit are
   required.
+* A credential without `checks: read` or `statuses: read` fails `ci.pr-observe` and every follow-up read using
+  `PULL_REQUEST_READ`, not only the refusal reading; the App installation permission list already carries both. The
+  pinned document selection is proved by `GitHubClientTest.ObservationReads#observationDocumentPinsReviewDecisionAndRollup`
+  (deleting any selection turns the test red). Amended by PLAN-PV-18 deliverable 3 and deliverable 6; the BLOCKED
+  classification is proved by `GitHubCiProviderTest` (a required pending or failing check, a non-required pending or
+  failing check, no required check and a source not naming the required checks).
 
 == Source
 
-PLAN-PV-16 (epic `pm-mcp-core-providers`), deliverable 2; `GitHubCiProvider.refusalOf`,
-`GitHubClient.pullRequestObservation`, `pull-request-observation.graphql`.
+PLAN-PV-16 (epic `pm-mcp-core-providers`), deliverable 2; PLAN-PV-18 deliverable 6; `GitHubCiProvider.refusalOf`,
+`GitHubCiProvider.blockedRefusal`, `GitHubClient.pullRequestObservation`, `pull-request-observation.graphql`.

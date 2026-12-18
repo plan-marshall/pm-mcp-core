@@ -16,16 +16,18 @@ carries the completeness rule.
 == Decision
 
 `GitHubCodeScanningProvider.status` reads the analyses of the head commit for every configured tool through
-`GitHubClient.codeScanningAnalyses`. An analysis that reports errors, and a repository whose code scanning is not
-enabled (`CodeScanningRead.NotEnabled`), answer `undecidable`; the provider uses the analysis result's provider-owned
-`analysis_ref` identifier to name the errored or missing tool (`analysis-errors:<tool>`,
+`GitHubClient.codeScanningAnalyses`. An analysis counts as a tool's report only when its `tool` names that configured
+tool; an analysis of another tool is ignored. An analysis that reports errors, and a repository whose code scanning is
+not enabled (`CodeScanningRead.NotEnabled`), answer `undecidable`; the provider uses the analysis result's
+provider-owned `analysis_ref` identifier to name the errored or missing tool (`analysis-errors:<tool>`,
 `missing-analysis:<tools>`), because the closed `AnalysisResult` carries no reason member of its own. A tool with no
-analysis of the head commit keeps the status `running` until `CiProvider.checks` answers a complete read whose checks
-all completed; a read that is incomplete or incomplete by its own completeness value is never CI complete. Once the
-head's CI completed, the missing tool makes the status `undecidable`, never `passed`. The provider never answers
-`not_run`. When every tool has a head analysis and the issue read is complete, an open issue of `analysis.issues` makes
-the status `findings` with a measured count, and a zero count makes it `passed`; an incomplete issue read is
-`undecidable`.
+analysis of the head commit keeps the status `running` until `CiProvider.checks` answers a complete read that holds at
+least one check and whose checks all completed; a read that is incomplete, incomplete by its own completeness value,
+or a complete read holding no check at all (the head's checks are not registered yet right after the push) is never
+CI complete. Once CI is complete with checks present, the missing tool makes the status `undecidable`, never `passed`.
+The provider never answers `not_run`. When every tool has a head analysis and the issue read is complete, an open
+issue of `analysis.issues` makes the status `findings` with a measured count, and a zero count makes it `passed`; an
+incomplete issue read is `undecidable`.
 
 == Alternatives Considered
 
@@ -39,7 +41,10 @@ the status `findings` with a measured count, and a zero count makes it `passed`;
 == Consequences
 
 A missing upload by one configured tool blocks a green analysis status with a named marker in `analysis_ref`; a
-failed check read is a transport outcome of the call, never a silent pass.
+failed check read is a transport outcome of the call, never a silent pass. A complete check read without a check is
+the not-yet-registered head, not a completed CI, so it keeps the status `running` rather than deciding `undecidable`;
+a foreign tool's analysis never stands in for the configured tool's missing upload. Amended by PLAN-PV-18
+deliverable 1.
 
 == Source
 

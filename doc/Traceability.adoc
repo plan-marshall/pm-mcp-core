@@ -697,7 +697,7 @@ link:../pm-providers/pm-provider-github/doc/adr/provider-github/005-the-base-bra
 link:../pm-providers/pm-provider-github/doc/adr/provider-github/006-the-rule-id-carrier-is-the-findings-rule-id-member.adoc[ADR provider-github/006],
 link:../pm-providers/pm-provider-github/doc/adr/provider-github/007-the-dismissal-is-refused-unless-the-first-instance-is-on-the-pull-request.adoc[ADR provider-github/007],
 link:../pm-core/doc/developer/core-config.adoc#_the_github_code_scanning_integration_key[`core.config` Developer Guide § The GitHub Code Scanning Integration Key],
-link:../pm-core/doc/adr/core-config/014-the-github-code-scanning-key-is-an-integration.adoc[ADR core-config/014]
+link:../pm-core/doc/adr/core-config/015-the-github-code-scanning-key-is-an-integration.adoc[ADR core-config/015]
 
 [#PM-WF-10]
 === PM-WF-10: Phase 1–4 Planning Invariants, Lane Ratchet & Artifact Gates
@@ -943,7 +943,8 @@ bound to the expected head SHA, the closed `MergeOutcome` whose `accepted`, `enq
 project key `merge_method`, the queue membership's finding with its completeness, the closed `MergeRefusal` of the twelve
 members with its status-and-text table per forge and its one follow-up read on an ambiguous refusal, the GitHub
 enqueue's moved head read from the observation's head comparison beside the marker fast path and the GitHub `BLOCKED`
-merge state read from the review decision and head check rollup, GitLab's `422` classified from the merge request's
+merge state read from the review decision and the required checks of the head check rollup (each context's
+`isRequired(pullRequestNumber:)` flag), GitLab's `422` classified from the merge request's
 `detailed_merge_status` with no table row, the GitHub merge
 through `PUT /repos/{owner}/{repo}/pulls/{n}/merge` with `MERGE` and the merge-queue entries through the GraphQL
 `mergeQueue` document with `MERGE_QUEUE_READ`, and the GitLab merge bound to the project's derived fact
@@ -1955,6 +1956,45 @@ from the sleep span inside a wait, the archived plan, the unended, absent, fault
 
 Documentation: link:../pm-workflow/doc/developer/workflow-report.adoc[Operator Reports and the Completion Report Developer
 Guide], link:../pm-workflow/doc/adr/workflow-report/001-the-report-views-live-in-workflow.adoc[ADR workflow-report/001]
+
+[#PM-WF-22]
+=== PM-WF-22: Designing a Process
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-22[PM-WF-22]
+
+Implementation (the machine level of the designable workflow units and their level resolution: the `MACHINE` origin,
+the machine unit store and loader, the one unit resolver over project, machine and compiled levels, the deferral of an
+absent copy, the machine origin in the instance header and the configuration rows with the level in force; the recipe
+places in the recipe registry; the composition accepting a recipe unit as the plan's root, its empty harvest and the
+no-route verifier rule; the recipe start logic and creation hand-over port. Not implemented here: the designable set,
+the validation and dry-run, the catalogue, placing and removing, the short landing, the designer endpoints and the
+content of the built-in units and recipes):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitResolver.java[UnitResolver],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/MachineUnitLoader.java[MachineUnitLoader],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProjectUnitLoader.java[ProjectUnitLoader],
+link:../pm-core/src/main/java/de/planmarshall/core/store/MachineUnitStore.java[MachineUnitStore],
+link:../pm-core/src/main/java/de/planmarshall/core/recipe/RecipeRegistry.java[RecipeRegistry],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java[PlanInstanceComposer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/RecipeStart.java[RecipeStart],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/RecipePlanCreationPort.java[RecipePlanCreationPort]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitResolverTest.java[UnitResolverTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/MachineUnitLoaderTest.java[MachineUnitLoaderTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/ProjectUnitLoaderTest.java[ProjectUnitLoaderTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/MachineOriginHeaderTest.java[MachineOriginHeaderTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/RecipeCompositionTest.java[RecipeCompositionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/RecipeRouteRefusalTest.java[RecipeRouteRefusalTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/RecipeStartTest.java[RecipeStartTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/MachineUnitStoreTest.java[MachineUnitStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/recipe/RecipeRegistryTest.java[RecipeRegistryTest]
+
+Documentation: link:../pm-core/doc/developer/core-recipe.adoc[Recipes Developer Guide],
+link:../pm-workflow/doc/developer/workflow-unit.adoc#_the_levels_and_the_unit_resolver[Workflow Units Developer Guide § The Levels and the Unit Resolver],
+link:../pm-workflow/doc/developer/workflow-plan.adoc#_a_recipes_plan_instance[Plan Instance Developer Guide § A Recipe's Plan Instance],
+link:../pm-workflow/doc/developer/workflow-primitive.adoc#_the_recipe_start[Workflow Primitive Developer Guide § The Recipe Start],
+link:../pm-workflow/doc/adr/workflow-unit/012-the-unit-resolves-by-level-in-loader-and-composition.adoc[ADR workflow-unit/012],
+link:../pm-workflow/doc/adr/workflow-plan/035-the-composition-accepts-a-recipe-unit-as-its-root.adoc[ADR workflow-plan/035],
+link:../pm-workflow/doc/adr/workflow-primitive/002-the-recipe-start-validates-parameters-and-hands-creation-over.adoc[ADR workflow-primitive/002]
 
 [#PM-WF-23]
 === PM-WF-23: Operator Acts on Plans and Epics
@@ -5011,8 +5051,11 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/SimplifyStep
 Documentation (the simplify step): link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_simplify_step[Finalize Pipeline Developer Guide § The Simplify Step],
 link:../pm-workflow/doc/adr/workflow-finalize/004-clone-candidates-are-evidence-never-findings.adoc[ADR workflow-finalize/004]
 
-Implementation (the project-owned units and the compiled invariants: the loader of the default units from a classpath root the assembly names, each unit loaded on its own — the plan unit calling its seven phase sub-workflows and the land lane, never a merged tree — and the loader of a project's units from `.marshall/config/`, which confines every path, bounds every unit file at 1048576 bytes, refuses an author equal to the reserved one after NFKC normalisation, removal of its format characters, stripping and case folding, refuses another DSL format, verifies Rules 1-12, the declarations within their compiled bounds, the finalize pipeline over the project roster, the thirty compiled invariants against the default unit of the same id (among them the remediation invariants over the six remediation units, without a spend unit, and `INV-FIN-5`, which checks only that every path to the merge passes `finalize.merge-gate`), the invariants of a composed plan over the call-resolved graph of its calls, and the binding of the project steps, and returns every verified unit or every finding with file and line, refusing the lifecycle with `config_invalid` and never falling back to a default unit; the finalize step descriptor and the validator of the pipeline rules; the parts of `INV-GEN-2`, `INV-GEN-4` and `INV-REM-6` that need runtime facts, the `work_performed` clause of the validator's rule 6, its rule 7, the write-time refusal of its rule 8, the reading of `workflow.json` and the enrolment for the project steps, and the check of the shipped default units are not implemented yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/DefaultUnitLoader.java[DefaultUnitLoader],
+Implementation (the project-owned units and the compiled invariants: the loader of the default units from a classpath root the assembly names, each unit loaded on its own — the plan unit calling its seven phase sub-workflows and the land lane, never a merged tree — and the loader of a project's units from `.marshall/config/` and of the machine's units from `<PM_MCP_BASE>/workflows/` through the confined machine store, which confines every path, bounds every unit file at 1048576 bytes, refuses an author equal to the reserved one after NFKC normalisation, removal of its format characters, stripping and case folding, refuses another DSL format, verifies Rules 1-12, the declarations within their compiled bounds, the finalize pipeline over the project roster, the thirty compiled invariants against the default unit of the same id (among them the remediation invariants over the six remediation units, without a spend unit, and `INV-FIN-5`, which checks only that every path to the merge passes `finalize.merge-gate`), the invariants of a composed plan over the call-resolved graph of its calls, and the binding of the project steps, and returns every verified unit or every finding with file and line, refusing the lifecycle with `config_invalid` and never falling back to a default unit; the finalize step descriptor and the validator of the pipeline rules; the parts of `INV-GEN-2`, `INV-GEN-4` and `INV-REM-6` that need runtime facts, the `work_performed` clause of the validator's rule 6, its rule 7, the write-time refusal of its rule 8, the reading of `workflow.json` and the enrolment for the project steps, and the check of the shipped default units are not implemented yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/DefaultUnitLoader.java[DefaultUnitLoader],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProjectUnitLoader.java[ProjectUnitLoader],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/MachineUnitLoader.java[MachineUnitLoader],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitResolver.java[UnitResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/store/MachineUnitStore.java[MachineUnitStore],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitFinding.java[UnitFinding],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitLoadResult.java[UnitLoadResult],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/InvariantId.java[InvariantId],
@@ -5026,13 +5069,15 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/PipelineRule
 
 Verified by (the project-owned units and the compiled invariants): link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/DefaultUnitLoaderTest.java[DefaultUnitLoaderTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/ProjectUnitLoaderTest.java[ProjectUnitLoaderTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/MachineUnitLoaderTest.java[MachineUnitLoaderTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitResolverTest.java[UnitResolverTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/ProjectStepBindingTest.java[ProjectStepBindingTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvariantsTest.java[CompiledInvariantsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/DeclarationBoundsTest.java[DeclarationBoundsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/FinalizePipelineValidatorTest.java[FinalizePipelineValidatorTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/FinalizeStepDescriptorTest.java[FinalizeStepDescriptorTest]
 
-Implementation (the plan instance of the fifth statement and its rendering of the sixth, as far as the library module `pm-workflow` carries them: the instance header with its canonical JSON line and the check of every constraint of the schema it implements; the shipped composition rule file with its revision and digest, and the evaluator of its rules over the plan facts and the effective configuration, each prune with its reason and source fact; the composer, which prunes and binds the merged plan template by the rules and the waivers in force, applies the position rule, verifies each version against Rules 1-12, the finalize pipeline, the compiled invariants and the header schema, and refuses a failing version as a value while the version in force stays; the store that writes each version once as `instance/plan.v<N>.pmwf`, one line of `instance/composition.jsonl` per composition attempt, and the text of each bound sub-unit once per digest as `mcp/units/<digest>.pmwf`, all through the plan's scope transaction; the rendering of an instance as a Mermaid diagram, AsciiDoc tables and a terminal table with the active state, the pruned elements with their reason and the waived gates with their waiver id; and the instance of a plan unit made of phase sub-workflows as the set of files the specification states: one composed file per phase sub-workflow and bound axis variant a kept call reaches, named by the header by digest and written with the plan unit's file in the composing transaction, a pruned call composing no file, with the position rule and the header-schema check over the set; the composition of a version on each event — a server event in the transaction that enters its target state, an operator or configuration event in force from the next transition — with the engine running the version in force's composed files and stored sub-unit texts, `instance_version` as a field of the workflow state, the store writing only a version the composer returned as verified, Rules 13 and 14 at composition, and the instance resources of a version's text, the diagram of the version in force and its status. Not implemented yet: the wiring of the landing step states into the assembly's finalize composition (the merge itself is `LandingStepComposition`); the level `machine` of a unit in the header; the bindings of the resource URIs and of the plan's process resource, which are the assembly's in `plan-marshall-mcp`.): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceHeader.java[PlanInstanceHeader],
+Implementation (the plan instance of the fifth statement and its rendering of the sixth, as far as the library module `pm-workflow` carries them: the instance header with its canonical JSON line and the check of every constraint of the schema it implements; the shipped composition rule file with its revision and digest, and the evaluator of its rules over the plan facts and the effective configuration, each prune with its reason and source fact; the composer, which prunes and binds the merged plan template by the rules and the waivers in force, applies the position rule, verifies each version against Rules 1-12, the finalize pipeline, the compiled invariants and the header schema, and refuses a failing version as a value while the version in force stays; the store that writes each version once as `instance/plan.v<N>.pmwf`, one line of `instance/composition.jsonl` per composition attempt, and the text of each bound sub-unit once per digest as `mcp/units/<digest>.pmwf`, all through the plan's scope transaction; the rendering of an instance as a Mermaid diagram, AsciiDoc tables and a terminal table with the active state, the pruned elements with their reason and the waived gates with their waiver id; and the instance of a plan unit made of phase sub-workflows as the set of files the specification states: one composed file per phase sub-workflow and bound axis variant a kept call reaches, named by the header by digest and written with the plan unit's file in the composing transaction, a pruned call composing no file, with the position rule and the header-schema check over the set; the composition of a version on each event — a server event in the transaction that enters its target state, an operator or configuration event in force from the next transition — with the engine running the version in force's composed files and stored sub-unit texts, `instance_version` as a field of the workflow state, the store writing only a version the composer returned as verified, Rules 13 and 14 at composition, and the instance resources of a version's text, the diagram of the version in force and its status. Not implemented yet: the wiring of the landing step states into the assembly's finalize composition (the merge itself is `LandingStepComposition`); the bindings of the resource URIs and of the plan's process resource, which are the assembly's in `plan-marshall-mcp`.): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceHeader.java[PlanInstanceHeader],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/HeaderSchemaCheck.java[HeaderSchemaCheck],
 link:../pm-workflow/src/main/resources/de/planmarshall/workflow/plan/composition-rules.json[composition-rules.json],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionRules.java[CompositionRules],
@@ -5105,7 +5150,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/spi/OutcomeReasonTest.java[Ou
 link:../pm-core/src/test/java/de/planmarshall/core/spi/PrimitiveResultTest.java[PrimitiveResultTest],
 link:../pm-core/src/test/java/de/planmarshall/core/spi/SpiVocabularyTest.java[SpiVocabularyTest]
 
-Implementation (the unit frontmatter, the unit types and the interface of a unit, as far as the library module `pm-workflow` carries them: the frontmatter read by its own parser of the closed line subset, from the head of the source and without the body, refusing a control character, a format character, a line separator or a paragraph separator with its code point and line, within its compiled bounds, every refusal a value with file, line and column, and printed in the order of its field table so the round trip holds; the frontmatter inputs (`input` with `input_type`, `input_default`, `input_fallback`, `input_description`) and the reads (`reads_config`, `reads_fact`), checked against the registries the verifier is given; the six unit types; a unit with entries binds them and declares no start state; the verifier's interface rules and the check of the type against the scope and the interface; `INV-GEN-1` over the type, the entries, the exits, the inputs and the entry bindings; the refusal of a project unit larger than the compiled size bound and of one whose author equals `plan-marshall` after NFKC normalisation, removal of its format characters, stripping and case folding. Not implemented yet: the machine unit's type row and its residence, the machine level's author check and `INV-GEN-1`, and the frontmatter written by the designer): link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/UnitFrontmatterReader.java[UnitFrontmatterReader],
+Implementation (the unit frontmatter, the unit types and the interface of a unit, as far as the library module `pm-workflow` carries them: the frontmatter read by its own parser of the closed line subset, from the head of the source and without the body, refusing a control character, a format character, a line separator or a paragraph separator with its code point and line, within its compiled bounds, every refusal a value with file, line and column, and printed in the order of its field table so the round trip holds; the frontmatter inputs (`input` with `input_type`, `input_default`, `input_fallback`, `input_description`) and the reads (`reads_config`, `reads_fact`), checked against the registries the verifier is given; the six unit types; a unit with entries binds them and declares no start state; the verifier's interface rules and the check of the type against the scope and the interface; `INV-GEN-1` over the type, the entries, the exits, the inputs and the entry bindings; the refusal of a project unit larger than the compiled size bound and of one whose author equals `plan-marshall` after NFKC normalisation, removal of its format characters, stripping and case folding; the machine unit's type row and its residence, the machine level's author check and `INV-GEN-1`. Not implemented yet: the frontmatter written by the designer): link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/UnitFrontmatterReader.java[UnitFrontmatterReader],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/UnitFrontmatter.java[UnitFrontmatter],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/UnitType.java[UnitType],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowParser.java[WorkflowParser],
@@ -5603,6 +5648,34 @@ link:../pm-core/doc/adr/core-architecture/007-the-enrichment-file-is-closed-by-a
 Implementation watch (PM-EXT-3, the module-set guard of PM-WATCH-EXT-49): link:implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-49[Implementation Watch § PM-WATCH-EXT-49],
 covered by `ModuleDiscoveryReactorOnlyTest`.
 
+[#PM-EXT-4]
+=== PM-EXT-4: Recipes as Workflows
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-4[PM-EXT-4]
+
+Implementation (the recipe descriptor and its closed codec, the recipe registry over the compiled, machine and project
+sources with a project recipe replacing the machine recipe of its key, the recipe's workflow composed as the plan's
+root with the plan's shared phases, the empty-harvest composition and the recipe start's parameter validation,
+recipe plan id and creation hand-over port; the recipe workflow text, the built-ins and domain contents and the target
+harvesters stay owed to `plan-marshall-mcp`):
+link:../pm-core/src/main/java/de/planmarshall/core/recipe/RecipeDescriptor.java[RecipeDescriptor],
+link:../pm-core/src/main/java/de/planmarshall/core/recipe/RecipeDescriptorCodec.java[RecipeDescriptorCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/recipe/RecipeRegistry.java[RecipeRegistry],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/RecipePlanCreationPort.java[RecipePlanCreationPort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/RecipeStart.java[RecipeStart]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/recipe/RecipeDescriptorCodecTest.java[RecipeDescriptorCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/recipe/RecipeRegistryTest.java[RecipeRegistryTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/RecipeCompositionTest.java[RecipeCompositionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/RecipeStartTest.java[RecipeStartTest]
+
+Documentation: link:../pm-core/doc/developer/core-recipe.adoc[Recipes Developer Guide],
+link:../pm-workflow/doc/developer/workflow-plan.adoc#_a_recipes_plan_instance[Plan Instance Developer Guide § A Recipe's Plan Instance],
+link:../pm-workflow/doc/developer/workflow-primitive.adoc#_the_recipe_start[Workflow Primitive Developer Guide § The Recipe Start],
+link:../pm-core/doc/adr/core-recipe/001-the-recipe-descriptor-is-a-closed-record-over-its-schema.adoc[ADR core-recipe/001],
+link:../pm-core/doc/adr/core-recipe/002-the-recipe-registry-reads-three-fail-closed-sources.adoc[ADR core-recipe/002],
+link:../pm-workflow/doc/adr/workflow-plan/035-the-composition-accepts-a-recipe-unit-as-its-root.adoc[ADR workflow-plan/035]
+
 [#PM-EXT-6]
 === PM-EXT-6: Configuration Split by Owner Class (Team, Operator, Server State)
 
@@ -5706,7 +5779,7 @@ link:../pm-workflow/doc/adr/workflow-plan/031-the-plan-change-type-is-derived-fr
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-7[PM-EXT-7]
 
 Implementation (the plan instance of the seventh bullet, as far as the library module `pm-workflow` carries it: the
-instance header that names the inputs of a version by digest, the level `machine` of a unit not yet among them; a new
+instance header that names the inputs of a version by digest, the level `machine` of a unit among them; a new
 version composed only when it verifies and contains, per unit, the current `(unit, state)` and every `(unit, state)` of the call stack, and otherwise
 refused as a value while the version in force stays; each version written once, with one line of the composition log
 per attempt; a server event composed in the transaction that enters its target state, an operator or configuration
