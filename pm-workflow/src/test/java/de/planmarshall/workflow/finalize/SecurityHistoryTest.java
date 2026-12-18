@@ -328,33 +328,27 @@ class SecurityHistoryTest {
 
             assertAll(
                     () -> assertEquals(sha, valid.fixCommitText(), "a present commit is its text"),
-                    () -> assertTrue(valid.value().contains(":3"), "the rendered entry names the line"),
-                    () -> assertThrows(NullPointerException.class,
-                            () -> new Entry(null, file("App"), 3, planId(0), sha),
-                            "an entry needs a summary"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> new Entry(" ", file("App"), 3, planId(0), sha),
-                            "a blank summary is refused"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> new Entry(summary(1), file("App"), 0, planId(0), sha),
-                            "a line below one is refused"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> new Entry(summary(1), file("App"), 3, planId(0), "not-a-sha"),
-                            "a malformed fix commit is refused"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> new History(List.of(valid), 0, List.of()),
-                            "a total below the entry count is refused"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> new History(List.of(), 0, List.of(" ")),
-                            "a blank unreadable name is refused"),
-                    () -> assertThrows(NullPointerException.class,
-                            () -> SecurityHistory.read(null, createMock(ArchivedFindingsReader.class)),
-                            "a null footprint is refused"),
-                    () -> assertThrows(NullPointerException.class,
-                            () -> SecurityHistory.read(List.of(), null), "a null reader is refused"),
-                    () -> assertThrows(NullPointerException.class,
-                            () -> SecurityHistory.read(List.of(), reader(null)),
-                            "a null archive read result is refused"));
+                    () -> assertTrue(valid.value().contains(":3"), "the rendered entry names the line"));
+            assertThrows(NullPointerException.class, () -> new Entry(null, file("App"), 3, planId(0), sha),
+                    "an entry needs a summary");
+            assertThrows(IllegalArgumentException.class, () -> new Entry(" ", file("App"), 3, planId(0), sha),
+                    "a blank summary is refused");
+            assertThrows(IllegalArgumentException.class, () -> new Entry(summary(1), file("App"), 0, planId(0), sha),
+                    "a line below one is refused");
+            assertThrows(IllegalArgumentException.class,
+                    () -> new Entry(summary(1), file("App"), 3, planId(0), "not-a-sha"),
+                    "a malformed fix commit is refused");
+            assertThrows(IllegalArgumentException.class, () -> new History(List.of(valid), 0, List.of()),
+                    "a total below the entry count is refused");
+            assertThrows(IllegalArgumentException.class, () -> new History(List.of(), 0, List.of(" ")),
+                    "a blank unreadable name is refused");
+            assertThrows(NullPointerException.class,
+                    () -> SecurityHistory.read(null, createMock(ArchivedFindingsReader.class)),
+                    "a null footprint is refused");
+            assertThrows(NullPointerException.class, () -> SecurityHistory.read(List.of(), null),
+                    "a null reader is refused");
+            assertThrows(NullPointerException.class, () -> SecurityHistory.read(List.of(), reader(null)),
+                    "a null archive read result is refused");
         }
 
         private static ArchivedFindingsReader reader(@Nullable Archive archive) {

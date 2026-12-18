@@ -108,11 +108,11 @@ public class ThreatModelFacts {
         /** A present, size-admitted content is handed to the task as given. */
         PRESENT("present"),
         /** The file is absent. */
-        ABSENT("absent"),
+        ABSENT(ThreatModelFacts.ABSENT),
         /** The file is present and cannot be read. */
-        UNREADABLE("unreadable"),
+        UNREADABLE(ThreatModelFacts.UNREADABLE),
         /** The content exceeds the size bound. */
-        OVERSIZED("oversized");
+        OVERSIZED(ThreatModelFacts.OVERSIZED);
 
         private final String wireName;
 

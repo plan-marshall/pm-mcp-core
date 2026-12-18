@@ -58,15 +58,15 @@ class ArchivedFindingsReaderTest {
                 () -> assertEquals(1, plan.findings().size(), "the plan copies its findings"),
                 () -> assertEquals(1, plan.roundRecords().size(), "the plan copies its round records"),
                 () -> assertEquals(1, archive.plans().size(), "the archive copies its plans"),
-                () -> assertEquals(List.of("plan-lost"), archive.unreadable(), "the archive names its unreadable"),
-                () -> assertThrows(IllegalArgumentException.class, () -> new Plan(" ", List.of(), List.of()),
-                        "a blank plan id is refused"),
-                () -> assertThrows(NullPointerException.class, () -> new Plan(null, List.of(), List.of()),
-                        "a null plan id is refused"),
-                () -> assertThrows(IllegalArgumentException.class, () -> new Archive(List.of(), List.of(" ")),
-                        "a blank unreadable name is refused"),
-                () -> assertThrows(NullPointerException.class, () -> new Archive(null, List.of()),
-                        "a null plan list is refused"));
+                () -> assertEquals(List.of("plan-lost"), archive.unreadable(), "the archive names its unreadable"));
+        assertThrows(IllegalArgumentException.class, () -> new Plan(" ", List.of(), List.of()),
+                "a blank plan id is refused");
+        assertThrows(NullPointerException.class, () -> new Plan(null, List.of(), List.of()),
+                "a null plan id is refused");
+        assertThrows(IllegalArgumentException.class, () -> new Archive(List.of(), List.of(" ")),
+                "a blank unreadable name is refused");
+        assertThrows(NullPointerException.class, () -> new Archive(null, List.of()),
+                "a null plan list is refused");
     }
 
     @Test
@@ -76,19 +76,16 @@ class ArchivedFindingsReaderTest {
 
         assertAll(
                 () -> assertEquals(2, valid.round(), "the round keeps its number"),
-                () -> assertEquals(List.of("F-1", "F-2"), valid.findingIds(), "the findings keep their order"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new RoundRecord(0, List.of(), null), "a round below one is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new RoundRecord(1, List.of("F-1", "F-1"), null),
-                        "a finding listed twice is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new RoundRecord(1, List.of(" "), null), "a blank finding id is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new RoundRecord(1, List.of(), "not-a-sha"),
-                        "a malformed fix commit is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new RoundRecord(1, List.of(), "A".repeat(40)),
-                        "an upper-case fix commit is refused"));
+                () -> assertEquals(List.of("F-1", "F-2"), valid.findingIds(), "the findings keep their order"));
+        assertThrows(IllegalArgumentException.class, () -> new RoundRecord(0, List.of(), null),
+                "a round below one is refused");
+        assertThrows(IllegalArgumentException.class, () -> new RoundRecord(1, List.of("F-1", "F-1"), null),
+                "a finding listed twice is refused");
+        assertThrows(IllegalArgumentException.class, () -> new RoundRecord(1, List.of(" "), null),
+                "a blank finding id is refused");
+        assertThrows(IllegalArgumentException.class, () -> new RoundRecord(1, List.of(), "not-a-sha"),
+                "a malformed fix commit is refused");
+        assertThrows(IllegalArgumentException.class, () -> new RoundRecord(1, List.of(), "A".repeat(40)),
+                "an upper-case fix commit is refused");
     }
 }

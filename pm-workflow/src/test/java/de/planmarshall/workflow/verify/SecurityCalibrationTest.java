@@ -359,13 +359,13 @@ class SecurityCalibrationTest {
                             "the first cap rule names its condition"),
                     () -> assertEquals(shipped, new CallValue.EnumList(
                                     caps.stream().map(Cap::token).toList()),
-                            "the cap tokens round trip through the declaration value"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> SecurityCalibration.caps(new CallValue.EnumValue("major")),
-                            "a single value is no cap table"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> SecurityCalibration.caps(new CallValue.EnumList(List.of("no-such-cap"))),
-                            "an unknown cap token is refused"));
+                            "the cap tokens round trip through the declaration value"));
+            assertThrows(IllegalArgumentException.class,
+                    () -> SecurityCalibration.caps(new CallValue.EnumValue("major")),
+                    "a single value is no cap table");
+            assertThrows(IllegalArgumentException.class,
+                    () -> SecurityCalibration.caps(new CallValue.EnumList(List.of("no-such-cap"))),
+                    "an unknown cap token is refused");
         }
 
         @Test

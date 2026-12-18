@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -28,7 +29,10 @@ import de.planmarshall.core.findings.ResolveState;
 import de.planmarshall.core.findings.TransmitOutcome;
 import de.planmarshall.core.spi.ArchivedFindingsReader;
 import de.planmarshall.core.spi.ArchivedFindingsReader.Archive;
+import de.planmarshall.core.spi.ArchivedFindingsReader.Plan;
+import de.planmarshall.core.spi.ArchivedFindingsReader.RoundRecord;
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The removed-guard rule of the security audit calibration (Phase Workflows § Security Audit Calibration, item 6;
@@ -144,26 +148,39 @@ public final class SecurityGuardRemoved {
     private static List<EarlierFix> earlierFixes(Archive archive) {
         var fixes = new ArrayList<EarlierFix>();
         for (var plan : archive.plans()) {
-            var findingsById = new HashMap<String, Finding>();
-            for (var finding : plan.findings()) {
-                findingsById.putIfAbsent(finding.findingId(), finding);
-            }
-            for (var round : plan.roundRecords()) {
-                if (round.fixCommit() == null) {
-                    continue;
-                }
-                for (var findingId : round.findingIds()) {
-                    var finding = findingsById.get(findingId);
-                    if (finding != null && finding.source() == FindingSourceKind.SECURITY_AUDIT
-                            && finding.resolution() == Resolution.FIXED) {
-                        fixes.add(new EarlierFix(round.fixCommit(), plan.planId(), finding));
-                    }
-                }
-            }
+            addPlanFixes(plan, fixes);
         }
         fixes.sort(Comparator.comparing(EarlierFix::planId)
                 .thenComparing(fix -> fix.finding().findingId()));
         return fixes;
+    }
+
+    private static void addPlanFixes(Plan plan, List<EarlierFix> fixes) {
+        var findingsById = new HashMap<String, Finding>();
+        for (var finding : plan.findings()) {
+            findingsById.putIfAbsent(finding.findingId(), finding);
+        }
+        for (var round : plan.roundRecords()) {
+            addRoundFixes(plan, round, findingsById, fixes);
+        }
+    }
+
+    private static void addRoundFixes(Plan plan, RoundRecord round, Map<String, Finding> findingsById,
+            List<EarlierFix> fixes) {
+        if (round.fixCommit() == null) {
+            return;
+        }
+        for (var findingId : round.findingIds()) {
+            var finding = findingsById.get(findingId);
+            if (isEarlierSecurityFix(finding)) {
+                fixes.add(new EarlierFix(round.fixCommit(), plan.planId(), Objects.requireNonNull(finding, "finding")));
+            }
+        }
+    }
+
+    private static boolean isEarlierSecurityFix(@Nullable Finding finding) {
+        return finding != null && finding.source() == FindingSourceKind.SECURITY_AUDIT
+                && finding.resolution() == Resolution.FIXED;
     }
 
     /**

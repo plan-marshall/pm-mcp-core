@@ -321,46 +321,43 @@ class SecurityGuardRemovedTest {
             var base = sha();
             var head = sha();
             var sha = sha();
-            assertAll(
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> candidate(" ", base, head, 1), "a blank candidate file is refused"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> candidate("src/App.java", "bad", head, 1),
-                            "a malformed base commit is refused"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> candidate("src/App.java", base, "bad", 1),
-                            "a malformed head commit is refused"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> Candidate.builder().filePath("src/App.java").baseCommit(base).headCommit(head)
-                                    .removedLines(List.of()).build(),
-                            "a candidate without removed lines is refused"),
-                    () -> assertThrows(IllegalArgumentException.class, () -> new RemovedLine(0, "x"),
-                            "a removed line below one is refused"),
-                    () -> assertThrows(IllegalArgumentException.class, () -> new BlamedLine(0, sha),
-                            "a blamed line below one is refused"),
-                    () -> assertThrows(IllegalArgumentException.class, () -> new BlamedLine(1, "bad"),
-                            "a malformed blamed commit is refused"),
-                    () -> assertThrows(IllegalArgumentException.class, () -> new BlameRead.Unreadable(" "),
-                            "a blank blame unreadable reason is refused"),
-                    () -> assertThrows(NullPointerException.class, () -> new BlameRead.Unreadable(null),
-                            "a null blame unreadable reason is refused"),
-                    () -> assertThrows(NullPointerException.class, () -> new Filed(null),
-                            "a filed outcome needs a finding"),
-                    () -> assertThrows(IllegalArgumentException.class, () -> new Unreadable(" "),
-                            "a blank unreadable outcome reason is refused"),
-                    () -> assertThrows(NullPointerException.class,
-                            () -> new Unreadable(null), "a null unreadable outcome reason is refused"),
-                    () -> assertThrows(NullPointerException.class,
-                            () -> new SecurityGuardRemoved(null, () -> findingId(1), Clock.systemUTC()),
-                            "a null archive port is refused"),
-                    () -> assertThrows(NullPointerException.class,
-                            () -> new SecurityGuardRemoved(archiveReader(new Archive(List.of(), List.of())), null,
-                                    Clock.systemUTC()),
-                            "a null finding id supplier is refused"),
-                    () -> assertThrows(NullPointerException.class,
-                            () -> new SecurityGuardRemoved(archiveReader(new Archive(List.of(), List.of())),
-                                    () -> findingId(1), null),
-                            "a null clock is refused"));
+            assertThrows(IllegalArgumentException.class, () -> candidate(" ", base, head, 1),
+                    "a blank candidate file is refused");
+            assertThrows(IllegalArgumentException.class, () -> candidate("src/App.java", "bad", head, 1),
+                    "a malformed base commit is refused");
+            assertThrows(IllegalArgumentException.class, () -> candidate("src/App.java", base, "bad", 1),
+                    "a malformed head commit is refused");
+            assertThrows(IllegalArgumentException.class,
+                    () -> Candidate.builder().filePath("src/App.java").baseCommit(base).headCommit(head)
+                            .removedLines(List.of()).build(),
+                    "a candidate without removed lines is refused");
+            assertThrows(IllegalArgumentException.class, () -> new RemovedLine(0, "x"),
+                    "a removed line below one is refused");
+            assertThrows(IllegalArgumentException.class, () -> new BlamedLine(0, sha),
+                    "a blamed line below one is refused");
+            assertThrows(IllegalArgumentException.class, () -> new BlamedLine(1, "bad"),
+                    "a malformed blamed commit is refused");
+            assertThrows(IllegalArgumentException.class, () -> new BlameRead.Unreadable(" "),
+                    "a blank blame unreadable reason is refused");
+            assertThrows(NullPointerException.class, () -> new BlameRead.Unreadable(null),
+                    "a null blame unreadable reason is refused");
+            assertThrows(NullPointerException.class, () -> new Filed(null),
+                    "a filed outcome needs a finding");
+            assertThrows(IllegalArgumentException.class, () -> new Unreadable(" "),
+                    "a blank unreadable outcome reason is refused");
+            assertThrows(NullPointerException.class, () -> new Unreadable(null),
+                    "a null unreadable outcome reason is refused");
+            assertThrows(NullPointerException.class,
+                    () -> new SecurityGuardRemoved(null, () -> findingId(1), Clock.systemUTC()),
+                    "a null archive port is refused");
+            assertThrows(NullPointerException.class,
+                    () -> new SecurityGuardRemoved(archiveReader(new Archive(List.of(), List.of())), null,
+                            Clock.systemUTC()),
+                    "a null finding id supplier is refused");
+            assertThrows(NullPointerException.class,
+                    () -> new SecurityGuardRemoved(archiveReader(new Archive(List.of(), List.of())),
+                            () -> findingId(1), null),
+                    "a null clock is refused");
         }
 
         @Test

@@ -145,7 +145,7 @@ public class SecurityHistory {
          */
         public History {
             entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
-            unreadable = List.copyOf(Objects.requireNonNull(unreadable, "unreadable"));
+            unreadable = List.copyOf(Objects.requireNonNull(unreadable, "unreadable archives"));
             if (total < entries.size()) {
                 throw new IllegalArgumentException(
                         "total %d lies below the %d handed entries".formatted(total, entries.size()));

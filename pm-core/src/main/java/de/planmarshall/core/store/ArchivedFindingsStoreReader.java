@@ -64,22 +64,26 @@ public final class ArchivedFindingsStoreReader implements ArchivedFindingsReader
         var unreadable = new ArrayList<String>();
         var plans = new ArrayList<Plan>();
         for (var entry : entries(archiveDirectory, unreadable)) {
-            var planId = entry.getFileName().toString();
-            if (Files.isSymbolicLink(entry)) {
-                unreadable.add(planId);
-                continue;
-            }
-            if (!Files.isDirectory(entry)) {
-                continue;
-            }
-            var findings = readFindings(planId, entry);
-            if (findings.isEmpty()) {
-                unreadable.add(planId);
-                continue;
-            }
-            plans.add(new Plan(planId, findings.get(), List.of()));
+            readPlan(entry, unreadable).ifPresent(plans::add);
         }
         return new Archive(plans, unreadable);
+    }
+
+    private Optional<Plan> readPlan(Path entry, List<String> unreadable) {
+        var planId = entry.getFileName().toString();
+        if (Files.isSymbolicLink(entry)) {
+            unreadable.add(planId);
+            return Optional.empty();
+        }
+        if (!Files.isDirectory(entry)) {
+            return Optional.empty();
+        }
+        var findings = readFindings(planId, entry);
+        if (findings.isEmpty()) {
+            unreadable.add(planId);
+            return Optional.empty();
+        }
+        return Optional.of(new Plan(planId, findings.get(), List.of()));
     }
 
     private static List<Path> entries(Path archiveDirectory, List<String> unreadable) {
