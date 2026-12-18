@@ -9,6 +9,9 @@
  */
 package de.planmarshall.runtime.job;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -429,7 +432,8 @@ class ChangeLedgerRowStepTest {
         var firstEnteredAppend = new CountDownLatch(1);
         var secondFinished = new CountDownLatch(1);
         var calls = new AtomicInteger();
-        LockManager coordinated = () -> {
+        LockManager coordinated = createMock(LockManager.class);
+        expect(coordinated.openTransaction()).andAnswer(() -> {
             if (Thread.currentThread().getName().equals("first-settlement") && calls.getAndIncrement() == 1) {
                 firstEnteredAppend.countDown();
                 try {
@@ -439,7 +443,8 @@ class ChangeLedgerRowStepTest {
                 }
             }
             return lockManager.openTransaction();
-        };
+        }).times(2);
+        replay(coordinated);
         var first = new ChangeLedgerRowStep(records, coordinated, ledger, ledgerScope, auditSink, clock,
                 jobRecord -> Optional.of(input));
         var second = new ChangeLedgerRowStep(records, lockManager, ledger, ledgerScope, auditSink, clock,
@@ -521,13 +526,15 @@ class ChangeLedgerRowStepTest {
         var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
         seedRunningJob();
         var calls = new AtomicInteger();
-        LockManager flaky = () -> {
+        LockManager flaky = createMock(LockManager.class);
+        expect(flaky.openTransaction()).andAnswer(() -> {
             if (calls.getAndIncrement() == 0) {
                 throw new InternalFaultException(InternalFaultException.Reason.UNRESOLVED_NAME, "lock fault",
                         Map.of());
             }
             return lockManager.openTransaction();
-        };
+        }).times(2);
+        replay(flaky);
         var step = new ChangeLedgerRowStep(records, flaky, ledger, ledgerScope, auditSink, clock,
                 jobRecord -> Optional.of(input));
 
@@ -547,12 +554,14 @@ class ChangeLedgerRowStepTest {
         var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
         seedRunningJob();
         var calls = new AtomicInteger();
-        LockManager flaky = () -> {
+        LockManager flaky = createMock(LockManager.class);
+        expect(flaky.openTransaction()).andAnswer(() -> {
             if (calls.getAndIncrement() == 1) {
                 throw new IllegalStateException("lock manager fault");
             }
             return lockManager.openTransaction();
-        };
+        }).times(3);
+        replay(flaky);
         var step = new ChangeLedgerRowStep(records, flaky, ledger, ledgerScope, auditSink, clock,
                 jobRecord -> Optional.of(input));
 
