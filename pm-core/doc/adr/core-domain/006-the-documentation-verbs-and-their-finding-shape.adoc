@@ -36,7 +36,7 @@ and `error`. The rule vocabulary is stable and belongs to the verb: `asciidoc.xr
 checker, `format.<rule>` for the formatter, and `asciidoctor` and `asciidoc.unparsed` for the diagnostics parser. A
 `link:`, `image::` or `include::` target whose confined resolution is refused because it lies outside the project roots
 (`OUTSIDE_WORKSPACE`) is the warning `asciidoc.target-outside-roots`, naming the target as written and never opened or
-existence-checked after the refusal; a file target of `xref:` and of the `<<file.adoc#id>>` form that the confinement
+existence-checked after the refusal; a file target of `xref:` and of the `&lt;&lt;file.adoc#id&gt;&gt;` form that the confinement
 refuses the same way is that warning as well, never opened and its anchor not checked. A denied filesystem probe
 (`PROBE_DENIED`) carries the path where the probe was refused: inside the roots it is the error `asciidoc.target` with
 its own message naming the target as written and never the refused path, while outside the roots it is the warning
@@ -44,7 +44,7 @@ its own message naming the target as written and never the refused path, while o
 (the name or the loop) in its message; inside the roots it stays the error `asciidoc.target` (the `xref:` forms
 `asciidoc.xref`), and outside the roots it is the warning `asciidoc.target-outside-roots`. A missing target inside the
 roots, an unparseable path, a `..` after a missing component, or a path through a regular file such as
-`link:README.md/x[]` (which confines to a name that does not exist), stay the error `asciidoc.target` (the `xref:` forms
+`link&#58;README.md/x[]` (which confines to a name that does not exist), stay the error `asciidoc.target` (the `xref:` forms
 the error `asciidoc.xref` for a missing document) (PLAN-AR-16, PLAN-AR-17, PLAN-AR-20). Every reason
 `PathConfinement` returns and what the checker answers:
 
@@ -110,10 +110,10 @@ The hardening decisions of PLAN-AR-16 and PLAN-AR-17 are:
   removed, and the result prefixed with `_` only when it is non-empty and does not already begin with `_`; an empty
   result stays empty. Before the character filter, the common named entity references (`&amp;`, `&lt;`, `&gt;`,
   `&quot;`, `&apos;`, `&nbsp;`) and numeric entity references are reduced to their character, an inline macro of the
-  link, xref, mailto, http(s) and ftp schemes such as `link:a.html[docs]` is reduced to its text (`docs`), and `--`
+  link, xref, mailto, http(s) and ftp schemes such as `link&#58;a.html[docs]` is reduced to its text (`docs`), and `--`
   replacement contributes the em dash (and its thin spaces) that the filter removes. The recorded titles give `_private fields` → `_private_fields`,
   `a__b` → `_a_b`, `Foo_ Bar` → `_foo_bar`, `Pre-1.0 Notes` → `_pre_1_0_notes`, `Three-Layer Analysis` →
-  `_three_layer_analysis`, `Intro.` → `_intro`, `A &amp; B` → `_a_b`, `!!!` → the empty id, `See link:a.html[docs] now`
+  `_three_layer_analysis`, `Intro.` → `_intro`, `A &amp; B` → `_a_b`, `!!!` → the empty id, `See link&#58;a.html[docs] now`
   → `_see_docs_now`, `Foo -- bar` → `_foobar`, `cafe` with a decomposed U+0301 → `_cafe` with the mark kept, `Under_`
   → `_under` and `Dash-` → `_dash`; a repeated heading takes the next free `_<n>` suffix (`_intro`, `_intro_2`),
   explicit IDs reserve their values in document order, a heading with an explicit ID and the document header (`= Title`)

@@ -124,9 +124,9 @@ findings carrying `file`, `line`, `severity`, `rule` and `message`; a skill neve
 missing inside the project root (`asciidoc.target`), and an undefined attribute (`asciidoc.attribute`). A target whose
 confined resolution is refused because it lies outside the project roots is the warning
 `asciidoc.target-outside-roots`, naming the target as written and never opened or existence-checked after the refusal
-— for `xref:` and `<<file.adoc#id>>` file targets as well, whose anchor is then not checked — while a missing target
+— for `xref:` and `&lt;&lt;file.adoc#id&gt;&gt;` file targets as well, whose anchor is then not checked — while a missing target
 inside the roots, an unparseable path, a `..` after a missing component and a path through a regular file such as
-`link:README.md/x[]` stay the error `asciidoc.target` (the `xref:` forms the error `asciidoc.xref` for a missing
+`link&#58;README.md/x[]` stay the error `asciidoc.target` (the `xref:` forms the error `asciidoc.xref` for a missing
 document). A denied filesystem probe (`PROBE_DENIED`) carries where the probe was refused: inside the roots the error
 `asciidoc.target` with its own message naming the target as written and never the refused path, outside the roots the
 warning `asciidoc.target-outside-roots`. A symlink loop or an over-long name (`CANONICALIZATION_FAILED`) names the
@@ -138,7 +138,7 @@ of `_` squeezed to one, a trailing `_` removed, and the result prefixed with `_`
 already begin with `_` (`_private fields` → `_private_fields`, `Pre-1.0 Notes` → `_pre_1_0_notes`,
 `Three-Layer Analysis` → `_three_layer_analysis`; common named and numeric entity references, inline macros of the
 link, xref, mailto, http(s) and ftp schemes and `--` replacements are reduced as Asciidoctor reduces those forms,
-`A &amp; B` → `_a_b`, `!!!` → the empty id, `See link:a.html[docs] now` → `_see_docs_now`, `Foo -- bar`
+`A &amp; B` → `_a_b`, `!!!` → the empty id, `See link&#58;a.html[docs] now` → `_see_docs_now`, `Foo -- bar`
 → `_foobar`, a decomposed accent keeps its mark), and a repeated heading takes the next free `_<n>` suffix (`_intro`,
 `_intro_2`). The document attributes `idprefix`, `idseparator` and `sectids` and attribute references in a heading
 title are outside the checker's scope (ADR core-domain/006). External `http`,

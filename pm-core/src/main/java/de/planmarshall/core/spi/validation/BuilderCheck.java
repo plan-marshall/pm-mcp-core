@@ -17,8 +17,8 @@ import java.util.Optional;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 
+import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.IntentRecord;
-import de.planmarshall.core.store.IntentRecord.Decider;
 import de.planmarshall.core.store.IntentRecord.Decision;
 
 /**
@@ -251,7 +251,7 @@ public final class BuilderCheck {
                     .id("DC-" + next++)
                     .text("from the builder check: " + question.decision())
                     .optionsWeighed(List.of())
-                    .decider(Decider.ROLE)
+                    .decider(DeciderKind.ROLE)
                     .questionId(null)
                     .evidence(null)
                     .adr(null)

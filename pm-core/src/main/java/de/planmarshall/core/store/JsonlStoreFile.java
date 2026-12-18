@@ -340,7 +340,11 @@ public record JsonlStoreFile(Path store, LockKey lockKey) {
                 .orElseGet(() -> new Content(store, List.of(), null));
     }
 
-    private Content parse(byte[] bytes) {
+    /**
+     * @param bytes the raw content of a JSONL store
+     * @return its complete lines and torn tail
+     */
+    Content parse(byte[] bytes) {
         var lines = new ArrayList<Line>();
         var start = 0;
         for (var i = 0; i < bytes.length; i++) {

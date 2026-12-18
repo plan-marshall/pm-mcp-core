@@ -148,6 +148,8 @@ class ConfigFileKindPinTest {
                 p("671d325c169d08e23430229e8643448fd4502002c4c76ed4e450070cbd6623a0"));
         pins.put("de/planmarshall/core/store/chat-record.schema.json",
                 p("9add9fcef723623c15481e01219eff2e082fa88bcc6be181fef3a1d3e3ac0d23"));
+        pins.put("de/planmarshall/core/store/chat-turn.schema.json",
+                p("70cc338eeccc6c9a179f14ce163a9d991c3f0c87c387c12beb4a8ce78daf15a6"));
         pins.put("de/planmarshall/core/store/cleanup-event.schema.json",
                 p("8d86429d5ae6146bf0a395981e30112795ddfc32526a875ac2118969ab1dc41d"));
         pins.put("de/planmarshall/core/store/decision-record.schema.json",

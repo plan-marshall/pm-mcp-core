@@ -118,6 +118,7 @@ public final class ScopeTransaction {
     private final TransactionId transactionId;
     private final Map<Path, PendingTarget> targets = new LinkedHashMap<>();
     private final List<AuditEvent> owedEvents = new ArrayList<>();
+    private final Set<String> decisionAllocations = new LinkedHashSet<>();
     private boolean committed;
 
     /**
@@ -218,6 +219,63 @@ public final class ScopeTransaction {
     Set<String> targetPaths() {
         return targets.values().stream().map(PendingTarget::path)
                 .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /**
+     * Replaces the content of a store that is a target of this transaction already, so a store composed by one writer
+     * can be completed by another before the commit.
+     *
+     * @param relativePath a store path of the scope, relative to its path base
+     * @param content      the new content
+     * @throws IllegalArgumentException if the store is no target of the transaction, is a delete target, or does not
+     *                                  lie in a directory the scope owns
+     * @throws IllegalStateException    if the transaction was committed
+     */
+    void replaceTargetContent(String relativePath, byte[] content) {
+        requireOpen();
+        var store = scope.resolveWithoutLinks(relativePath);
+        var existing = targets.get(store);
+        if (existing == null || existing.mode() == Mode.DELETE) {
+            throw new IllegalArgumentException(
+                    "Store '%s' is no writable target of the transaction".formatted(relativePath));
+        }
+        targets.put(store, PendingTarget.builder().path(existing.path()).mode(existing.mode())
+                .content(Objects.requireNonNull(content, "replacement content").clone())
+                .mustBeAbsent(existing.mustBeAbsent()).build());
+    }
+
+    /**
+     * Records that this transaction allocated one decision identifier for a log, so the log's append can require an
+     * allocation of this transaction rather than any status target.
+     *
+     * @param logStorePath the decision log's store path
+     * @param decisionId   the allocated decision identifier
+     * @throws IllegalStateException if the transaction was committed
+     */
+    void markDecisionAllocation(String logStorePath, String decisionId) {
+        requireOpen();
+        decisionAllocations.add(Objects.requireNonNull(logStorePath, "logStorePath")
+                + '\0' + Objects.requireNonNull(decisionId, "decisionId"));
+    }
+
+    /**
+     * @param logStorePath the decision log's store path
+     * @param decisionId   a decision identifier
+     * @return whether this transaction allocated the identifier for the log
+     */
+    boolean isDecisionAllocationMarked(String logStorePath, String decisionId) {
+        return decisionAllocations.contains(
+                Objects.requireNonNull(logStorePath, "logStorePath") + '\0' + Objects.requireNonNull(decisionId,
+                        "decisionId"));
+    }
+
+    /**
+     * @param store a store of the scope, absolute and normalized
+     * @return whether the store is a replace or create target of this transaction
+     */
+    boolean isReplaceTarget(Path store) {
+        var target = targets.get(Objects.requireNonNull(store, "store"));
+        return target != null && target.mode() == Mode.REPLACE;
     }
 
     /**
@@ -495,7 +553,8 @@ public final class ScopeTransaction {
         SyncedFiles.forceDirectory(scope.journalFile().getParent());
     }
 
-    private void requireOpen() {
+    /** Refuses the call when the transaction was committed. */
+    void requireOpen() {
         if (committed) {
             throw new IllegalStateException("The transaction of the scope %s was committed"
                     .formatted(scope.pathBase()));

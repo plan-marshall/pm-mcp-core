@@ -157,6 +157,13 @@ class PendingEntryCreationTest {
         }
     }
 
+    private byte[] writeWorkspaceSnapshot(String digest) throws IOException {
+        var content = Generators.letterStrings(10, 40).next();
+        var directory = Files.createDirectories(workspace.resolve("workspace/" + DecisionFacts.DIRECTORY));
+        Files.writeString(directory.resolve(digest + DecisionFacts.SUFFIX), content, UTF_8);
+        return content.getBytes(UTF_8);
+    }
+
     /** Runs the move in one lock session of the two keys and returns what it carried. */
     private PendingEntryCreation.Moved move() {
         try (var transaction = locks.openTransaction()) {
@@ -169,6 +176,131 @@ class PendingEntryCreationTest {
             workspaceWrite.commit();
             return moved;
         }
+    }
+
+    @Test
+    @DisplayName("the entry copy keeps the decision lines and ids, sets the plan counter and continues after it")
+    void copiesDecisionCounterAndContinues() throws Exception {
+        prepareEntry();
+        var entryFile = workspace.resolve(PendingEntryStore.entryPath(entryId, PendingEntryStore.DECISION_LOG));
+        var twoLines = new String(DecisionRecordCodec.write(DecisionLogTest.decided("D-0004", null)), UTF_8) + "\n"
+                + new String(DecisionRecordCodec.write(DecisionLogTest.decided("D-0005", "D-0004")), UTF_8) + "\n";
+        Files.writeString(entryFile, twoLines, UTF_8);
+        var digest = DecisionLogTest.decided("D-0004", null).evidence().factsDigest();
+        var facts = writeWorkspaceSnapshot(digest);
+        var planStatus = WorkflowStatusCodecTest.read(WorkflowStatusCodecTest.WORKSPACE).toBuilder()
+                .scopeType(JournalScopeType.PLAN).scopeId(planId).build();
+
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(workspace.lockKey());
+            transaction.acquire(plan.lockKey());
+            var workspaceWrite = ScopeTransaction.open(transaction, workspace, audit, clock);
+            var target = ScopeTransaction.open(transaction, plan, audit, clock);
+            new WorkflowStatusStore(plan).write(target, planStatus);
+            creation.move(workspaceWrite, target, entryId);
+            target.commit();
+            workspaceWrite.commit();
+        }
+
+        var planLog = new DecisionLog(plan);
+        var afterMove = new WorkflowStatusStore(plan).read().orElseThrow();
+        String next;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.lockKey());
+            var write = ScopeTransaction.open(transaction, plan, audit, clock);
+            next = planLog.allocateDecisionId(write);
+            assertEquals(Optional.empty(), planLog.append(write, DecisionLogTest.decided(next, null)),
+                    "the first append after the copy should be accepted");
+            write.commit();
+        }
+
+        assertAll(
+                () -> assertEquals(5, afterMove.counters().counter(IdentifierCounters.Kind.DECISION_ID),
+                        "plan counter should equal the highest copied id"),
+                () -> assertEquals(List.of(DecisionLogTest.decided("D-0004", null),
+                                DecisionLogTest.decided("D-0005", "D-0004"), DecisionLogTest.decided("D-0006", null)),
+                        planLog.read().records(), "the copied decision lines should keep their ids"),
+                () -> assertEquals("D-0006", next, "the first append after a copy should take the id after it"),
+                () -> assertEquals(6, new WorkflowStatusStore(plan).read().orElseThrow().counters()
+                        .counter(IdentifierCounters.Kind.DECISION_ID), "the plan counter should count D-0006"),
+                () -> assertArrayEquals(facts,
+                        Files.readAllBytes(plan.resolve(DecisionFacts.DIRECTORY + '/' + digest
+                                + DecisionFacts.SUFFIX)),
+                        "the referenced facts snapshot should be copied into the plan"));
+    }
+
+    @Test
+    @DisplayName("the first append after a copy continues after the highest copied id when the status follows")
+    void firstAppendAfterCopyWhenStatusWrittenAfterMove() throws Exception {
+        prepareEntry();
+        var entryFile = workspace.resolve(PendingEntryStore.entryPath(entryId, PendingEntryStore.DECISION_LOG));
+        Files.writeString(entryFile, new String(DecisionRecordCodec.write(DecisionLogTest.decided("D-0007", null)),
+                UTF_8) + "\n", UTF_8);
+        writeWorkspaceSnapshot(DecisionLogTest.decided("D-0007", null).evidence().factsDigest());
+        var planStatus = WorkflowStatusCodecTest.read(WorkflowStatusCodecTest.WORKSPACE).toBuilder()
+                .scopeType(JournalScopeType.PLAN).scopeId(planId).build();
+
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(workspace.lockKey());
+            transaction.acquire(plan.lockKey());
+            var workspaceWrite = ScopeTransaction.open(transaction, workspace, audit, clock);
+            var target = ScopeTransaction.open(transaction, plan, audit, clock);
+            creation.move(workspaceWrite, target, entryId);
+            new WorkflowStatusStore(plan).write(target, planStatus);
+            target.commit();
+            workspaceWrite.commit();
+        }
+
+        var planLog = new DecisionLog(plan);
+        String next;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.lockKey());
+            var write = ScopeTransaction.open(transaction, plan, audit, clock);
+            next = planLog.allocateDecisionId(write);
+            assertEquals(Optional.empty(), planLog.append(write, DecisionLogTest.decided(next, null)),
+                    "the first append after the copy should be accepted");
+            write.commit();
+        }
+
+        assertAll(
+                () -> assertEquals("D-0008", next, "the first append should continue after the copied D-0007"),
+                () -> assertEquals(8, new WorkflowStatusStore(plan).read().orElseThrow().counters()
+                        .counter(IdentifierCounters.Kind.DECISION_ID), "the plan counter should count D-0008"),
+                () -> assertEquals(List.of(DecisionLogTest.decided("D-0007", null),
+                                DecisionLogTest.decided("D-0008", null)), planLog.read().records(),
+                        "the copied and appended decision lines should both be held"));
+    }
+
+    @Test
+    @DisplayName("an allocation before the move commits reads the staged copied log and continues after it")
+    void allocationBeforeMoveCommitSeesCopiedLog() throws Exception {
+        prepareEntry();
+        var entryFile = workspace.resolve(PendingEntryStore.entryPath(entryId, PendingEntryStore.DECISION_LOG));
+        var recorded = DecisionLogTest.decided("D-0007", null);
+        Files.writeString(entryFile, new String(DecisionRecordCodec.write(recorded), UTF_8) + "\n", UTF_8);
+        var digest = recorded.evidence().factsDigest();
+        writeWorkspaceSnapshot(digest);
+        var planStatus = WorkflowStatusCodecTest.read(WorkflowStatusCodecTest.WORKSPACE).toBuilder()
+                .scopeType(JournalScopeType.PLAN).scopeId(planId).build();
+        String allocated;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(workspace.lockKey());
+            transaction.acquire(plan.lockKey());
+            var workspaceWrite = ScopeTransaction.open(transaction, workspace, audit, clock);
+            var target = ScopeTransaction.open(transaction, plan, audit, clock);
+            creation.move(workspaceWrite, target, entryId);
+            new WorkflowStatusStore(plan).write(target, planStatus);
+            allocated = new DecisionLog(plan).allocateDecisionId(target);
+            target.commit();
+            workspaceWrite.commit();
+        }
+
+        assertAll(
+                () -> assertEquals("D-0008", allocated, "the allocation should see the staged copied D-0007"),
+                () -> assertEquals(8, new WorkflowStatusStore(plan).read().orElseThrow().counters()
+                        .counter(IdentifierCounters.Kind.DECISION_ID), "the plan counter should count D-0008"),
+                () -> assertTrue(Files.exists(plan.resolve(DecisionFacts.DIRECTORY + '/' + digest
+                        + DecisionFacts.SUFFIX)), "the facts snapshot should be copied into the plan"));
     }
 
     @Test

@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-32",
+  "slug": "decision-log-writer",
+  "workstream": "WS-06",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-32-decision-log-writer",
+  "pr": "#1058",
+  "landing": "landings/PLAN-CL-32.md",
+  "seq": 32
+}
