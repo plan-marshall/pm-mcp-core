@@ -26,6 +26,6 @@ public enum OutcomeClass {
     INDETERMINATE,
     /** The outcome depends on an event that has not arrived yet. */
     UNSETTLED,
-    /** A session-driven sub-workflow was left through its implicit step out. */
+    /** A called sub-workflow was left through its control outcome. */
     STEPPED_OUT
 }

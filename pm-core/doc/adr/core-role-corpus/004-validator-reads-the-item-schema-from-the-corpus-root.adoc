@@ -3,7 +3,7 @@
 
 == Status
 
-Accepted
+Accepted; the place of the item schema (the second bullet of the decision and the first alternative) is superseded by link:010-the-item-schema-once-in-pm-core.adoc[ADR 010]
 
 == Date
 

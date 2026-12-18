@@ -76,12 +76,15 @@ class UnreadRuntimeSchemaFilesTest {
 
     /**
      * The test classes that may name an unread schema file, as paths below {@code src/test/java}: this class lists
-     * every file, and the deviation pin names its own file to assert the difference between the file store and the
-     * schema. Both are no parity test, so a parity test built by a later plan still moves its file out of the table.
+     * every file, the deviation pin names its own file to assert the difference between the file store and the
+     * schema, and the per-kind format-version pin names every schema of the module to pin its version and digest (it
+     * reads bytes and asserts no schema semantics). None is a parity test, so a parity test built by a later plan
+     * still moves its file out of the table.
      */
     private static final Set<String> NAMING_ALLOWED = Set.of(
             BASE + "/testing/UnreadRuntimeSchemaFilesTest.java",
-            BASE + "/credentials/CredentialFileSchemaDeviationTest.java");
+            BASE + "/credentials/CredentialFileSchemaDeviationTest.java",
+            BASE + "/config/ConfigFileKindPinTest.java");
 
     /**
      * @param owner         who builds the reader the file waits for: a roadmap item, a named plan, an owner outside

@@ -1,5 +1,5 @@
 {
- "$schema": "../../schema/verification-item.schema.json",
+ "$schema": "https://cuioss.de/plan-marshall-mcp/schemas/verification-item.json",
  "schema_version": 1,
  "id": "triage/pr-comment/pr-10-reviewer-vs-plan-spec",
  "topic": "triage/pr-comment",

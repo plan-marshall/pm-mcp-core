@@ -1,5 +1,5 @@
 {
- "$schema": "../../schema/verification-item.schema.json",
+ "$schema": "https://cuioss.de/plan-marshall-mcp/schemas/verification-item.json",
  "schema_version": 1,
  "id": "review/security/sec-04-remote-branch-delete-control",
  "topic": "review/security",

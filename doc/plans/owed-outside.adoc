@@ -1017,7 +1017,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The corpus of this repository in the build
 |`corpus-import-out-of-the-release`
-|The release packages the items, the context files and the item schema of the module `pm-corpus` instead of a corpus of its own, and the build of the assembly validates nothing else; the public sets and their corpus test are in `pm-mcp-verification` and no module of the assembly names them.
+|The release packages the items and the context files of the module `pm-corpus` instead of a corpus of its own, and the build of the assembly validates nothing else; the public sets and their corpus test are in `pm-mcp-verification` and no module of the assembly names them.
 |`plan-marshall-mcp` (`qualification-corpus-in-the-build`)
 |none
 

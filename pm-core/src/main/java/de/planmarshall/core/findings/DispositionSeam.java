@@ -19,18 +19,31 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The disposition write seam (Store Schemas § Server-Written Resolution, § Closed Suppression Reason, § A
- * {@code FIX} Reply Follows the Fix, Phase Workflows § Unified Triage): over a stored {@link Finding} and a submitted
- * disposition it refuses a disposition that contradicts the record, refuses any disposition but {@code FIX} of a
- * security finding, refuses a {@code SUPPRESS} without a reason or with a reason the record cannot support, derives the
- * {@code resolution} by the specification's table, and reports whether the reply is transmittable (a {@code FIX}
- * reply only once the finding resolves {@code fixed}).
+ * {@code FIX} Reply Follows the Fix, § Re-Disposition of a Transmitted Finding, Phase Workflows § Unified Triage):
+ * over a stored {@link Finding} and a submitted disposition it refuses a disposition that contradicts the record,
+ * refuses any disposition but {@code FIX} of a security finding (source {@code security_audit} or type
+ * {@code security_guard_removed}), refuses a {@code SUPPRESS} without a reason or with a reason the record cannot
+ * support, derives the {@code resolution} by the specification's table, and reports whether the reply is
+ * transmittable (a {@code FIX} reply only once the finding resolves {@code fixed}).
+ * <p>
+ * A finding whose {@code transmit_outcome} is {@code sent} may be re-dispositioned only together with a new
+ * {@code reply_text} (the stored reply is {@code disposition_rationale}); a bare re-disposition, with the same reply
+ * or none, is refused with {@code invalid_link_args} naming the finding. With a new reply the recorded disposition and
+ * suppress reason no longer contradict the submission, so the resolution is re-derived from the new disposition and
+ * the reply is transmittable again when the derivation allows it (a {@code FIX} reply only once the finding resolves
+ * {@code fixed}). A record holding a refuted claim and a record resolved {@code rejected} refuse
+ * every submission but {@code claim_refuted}, transmitted or not; a finding not yet transmitted still refuses a
+ * disposition or suppress reason that contradicts its record.
  * <p>
  * The rules that need evidence outside the record are ports whose adapters belong to the assembly: the job records
  * (a job of the plan executed at or after the raised head, its executed-at instant and cited result, for a
  * {@code claim_refuted} job id), the findings ledger (the named finding of a {@code duplicate}), the delivered skills
  * (a {@code rule_exception}), the git attributes at the finding's raised head (a {@code generated_code}) and the
- * plan's standing decisions (a cited {@code amendments[]} entry or ADR id of an {@code ACCEPT}). A refusal carries the
- * code {@code invalid_link_args} and names the finding and the cause; it writes nothing.
+ * plan's standing decisions (a cited {@code amendments[]} entry or ADR id of an {@code ACCEPT}). For a
+ * {@code claim_refuted} job id the seam itself checks that the resolved job's executed-at instant lies at or after
+ * the finding's {@code created_at} (the instant it was raised at its {@code raised_at_head}) and that the job cites
+ * a result; a job that ran before the finding was raised or cites no result is refused. A refusal carries the code
+ * {@code invalid_link_args} and names the finding and the cause; it writes nothing.
  *
  * @since 0.1
  */
@@ -72,7 +85,8 @@ public class DispositionSeam {
 
         /**
          * Resolves a job of the plan executed at or after the given raised head. The adapter resolves that ordering
-         * over the job records; the seam checks the resolved job's cited result.
+         * over the job records; the seam checks the resolved job's executed-at instant against the finding's
+         * creation instant and checks the job's cited result.
          *
          * @param jobId        a job id
          * @param raisedAtHead the commit the finding was raised at
@@ -223,7 +237,16 @@ public class DispositionSeam {
         if (finding.source() == FindingSourceKind.SECURITY_AUDIT && submission.disposition() != Disposition.FIX) {
             return new Refused(refusal(finding, "a security finding accepts only FIX"));
         }
-        var contradiction = contradiction(finding, submission);
+        if (finding.findingType() == FindingType.SECURITY_GUARD_REMOVED
+                && submission.disposition() != Disposition.FIX) {
+            return new Refused(refusal(finding, "a security_guard_removed finding accepts only FIX"));
+        }
+        var transmitted = finding.transmitOutcome() == TransmitOutcome.SENT;
+        if (transmitted && !hasNewReply(finding, submission)) {
+            return new Refused(refusal(finding,
+                    "a bare re-disposition of a transmitted finding requires a new reply_text"));
+        }
+        var contradiction = contradiction(finding, submission, !transmitted);
         if (contradiction.isPresent()) {
             return new Refused(refusal(finding, contradiction.get()));
         }
@@ -234,26 +257,34 @@ public class DispositionSeam {
         };
     }
 
-    private static Optional<String> contradiction(Finding finding, Submission submission) {
-        if (finding.disposition() != null && finding.disposition() != submission.disposition()) {
-            return Optional.of("the disposition %s contradicts the recorded disposition %s"
-                    .formatted(submission.disposition(), finding.disposition()));
-        }
-        if (finding.suppressReason() != null && finding.suppressReason() != submission.suppressReason()) {
-            return Optional.of("the suppress reason %s contradicts the recorded reason %s"
-                    .formatted(submission.suppressReason(), finding.suppressReason()));
-        }
-        if (finding.evidence() != null && finding.evidence().claimRefuted()
-                && !(submission.disposition() == Disposition.SUPPRESS
-                && submission.suppressReason() == SuppressReason.CLAIM_REFUTED)) {
+    private static boolean hasNewReply(Finding finding, Submission submission) {
+        var reply = submission.replyText();
+        return !blank(reply) && !Objects.equals(reply, finding.dispositionRationale());
+    }
+
+    private static Optional<String> contradiction(Finding finding, Submission submission, boolean recordedContradicts) {
+        if (finding.evidence() != null && finding.evidence().claimRefuted() && !claimRefuted(submission)) {
             return Optional.of("the record holds a refuted claim, so only claim_refuted is consistent");
         }
-        if (finding.resolution() == Resolution.REJECTED
-                && !(submission.disposition() == Disposition.SUPPRESS
-                && submission.suppressReason() == SuppressReason.CLAIM_REFUTED)) {
+        if (finding.resolution() == Resolution.REJECTED && !claimRefuted(submission)) {
             return Optional.of("the finding is recorded rejected, so only claim_refuted is consistent");
         }
+        if (recordedContradicts) {
+            if (finding.disposition() != null && finding.disposition() != submission.disposition()) {
+                return Optional.of("the disposition %s contradicts the recorded disposition %s"
+                        .formatted(submission.disposition(), finding.disposition()));
+            }
+            if (finding.suppressReason() != null && finding.suppressReason() != submission.suppressReason()) {
+                return Optional.of("the suppress reason %s contradicts the recorded reason %s"
+                        .formatted(submission.suppressReason(), finding.suppressReason()));
+            }
+        }
         return Optional.empty();
+    }
+
+    private static boolean claimRefuted(Submission submission) {
+        return submission.disposition() == Disposition.SUPPRESS
+                && submission.suppressReason() == SuppressReason.CLAIM_REFUTED;
     }
 
     private static Outcome fix(Finding finding) {
@@ -308,6 +339,10 @@ public class DispositionSeam {
         var job = ports.jobRecords().resolveJob(ref, finding.raisedAtHead());
         if (job.isEmpty()) {
             return new Refused(refusal(finding, "the job '%s' does not resolve in the plan".formatted(ref)));
+        }
+        if (job.get().executedAt().isBefore(finding.createdAt())) {
+            return new Refused(refusal(finding,
+                    "the job '%s' executed before the finding was raised".formatted(ref)));
         }
         if (blank(job.get().result())) {
             return new Refused(refusal(finding, "the job '%s' cites no result".formatted(ref)));

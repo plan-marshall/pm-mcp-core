@@ -9,7 +9,6 @@
  */
 package de.planmarshall.core.config;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -22,16 +21,25 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Pins every schema file of {@code pm-core} with its format version and SHA-256 (PM-WATCH-STORE-65): a shape edit under
- * an unchanged version changes the pin, the matched pair is exercised on a fixture, and the population is never empty.
+ * Pins every schema of {@code pm-core} as a per-kind table of path, format version and SHA-256 (PM-WATCH-STORE-65):
+ * an edit under an unchanged version fails, a schema without a {@code format_version} is listed with its stated reason
+ * or fails, the population is derived from the module's schema files so a schema missing from the pin fails, and the
+ * matched pair runs on a copied schema. An in-place change under version 1 is reviewed with its ADR named in the pin's
+ * optional {@code adr} field; a blank {@code adr} fails. The table holds only the current digest, so the test cannot
+ * detect a rebaselined digest on its own; the review obligation is stated in the developer guide.
  * <p>
  * In-place format-version-1 changes covered by this pin:
  * <ul>
@@ -53,97 +61,354 @@ import org.junit.jupiter.api.Test;
 @DisplayName("pm-core configuration file kind pin")
 class ConfigFileKindPinTest {
 
-    /**
-     * Pin updated for {@code job-record.schema.json} ({@code gate_facts.uncovered_changes}) in place under version 1
-     * per {@code pm-core} ADR {@code core-build/021} and R13 (changed key: {@code gate_facts.uncovered_changes}), for
-     * {@code epic-intent-v1.schema.json} and {@code decomposition-draft.schema.json} in place under version 1 per
-     * PLAN-CL-10, for {@code finding-record.schema.json} in place under version 1, for
-     * {@code config-project.schema.json} (the {@code integrations.github-code-scanning} block) in place under version 1
-     * per PLAN-PV-06 deliverable 1 and R13, for {@code review-draft.schema.json} in place under version 1 per
-     * PLAN-CL-11, for {@code qualification-record.schema.json} ({@code missed_sources} dropped) in place under version
-     * 1, with the two schemas of the corpus sources moved out of {@code pm-core}, for the {@code integrity} member of
-     * {@code status.schema.json} in place under version 1 per PLAN-CL-17 (ADR core-store/122), including its condition
-     * kind and cause kind constraints, for the {@code ci_waits} member of {@code status.schema.json} in place under
-     * version 1 per PLAN-CL-18 (ADR core-store/123), for the architecture enrichment schema
-     * {@code de/planmarshall/core/architecture/enriched.schema.json} added at version 1 by PLAN-AR-08, for
-     * {@code consents.schema.json} (the three speech consent kinds and the provider binding) and
-     * {@code job-record.schema.json} (the {@code speech} kind, its {@code s} id prefix and its machine-scope rule) in
-     * place under version 1 per PLAN-CL-74, and for the {@code finding_type} member and {@code mutation} source value
-     * of {@code finding-record.schema.json} in place under version 1 per PLAN-CL-52 deliverable 3 (R13, H22); in
-     * place under version 1 for {@code change-ledger-record.schema.json} (build-only member rules and {@code modules},
-     * ADR core-store/121) and {@code job-record.schema.json} ({@code uncovered_changes.reason} {@code not_computed},
-     * ADR core-build/019), and for the two sanity-check team-file schemas {@code sanity-dependencies.schema.json} and
-     * {@code sanity-markers.schema.json} added at version 1 by PLAN-CL-57; and for {@code build-system-v1.schema.json}
-     * added, {@code fact-module-discovery.schema.json} opened, {@code job-record.schema.json} ({@code template_source})
-     * and {@code domain-descriptor-v1.schema.json} (kit label and provides grammars, build-system id grammar) changed
-     * in place under version 1 by PLAN-AR-15.
-     */
-    private static final String PIN = "99bb9f8eff28e10f3284d48c9028c670c0cea6cd0ee082491b8a3837b0247f0e";
+    private static final String MODULE = "pm-core";
+    private static final Map<String, Pin> PINS = pins();
 
-    private static final int COUNT = 75;
+    private static Map<String, Pin> pins() {
+        var pins = new LinkedHashMap<String, Pin>();
+        pins.put("de/planmarshall/core/analysis/analysis-result.schema.json",
+                p("49e5cd75ced06572b0800d65c40c4d65c8f2da2a078feb561e7f8fa68c280d25"));
+        pins.put("de/planmarshall/core/architecture/enriched.schema.json",
+                p("76a93875f4446837d0de9deba0d986a19d83fa3f7ffe103cf23d9b1341a6fe85"));
+        pins.put("de/planmarshall/core/buildsystem/build-system-v1.schema.json",
+                n("a build-system record is a type plus codec, not a versioned file kind",
+                        "102cef75d40f6c9728f38a8cb95ba79a7b8c519182f5a11ec4a32d4e5bcc1b38"));
+        pins.put("de/planmarshall/core/config/config-build-map.schema.json",
+                p("9350122fc1cabee3e7d3dc598767be3aadb647fc64b46125ab60f331c9b9d70f"));
+        pins.put("de/planmarshall/core/config/config-domains.schema.json",
+                p("b93c0bbb549ddc6c95274a090048b9cd55f533dc76b08d9241cf258bb94aa45e"));
+        pins.put("de/planmarshall/core/config/config-project.schema.json",
+                p("1eff6bfcb36fd5e816658fe215957ab99e5bea18c05bf58a94c311bc1cfe8082"));
+        pins.put("de/planmarshall/core/config/config-workflow.schema.json",
+                p("520a533714ae3262e6a55a1c748bb4c3717535bbf596e8860498c3510b47f9fc"));
+        pins.put("de/planmarshall/core/config/consents.schema.json",
+                p("44de7f7f2f1f0275a02d105b01851b6208ab746da48ff8ae97eab9989ed43222"));
+        pins.put("de/planmarshall/core/config/local-config.schema.json",
+                p("81cf413bb4858696685c10f5bfa5dc18ba531701e0fef62a2b75b989ad3b1821"));
+        pins.put("de/planmarshall/core/config/model-catalogue.schema.json",
+                p("f1e9f8bec2b0c1d0143f1342baca89fac784f9acc09b5ed7b5f1495b9227c041"));
+        pins.put("de/planmarshall/core/config/role-assignments.schema.json",
+                p("2f00d61f8cdd487eea43659759ecba71992aba375de7079d9bfd3b630c473207"));
+        pins.put("de/planmarshall/core/domain/domain-descriptor-v1.schema.json",
+                p("c7471ea9894b02c86be7fd3db5df003d307f666673e16c492b30e88f6a36fc65"));
+        pins.put("de/planmarshall/core/findings/finding-record.schema.json",
+                p("edf3891dac33d8fa345260f6e940f1d2f3c7bb0ca272425466cd773ff4f532fb"));
+        pins.put("de/planmarshall/core/findings/review-bot-registry.schema.json",
+                n("the registry is a shipped reference list, a type plus codec without format_version",
+                        "e0b1262ad4aa3e37a2b0516816dff9b8d849a07dd71c51f68891ef991707cc66"));
+        pins.put("de/planmarshall/core/findings/review-participation.schema.json",
+                p("196694fc2f919dd62340d76b78c00f7a7072493954a5be36ffd4bf32745edd63"));
+        pins.put("de/planmarshall/core/profile/endpoint-profile.schema.json",
+                n("a harness profile is a published contract pinned by schema_version, not format_version",
+                        "89242b3ce7356736ff94032b5b8e5dfc7508978cff069b01888f5f2ede682145"));
+        pins.put("de/planmarshall/core/profile/harness-profile-v1.schema.json",
+                n("a harness profile is a published contract pinned by schema_version, not format_version",
+                        "9b9c45714873f55faea7329b7dd670794586590beee17f632705c7f2e25a736e"));
+        pins.put("de/planmarshall/core/queue/activity-entry.schema.json",
+                p("f5f5d7101ecc49201c88f647901b944e73ff601fe44929ba3e9aa4f25109eb0b"));
+        pins.put("de/planmarshall/core/queue/queue-task.schema.json",
+                p("63037af4313d5e3ab12ffe7687357741fbe077a943829a739287e7a8b5a4d4dd"));
+        pins.put("de/planmarshall/core/recipe/recipe-descriptor-v1.schema.json",
+                p("19b82bcdd173a3f371cb5411e4e8b2ca7296461e3dde54e51d9edb22aa24c944"));
+        pins.put("de/planmarshall/core/role/role-artifact-v1.schema.json",
+                p("d7d828e239c984bed5d0a20b203acef87395ca624c81d1eaf7e66136d2e1d518"));
+        pins.put("de/planmarshall/core/role/corpus/imported-item.schema.json",
+                n("a corpus item is a type plus codec, not a versioned file kind",
+                        "370b510e2e033f811fd4f98c60600eae18c981d172559ac9d8805ac24e1338cb"));
+        pins.put("de/planmarshall/core/role/corpus/verification-item.schema.json",
+                n("a verification item is a published contract pinned by schema_version",
+                        "0ed9b16e8d577bb8b9c7ab1dcce3088cd86acba53a2931a9a38bbba397dc4ad6"));
+        pins.put("de/planmarshall/core/role/qualification/decision-calibration-record.schema.json",
+                p("cc8f7d9088f2fbc4278d74a371a34ad8effc9ee9db74214841c869e6f65d7ea5"));
+        pins.put("de/planmarshall/core/role/qualification/judge-check-record.schema.json",
+                p("f0d5aac854b674e15cec4c979705a30fc39d79d58d37bfa56b97195d16e119d6"));
+        pins.put("de/planmarshall/core/role/qualification/judge-score-v1.schema.json",
+                n("a judge score is a type plus codec, not a versioned file kind",
+                        "79a2fb70f83d4bde520d7157620b1014fe8bf72e4e739a112a24688770879291"));
+        pins.put("de/planmarshall/core/role/qualification/qualification-record.schema.json",
+                a("doc/adr/036-corpus-import-in-an-unshipped-module.adoc",
+                        "0c2804948a45c8ff63647ab3562242c2659fae78011a98fb38e4b1f6b8b01f62"));
+        pinStore(pins);
+        return Map.copyOf(pins);
+    }
+
+    private static void pinStore(Map<String, Pin> pins) {
+        pins.put("de/planmarshall/core/store/audit-head.schema.json",
+                p("4db029b3e168214c78f522d7944cc88a6e74571b1640f630da15c4a7c7fab6b9"));
+        pins.put("de/planmarshall/core/store/audit-index-entry.schema.json",
+                p("ffef14fa6fc18f8d272bd51e2243c805bf3a9d7bc9f082a44f48d48f3c9d6193"));
+        pins.put("de/planmarshall/core/store/audit-record.schema.json",
+                p("c7f2215ad8dae2540215872e94adc04b0732e17454bb1f7cd72620e360780489"));
+        pins.put("de/planmarshall/core/store/build-timings.schema.json",
+                p("f20e3183fe26def50e5ba5a902dec1b5850e360bb6c2be48e141dfee92f6666a"));
+        pins.put("de/planmarshall/core/store/change-ledger-record.schema.json",
+                p("671d325c169d08e23430229e8643448fd4502002c4c76ed4e450070cbd6623a0"));
+        pins.put("de/planmarshall/core/store/chat-record.schema.json",
+                p("9add9fcef723623c15481e01219eff2e082fa88bcc6be181fef3a1d3e3ac0d23"));
+        pins.put("de/planmarshall/core/store/cleanup-event.schema.json",
+                p("8d86429d5ae6146bf0a395981e30112795ddfc32526a875ac2118969ab1dc41d"));
+        pins.put("de/planmarshall/core/store/decision-record.schema.json",
+                p("4bfb40760d48d9baded95c7399975e38ae6e7e07d65ae0c5b1edbf1da28680f7"));
+        pins.put("de/planmarshall/core/store/decomposition-draft.schema.json",
+                p("67ec86227b5d886603168b8a75af801bc589c1dfd3410f0dd005dd0fbfbb70e6"));
+        pins.put("de/planmarshall/core/store/derived-facts.schema.json",
+                p("53cc6189d71c9b03bb4fbae6d07cead818fc5bd40e17e6431790f0183ec8bf41"));
+        pins.put("de/planmarshall/core/store/epic-intent-v1.schema.json",
+                n("an epic intent is a type plus codec, not a versioned file kind",
+                        "9a8553a1c7fac5e0fe11434ce9d5fefafdfe4afa41bd225668d668642a71d0c4"));
+        pins.put("de/planmarshall/core/store/epic.schema.json",
+                p("d68284fd0e31b650b0b099111835457bdc7ed7937294c17e980e060830d14313"));
+        pins.put("de/planmarshall/core/store/explorer.schema.json",
+                p("5a30b6a2cea0dfb068495bd808e47d2c515e7671efee5105096a2de388ab63c3"));
+        pins.put("de/planmarshall/core/store/fact-cost-calibration.schema.json",
+                n("a cost calibration fact is a type plus codec, not a versioned file kind",
+                        "6742d82fb7b2872d7e80c7236e4d9727bb0cca0278dd8cd9923b855f7cfa8086"));
+        pins.put("de/planmarshall/core/store/fact-module-discovery.schema.json",
+                n("a module discovery fact is a type plus codec, not a versioned file kind",
+                        "9778232172c98890baded0eaba07cf3c5ac974e4d229a0d1f33f7bbca4d2b5ce"));
+        pins.put("de/planmarshall/core/store/failure-envelope.schema.json",
+                p("3e447165c63183d0659240fa0a7daed8ccff86388685b3cc61b319beb096b28d"));
+        pins.put("de/planmarshall/core/store/follow-up-record.schema.json",
+                n("a follow-up record is a type plus codec, not a versioned file kind",
+                        "e7d8186e42239d10d7f950407448259b80d3a52da26395ac41c103fc48138468"));
+        pins.put("de/planmarshall/core/store/gap-record.schema.json",
+                n("a gap record is a type plus codec, not a versioned file kind",
+                        "32e2b636c10c2e32acc98e6be220ba57e0bf73cc7d6cf51aab60c9b62f24d757"));
+        pins.put("de/planmarshall/core/store/git-metadata-baseline.schema.json",
+                p("a9c8ea5998bcaead19870ce8322dbd4ece2ae02ddd8e8b8065fd713e66aae124"));
+        pins.put("de/planmarshall/core/store/grant-record.schema.json",
+                p("0f8d999db4dd68165cc01d29ffff82ee983d0dd02b08d309b1b249fdd9fbd6a8"));
+        pins.put("de/planmarshall/core/store/history-line.schema.json",
+                p("9c71b7c8e3343862da08b2335070590aecee0cb7e7e366b99a9d950596b65fdf"));
+        pins.put("de/planmarshall/core/store/intent-record-v1.schema.json",
+                n("an intent record is a type plus codec, not a versioned file kind",
+                        "7bd68f82eef34ee663f327f337e8b53e19495a9864553ee3c27a59838e63d176"));
+        pins.put("de/planmarshall/core/store/intent.schema.json",
+                p("2ee188725d4423b4cc7342faa20d13ae6a6a5c32db8014a8863f6556c0447b56"));
+        pins.put("de/planmarshall/core/store/job-record.schema.json",
+                a("pm-core/doc/adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc",
+                        "3eb49ac5600498cc53ed0de46d6ca95c34f2f8802bbb0f1ec352c273e2d0764f"));
+        pins.put("de/planmarshall/core/store/landing-envelope.schema.json",
+                n("a landing envelope is a type plus codec, not a versioned file kind",
+                        "7b12bc4c1491827304e32bf49fdcf153aefcebd463a2ed8b7d0880dc08ef1ba5"));
+        pins.put("de/planmarshall/core/store/landing-record.schema.json",
+                p("99d5b820a3a9f4fdaac0768dd5faa0ccd16795fb4dcd945b0729b79658a52535"));
+        pins.put("de/planmarshall/core/store/lease-owner.schema.json",
+                n("a lease owner is a type plus codec, not a versioned file kind",
+                        "cfe229eeb9df02304571a3854e872600dbb7525ee8002386c8341b38fbcc3d1d"));
+        pins.put("de/planmarshall/core/store/lesson-front-matter.schema.json",
+                p("0b63613010ed6c1824f2b6f11453035073aaa627f27ea3aa668b41c6f72b095a"));
+        pins.put("de/planmarshall/core/store/message-event.schema.json",
+                p("1cab12da3841f139009bdef848d200558a20b4ac497ef849407842b184389f89"));
+        pins.put("de/planmarshall/core/store/metrics.schema.json",
+                p("3ba08574e619dd9d005d54b6fbaa55298e5f432b38e57cabd5c2101aa6fb7ab1"));
+        pins.put("de/planmarshall/core/store/outline-record-v1.schema.json",
+                n("an outline record is a type plus codec, not a versioned file kind",
+                        "eaa3fff02fcbd5ffe9f165fefe0f9ccecab95c3aff07b4fd1d560b3514f038e1"));
+        pins.put("de/planmarshall/core/store/outline.schema.json",
+                p("9e764e949fa32ddb707ff9b1c8b4a2ca26e3999a91784274d2a77ab0f6539630"));
+        pins.put("de/planmarshall/core/store/owed-item.schema.json",
+                n("an owed item is a type plus codec, not a versioned file kind",
+                        "97f6fd12a4fb880d681739550abab73f83e215f54ae36f4452da3118379f4fbb"));
+        pins.put("de/planmarshall/core/store/pending-entry.schema.json",
+                p("8f6bdd8e8ab72778b2fa3609347db59980501da66b7a838032c3298b799693e3"));
+        pins.put("de/planmarshall/core/store/plan-overrides.schema.json",
+                p("342e77c131693097ab881f57ce2c92e054caa220fd119bcbdaf7865928751e27"));
+        pins.put("de/planmarshall/core/store/policy-counter.schema.json",
+                n("a policy counter is a type plus codec, not a versioned file kind",
+                        "bcf06e0c2c3ebc335067a6f534acdbc53e21f49829c8f15ae8ceb83e8e12027f"));
+        pins.put("de/planmarshall/core/store/quality-report.schema.json",
+                p("207700050673080ddb42ddfc4cd91c44ea7614a366062cd0ef79fedb6418c123"));
+        pins.put("de/planmarshall/core/store/queue-row.schema.json",
+                p("d393635f8ba10df2e3ba083ca78203134967d5f017c25618b3203422e395140b"));
+        pins.put("de/planmarshall/core/store/references.schema.json",
+                p("a3b450ec29d226ecf25d8cdb90e8987e11cc7ed79e58cd2353c227e73f572d13"));
+        pins.put("de/planmarshall/core/store/register-item.schema.json",
+                p("7c17ef56ba03d1acac56f2935ec0e3c7b47abd4913e3c76faebfa1bf4bba04bf"));
+        pins.put("de/planmarshall/core/store/replan-record.schema.json",
+                n("a replan record is a type plus codec, not a versioned file kind",
+                        "5de8df9a54a1e4cbb8356f4f51ccbabc5ba1439256211e715aae5292abbce591"));
+        pins.put("de/planmarshall/core/store/report-event.schema.json",
+                p("597ff99bf663e08653b6816b2b6be3e8fdebb2336ef413814f989cc5a2dd4490"));
+        pins.put("de/planmarshall/core/store/review-draft.schema.json",
+                a("pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc",
+                        "5913c40da5c72c8dc5f3215de52702340f381af3689fb294f572cd8e2e0f5300"));
+        pins.put("de/planmarshall/core/store/sanity-dependencies.schema.json",
+                p("196ff69b16b928fa58e780a8e172017e8fa4451af2c4bf1e40c1e1699739134e"));
+        pins.put("de/planmarshall/core/store/sanity-markers.schema.json",
+                p("0b724f54f2978ca017a168e61fc63ddbdc608a50fff19b2b579b36d1eac43e4f"));
+        pins.put("de/planmarshall/core/store/screen-verdict.schema.json",
+                p("d6c0f8b6e53ed8e43bccf8029735c92cdfdbf13c210a4c36d7244a95fa6c546a"));
+        pins.put("de/planmarshall/core/store/status.schema.json",
+                p("03fc7710948b6b5d02546b59e21b9fa2c5fca83697084ee885d9eaf58262bcbe"));
+        pins.put("de/planmarshall/core/store/task-record.schema.json",
+                p("1b0f59b838f3d6f18f605428969ba2d0d41b3c7c3423661826baf0ed8cc2f529"));
+        pins.put("de/planmarshall/core/store/waiver-request.schema.json",
+                n("a waiver request is a type plus codec, not a versioned file kind",
+                        "8fba9fd385fc57c3357441941a9954ff8c91b7aa874b51a3dfb38b33e5bcb277"));
+    }
+
+    private static Pin p(String digest) {
+        return new Pin(1, digest, null, null);
+    }
+
+    private static Pin a(String adr, String digest) {
+        return new Pin(1, digest, null, adr);
+    }
+
+    private static Pin n(String reason, String digest) {
+        return new Pin(null, digest, reason, null);
+    }
 
     private static final Pattern FORMAT_VERSION = Pattern.compile(
             "\"format_version\"\\s*:\\s*\\{[^}]*?\"const\"\\s*:\\s*(\\d+)", Pattern.DOTALL);
 
     @Test
-    @DisplayName("Should pin every schema file with its version and SHA-256")
-    void shouldPinEverySchemaFile() {
-        var entries = entries();
+    @DisplayName("Should pin every schema kind with its version and digest")
+    void shouldPinEverySchemaKind() {
+        var findings = verify(Path.of("src/main/resources"), PINS);
 
-        assertEquals(COUNT, entries.size(), "The pinned population should hold every schema file");
-        assertEquals(PIN, aggregate(entries), "Every schema file should match its version and digest");
-        assertTrue(entries.keySet().stream().anyMatch(path -> path.endsWith("config-project.schema.json")),
-                "The population should hold the project configuration schema");
+        assertTrue(findings.isEmpty(), "Every schema kind should match its pin");
+        assertTrue(PINS.keySet().containsAll(requiredKindSchemas()),
+                "The pin should cover every spec schema");
+    }
+
+    private static Set<String> requiredKindSchemas() {
+        var required = new TreeSet<String>();
+        var pattern = Pattern.compile(Pattern.quote(MODULE + "/src/main/resources/")
+                + "([A-Za-z0-9_./-]+\\.schema\\.json)");
+        try (var documents = Files.walk(Path.of("..", "doc", "specification"))) {
+            documents.filter(path -> path.toString().endsWith(".adoc")).forEach(path -> {
+                try {
+                    var matcher = pattern.matcher(Files.readString(path, StandardCharsets.UTF_8));
+                    while (matcher.find()) {
+                        required.add(matcher.group(1));
+                    }
+                } catch (IOException e) {
+                    throw new UncheckedIOException("A specification document should be readable", e);
+                }
+            });
+        } catch (IOException e) {
+            throw new UncheckedIOException("The specification documents should be readable", e);
+        }
+        return required;
     }
 
     @Test
     @DisplayName("Should fail an edit under an unchanged version and pass the bumped pin")
-    void shouldFailAnEditUnderAnUnchangedVersion() {
-        var pinned = Map.of("config-project.schema.json@1", "digest-a");
+    void shouldFailAnEditUnderAnUnchangedVersion(@TempDir Path temp) throws Exception {
+        var source = Path.of("src/main/resources/de/planmarshall/core/config/config-project.schema.json");
+        var content = Files.readString(source, StandardCharsets.UTF_8);
+        var copy = temp.resolve("config-project.schema.json");
+        Files.writeString(copy, content, StandardCharsets.UTF_8);
+        var originalDigest = digest(Files.readAllBytes(copy));
+        var original = Map.of(copy.getFileName().toString(), new Pin(1, originalDigest, null, null));
+        assertTrue(verify(temp, original).isEmpty(), "The copied schema should match its pin");
 
-        assertFalse(matches(pinned, "config-project.schema.json", 1, "digest-b"),
+        Files.writeString(copy, content + "\n", StandardCharsets.UTF_8);
+        var edited = Map.of(copy.getFileName().toString(), new Pin(1, originalDigest, null, null));
+        assertFalse(verify(temp, edited).isEmpty(),
                 "An edit under an unchanged version should fail the pin");
-        assertTrue(matches(Map.of("config-project.schema.json@2", "digest-b"), "config-project.schema.json", 2,
-                "digest-b"),
-                "The same edit with the bumped pin should pass");
+
+        var bumpedContent = content.replace("\"format_version\": { \"type\": \"integer\", \"const\": 1 }",
+                "\"format_version\": { \"type\": \"integer\", \"const\": 2 }") + "\n";
+        Files.writeString(copy, bumpedContent, StandardCharsets.UTF_8);
+        var bumped = Map.of(copy.getFileName().toString(), new Pin(2, digest(Files.readAllBytes(copy)), null,
+                "ADR test-decides-the-in-place-change"));
+        assertTrue(verify(temp, bumped).isEmpty(), "The same edit with the bumped table should pass");
     }
 
-    private static boolean matches(Map<String, String> pinned, String path, int version, String digest) {
-        return digest.equals(pinned.get(path + "@" + version));
+    @Test
+    @DisplayName("Should refuse a blank ADR on a version-one pin")
+    void shouldRefuseABlankAdrOnAVersionOnePin(@TempDir Path temp) throws Exception {
+        var copy = temp.resolve("fixture.schema.json");
+        Files.writeString(copy, "{\"format_version\":{\"const\":1}}", StandardCharsets.UTF_8);
+        var digest = digest(Files.readAllBytes(copy));
+
+        assertFalse(verify(temp, Map.of("fixture.schema.json", new Pin(1, digest, null, " "))).isEmpty(),
+                "A blank ADR should fail the pin");
     }
 
-    private static Map<String, String> entries() {
-        var root = Path.of("src/main/resources");
-        var entries = new TreeMap<String, String>();
+    @Test
+    @DisplayName("Should require a stated reason for a schema without format_version")
+    void shouldRequireAStatedReasonForNoVersion(@TempDir Path temp) throws Exception {
+        var copy = temp.resolve("fixture.schema.json");
+        Files.writeString(copy, "{\"type\":\"object\"}", StandardCharsets.UTF_8);
+        var digest = digest(Files.readAllBytes(copy));
+
+        assertFalse(verify(temp, Map.of("fixture.schema.json", new Pin(null, digest, null, null))).isEmpty(),
+                "A schema without format_version and reason should fail");
+        assertTrue(verify(temp, Map.of("fixture.schema.json", new Pin(null, digest, "a type plus codec", null)))
+                .isEmpty(), "A schema without a version and with a reason passes");
+    }
+
+    @Test
+    @DisplayName("Should fail a schema missing from the pin and a pin missing its schema")
+    void shouldFailAnIncompletePopulation(@TempDir Path temp) throws Exception {
+        var copy = temp.resolve("fixture.schema.json");
+        Files.writeString(copy, "{\"format_version\":{\"const\":1}}", StandardCharsets.UTF_8);
+        var digest = digest(Files.readAllBytes(copy));
+
+        assertFalse(verify(temp, Map.of()).isEmpty(), "A schema missing from the pin should fail");
+        assertFalse(verify(temp, Map.of("fixture.schema.json", new Pin(1, digest, null, null),
+                        "ghost.schema.json", new Pin(1, digest, null, null))).isEmpty(),
+                "A pin without its schema should fail");
+    }
+
+    private record Pin(@Nullable Integer formatVersion, String digest, @Nullable String reason,
+    @Nullable String adr) {
+    }
+
+    private static List<String> verify(Path root, Map<String, Pin> pins) {
+        var findings = new ArrayList<String>();
+        var present = new LinkedHashMap<String, byte[]>();
         try (Stream<Path> paths = Files.walk(root)) {
             paths.filter(path -> path.toString().endsWith(".schema.json")).sorted().forEach(path -> {
                 var relative = root.relativize(path).toString().replace('\\', '/');
-                var content = read(path);
-                entries.put(relative, versionOf(content) + ":" + digest(content.getBytes(StandardCharsets.UTF_8)));
+                try {
+                    present.put(relative, Files.readAllBytes(path));
+                } catch (IOException e) {
+                    throw new UncheckedIOException("The schema should be readable at " + path, e);
+                }
             });
-        } catch (IOException exception) {
-            throw new UncheckedIOException("The schema resources should be readable", exception);
+        } catch (IOException e) {
+            throw new UncheckedIOException("The schema resources should be readable", e);
         }
-        return entries;
-    }
-
-    private static String aggregate(Map<String, String> entries) {
-        var lines = new ArrayList<String>();
-        entries.forEach((path, value) -> lines.add(path + "=" + value));
-        return digest(String.join("\n", lines).getBytes(StandardCharsets.UTF_8));
-    }
-
-    private static int versionOf(String content) {
-        var matcher = FORMAT_VERSION.matcher(content);
-        return matcher.find() ? Integer.parseInt(matcher.group(1)) : 1;
-    }
-
-    private static String read(Path path) {
-        try {
-            return Files.readString(path, StandardCharsets.UTF_8);
-        } catch (IOException exception) {
-            throw new UncheckedIOException("The schema should be readable at " + path, exception);
+        for (var path : present.keySet()) {
+            if (!pins.containsKey(path)) {
+                findings.add(path + ": missing from the pin");
+            }
         }
+        for (var entry : pins.entrySet()) {
+            var path = entry.getKey();
+            var pin = entry.getValue();
+            var bytes = present.get(path);
+            if (bytes == null) {
+                findings.add(path + ": pinned schema is missing");
+                continue;
+            }
+            var content = new String(bytes, StandardCharsets.UTF_8);
+            var matcher = FORMAT_VERSION.matcher(content);
+            if (matcher.find()) {
+                int version = Integer.parseInt(matcher.group(1));
+                if (pin.formatVersion() == null || pin.formatVersion() != version) {
+                    findings.add(path + ": the schema declares version " + version + ", the pin "
+                            + pin.formatVersion());
+                }
+            } else if (pin.formatVersion() != null) {
+                findings.add(path + ": the schema declares no format_version, the pin names version "
+                        + pin.formatVersion());
+            } else if (pin.reason() == null || pin.reason().isBlank()) {
+                findings.add(path + ": a schema without format_version needs a stated reason");
+            }
+            if (pin.adr() != null && pin.adr().isBlank()) {
+                findings.add(path + ": the in-place change names a blank ADR");
+            }
+            if (!digest(bytes).equals(pin.digest())) {
+                findings.add(path + ": the schema digest differs from its pin");
+            }
+        }
+        return findings;
     }
 
     private static String digest(byte[] content) {

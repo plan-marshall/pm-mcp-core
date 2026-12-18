@@ -9,10 +9,6 @@
  */
 package de.planmarshall.provider.ci;
 
-import java.net.URI;
-import java.net.URISyntaxException;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -21,6 +17,7 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.findings.FindingSourceKey;
+import de.planmarshall.core.spi.SourceUrl;
 
 /**
  * The issue or pull-request URL of a source, resolved to its forge, repository and number.
@@ -52,25 +49,6 @@ public record ForgeUrl(String forge, RepositoryRef repository, int number, Kind 
     /** The forges a URL can name. */
     private static final String GITHUB = "github";
     private static final String GITLAB = "gitlab";
-    /** The path segment GitLab puts before the operation. */
-    private static final String GITLAB_SEPARATOR = "-";
-    /** The longest URL path that is considered. */
-    private static final int MAX_PATH_LENGTH = 2048;
-    /** The most path segments that are considered: 21 GitLab group segments, a project and {@code /-/issues/<n>}; a
-     * pull-request tab adds one more. */
-    private static final int MAX_SEGMENTS = 25;
-    /** The longest one path segment that is considered. */
-    private static final int MAX_SEGMENT_LENGTH = 255;
-    /** The most digits an issue or pull-request number has. */
-    private static final int MAX_NUMBER_DIGITS = 9;
-    /** The tab segment every forge's pull-request web interface shares. */
-    private static final String COMMITS = "commits";
-    /** The one trailing tab segment a GitHub pull-request URL accepts after its number. */
-    private static final List<String> GITHUB_PULL_REQUEST_TABS = List.of("files", COMMITS, "checks");
-    /** The one trailing tab segment a Forgejo pull-request URL accepts after its number. */
-    private static final List<String> FORGEJO_PULL_REQUEST_TABS = List.of("files", COMMITS);
-    /** The one trailing tab segment a GitLab merge-request URL accepts after its number. */
-    private static final List<String> GITLAB_PULL_REQUEST_TABS = List.of("diffs", COMMITS, "pipelines", "changes");
 
     /** The host-to-forge table of the well-known public forges. */
     public static final Map<String, String> BUILT_IN_HOSTS = Map.of(
@@ -209,33 +187,22 @@ public record ForgeUrl(String forge, RepositoryRef repository, int number, Kind 
     public static Resolution resolve(String url, Map<String, String> hostToForge) {
         Objects.requireNonNull(url, "url");
         Objects.requireNonNull(hostToForge, "hostToForge");
-        URI uri;
-        try {
-            uri = new URI(url.strip());
-        } catch (URISyntaxException e) {
-            return Resolution.invalid("not a URL: " + (e.getReason() == null ? "malformed" : e.getReason()));
-        }
-        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.isOpaque() || uri.getHost() == null
-                || uri.getUserInfo() != null) {
-            return Resolution.invalid("not an https URL without user information");
-        }
-        String path = uri.getPath();
-        if (path == null || !path.startsWith("/") || path.contains("\\") || path.length() > MAX_PATH_LENGTH) {
-            return Resolution.invalid("the path is not a plain URL path");
-        }
-        Optional<List<String>> parsed = segments(path.substring(1));
-        if (parsed.isEmpty()) {
-            return Resolution.invalid("the path has an empty, dotted or over-long segment");
-        }
-        List<String> segments = parsed.get();
-        String host = uri.getHost().toLowerCase(Locale.ROOT);
-        Optional<String> forge = forgeOf(hostToForge, host);
-        if (forge.isEmpty()) {
-            return Resolution.unknownForge(host);
-        }
-        String origin = uri.getPort() == -1 ? "https://" + host : "https://" + host + ":" + uri.getPort();
-        return GITLAB.equals(forge.get()) ? resolveGitLab(forge.get(), origin, segments)
-                : resolveGitHub(forge.get(), origin, segments);
+        var resolution = SourceUrl.resolve(url, host -> forgeOf(hostToForge, host));
+        return switch (resolution.outcome()) {
+            case RESOLVED -> {
+                var value = resolution.resolved();
+                try {
+                    var parsed = new ForgeUrl(value.forge(),
+                            new RepositoryRef(value.forge(), value.origin(), value.ownerOrPath(), value.name()),
+                            value.number(), value.kind() == SourceUrl.Kind.ISSUE ? Kind.ISSUE : Kind.PULL_REQUEST);
+                    yield Resolution.resolved(parsed);
+                } catch (IllegalArgumentException e) {
+                    yield Resolution.invalid(e.getMessage());
+                }
+            }
+            case UNKNOWN_FORGE -> new Resolution(Outcome.UNKNOWN_FORGE, null, resolution.detail());
+            case INVALID -> Resolution.invalid(resolution.detail());
+        };
     }
 
     private static Optional<String> forgeOf(Map<String, String> hostToForge, String host) {
@@ -245,119 +212,5 @@ public record ForgeUrl(String forge, RepositoryRef repository, int number, Kind 
             }
         }
         return Optional.empty();
-    }
-
-    /** @return the segments without a trailing empty one; empty when one is unusable */
-    private static Optional<List<String>> segments(String path) {
-        List<String> segments = new ArrayList<>(List.of(path.split("/", -1)));
-        if (!segments.isEmpty() && segments.getLast().isEmpty()) {
-            segments.removeLast();
-        }
-        if (segments.isEmpty() || (segments.size() > MAX_SEGMENTS && !tabOfAny(segments))
-                || segments.size() > MAX_SEGMENTS + 1) {
-            return Optional.empty();
-        }
-        for (String segment : segments) {
-            if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment)
-                    || segment.length() > MAX_SEGMENT_LENGTH) {
-                return Optional.empty();
-            }
-        }
-        return Optional.of(segments);
-    }
-
-    private static Resolution resolveGitHub(String forge, String origin, List<String> segments) {
-        if (segments.size() != 4 && segments.size() != 5) {
-            return Resolution.invalid("a GitHub or Forgejo source URL has four path segments or five with a tab");
-        }
-        Kind kind = switch (segments.get(2)) {
-            case "issues" -> segments.size() == 4 ? Kind.ISSUE : null;
-            case "pull" -> GITHUB.equals(forge) ? Kind.PULL_REQUEST : null;
-            case "pulls" -> GITHUB.equals(forge) ? null : Kind.PULL_REQUEST;
-            default -> null;
-        };
-        if (kind == null) {
-            return Resolution.invalid("the path is neither an issue nor a pull-request path");
-        }
-        if (segments.size() == 5 && !tabOf(forge).contains(segments.get(4))) {
-            return Resolution.invalid("the tab is not a tab of the pull request's web interface");
-        }
-        Optional<Integer> number = number(segments.get(3));
-        if (number.isEmpty()) {
-            return Resolution.invalid("the number is not a positive integer");
-        }
-        try {
-            return Resolution.resolved(new ForgeUrl(forge,
-                    new RepositoryRef(forge, origin, segments.get(0), segments.get(1)), number.get(), kind));
-        } catch (IllegalArgumentException e) {
-            return Resolution.invalid(e.getMessage());
-        }
-    }
-
-    /** @return the one tab segment the forge's pull-request web interface puts after the number */
-    private static List<String> tabOf(String forge) {
-        return GITHUB.equals(forge) ? GITHUB_PULL_REQUEST_TABS : FORGEJO_PULL_REQUEST_TABS;
-    }
-
-    /**
-     * @param segments the path segments
-     * @return whether the last segment is a pull-request tab of one of the forges
-     */
-    private static boolean tabOfAny(List<String> segments) {
-        String last = segments.getLast();
-        return GITHUB_PULL_REQUEST_TABS.contains(last) || FORGEJO_PULL_REQUEST_TABS.contains(last)
-                || GITLAB_PULL_REQUEST_TABS.contains(last);
-    }
-
-    private static Resolution resolveGitLab(String forge, String origin, List<String> segments) {
-        int operation;
-        boolean tabbed;
-        if (segments.size() >= 5 && GITLAB_SEPARATOR.equals(segments.get(segments.size() - 3))) {
-            operation = segments.size() - 2;
-            tabbed = false;
-        } else if (segments.size() >= 6 && GITLAB_SEPARATOR.equals(segments.get(segments.size() - 4))) {
-            operation = segments.size() - 3;
-            tabbed = true;
-        } else {
-            return Resolution.invalid("a GitLab source URL ends with /-/issues/<n> or /-/merge_requests/<n>, "
-                    + "or with one tab after a merge-request number");
-        }
-        Kind kind = switch (segments.get(operation)) {
-            case "issues" -> Kind.ISSUE;
-            case "merge_requests" -> Kind.PULL_REQUEST;
-            default -> null;
-        };
-        if (kind == null) {
-            return Resolution.invalid("the path is neither an issue nor a merge-request path");
-        }
-        if (tabbed && (kind != Kind.PULL_REQUEST || !GITLAB_PULL_REQUEST_TABS.contains(segments.getLast()))) {
-            return Resolution.invalid("an issue path carries no tab and no other tab is a merge-request tab");
-        }
-        Optional<Integer> number = number(segments.get(operation + 1));
-        if (number.isEmpty()) {
-            return Resolution.invalid("the number is not a positive integer");
-        }
-        List<String> repository = segments.subList(0, operation - 1);
-        String name = repository.getLast();
-        String ownerOrPath = String.join("/", repository.subList(0, repository.size() - 1));
-        try {
-            return Resolution.resolved(new ForgeUrl(forge, new RepositoryRef(forge, origin, ownerOrPath, name),
-                    number.get(), kind));
-        } catch (IllegalArgumentException e) {
-            return Resolution.invalid(e.getMessage());
-        }
-    }
-
-    private static Optional<Integer> number(String segment) {
-        if (segment.isEmpty() || segment.length() > MAX_NUMBER_DIGITS || segment.charAt(0) == '0') {
-            return Optional.empty();
-        }
-        for (int i = 0; i < segment.length(); i++) {
-            char digit = segment.charAt(i);
-            if (digit < '0' || digit > '9') {
-                return Optional.empty();
-            }
-        }
-        return Optional.of(Integer.parseInt(segment));
     }
 }

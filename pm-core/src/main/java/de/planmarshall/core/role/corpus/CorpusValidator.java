@@ -42,8 +42,8 @@ import de.planmarshall.core.role.corpus.JsonValue.JsonString;
  * An item is every {@code *.json} file below the corpus root outside a directory {@code schema/} or {@code context/}
  * at any depth and outside the directory {@code sources/} of the corpus root, which only the local verification of the
  * project's own development reads (the repository {@code pm-mcp-verification}). Each is checked against the item schema
- * {@code schema/verification-item.schema.json} of the corpus root with the keyword subset of {@link SchemaSubset}, and
- * against the rules the schema cannot express: the id equals the path without {@code .json}, the topic equals the
+ * {@code verification-item.schema.json} of this package, which every consumer shares, with the keyword subset of
+ * {@link SchemaSubset}, and against the rules the schema cannot express: the id equals the path without {@code .json}, the topic equals the
  * directory, ids are unique, the canary is the corpus canary, a closed answer ({@code exact_choice}, {@code label}) is
  * one of the choices, a rubric method has rubric items unless the item is a control ({@code expected_empty}), context
  * files exist, and provenance, review, grading, tags, group and the contamination note name no transient tool, stage or
@@ -60,8 +60,11 @@ import de.planmarshall.core.role.corpus.JsonValue.JsonString;
  */
 public final class CorpusValidator {
 
-    /** The item schema, relative to the corpus root. */
-    public static final String ITEM_SCHEMA = "schema/verification-item.schema.json";
+    /**
+     * The {@code $id} of the item schema {@code verification-item.schema.json} of this package. An item that names a
+     * schema in {@code $schema} names this one.
+     */
+    public static final String ITEM_SCHEMA_ID = "https://cuioss.de/plan-marshall-mcp/schemas/verification-item.json";
 
     /**
      * What a transient tool, stage or local path looks like, as {@code validate.py} defines it, with the meaning
@@ -91,7 +94,7 @@ public final class CorpusValidator {
     private final Path corpusRoot;
 
     /**
-     * @param corpusRoot the corpus root, holding {@code schema/} and the items
+     * @param corpusRoot the corpus root, holding the items and {@code context/}
      */
     public CorpusValidator(Path corpusRoot) {
         this.corpusRoot = Objects.requireNonNull(corpusRoot, "corpusRoot").toAbsolutePath().normalize();
@@ -124,14 +127,12 @@ public final class CorpusValidator {
 
         private final List<CorpusViolation> violations = new ArrayList<>();
         private final Set<String> seen = new HashSet<>();
-        private @Nullable JsonValue itemSchema;
 
         private List<CorpusViolation> corpus() {
             if (!Files.isDirectory(corpusRoot)) {
                 add(CORPUS, Rule.UNREADABLE, "the corpus root %s is no directory".formatted(corpusRoot));
                 return List.copyOf(violations);
             }
-            itemSchema = itemSchema().orElse(null);
             var files = files(corpusRoot, CORPUS);
             for (var file : files) {
                 var relative = relative(corpusRoot, file);
@@ -164,29 +165,11 @@ public final class CorpusValidator {
             return List.copyOf(violations);
         }
 
-        private Optional<JsonValue> itemSchema() {
-            var file = corpusRoot.resolve(ITEM_SCHEMA);
-            if (!Files.isRegularFile(file)) {
-                add(ITEM_SCHEMA, Rule.ITEM_SCHEMA, "the item schema is missing");
-                return Optional.empty();
-            }
-            try {
-                return Optional.of(JsonValue.parse(Files.readAllBytes(file)));
-            } catch (IOException e) {
-                add(ITEM_SCHEMA, Rule.UNREADABLE, describe(e));
-            } catch (MalformedJson e) {
-                add(ITEM_SCHEMA, Rule.ITEM_SCHEMA, NOT_JSON + e.getMessage());
-            }
-            return Optional.empty();
-        }
-
         private void item(Path file, String id, boolean generated) {
             var document = document(file, id);
             if (document.isPresent()) {
                 var item = document.get();
-                if (itemSchema != null) {
-                    SchemaSubset.validate(item, itemSchema).forEach(error -> add(id, Rule.SCHEMA, error));
-                }
+                SchemaSubset.validate(item, Schemas.ITEM).forEach(error -> add(id, Rule.SCHEMA, error));
                 if (generated) {
                     SchemaSubset.validate(item, Schemas.IMPORTED_ITEM)
                             .forEach(error -> add(id, Rule.IMPORTED_ITEM, error));
@@ -315,9 +298,10 @@ public final class CorpusValidator {
         }
     }
 
-    /** The schema resource of the imported item, read on first use. */
+    /** The schema resources of the item and of the imported item, read on first use. */
     private static final class Schemas {
 
+        private static final JsonValue ITEM = resource("verification-item.schema.json");
         private static final JsonValue IMPORTED_ITEM = resource("imported-item.schema.json");
 
         private Schemas() {

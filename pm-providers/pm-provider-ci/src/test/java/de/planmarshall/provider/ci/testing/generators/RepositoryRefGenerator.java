@@ -9,13 +9,13 @@
  */
 package de.planmarshall.provider.ci.testing.generators;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.TypedGenerator;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.TypedGenerator;
 import de.planmarshall.provider.ci.ForgeUrl;
 import de.planmarshall.provider.ci.RepositoryRef;
 

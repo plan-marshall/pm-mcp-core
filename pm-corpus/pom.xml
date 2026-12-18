@@ -10,7 +10,7 @@
     <artifactId>pm-corpus</artifactId>
     <packaging>jar</packaging>
     <name>pm-corpus</name>
-    <description>The model verification corpus's own items with their context files and the item schema, as resources:
+    <description>The model verification corpus's own items with their context files, as resources:
         the input of a role qualification. The artifact holds no code, no source manifest, no overlay and no text of a
         public dataset.</description>
     <properties>
