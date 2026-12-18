@@ -326,42 +326,54 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             return Optional.of(Set.of());
         }
         if (!Files.isDirectory(pending, LinkOption.NOFOLLOW_LINKS)) {
-            skipped.add(PENDING + " (not a directory)");
-            return Optional.empty();
+            return unknownDigests(skipped, PENDING + " (not a directory)");
         }
         var digests = new LinkedHashSet<String>();
         try (var entries = Files.list(pending)) {
             for (var entry : entries.sorted().toList()) {
-                if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
-                    skipped.add(PENDING + "/" + entry.getFileName() + " (not a directory)");
+                if (!addEntryDigests(workspace, entry, digests, skipped)) {
                     return Optional.empty();
-                }
-                var log = entry.resolve(DECISION_LOG_FILE);
-                if (!Files.exists(log, LinkOption.NOFOLLOW_LINKS)) {
-                    continue;
-                }
-                if (!Files.isRegularFile(log, LinkOption.NOFOLLOW_LINKS)) {
-                    skipped.add(PENDING + "/" + entry.getFileName() + "/" + DECISION_LOG_FILE
-                            + " (not a regular file)");
-                    return Optional.empty();
-                }
-                var rows = jsonl(workspace, PENDING + "/" + entry.getFileName() + "/" + DECISION_LOG_FILE, skipped,
-                        (fields, storePath, index, bytes) -> decisionRow(fields, storePath, bytes));
-                if (rows.isEmpty()) {
-                    skipped.add(PENDING + "/" + entry.getFileName() + "/" + DECISION_LOG_FILE + " (unreadable)");
-                    return Optional.empty();
-                }
-                for (var row : rows.get()) {
-                    if (row.factsDigest() != null) {
-                        digests.add(row.factsDigest());
-                    }
                 }
             }
         } catch (IOException e) {
-            skipped.add(PENDING + " (" + e.getClass().getSimpleName() + ")");
-            return Optional.empty();
+            return unknownDigests(skipped, PENDING + " (" + e.getClass().getSimpleName() + ")");
         }
         return Optional.of(digests);
+    }
+
+    private boolean addEntryDigests(JournalScope workspace, Path entry, Set<String> digests,
+            List<String> skipped) {
+        var label = PENDING + "/" + entry.getFileName();
+        if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+            skipped.add(label + " (not a directory)");
+            return false;
+        }
+        var log = entry.resolve(DECISION_LOG_FILE);
+        if (!Files.exists(log, LinkOption.NOFOLLOW_LINKS)) {
+            return true;
+        }
+        if (!Files.isRegularFile(log, LinkOption.NOFOLLOW_LINKS)) {
+            skipped.add(label + "/" + DECISION_LOG_FILE + " (not a regular file)");
+            return false;
+        }
+        var storePath = label + "/" + DECISION_LOG_FILE;
+        var rows = jsonl(workspace, storePath, skipped,
+                (fields, path, index, bytes) -> decisionRow(fields, path, bytes));
+        if (rows.isEmpty()) {
+            skipped.add(storePath + " (unreadable)");
+            return false;
+        }
+        for (var row : rows.get()) {
+            if (row.factsDigest() != null) {
+                digests.add(row.factsDigest());
+            }
+        }
+        return true;
+    }
+
+    private static Optional<Set<String>> unknownDigests(List<String> skipped, String reason) {
+        skipped.add(reason);
+        return Optional.empty();
     }
 
     private static void retainReferencedDigests(List<Row> rows, Set<String> removable, Set<String> keptDigests) {

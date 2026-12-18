@@ -276,9 +276,9 @@ class PendingEntryCreationTest {
     void allocationBeforeMoveCommitSeesCopiedLog() throws Exception {
         prepareEntry();
         var entryFile = workspace.resolve(PendingEntryStore.entryPath(entryId, PendingEntryStore.DECISION_LOG));
-        var decision = DecisionLogTest.decided("D-0007", null);
-        Files.writeString(entryFile, new String(DecisionRecordCodec.write(decision), UTF_8) + "\n", UTF_8);
-        var digest = decision.evidence().factsDigest();
+        var recorded = DecisionLogTest.decided("D-0007", null);
+        Files.writeString(entryFile, new String(DecisionRecordCodec.write(recorded), UTF_8) + "\n", UTF_8);
+        var digest = recorded.evidence().factsDigest();
         writeWorkspaceSnapshot(digest);
         var planStatus = WorkflowStatusCodecTest.read(WorkflowStatusCodecTest.WORKSPACE).toBuilder()
                 .scopeType(JournalScopeType.PLAN).scopeId(planId).build();

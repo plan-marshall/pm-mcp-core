@@ -388,9 +388,9 @@ public final class PendingEntryCreation {
      */
     private void copyDecisionFacts(ScopeTransaction target, List<DecisionRecord> records) {
         var digests = new LinkedHashSet<String>();
-        for (var record : records) {
-            if (record.evidence() != null && record.evidence().factsDigest() != null) {
-                digests.add(record.evidence().factsDigest());
+        for (var decision : records) {
+            if (decision.evidence() != null && decision.evidence().factsDigest() != null) {
+                digests.add(decision.evidence().factsDigest());
             }
         }
         for (var digest : digests) {
