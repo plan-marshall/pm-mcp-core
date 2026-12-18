@@ -491,6 +491,21 @@ class ProjectUnitLoaderTest {
             assertRefused(result, UnitFinding.Kind.PIPELINE, PipelineRule.ORDER_UNIQUE.name(),
                     configPath(mutation.file()), mutation.lineOf("state finalize.merge\n"));
         }
+
+        @Test
+        @DisplayName("checks the inherited plan graph for graph-wide invariants")
+        void inheritedPlanRunsGraphInvariants() throws Exception {
+            var mutation = new UnitFixtures.Mutation("phase-4-plan adds a direct commit", "phase-4-plan.pmwf",
+                    "state plan.derive\n    auto test.proceed\n        done -> plan.qgate",
+                    "state plan.derive\n    auto git.stage-and-commit\n        committed -> plan.qgate");
+            UnitFixtures.writeProject(seed, project, mutation);
+            Files.delete(project.resolve(configPath(UnitFixtures.UNIT_FILES.getFirst())));
+
+            var result = UnitFixtures.load(projectId, project, List.of(), Set.of());
+
+            assertRefused(result, UnitFinding.Kind.INVARIANT, InvariantId.INV_EXEC_2.wireId(),
+                    configPath(mutation.file()), mutation.lineOf("state plan.derive"));
+        }
     }
 
     @Nested

@@ -108,6 +108,12 @@ public class RecipeStart {
 
     private static final String PROPERTIES = "properties";
 
+    private static final String ADDITIONAL_PROPERTIES = "additionalProperties";
+
+    private static final String ITEMS = "items";
+
+    private static final String DEFAULT = "default";
+
     private static final char POINTER_SEPARATOR = '/';
 
     private static final String POINTER_SEPARATOR_TEXT = String.valueOf(POINTER_SEPARATOR);
@@ -506,49 +512,83 @@ public class RecipeStart {
     }
 
     private static Defaults withDefaults(Map<?, ?> schema, LinkedHashMap<String, Object> value) {
-        var changed = false;
         var properties = schema.get(PROPERTIES) instanceof Map<?, ?> map ? map : Map.of();
+        var changed = applyPropertyDefaults(properties, value);
+        changed |= applyAdditionalDefaults(schema, properties, value);
+        return new Defaults(value, changed);
+    }
+
+    private static boolean applyPropertyDefaults(Map<?, ?> properties, LinkedHashMap<String, Object> value) {
+        var changed = false;
         for (var entry : properties.entrySet()) {
-            var name = String.valueOf(entry.getKey());
-            if (!(entry.getValue() instanceof Map<?, ?> propertySchema)) {
-                continue;
-            }
-            if (!value.containsKey(name) && propertySchema.containsKey("default")) {
-                value.put(name, propertySchema.get("default"));
+            if (applyPropertyDefault(entry, value)) {
                 changed = true;
             }
-            var current = value.get(name);
-            if (current instanceof Map<?, ?> || current instanceof List<?>) {
-                var nested = withDefaultsValue(propertySchema, current);
-                if (nested.changed()) {
-                    value.put(name, nested.value());
-                    changed = true;
-                }
+        }
+        return changed;
+    }
+
+    private static boolean applyPropertyDefault(Map.Entry<?, ?> entry, LinkedHashMap<String, Object> value) {
+        if (!(entry.getValue() instanceof Map<?, ?> propertySchema)) {
+            return false;
+        }
+        var name = String.valueOf(entry.getKey());
+        var changed = false;
+        if (!value.containsKey(name) && propertySchema.containsKey(DEFAULT)) {
+            value.put(name, propertySchema.get(DEFAULT));
+            changed = true;
+        }
+        return applyValueDefaults(propertySchema, value, name) || changed;
+    }
+
+    private static boolean applyValueDefaults(Map<?, ?> schema, Map<String, Object> value, String name) {
+        var current = value.get(name);
+        if (!(current instanceof Map<?, ?> || current instanceof List<?>)) {
+            return false;
+        }
+        var nested = withDefaultsValue(schema, current);
+        if (!nested.changed()) {
+            return false;
+        }
+        value.put(name, nested.value());
+        return true;
+    }
+
+    private static boolean applyAdditionalDefaults(Map<?, ?> schema, Map<?, ?> properties,
+            LinkedHashMap<String, Object> value) {
+        if (!(schema.get(ADDITIONAL_PROPERTIES) instanceof Map<?, ?> additionalSchema)) {
+            return false;
+        }
+        var changed = false;
+        for (var entry : value.entrySet()) {
+            if (properties.containsKey(entry.getKey())) {
+                continue;
+            }
+            if (applyAdditionalDefault(additionalSchema, entry)) {
+                changed = true;
             }
         }
-        if (schema.get("additionalProperties") instanceof Map<?, ?> additionalSchema) {
-            for (var entry : value.entrySet()) {
-                if (properties.containsKey(entry.getKey())) {
-                    continue;
-                }
-                var current = entry.getValue();
-                if (current instanceof Map<?, ?> || current instanceof List<?>) {
-                    var nested = withDefaultsValue(additionalSchema, current);
-                    if (nested.changed()) {
-                        entry.setValue(nested.value());
-                        changed = true;
-                    }
-                }
-            }
+        return changed;
+    }
+
+    private static boolean applyAdditionalDefault(Map<?, ?> additionalSchema, Map.Entry<String, Object> entry) {
+        var current = entry.getValue();
+        if (!(current instanceof Map<?, ?> || current instanceof List<?>)) {
+            return false;
         }
-        return new Defaults(value, changed);
+        var nested = withDefaultsValue(additionalSchema, current);
+        if (!nested.changed()) {
+            return false;
+        }
+        entry.setValue(nested.value());
+        return true;
     }
 
     private static Defaults withDefaultsValue(Map<?, ?> schema, Object value) {
         if (value instanceof Map<?, ?> map) {
             return withDefaults(schema, toMutable(map));
         }
-        if (value instanceof List<?> list && schema.get("items") instanceof Map<?, ?> itemSchema) {
+        if (value instanceof List<?> list && schema.get(ITEMS) instanceof Map<?, ?> itemSchema) {
             var values = new ArrayList<Object>();
             var changed = false;
             for (var item : list) {
@@ -575,11 +615,7 @@ public class RecipeStart {
         if (additionalViolation != null) {
             return additionalViolation;
         }
-        var itemsViolation = checkDeclaredItemsOptions(schema, optionLists, path);
-        if (itemsViolation != null) {
-            return itemsViolation;
-        }
-        return checkDeclaredCombinatorOptions(schema, optionLists, path);
+        return checkDeclaredItemsOptions(schema, optionLists, path);
     }
 
     private static @Nullable Violation checkDeclaredOption(Map<?, ?> schema, Map<String, List<String>> optionLists,
@@ -614,7 +650,7 @@ public class RecipeStart {
 
     private static @Nullable Violation checkDeclaredAdditionalOptions(Map<?, ?> schema,
             Map<String, List<String>> optionLists, String path) {
-        if (schema.get("additionalProperties") instanceof Map<?, ?> additionalSchema) {
+        if (schema.get(ADDITIONAL_PROPERTIES) instanceof Map<?, ?> additionalSchema) {
             return checkDeclaredOptions(additionalSchema, optionLists, path);
         }
         return null;
@@ -622,25 +658,8 @@ public class RecipeStart {
 
     private static @Nullable Violation checkDeclaredItemsOptions(Map<?, ?> schema,
             Map<String, List<String>> optionLists, String path) {
-        if (schema.get("items") instanceof Map<?, ?> items) {
+        if (schema.get(ITEMS) instanceof Map<?, ?> items) {
             return checkDeclaredOptions(items, optionLists, path);
-        }
-        return null;
-    }
-
-    private static @Nullable Violation checkDeclaredCombinatorOptions(Map<?, ?> schema,
-            Map<String, List<String>> optionLists, String path) {
-        for (var combinator : List.of("allOf", "anyOf", "oneOf")) {
-            if (schema.get(combinator) instanceof List<?> branches) {
-                for (var branch : branches) {
-                    if (branch instanceof Map<?, ?> branchSchema) {
-                        var violation = checkDeclaredOptions(branchSchema, optionLists, path);
-                        if (violation != null) {
-                            return violation;
-                        }
-                    }
-                }
-            }
         }
         return null;
     }
@@ -695,7 +714,7 @@ public class RecipeStart {
 
     private static @Nullable Violation validateObjectMembers(Map<?, ?> schema, Map<?, ?> value,
             Map<?, ?> properties, Map<String, List<String>> optionLists, String path) {
-        var additional = schema.get("additionalProperties");
+        var additional = schema.get(ADDITIONAL_PROPERTIES);
         var closed = additional instanceof Boolean allowed && !allowed;
         for (var entry : value.entrySet()) {
             var violation = validateObjectMember(properties, additional, closed, entry, optionLists, path);
@@ -898,7 +917,7 @@ public class RecipeStart {
 
     private static @Nullable Violation validateArrayItems(Map<?, ?> schema, List<?> list,
             Map<String, List<String>> optionLists, String path) {
-        if (!(schema.get("items") instanceof Map<?, ?> itemSchema)) {
+        if (!(schema.get(ITEMS) instanceof Map<?, ?> itemSchema)) {
             return null;
         }
         for (int index = 0; index < list.size(); index++) {

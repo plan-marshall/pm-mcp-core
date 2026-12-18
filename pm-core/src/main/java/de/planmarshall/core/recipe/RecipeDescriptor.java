@@ -104,9 +104,7 @@ String prTitleTemplate, TargetHarvester targetHarvester, DeliverableTemplate del
     }
 
     private static void validateTitleTemplate(String template, Set<String> bindings) {
-        if (template.indexOf('\n') >= 0 || template.indexOf('\r') >= 0) {
-            throw new IllegalArgumentException("'pr_title_template' must be a single line");
-        }
+        requireSingleLineTitle(template);
         var placeholderStart = -1;
         for (var index = 0; index < template.length(); index++) {
             var character = template.charAt(index);
@@ -119,16 +117,25 @@ String prTitleTemplate, TargetHarvester targetHarvester, DeliverableTemplate del
                 if (placeholderStart < 0) {
                     throw malformedPlaceholder();
                 }
-                var name = template.substring(placeholderStart + 1, index);
-                if (!bindings.contains(name)) {
-                    throw new IllegalArgumentException(
-                            "'pr_title_template' names the unbound placeholder '%s'".formatted(name));
-                }
+                requireBoundPlaceholder(template, placeholderStart, index, bindings);
                 placeholderStart = -1;
             }
         }
         if (placeholderStart >= 0) {
             throw malformedPlaceholder();
+        }
+    }
+
+    private static void requireSingleLineTitle(String template) {
+        if (template.indexOf('\n') >= 0 || template.indexOf('\r') >= 0) {
+            throw new IllegalArgumentException("'pr_title_template' must be a single line");
+        }
+    }
+
+    private static void requireBoundPlaceholder(String template, int start, int end, Set<String> bindings) {
+        var name = template.substring(start + 1, end);
+        if (!bindings.contains(name)) {
+            throw new IllegalArgumentException("'pr_title_template' names the unbound placeholder '%s'".formatted(name));
         }
     }
 

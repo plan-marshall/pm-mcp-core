@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,6 +47,7 @@ import de.planmarshall.core.recipe.RecipeDescriptor.DeliverableTemplate.Profile;
 import de.planmarshall.core.recipe.RecipeDescriptor.Scope;
 import de.planmarshall.core.recipe.RecipeDescriptor.TargetHarvester;
 import de.planmarshall.core.recipe.RecipeDescriptor.TargetHarvester.Kind;
+import de.planmarshall.core.recipe.RecipeDescriptorCodec;
 import de.planmarshall.core.recipe.RecipeRegistry;
 import de.planmarshall.core.recipe.RecipeRegistry.CompiledRecipe;
 import de.planmarshall.core.spi.PlanLocationPort;
@@ -690,6 +692,74 @@ class RecipeStartTest {
                             "the minItems refusal keeps the large bound"),
                     () -> assertEquals("large-bounds", boundedString.recipeKey(),
                             "the large maxLength bound accepts the short string"));
+        }
+
+        @Test
+        @DisplayName("covers every codec-supported schema keyword with a validation outcome")
+        void coversEverySupportedSchemaKeyword() {
+            record Case(String schema, String params, boolean refused) {
+            }
+            var cases = new LinkedHashMap<String, Case>();
+            cases.put("$schema", new Case("{\"type\":\"object\",\"$schema\":\"s\"}", "{}", false));
+            cases.put("$id", new Case("{\"type\":\"object\",\"$id\":\"i\"}", "{}", false));
+            cases.put("$comment", new Case("{\"type\":\"object\",\"$comment\":\"c\"}", "{}", false));
+            cases.put("title", new Case("{\"type\":\"object\",\"title\":\"T\"}", "{}", false));
+            cases.put("description", new Case("{\"type\":\"object\",\"description\":\"D\"}", "{}", false));
+            cases.put("default", new Case("{\"type\":\"object\",\"properties\":{\"p\":{\"type\":\"string\","
+                    + "\"default\":\"x\"}},\"additionalProperties\":false}", "{}", false));
+            cases.put("deprecated", new Case("{\"type\":\"object\",\"deprecated\":true}", "{}", false));
+            cases.put("readOnly", new Case("{\"type\":\"object\",\"readOnly\":false}", "{}", false));
+            cases.put("writeOnly", new Case("{\"type\":\"object\",\"writeOnly\":false}", "{}", false));
+            cases.put("examples", new Case("{\"type\":\"object\",\"examples\":[]}", "{}", false));
+            cases.put("x-pm-options", new Case("{\"type\":\"object\",\"properties\":{\"p\":{\"type\":\"string\","
+                    + "\"x-pm-options\":\"opts\"}},\"additionalProperties\":false}", "{}", true));
+            cases.put("type", new Case("{\"type\":\"object\",\"properties\":{\"p\":{\"type\":\"string\"}},"
+                    + "\"additionalProperties\":false}", "{\"p\":1}", true));
+            cases.put("properties", new Case("{\"type\":\"object\",\"properties\":{\"p\":{\"type\":\"string\"}},"
+                    + "\"additionalProperties\":false}", "{\"p\":1}", true));
+            cases.put("required", new Case("{\"type\":\"object\",\"required\":[\"p\"],"
+                    + "\"properties\":{\"p\":{\"type\":\"string\"}},\"additionalProperties\":false}", "{}", true));
+            cases.put("additionalProperties", new Case("{\"type\":\"object\",\"additionalProperties\":false}",
+                    "{\"x\":1}", true));
+            cases.put("minProperties", new Case("{\"type\":\"object\",\"minProperties\":1}", "{}", true));
+            cases.put("maxProperties", new Case("{\"type\":\"object\",\"maxProperties\":0}", "{\"a\":1}", true));
+            cases.put("items", new Case("{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"array\","
+                    + "\"items\":{\"type\":\"string\"}}},\"additionalProperties\":false}", "{\"a\":[1]}", true));
+            cases.put("minItems", new Case("{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"array\","
+                    + "\"minItems\":1}},\"additionalProperties\":false}", "{\"a\":[]}", true));
+            cases.put("maxItems", new Case("{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"array\","
+                    + "\"maxItems\":1}},\"additionalProperties\":false}", "{\"a\":[1,2]}", true));
+            cases.put("uniqueItems", new Case("{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"array\","
+                    + "\"uniqueItems\":true}},\"additionalProperties\":false}", "{\"a\":[1,1]}", true));
+            cases.put("const", new Case("{\"type\":\"object\",\"properties\":{\"p\":{\"const\":\"a\"}},"
+                    + "\"additionalProperties\":false}", "{\"p\":\"b\"}", true));
+            cases.put("enum", new Case("{\"type\":\"object\",\"properties\":{\"p\":{\"enum\":[\"a\"]}},"
+                    + "\"additionalProperties\":false}", "{\"p\":\"b\"}", true));
+            cases.put("minLength", new Case("{\"type\":\"object\",\"properties\":{\"p\":{\"type\":\"string\","
+                    + "\"minLength\":2}},\"additionalProperties\":false}", "{\"p\":\"x\"}", true));
+            cases.put("maxLength", new Case("{\"type\":\"object\",\"properties\":{\"p\":{\"type\":\"string\","
+                    + "\"maxLength\":1}},\"additionalProperties\":false}", "{\"p\":\"xx\"}", true));
+            cases.put("pattern", new Case("{\"type\":\"object\",\"properties\":{\"p\":{\"type\":\"string\","
+                    + "\"pattern\":\"[a-z]+\"}},\"additionalProperties\":false}", "{\"p\":\"1\"}", true));
+            cases.put("minimum", new Case("{\"type\":\"object\",\"properties\":{\"p\":{\"type\":\"number\","
+                    + "\"minimum\":1}},\"additionalProperties\":false}", "{\"p\":0}", true));
+            cases.put("maximum", new Case("{\"type\":\"object\",\"properties\":{\"p\":{\"type\":\"number\","
+                    + "\"maximum\":1}},\"additionalProperties\":false}", "{\"p\":2}", true));
+            cases.put("exclusiveMinimum", new Case("{\"type\":\"object\",\"properties\":{\"p\":{\"type\":\"number\","
+                    + "\"exclusiveMinimum\":1}},\"additionalProperties\":false}", "{\"p\":1}", true));
+            cases.put("exclusiveMaximum", new Case("{\"type\":\"object\",\"properties\":{\"p\":{\"type\":\"number\","
+                    + "\"exclusiveMaximum\":1}},\"additionalProperties\":false}", "{\"p\":1}", true));
+            cases.put("multipleOf", new Case("{\"type\":\"object\",\"properties\":{\"p\":{\"type\":\"number\","
+                    + "\"multipleOf\":2}},\"additionalProperties\":false}", "{\"p\":3}", true));
+
+            assertEquals(cases.keySet(), RecipeDescriptorCodec.supportedSchemaKeywords(), "the cases cover every codec schema keyword");
+            for (var entry : cases.entrySet()) {
+                var descriptor = descriptor("keyword-case", null, entry.getValue().schema(), Kind.DISCOVERED_MODULES);
+                var recipe = registry(descriptor).find("keyword-case").orElseThrow();
+                var result = RecipeStart.provideParameters(recipe, entry.getValue().params(), Map.of());
+                assertEquals(entry.getValue().refused(), result instanceof Refused,
+                        "each keyword validates its declared outcome");
+            }
         }
 
         @Test

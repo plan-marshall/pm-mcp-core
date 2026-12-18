@@ -124,6 +124,13 @@ public class RecipeDescriptorCodec {
             SCHEMA_PATTERN, "x-pm-options");
 
     /**
+     * @return the closed JSON Schema keyword subset the codec admits for {@code parameters_schema}
+     */
+    public static Set<String> supportedSchemaKeywords() {
+        return SUPPORTED_SCHEMA_KEYWORDS;
+    }
+
+    /**
      * @param descriptor a descriptor
      * @return its canonical JSON, UTF-8 encoded, without a newline
      */

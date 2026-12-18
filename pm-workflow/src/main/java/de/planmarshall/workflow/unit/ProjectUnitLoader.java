@@ -47,6 +47,7 @@ import de.planmarshall.workflow.dsl.UnitLimits;
 import de.planmarshall.workflow.dsl.WorkflowParser;
 import de.planmarshall.workflow.finalize.FinalizePipelineValidator;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
+import de.planmarshall.workflow.finalize.PipelineViolation;
 import de.planmarshall.workflow.log.WorkflowLogMessages.INFO;
 import de.planmarshall.workflow.log.WorkflowLogMessages.WARN;
 import de.planmarshall.workflow.verify.CompiledInvariants;
@@ -213,14 +214,16 @@ public final class ProjectUnitLoader {
                             violation.id().wireId(), violation.location(), violation.message())));
         }
         var effectiveFinalize = resolved.get(Phase.FINALIZE.unitId());
-        if (effectiveFinalize != null) {
-            FinalizePipelineValidator.validate(roster(effectiveFinalize, steps)).forEach(violation -> findings.add(
-                    UnitFinding.at(UnitFinding.Kind.PIPELINE, violation.rule().name(),
-                            completingStateOrHeader(effectiveFinalize, violation.stepName()),
-                            "step '%s': %s".formatted(violation.stepName(), violation.message()))));
-        }
+        var pipeline = effectiveFinalize == null ? List.<PipelineViolation>of()
+                : FinalizePipelineValidator.validate(roster(effectiveFinalize, steps));
+        pipeline.forEach(violation -> findings.add(UnitFinding.at(UnitFinding.Kind.PIPELINE,
+                violation.rule().name(), completingStateOrHeader(effectiveFinalize, violation.stepName()),
+                "step '%s': %s".formatted(violation.stepName(), violation.message()))));
         var effectivePlan = resolved.get(Phase.PLAN_UNIT);
         if (effectivePlan != null) {
+            if (!units.containsKey(Phase.PLAN_UNIT)) {
+                checkInheritedPlan(effectivePlan, resolved, pipeline, invariants, findings);
+            }
             checkProjectSteps(effectivePlan, resolved.values(), steps, bound, findings);
         }
         if (findings.isEmpty()) {
@@ -230,6 +233,16 @@ public final class ProjectUnitLoader {
         findings.forEach(finding -> LOGGER.warn(WARN.PROJECT_UNIT_REFUSED, finding.file(), finding.line(),
                 finding.code()));
         return UnitLoadResult.refused(findings);
+    }
+
+    private void checkInheritedPlan(WorkflowDefinition plan, Map<String, WorkflowDefinition> resolved,
+            List<PipelineViolation> pipeline, CompiledInvariants invariants, List<UnitFinding> findings) {
+        var subUnits = resolved.values().stream().filter(other -> !other.id().equals(plan.id())).toList();
+        var rules = context.validator(subUnits, List.of()).verify(plan);
+        invariants.check(plan, subUnits, rules, pipeline, null).stream()
+                .filter(violation -> !CompiledInvariants.reReports(violation, plan, rules))
+                .forEach(violation -> findings.add(UnitFinding.at(UnitFinding.Kind.INVARIANT,
+                        violation.id().wireId(), violation.location(), violation.message())));
     }
 
     /**
