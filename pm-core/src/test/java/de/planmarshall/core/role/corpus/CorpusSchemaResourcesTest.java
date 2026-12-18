@@ -50,14 +50,15 @@ import de.planmarshall.core.role.corpus.JsonValue.JsonString;
 @DisplayName("Corpus schema resources")
 class CorpusSchemaResourcesTest {
 
-    private static final String ITEM_SCHEMA = "imported-item.schema.json";
+    private static final String IMPORTED_SCHEMA = "imported-item.schema.json";
+    private static final String ITEM_SCHEMA = "verification-item.schema.json";
 
     /** The validation keywords the corpus validator evaluates. */
     private static final Set<String> SUBSET = Set.of("type", "required", "additionalProperties", "properties",
             "items", "enum", "const", "pattern", "minItems", "maxLength", "minimum", "maximum");
 
     /** The annotation keywords that carry no validation. */
-    private static final Set<String> ANNOTATIONS = Set.of("$schema", "title", "description");
+    private static final Set<String> ANNOTATIONS = Set.of("$schema", "$id", "title", "description");
 
     /** The member whose value is a literal JSON Schema, not a record of the corpus formats. */
     private static final String ANSWER_SCHEMA_MEMBER = "answer_schema";
@@ -85,9 +86,13 @@ class CorpusSchemaResourcesTest {
 
     static Stream<Arguments> writtenDocuments() {
         return Stream.of(
-                Arguments.of("closed imported item", ITEM_SCHEMA,
+                Arguments.of("closed imported item", IMPORTED_SCHEMA,
                         ImportedItemCodec.write(ImportedItemCodecTest.closedItem())),
-                Arguments.of("open imported item with a group and a contamination note", ITEM_SCHEMA,
+                Arguments.of("open imported item with a group and a contamination note", IMPORTED_SCHEMA,
+                        ImportedItemCodec.write(ImportedItemCodecTest.openItem())),
+                Arguments.of("closed imported item against the item schema", ITEM_SCHEMA,
+                        ImportedItemCodec.write(ImportedItemCodecTest.closedItem())),
+                Arguments.of("open imported item against the item schema", ITEM_SCHEMA,
                         ImportedItemCodec.write(ImportedItemCodecTest.openItem())));
     }
 
@@ -105,6 +110,26 @@ class CorpusSchemaResourcesTest {
         assertNull(ImportedItemCodec.class.getResource(name), "the schema of a source format is no resource of pm-core");
     }
 
+    @Test
+    @DisplayName("the item schema carries the id the validator and the codec name, and both schemas require it in $schema")
+    void schemaIdIsOne() {
+        var item = (JsonObject) JsonValue.parse(resource(ITEM_SCHEMA).getBytes(UTF_8));
+        var imported = (JsonObject) JsonValue.parse(resource(IMPORTED_SCHEMA).getBytes(UTF_8));
+
+        assertAll(
+                () -> assertEquals(new JsonString(CorpusValidator.ITEM_SCHEMA_ID), item.get("$id").orElseThrow(),
+                        "the $id of the item schema"),
+                () -> assertEquals(new JsonString(CorpusValidator.ITEM_SCHEMA_ID), constOf(item),
+                        "the $schema of an item is the $id of the item schema"),
+                () -> assertEquals(new JsonString(CorpusValidator.ITEM_SCHEMA_ID), constOf(imported),
+                        "the $schema of an imported item is that $id"));
+    }
+
+    private static JsonValue constOf(JsonObject schema) {
+        var properties = (JsonObject) schema.get("properties").orElseThrow();
+        return ((JsonObject) properties.get("$schema").orElseThrow()).get("const").orElseThrow();
+    }
+
     @Nested
     @DisplayName("the validator is a real verdict")
     class Controls {
@@ -115,7 +140,7 @@ class CorpusSchemaResourcesTest {
             var text = new String(ImportedItemCodec.write(ImportedItemCodecTest.closedItem()), UTF_8)
                     .replace("\"fetched\"", "\"extracted\"");
 
-            assertFalse(validate(ITEM_SCHEMA, text.getBytes(UTF_8)).isEmpty(),
+            assertFalse(validate(IMPORTED_SCHEMA, text.getBytes(UTF_8)).isEmpty(),
                     "an item of another provenance kind is rejected");
         }
 
@@ -125,13 +150,13 @@ class CorpusSchemaResourcesTest {
             var item = new String(ImportedItemCodec.write(ImportedItemCodecTest.closedItem()), UTF_8)
                     .replace("\"canary\"", "\"contamination\" : \"\",\n  \"canary\"");
 
-            assertFalse(validate(ITEM_SCHEMA, item.getBytes(UTF_8)).isEmpty(),
+            assertFalse(validate(IMPORTED_SCHEMA, item.getBytes(UTF_8)).isEmpty(),
                     "an item with an empty contamination is rejected");
         }
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {ITEM_SCHEMA})
+    @ValueSource(strings = {IMPORTED_SCHEMA})
     @DisplayName("a schema uses only the keyword subset, and is closed at every level apart from a literal answer schema")
     void keywordSubsetAndClosed(String schemaName) throws Exception {
         var problems = new ArrayList<String>();
@@ -144,7 +169,7 @@ class CorpusSchemaResourcesTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {ITEM_SCHEMA})
+    @ValueSource(strings = {IMPORTED_SCHEMA})
     @DisplayName("every string member a non-trivial pattern matches carries a maxLength")
     void everyPatternedStringHasABound(String schemaName) {
         var unbounded = stringSchemas(schemaName).entrySet().stream()
@@ -158,7 +183,7 @@ class CorpusSchemaResourcesTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {ITEM_SCHEMA})
+    @ValueSource(strings = {IMPORTED_SCHEMA})
     @DisplayName("the literal pattern . carries no bound")
     void literalPatternIsUnbounded(String schemaName) {
         var bounded = stringSchemas(schemaName).entrySet().stream()

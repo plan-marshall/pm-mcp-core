@@ -45,6 +45,10 @@ import org.junit.jupiter.api.Test;
  * {@code missed_sources} in place under {@code format_version: 1}; no record of the old shape is shipped, because the
  * daemon does not grade yet. The two schemas of the corpus sources left {@code pm-core} for the repository
  * {@code pm-mcp-verification} (ADR 001 of that repository, which supersedes ADR 036).</li>
+ * <li>{@code de/planmarshall/core/role/corpus/verification-item.schema.json}: added, moved from the corpus {@code pm-corpus}
+ * with a new {@code $id} and a constant {@code $schema}, and {@code de/planmarshall/core/role/corpus/imported-item.schema.json}:
+ * gains the optional {@code $schema} member naming that id, in place (the schema carries no format version) — decided by
+ * ADR {@code pm-core/doc/adr/core-role-corpus/010-the-item-schema-once-in-pm-core.adoc}.</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -72,9 +76,9 @@ class ConfigFileKindPinTest {
      * ADR core-build/019), and for the two sanity-check team-file schemas {@code sanity-dependencies.schema.json} and
      * {@code sanity-markers.schema.json} added at version 1 by PLAN-CL-57.
      */
-    private static final String PIN = "320fa820a74a3847a6cf6bc25588a5437c892911f1c235447327fdbd991f0172";
+    private static final String PIN = "151eaf987100e5b466d2cbb2cd61e117b589065d7cae2c504113f35224b0c395";
 
-    private static final int COUNT = 74;
+    private static final int COUNT = 75;
 
     private static final Pattern FORMAT_VERSION = Pattern.compile(
             "\"format_version\"\\s*:\\s*\\{[^}]*?\"const\"\\s*:\\s*(\\d+)", Pattern.DOTALL);
