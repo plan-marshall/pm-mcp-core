@@ -490,11 +490,13 @@ public class CompositeWaitEvaluator {
      * @param cancelled          the constituents cancelled by this outcome
      * @param failureClass       the CI failure class of a {@code ci_failed} outcome; {@code null} otherwise
      * @param restartBudgetSpent whether the watch-restart budget was spent when a restart was needed
+     * @param interruption       the interrupted constituent and its fate of a {@code watch_interrupted} outcome; {@code null}
+     *                           otherwise
      * @since 0.1
      */
     @Builder
     public record Decision(@Nullable CompositeOutcome outcome, String targetState, Set<Constituent> cancelled,
-    @Nullable String failureClass, boolean restartBudgetSpent) {
+    @Nullable String failureClass, boolean restartBudgetSpent, @Nullable Interruption interruption) {
 
         /**
          * @throws NullPointerException if the target state or cancelled set is {@code null}
@@ -519,10 +521,10 @@ public class CompositeWaitEvaluator {
     public static Decision evaluate(Input input) {
         Objects.requireNonNull(input, "input");
         if (input.cancelled()) {
-            return restartOutcome(CompositeOutcome.CANCELLED, input.watchRestarts());
+            return restartOutcome(CompositeOutcome.CANCELLED, null, input.watchRestarts());
         }
         if (input.interruption() != null) {
-            return restartOutcome(CompositeOutcome.WATCH_INTERRUPTED, input.watchRestarts());
+            return restartOutcome(CompositeOutcome.WATCH_INTERRUPTED, input.interruption(), input.watchRestarts());
         }
         return switch (input.ciStatus()) {
             case FAILED -> ciFailed(input, "failed");
@@ -573,14 +575,15 @@ public class CompositeWaitEvaluator {
     }
 
     private static Decision keepWaiting() {
-        return Decision.builder().targetState(CONCURRENT_WAIT).cancelled(Set.of()).build();
+        return Decision.builder().targetState(CONCURRENT_WAIT).cancelled(Set.of()).interruption(null).build();
     }
 
-    private static Decision restartOutcome(CompositeOutcome outcome, long watchRestarts) {
+    private static Decision restartOutcome(CompositeOutcome outcome, @Nullable Interruption interruption,
+            long watchRestarts) {
         var spent = watchRestarts >= WATCH_RESTART_BUDGET;
         return Decision.builder().outcome(outcome).targetState(spent ? HAND_BACK : RESTART_WATCH)
                 .cancelled(Set.of(Constituent.CI, Constituent.ANALYSIS, Constituent.REVIEW_BOTS))
-                .restartBudgetSpent(spent).build();
+                .restartBudgetSpent(spent).interruption(interruption).build();
     }
 
     /**

@@ -248,27 +248,32 @@ every changed path is build-neutral through the port; `declared` matches the ste
 verdict never re-stamps `head_at_completion`; the caller keeps the recorded anchor.
 
 The anchor obligation is `VerdictCurrencyEvaluator.requireCompletionAnchor(step, outcome, serverHead)`: a `done` of a
-head-dependent step derives the head from the server supplier - never from a parameter - accepts only forty or
-sixty-four lowercase hex digits, and refuses an absent or malformed value as `missing_head_at_completion`.
-`VerdictCurrencyEvaluatorTest` covers one case per verdict, one fixture per input scope, the replaying rebase in both
-directions, the `open_ended` exception over an EasyMock port, the skip basis and the anchor refusals
-(link:../adr/workflow-finalize/009-verdict-currency-is-a-pure-evaluator.adoc[ADR 009]).
+head-dependent step derives the head from the server supplier - never from a parameter - accepts only forty lowercase
+hex digits (the status schema's pattern), and refuses an absent or malformed value as `missing_head_at_completion`.
+`plan_footprint` compares the changed paths literally with the resolved footprint paths; `declared` matches the globs
+with `fnmatch`, including backslash escapes. `VerdictCurrencyEvaluatorTest` covers one case per verdict, one fixture per
+input scope, the replaying rebase in both directions, the `open_ended` exception over an EasyMock port, the skip basis
+and the anchor refusals (link:../adr/workflow-finalize/009-verdict-currency-is-a-pure-evaluator.adoc[ADR 009]).
 
 == Step Completion and Phase-Exit Completeness
 
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
 
 `StepCompletion` carries the firing rules over the typed step records: `openFiring` opens a firing on the entry of a
-beginning state when none is open and continues the open one on re-entry; `completeFiring` completes the open firing
-exactly once; an outcome in `UNSETTLED_OUTCOMES` (`fix_requested`, `loop_back`, `reentered`, `reauthor`, `asked`)
-emits no completion; `refire` sets the outcome `unverified` so a prior `done` never survives; `complete` applies the
-server-derived anchor obligation. One shared instance, `StepCompletion.shared()`, is the Phase-Exit Completeness
-evaluator: `evaluatePosition(targetOrder, steps, records, currencyContext)` requires every lower-order step to be
-satisfied - `done` or `skipped` with a preserving currency verdict at the current head (or the current settled firing
-when the step is not head-dependent), or `waived` with its waiver id kept; an open firing or a stale lower-order `done`
-counts as missing. `satisfiesBarrierPredicate` is false for a waived record, so a waiver still needs its barrier lookup.
-`StepCompletionTest` covers single completion, the unsettled outcome, the re-fire outcome, the waived completion, the
-anchor, the stale lower-order block, the open-firing block and the shared instance
+beginning state when none is open and continues the open one on re-entry; the package-private `completeFiring`
+completes the open firing exactly once; an outcome in `UNSETTLED_OUTCOMES` (`fix_requested`, `loop_back`, `reentered`,
+`reauthor`, `asked`) emits no completion; `refire` sets the outcome `unverified` so a prior `done` never survives; the
+public `complete` overloads apply the server-derived anchor obligation and carry the waiver id of a `waived`
+completion. A re-fire, a new open firing and a non-waived completion clear or move the step-level head with the last
+firing; a head-dependent `skipped` completion records the server-derived head when it is a valid forty-hex commit id,
+so the positional currency check can evaluate it and a missing anchor keeps it missing. One shared instance,
+`StepCompletion.shared()`, is the Phase-Exit Completeness evaluator: `evaluatePosition(targetOrder, steps, records,
+currencyContext)` requires every lower-order step to be satisfied - `done` or `skipped` with a preserving currency
+verdict at the current head (or the current settled firing when the step is not head-dependent), or `waived` with its
+waiver id kept; an open firing or a stale lower-order `done` counts as missing. `satisfiesBarrierPredicate` is false
+for a waived record, so a waiver still needs its barrier lookup. `StepCompletionTest` covers single completion, the
+unsettled outcome, the re-fire outcome, the head propagation, the waived completion, the anchor, the skipped
+completion, the stale lower-order block, the open-firing block and the shared instance
 (link:../adr/workflow-finalize/010-the-shared-phase-exit-completeness-evaluator.adoc[ADR 010]).
 
 == The Composite Wait Evaluator
@@ -277,7 +282,8 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 
 `CompositeWaitEvaluator` evaluates the short-circuit matrix of `finalize.concurrent-wait` over the closed `CiStatus`,
 `AnalysisStatus`, `BotStatus` and per-bot `BotState` enumerations, an `Input` record and a `Decision` record. Rows are
-evaluated top to bottom and the first match wins; an interruption or a deliberate cancel restarts the watch within the
+evaluated top to bottom and the first match wins; a `watch_interrupted` decision carries the interrupted constituent
+and its fate; an interruption or a deliberate cancel restarts the watch within the
 compiled `WATCH_RESTART_BUDGET` (2) of `watch_restarts` and a spent budget enters `finalize.hand-back`; a CI failure
 carries its class (`failed`, `not_triggered`, `no_checks`, `cancelled`) and cancels the other waits; a failed analysis
 cancels the review-bot wait and routes to analysis remediation; the bot rows route to the window wait, review
@@ -286,8 +292,9 @@ fixed `REMEDIATION_ORDER` CI, analysis, review findings. The closed per-bot tabl
 `singleBotStatus`/`aggregateBotStatus` map one observation and the required roster through it (the precedence
 `refused_structural`, `refused_hard`, `running`, `pending`, `unproven`, `no_unreviewed_commit`, `refused_awaitable`,
 `completed`; an empty roster answers `not_configured` or `unestablished`). `CompositeWaitEvaluatorTest` covers every
-row, an interrupted constituent, a spent restart budget, the mapping table, each refusal mode and the totality of the
-cross product (link:../adr/workflow-finalize/011-the-composite-wait-matrix-is-total.adoc[ADR 011]).
+row, an interrupted constituent, a spent restart budget, the mapping table, each refusal mode and every cross-product
+combination against the matrix row's expected outcome and target state
+(link:../adr/workflow-finalize/011-the-composite-wait-matrix-is-total.adoc[ADR 011]).
 
 == The Landing Message
 

@@ -21,8 +21,8 @@ import de.planmarshall.core.profile.JsonNode;
  * The remedy of a review bot's no-new-commits notice (Phase Workflows § Refusals &amp; Rate Windows, item 11; item
  * 10 of the review-bot refusal items): a bot whose shipped record declares a {@code full} trigger verb resolves the
  * remedy as that verb, posted once for the current head; a bot without a {@code full} verb has no remedy and resolves
- * {@code refused} with mode {@value #NO_UNREVIEWED_COMMIT}. No {@code no_new_commits_class} member is read, and the
- * {@code full} verb is reachable only through {@link #noNewCommitsRemedy} - never as an ordinary trigger.
+ * {@code refused} with mode {@value #NO_UNREVIEWED_COMMIT}. No {@code no_new_commits_class} member is read, and
+ * {@link #noNewCommitsRemedy} is the only production selector of the {@code full} verb - never an ordinary trigger.
  * <p>
  * This is the first production caller of {@link ReviewBotCatalogue#require}, the one shared reader of the effective
  * review-bot catalogue.

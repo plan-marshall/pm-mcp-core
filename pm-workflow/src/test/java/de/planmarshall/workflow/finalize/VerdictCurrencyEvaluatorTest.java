@@ -205,6 +205,21 @@ class VerdictCurrencyEvaluatorTest {
         }
 
         @Test
+        @DisplayName("a plan_footprint path with glob characters matches itself literally")
+        void planFootprintMatchesLiteralPaths() {
+            var literal = "web/src/routes/[id]/+page.svelte";
+
+            var decision = evaluator(false).evaluate(footprint(), head(), head(), false, Set.of(literal),
+                    RealizedFootprint.resolved(List.of(literal, "docs/" + path() + ".md")));
+
+            assertAll("Literal footprint path",
+                    () -> assertEquals(CurrencyVerdict.STALE_INPUTS_MODIFIED, decision.verdict(),
+                            "a footprint path with glob characters matches literally"),
+                    () -> assertEquals(List.of(literal), decision.skipBasis().inputsTouched(),
+                            "the touched literal path is recorded"));
+        }
+
+        @Test
         @DisplayName("an unresolvable plan_footprint is stale fail-closed")
         void unresolvableFootprintIsStale() {
             var changed = path();
@@ -285,6 +300,30 @@ class VerdictCurrencyEvaluatorTest {
             assertEquals(CurrencyVerdict.PRESERVED_INPUTS_UNAFFECTED, decision.verdict(),
                     "an unrelated upstream change preserves the step");
         }
+
+        @Test
+        @DisplayName("an unrelated upstream change preserves a plan_footprint step")
+        void unrelatedUpstreamChangePreservesFootprint() {
+            var input = path() + ".java";
+
+            var decision = evaluator(false).evaluate(footprint(), head(), head(), true,
+                    Set.of("upstream/" + path() + ".md"), RealizedFootprint.resolved(List.of(input)));
+
+            assertEquals(CurrencyVerdict.PRESERVED_INPUTS_UNAFFECTED, decision.verdict(),
+                    "an unrelated upstream change preserves the footprint step");
+        }
+
+        @Test
+        @DisplayName("an upstream change to a footprint path re-fires the step")
+        void upstreamFootprintChangeReFires() {
+            var input = path() + ".java";
+
+            var decision = evaluator(false).evaluate(footprint(), head(), head(), true, Set.of(input),
+                    RealizedFootprint.resolved(List.of(input)));
+
+            assertEquals(CurrencyVerdict.STALE_INPUTS_MODIFIED, decision.verdict(),
+                    "an upstream change to a footprint path re-fires the step");
+        }
     }
 
     @Nested
@@ -319,10 +358,15 @@ class VerdictCurrencyEvaluatorTest {
         @DisplayName("a short or non-hex derived head is refused")
         void malformedDerivedHeadIsRefused() {
             var shortHead = Generators.strings("0123456789abcdef", 7, 7).next();
+            var longHead = Generators.strings("0123456789abcdef", 64, 64).next();
 
-            var result = VerdictCurrencyEvaluator.requireCompletionAnchor(remoteState(), "done", () -> shortHead);
+            var shortResult = VerdictCurrencyEvaluator.requireCompletionAnchor(remoteState(), "done", () -> shortHead);
+            var longResult = VerdictCurrencyEvaluator.requireCompletionAnchor(remoteState(), "done", () -> longHead);
 
-            assertInstanceOf(AnchorRefused.class, result, "a short derived head is refused");
+            assertAll("Malformed derived heads",
+                    () -> assertInstanceOf(AnchorRefused.class, shortResult, "a short derived head is refused"),
+                    () -> assertInstanceOf(AnchorRefused.class, longResult,
+                            "a 64-digit head is no schema 40-digit head"));
         }
 
         @Test
@@ -360,6 +404,18 @@ class VerdictCurrencyEvaluatorTest {
                             "a negated class refuses the excluded character"),
                     () -> assertFalse(VerdictCurrencyEvaluator.fnmatch("a/b/Foo.java", "a/b/Bar.java"),
                             "a different name does not match"));
+        }
+
+        @Test
+        @DisplayName("an escaped literal character matches itself")
+        void escapedLiteralMatches() {
+            assertAll("Escaped glob characters",
+                    () -> assertTrue(VerdictCurrencyEvaluator.fnmatch("a", "\\a"),
+                            "an escaped literal character matches itself"),
+                    () -> assertTrue(VerdictCurrencyEvaluator.fnmatch("a?b", "a\\?b"),
+                            "an escaped question mark matches a literal question mark"),
+                    () -> assertFalse(VerdictCurrencyEvaluator.fnmatch("ab", "a\\?b"),
+                            "an escaped question mark matches no other character"));
         }
 
         @Test

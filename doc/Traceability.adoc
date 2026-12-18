@@ -5890,7 +5890,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/findings/ReviewBotCatalogue.j
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewBotRemedyTest.java[ReviewBotRemedyTest],
 link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewBotCatalogueTest.java[ReviewBotCatalogueTest]
 Documentation: link:../pm-core/doc/developer/core-findings.adoc[The Findings Contract Developer Guide],
-link:../pm-core/doc/adr/core-findings/007-the-full-verb-is-only-the-no-new-commits-remedy.adoc[ADR core-findings/007]
+link:../pm-core/doc/adr/core-findings/007-the-full-verb-is-selected-only-as-the-no-new-commits-remedy.adoc[ADR core-findings/007]
 
 == link:../../plan-marshall-documentation/doc/requirements/16-model-work.adoc[Model Work]
 

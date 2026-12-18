@@ -678,8 +678,9 @@ step's `head_at_completion` equals the head of its last firing; the archive firi
 move. The step's facts publish per-bot yield. The review chain has a terminus: exactly one self-review pass over
 the residual delta since the last reviewed head, whose findings are filed, not fixed.
 Remaining:: `StepRecordTest` covers the typed record and its codec round trip, and `StepCompletionTest` covers one
-completion per firing, the current firing's settled outcome and the server-derived anchor; the findings-ledger outcome
-derivation, the per-bot yield facts, the review-chain terminus and the archive firing order are not built here.
+completion per firing, the current firing's settled outcome, the server-derived anchor and the step-level head cleared
+on re-fire/open and moved with the last settled firing; the findings-ledger outcome derivation, the per-bot yield facts,
+the review-chain terminus and the archive firing order are not built here.
 Fixture:: `6f47cd` (hardcoded paths in `analyze.py`) never fixed; record head `d08dc56e` with `firing_count: 5` while
 the sixth round ran over `c57a294c`; 8 of 8 dispatch rows `step_complete` vs 5 findings rounds; 22 of 23 step
 records written; per-bot yield PRs #1425, #1473. The last remediation commit shipped unreviewed (`30b325984`,
@@ -698,13 +699,45 @@ flag exists), and the Phase 6 exit with that step refuses; a re-fire is additive
 refused outcome change never silently keeps the prior outcome. Negative control: a re-fire ending `done` on the new
 `HEAD` passes.
 Remaining:: `StepCompletionTest` covers the re-fire outcome `unverified`, the additive second firing, the refusal of a
-second completion per firing and the stale lower-order `done` blocking the position; appending a refused outcome change
-as a firing and the negative control of a re-fire ending `done` at the new head are not built here.
+second completion per firing, the stale lower-order `done` blocking the position, a re-fire ending `failed` blocking the
+next order and the negative control of a re-fire ending `done` at the new head passing; appending a refused outcome
+change as a firing is not built here.
 Fixture:: `existing_outcome: done`, `requested_outcome: failed`, "already marked as 'done'; use --force to overwrite
 with 'failed'"; `phase_steps_complete` satisfied by the stale `done`. `loop_back` survived two green ci-verify runs
 (API-Sheriff plan-28-closeout-residual-hardening).
 Source:: plan-marshall defects process-compliance inbox module-budget-campaign-completion-007 (§ Observation);
 truthful-signals PLAN-TRUTH-170 D1.
+
+[#PM-WATCH-PHASE-22]
+=== PM-WATCH-PHASE-22: A fabricated head SHA re-fires forever
+
+Anchor:: link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_fail_closed_head_at_completion_anchor_obligation[Phase Workflows § Fail-Closed `head_at_completion` Anchor Obligation]
+Hazard:: A caller-supplied `head_at_completion` was fabricated by padding a short hash; an invented SHA never
+matches `HEAD`, so the re-entry gate re-fired forever.
+Guard:: Test that the recorded commit identity is derived by the server from the worktree and a supplied value is
+never adopted; replay the fixture below.
+Remaining:: `VerdictCurrencyEvaluatorTest` covers the server-derived anchor: `doneAdoptsServerDerivedHead` takes the
+value from the supplier, `doneWithoutHeadIsRefused` and `malformedDerivedHeadIsRefused` refuse absent, short, non-hex or
+64-digit derived heads, and the API takes no head parameter, so no supplied value can be adopted. Replaying the padded
+short-hash fixture at the transition that records `done`, and the same rule for the other recorded commit identities
+(`reviewed_commit_sha`, `commit_sha`, `branch_pushed_at.head_sha`, `pr_number`), are owed to the assembly and the
+transition wiring.
+Fixture:: PLAN-TRUTH-139 / PR #1479: 9 of 20 terminal steps carried the field, 1 fabricated: short hash `1e2fddb7b`
+padded to `1e2fddb7b1b3b1d7eb6b8c2c9c8b0f8e3e1a0b5c` (real `1e2fddb7b814755abd0b765e0bc519099a86b14d`).
+Source:: plan-marshall defect truthful-signals PLAN-TRUTH-156 D1.
+
+[#PM-WATCH-PHASE-23]
+=== PM-WATCH-PHASE-23: Re-fire reductions keep merged-tree gate coverage
+
+Anchor:: link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_deterministic_verdict_currency_algorithm_verdictcurrencyevaluator[Phase Workflows § Deterministic Verdict Currency Algorithm],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-13[PM-WF-13]
+Hazard:: The re-fire cycle was load-bearing for gate coverage over the merged tree; the documented alternative
+channel was dead (0 of 3 vs 3 of 3).
+Guard:: Any verdict-currency optimisation is proven not to drop a gate over the merged tree.
+Remaining:: The deterministic `VerdictCurrencyEvaluator` is built and tested (`VerdictCurrencyEvaluatorTest`); no
+verdict-currency optimisation is built here, and the merged-tree gate-coverage proof over the merge path belongs to
+`PLAN-CL-55` and `PLAN-CL-56`.
+Source:: plan-marshall defect code-intelligence-substrate epic D24.
 
 [#PM-WATCH-PHASE-63]
 === PM-WATCH-PHASE-63: An exhausted loop-back budget says whether the loops were productive

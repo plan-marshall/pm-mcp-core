@@ -11,6 +11,7 @@ package de.planmarshall.core.store;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -92,7 +93,7 @@ class StepRecordTest {
 
             assertAll("Typed steps codec",
                     () -> assertTrue(written.contains("\"steps\":{\"default:verify\":{\"outcome\":\"running\""),
-                            "the steps object is written at its schema position"),
+                            "the steps object is written as a typed member"),
                     () -> assertFalse(read.retained().containsKey("steps"),
                             "the steps member is typed, not retained"),
                     () -> assertEquals(record(), read.steps().get("default:verify"),
@@ -204,6 +205,35 @@ class StepRecordTest {
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> new Firing.Proposal("XP-1", "a.java", "change", "why",
                                     Firing.Proposal.Disposition.OPEN), "a malformed proposal id is refused"));
+        }
+
+        @Test
+        @DisplayName("proposal bounds count code points and a 64-digit head is no schema head")
+        void proposalBoundsAndHeadForm() {
+            // Contract: one supplementary code point counts as one Unicode code point.
+            var atChangeBound = "😀".repeat(4000);
+            var tooLongChange = atChangeBound + "😀";
+            var longHead = hex(64);
+            var at = Instant.parse("2026-10-12T09:00:00Z");
+
+            assertAll("Proposal bounds and head form",
+                    () -> assertDoesNotThrow(
+                            () -> new Firing.Proposal("SP-1", "a.java", atChangeBound, "why",
+                                    Firing.Proposal.Disposition.OPEN),
+                            "4000 code points fit the proposal bound"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new Firing.Proposal("SP-1", "a.java", tooLongChange, "why",
+                                    Firing.Proposal.Disposition.OPEN),
+                            "4001 code points exceed the proposal bound"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> StepRecord.builder().outcome(StepRecord.Outcome.DONE).headAtCompletion(longHead)
+                                    .firings(List.of(firing())).build(),
+                            "a 64-digit step head is refused by the schema pattern"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> Firing.builder().firedAt(at).cause(Firing.Cause.FIRST).loopBackIteration(0)
+                                    .queueTaskIds(List.of()).outcome(Firing.Outcome.RUNNING).headAtCompletion(longHead)
+                                    .proposals(List.of()).build(),
+                            "a 64-digit firing head is refused by the schema pattern"));
         }
 
         @Test

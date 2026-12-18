@@ -75,7 +75,7 @@ public final class ReviewBotCatalogue {
     /** The resource that carries the shipped records. */
     public static final String RESOURCE = "/catalogues/review-bots.json";
 
-    private static final Pattern BOT_KIND = Pattern.compile("^[a-z0-9][a-z0-9-]{0,31}$");
+    static final Pattern BOT_KIND = Pattern.compile("^[a-z0-9][a-z0-9-]{0,31}$");
     static final Pattern MENTION = Pattern.compile("^@[A-Za-z0-9][A-Za-z0-9-]{0,38} [a-z][a-z -]{0,22}$");
     static final Pattern IMPLEMENTATION_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
 

@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -55,6 +56,8 @@ public final class StepCompletion {
     public static final Set<String> UNSETTLED_OUTCOMES = Set.of("fix_requested", "loop_back", "reentered", "reauthor",
             "asked");
 
+    private static final Pattern HEAD = Pattern.compile("^[0-9a-f]{40}$");
+
     private StepCompletion() {
     }
 
@@ -91,8 +94,8 @@ public final class StepCompletion {
         }
         var firings = new ArrayList<>(current.firings());
         firings.add(firing);
-        return current.toBuilder().outcome(StepRecord.Outcome.RUNNING).waiverRef(null).firings(List.copyOf(firings))
-                .build();
+        return current.toBuilder().outcome(StepRecord.Outcome.RUNNING).waiverRef(null).headAtCompletion(null)
+                .firings(List.copyOf(firings)).build();
     }
 
     /**
@@ -104,7 +107,7 @@ public final class StepCompletion {
      */
     public static StepRecord refire(StepRecord record) {
         Objects.requireNonNull(record, "record");
-        return record.toBuilder().outcome(StepRecord.Outcome.UNVERIFIED).waiverRef(null).build();
+        return record.toBuilder().outcome(StepRecord.Outcome.UNVERIFIED).waiverRef(null).headAtCompletion(null).build();
     }
 
     /**
@@ -118,7 +121,7 @@ public final class StepCompletion {
      * @throws IllegalArgumentException if the outcome is {@code running} or the waiver reference does not fit it
      * @throws IllegalStateException    if no firing is open, so a second completion is refused
      */
-    public static StepRecord completeFiring(StepRecord record, Firing.Outcome outcome, @Nullable String waiverRef) {
+    static StepRecord completeFiring(StepRecord record, Firing.Outcome outcome, @Nullable String waiverRef) {
         Objects.requireNonNull(record, "record");
         Objects.requireNonNull(outcome, "outcome");
         if (outcome == Firing.Outcome.RUNNING) {
@@ -135,9 +138,14 @@ public final class StepCompletion {
         }
         var firings = new ArrayList<>(record.firings());
         var last = firings.remove(firings.size() - 1);
-        firings.add(last.withOutcome(outcome));
-        return record.toBuilder().firings(List.copyOf(firings)).outcome(mapOutcome(outcome)).waiverRef(waiverRef)
-                .build();
+        var completed = last.withOutcome(outcome);
+        firings.add(completed);
+        var builder = record.toBuilder().firings(List.copyOf(firings)).outcome(mapOutcome(outcome))
+                .waiverRef(waiverRef);
+        if (outcome != Firing.Outcome.WAIVED) {
+            builder.headAtCompletion(completed.headAtCompletion());
+        }
+        return builder.build();
     }
 
     /**
@@ -149,7 +157,7 @@ public final class StepCompletion {
      * @return the record unchanged for an unsettled outcome, otherwise with the completed firing
      * @throws IllegalArgumentException if the outcome is unknown or names {@code waived} without a waiver id
      */
-    public static StepRecord completeFiring(StepRecord record, String workflowOutcome) {
+    static StepRecord completeFiring(StepRecord record, String workflowOutcome) {
         Objects.requireNonNull(record, "record");
         Objects.requireNonNull(workflowOutcome, "workflowOutcome");
         if (UNSETTLED_OUTCOMES.contains(workflowOutcome)) {
@@ -167,7 +175,10 @@ public final class StepCompletion {
     /**
      * Completes an open firing and applies the fail-closed anchor obligation: a {@code done} of a head-dependent step
      * derives {@code head_at_completion} from the server supplier and records it on the firing and the step record;
-     * an absent or malformed derived head refuses the completion {@code missing_head_at_completion}.
+     * an absent or malformed derived head refuses the completion {@code missing_head_at_completion}. A head-dependent
+     * {@code skipped} completion records the server-derived head when it is a valid full commit id, so its positional
+     * currency verdict can be evaluated; a {@code waived} completion is refused here because it needs its waiver id
+     * (use the five-argument overload).
      *
      * @param record     the current step record
      * @param step       the step descriptor
@@ -177,6 +188,24 @@ public final class StepCompletion {
      */
     public static CompletionResult complete(StepRecord record, FinalizeStepDescriptor step, Firing.Outcome outcome,
             Supplier<@Nullable String> serverHead) {
+        return complete(record, step, outcome, null, serverHead);
+    }
+
+    /**
+     * Completes an open firing under the anchor obligation, carrying the waiver id of a {@code waived} completion.
+     * Only this path is public: a direct firing completion cannot record a {@code done} of a head-dependent step
+     * without its server-derived head.
+     *
+     * @param record     the current step record
+     * @param step       the step descriptor
+     * @param outcome    the settled outcome, never {@code running}
+     * @param waiverRef  the waiver id of a {@code waived} completion; required for {@code waived} and forbidden
+     *                   otherwise
+     * @param serverHead the server's derivation of the worktree head
+     * @return the completed record or the refusal
+     */
+    public static CompletionResult complete(StepRecord record, FinalizeStepDescriptor step, Firing.Outcome outcome,
+            @Nullable String waiverRef, Supplier<@Nullable String> serverHead) {
         Objects.requireNonNull(record, "record");
         Objects.requireNonNull(step, "step");
         Objects.requireNonNull(outcome, "outcome");
@@ -189,22 +218,42 @@ public final class StepCompletion {
                     "step '%s' has no open firing to complete".formatted(step.name()));
         }
         if (outcome == Firing.Outcome.WAIVED) {
-            return new CompletionRefused("waiver_ref_required",
-                    "a waived completion of step '%s' keeps its waiver id".formatted(step.name()));
+            if (waiverRef == null) {
+                return new CompletionRefused("waiver_ref_required",
+                        "a waived completion of step '%s' keeps its waiver id".formatted(step.name()));
+            }
+            return new Completed(completeFiring(record, Firing.Outcome.WAIVED, waiverRef));
         }
-        var anchor = VerdictCurrencyEvaluator.requireCompletionAnchor(step, outcome.wireName(), serverHead);
-        if (anchor instanceof AnchorRefused refused) {
-            return new CompletionRefused(refused.code(), refused.detail());
+        if (waiverRef != null) {
+            return new CompletionRefused("waiver_ref_required",
+                    "a waiver id belongs to a waived completion only");
+        }
+        if (outcome == Firing.Outcome.DONE) {
+            var anchor = VerdictCurrencyEvaluator.requireCompletionAnchor(step, outcome.wireName(), serverHead);
+            if (anchor instanceof AnchorRefused refused) {
+                return new CompletionRefused(refused.code(), refused.detail());
+            }
+            var completed = completeFiring(record, outcome, null);
+            return new Completed(withHead(completed, ((Anchored) anchor).headAtCompletion()));
         }
         var completed = completeFiring(record, outcome, null);
-        if (anchor instanceof Anchored anchored && anchored.headAtCompletion() != null) {
-            var firings = new ArrayList<>(completed.firings());
-            var last = firings.remove(firings.size() - 1);
-            firings.add(last.withHeadAtCompletion(anchored.headAtCompletion()));
-            completed = completed.toBuilder().firings(List.copyOf(firings))
-                    .headAtCompletion(anchored.headAtCompletion()).build();
+        if (outcome == Firing.Outcome.SKIPPED && step.headDependent()) {
+            var derived = serverHead.get();
+            if (derived != null && HEAD.matcher(derived).matches()) {
+                completed = withHead(completed, derived);
+            }
         }
         return new Completed(completed);
+    }
+
+    private static StepRecord withHead(StepRecord completed, @Nullable String head) {
+        if (head == null) {
+            return completed;
+        }
+        var firings = new ArrayList<>(completed.firings());
+        var last = firings.remove(firings.size() - 1);
+        firings.add(last.withHeadAtCompletion(head));
+        return completed.toBuilder().firings(List.copyOf(firings)).headAtCompletion(head).build();
     }
 
     /**

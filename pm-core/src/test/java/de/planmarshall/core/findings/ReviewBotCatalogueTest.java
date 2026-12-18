@@ -308,7 +308,13 @@ class ReviewBotCatalogueTest {
                             "the incremental verb pattern should equal the schema pattern"),
                     () -> assertEquals(ReviewBotCatalogue.MENTION.pattern(),
                             SchemaResource.object(verbs.get("full")).get("pattern"),
-                            "the full verb pattern should equal the schema pattern"));
+                            "the full verb pattern should equal the schema pattern"),
+                    () -> assertEquals(ReviewBotCatalogue.BOT_KIND.pattern(),
+                            SchemaResource.object(properties.get("bot_kind")).get("pattern"),
+                            "the bot kind pattern should equal the schema pattern"),
+                    () -> assertEquals(ReviewBotCatalogue.IMPLEMENTATION_ID.pattern(),
+                            SchemaResource.object(properties.get("implementation")).get("pattern"),
+                            "the implementation pattern should equal the schema pattern"));
         }
 
         private static Set<String> enumValues(Map<?, ?> properties, String member) {

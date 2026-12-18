@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -141,6 +142,69 @@ class StepCompletionTest {
         }
 
         @Test
+        @DisplayName("a re-fire clears the step head and a completion records the last firing head")
+        void headFollowsLastFiring() {
+            var step = remoteState("default:ci-verify", 22);
+            var firstHead = head();
+            var done = assertInstanceOf(Completed.class,
+                    StepCompletion.complete(open(step), step, Firing.Outcome.DONE, () -> firstHead)).record();
+            var reFired = StepCompletion.refire(done);
+            var opened = StepCompletion.openFiring(reFired, instant(), Firing.Cause.INPUT_CHANGED, 1, null, List.of());
+            var failed = assertInstanceOf(Completed.class,
+                    StepCompletion.complete(opened, step, Firing.Outcome.FAILED, () -> null)).record();
+            var reopened = StepCompletion.openFiring(failed, instant(), Firing.Cause.FAILURE, 1, null, List.of());
+            var newHead = head();
+            var redone = assertInstanceOf(Completed.class,
+                    StepCompletion.complete(reopened, step, Firing.Outcome.DONE, () -> newHead)).record();
+
+            assertAll("Head follows the last firing",
+                    () -> assertNull(reFired.headAtCompletion(), "a re-fire clears the step-level head"),
+                    () -> assertNull(opened.headAtCompletion(), "the new open firing carries no head"),
+                    () -> assertEquals(StepRecord.Outcome.FAILED, failed.outcome(),
+                            "the current outcome is the failed firing"),
+                    () -> assertNull(failed.headAtCompletion(), "a failed completion clears the step head"),
+                    () -> assertNull(failed.currentFiring().orElseThrow().headAtCompletion(),
+                            "the failed firing has no head"),
+                    () -> assertEquals(newHead, redone.headAtCompletion(), "a new done records the new head"),
+                    () -> assertEquals(newHead, redone.currentFiring().orElseThrow().headAtCompletion(),
+                            "the last firing carries the same head"));
+        }
+
+        @Test
+        @DisplayName("a skipped head-dependent completion records the server-derived head")
+        void skippedHeadDependentRecordsHead() {
+            var step = remoteState("default:automatic-review", 30);
+            var recorded = head();
+
+            var skipped = assertInstanceOf(Completed.class,
+                    StepCompletion.complete(open(step), step, Firing.Outcome.SKIPPED, () -> recorded)).record();
+
+            assertAll("Skipped head-dependent step",
+                    () -> assertEquals(recorded, skipped.headAtCompletion(),
+                            "the skipped step records the server-derived head"),
+                    () -> assertEquals(recorded, skipped.currentFiring().orElseThrow().headAtCompletion(),
+                            "the skipped firing records the same head"));
+        }
+
+        @Test
+        @DisplayName("a waived completion through complete keeps its waiver id or is refused")
+        void waivedCompletionThroughComplete() {
+            var step = remoteState("default:automatic-review", 30);
+            var waived = StepCompletion.complete(open(step), step, Firing.Outcome.WAIVED, "W-12", () -> null);
+            var missing = StepCompletion.complete(open(step), step, Firing.Outcome.WAIVED, null, () -> null);
+
+            var accepted = assertInstanceOf(Completed.class, waived, "a waived completion with its id is admitted");
+            var refused = assertInstanceOf(CompletionRefused.class, missing,
+                    "a waived completion without its id is refused");
+            assertAll("Waived completion through complete",
+                    () -> assertEquals(StepRecord.Outcome.WAIVED, accepted.record().outcome(),
+                            "the accepted completion is waived"),
+                    () -> assertEquals("W-12", accepted.record().waiverRef(), "the waiver id is kept on the record"),
+                    () -> assertEquals("waiver_ref_required", refused.code(),
+                            "the refusal names waiver_ref_required"));
+        }
+
+        @Test
         @DisplayName("a waived completion keeps its waiver id")
         void waivedCompletionKeepsWaiver() {
             var opened = StepCompletion.openFiring(null, instant(), Firing.Cause.FIRST, 0, null, List.of());
@@ -239,6 +303,53 @@ class StepCompletionTest {
                     () -> assertFalse(result.complete(), "an open firing does not satisfy the position"),
                     () -> assertEquals(List.of(step.name()), result.missingSteps(),
                             "the open firing step is named missing"));
+        }
+
+        @Test
+        @DisplayName("a re-fired failed step blocks and a new done at the new head passes")
+        void refiredFailedBlocksAndNewDonePasses() {
+            var step = remoteState("default:ci-verify", 22);
+            var recorded = head();
+            var done = assertInstanceOf(Completed.class,
+                    StepCompletion.complete(open(step), step, Firing.Outcome.DONE, () -> recorded)).record();
+            var reFired = StepCompletion.refire(done);
+            var failed = assertInstanceOf(Completed.class, StepCompletion.complete(
+                    StepCompletion.openFiring(reFired, instant(), Firing.Cause.INPUT_CHANGED, 1, null, List.of()),
+                    step, Firing.Outcome.FAILED, () -> null)).record();
+            var failedPosition = StepCompletion.shared().evaluatePosition(70, List.of(step),
+                    Map.of(step.name(), failed), context(recorded, Set.of()));
+            var newHead = head();
+            var redone = assertInstanceOf(Completed.class, StepCompletion.complete(
+                    StepCompletion.openFiring(failed, instant(), Firing.Cause.FAILURE, 1, null, List.of()),
+                    step, Firing.Outcome.DONE, () -> newHead)).record();
+            var currentPosition = StepCompletion.shared().evaluatePosition(70, List.of(step),
+                    Map.of(step.name(), redone), context(newHead, Set.of()));
+
+            assertAll("Re-fired red step",
+                    () -> assertFalse(failedPosition.complete(), "a re-fired failed step blocks the next order"),
+                    () -> assertTrue(failedPosition.missingSteps().contains(step.name()),
+                            "the failed step is named missing"),
+                    () -> assertTrue(currentPosition.complete(), "a re-fire ending done at the new head passes"));
+        }
+
+        @Test
+        @DisplayName("a current skipped completion satisfies the position and a missing anchor blocks")
+        void skippedHeadDependentPosition() {
+            var step = remoteState("default:automatic-review", 30);
+            var recorded = head();
+            var skipped = assertInstanceOf(Completed.class,
+                    StepCompletion.complete(open(step), step, Firing.Outcome.SKIPPED, () -> recorded)).record();
+            var current = StepCompletion.shared().evaluatePosition(70, List.of(step),
+                    Map.of(step.name(), skipped), context(recorded, Set.of()));
+            var withoutHead = assertInstanceOf(Completed.class,
+                    StepCompletion.complete(open(step), step, Firing.Outcome.SKIPPED, () -> null)).record();
+            var blocked = StepCompletion.shared().evaluatePosition(70, List.of(step),
+                    Map.of(step.name(), withoutHead), context(head(), Set.of()));
+
+            assertAll("Skipped head-dependent position",
+                    () -> assertTrue(current.complete(), "a current skipped completion satisfies the position"),
+                    () -> assertNull(withoutHead.headAtCompletion(), "a skipped step without a head keeps none"),
+                    () -> assertFalse(blocked.complete(), "a skipped step without an anchor blocks the entry"));
         }
 
         @Test

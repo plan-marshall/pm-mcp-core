@@ -32,7 +32,8 @@ decision (verdict, `h_rec`, `h_cur`, changed path count and touched inputs).
 
 The anchor obligation is the static `requireCompletionAnchor(step, outcome, serverHead)`: for a `done` of a
 head-dependent step the head is derived from the server supplier - never accepted as a parameter - and a missing or
-malformed value (not forty or sixty-four lowercase hex digits) is refused `missing_head_at_completion`.
+malformed value (not forty lowercase hex digits, the status schema's pattern) is refused
+`missing_head_at_completion`.
 
 == Alternatives Considered
 

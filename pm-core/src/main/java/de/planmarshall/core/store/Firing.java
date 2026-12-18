@@ -50,7 +50,7 @@ List<String> queueTaskIds, Outcome outcome, @Nullable String headAtCompletion, @
 
     private static final Pattern JOB_ID = Pattern.compile("^[bcgp]-[0-9a-f]{16}$");
     private static final Pattern QUEUE_TASK_ID = Pattern.compile("^qt-[0-9a-f]{16}$");
-    private static final Pattern HEAD = Pattern.compile("^[0-9a-f]{40}([0-9a-f]{24})?$");
+    private static final Pattern HEAD = Pattern.compile("^[0-9a-f]{40}$");
 
     /**
      * @throws NullPointerException     if a required component or element is {@code null}
@@ -178,10 +178,10 @@ List<String> queueTaskIds, Outcome outcome, @Nullable String headAtCompletion, @
             Objects.requireNonNull(change, "change");
             Objects.requireNonNull(rationale, "rationale");
             Objects.requireNonNull(disposition, "disposition");
-            if (change.length() > MAX_CHANGE) {
+            if (change.codePointCount(0, change.length()) > MAX_CHANGE) {
                 throw new IllegalArgumentException("change is longer than " + MAX_CHANGE + " characters");
             }
-            if (rationale.length() > MAX_RATIONALE) {
+            if (rationale.codePointCount(0, rationale.length()) > MAX_RATIONALE) {
                 throw new IllegalArgumentException("rationale is longer than " + MAX_RATIONALE + " characters");
             }
         }

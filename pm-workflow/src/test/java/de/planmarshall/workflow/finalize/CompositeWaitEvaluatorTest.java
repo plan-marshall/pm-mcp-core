@@ -12,16 +12,13 @@ package de.planmarshall.workflow.finalize;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -76,6 +73,8 @@ class CompositeWaitEvaluatorTest {
                     () -> assertFalse(decision.keepWaiting(), "an interrupted wait does not keep waiting"),
                     () -> assertEquals(Set.of(Constituent.CI, Constituent.ANALYSIS, Constituent.REVIEW_BOTS),
                             decision.cancelled(), "every other constituent is cancelled"),
+                    () -> assertEquals(new Interruption(Constituent.ANALYSIS, "killed"),
+                            decision.interruption(), "the decision carries constituent and fate"),
                     () -> assertFalse(decision.restartBudgetSpent(), "the first restart has budget left"));
         }
 
@@ -320,8 +319,16 @@ class CompositeWaitEvaluatorTest {
             for (var state : BotState.values()) {
                 var observation = BotObservation.builder().state(state).refusalMode(state == BotState.REFUSED
                         ? RefusalMode.UNKNOWN : RefusalMode.NONE).rateLimitClass(RateLimitClass.UNKNOWN).build();
-                assertNotNull(CompositeWaitEvaluator.singleBotStatus(observation),
-                        "every per-bot state maps to a bot status");
+                var expected = switch (state) {
+                    case PARTICIPATED, PARTICIPATED_BUT_EMPTY -> BotStatus.COMPLETED;
+                    case IN_PROGRESS -> BotStatus.RUNNING;
+                    case ABSENT, NOT_TRIGGERED, PARTICIPATED_STALE, REREVIEW_SILENT_FAILURE, RUN_STUCK, SILENT,
+                            UNREADABLE -> BotStatus.PENDING;
+                    case DECLINED, NOT_WIRED, UNSATISFIABLE, UNREGISTERED_KIND, UNPROVEN -> BotStatus.UNPROVEN;
+                    case REFUSED -> BotStatus.REFUSED_HARD;
+                };
+                assertEquals(expected, CompositeWaitEvaluator.singleBotStatus(observation),
+                        "each per-bot state maps to its declared bot status");
             }
         }
 
@@ -405,7 +412,6 @@ class CompositeWaitEvaluatorTest {
     @Test
     @DisplayName("the matrix is total over the closed statuses and the constituents' fates")
     void matrixIsTotal() {
-        var outcomes = Set.copyOf(Arrays.stream(CompositeOutcome.values()).collect(Collectors.toSet()));
         for (var ci : CiStatus.values()) {
             for (var analysis : AnalysisStatus.values()) {
                 for (var bot : BotStatus.values()) {
@@ -417,17 +423,67 @@ class CompositeWaitEvaluatorTest {
                                 if (interrupted) {
                                     builder.interruption(new Interruption(Constituent.CI, "killed"));
                                 }
+                                var expectedOutcome = expectedOutcome(ci, analysis, bot, open, cancelled, interrupted);
                                 var decision = CompositeWaitEvaluator.evaluate(builder.build());
-                                assertNotNull(decision, "every combination yields a decision");
-                                assertTrue(decision.keepWaiting() || outcomes.contains(decision.outcome()),
-                                        "every combination names a declared outcome or keep-waiting");
-                                assertFalse(decision.targetState().isBlank(), "every decision names a target");
+                                assertAll("Matrix row of " + ci + "/" + analysis + "/" + bot,
+                                        () -> assertEquals(expectedOutcome, decision.outcome(),
+                                                "every combination reaches its matrix-row outcome"),
+                                        () -> assertEquals(expectedTarget(expectedOutcome), decision.targetState(),
+                                                "every row routes to its declared target state"),
+                                        () -> assertEquals(expectedOutcome == null, decision.keepWaiting(),
+                                                "only keep-waiting rows have no composite outcome"),
+                                        () -> assertEquals(!cancelled && interrupted, decision.interruption() != null,
+                                                "only a non-cancelled interruption carries its fate"));
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    private static CompositeOutcome expectedOutcome(CiStatus ci, AnalysisStatus analysis, BotStatus bot,
+            long openFindings, boolean cancelled, boolean interrupted) {
+        if (cancelled) {
+            return CompositeOutcome.CANCELLED;
+        }
+        if (interrupted) {
+            return CompositeOutcome.WATCH_INTERRUPTED;
+        }
+        return switch (ci) {
+            case FAILED, NOT_TRIGGERED, CANCELLED -> CompositeOutcome.CI_FAILED;
+            case RUNNING -> null;
+            case PASSED -> switch (analysis) {
+                case RUNNING -> null;
+                case GATE_FAILED, UNDECIDABLE, FINDINGS -> CompositeOutcome.ANALYSIS_FAILED;
+                case PASSED, NOT_RUN -> switch (bot) {
+                    case COMPLETED -> openFindings == 0 ? CompositeOutcome.ALL_GREEN
+                            : CompositeOutcome.FINDINGS_OPEN;
+                    case NOT_CONFIGURED -> CompositeOutcome.ALL_GREEN;
+                    case REFUSED_AWAITABLE -> CompositeOutcome.BOT_REFUSED_AWAITABLE;
+                    case REFUSED_STRUCTURAL -> CompositeOutcome.BOT_REFUSED_STRUCTURAL;
+                    case REFUSED_HARD, UNPROVEN, UNESTABLISHED -> CompositeOutcome.REVIEW_EVIDENCE_MISSING;
+                    case NO_UNREVIEWED_COMMIT -> CompositeOutcome.BOT_NO_UNREVIEWED_COMMIT;
+                    case PENDING, RUNNING -> null;
+                };
+            };
+        };
+    }
+
+    private static String expectedTarget(CompositeOutcome outcome) {
+        if (outcome == null) {
+            return CompositeWaitEvaluator.CONCURRENT_WAIT;
+        }
+        return switch (outcome) {
+            case WATCH_INTERRUPTED, CANCELLED -> CompositeWaitEvaluator.RESTART_WATCH;
+            case CI_FAILED -> CompositeWaitEvaluator.REMEDIATE_CI;
+            case ANALYSIS_FAILED -> CompositeWaitEvaluator.REMEDIATE_ANALYSIS;
+            case ALL_GREEN -> CompositeWaitEvaluator.MERGE_GATE;
+            case FINDINGS_OPEN, BOT_REFUSED_STRUCTURAL, REVIEW_EVIDENCE_MISSING ->
+                CompositeWaitEvaluator.REMEDIATE_REVIEW;
+            case BOT_REFUSED_AWAITABLE -> CompositeWaitEvaluator.REVIEW_WINDOW_WAIT;
+            case BOT_NO_UNREVIEWED_COMMIT -> CompositeWaitEvaluator.REVIEW_FULL_TRIGGER;
+        };
     }
 
     @Test

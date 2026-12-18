@@ -487,7 +487,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The finalize records
 |staged `PLAN-CL-54` (finalize-pipeline-records)
-|The units `finalize.create-pr` (`pr-author`, `pr_title`), `finalize.land-message` and the wait region's states and routes; the wiring of the head read into the transition that records `done`; the read adapter that hands the merge base and the diff summary over `PLAN-PV-01`'s merge-base operation.
+|The units `finalize.create-pr` (`pr-author`, `pr_title`), `finalize.land-message` and the wait region's states and routes; the adapter that implements `VerdictCurrencyEvaluator.BuildNeutralPort` over `core.build.FreshnessGate.isBuildNeutral`; the wiring of the head read into the transition that records `done`; the read adapter that hands the merge base and the diff summary over `PLAN-PV-01`'s merge-base operation.
 |`plan-marshall-mcp` (`default-units-and-drift-tests`)
 |`finalize-pipeline-and-merge`
 

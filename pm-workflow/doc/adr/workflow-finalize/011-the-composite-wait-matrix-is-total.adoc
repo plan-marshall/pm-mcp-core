@@ -25,7 +25,8 @@ findings, and the watch-restart budget bounds `watch_restarts` (PM-WATCH-PHASE-2
 the fixed `REMEDIATION_ORDER` (CI, analysis, review findings). `evaluate(Input)` applies the matrix rows top to bottom:
 interruption/cancellation, CI failure with its classes (`failed`, `not_triggered`, `no_checks`, `cancelled`), the
 green-CI rows, and the bot rows; keep-waiting is the absence of an outcome targeting `finalize.concurrent-wait`.
-A spent restart budget sends `watch_interrupted`/`cancelled` to `finalize.hand-back`.
+A spent restart budget sends `watch_interrupted`/`cancelled` to `finalize.hand-back`; a `watch_interrupted` decision
+carries the interrupted constituent and its fate as an `Interruption` value.
 
 The per-bot table is an `EnumMap` literal with one entry per `BotState`, exposed for the enumeration test;
 `singleBotStatus` maps each state through it and `aggregateBotStatus` applies the closed precedence over the required
@@ -44,7 +45,8 @@ bots, with an empty roster answering `not_configured` or `unestablished`.
 == Consequences
 
 * `CompositeWaitEvaluatorTest` covers every row, an interrupted constituent, a spent restart budget, the explicit
-  mapping table, each refusal mode and the totality of the cross product of the closed statuses and fates.
+  mapping table, each refusal mode and every combination of the cross product of the closed statuses and fates
+  against the matrix rows' expected outcome and target state.
 * `WorkflowStatus` types `watch_restarts` as a non-negative number (absent reads 0, a non-zero value is written); the
   schema's format version stays 1 (R13).
 * The routing of `refused_awaitable` is now covered here; `PM-WATCH-PHASE-27` keeps the review-bot rate-window

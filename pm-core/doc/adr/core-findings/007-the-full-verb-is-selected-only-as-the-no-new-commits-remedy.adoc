@@ -1,4 +1,4 @@
-= ADR core-findings 007: A Bot's Full Trigger Verb Is Reachable Only as the No-New-Commits Remedy
+= ADR core-findings 007: A Bot's Full Trigger Verb Is Selected Only as the No-New-Commits Remedy
 :nofooter:
 
 == Status
@@ -21,9 +21,10 @@ is read. `ReviewBotCatalogue` and its shipped records (`coderabbit` with `@coder
 
 `ReviewBotRemedy.noNewCommitsRemedy(catalogue, botKind)` in `de.planmarshall.core.findings` is the first production
 caller of `ReviewBotCatalogue.require`. It returns `FullReviewRemedy(botKind, trigger)` when `trigger_verbs.full` is
-present and non-blank, and otherwise `Refused("no_unreviewed_commit")`. The remedy API is the only path that reads the
-`full` verb; the record's incremental `trigger_token` is never selected as the remedy, and no record member encodes a
-no-new-commits class. `ReviewBotRemedyTest` covers the coderabbit full verb, sourcery's refusal, a record with only an
+present and non-blank, and otherwise `Refused("no_unreviewed_commit")`. `noNewCommitsRemedy` is the only production
+selector of the `full` verb in this module; `EffectiveRecord.members()` still exposes the record map to a caller that
+inspects it directly. The record's incremental `trigger_token` is never selected as the remedy, and no record member
+encodes a no-new-commits class. `ReviewBotRemedyTest` covers the coderabbit full verb, sourcery's refusal, a record with only an
 incremental verb, and the unregistered-token failure of the shared reader.
 
 == Alternatives Considered
