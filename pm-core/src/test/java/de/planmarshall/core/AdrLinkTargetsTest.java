@@ -17,7 +17,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -57,7 +56,7 @@ class AdrLinkTargetsTest {
 
     @Test
     @DisplayName("every relative link in the ADR tree resolves to an existing path")
-    void everyAdrLinkResolves() throws IOException {
+    void everyAdrLinkResolves() throws Exception {
         var root = repositoryRoot();
         var broken = new ArrayList<String>();
         for (var directory : adrDirectories(root)) {

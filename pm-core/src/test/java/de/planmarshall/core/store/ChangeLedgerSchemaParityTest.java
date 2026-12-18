@@ -217,7 +217,7 @@ class ChangeLedgerSchemaParityTest {
                 () -> assertEquals(0, SchemaParity.bound(elseModules, "maxItems"),
                         "the else branch forbids modules"),
                 () -> assertEquals(Set.of("build", "baseline_red"), Set.copyOf(SchemaParity.array(kindEnum)
-                        .stream().map(String::valueOf).toList()),
+                                .stream().map(String::valueOf).toList()),
                         "the else branch covers every other kind"));
     }
 
