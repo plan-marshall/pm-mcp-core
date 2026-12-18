@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/chat-turn.json",
+  "title": "ChatTurn",
+  "type": "object",
+  "required": ["format_version", "turn_id", "kind", "status", "format", "untrusted", "model", "text", "reason", "steps", "refs", "client_turn_id"],
+  "additionalProperties": false,
+  "properties": {
+    "format_version": { "type": "integer", "const": 1 },
+    "turn_id": { "type": "string", "pattern": "^t-[0-9]{4,}$", "description": "identifiers.adoc, turn_id." },
+    "kind": { "type": "string", "enum": ["message", "reply"] },
+    "status": { "type": "string", "enum": ["recorded", "streaming", "answered", "stopped", "failed"] },
+    "format": { "type": "string", "enum": ["plain", "markdown"] },
+    "untrusted": { "type": "boolean" },
+    "model": { "type": ["string", "null"], "minLength": 1, "maxLength": 128, "description": "The model that wrote the reply; null for a message or before it is known." },
+    "text": { "type": "string", "description": "The turn's text, masked; never logged." },
+    "reason": { "type": ["string", "null"], "enum": [null, "infeasible", "lost", "too_long"], "description": "The failure reason of a failed turn; null otherwise." },
+    "steps": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z0-9_:-]+)+$", "maxLength": 128, "description": "A message key derived from the worker's activity." }
+    },
+    "refs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "act", "subject", "id"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "type": "string", "enum": ["act", "hold"] },
+          "act": { "type": ["string", "null"], "minLength": 1, "maxLength": 128 },
+          "subject": { "type": ["string", "null"], "minLength": 1, "maxLength": 128 },
+          "id": { "type": ["string", "null"], "minLength": 1, "maxLength": 128 }
+        },
+        "allOf": [
+          {
+            "if": { "properties": { "kind": { "const": "act" } }, "required": ["kind"] },
+            "then": { "properties": { "act": { "type": "string" }, "subject": { "type": "string" }, "id": { "type": "null" } } }
+          },
+          {
+            "if": { "properties": { "kind": { "const": "hold" } }, "required": ["kind"] },
+            "then": { "properties": { "act": { "type": "null" }, "subject": { "type": "null" }, "id": { "type": "string" } } }
+          }
+        ]
+      }
+    },
+    "client_turn_id": { "type": ["string", "null"], "minLength": 1, "maxLength": 128, "description": "The idempotency key of the operator's message request; null on a reply." }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "message" } }, "required": ["kind"] },
+      "then": {
+        "properties": {
+          "format": { "const": "plain" },
+          "untrusted": { "const": false },
+          "status": { "const": "recorded" },
+          "model": { "type": "null" },
+          "reason": { "type": "null" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "reply" } }, "required": ["kind"] },
+      "then": {
+        "properties": {
+          "status": { "enum": ["streaming", "answered", "stopped", "failed"] },
+          "client_turn_id": { "type": "null" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "untrusted": { "const": true } }, "required": ["untrusted"] },
+      "then": { "properties": { "format": { "const": "plain" } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "failed" } }, "required": ["status"] },
+      "then": { "properties": { "reason": { "enum": ["infeasible", "lost", "too_long"] } } }
+    },
+    {
+      "if": { "properties": { "status": { "enum": ["recorded", "streaming", "answered", "stopped"] } }, "required": ["status"] },
+      "then": { "properties": { "reason": { "type": "null" } } }
+    }
+  ]
+}
