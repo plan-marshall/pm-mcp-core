@@ -1,0 +1,203 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.store;
+
+import static de.planmarshall.core.store.QuestionRecordCodecTest.text;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.easymock.EasyMock.newCapture;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import org.easymock.CaptureType;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+
+/**
+ * The typed status member {@code counters} and its allocator (Store Schemas § Workflow State Store): every counted
+ * kind round-trips strictly, an unknown kind or a negative value is refused naming it, and an allocation is a target
+ * of the caller's transaction, so a rollback leaves the counter unchanged and a committed identifier is never reused.
+ */
+@EnableGeneratorController
+@DisplayName("Identifier counters")
+class IdentifierCountersTest {
+
+    private static final String PROJECT = "project-" + CoreGenerators.lowerCaseWords(3, 20).next();
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-01T10:00:00Z"), ZoneOffset.UTC);
+
+    @TempDir
+    Path base;
+
+    private JournalScope scope;
+    private WorkflowStatusStore store;
+    private RecordingLockManager locks;
+    private AuditSink audit;
+
+    @BeforeEach
+    void createScope() throws IOException {
+        scope = JournalScope.plan(base, PROJECT, "plan-" + CoreGenerators.lowerCaseWords(3, 20).next());
+        Files.createDirectories(scope.journalFile().getParent());
+        store = new WorkflowStatusStore(scope);
+        locks = new RecordingLockManager();
+        audit = AuditSinkDoubles.capturing(newCapture(CaptureType.ALL));
+    }
+
+    private WorkflowStatus statusWithCounters(IdentifierCounters counters) {
+        return WorkflowStatusCodecTest.read(WorkflowStatusCodecTest.WORKSPACE).toBuilder()
+                .scopeType(JournalScopeType.PLAN).scopeId(scope.scopeId()).counters(counters).build();
+    }
+
+    private void writeStatus(WorkflowStatus status) {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(transaction, scope, audit, CLOCK);
+            store.write(write, status);
+            write.commit();
+        }
+    }
+
+    @Test
+    @DisplayName("counters round-trip through the codec typed, in schema order")
+    void countersRoundTrip() {
+        var counters = IdentifierCounters.empty().with(IdentifierCounters.Kind.FINDING_ID, 7)
+                .with(IdentifierCounters.Kind.AMENDMENT_ID, 2)
+                .with(IdentifierCounters.Kind.DECISION_ID, 12)
+                .with(IdentifierCounters.Kind.TASK_ID, 3);
+        var status = statusWithCounters(counters);
+
+        var written = new String(WorkflowStatusCodec.write(status), UTF_8);
+        var read = WorkflowStatusCodec.read(WorkflowStatusCodecTest.FILE, written.getBytes(UTF_8));
+
+        assertAll(
+                () -> assertEquals(counters, read.counters(), "the counters should round-trip typed"),
+                () -> assertTrue(written.contains("\"counters\":{\"finding_id\":7,\"amendment_id\":2,"
+                                + "\"decision_id\":12,\"task_id\":3}"),
+                        "the counters should be written in schema order"),
+                () -> assertEquals(0, read.counters().counter(IdentifierCounters.Kind.REQUEST_ID),
+                        "an absent kind counts zero"));
+    }
+
+    @Test
+    @DisplayName("an unknown counted kind is refused naming it")
+    void unknownKindIsRefused() {
+        var document = WorkflowStatusCodecTest.WORKSPACE.replace("\"retry_counters\":{}",
+                "\"counters\":{\"unknown_kind\":1},\"retry_counters\":{}");
+
+        var refusal = assertThrows(StoreRefusal.class,
+                () -> WorkflowStatusCodecTest.read(document), "an unknown counted kind should be refused");
+
+        assertTrue(refusal.getMessage().contains("unknown_kind"),
+                "the refusal should name the unknown kind");
+    }
+
+    @Test
+    @DisplayName("a negative counter is refused naming its kind")
+    void negativeCounterIsRefused() {
+        var document = WorkflowStatusCodecTest.WORKSPACE.replace("\"retry_counters\":{}",
+                "\"counters\":{\"finding_id\":-1},\"retry_counters\":{}");
+
+        var refusal = assertThrows(StoreRefusal.class,
+                () -> WorkflowStatusCodecTest.read(document), "a negative counter should be refused");
+        var direct = assertThrows(IllegalArgumentException.class,
+                () -> IdentifierCounters.empty().with(IdentifierCounters.Kind.FINDING_ID, -1),
+                "the counter record should refuse a negative value");
+
+        assertAll(
+                () -> assertTrue(refusal.getMessage().contains("finding_id"),
+                        "the codec refusal should name the kind"),
+                () -> assertTrue(direct.getMessage().contains("finding_id"),
+                        "the record refusal should name the kind"));
+    }
+
+    @Test
+    @DisplayName("an allocation in a rolled-back transaction leaves the counter unchanged and the next takes counter + 1")
+    void rollbackLeavesCounterUnchanged() {
+        writeStatus(statusWithCounters(IdentifierCounters.empty().with(IdentifierCounters.Kind.DECISION_ID, 4)));
+
+        long allocated;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(transaction, scope, audit, CLOCK);
+            allocated = IdentifierCounters.allocate(IdentifierCounters.Kind.DECISION_ID, write);
+            // the transaction is closed without commit: a rollback, nothing is written
+        }
+        var afterRollback = store.read().orElseThrow();
+        long committed;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(transaction, scope, audit, CLOCK);
+            committed = IdentifierCounters.allocate(IdentifierCounters.Kind.DECISION_ID, write);
+            write.commit();
+        }
+        var afterCommit = store.read().orElseThrow();
+        long next;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(transaction, scope, audit, CLOCK);
+            next = IdentifierCounters.allocate(IdentifierCounters.Kind.DECISION_ID, write);
+            write.commit();
+        }
+
+        long finalAllocated = allocated;
+        long finalCommitted = committed;
+        long finalNext = next;
+        assertAll(
+                () -> assertEquals(5, finalAllocated, "the rolled-back allocation takes counter + 1"),
+                () -> assertEquals(4, afterRollback.counters().counter(IdentifierCounters.Kind.DECISION_ID),
+                        "the rollback leaves the counter unchanged"),
+                () -> assertEquals(5, finalCommitted, "the next committed allocation takes counter + 1 again"),
+                () -> assertEquals(5, afterCommit.counters().counter(IdentifierCounters.Kind.DECISION_ID),
+                        "the committed allocation counts in the status"),
+                () -> assertEquals(6, finalNext, "a committed identifier is never reused"));
+    }
+
+    @Test
+    @DisplayName("the allocated identifier is a target of the caller's transaction")
+    void allocationIsATransactionTarget() {
+        writeStatus(statusWithCounters(IdentifierCounters.empty()));
+
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(transaction, scope, audit, CLOCK);
+            IdentifierCounters.allocate(IdentifierCounters.Kind.DECISION_ID, write);
+
+            assertTrue(write.isTarget(store.store()),
+                    "the allocation should add the status as a replace target");
+        }
+    }
+
+    @Test
+    @DisplayName("every counted kind of the schema is a kind of the counters record")
+    void schemaKindsAreTheKinds() {
+        var schemaKinds = SchemaParity.properties(SchemaParity.object(
+                SchemaParity.member(SchemaParity.load("de/planmarshall/core/store/status.schema.json"), "counters")));
+        var kinds = java.util.Arrays.stream(IdentifierCounters.Kind.values())
+                .map(IdentifierCounters.Kind::wireName).toList();
+
+        assertAll(
+                () -> assertEquals(schemaKinds, kinds, "the kinds should equal the schema properties in order"),
+                () -> assertTrue(kinds.contains("amendment_id"), "amendment_id should be a counted kind"),
+                () -> assertTrue(kinds.contains("decision_id"), "decision_id should be a counted kind"));
+    }
+}

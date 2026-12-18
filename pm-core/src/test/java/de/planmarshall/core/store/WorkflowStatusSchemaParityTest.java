@@ -568,6 +568,68 @@ class WorkflowStatusSchemaParityTest {
         }
     }
 
+    @Test
+    @DisplayName("the counted kinds of the counters member are the properties of the schema's counters object")
+    void countersKindsEqualSchema() {
+        var counters = SchemaResource.object(properties.get("counters"));
+        var expected = List.copyOf(SchemaResource.object(counters.get("properties")).keySet().stream()
+                .map(String::valueOf).toList());
+        var actual = Arrays.stream(IdentifierCounters.Kind.values()).map(IdentifierCounters.Kind::wireName).toList();
+
+        assertAll(
+                () -> assertFalse(expected.isEmpty(), "the schema names the counted kinds"),
+                () -> assertEquals(expected, actual, "the counted kinds should equal the schema in order"));
+    }
+
+    @Test
+    @DisplayName("the amendment source is the intent subset and the amendment members are the schema's")
+    void amendmentMembersEqualSchema() {
+        var amendments = SchemaResource.object(properties.get("amendments"));
+        var item = SchemaResource.object(amendments.get("items"));
+        var itemProperties = SchemaResource.object(item.get("properties"));
+        var source = SchemaResource.object(itemProperties.get("source"));
+        var sourceEnum = SchemaResource.array(source.get("enum")).stream().filter(Objects::nonNull)
+                .map(String::valueOf).collect(Collectors.toUnmodifiableSet());
+        var expectedSource = DeciderKind.INTENT_SUBSET.stream().map(DeciderKind::wireName)
+                .collect(Collectors.toUnmodifiableSet());
+        var written = new String(WorkflowStatusCodec.write(
+                WorkflowStatusCodecTest.read(WorkflowStatusCodecTest.WORKSPACE).withAmendments(List.of(
+                        Amendment.builder().amendmentId("A-1").at(Instant.parse("2026-10-12T09:00:00Z"))
+                                .phase("phase-5-execute").source(DeciderKind.OPERATOR).questionId(null).text("changed")
+                                .supersedes(null).changes(null).build()))), UTF_8);
+        var writtenMembers = amendmentMembers(written);
+
+        assertAll(
+                () -> assertEquals(expectedSource, sourceEnum,
+                        "the amendment source should equal the intent subset"),
+                () -> assertEquals(List.copyOf(itemProperties.keySet()), writtenMembers,
+                        "the amendment members should be written in schema order"),
+                () -> assertEquals(Set.copyOf(names(SchemaResource.array(item.get("required")))),
+                        Set.copyOf(List.of("amendment_id", "at", "phase", "source", "text")),
+                        "the schema's required amendment members are the five contract members"));
+    }
+
+    private static List<String> amendmentMembers(String written) {
+        try (JsonParser parser = new JsonFactory().createParser(written)) {
+            while (parser.nextToken() != null) {
+                if (parser.currentToken() == JsonToken.FIELD_NAME && "amendments".equals(parser.currentName())) {
+                    parser.nextToken();
+                    parser.nextToken();
+                    var members = new ArrayList<String>();
+                    while (parser.nextToken() != JsonToken.END_OBJECT) {
+                        members.add(parser.currentName());
+                        parser.nextToken();
+                        parser.skipChildren();
+                    }
+                    return members;
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("the written status cannot be read", e);
+        }
+        throw new AssertionError("the written status carries no amendments array");
+    }
+
     private static Set<String> enumOf(String member) {
         var declaration = SchemaResource.object(properties.get(member));
         return SchemaResource.array(declaration.get("enum")).stream().map(String::valueOf)

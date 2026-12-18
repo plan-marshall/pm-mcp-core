@@ -89,6 +89,8 @@ import de.planmarshall.core.id.RoleName;
  * @param updatedAt          the instant of the last write
  * @param retained           every member the codec carries outside the typed set, by name, as raw JSON text in its read
  *                           order
+ * @param counters           the scope's identifier counters; empty before the first allocation and when absent
+ * @param amendments         the append-only intent amendments of the scope; empty when none was recorded
  * @since 0.1
  */
 @With
@@ -120,7 +122,9 @@ Instant createdAt,
 Instant phaseEnteredAt,
 @Nullable PlanPauseRecord pause,
 Instant updatedAt,
-Map<String, String> retained) {
+Map<String, String> retained,
+IdentifierCounters counters,
+List<Amendment> amendments) {
 
     /** The deepest call stack the schema admits. */
     public static final int MAX_CALL_DEPTH = 5;
@@ -257,6 +261,8 @@ Map<String, String> retained) {
         Objects.requireNonNull(phaseEnteredAt, "phaseEnteredAt");
         Objects.requireNonNull(updatedAt, "updatedAt");
         retained = orderedCopy(retained, "retained", (member, raw) -> requireNonBlank(raw, member));
+        counters = counters == null ? IdentifierCounters.empty() : counters;
+        amendments = amendments == null ? List.of() : List.copyOf(amendments);
     }
 
     /** @return the binding of the current state to its job; empty when the current state is no job or task state */

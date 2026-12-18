@@ -22,7 +22,6 @@ import org.junit.jupiter.api.Test;
 import de.planmarshall.core.store.IntentRecord.AssumptionStatus;
 import de.planmarshall.core.store.IntentRecord.ConstraintSource;
 import de.planmarshall.core.store.IntentRecord.CriterionKind;
-import de.planmarshall.core.store.IntentRecord.Decider;
 import de.planmarshall.core.store.IntentRecord.VerifiedBy;
 
 /**
@@ -118,7 +117,7 @@ class IntentRecordBuilderContractTest {
     void shouldBuildDecisionLikeTheConstructorAndRefuseAnAbsentId() {
         var text = Generators.letterStrings(10, 40).next();
         var canonical = new IntentRecord.Decision("DC-1", text, List.of("first option", "second option"),
-                Decider.ROLE, null, null, null);
+                DeciderKind.ROLE, null, null, null);
         var built = IntentRecord.Decision.builder().id(canonical.id()).text(canonical.text())
                 .optionsWeighed(canonical.optionsWeighed()).decider(canonical.decider())
                 .questionId(canonical.questionId()).evidence(canonical.evidence()).adr(canonical.adr()).build();
@@ -128,11 +127,11 @@ class IntentRecordBuilderContractTest {
                 () -> {
                     var optionsWeighed = List.of("first option");
                     var fromConstructor = assertThrows(NullPointerException.class,
-                            () -> new IntentRecord.Decision(null, text, optionsWeighed, Decider.ROLE, null,
-                                    null, null),
+                            () -> new IntentRecord.Decision(null, text, optionsWeighed, DeciderKind.ROLE,
+                                    null, null, null),
                             "the constructor refuses a null decision id");
                     var incomplete = IntentRecord.Decision.builder().text(text)
-                            .optionsWeighed(List.of("first option")).decider(Decider.ROLE);
+                            .optionsWeighed(List.of("first option")).decider(DeciderKind.ROLE);
                     var fromBuilder = assertThrows(NullPointerException.class, incomplete::build,
                             "the builder refuses a missing decision id");
                     assertEquals(fromConstructor.getMessage(), fromBuilder.getMessage(),

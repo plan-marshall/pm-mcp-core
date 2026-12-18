@@ -16,8 +16,8 @@ import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.IntentRecord.Constraint;
 import de.planmarshall.core.store.IntentRecord.ConstraintSource;
 import de.planmarshall.core.store.IntentRecord.Criterion;
+import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.IntentRecord.CriterionKind;
-import de.planmarshall.core.store.IntentRecord.Decider;
 import de.planmarshall.core.store.IntentRecord.Decision;
 import de.planmarshall.core.store.IntentRecord.NonGoal;
 import de.planmarshall.core.store.IntentRecord.SourceClaim;
@@ -106,7 +106,7 @@ final class ValidationFixtures {
                 List.of(new NonGoal("NG-1", NON_GOAL)),
                 List.of(new Constraint("CN-1", CONSTRAINT, ConstraintSource.OPERATOR, null)),
                 List.of(new Decision("DC-1", DECISION, List.of(OPTION, OTHER_OPTION),
-                        Decider.ROLE, null, null, null)),
+                        DeciderKind.ROLE, null, null, null)),
                 List.of(), List.of(), List.of(),
                 List.of(new SourceClaim(CLAIM, "goal", null),
                         new SourceClaim(OTHER_CLAIM, "CN-1", null)));
@@ -123,7 +123,7 @@ final class ValidationFixtures {
                 List.of(new NonGoal("NG-1", NON_GOAL)),
                 List.of(),
                 List.of(new Decision("DC-1", DECISION, List.of(OPTION, OTHER_OPTION),
-                        Decider.ROLE, null, null, null)),
+                        DeciderKind.ROLE, null, null, null)),
                 List.of(), List.of(), List.of(),
                 List.of(new SourceClaim(CLAIM, "goal", null)));
     }
