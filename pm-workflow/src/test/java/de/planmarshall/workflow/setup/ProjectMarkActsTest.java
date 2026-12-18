@@ -200,7 +200,7 @@ class ProjectMarkActsTest {
                 ProjectMarkActs.setAtIdentity("pm-mcp-clients", requested, active, events),
                 "Only the letters must be unique");
 
-        assertSame(applied.mark().colour(), IdentityColour.INDIGO, "The shared colour is accepted");
+        assertSame(IdentityColour.INDIGO, applied.mark().colour(), "The shared colour is accepted");
         assertEquals(IdentityGlyph.STAR, applied.mark().glyph(), "The shared glyph is accepted");
         verify(events);
     }
