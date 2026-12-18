@@ -1,0 +1,55 @@
+= ADR runtime-job/031: The build egress proxy is the worker proxy over the enrolment hosts
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-18
+
+== Context
+
+A `build` or `project_script` job runs code a worker wrote, so an open network would let it reach both the network and,
+through a build tool, credential files a worker cannot read. The Job Runtime Specification (Build Egress & Build Read
+Set) requires a proxy per build job, the build tool pointed at it in the composed vector, a refusal audited and named
+in the failure envelope, and an open-network opt-in that starts no proxy. The runtime already had `WorkerEgressProxy`,
+whose name matches before resolution, checks every reached address and reads no tunnel content.
+
+== Decision
+
+`BuildEgress` reuses `WorkerEgressProxy` for build and project-script jobs; no second connection-opening class exists.
+It admits only the enrolment's `egress_hosts` in normal mode and every reachable destination in record mode, reporting
+each distinct admitted `host:port` through a consumer. Under `build_network: open` it starts no proxy and points the
+build tool at the machine's outbound proxy where one is set and at none otherwise. The build tool is pointed at the
+proxy in the composed argument vector — `-Dhttps.proxyHost`, `-Dhttps.proxyPort`, `-Dhttp.proxyHost` and
+`-Dhttp.proxyPort` for a Maven or Gradle wrapper, `--proxy` and `--https-proxy` for npm, `--proxy` for pip — and
+`JobEnvironmentComposer` sets `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY=localhost,127.0.0.1`. `BuildEgress` produces
+the failure-envelope sentence naming the refused hosts and the enrolment field `egress_hosts`, and the runner closes it
+when the job settles. Because the proxy now carries build and project-script traffic too, the exemption reason of
+`WorkerEgressProxy` in `OutboundCallsArchTest` and `runtime-guard.adoc` names those jobs.
+
+== Alternatives Considered
+
+A new proxy class for build jobs:: Rejected. It would open a second socket class outside the reviewed exemption and
+duplicate the name-match and address checks; the supervisor-stage plan (grilling pass 4, A-13) decided to reuse
+`WorkerEgressProxy`.
+
+Pass flags only through the environment:: Rejected. Maven and some forked build JVMs ignore `HTTPS_PROXY`; the
+specification requires the argument vector as well as the environment.
+
+== Consequences
+
+A build job's network is admit-listed from the enrolment, a missing host names `egress_hosts`, and an open network is an
+audited opt-in. The platform enforcement of the route — network namespace, macOS sandbox profile and the launch
+report's `egress: enforced` — remains `pm-exec`'s in `pm-mcp-clients`; until it lands build records state `unenforced`
+or `open`. The pointing is provisional until a confined build of each build domain is verified.
+
+== Source
+
+Work package link:../../../../doc/plans/job-confinement-and-environment.adoc[`job-confinement-and-environment`], plan
+PLAN-CL-73 deliverable 2;
+link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#build-egress[Job Runtime § Build
+Egress & Build Read Set];
+link:../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-47[PM-WATCH-JOB-47].

@@ -21,7 +21,7 @@ The specification sections named are the single statement of what each task buil
 . *Probe jobs*: link:../specification/job-runtime/02-confinement-and-environment.adoc#probe-jobs[§ Probe Jobs].
 . *macOS confinement*: link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/job-runtime/02-confinement-and-environment.adoc#macos-confinement[§ macOS Confinement].
 . *The worker egress proxy*, its name matching and its eligibility rule: link:../specification/job-runtime/02-confinement-and-environment.adoc#worker-egress[§ Worker Egress Proxy]; link:../specification/job-runtime/02-confinement-and-environment.adoc#worker-name-resolution[§ Name Resolution]; the `egress` stage of § Profile Verification.
-. *Build Egress and Build Read Set*: the egress proxy of `build` and `project_script` jobs, its record mode that admits and records every host a build reaches, and the read set `egress_hosts`, `egress_refused` and `build_credential_files` over the project's compiled credential locations, so onboarding can propose them and a later refused host is named in the build's failure envelope: link:../specification/job-runtime/02-confinement-and-environment.adoc#build-egress[§ Build Egress & Build Read Set]; link:../specification/credentials-and-enrolment/02-enrolment-and-project-lifecycle.adoc#project-onboarding[Credentials & Enrolment § Onboarding a Project as One Process].
+. *Build Egress and Build Read Set*: built by PLAN-CL-73 — the egress members of the enrolment, the egress proxy of `build` and `project_script` jobs with record mode and the build tool pointed at it, the failure envelope naming a refused host and `egress_hosts`, the listed build read set over `build_credential_files`, the job record's `egress`, `egress_hosts`, worker `endpoints`, `profile_source` and `profile_digest`, and the worker's proxy in production with its shaped `egress` activity entries: link:../specification/job-runtime/02-confinement-and-environment.adoc#build-egress[§ Build Egress & Build Read Set]; link:../specification/credentials-and-enrolment/02-enrolment-and-project-lifecycle.adoc#project-onboarding[Credentials & Enrolment § Onboarding a Project as One Process].
 . *The job record's `confinement` and `seccomp`*, in `JobRecord` and its schema together: link:../specification/store-schemas/10-job-and-lesson-records.adoc#job-record[Store Schemas § Job Record].
 . *The git metadata of a worker*: the read-only set, the `git_metadata` member of the launch report and of the job record, the digest with its two comparison points, the persisted baseline with its advance after a legitimate `git` job and the refusal `git_metadata_changed` are implemented in this repository; the read-only mount on Linux and the sandbox deny of writes on macOS are owed in `pm-mcp-clients` (`pm-exec`, the package `exec-hardening`): link:../specification/job-runtime/02-confinement-and-environment.adoc#git-metadata[§ Git Metadata]; link:../../pm-runtime/doc/adr/runtime-job/026-the-baseline-is-persisted-and-advances-after-a-git-job.adoc[ADR runtime-job/026].
 . *The confinement self-check*: link:../specification/job-runtime/02-confinement-and-environment.adoc#confinement-self-check[§ Confinement Self-Check].
@@ -32,7 +32,7 @@ Left out: the `pm-exec` packages `exec-listed-read-set`, `exec-socket-list` and 
 
 == Blocked outside
 
-The row stays `open` while PLAN-CL-73 still owns an in-repository task here: task 10, *Build Egress and Build Read Set*. What waits on `pm-exec` in `pm-mcp-clients` (`exec-hardening`, `exec-listed-read-set`, `exec-socket-list`), task by task:
+The row is `blocked` on `pm-mcp-clients` / `exec-hardening`. The in-repository task 10, *Build Egress and Build Read Set*, was built by PLAN-CL-73; what waits on `pm-exec` in `pm-mcp-clients` (`exec-hardening`, `exec-listed-read-set`, `exec-socket-list`), task by task:
 
 * *Task 1, the write and read sets per job* — the enforcement itself: the Landlock and Seatbelt rules, the system call filter, the namespaces and the child subreaper in `pm-exec` (`exec-hardening`). This repository composes the read and write sets and answers the confinement; the sandbox that applies them is `pm-mcp-clients`'.
 * *Task 2, the worker read set* — the listed read mode of `pm-exec` (`exec-listed-read-set`); the runtime composes `--listed-read` and the launcher does not yet parse it.
@@ -58,11 +58,10 @@ package leaves:
   say `enforced`, so every worker's record states `unenforced`
   (link:../specification/job-runtime/02-confinement-and-environment.adoc#worker-egress[§ Worker Egress Proxy]).
 * *The CLI git variant* of the enforcement, verified absent in `pm-mcp-clients`.
-* *The production start of `WorkerEgressProxy`* for a worker generation, and the producer of the `egress` entries: the
-  supervisor passes no proxy URL today, and a proxy started without a platform that forces the route is configured, not
-  enforced (link:../specification/job-runtime/02-confinement-and-environment.adoc#worker-egress[§ Worker Egress Proxy]).
-  That producer must bound and shape the text before it builds the entry: the proxy passes the request-line token up to
-  8 KiB, while `ActivityEntry.Egress` accepts only 3 to 259 characters and refuses a line break.
+* *The worker egress proxy's platform enforcement*: PLAN-CL-73 starts a `WorkerEgressProxy` for every worker generation,
+  passes its loopback URL in `WorkerStart`, stops it with the generation and turns a refused destination into one shaped
+  `egress` activity entry per distinct destination; without a platform that forces the route the record states
+  `unenforced` (link:../specification/job-runtime/02-confinement-and-environment.adoc#worker-egress[§ Worker Egress Proxy]).
 * *The operator's acceptance of unenforced egress* — where it is stored, the name and fields of its audit record, the
   command of each client and how it is withdrawn — and *the admission gate* that refuses a worker until it is accepted.
 * *The runtime status line* for the egress state, and the bound on the journal's growth when a worker keeps asking for a
@@ -89,12 +88,11 @@ residue and the profile's `readable_paths`; the row stays `open`. What is left:
   a name against a JGit `Repository`, so the CLI variant of the git contract does not exist in this repository. The CLI
   half of link:../specification/job-runtime/01-pipeline-and-subprocesses.adoc#git-identities[§ Git Identities] stays owed
   to the plan that builds that variant; the native half is implemented and tested.
-* *The statements of the PLAN-V2-146 landing* (its item (f), minors; recorded here, not fixed in PLAN-V2-149):
-  `job-runtime/02:92` does not name `/run/docker/docker.sock`, which `CONTAINER_SOCKETS` holds; `:133` still ends "A
-  version probe writes nothing else" while a version probe now gets the harness data directory and the profile
-  writable paths; `:68` re-adds an implementation gap that belongs in the implementation watch; and ADR
-  `runtime-job/021` says the job-private directory is the one `--read` path although `forJob` adds the project root and
-  every composed grant.
+* *The statements of the PLAN-V2-146 landing* were corrected by PLAN-CL-73: `job-runtime/02:92` now names
+  `/run/docker/docker.sock`; `:133` states what a version probe of a harness writes; `:68` no longer states an
+  implementation gap (the remaining activity entry is in the watch `PM-WATCH-JOB-53`); and ADR `runtime-job/021` states
+  the job-private directory beside every composed grant. The two T3 gaps were settled at the head by refusal and test:
+  an `SSH_AUTH_SOCK` naming a directory is not listed, and a `unix:` `DOCKER_HOST` naming the session bus is refused.
 * *The enforcement*, `pm-exec` in `pm-mcp-clients`: the listed read mode (`exec-listed-read-set`), the socket list
   (`exec-socket-list`), the system call filter, the self-check mode, the namespaces and the macOS Seatbelt
   (`exec-hardening`). The runtime composes `--listed-read` and `--socket`; the launcher does not yet parse them.

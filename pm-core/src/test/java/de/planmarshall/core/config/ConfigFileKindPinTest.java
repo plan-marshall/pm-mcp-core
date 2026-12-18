@@ -70,9 +70,11 @@ class ConfigFileKindPinTest {
      * place under version 1 for {@code change-ledger-record.schema.json} (build-only member rules and {@code modules},
      * ADR core-store/121) and {@code job-record.schema.json} ({@code uncovered_changes.reason} {@code not_computed},
      * ADR core-build/019), and for the two sanity-check team-file schemas {@code sanity-dependencies.schema.json} and
-     * {@code sanity-markers.schema.json} added at version 1 by PLAN-CL-57.
+     * {@code sanity-markers.schema.json} added at version 1 by PLAN-CL-57, and for {@code job-record.schema.json}
+     * (the worker endpoints, profile source and digest, build egress and hosts) and {@code lease-owner.schema.json}
+     * (the recording build in the entry description) in place under version 1 per PLAN-CL-73 and R13.
      */
-    private static final String PIN = "320fa820a74a3847a6cf6bc25588a5437c892911f1c235447327fdbd991f0172";
+    private static final String PIN = "6c61ec85e6e68311b311d2d00bc859d4cbc07a660333ce08af1b839376a4e078";
 
     private static final int COUNT = 74;
 

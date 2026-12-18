@@ -48,7 +48,7 @@ The register of everything this repository owes to, or waits for from, another r
 
 |link:job-confinement-and-environment.adoc[`job-confinement-and-environment`]
 |Job confinement and job environment in the daemon: the write and read sets with the narrower worker write set, and Build Egress and Build Read Set
-|`open`
+|`blocked` — recipient `pm-mcp-clients` / `exec-hardening`
 |`pm-mcp-clients` / `exec-read-denied-paths`; `pm-mcp-clients` / `exec-listed-read-set`; `pm-mcp-clients` / `exec-socket-list`; `pm-mcp-clients` / `exec-hardening`
 |Milestone 4; Milestone 6 (Build Egress and Build Read Set)
 
@@ -97,7 +97,7 @@ The register of everything this repository owes to, or waits for from, another r
 |link:project-onboarding-unit.adoc[`project-onboarding-unit`]
 |The onboarding of a project as one process (the recording build with its egress hosts and credential files), the project's values over the machine's, and the projects of the machine
 |`open`
-|`job-confinement-and-environment` (the Build Egress and Build Read Set task)
+|nothing
 |Milestone 7; the client work of `pm-mcp-clients`
 
 |link:start-source-intake.adoc[`start-source-intake`]

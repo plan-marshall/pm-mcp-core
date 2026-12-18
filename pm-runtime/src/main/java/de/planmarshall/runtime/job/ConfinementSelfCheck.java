@@ -39,8 +39,11 @@ public final class ConfinementSelfCheck {
     /** The launcher mode of the self-check, the only command the mode accepts. */
     public static final String MODE = "--self-check";
 
-    /** The fixed budget of one probe (Timeouts &amp; Budgets Specification, Job Budgets). */
-    private static final Duration DEFAULT_BUDGET = Duration.ofSeconds(30);
+    /** The fixed probe key under which the self-check's budget is drawn. */
+    public static final String BUDGET_KEY = ProbeBudget.SELF_CHECK_KEY;
+
+    /** The fixed budget of one probe (Timeouts &amp; Budgets Specification, Job Budgets, probe budget). */
+    private static final Duration DEFAULT_BUDGET = Duration.ofSeconds(ProbeBudget.selfCheck().seconds());
 
     /** How long a forcibly destroyed self-check may take to end before its directory is removed. */
     private static final Duration GRACE = Duration.ofSeconds(5);

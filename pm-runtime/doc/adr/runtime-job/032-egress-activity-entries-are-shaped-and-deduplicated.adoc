@@ -1,0 +1,53 @@
+= ADR runtime-job/032: Egress activity entries are shaped and deduplicated per generation
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-18
+
+== Context
+
+The worker egress proxy passes the requested destination as the token of a `CONNECT` request line, up to 8 KiB, while
+the activity journal's `egress` entry (`ActivityEntry.Egress`) accepts 3 to 259 characters and no line break. A worker
+can also ask repeatedly for the same refused destination, which would grow the journal without bound. The Job Runtime
+Specification (Worker Egress Proxy) requires every refused destination to be an activity entry of the worker and the
+package records one entry per distinct destination per generation.
+
+== Decision
+
+`WorkerSupervisor` starts `WorkerEgressProxy` for a generation with `headless.endpoints`, passes its loopback URL in
+`WorkerStart.egressProxy` and stops it when the generation reaches a terminal lifecycle state. Each generation's
+refused-destination consumer is a `WorkerEgressActivity`: it replaces ISO control characters (including CR and LF) with
+`?`, cuts the value to at most 259 characters and pads it to at least 3, then records at most one `ActivityEntry.Egress`
+per distinct shaped destination for that generation. The activity sink is a `Consumer<ActivityEntry.Egress>` on
+`SupervisorEnvironment` (no-op until the assembly wires the journal producer). The worker's job record states
+`egress: unenforced`, because the proxy is configured and not enforced without a platform that forces the route.
+
+== Alternatives Considered
+
+Refuse an over-long or line-breaking token without an activity entry:: Rejected. The specification requires a refusal
+to be an activity entry, and dropping the entry would hide a refusal the operator should see.
+
+Record every attempt:: Rejected. A worker that keeps asking for one refused destination could grow the journal without
+bound; one entry per distinct destination per generation preserves the signal and bounds the journal.
+
+Write the shaped destination into the audit record instead:: Rejected. The `egress_refused` audit record keeps the
+requested destination as the proxy saw it; only the journal entry is bounded.
+
+== Consequences
+
+Every refused destination produces a valid, bounded activity entry and a repeated destination does not multiply rows.
+Shaping loses control characters and truncates long tokens, which is stated in the entry's shaped text. The enforcement
+of the route and the operator's acceptance of unenforced egress remain owed outside this repository.
+
+== Source
+
+Work package link:../../../../doc/plans/job-confinement-and-environment.adoc[`job-confinement-and-environment`], plan
+PLAN-CL-73 deliverable 4;
+link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#worker-egress[Job Runtime § Worker
+Egress Proxy]; link:../../../../doc/specification/store-schemas/16-task-queue.adoc#activity-journal[Store Schemas §
+Activity Journal].
