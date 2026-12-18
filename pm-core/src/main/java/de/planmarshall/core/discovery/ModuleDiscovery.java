@@ -329,7 +329,7 @@ public final class ModuleDiscovery {
         if (reactor.members().getOrDefault(buildSystem, Set.of()).contains(repositoryPath(root, directory))) {
             return Optional.empty();
         }
-        var reactorOnly = reactorOnlyTree(root, directory, descriptors, readable, reactor.unusable());
+        var reactorOnly = reactorOnlyTree(root, directory, descriptors, readable, reactor);
         if (reactorOnly.isPresent()) {
             return Optional.of("the descriptor lies below %s and no reactor names it".formatted(reactorOnly.get()));
         }
@@ -344,7 +344,7 @@ public final class ModuleDiscovery {
     }
 
     private static Optional<String> reactorOnlyTree(Path root, Path directory,
-            Map<String, Descriptor> descriptors, Readable readable, Set<String> unusable) {
+            Map<String, Descriptor> descriptors, Readable readable, Reactor reactor) {
         for (var segment : root.relativize(directory)) {
             var name = segment.toString();
             if (BUILD_OUTPUT_DIRECTORIES.contains(name)) {
@@ -356,10 +356,10 @@ public final class ModuleDiscovery {
         }
         for (var ancestor = directory.getParent(); ancestor != null && ancestor.startsWith(root);
              ancestor = ancestor.getParent()) {
-            if (isBelowPyprojectTestRoot(root, ancestor, directory, descriptors, readable)) {
+            if (isBelowPyprojectTestRoot(root, ancestor, directory, descriptors, readable, reactor)) {
                 return Optional.of("a test root");
             }
-            if (isBelowModuleTestRoot(root, ancestor, directory, unusable, descriptors)) {
+            if (isBelowModuleTestRoot(root, ancestor, directory, reactor.unusable(), descriptors)) {
                 return Optional.of("a test root");
             }
         }
@@ -367,13 +367,9 @@ public final class ModuleDiscovery {
     }
 
     private static boolean isBelowPyprojectTestRoot(Path root, Path moduleRoot, Path directory,
-            Map<String, Descriptor> descriptors, Readable readable) {
-        for (var ancestor = moduleRoot.getParent(); ancestor != null && ancestor.startsWith(root);
-             ancestor = ancestor.getParent()) {
-            var ancestorPath = repositoryPath(root, ancestor.resolve(PYPROJECT));
-            if (descriptors.containsKey(ancestorPath) && readable.contents().containsKey(ancestorPath)) {
-                return false;
-            }
+            Map<String, Descriptor> descriptors, Readable readable, Reactor reactor) {
+        if (!isPyprojectModule(root, moduleRoot, descriptors, readable, reactor)) {
+            return false;
         }
         var path = repositoryPath(root, moduleRoot.resolve(PYPROJECT));
         var descriptor = descriptors.get(path);
@@ -388,6 +384,25 @@ public final class ModuleDiscovery {
             }
         }
         return false;
+    }
+
+    private static boolean isPyprojectModule(Path root, Path moduleRoot, Map<String, Descriptor> descriptors,
+            Readable readable, Reactor reactor) {
+        if (reactor.members().getOrDefault("pyproject", Set.of()).contains(repositoryPath(root, moduleRoot))) {
+            return true;
+        }
+        var path = repositoryPath(root, moduleRoot.resolve(PYPROJECT));
+        if (!descriptors.containsKey(path) || !readable.contents().containsKey(path)) {
+            return false;
+        }
+        for (var ancestor = moduleRoot.getParent(); ancestor != null && ancestor.startsWith(root);
+             ancestor = ancestor.getParent()) {
+            var ancestorPath = repositoryPath(root, ancestor.resolve(PYPROJECT));
+            if (descriptors.containsKey(ancestorPath) && readable.contents().containsKey(ancestorPath)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static List<String> pyprojectTestRoots(byte[] content, Path moduleRoot, String path) {
