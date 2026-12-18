@@ -248,6 +248,10 @@ final class SupervisorTestFixture {
     WorkerTimers timers = clock;
 
     SupervisorTestFixture(Path base) throws IOException {
+        this(base, false);
+    }
+
+    SupervisorTestFixture(Path base, boolean withEndpoints) throws IOException {
         this.base = base;
         executableDigest = Optional.of(sha);
         Files.createDirectories(base.resolve("run"));
@@ -256,12 +260,16 @@ final class SupervisorTestFixture {
         enrolment = new ProjectEnrolment(project, workdir.toString(), NOW, false, null, null, List.of(), List.of(),
                 ProjectEnrolment.Build.defaults(), Map.of(), new TreeMap<>(), new TreeMap<>(), new TreeMap<>(),
                 List.of(), new TreeMap<>());
-        profile = profile();
+        profile = profile(withEndpoints);
     }
 
     /** @return the loaded profile of the fixture harness, as the launch contract reads it */
     LoadedProfile profile() {
-        var bytes = document().getBytes(StandardCharsets.UTF_8);
+        return profile(false);
+    }
+
+    LoadedProfile profile(boolean withEndpoints) {
+        var bytes = document(withEndpoints).getBytes(StandardCharsets.UTF_8);
         return new LoadedProfile(CLIENT, ProfileSetKind.SHIPPED, JsonDocument.parse(bytes, "profile"), bytes,
                 LoadedProfile.State.VERIFIED, null);
     }
@@ -294,7 +302,8 @@ final class SupervisorTestFixture {
                 base.resolve("run").resolve("pm.sock"), SHIM, skillSource, profile, verifier, new LaunchComposer(),
                 starter, stateWriter, jobTokens, slots, protocol, eventSink, clockSource(), timers,
                 new FileLockManager(event -> {
-                }), guard, gate, spacing);
+                }), guard, gate, spacing, _ -> {
+                });
     }
 
     /**
@@ -590,7 +599,7 @@ final class SupervisorTestFixture {
 
     private static final String KEY_ALGORITHM = "HmacSHA256";
 
-    private static String document() {
+    private static String document(boolean withEndpoints) {
         return """
                 {
                   "schema_version": 1,
@@ -598,7 +607,7 @@ final class SupervisorTestFixture {
                   "identity": { "version_probe": ["--version"], "version_pattern": "(\\\\d+\\\\.\\\\d+\\\\.\\\\d+)" },
                   "headless": {
                     "executable": "claude",
-                    "argv": ["-p", "--model", "{{model}}", "--effort", "{{effort}}",
+                    %s"argv": ["-p", "--model", "{{model}}", "--effort", "{{effort}}",
                              "--prompt-file", "{{prompt_file}}", "--mcp-config", "{{mcp_config}}",
                              "--json-schema", "{{result_schema}}", "--allowedTools", "{{tools}}",
                              "--agents", "{{agent}}"],
@@ -628,6 +637,6 @@ final class SupervisorTestFixture {
                     "supported_versions": ">=1.0.0 <2.0.0"
                   }
                 }
-                """;
+                """.formatted(withEndpoints ? "\"endpoints\": [\"api.example.com:443\"],\n    " : "");
     }
 }

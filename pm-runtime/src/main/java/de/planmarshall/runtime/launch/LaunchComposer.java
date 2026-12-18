@@ -457,6 +457,9 @@ public final class LaunchComposer {
         members.put("form", JsonNode.string(request.fresh() ? "fresh" : "warm"));
         members.put("harness", JsonNode.string(role.harness()));
         members.put("harness_version", JsonNode.string(request.enrolment().version()));
+        members.put("endpoints", JsonNode.array(request.block().endpoints().stream().map(JsonNode::string).toList()));
+        members.put("profile_source", JsonNode.string(request.profileSource()));
+        members.put("profile_digest", JsonNode.string(role.profileDigest()));
         members.put(MEMBER_MODEL, JsonNode.string(model));
         members.put(MEMBER_EFFORT, effort.value() == null ? JsonNode.nullValue() : JsonNode.string(effort.value()));
         members.put("effort_narrowed_from", effort.narrowedFrom() == null ? JsonNode.nullValue()

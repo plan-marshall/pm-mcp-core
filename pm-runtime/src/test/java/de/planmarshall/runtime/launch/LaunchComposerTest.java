@@ -446,7 +446,7 @@ class LaunchComposerTest {
         var block = HeadlessBlock.of(profile);
         var role = LaunchFixtures.roleWithHarness(client, skills);
         var jobPrivate = root.resolve("run/jobs").resolve(generation);
-        var request = new LaunchRequest(role, block, LaunchFixtures.enrolment(LaunchFixtures.enrolmentPath(root),
+        var request = new LaunchRequest(role, block, "release", LaunchFixtures.enrolment(LaunchFixtures.enrolmentPath(root),
                         LaunchFixtures.executableDigest(), harnessVersion), generation, root.resolve("runtime"),
                 jobPrivate, LaunchRequest.WorkdirKind.PROJECT_CHECKOUT, null, root.resolve("worktree"),
                 root.resolve("daemon.sock"), LaunchFixtures.SHIM, skills, true, false, List.of(), List.of(), null, 0,
@@ -516,6 +516,7 @@ class LaunchComposerTest {
         return LaunchRequest.builder()
                 .role(LaunchFixtures.writer(skills))
                 .block(LaunchFixtures.block())
+                .profileSource("release")
                 .enrolment(LaunchFixtures.enrolment(LaunchFixtures.enrolmentPath(root), LaunchFixtures
                         .executableDigest(), harnessVersion))
                 .generationId(generation)
@@ -576,7 +577,7 @@ class LaunchComposerTest {
         var planId = planIds().next();
         var zeroToolPrompt = Generators.letterStrings(2, 10).next() + " " + Generators.letterStrings(2, 10).next()
                 + ".";
-        return new LaunchRequest(role, block, enrolment, generation,
+        return new LaunchRequest(role, block, "release", enrolment, generation,
                 root.resolve("runtime"), jobPrivate, kind, kind == LaunchRequest.WorkdirKind.PLAN_WORKTREE
                         ? planId : null, workdir, root.resolve("daemon.sock"), LaunchFixtures.SHIM, skills,
                 fresh, freeText, List.of("skill://pm/state/outline/SKILL.md"), List.of(

@@ -80,9 +80,11 @@ class SupervisorEnvironmentRecordsTest {
                 createMock(SupervisorEnvironment.EligibilityGate.class);
 
         var spacing = new HarnessStartSpacing();
+        java.util.function.Consumer<de.planmarshall.core.queue.ActivityEntry.Egress> egressActivity = _ -> {
+        };
         var constructed = new SupervisorEnvironment(projectId, enrolment, base, home, runtimeHome, relaySocket,
                 shimParagraph, skills, profile, harnessVerifier, composer, starter, stateWriter, jobTokens, slots,
-                protocol, audit, clock, timers, locks, startGuard, eligibilityGate, spacing);
+                protocol, audit, clock, timers, locks, startGuard, eligibilityGate, spacing, egressActivity);
         var built = SupervisorEnvironment.builder()
                 .projectId(projectId)
                 .enrolment(enrolment)
@@ -107,6 +109,7 @@ class SupervisorEnvironmentRecordsTest {
                 .startGuard(startGuard)
                 .eligibilityGate(eligibilityGate)
                 .spacing(spacing)
+                .egressActivity(egressActivity)
                 .build();
 
         assertEquals(constructed, built, "the builder builds the same supervisor environment");
