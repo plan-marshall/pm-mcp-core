@@ -188,9 +188,11 @@ public final class Enrolments {
             var isOpen = written.buildNetwork() == ProjectEnrolment.BuildNetwork.OPEN;
             var sidecar = EnrolmentHmac.sidecar(enrolmentKey(), EnrolmentCodec.write(written));
             var event = AuditEvent.enrolmentWritten(projectId, newTransactionId());
-            var networkEvent = isOpen == wasOpen ? null
-                    : isOpen ? AuditEvent.buildNetworkOpened(projectId, newTransactionId())
-                    : AuditEvent.buildNetworkClosed(projectId, newTransactionId());
+            AuditEvent networkEvent = null;
+            if (isOpen != wasOpen) {
+                networkEvent = isOpen ? AuditEvent.buildNetworkOpened(projectId, newTransactionId())
+                        : AuditEvent.buildNetworkClosed(projectId, newTransactionId());
+            }
             store.oweAudit(transaction, projectId, event.notConfirmed());
             if (networkEvent != null) {
                 store.oweAudit(transaction, projectId, networkEvent.notConfirmed());
@@ -213,13 +215,13 @@ public final class Enrolments {
 
     /** @return whether the stored enrolment currently opts into the open build network */
     private boolean buildNetworkOpen(LockTransaction transaction, String projectId) {
-        var bytes = store.readFile(transaction, projectId);
-        if (bytes.isEmpty()) {
-            return false;
-        }
         try {
+            var bytes = store.readFile(transaction, projectId);
+            if (bytes.isEmpty()) {
+                return false;
+            }
             return store.decode(projectId, bytes.get()).buildNetwork() == ProjectEnrolment.BuildNetwork.OPEN;
-        } catch (StoreRefusal _) {
+        } catch (StoreRefusal | UncheckedIOException _) {
             return false;
         }
     }

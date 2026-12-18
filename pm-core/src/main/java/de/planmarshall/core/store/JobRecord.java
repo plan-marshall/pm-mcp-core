@@ -120,6 +120,12 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
     /** The longest budget key the schema admits. */
     public static final int MAX_BUDGET_KEY = 155;
 
+    /** The shortest host:port entry the schema admits in {@code egress_hosts}. */
+    private static final int MIN_EGRESS_HOST = 3;
+
+    /** The longest host:port entry the schema admits in {@code egress_hosts}. */
+    private static final int MAX_EGRESS_HOST = 259;
+
     private static final Pattern BUDGET_KEY = Pattern.compile(
             "[a-z][a-z0-9_]{0,31}:[a-z][a-z0-9.-]{0,63}(@[A-Za-z0-9][A-Za-z0-9_.-]{0,56})?");
     private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
@@ -622,6 +628,11 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
         Objects.requireNonNull(createdAt, "createdAt");
         clampedValues = List.copyOf(Objects.requireNonNull(clampedValues, "clampedValues"));
         egressHosts = egressHosts == null ? List.of() : List.copyOf(egressHosts);
+        for (var host : egressHosts) {
+            if (host.length() < MIN_EGRESS_HOST || host.length() > MAX_EGRESS_HOST) {
+                throw new IllegalArgumentException("An egress host is 3 to 259 characters: " + host);
+            }
+        }
         requireForms(argvDigest, pid, landlockAbi, refusalReason, childWallMs);
         requireConfinement(confinement, landlockAbi);
         requireRawObject(worker, "worker");
@@ -700,32 +711,7 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
             @Nullable SelfReportContradiction contradiction, @Nullable String gateFacts, @Nullable Egress egress,
             List<String> egressHosts, @Nullable GitMetadata gitMetadata) {
         Objects.requireNonNull(kind, "kind");
-        if (kind == JobId.Kind.LLM) {
-            requireWorker(execution, scope, worker, egress, gitMetadata);
-            if (!egressHosts.isEmpty()) {
-                throw new IllegalArgumentException("Only a build job names egress hosts");
-            }
-        } else if (worker != null) {
-            throw new IllegalArgumentException("Only a worker carries a worker block, not a job of kind "
-                    + kind.wireName());
-        } else if (kind == JobId.Kind.BUILD || kind == JobId.Kind.PROJECT_SCRIPT) {
-            if (gitMetadata != null) {
-                throw new IllegalArgumentException("Only a worker carries git_metadata, not a job of kind "
-                        + kind.wireName());
-            }
-            if (egress != null && egress != Egress.ENFORCED && egress != Egress.UNENFORCED && egress != Egress.OPEN) {
-                throw new IllegalArgumentException("A build job's egress is enforced, open or unenforced");
-            }
-        } else if (egress != null) {
-            throw new IllegalArgumentException("Only a worker or build job carries egress, not a job of kind "
-                    + kind.wireName());
-        } else if (!egressHosts.isEmpty()) {
-            throw new IllegalArgumentException("Only a build job names egress hosts, not a job of kind "
-                    + kind.wireName());
-        } else if (gitMetadata != null) {
-            throw new IllegalArgumentException("Only a worker carries git_metadata, not a job of kind "
-                    + kind.wireName());
-        }
+        requireKindBlock(kind, execution, scope, worker, egress, egressHosts, gitMetadata);
         if (kind == JobId.Kind.PROBE) {
             requireProbe(execution, scope);
         }
@@ -737,6 +723,53 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
         }
         if (gateFacts != null && kind != JobId.Kind.BUILD) {
             throw new IllegalArgumentException("Only a build job records gate facts");
+        }
+    }
+
+    private static void requireKindBlock(JobId.Kind kind, Execution execution, Scope scope, @Nullable String worker,
+            @Nullable Egress egress, List<String> egressHosts, @Nullable GitMetadata gitMetadata) {
+        if (kind == JobId.Kind.LLM) {
+            requireWorker(execution, scope, worker, egress, gitMetadata);
+            if (!egressHosts.isEmpty()) {
+                throw new IllegalArgumentException("Only a build job names egress hosts");
+            }
+            return;
+        }
+        if (worker != null) {
+            throw new IllegalArgumentException("Only a worker carries a worker block, not a job of kind "
+                    + kind.wireName());
+        }
+        if (kind == JobId.Kind.BUILD || kind == JobId.Kind.PROJECT_SCRIPT) {
+            requireBuildKind(kind, egress, gitMetadata);
+            return;
+        }
+        requireOtherKind(kind, egress, egressHosts, gitMetadata);
+    }
+
+    private static void requireBuildKind(JobId.Kind kind, @Nullable Egress egress,
+            @Nullable GitMetadata gitMetadata) {
+        if (gitMetadata != null) {
+            throw new IllegalArgumentException("Only a worker carries git_metadata, not a job of kind "
+                    + kind.wireName());
+        }
+        if (egress == null || egress != Egress.ENFORCED && egress != Egress.UNENFORCED && egress != Egress.OPEN) {
+            throw new IllegalArgumentException("A build job's egress is enforced, open or unenforced");
+        }
+    }
+
+    private static void requireOtherKind(JobId.Kind kind, @Nullable Egress egress, List<String> egressHosts,
+            @Nullable GitMetadata gitMetadata) {
+        if (egress != null) {
+            throw new IllegalArgumentException("Only a worker or build job carries egress, not a job of kind "
+                    + kind.wireName());
+        }
+        if (!egressHosts.isEmpty()) {
+            throw new IllegalArgumentException("Only a build job names egress hosts, not a job of kind "
+                    + kind.wireName());
+        }
+        if (gitMetadata != null) {
+            throw new IllegalArgumentException("Only a worker carries git_metadata, not a job of kind "
+                    + kind.wireName());
         }
     }
 

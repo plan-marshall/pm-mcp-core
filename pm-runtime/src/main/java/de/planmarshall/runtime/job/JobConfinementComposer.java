@@ -112,6 +112,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     private static final List<String> CONTAINER_SOCKETS =
             List.of("/var/run/docker.sock", "/run/docker.sock", "/run/docker/docker.sock");
 
+    /** The socket file name below a session-bus directory. */
+    private static final String DOCKER_SOCKET = "docker.sock";
+
     /**
      * @throws NullPointerException     if a component other than the session bus socket is {@code null}
      * @throws IllegalArgumentException if a path is not absolute
@@ -361,45 +364,72 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     private List<Path> readPathsFor(JobId jobId, Path projectRoot, List<Path> writePaths, Path daemonStore, Path home,
             ProjectEnrolment enrolment) {
         var read = new ArrayList<Path>();
-        if (CredentialLocations.refuses(projectRoot, home)) {
-            LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(projectRoot));
-        } else {
-            read.add(projectRoot);
-        }
+        addProjectRootRead(read, projectRoot, home, jobId);
         read.addAll(writePaths);
         read.add(daemonStore);
+        addCredentialReads(read, enrolment, home, jobId);
+        addJavaHome(read, enrolment, home, jobId);
+        addContainerReadPaths(read, enrolment, jobId);
+        return read;
+    }
+
+    private void addCredentialReads(List<Path> read, ProjectEnrolment enrolment, Path home, JobId jobId) {
         for (var file : enrolment.buildCredentialFiles()) {
             var path = file.startsWith("~/") ? home.resolve(file.substring(2)) : Path.of(file);
             var normalized = (path.isAbsolute() ? path : home.resolve(path)).toAbsolutePath().normalize();
-            if (Files.exists(normalized)) {
-                try {
-                    var real = normalized.toRealPath();
-                    var absoluteHome = home.toAbsolutePath().normalize();
-                    var relative = normalized.startsWith(absoluteHome)
-                            ? absoluteHome.relativize(normalized) : null;
-                    var realHome = Files.exists(absoluteHome) ? absoluteHome.toRealPath() : absoluteHome;
-                    var expected = relative == null ? null : realHome.resolve(relative).normalize();
-                    if (expected == null || !real.equals(expected)) {
-                        LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(normalized));
-                        continue;
-                    }
-                } catch (IOException _) {
-                    LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(normalized));
-                    continue;
-                }
+            if (isGrantableCredentialFile(normalized, home)) {
+                read.add(normalized);
+            } else {
+                LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId, List.of(normalized));
             }
-            read.add(normalized);
         }
-        if (enrolment.containerEngine() != null) {
-            for (var socket : CONTAINER_SOCKETS) {
-                read.add(Path.of(socket));
-            }
-            if (sessionBusSocket != null && sessionBusSocket.getParent() != null) {
-                read.add(sessionBusSocket.getParent().resolve("docker.sock"));
-            }
-            unixDockerHost(enrolment.buildEnvironment()).ifPresent(read::add);
+    }
+
+    private static boolean isGrantableCredentialFile(Path normalized, Path home) {
+        if (!Files.exists(normalized)) {
+            return true;
         }
-        return read;
+        try {
+            var real = normalized.toRealPath();
+            var absoluteHome = home.toAbsolutePath().normalize();
+            if (!normalized.startsWith(absoluteHome)) {
+                return false;
+            }
+            var relative = absoluteHome.relativize(normalized);
+            var realHome = Files.exists(absoluteHome) ? absoluteHome.toRealPath() : absoluteHome;
+            var expected = realHome.resolve(relative).normalize();
+            return real.equals(expected) && Files.isRegularFile(real);
+        } catch (IOException _) {
+            return false;
+        }
+    }
+
+    private void addJavaHome(List<Path> read, ProjectEnrolment enrolment, Path home, JobId jobId) {
+        var javaHome = enrolment.buildEnvironment().get("JAVA_HOME");
+        if (javaHome == null) {
+            return;
+        }
+        var path = optionalAbsolute(javaHome);
+        if (path.isEmpty() || CredentialLocations.refuses(path.get(), home) || contains(path.get(), base)
+                || contains(base, path.get())) {
+            LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, jobId,
+                    List.of(javaHome));
+            return;
+        }
+        read.add(path.get());
+    }
+
+    private void addContainerReadPaths(List<Path> read, ProjectEnrolment enrolment, JobId jobId) {
+        if (enrolment.containerEngine() == null) {
+            return;
+        }
+        for (var socket : CONTAINER_SOCKETS) {
+            read.add(Path.of(socket));
+        }
+        if (sessionBusSocket != null && sessionBusSocket.getParent() != null) {
+            read.add(sessionBusSocket.getParent().resolve(DOCKER_SOCKET));
+        }
+        unixDockerHost(enrolment.buildEnvironment()).ifPresent(read::add);
     }
 
     /**
@@ -460,7 +490,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             sockets.add(Path.of(socket));
         }
         if (sessionBusSocket != null && sessionBusSocket.getParent() != null) {
-            sockets.add(sessionBusSocket.getParent().resolve("docker.sock"));
+            sockets.add(sessionBusSocket.getParent().resolve(DOCKER_SOCKET));
         }
         unixDockerHost(enrolment.buildEnvironment()).ifPresent(sockets::add);
     }
@@ -837,7 +867,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             denied.add(Path.of(socket));
         }
         if (sessionBusSocket != null && sessionBusSocket.getParent() != null) {
-            denied.add(sessionBusSocket.getParent().resolve("docker.sock"));
+            denied.add(sessionBusSocket.getParent().resolve(DOCKER_SOCKET));
         }
     }
 

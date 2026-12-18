@@ -60,10 +60,11 @@ public final class WorkerEgressActivity implements Consumer<String> {
             shaped.append(Character.isISOControl(character) ? '?' : character);
         }
         var value = shaped.length() > MAX_DESTINATION ? shaped.substring(0, MAX_DESTINATION) : shaped.toString();
-        while (value.length() < MIN_DESTINATION) {
-            value = value + "?";
+        var padded = new StringBuilder(value);
+        while (padded.length() < MIN_DESTINATION) {
+            padded.append('?');
         }
-        return value;
+        return padded.toString();
     }
 
     /**

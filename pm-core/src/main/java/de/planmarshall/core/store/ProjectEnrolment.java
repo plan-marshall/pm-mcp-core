@@ -956,7 +956,7 @@ SortedMap<String, String> buildEnvironment,
             throw new IllegalArgumentException("An egress host is host:port: " + entry);
         }
         var portText = entry.substring(separator + 1);
-        if (!portText.matches("[1-9][0-9]{0,4}") || Integer.parseInt(portText) > 65535) {
+        if (!portText.matches("[1-9]\\d{0,4}") || Integer.parseInt(portText) > 65535) {
             throw new IllegalArgumentException("An egress host port is 1 to 65535: " + entry);
         }
         var host = entry.substring(0, separator);
@@ -974,8 +974,7 @@ SortedMap<String, String> buildEnvironment,
         if (!literal) {
             return;
         }
-        var address = parseLiteral(host);
-        if (address == null || !isPublic(address)) {
+        if (parseLiteral(host).filter(ProjectEnrolment::isPublic).isEmpty()) {
             throw new IllegalArgumentException("An egress host is no public IP literal: " + entry);
         }
     }
@@ -993,27 +992,28 @@ SortedMap<String, String> buildEnvironment,
         return true;
     }
 
-    private static InetAddress parseLiteral(String host) {
+    private static Optional<InetAddress> parseLiteral(String host) {
+        if (host.contains("%")) {
+            return Optional.empty();
+        }
         try {
-            if (host.contains("%")) {
-                return null;
-            }
             if (looksLikeDottedQuad(host)) {
                 var parts = host.split("\\.", -1);
                 var octets = new byte[4];
                 for (var index = 0; index < parts.length; index++) {
                     var value = Integer.parseInt(parts[index]);
                     if (value > 255) {
-                        return null;
+                        return Optional.empty();
                     }
                     octets[index] = (byte) value;
                 }
-                return InetAddress.getByAddress(octets);
+                return Optional.of(InetAddress.getByAddress(octets));
             }
             var address = InetAddress.getByName(host);
-            return address instanceof Inet4Address || address instanceof Inet6Address ? address : null;
+            return address instanceof Inet4Address || address instanceof Inet6Address ? Optional.of(address)
+                    : Optional.empty();
         } catch (UnknownHostException _) {
-            return null;
+            return Optional.empty();
         }
     }
 

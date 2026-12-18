@@ -97,7 +97,7 @@ class BuildEgressTest {
 
         try (var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), null), audit::add, false,
                      _ -> {
-                     }, null, publicResolver(), connector())) {
+                     }, null, new BuildEgress.Seams(publicResolver(), connector()))) {
             assertEquals(200, status(egress, "allowed.example:443"),
                     "the admitted host opens the tunnel");
             assertEquals(403, status(egress, "denied.example:443"),
@@ -127,7 +127,7 @@ class BuildEgressTest {
         var audit = new CopyOnWriteArrayList<AuditEvent>();
 
         try (var egress = BuildEgress.start(jobId, enrolment(List.of(), null), audit::add, true, admitted::add, null,
-                     publicResolver(), connector())) {
+                     new BuildEgress.Seams(publicResolver(), connector()))) {
             assertEquals(200, status(egress, "recorded.example:443"),
                     "record mode admits a reachable destination");
             assertAll("record mode reports and keeps the admitted host:port",
@@ -169,7 +169,7 @@ class BuildEgressTest {
 
         try (var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), null), audit::add, false,
                      _ -> {
-                     }, null, publicResolver(), connector())) {
+                     }, null, new BuildEgress.Seams(publicResolver(), connector()))) {
             var port = URI.create(egress.proxyUrl().orElseThrow()).getPort();
             var url = egress.proxyUrl().orElseThrow();
             var maven = egress.toolArguments(List.of("/repo/mvnw", "verify"), "maven:verify");
@@ -214,7 +214,7 @@ class BuildEgressTest {
         var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
         var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), null), _ -> {
         }, false, _ -> {
-        }, null, publicResolver(), connector());
+        }, null, new BuildEgress.Seams(publicResolver(), connector()));
         var proxy = egress.proxy().orElseThrow();
 
         egress.close();

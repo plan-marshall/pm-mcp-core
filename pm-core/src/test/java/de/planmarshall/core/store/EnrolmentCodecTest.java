@@ -354,6 +354,12 @@ class EnrolmentCodecTest {
                     Arguments.of("build_network undeclared", "\"build_network\":\"open\"", "\"build_network\":\"closed\""),
                     Arguments.of("egress host outside host:port", "\"egress_hosts\":[\"repo.example.com:443\"]",
                             "\"egress_hosts\":[\"repo.example.com\"]"),
+                    Arguments.of("egress host port out of range", "\"egress_hosts\":[\"repo.example.com:443\"]",
+                            "\"egress_hosts\":[\"repo.example.com:70000\"]"),
+                    Arguments.of("egress host port zero", "\"egress_hosts\":[\"repo.example.com:443\"]",
+                            "\"egress_hosts\":[\"repo.example.com:0\"]"),
+                    Arguments.of("egress host blank", "\"egress_hosts\":[\"repo.example.com:443\"]",
+                            "\"egress_hosts\":[\" :443\"]"),
                     Arguments.of("egress host private literal", "\"egress_hosts\":[\"repo.example.com:443\"]",
                             "\"egress_hosts\":[\"10.0.0.1:443\"]"),
                     Arguments.of("egress host loopback literal", "\"egress_hosts\":[\"repo.example.com:443\"]",
@@ -367,6 +373,9 @@ class EnrolmentCodecTest {
                     Arguments.of("credential file outside compiled list",
                             "\"build_credential_files\":[\"~/.m2/settings.xml\"]",
                             "\"build_credential_files\":[\"~/.ssh/id_ed25519\"]"),
+                    Arguments.of("credential directory",
+                            "\"build_credential_files\":[\"~/.m2/settings.xml\"]",
+                            "\"build_credential_files\":[\"~/.ssh\"]"),
                     Arguments.of("required field missing", ",\"write_paths\":[\"/home/dev/.m2/repository\"]", ""),
                     Arguments.of("content after the document", "\"-Xmx2g\"}}", "\"-Xmx2g\"}}{}"));
         }

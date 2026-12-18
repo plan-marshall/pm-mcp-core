@@ -184,7 +184,7 @@ class ConfigFileKindPinTest {
                 p("2ee188725d4423b4cc7342faa20d13ae6a6a5c32db8014a8863f6556c0447b56"));
         pins.put("de/planmarshall/core/store/job-record.schema.json",
                 a("pm-core/doc/adr/core-store/072-the-job-record-egress-is-a-nullable-enumeration.adoc",
-                        "a4621914fa637f3279cc21f716315aa869cd30b16a3a3bbf4bee08074a9bbed0"));
+                        "d6e3a5516dcc9b4a6726582363b3af430e03d33f01635e0ea4e75cb0fc880ee9"));
         pins.put("de/planmarshall/core/store/landing-envelope.schema.json",
                 n("a landing envelope is a type plus codec, not a versioned file kind",
                         "7b12bc4c1491827304e32bf49fdcf153aefcebd463a2ed8b7d0880dc08ef1ba5"));

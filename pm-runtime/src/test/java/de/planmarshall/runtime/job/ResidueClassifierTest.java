@@ -68,7 +68,8 @@ class ResidueClassifierTest {
                 .budgetDerivation(new BudgetDerivation(Kind.FLOOR_DEFAULT, null))
                 .argvDigest(RuntimeGenerators.sha256Digests().next()).status(Status.ENDED).fate(Fate.SUCCEEDED)
                 .outcomeRow(Generators.integers(1, 13).next()).pid(Generators.longs(2, 4_000_000).next())
-                .processStartedAt(spawnedAt).confinement(Confinement.UNAVAILABLE).createdAt(spawnedAt)
+                .processStartedAt(spawnedAt).confinement(Confinement.UNAVAILABLE)
+                .egress(JobRecord.Egress.UNENFORCED).createdAt(spawnedAt)
                 .spawnedAt(spawnedAt).endedAt(spawnedAt.plusSeconds(60)).exitCode(0L).clampedValues(List.of()).build();
     }
 

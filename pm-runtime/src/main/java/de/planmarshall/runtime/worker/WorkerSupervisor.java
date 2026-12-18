@@ -438,9 +438,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                 }
                 try {
                     proxy = startEgressProxy(block, generationId);
-                }
-                /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
-                catch (RuntimeException failure) {
+                } catch (IllegalStateException failure) {
                     environment.slots().release(lease);
                     throw failure;
                 }

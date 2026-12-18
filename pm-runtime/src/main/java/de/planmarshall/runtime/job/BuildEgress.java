@@ -53,6 +53,16 @@ public final class BuildEgress implements AutoCloseable {
     private final @Nullable String proxyUrl;
     private final List<String> configuredHosts;
     private final Set<String> refusedHosts;
+
+    /** Explicit resolver and connector seams for tests that observe destinations without opening a connection. */
+    record Seams(WorkerEgressProxy.Resolver resolver, WorkerEgressProxy.TunnelConnector connector) {
+
+        Seams {
+            Objects.requireNonNull(resolver, "resolver");
+            Objects.requireNonNull(connector, "connector");
+        }
+    }
+
     private final boolean recordMode;
     private final Set<String> recordedAdmitted;
 
@@ -99,7 +109,7 @@ public final class BuildEgress implements AutoCloseable {
      */
     public static BuildEgress start(String jobId, ProjectEnrolment enrolment, AuditSink audit, boolean recordMode,
             Consumer<String> admitted, @Nullable String machineOutboundProxy) throws IOException {
-        return start(jobId, enrolment, audit, recordMode, admitted, machineOutboundProxy, null, null);
+        return start(jobId, enrolment, audit, recordMode, admitted, machineOutboundProxy, null);
     }
 
     /**
@@ -107,8 +117,7 @@ public final class BuildEgress implements AutoCloseable {
      * refused destinations without opening a connection.
      */
     public static BuildEgress start(String jobId, ProjectEnrolment enrolment, AuditSink audit, boolean recordMode,
-            Consumer<String> admitted, @Nullable String machineOutboundProxy,
-            WorkerEgressProxy.@Nullable Resolver resolver, WorkerEgressProxy.@Nullable TunnelConnector connector)
+            Consumer<String> admitted, @Nullable String machineOutboundProxy, @Nullable Seams seams)
             throws IOException {
         Objects.requireNonNull(jobId, "jobId");
         Objects.requireNonNull(enrolment, "enrolment");
@@ -133,9 +142,9 @@ public final class BuildEgress implements AutoCloseable {
             recorded.add(host);
             admitted.accept(host);
         };
-        var proxy = resolver != null && connector != null
+        var proxy = seams != null
                 ? WorkerEgressProxy.startForBuild(jobId, enrolment.egressHosts(), refused::add, jobAudit, recordMode,
-                captured, resolver, connector)
+                captured, new WorkerEgressProxy.Connections(seams.resolver(), seams.connector()))
                 : WorkerEgressProxy.startForBuild(jobId, enrolment.egressHosts(), refused::add, jobAudit, recordMode,
                 captured);
         return new BuildEgress(proxy, Egress.UNENFORCED, proxy.proxyUrl(), enrolment.egressHosts(), refused,

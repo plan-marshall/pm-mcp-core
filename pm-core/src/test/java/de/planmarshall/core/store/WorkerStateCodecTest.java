@@ -64,6 +64,17 @@ class WorkerStateCodecTest {
         reseed();
     }
 
+    @Test
+    @DisplayName("a worker endpoint lies in the schema bounds")
+    void endpointBounds() {
+        var state = base().endpoints(List.of("a::b")).build();
+
+        assertThrows(IllegalArgumentException.class, () -> state.withEndpoints(List.of("ab")),
+                "a short endpoint is refused");
+        assertThrows(IllegalArgumentException.class, () -> state.withEndpoints(List.of("a".repeat(260))),
+                "a long endpoint is refused");
+    }
+
     /** The generation of the fixtures; the contract {@link JobRecordStoreTest} names its worker record by. */
     static final JobId GENERATION = new JobId("l-00000000000000ff");
 

@@ -68,11 +68,12 @@ class JobRecordCodecTest {
 
     /** The builder of the record of a process job that waits for a slot. */
     static JobRecord.JobRecordBuilder base(JobId jobId, Scope scope) {
+        var build = jobId.kind() == JobId.Kind.BUILD || jobId.kind() == JobId.Kind.PROJECT_SCRIPT;
         return JobRecord.builder().jobId(jobId).execution(Execution.PROCESS).scope(scope).budgetKey("build:verify")
                 .budgetSeconds(600)
                 .budgetDerivation(new BudgetDerivation(BudgetDerivation.Kind.LEARNED, Generators.longs(0, 20).next()))
                 .argvDigest(ARGV_DIGEST).status(Status.QUEUED).confinement(Confinement.UNAVAILABLE)
-                .createdAt(CREATED_AT).clampedValues(List.of());
+                .egress(build ? Egress.UNENFORCED : null).createdAt(CREATED_AT).clampedValues(List.of());
     }
 
     /** The record of a job that waits for a slot. */
@@ -491,9 +492,9 @@ class JobRecordCodecTest {
         @Test
         @DisplayName("a worker refuses the open egress value")
         void workerRefusesOpenEgress() {
-            assertThrows(IllegalArgumentException.class,
-                    () -> workerAhead(new JobId("l-00000000000000ff"),
-                            new Scope(Scope.Type.PROJECT, null), "{}").withEgress(Egress.OPEN),
+            var worker = workerAhead(new JobId("l-00000000000000ff"),
+                    new Scope(Scope.Type.PROJECT, null), "{}");
+            assertThrows(IllegalArgumentException.class, () -> worker.withEgress(Egress.OPEN),
                     "a worker cannot record open egress");
         }
 
@@ -529,6 +530,7 @@ class JobRecordCodecTest {
             var machineScope = new Scope(Scope.Type.MACHINE, null);
             var contradiction = new SelfReportContradiction("passed", null, "failed");
             var workerWithEgress = workerAhead(worker, projectScope, "{}");
+            var hosts = List.of("repo.example.com:443");
             var speechRecord = ended(new JobId("s-0000000000000001"), machineScope, Fate.SUCCEEDED, 7)
                     .withBudgetKey("speech:transcribe").withBudgetSeconds(60);
 
@@ -545,8 +547,13 @@ class JobRecordCodecTest {
                             () -> speechRecord.withEgress(Egress.UNENFORCED),
                             "only a worker or build job records egress"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> speechRecord.withEgressHosts(List.of("repo.example.com:443")),
-                            "only a build job names admitted egress hosts"),
+                            () -> speechRecord.withEgressHosts(hosts), "only a build job names admitted egress hosts"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> queued(BUILD_ID, PLAN_SCOPE).withEgress(null),
+                            "a build job records one of the three egress values"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> queued(BUILD_ID, PLAN_SCOPE).withEgressHosts(List.of("ab")),
+                            "a build egress host lies in the schema bounds"),
                     () -> assertThrows(IllegalArgumentException.class, () -> writeAhead(probe, PLAN_SCOPE),
                             "a probe is no plain write-ahead job"),
                     () -> assertDoesNotThrow(() -> writeAhead(probe, machineScope),

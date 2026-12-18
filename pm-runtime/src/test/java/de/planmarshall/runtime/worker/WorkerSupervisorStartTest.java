@@ -483,8 +483,13 @@ class WorkerSupervisorStartTest {
 
         supervisor.replaced(generation.withLifecycle(WorkerLifecycle.LOST));
 
-        assertThrows(IOException.class, () -> new Socket("127.0.0.1", port).close(),
-                "the terminal generation stops its proxy");
+        assertThrows(IOException.class, () -> connect(port), "the terminal generation stops its proxy");
+    }
+
+    private static void connect(int port) throws IOException {
+        try (var ignored = new Socket("127.0.0.1", port)) {
+            // connects or throws
+        }
     }
 
     private WorkerSupervisor supervisor(SupervisorEnvironment.StartGuard guard,

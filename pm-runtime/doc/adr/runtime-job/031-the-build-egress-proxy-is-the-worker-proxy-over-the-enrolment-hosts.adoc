@@ -53,4 +53,4 @@ Work package link:../../../../doc/plans/job-confinement-and-environment.adoc[`jo
 PLAN-CL-73 deliverable 2;
 link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#build-egress[Job Runtime § Build
 Egress & Build Read Set];
-link:../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-47[PM-WATCH-JOB-47].
+link:../../../../doc/implementation-watch/job-runtime.adoc#PM-WATCH-JOB-47[PM-WATCH-JOB-47].

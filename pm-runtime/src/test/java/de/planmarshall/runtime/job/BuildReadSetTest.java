@@ -99,4 +99,18 @@ class BuildReadSetTest {
         assertFalse(build.readPaths().contains(credential),
                 "a symlink to another credential file is not granted");
     }
+
+    @Test
+    @DisplayName("the selected Java installation is granted to a build job")
+    void javaHomeIsGranted() throws Exception {
+        var javaHome = Files.createDirectories(temp.resolve("jdk"));
+        var withJava = enrolment.toBuilder()
+                .buildEnvironment(new TreeMap<>(Map.of("JAVA_HOME", javaHome.toString()))).build();
+        var build = composer.forJob(withJava,
+                new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next()),
+                WorkerReadSet.builder().home(home).build(), List.of(), null, null, false);
+
+        assertTrue(build.readPaths().contains(javaHome.toAbsolutePath().normalize()),
+                "the build reads the selected Java installation");
+    }
 }

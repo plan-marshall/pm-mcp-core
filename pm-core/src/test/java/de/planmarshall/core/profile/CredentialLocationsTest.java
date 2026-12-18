@@ -71,6 +71,8 @@ class CredentialLocationsTest {
                 () -> assertTrue(PIP_FILES.stream().allMatch(path -> CredentialLocations.isCompiledFile(
                                 "~/" + path, Path.of("/home/dev"))),
                         "every pip path is a compiled credential file"),
+                () -> assertFalse(CredentialLocations.isCompiledFile("~/.ssh", Path.of("/home/dev")),
+                        "a credential directory is not a compiled file"),
                 () -> assertFalse(CredentialLocations.isCompiledFile(".m2/settings.xml", Path.of("/home/dev")),
                         "a bare relative credential entry is refused"));
     }

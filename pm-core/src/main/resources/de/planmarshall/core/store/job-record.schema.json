@@ -236,7 +236,7 @@
     { "if": { "properties": { "kind": { "const": "speech" } } }, "then": { "properties": { "execution": { "const": "process" }, "scope": { "properties": { "type": { "const": "machine" } } } } } },
     { "if": { "properties": { "confinement": { "const": "confined" } } }, "then": { "properties": { "landlock_abi": { "type": "integer", "minimum": 3 } } } },
     { "if": { "properties": { "confinement": { "const": "partial(abi=2)" } } }, "then": { "properties": { "landlock_abi": { "const": 2 } } } },
-    { "if": { "properties": { "kind": { "enum": ["build", "project_script"] } } }, "then": { "properties": { "egress": { "enum": ["enforced", "open", "unenforced", null] }, "egress_hosts": { "type": "array" } } }, "else": { "properties": { "egress_hosts": { "maxItems": 0 } } } },
+    { "if": { "properties": { "kind": { "enum": ["build", "project_script"] } } }, "then": { "properties": { "egress": { "enum": ["enforced", "open", "unenforced"] }, "egress_hosts": { "type": "array" } } }, "else": { "properties": { "egress_hosts": { "maxItems": 0 } } } },
     { "if": { "properties": { "kind": { "enum": ["ci", "git", "probe", "speech"] } } }, "then": { "properties": { "egress": { "type": "null" } } } }
   ]
 }

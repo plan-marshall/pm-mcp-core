@@ -639,7 +639,7 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      */
     public static AuditEvent buildNetworkOpened(String projectId, String transactionId) {
         return buildNetwork(BUILD_NETWORK_OPENED, projectId,
-                Objects.requireNonNull(transactionId, "transactionId"));
+                Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT));
     }
 
     /**
@@ -659,7 +659,7 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      */
     public static AuditEvent buildNetworkClosed(String projectId, String transactionId) {
         return buildNetwork(BUILD_NETWORK_CLOSED, projectId,
-                Objects.requireNonNull(transactionId, "transactionId"));
+                Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT));
     }
 
     private static AuditEvent buildNetwork(String event, String projectId, @Nullable String transactionId) {

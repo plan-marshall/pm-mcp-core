@@ -91,6 +91,12 @@ boolean startFailure, @Nullable String harnessError) {
     /** The longest harness error text the schema admits, in characters. */
     public static final int MAX_HARNESS_ERROR = 2048;
 
+    /** The shortest endpoint entry the schema admits. */
+    private static final int MIN_ENDPOINT = 3;
+
+    /** The longest endpoint entry the schema admits. */
+    private static final int MAX_ENDPOINT = 259;
+
     private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern PROFILE_DIGEST = Pattern.compile("sha256:[0-9a-f]{64}");
     private static final String DEFAULT_PROFILE_DIGEST = "sha256:" + "0".repeat(64);
@@ -461,6 +467,11 @@ boolean startFailure, @Nullable String harnessError) {
         requireName(HarnessId.PATTERN, harness, "worker.harness");
         requireNonEmpty(harnessVersion, "worker.harness_version");
         endpoints = endpoints == null ? List.of() : List.copyOf(endpoints);
+        for (var endpoint : endpoints) {
+            if (endpoint.length() < MIN_ENDPOINT || endpoint.length() > MAX_ENDPOINT) {
+                throw new IllegalArgumentException("A worker endpoint is 3 to 259 characters: " + endpoint);
+            }
+        }
         profileSource = profileSource == null ? ProfileSource.RELEASE : profileSource;
         profileDigest = profileDigest == null ? DEFAULT_PROFILE_DIGEST : profileDigest;
         if (!PROFILE_DIGEST.matcher(profileDigest).matches()) {

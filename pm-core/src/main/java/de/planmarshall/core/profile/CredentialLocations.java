@@ -16,6 +16,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import lombok.experimental.UtilityClass;
 
 /**
@@ -46,6 +47,11 @@ public class CredentialLocations {
             ".git-credentials", ".npmrc", ".pypirc", ".config/pip/pip.conf", ".pip/pip.conf", ".m2/settings.xml",
             ".m2/settings-security.xml", ".gradle/gradle.properties", ".config/gh", ".config/glab-cli",
             "Library/Keychains", "Library/Application Support/pip/pip.conf");
+
+    /** The compiled locations that name directories, which a file-only build credential grant refuses. */
+    private static final Set<String> DIRECTORY_LOCATIONS = Set.of(
+            ".ssh", ".gnupg", ".aws", ".azure", ".config/gcloud", ".kube", ".docker", ".config/gh",
+            ".config/glab-cli", "Library/Keychains");
 
     /** The prefix every home-relative profile entry carries. */
     private static final String HOME_PREFIX = "~/";
@@ -117,7 +123,8 @@ public class CredentialLocations {
         var normalized = candidate.toAbsolutePath().normalize();
         var absoluteHome = home.toAbsolutePath().normalize();
         for (var location : HOME_RELATIVE) {
-            if (absoluteHome.resolve(location).normalize().equals(normalized)) {
+            if (!DIRECTORY_LOCATIONS.contains(location)
+                    && absoluteHome.resolve(location).normalize().equals(normalized)) {
                 return true;
             }
         }
