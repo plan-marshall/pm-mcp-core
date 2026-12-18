@@ -25,6 +25,8 @@ import java.util.TreeMap;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.testing.generators.CoreGenerators;
@@ -121,6 +123,55 @@ class LanguageServerProposalTest {
                 List.of(root.resolve("bin").toString()));
 
         assertEquals(1, proposals.size(), "Only the active language is proposed");
+    }
+
+    @Test
+    @DisplayName("an active language id without a record yields no proposal")
+    void unknownLanguageIdYieldsNoProposal(@TempDir Path root) {
+        var proposals = LanguageServerProposal.propose(LanguageServerRecords.compiled(), Set.of("cobol"),
+                List.of(root.toString()));
+
+        assertTrue(proposals.isEmpty(), "An unknown language id has no proposal");
+    }
+
+    // Invalid executable names are contract values of the bare-name rule: empty, separators, dot and dot-dot.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"", "jdtls/sub", "jdtls\\sub", ".", ".."})
+    @DisplayName("an executable name that is not a bare name is never found")
+    void invalidExecutableNameIsNotFound(String executableName, @TempDir Path root) throws Exception {
+        executable(root, "jdtls");
+        var record = LanguageServerRecord.builder()
+                .languageId("java")
+                .executable(executableName)
+                .args(List.of())
+                .installHint("Install jdtls on the login PATH.")
+                .fileGlobs(List.of())
+                .enabled(true)
+                .build();
+
+        var proposal = LanguageServerProposal.propose(record, List.of(root.toString()));
+
+        assertInstanceOf(NotFound.class, proposal, "An invalid executable name is not found");
+    }
+
+    @Test
+    @DisplayName("empty, non-executable and directory PATH entries are skipped")
+    void nonExecutableAndDirectoryEntriesAreSkipped(@TempDir Path root) throws Exception {
+        var directory = root.resolve("directory");
+        Files.createDirectories(directory.resolve("jdtls"));
+        var plain = root.resolve("plain");
+        Files.createDirectories(plain);
+        Files.writeString(plain.resolve("jdtls"), "#!/bin/sh\nexit 0\n");
+        var bin = root.resolve("bin");
+        var found = executable(bin, "jdtls");
+
+        var proposals = LanguageServerProposal.propose(LanguageServerRecords.compiled(), Set.of("java"),
+                List.of("", directory.toString(), plain.toString(), bin.toString()));
+
+        assertAll(
+                () -> assertInstanceOf(Found.class, proposals.getFirst(), "The executable entry is proposed"),
+                () -> assertEquals(found.normalize(), ((Found) proposals.getFirst()).executablePath(),
+                        "The first executable entry wins over skipped ones"));
     }
 
     @Test

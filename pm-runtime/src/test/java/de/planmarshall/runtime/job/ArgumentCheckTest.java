@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +52,7 @@ import de.planmarshall.runtime.job.JobRequest.Fields;
 import de.planmarshall.runtime.job.JobRequest.HostToolBuild;
 import de.planmarshall.runtime.job.JobRequest.HostToolCall;
 import de.planmarshall.runtime.job.JobRequest.Items;
+import de.planmarshall.runtime.job.JobRequest.Numeric;
 import de.planmarshall.runtime.job.JobRequest.ProjectScriptCall;
 import de.planmarshall.runtime.job.JobRequest.Text;
 import de.planmarshall.runtime.job.JobRequest.WrapperBuild;
@@ -187,6 +189,18 @@ class ArgumentCheckTest {
                     assertInstanceOf(VerifyNotResolvePipeline.Stage.Failed.class, stage,
                             "a discovered forbidden flag fails the stage").refusal().reason(),
                     "a discovered forbidden flag is argument_rejected");
+        }
+
+        @Test
+        @DisplayName("a module with a shell metacharacter is refused before the disjointed check")
+        void metacharacterModule() {
+            var refusal = refused(maven("verify", words().next() + ";" + words().next()));
+
+            assertAll(
+                    () -> assertEquals(Reason.ARGUMENT_REJECTED, refusal.reason(),
+                            "A metacharacter module is argument_rejected"),
+                    () -> assertEquals("the module contains a shell metacharacter", refusal.detail(),
+                            "The module refusal names the metacharacter rule"));
         }
 
         @Test
@@ -498,6 +512,23 @@ class ArgumentCheckTest {
                             passed(withoutEnrolled, maven("verify", null)).arguments(),
                             "the group-less default runs whole-tree"));
         }
+
+        @Test
+        @DisplayName("Gradle and pyproject wrapper builds reach their build-system defaults")
+        void gradleAndPyprojectWrappers() {
+            var gradle = check(enrolment, new WrapperBuild(WrapperName.GRADLEW, "verify", null));
+            var pyproject = check(enrolment, new WrapperBuild(WrapperName.PW, "verify", null));
+
+            assertAll(
+                    () -> assertEquals(Reason.VERB_NOT_SUPPORTED,
+                            assertInstanceOf(VerifyNotResolvePipeline.Stage.Failed.class, gradle,
+                                    "A Gradle build without defaults fails").refusal().reason(),
+                            "The Gradle wrapper reaches the Gradle defaults"),
+                    () -> assertEquals(Reason.VERB_NOT_SUPPORTED,
+                            assertInstanceOf(VerifyNotResolvePipeline.Stage.Failed.class, pyproject,
+                                    "A pyproject build without defaults fails").refusal().reason(),
+                            "The pyproject wrapper reaches the pyproject defaults"));
+        }
     }
 
     @Nested
@@ -577,6 +608,29 @@ class ArgumentCheckTest {
                     new Text("-D" + words().next() + "=" + words().next())))));
 
             assertEquals(List.of(), arguments.arguments(), "build-only flags pass in a project script");
+        }
+
+        @Test
+        @DisplayName("a project script id that is not enrolled is refused as executable_not_enrolled")
+        void unknownScriptId() {
+            var refusal = refused(enrolment, new ProjectScriptCall("unknown-" + words().next(), SCRIPT_BINDING,
+                    Fields.of(Map.of())));
+
+            assertAll(
+                    () -> assertEquals(Reason.EXECUTABLE_NOT_ENROLLED, refusal.reason(),
+                            "An unknown project script id is not enrolled"),
+                    () -> assertTrue(refusal.detail().contains("is not enrolled"),
+                            "The detail says the script is not enrolled"));
+        }
+
+        @Test
+        @DisplayName("a non-string project-script value is not scanned and fails the schema")
+        void numericValueFailsSchema() {
+            var refusal = refused(schemaEnrolment, call(Fields.of(Map.of(member,
+                    new Numeric(BigDecimal.ONE)))));
+
+            assertEquals(Reason.ARGUMENT_REJECTED, refusal.reason(),
+                    "A numeric value violates the string schema");
         }
     }
 

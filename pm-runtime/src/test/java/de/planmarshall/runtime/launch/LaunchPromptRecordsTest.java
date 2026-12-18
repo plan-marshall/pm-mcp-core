@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.launch;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -56,5 +57,20 @@ class LaunchPromptRecordsTest {
                 "the builder names the missing text");
 
         assertEquals("text", refusal.getMessage(), "the refusal names the prompt text");
+    }
+
+    @Test
+    @DisplayName("the constructor refuses a prefix outside the prompt text")
+    void launchPromptRefusesPrefixOutsideText() {
+        var text = Generators.letterStrings(10, 50).next();
+        var digest = RuntimeGenerators.sha256Digests().next();
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new LaunchPrompt(text, digest, List.of(), -1),
+                        "a negative prefix lies outside the prompt"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new LaunchPrompt(text, digest, List.of(), text.length() + 1),
+                        "a prefix beyond the prompt lies outside it"));
     }
 }
