@@ -26,6 +26,7 @@ import de.planmarshall.workflow.finalize.SecurityGuardRemoved.RemovedLine;
 /**
  * Proves that the builder of {@link Candidate} builds the value of its canonical constructor.
  */
+// The file path fixture and SHA shape are contract literals of this test.
 @EnableGeneratorController
 @DisplayName("Removed guard candidate builder")
 class SecurityGuardRemovedRecordsTest {

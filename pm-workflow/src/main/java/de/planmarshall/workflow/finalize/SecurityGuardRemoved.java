@@ -45,9 +45,9 @@ import lombok.Builder;
  * <p>
  * The filed finding is blocking, names the earlier finding, its plan and its fix commit in its summary, and carries the
  * earlier finding's severity. Detection of the removed guard itself stays the surfacer's; when no earlier security fix
- * added the removed lines the candidate is unchanged ({@link Outcome.Unchanged}); an unreadable blame, or an archive
+ * added the removed lines the candidate is unchanged ({@link Unchanged}); an unreadable blame, or an archive
  * that could not be read when no earlier fix matched, leaves the candidate unchanged and reports the reason
- * ({@link Outcome.Unreadable}). The caller files the returned finding through its findings write seam.
+ * ({@link Unreadable}). The caller files the returned finding through its findings write seam.
  *
  * @since 0.1
  */

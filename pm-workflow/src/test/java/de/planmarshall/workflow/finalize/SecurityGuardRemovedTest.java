@@ -61,6 +61,7 @@ import de.planmarshall.workflow.finalize.SecurityGuardRemoved.Unreadable;
  * filed as a blocking {@code security_guard_removed} finding with the earlier severity; any other removed guard files
  * none; an unreadable blame leaves the candidate unchanged and is reported.
  */
+// Fixture paths, job ids, finding ids and the job-id pattern are contract literals of these tests.
 @EnableGeneratorController
 @DisplayName("Removed security guard")
 class SecurityGuardRemovedTest {
@@ -229,7 +230,8 @@ class SecurityGuardRemovedTest {
             assertAll(
                     () -> assertInstanceOf(Unchanged.class, outcome,
                             "a guard no security fix added stays a candidate"),
-                    () -> assertEquals("src/App.java", candidate.filePath(), "the candidate stays unchanged"));
+                    () -> assertFalse(candidate.removedLines().isEmpty(),
+                            "the candidate keeps its removed lines unchanged"));
             verify(archive);
             verify(blame);
         }
@@ -257,6 +259,8 @@ class SecurityGuardRemovedTest {
 
             assertInstanceOf(Unchanged.class, outcome,
                     "a round without a commit or a non-fixed finding files none");
+            verify(archive);
+            verify(blame);
         }
     }
 

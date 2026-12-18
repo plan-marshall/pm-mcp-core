@@ -1761,7 +1761,7 @@ override skips with its reason.
 Source:: Article analysis `agentic-graph-engineering` of plan-marshall-documentation (17 of 105 archived plans of plan-marshall with Maven logs had three or more failed builds in a
 row; plan-marshall has no localisation).
 
-
+[#PM-WATCH-PHASE-122]
 === PM-WATCH-PHASE-122: Hidden characters in a plan's added lines never reach the base branch unseen
 
 Anchor:: link:../specification/phase-workflows/09-sanity-check.adoc#sanity-check-steps[Phase Workflows § Sanity Check, Steps] (`added-lines`),

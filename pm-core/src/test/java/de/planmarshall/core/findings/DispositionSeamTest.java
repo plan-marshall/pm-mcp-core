@@ -152,6 +152,9 @@ class DispositionSeamTest {
         var fix = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(fixed,
                         submission(Disposition.FIX, null, null, reply()), ports),
                 "FIX resolves a fixed security_guard_removed finding");
+        var pendingFix = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(guard,
+                        submission(Disposition.FIX, null, null, reply()), ports),
+                "FIX of a pending guard is accepted as pending");
         var otherControl = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(otherType,
                         submission(Disposition.ACCEPT, null, null, reply()), ports),
                 "a finding of another type keeps its dispositions");
@@ -168,6 +171,10 @@ class DispositionSeamTest {
                         "the SUPPRESS refusal names the finding"),
                 () -> assertEquals(Resolution.FIXED, fix.resolution(), "FIX resolves the guard finding fixed"),
                 () -> assertTrue(fix.replyTransmittable(), "the FIX reply of a fixed guard is transmittable"),
+                () -> assertEquals(Resolution.PENDING, pendingFix.resolution(),
+                        "a pending guard stays pending under FIX"),
+                () -> assertFalse(pendingFix.replyTransmittable(),
+                        "a pending guard's FIX reply transmits nothing"),
                 () -> assertEquals(Resolution.ACCEPTED, otherControl.resolution(),
                         "the control of another type keeps its acceptance"),
                 () -> verifyAll(ports));

@@ -35,6 +35,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * {@code archive/<plan_id>/} directory is read through the strict findings codec, an unreadable or refused ledger names
  * the plan instead of handing a partial history, and a missing archive is empty.
  */
+// The plan-id fixture pattern and the archive directory name are contract literals of these tests.
 @EnableGeneratorController
 @DisplayName("Archived findings store reader")
 class ArchivedFindingsStoreReaderTest {
@@ -113,17 +114,20 @@ class ArchivedFindingsStoreReaderTest {
     class Unreadable {
 
         @Test
-        @DisplayName("a refused ledger line or an unreadable ledger names the plan and drops its findings")
+        @DisplayName("a refused ledger line, an unreadable ledger or a torn tail names the plan and drops its findings")
         void unreadableLedgersNameTheirPlans() throws Exception {
             var goodPlan = planId(1);
             var refusedPlan = planId(2);
             var blockedPlan = planId(3);
+            var tornPlan = planId(4);
             var goodFinding = CoreGenerators.findings().next();
             writeFindings(goodPlan, goodFinding);
             Files.writeString(planDirectory(refusedPlan).resolve(FindingLedger.FILE_NAME),
                     "{not-json}\n", StandardCharsets.UTF_8);
             var blocked = planDirectory(blockedPlan);
             Files.createDirectories(blocked.resolve(FindingLedger.FILE_NAME));
+            Files.write(planDirectory(tornPlan).resolve(FindingLedger.FILE_NAME),
+                    FindingCodec.write(CoreGenerators.findings().next()));
 
             var archive = new ArchivedFindingsStoreReader(store).readArchive();
 
@@ -133,8 +137,8 @@ class ArchivedFindingsStoreReaderTest {
                             "only the readable plan contributes findings"),
                     () -> assertEquals(List.of(goodFinding), archive.plans().getFirst().findings(),
                             "the readable plan keeps its findings"),
-                    () -> assertEquals(List.of(refusedPlan, blockedPlan), archive.unreadable(),
-                            "each unreadable plan is named by its id"));
+                    () -> assertEquals(List.of(refusedPlan, blockedPlan, tornPlan), archive.unreadable(),
+                            "each unreadable or torn plan is named by its id"));
         }
     }
 

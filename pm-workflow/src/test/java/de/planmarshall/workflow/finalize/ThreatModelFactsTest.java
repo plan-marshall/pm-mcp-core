@@ -35,6 +35,7 @@ import de.planmarshall.workflow.finalize.ThreatModelFacts.ThreatModel;
  * content is handed over as given, an absent file states {@code threat_model: absent}, an unreadable file is named
  * unreadable and an oversized content is refused, never rendered as absent.
  */
+// The fact name, state words and size bound are contract literals of these tests.
 @EnableGeneratorController
 @DisplayName("Threat model facts")
 class ThreatModelFactsTest {

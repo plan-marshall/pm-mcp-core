@@ -67,7 +67,7 @@ public final class DeclarationBounds {
     /** The finalize phase unit, which declares the security severity cap table. */
     public static final String FINALIZE_UNIT = "phase-6-finalize";
 
-    /** The declaration of a method variant: the order of a deliverable's testing and implementing tasks. */
+    /** The method variant that runs each deliverable's testing tasks before its implementing ones. */
     public static final String METHOD_TEST_FIRST = "method.test-first";
 
     /** The method variant that runs each deliverable's testing tasks after its implementing ones. */

@@ -62,7 +62,8 @@ refuses with `invalid_link_args` naming the finding a disposition that contradic
 record holding a refuted claim or resolved `rejected` with any submission but `claim_refuted`, any disposition but
 `FIX` of a security finding (source `security_audit` or finding type `security_guard_removed`), a `SUPPRESS` without
 its reason or evidence, and a bare re-disposition of a transmitted finding (no new `reply_text` beside the stored
-`disposition_rationale`, which also re-derives the resolution and makes the reply transmittable again); derives the
+`disposition_rationale`, which also re-derives the resolution and makes the reply transmittable again when the
+derivation allows it); derives the
 `resolution` by the specification's table; reports whether the reply is transmittable (a `FIX` reply only once the
 finding resolves `fixed`); and for `claim_refuted` with a job id refuses a job whose executed-at lies before the
 finding's creation instant or whose cited result is blank (link:../adr/core-findings/006-the-transmitted-finding-redisposition-and-the-job-check-at-the-seam.adoc[ADR 006]).

@@ -40,6 +40,7 @@ import de.planmarshall.workflow.verify.SecurityCalibration.PlanBuildJob;
  * The security-audit calibration (Phase Workflows § Security Audit Calibration, items 2 and 3) and the
  * {@code security_severity_caps} declaration of the finalize phase unit.
  */
+// Fixture paths, job ids, plan ids and closed vocabulary values are contract literals of these tests.
 @EnableGeneratorController
 @DisplayName("Security calibration")
 class SecurityCalibrationTest {

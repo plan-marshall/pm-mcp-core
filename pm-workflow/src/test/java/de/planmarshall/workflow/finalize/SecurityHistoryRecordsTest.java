@@ -23,6 +23,7 @@ import de.planmarshall.workflow.finalize.SecurityHistory.Entry;
 /**
  * Proves that the builder of {@link Entry} builds the value of its canonical constructor.
  */
+// The file path fixture and finding id shape are contract literals of this test.
 @EnableGeneratorController
 @DisplayName("Security history entry builder")
 class SecurityHistoryRecordsTest {

@@ -49,6 +49,7 @@ import org.jspecify.annotations.Nullable;
  * at most twenty with the remainder counted, the fix commit from the per-round record, an unreadable archive named and
  * an empty history stated as empty.
  */
+// File paths, plan ids, finding ids and the unknown commit word are contract literals of these tests.
 @EnableGeneratorController
 @DisplayName("Security history")
 class SecurityHistoryTest {

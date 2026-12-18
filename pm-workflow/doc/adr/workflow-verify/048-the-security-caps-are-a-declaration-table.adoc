@@ -64,7 +64,7 @@ schema, not a table in the calibration code.
 2. *A hardcoded table in `SecurityCalibration`.*
    *Rejected*: the specification makes the table the unit's declaration so a project may lower, raise or remove a cap;
    a constant in code would be a second, unreachable copy of the default.
-3. *Encoding the condition as several list entries (`evidence_level`, `reasoned`, `major`).* 
+3. *Encoding the condition as several list entries (`evidence_level`, `reasoned`, `major`).*
    *Rejected*: the grouping of a row would rest on its position in the list, and a missing or reordered entry would
    silently change the table instead of refusing the declaration. One token per row keeps a row atomic.
 

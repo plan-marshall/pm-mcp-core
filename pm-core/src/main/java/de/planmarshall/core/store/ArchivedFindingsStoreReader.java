@@ -114,6 +114,9 @@ public final class ArchivedFindingsStoreReader implements ArchivedFindingsReader
         var lockKey = LockKey.plan(store.base(), store.projectId(), planId);
         try {
             var lines = new JsonlStoreFile(ledger, lockKey).snapshot();
+            if (lines.tornTailOffset() != null) {
+                return Optional.empty();
+            }
             var entries = lines.decode(Finding.FORMAT_VERSION, bytes -> decode(ledger, bytes));
             var findings = new ArrayList<Finding>(entries.size());
             for (var entry : entries) {

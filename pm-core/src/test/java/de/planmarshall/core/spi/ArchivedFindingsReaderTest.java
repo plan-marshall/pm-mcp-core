@@ -30,6 +30,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * The value records of {@link ArchivedFindingsReader}: the archive, a plan and a per-round record check their own
  * shape and copy their collections.
  */
+// Finding and plan id shapes are contract literals of these tests.
 @EnableGeneratorController
 @DisplayName("Archived findings reader values")
 class ArchivedFindingsReaderTest {

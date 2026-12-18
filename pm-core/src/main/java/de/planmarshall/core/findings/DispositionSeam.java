@@ -30,7 +30,8 @@ import org.jspecify.annotations.Nullable;
  * {@code reply_text} (the stored reply is {@code disposition_rationale}); a bare re-disposition, with the same reply
  * or none, is refused with {@code invalid_link_args} naming the finding. With a new reply the recorded disposition and
  * suppress reason no longer contradict the submission, so the resolution is re-derived from the new disposition and
- * the reply is transmittable again. A record holding a refuted claim and a record resolved {@code rejected} refuse
+ * the reply is transmittable again when the derivation allows it (a {@code FIX} reply only once the finding resolves
+ * {@code fixed}). A record holding a refuted claim and a record resolved {@code rejected} refuse
  * every submission but {@code claim_refuted}, transmitted or not; a finding not yet transmitted still refuses a
  * disposition or suppress reason that contradicts its record.
  * <p>

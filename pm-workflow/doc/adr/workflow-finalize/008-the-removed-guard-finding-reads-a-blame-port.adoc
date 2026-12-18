@@ -70,8 +70,9 @@ fix commit of a resolved finding. `PLAN-CL-41` has not landed; its record is rea
 
 * The removed-guard logic is pure and tested over an EasyMock `BlamePort` and `ArchivedFindingsReader`; the assembly
   owes the blame adapter and the wiring of the outcome into the self-review filing path.
-* Until `PLAN-CL-41` lands its per-round record, the archive reader answers no round records and every candidate
-  yields `Unchanged` through the real adapter; the port-level tests cover the match logic.
+* Until `PLAN-CL-41` lands its per-round record, the archive reader answers no round records: a readable archive
+  with no matching round record yields `Unchanged`, while an unreadable blame or archive yields the reported
+  `Unreadable`; the port-level tests cover the match logic.
 * A `security_guard_removed` finding cannot be suppressed or accepted; the plan that wants to remove the guard ends
   at its fallback and the operator decides.
 
