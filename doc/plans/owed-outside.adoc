@@ -1104,6 +1104,30 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The git worktree operations (`git.worktree-add`, worktree removal and `git.status`) that implement `BaselineWorktrees.Port`, owned by PLAN-PV-01, and the provider CI read of the same check at a base commit that implements `BaseResultSource`, owned by PLAN-PV-04 (`ci.checks`); the pure engines and seams are built here.
 |PLAN-PV-01 and PLAN-PV-04 (provider plans), assembled by `plan-marshall-mcp`
 |none
+
+|The shipped domain records and assembly label check
+|PLAN-AR-15 deliverables 1 and 4 (package `catalogue-records`)
+|The shipped domain records with `domains.index` and the assembly-side `ShippedLabelsCheck` build test with fixture projects; the delivery of optional skills where their technology is detected on a module or introduced by a deliverable.
+|`plan-marshall-mcp`
+|none
+
+|The native-image registration and `pm-e2e` load of the build-system and language-server catalogues, and the discovery job wiring
+|PLAN-AR-15 deliverables 2, 5 and 6 (package `catalogue-records`; `PM-WATCH-EXT-49`)
+|The native-image registration of `catalogues/build-systems.json` and `catalogues/language-servers.json`, the `pm-e2e` load of both, and the assembly discovery job wiring that calls the module discovery crawl and writes its facts; the registration of `catalogues/review-bots.json` is already in `pm-core`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The ignored-path source, CLI variant and real-repository discovery check
+|PLAN-AR-15 deliverable 6 (package `catalogue-records`; `PM-WATCH-EXT-49`)
+|The assembly's `IgnoredPathSource` over `git.status` with ignored paths once per crawl (rebased to the project root for a nested project), the CLI variant's `git status --porcelain --ignored`, and the real-repository ignored-descriptor check.
+|`plan-marshall-mcp`
+|none
+
+|The language-server proposal wiring and binding verification
+|PLAN-AR-15 deliverable 5 (package `catalogue-records`; ADR `runtime-lsp/003`)
+|The assembly invokes `LanguageServerProposal` and verifies the enrolment binding before every launch; the runtime client today starts the supplied command directly.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 |===
 
 == To `pm-mcp-clients`
