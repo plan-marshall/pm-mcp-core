@@ -34,6 +34,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.recipe.RecipeDescriptor.DeliverableTemplate;
@@ -99,6 +101,17 @@ public class RecipeDescriptorCodec {
 
     private static final Set<String> SUPPORTED_SCHEMA_TYPES = Set.of("object", "array", "string", "integer",
             "number", "boolean", "null");
+
+    private static final Set<String> NON_NEGATIVE_INTEGER_KEYWORDS = Set.of("minProperties", "maxProperties",
+            "minItems", "maxItems", "minLength", "maxLength");
+
+    private static final Set<String> NUMBER_KEYWORDS = Set.of("minimum", "maximum", "exclusiveMinimum",
+            "exclusiveMaximum");
+
+    private static final Set<String> BOOLEAN_KEYWORDS = Set.of("uniqueItems", "deprecated", "readOnly", "writeOnly");
+
+    private static final Set<String> STRING_KEYWORDS = Set.of("$schema", "$id", "$comment", "title", "description",
+            "pattern", "x-pm-options");
 
     /**
      * @param descriptor a descriptor
@@ -252,8 +265,12 @@ public class RecipeDescriptorCodec {
 
     private static void validateSchemaObject(JsonParser parser, boolean root) throws IOException {
         var sawType = false;
+        var members = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var name = parser.currentName();
+            if (!members.add(name)) {
+                throw new IllegalArgumentException("'parameters_schema' member '%s' occurs twice".formatted(name));
+            }
             if (!SUPPORTED_SCHEMA_KEYWORDS.contains(name)) {
                 throw new IllegalArgumentException("'parameters_schema' uses unsupported JSON Schema keyword '%s'"
                         .formatted(name));
@@ -276,10 +293,17 @@ public class RecipeDescriptorCodec {
                     if (token != JsonToken.START_OBJECT) {
                         throw new IllegalArgumentException("'parameters_schema.properties' must be a JSON object");
                     }
+                    var propertyNames = new HashSet<String>();
                     while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                        var propertyName = parser.currentName();
+                        if (!propertyNames.add(propertyName)) {
+                            throw new IllegalArgumentException("'parameters_schema.properties' member '%s' occurs twice"
+                                    .formatted(propertyName));
+                        }
                         parser.nextToken();
                         if (parser.currentToken() != JsonToken.START_OBJECT) {
-                            throw new IllegalArgumentException("a schema of 'parameters_schema.properties' must be a JSON object");
+                            throw new IllegalArgumentException(
+                                    "a schema of 'parameters_schema.properties' must be a JSON object");
                         }
                         validateSchemaObject(parser, false);
                     }
@@ -301,20 +325,56 @@ public class RecipeDescriptorCodec {
                                 "'parameters_schema.additionalProperties' must be a boolean or a schema object");
                     }
                 }
-                case "required" -> requireStringArray(parser, token, "required");
+                case "required" -> requireUniqueStringArray(parser, token, "required");
                 case "enum" -> {
                     if (token != JsonToken.START_ARRAY) {
                         throw new IllegalArgumentException("'parameters_schema.enum' must be an array");
                     }
                     parser.skipChildren();
                 }
-                case "x-pm-options" -> {
-                    if (token != JsonToken.VALUE_STRING) {
-                        throw new IllegalArgumentException("'parameters_schema.x-pm-options' must be a string");
+                case "examples" -> {
+                    if (token != JsonToken.START_ARRAY) {
+                        throw new IllegalArgumentException("'parameters_schema.examples' must be an array");
+                    }
+                    parser.skipChildren();
+                }
+                case "const", "default" -> parser.skipChildren();
+                case "multipleOf" -> {
+                    requireNumber(parser, token, "multipleOf");
+                    if (parser.getDecimalValue().signum() <= 0) {
+                        throw new IllegalArgumentException("'parameters_schema.multipleOf' must be positive");
                     }
                 }
-                case "const", "default", "examples" -> parser.skipChildren();
-                default -> parser.skipChildren();
+                default -> {
+                    if (NON_NEGATIVE_INTEGER_KEYWORDS.contains(name)) {
+                        if (token != JsonToken.VALUE_NUMBER_INT || parser.getLongValue() < 0) {
+                            throw new IllegalArgumentException("'parameters_schema.%s' must be a non-negative integer"
+                                    .formatted(name));
+                        }
+                    } else if (NUMBER_KEYWORDS.contains(name)) {
+                        requireNumber(parser, token, name);
+                    } else if (BOOLEAN_KEYWORDS.contains(name)) {
+                        if (token != JsonToken.VALUE_TRUE && token != JsonToken.VALUE_FALSE) {
+                            throw new IllegalArgumentException("'parameters_schema.%s' must be a boolean"
+                                    .formatted(name));
+                        }
+                    } else if (STRING_KEYWORDS.contains(name)) {
+                        if (token != JsonToken.VALUE_STRING) {
+                            throw new IllegalArgumentException("'parameters_schema.%s' must be a string"
+                                    .formatted(name));
+                        }
+                        if ("pattern".equals(name)) {
+                            try {
+                                Pattern.compile(parser.getText());
+                            } catch (PatternSyntaxException exception) {
+                                throw new IllegalArgumentException(
+                                        "'parameters_schema.pattern' is not a valid pattern", exception);
+                            }
+                        }
+                    } else {
+                        parser.skipChildren();
+                    }
+                }
             }
         }
         if (parser.currentToken() != JsonToken.END_OBJECT) {
@@ -322,6 +382,12 @@ public class RecipeDescriptorCodec {
         }
         if (root && !sawType) {
             throw new IllegalArgumentException("'parameters_schema' must declare the member 'type': 'object'");
+        }
+    }
+
+    private static void requireNumber(JsonParser parser, JsonToken token, String keyword) {
+        if (token != JsonToken.VALUE_NUMBER_INT && token != JsonToken.VALUE_NUMBER_FLOAT) {
+            throw new IllegalArgumentException("'parameters_schema.%s' must be a number".formatted(keyword));
         }
     }
 
@@ -359,13 +425,18 @@ public class RecipeDescriptorCodec {
         return first;
     }
 
-    private static void requireStringArray(JsonParser parser, JsonToken token, String keyword) throws IOException {
+    private static void requireUniqueStringArray(JsonParser parser, JsonToken token, String keyword) throws IOException {
         if (token != JsonToken.START_ARRAY) {
             throw new IllegalArgumentException("'parameters_schema.%s' must be an array of strings".formatted(keyword));
         }
+        var seen = new HashSet<String>();
         while (parser.nextToken() != JsonToken.END_ARRAY) {
             if (parser.currentToken() != JsonToken.VALUE_STRING) {
                 throw new IllegalArgumentException("'parameters_schema.%s' must contain only strings".formatted(keyword));
+            }
+            if (!seen.add(parser.getText())) {
+                throw new IllegalArgumentException("'parameters_schema.%s' member '%s' occurs twice"
+                        .formatted(keyword, parser.getText()));
             }
         }
     }

@@ -169,6 +169,37 @@ class RecipeDescriptorCodecTest {
                         "unsupported patternProperties refused"));
     }
 
+    @Test
+    @DisplayName("refuses malformed schema keyword values and duplicate schema members")
+    void refusesMalformedSchemaKeywords() {
+        var base = descriptor("code-review");
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"integer\","
+                                + "\"minimum\":\"5\"}}}", base.prTitleTemplate()),
+                        "a string minimum is refused at load"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"integer\"},"
+                                + "\"n\":{\"type\":\"string\"}}}", base.prTitleTemplate()),
+                        "a duplicate property schema is refused at load"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"type\":\"object\"}", base.prTitleTemplate()),
+                        "a duplicate schema keyword is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"string\","
+                                + "\"pattern\":\"[\"}}}", base.prTitleTemplate()),
+                        "an invalid pattern is refused at load"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"string\","
+                                + "\"maxLength\":-1}}}", base.prTitleTemplate()),
+                        "a negative maxLength is refused at load"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> copy(base, "{\"type\":\"object\",\"required\":[\"a\",\"a\"]}",
+                                base.prTitleTemplate()),
+                        "a duplicate required member is refused"));
+    }
+
     private static Map<?, ?> schemaProperties(Object schemaOrMember) {
         return SchemaResource.object(SchemaResource.object(schemaOrMember).get("properties"));
     }
