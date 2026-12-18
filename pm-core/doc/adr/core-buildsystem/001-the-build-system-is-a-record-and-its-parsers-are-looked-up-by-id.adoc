@@ -1,0 +1,54 @@
+= ADR 001: The build system is a record and its parsers are looked up by id
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-17
+
+== Context
+
+The build systems were compiled: `ModuleDiscovery` mapped its descriptor file names to build-system strings and
+dispatched by switches, `DiscoveryTemplates` held the Maven and Gradle templates in a map keyed by the closed
+`ProjectEnrolment.BuildSystem` enum, `BuildOutputParser` switched over the same enum, and no coverage parser was
+selected by build system at all. The catalogue contract (Domain Extensions § Catalogues as Data, Build Systems) makes
+each build system a closed record of `classpath:/catalogues/build-systems.json` whose implementation ids name compilers
+and parsers held in registries.
+
+== Decision
+
+`de.planmarshall.core.buildsystem` holds `BuildSystemRecord` (`build-system-v1`), `BuildSystemRecordValidator` over the
+bounded JSON tree with the registry ids handed in, `BuildSystemRecords` loading the shipped catalogue, and the refusal
+type. `DiscoveryParsers` (`core.discovery`), `BuildLogParsers` (`runtime.job`) and `CoverageParsers` (`core.build`) hold
+the compiled parsers by id, answer `ids()` and refuse an unknown id naming it, never a default parser. The consumers
+read the records: `ModuleDiscovery` its descriptor names and discovery parser, `DiscoveryTemplates` its discovery
+templates, `RecordDefaultTemplates` its canonical templates and `BuildOutputParser` its build-log parser. The shipped
+records keep the values compiled today, pinned by `BuildSystemRecordsParityTest`. `JobRecord.TemplateSource` carries
+the verified job's source `enrolled`, `release` or `machine` into the job record; `machine` is in the closed set and
+no code path sets it in this cut.
+
+== Alternatives considered
+
+* *Keep the enum-keyed switch for the parser selection.* Rejected: the catalogue contract requires code by id only
+  and an unknown id to be a refusal, not a switch arm.
+* *Let the build-system record hold executable commands instead of implementation ids.* Rejected: a record carries
+  data and code by id; the compiled parsers stay compiled, and `project-script` is the one enrolled escape.
+* *Build the generic level mechanism here.* Rejected: `core.catalogue` of PLAN-CL-93 owns the levels, merge, switch-off,
+  provenance, HMAC sidecar and digest; this plan ships the records, validators, registries and shipped file only.
+
+== Consequences
+
+A record can select only a compiled parser or `project-script`; an unknown id is refused naming the member and id.
+The closed `ProjectEnrolment.BuildSystem` enum stays in this cut because replacing it needs the effective catalogue of
+the mechanism. Native-image registration of the catalogue and the `pm-e2e` load are owed to
+`plan-marshall/plan-marshall-mcp`.
+
+== Source
+
+* Spec: `.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-15-catalogue-records-and-parser-registries.md`,
+  deliverables 2 and 3.
+* Specification: `doc/specification/domain-extensions/07-catalogues.adoc#catalogue-build-systems`,
+  `doc/specification/domain-extensions/03-module-discovery.adoc`.

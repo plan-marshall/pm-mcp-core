@@ -1,0 +1,56 @@
+= ADR 003: The language server is a record and its executable is proposed, not resolved
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-17
+
+== Context
+
+The language servers a domain names were compiled facts of the domain descriptor only by language id. The catalogue
+contract (Domain Extensions § Catalogues as Data, Language Servers) makes each language server a closed record of
+`classpath:/catalogues/language-servers.json` of `pm-runtime`, its member set the schema's; a domain names its servers
+by `language_id`. The project's enrolment stays the intended binding for a server start, keyed by `language_id` in
+`language_servers`, holding the absolute path, the SHA-256 digest and the argument vector; verifying that binding
+before every launch is still owed to the assembly, and the runtime client starts the supplied command directly. No
+code of `runtime.enrolment` or `runtime.lsp` proposed an executable from the operator's login `PATH`.
+
+== Decision
+
+`LanguageServerRecord` and `LanguageServerRecordValidator` validate the closed `language-server-v1` record against its
+schema, and `LanguageServerRecords.compiled()` reads the shipped catalogue, whose records are the one declaration of
+the shipped languages and executables. `LanguageServerProposal` is a pure function from the records, the active
+language ids and the login `PATH` entries as values: for each active language id that has a record it returns a
+proposal for the record's executable found inside a `PATH` entry or the record's install hint when it is not found,
+and never a path outside a `PATH` entry. An active language id with no record yields no proposal; a record with
+`enabled: false` yields `NotFound` with its install hint without searching `PATH`, even when the executable exists. A
+confirmed proposal becomes the existing `ProjectEnrolment.LanguageServer(executablePath, sha256, args)` binding
+without a new enrolment member.
+
+== Alternatives considered
+
+* *Read `System.getenv("PATH")` or search with a child process.* Rejected: the function is pure over its values so the
+  caller controls the login `PATH` (a login shell uses the operator's environment, not the daemon's) and tests need no
+  process.
+* *Add a new enrolment member for the proposal.* Rejected: `ProjectEnrolment.LanguageServer` already holds exactly the
+  path, digest and arguments the pool verifies; the proposal maps onto it.
+* *Resolve the executable to its real path.* Rejected: the returned path is the `PATH` entry's own path; following a
+  symbolic link could name a path outside the entry the operator's login `PATH` named.
+
+== Consequences
+
+The catalogue can grow without code by adding a record at a catalogue level; the operator's confirmation remains the
+binding and a record alone starts nothing. A missing executable is reported to the operator as the record's install
+hint, never as a resolved path. The registration of the catalogue with the generic mechanism (`core.catalogue` of
+PLAN-CL-93), the HMAC sidecar and the digest in `config_hash` are owed to that plan.
+
+== Source
+
+* Spec: `.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-15-catalogue-records-and-parser-registries.md`,
+  deliverable 5.
+* Specification: `doc/specification/domain-extensions/07-catalogues.adoc#catalogue-language-servers`,
+  `doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc` (Verify-Not-Resolve Launch).
