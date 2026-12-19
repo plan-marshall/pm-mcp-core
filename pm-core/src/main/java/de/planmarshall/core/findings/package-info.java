@@ -26,7 +26,8 @@
  * {@link de.planmarshall.core.findings.CommitFileReader} port) and the disposition write seam
  * ({@link de.planmarshall.core.findings.DispositionSeam}), none of them writing a file or a store;</li>
  * <li>a source of normalized findings ({@link de.planmarshall.core.findings.FindingSource}) and the answer to a
- * finding on its provider ({@link de.planmarshall.core.findings.FindingResponder}), each registered under its key in
+ * finding on its provider ({@link de.planmarshall.core.findings.FindingResponder}), which returns the transmission
+ * outcome ({@link de.planmarshall.core.findings.Transmission}), each registered under its key in
  * the {@link de.planmarshall.core.findings.FindingRegistry}, whose members are passed to its constructor.</li>
  * </ul>
  * The package holds declarations, validation and lookup only: it makes no HTTP call and writes no file or store.

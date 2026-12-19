@@ -1,0 +1,73 @@
+= ADR core-findings 007: The Finding Responder Answers Its Transmission
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+`FindingResponder.respond` returned `void`. The only implementer, `GitHubCodeScanningProvider`, computed the outcome
+of a dismissal in a provider-local `Dismissal(TransmitOutcome, TransmitReason)` record and exposed it through a public
+`transmit`, which `respond` called and dropped. A caller holding the responder through `FindingRegistry.responder(key)`
+therefore saw a refused dismissal — an alert whose instance lies on another pull request, an incomplete read, a
+rejected write — as a silent success, while a dismissal closes the alert for the whole repository and cannot be
+undone. ADR `provider-github/007` made the assembly keep the concrete provider class and call `transmit`, so the
+registry stopped being the abstraction every other caller could use.
+
+The operator decided on 2026-12-18 (`handle-open` item 2 of the layer analysis of PLAN-PV-06) for an outcome-bearing
+contract in `pm-core` rather than the assembly calling a provider method. The repository is pre-1.0 and
+`GitHubCodeScanningProvider` is the only responder, so the breaking change is cheapest now.
+
+`Finding` already carries `transmitOutcome` and `transmitReason`, and its compact constructor refuses a reason on
+`PENDING` or `SENT`; it leaves a missing reason on the other outcomes open. The transmission record carries the
+stricter two-way rule the Done-when of PLAN-PV-19 states: a reason exactly when the outcome is neither `PENDING` nor
+`SENT`.
+
+== Decision
+
+* `de.planmarshall.core.findings.Transmission` is one provider-neutral record
+  `Transmission(TransmitOutcome outcome, @Nullable TransmitReason reason)`. Its compact constructor refuses a
+  `null` outcome, refuses a reason when the outcome is `SENT` or `PENDING`, and refuses a missing reason for every
+  other outcome. A record of two components keeps its canonical constructor and names no provider concept.
+* `FindingResponder.respond(finding, disposition, reason)` returns `Transmission`. A refused transmission is a value
+  of the contract, never silence and never an exception.
+* The provider-local `Dismissal` record and the public `transmit` of `GitHubCodeScanningProvider` go; the adapter
+  answers the `Transmission` from `respond` and its tests assert the outcome and the reason per case through
+  `respond`, including the registry path.
+
+== Alternatives Considered
+
+* *The assembly calls the provider's `transmit`.*
+  _Rejected_: a caller that holds the responder through `FindingRegistry` still cannot observe a refusal, and the
+  registry stops being the abstraction the moment the assembly must keep the concrete provider class. A contract that
+  can hide the refusal of an irreversible write fails open.
+* *Throwing an exception for a refusal.*
+  _Rejected_: a refusal is an expected outcome of the closed `TransmitOutcome` and `TransmitReason` vocabulary, not a
+  programming error; an exception would force every caller to catch a normal provider answer and split the outcome
+  surface in two.
+
+== Consequences
+
+* Every caller of `FindingResponder.respond` and every implementer of the interface receives and returns the
+  `Transmission`; a refused dismissal is observable through `FindingRegistry.responder(key).respond(...)`.
+* `GitHubCodeScanningProvider` no longer exposes the outcome through a second public method; ADR `provider-github/007`
+  is amended to state the contract path.
+* The assembly (`plan-marshall-mcp`) writes the returned `Transmission` into the finding's `transmitOutcome` and
+  `transmitReason` members; that wiring is owed outside this repository.
+* `Finding`'s own check is unchanged (out of scope of this plan): it refuses a reason on `PENDING` and `SENT` but
+  admits a missing reason on the other outcomes, whereas `Transmission` requires one. The two never disagree on an
+  accepted `Transmission`.
+
+== Source
+
+* the plan `PLAN-PV-19` (`pv-19-findings-responder-outcome`), deliverables 1 and 2
+* operator decision of 2026-12-18, `handle-open` item 2, layer analysis of `landings/PLAN-PV-06.md` (L1-1 / L3-2)
+* link:../../../../../plan-marshall-documentation/doc/specification/module-structure.adoc#findings-analysis-contracts[Module
+  Structure § Findings & Code-Analysis Contracts]
+* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store
+  Schemas § Findings Ledger Record]

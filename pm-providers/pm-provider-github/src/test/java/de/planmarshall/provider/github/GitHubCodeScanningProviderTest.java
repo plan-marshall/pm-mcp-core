@@ -50,6 +50,7 @@ import de.planmarshall.core.analysis.AnalysisStatus;
 import de.planmarshall.core.analysis.Completeness;
 import de.planmarshall.core.findings.Disposition;
 import de.planmarshall.core.findings.Finding;
+import de.planmarshall.core.findings.FindingRegistry;
 import de.planmarshall.core.findings.FindingScope;
 import de.planmarshall.core.findings.FindingSourceKey;
 import de.planmarshall.core.findings.FindingSourceKind;
@@ -58,6 +59,7 @@ import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.findings.ResolveState;
 import de.planmarshall.core.findings.Severity;
 import de.planmarshall.core.findings.SuppressReason;
+import de.planmarshall.core.findings.Transmission;
 import de.planmarshall.core.findings.TransmitOutcome;
 import de.planmarshall.core.findings.TransmitReason;
 import de.planmarshall.core.testing.generators.CoreGenerators;
@@ -981,6 +983,13 @@ class GitHubCodeScanningProviderTest {
             return patchRequests.getFirst().getBody().utf8();
         }
 
+        private Transmission answer(Finding finding, Disposition disposition, String reason) {
+            var registry = new FindingRegistry(List.of(), List.of(provider));
+            return registry.responder(provider.key())
+                    .orElseThrow(() -> new AssertionError("the provider is registered under its key"))
+                    .respond(finding, disposition, reason);
+        }
+
         @Test
         @DisplayName("dismisses the pull request alert with the operation permission and the plan id")
         void claimRefutedDismissesTheAlert() {
@@ -989,7 +998,7 @@ class GitHubCodeScanningProviderTest {
             replay(ci);
             String reason = Generators.letterStrings(5, 20).next();
 
-            var dismissal = provider.transmit(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
+            var dismissal = answer(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
                     reason);
 
             var request = patchRequests.getFirst();
@@ -1030,7 +1039,7 @@ class GitHubCodeScanningProviderTest {
             replay(ci);
             String value = Generators.letterStrings(5, 20).next();
 
-            var dismissal = provider.transmit(finding(101, suppressReason), Disposition.SUPPRESS, value);
+            var dismissal = answer(finding(101, suppressReason), Disposition.SUPPRESS, value);
 
             assertAll("the suppression reason " + suppressReason,
                     () -> assertEquals(transmitted ? TransmitOutcome.SENT : TransmitOutcome.NOT_SENT,
@@ -1061,7 +1070,7 @@ class GitHubCodeScanningProviderTest {
             onJson(instancesTarget(201), 200, instancesOf(refs));
             replay(ci);
 
-            var dismissal = provider.transmit(finding(201, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
+            var dismissal = answer(finding(201, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
                     Generators.letterStrings(5, 20).next());
 
             assertAll("the off-pull-request alert",
@@ -1079,8 +1088,8 @@ class GitHubCodeScanningProviderTest {
             replay(ci);
             var finding = finding(101, SuppressReason.CLAIM_REFUTED);
 
-            var fix = provider.transmit(finding, Disposition.FIX, Generators.letterStrings(5, 20).next());
-            var accept = provider.transmit(finding, Disposition.ACCEPT, Generators.letterStrings(5, 20).next());
+            var fix = answer(finding, Disposition.FIX, Generators.letterStrings(5, 20).next());
+            var accept = answer(finding, Disposition.ACCEPT, Generators.letterStrings(5, 20).next());
 
             assertAll("the non-suppress dispositions",
                     () -> assertEquals(TransmitOutcome.NOT_SENT, fix.outcome(), "FIX transmits nothing"),
@@ -1101,7 +1110,7 @@ class GitHubCodeScanningProviderTest {
             patches.put(alertTarget(101), Routing.json(422, "{\"message\":\"Validation Failed\"}"));
             replay(ci);
 
-            var dismissal = provider.transmit(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
+            var dismissal = answer(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
                     Generators.letterStrings(5, 20).next());
 
             assertAll("the refused dismissal",
@@ -1121,8 +1130,8 @@ class GitHubCodeScanningProviderTest {
             var noPullRequest = finding(101, SuppressReason.CLAIM_REFUTED).toBuilder()
                     .providerRef(Finding.ProviderRef.builder().issueKey("101").build()).build();
 
-            var missing = provider.transmit(noRef, Disposition.SUPPRESS, Generators.letterStrings(5, 20).next());
-            var unrecorded = provider.transmit(noPullRequest, Disposition.SUPPRESS,
+            var missing = answer(noRef, Disposition.SUPPRESS, Generators.letterStrings(5, 20).next());
+            var unrecorded = answer(noPullRequest, Disposition.SUPPRESS,
                     Generators.letterStrings(5, 20).next());
 
             assertAll("the missing addresses",
@@ -1146,7 +1155,7 @@ class GitHubCodeScanningProviderTest {
             patches.put(alertTarget(101), Routing.json(200, "{\"number\":101}"));
             replay(ci);
 
-            var dismissal = provider.transmit(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
+            var dismissal = answer(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
                     Generators.letterStrings(5, 20).next());
 
             assertAll("the failed instances read",
@@ -1171,23 +1180,30 @@ class GitHubCodeScanningProviderTest {
             var noReason = finding(101, SuppressReason.CLAIM_REFUTED).toBuilder()
                     .disposition(null).suppressReason(null).build();
 
-            var blank = provider.transmit(blankKey, Disposition.SUPPRESS, Generators.letterStrings(5, 20).next());
-            var text = provider.transmit(textKey, Disposition.SUPPRESS, Generators.letterStrings(5, 20).next());
-            var zero = provider.transmit(zeroKey, Disposition.SUPPRESS, Generators.letterStrings(5, 20).next());
-            var absent = provider.transmit(noReason, Disposition.SUPPRESS, Generators.letterStrings(5, 20).next());
+            var blank = answer(blankKey, Disposition.SUPPRESS, Generators.letterStrings(5, 20).next());
+            var text = answer(textKey, Disposition.SUPPRESS, Generators.letterStrings(5, 20).next());
+            var zero = answer(zeroKey, Disposition.SUPPRESS, Generators.letterStrings(5, 20).next());
+            var absent = answer(noReason, Disposition.SUPPRESS, Generators.letterStrings(5, 20).next());
 
             assertAll("the unusable alert keys",
                     () -> assertEquals(TransmitOutcome.SKIPPED_NO_ADDRESS, blank.outcome(),
                             "a blank issue key has no address"),
+                    () -> assertEquals(TransmitReason.NO_PROVIDER_ADDRESS, blank.reason(),
+                            "a blank issue key names no address"),
                     () -> assertEquals(TransmitOutcome.SKIPPED_NO_ADDRESS, text.outcome(),
                             "a non-numeric issue key has no address"),
+                    () -> assertEquals(TransmitReason.NO_PROVIDER_ADDRESS, text.reason(),
+                            "a non-numeric issue key names no address"),
                     () -> assertEquals(TransmitOutcome.SKIPPED_NO_ADDRESS, zero.outcome(),
                             "a zero issue key has no address"),
+                    () -> assertEquals(TransmitReason.NO_PROVIDER_ADDRESS, zero.reason(),
+                            "a zero issue key names no address"),
                     () -> assertEquals(TransmitOutcome.NOT_SENT, absent.outcome(),
                             "a suppression without a reason is not sent"),
                     () -> assertEquals(TransmitReason.NOTHING_TO_TRANSMIT, absent.reason(),
                             "no suppression reason transmits nothing"),
                     () -> assertTrue(requests().isEmpty(), "no read request is sent"),
+                    () -> assertTrue(patchRequests.isEmpty(), "no dismissal request is sent"),
                     () -> verify(ci));
         }
 
@@ -1201,18 +1217,24 @@ class GitHubCodeScanningProviderTest {
             onJson(instancesTarget(101), 200, "[]");
             replay(ci);
 
-            var notEnabled = provider.transmit(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
+            var notEnabled = answer(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
                     Generators.letterStrings(5, 20).next());
-            var cut = provider.transmit(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
+            var cut = answer(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
                     Generators.letterStrings(5, 20).next());
-            var empty = provider.transmit(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
+            var empty = answer(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
                     Generators.letterStrings(5, 20).next());
 
             assertAll("the failed ownership reads",
+                    () -> assertEquals(TransmitOutcome.NOT_SENT, notEnabled.outcome(),
+                            "not enabled is not sent"),
                     () -> assertEquals(TransmitReason.PROVIDER_REJECTED, notEnabled.reason(),
                             "not enabled is a provider rejection"),
+                    () -> assertEquals(TransmitOutcome.NOT_SENT, cut.outcome(),
+                            "a cut instances read is not sent"),
                     () -> assertEquals(TransmitReason.PROVIDER_UNREACHABLE, cut.reason(),
                             "a cut instances read fails closed"),
+                    () -> assertEquals(TransmitOutcome.NOT_SENT, empty.outcome(),
+                            "an alert with no instances is not sent"),
                     () -> assertEquals(TransmitReason.BELONGS_TO_OTHER_PR, empty.reason(),
                             "an alert with no instances is not on the pull request"),
                     () -> assertTrue(patchRequests.isEmpty(), "no dismissal request is sent"),
@@ -1227,7 +1249,7 @@ class GitHubCodeScanningProviderTest {
             replay(ci);
             String longReason = Generators.letterStrings(300, 320).next();
 
-            var dismissal = provider.transmit(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
+            var dismissal = answer(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
                     longReason);
 
             assertAll("the bounded comment",
@@ -1304,19 +1326,43 @@ class GitHubCodeScanningProviderTest {
         }
 
         @Test
-        @DisplayName("answers the analysis finding source key and delegates respond to transmit")
-        void respondDelegatesAndKeyIsTheAnalysisKey() {
+        @DisplayName("answers the analysis finding source key and returns the transmission from respond")
+        void respondReturnsTransmissionAndKeyIsTheAnalysisKey() {
             onJson(instancesTarget(101), 200, fixture("alert-101-instances.json"));
             primeDismissal(101, 200);
             replay(ci);
 
-            provider.respond(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
+            var transmission = provider.respond(finding(101, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
                     Generators.letterStrings(5, 20).next());
 
             assertAll("the responder contract",
                     () -> assertEquals(FindingSourceKey.analysis(GitHubCodeScanningProvider.PROVIDER_ID), provider.key(),
                             "the responder key is the analysis finding source key"),
-                    () -> assertEquals(1, patchRequests.size(), "respond delegates to the dismissal"),
+                    () -> assertEquals(TransmitOutcome.SENT, transmission.outcome(),
+                            "respond returns the sent transmission outcome"),
+                    () -> assertNull(transmission.reason(), "a sent transmission carries no reason"),
+                    () -> assertEquals(1, patchRequests.size(), "respond sends the dismissal"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("the registry path returns the refusal of an alert off the pull request")
+        void registryPathReturnsRefusal() {
+            onJson(instancesTarget(201), 200, instancesOf(new String[]{MERGE_REF, BASE_REF}));
+            replay(ci);
+            var registry = new FindingRegistry(List.of(), List.of(provider));
+            var responder = registry.responder(provider.key())
+                    .orElseThrow(() -> new AssertionError("the provider is registered under its key"));
+
+            var transmission = responder.respond(finding(201, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
+                    Generators.letterStrings(5, 20).next());
+
+            assertAll("the registry refusal",
+                    () -> assertEquals(TransmitOutcome.NOT_SENT, transmission.outcome(),
+                            "the registry path returns the not-sent outcome"),
+                    () -> assertEquals(TransmitReason.BELONGS_TO_OTHER_PR, transmission.reason(),
+                            "the registry path names the refusal reason"),
+                    () -> assertTrue(patchRequests.isEmpty(), "no dismissal request is sent"),
                     () -> verify(ci));
         }
     }

@@ -4831,6 +4831,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingSourceKey.jav
 link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingSourceKind.java[FindingSourceKind],
 link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingSource.java[FindingSource],
 link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingResponder.java[FindingResponder],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/Transmission.java[Transmission],
 link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingRegistry.java[FindingRegistry],
 link:../pm-core/src/main/java/de/planmarshall/core/analysis/CodeAnalysisProvider.java[CodeAnalysisProvider],
 link:../pm-core/src/main/java/de/planmarshall/core/analysis/AnalysisCallResult.java[AnalysisCallResult],
@@ -4863,6 +4864,7 @@ Documentation (the CI contract): link:../pm-providers/pm-provider-ci/doc/develop
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/009-the-pull-request-split-is-closed-by-types.adoc[ADR provider-ci/009]
 
 Verified by (the findings and code-analysis contracts): link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingTest.java[FindingTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/TransmissionTest.java[TransmissionTest],
 link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingScopeTest.java[FindingScopeTest],
 link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingSourceKeyTest.java[FindingSourceKeyTest],
 link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingsContractTest.java[FindingsContractTest],
@@ -6118,7 +6120,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/findings/ReviewBotCatalogue.j
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewBotRemedyTest.java[ReviewBotRemedyTest],
 link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewBotCatalogueTest.java[ReviewBotCatalogueTest]
 Documentation: link:../pm-core/doc/developer/core-findings.adoc[The Findings Contract Developer Guide],
-link:../pm-core/doc/adr/core-findings/007-the-full-verb-is-selected-only-as-the-no-new-commits-remedy.adoc[ADR core-findings/007]
+link:../pm-core/doc/adr/core-findings/008-the-full-verb-is-selected-only-as-the-no-new-commits-remedy.adoc[ADR core-findings/008]
 
 == link:../../plan-marshall-documentation/doc/requirements/16-model-work.adoc[Model Work]
 

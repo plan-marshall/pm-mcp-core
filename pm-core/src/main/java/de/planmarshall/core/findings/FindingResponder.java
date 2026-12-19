@@ -24,9 +24,13 @@ public interface FindingResponder {
     FindingSourceKey key();
 
     /**
+     * Answers the finding on its provider and reports how the answer was transmitted. A refused transmission is a
+     * value of the returned {@link Transmission}, never silence and never an exception.
+     *
      * @param finding     the finding to answer
      * @param disposition the disposition of triage
      * @param reason      why the finding got this disposition
+     * @return the outcome of the transmission and, where it did not fully succeed, its closed reason
      */
-    void respond(Finding finding, Disposition disposition, String reason);
+    Transmission respond(Finding finding, Disposition disposition, String reason);
 }

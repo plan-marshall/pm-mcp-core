@@ -1,4 +1,4 @@
-= ADR core-findings 007: A Bot's Full Trigger Verb Is Selected Only as the No-New-Commits Remedy
+= ADR core-findings 008: A Bot's Full Trigger Verb Is Selected Only as the No-New-Commits Remedy
 :nofooter:
 
 == Status
