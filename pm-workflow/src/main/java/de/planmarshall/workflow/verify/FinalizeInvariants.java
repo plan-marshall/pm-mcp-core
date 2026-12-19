@@ -177,7 +177,7 @@ final class FinalizeInvariants {
      */
     private static void reportSelfPushes(Context context) {
         for (var state : context.states()) {
-            if (CompiledInvariants.GIT_UNIT.equals(context.ownerOf(state.id()).orElse(""))) {
+            if (CompiledInvariants.GIT_UNIT.equals(context.ownerOf(state).orElse(""))) {
                 continue;
             }
             if (Context.primitiveId(state).filter(PUSH_PRIMITIVES::contains).isPresent()) {
@@ -223,7 +223,7 @@ final class FinalizeInvariants {
     }
 
     private static boolean afterPullRequest(Context context, StateNode state) {
-        return context.state(CREATE_PR).isPresent() && context.dominates(CREATE_PR, state.id());
+        return context.state(CREATE_PR).isPresent() && context.dominates(CREATE_PR, state);
     }
 
     private static boolean isCommitCall(StateNode state) {
@@ -254,7 +254,7 @@ final class FinalizeInvariants {
         for (var state : context.states()) {
             var merges = !ARCHIVE_PLAN.equals(state.id()) && !MERGE_GATE.equals(state.id())
                     && !Context.transitionsOn(state, MERGED).isEmpty();
-            if (merges && (gate.isEmpty() || !context.dominates(MERGE_GATE, state.id()))) {
+            if (merges && (gate.isEmpty() || !context.dominates(MERGE_GATE, state))) {
                 context.reportState(id, state, "a path reaches the merge in '%s' without passing '%s'"
                         .formatted(state.id(), MERGE_GATE));
             }
@@ -273,7 +273,7 @@ final class FinalizeInvariants {
                         .formatted(transition.outcomeName(), source.id(), BRANCH_CLEANUP));
             }
             var lateCall = source.behavior() instanceof StateBehavior.SubWorkflowCall
-                    && context.ownerOf(source.id()).flatMap(Phase::ofUnit)
+                    && context.ownerOf(source).flatMap(Phase::ofUnit)
                     .filter(phase -> phase == Phase.EXECUTE || phase == Phase.FINALIZE).isPresent();
             if (lateCall && CompiledInvariants.STEPPED_OUT.equals(transition.outcomeName())
                     && !CompiledInvariants.HAND_BACK.equals(transition.targetStateId())
@@ -310,6 +310,6 @@ final class FinalizeInvariants {
             OutcomeTransition transition) {
         return ARCHIVE_PLAN.equals(source.id()) || context.returnsThrough(source, transition, ARCHIVE_PLAN)
                 || (!(source.behavior() instanceof StateBehavior.SubWorkflowCall)
-                && context.dominates(ARCHIVE_PLAN, source.id()));
+                && context.dominates(ARCHIVE_PLAN, source));
     }
 }

@@ -251,12 +251,14 @@ class DefaultPlanUnitTest {
     private static List<String> walk(Map<String, WorkflowDefinition> units, String lane) {
         var expansion = CallGraphExpansion.of(units.get("plan"), units);
         var entered = new ArrayList<String>();
-        var stack = new ArrayDeque<StateNode>();
+        var stack = new ArrayDeque<Frame>();
         var visited = new HashSet<String>();
-        var current = expansion.units().get("plan").startState();
+        var unitId = "plan";
+        var current = CallGraphExpansion.key(unitId, expansion.units().get("plan").startState());
         for (var step = 0; step < MAX_WALK; step++) {
-            var state = expansion.states().get(current);
-            var frame = stack.stream().map(StateNode::id).collect(Collectors.joining("/"));
+            var state = expansion.stateByKey(current).orElseThrow();
+            var frame = stack.stream().map(entry -> entry.unitId() + ":" + entry.state().id())
+                    .collect(Collectors.joining("/"));
             visited.add(frame + ">" + current);
             if (state.behavior() instanceof StateBehavior.SubWorkflowCall call) {
                 var callee = expansion.units().get(call.subWorkflowId());
@@ -265,27 +267,37 @@ class DefaultPlanUnitTest {
                 if (Phase.ofUnit(callee.id()).isPresent()) {
                     entered.add(callee.id() + "@" + entry);
                 }
-                stack.push(state);
-                current = callee.entryBindings().get(entry).stateId();
+                stack.push(new Frame(state, unitId));
+                unitId = callee.id();
+                current = CallGraphExpansion.key(unitId, callee.entryBindings().get(entry).stateId());
             } else if (state.terminalOutcome() instanceof TerminalOutcome terminal) {
                 if (stack.isEmpty()) {
                     return entered;
                 }
+                var caller = stack.pop();
                 var outcome = terminal.id();
-                current = UnitGraph.allTransitions(stack.pop().behavior()).stream()
+                unitId = caller.unitId();
+                current = CallGraphExpansion.key(unitId, UnitGraph.allTransitions(caller.state().behavior()).stream()
                         .filter(transition -> outcome.equals(transition.outcomeName())).findFirst().orElseThrow()
-                        .targetStateId();
+                        .targetStateId());
             } else {
                 var allowed = UnitGraph.allTransitions(state.behavior()).stream()
                         .filter(transition -> "init.ready".equals(state.id())
                                 ? lane.equals(transition.outcomeName())
                                 : !NOT_DELIVERING.contains(transition.outcomeName()))
                         .toList();
-                current = allowed.stream().filter(transition -> !visited.contains(frame + ">"
-                        + transition.targetStateId())).findFirst().orElse(allowed.getFirst()).targetStateId();
+                var targetUnit = unitId;
+                current = allowed.stream().map(transition -> CallGraphExpansion.key(targetUnit,
+                                transition.targetStateId()))
+                        .filter(next -> !visited.contains(frame + ">" + next)).findFirst()
+                        .orElseGet(() -> CallGraphExpansion.key(targetUnit, allowed.getFirst().targetStateId()));
             }
         }
         throw new IllegalStateException("the walk of lane " + lane + " did not end");
+    }
+
+    /** One call frame of the walk: the call state and the unit that declares it. */
+    private record Frame(StateNode state, String unitId) {
     }
 
     @Test

@@ -113,12 +113,12 @@ final class ExecuteInvariants {
 
     private static void worktree(Context context) {
         var id = InvariantId.INV_EXEC_1;
-        var unguarded = Context.avoiding(context.graph(), context.unit().startingStates(), WORKTREE_INITS);
-        var referenceUnguarded = Context.avoiding(context.referenceGraph(), context.reference().startingStates(),
-                WORKTREE_INITS);
+        var unguarded = context.avoidingFrom(context.unit().startingStates(), WORKTREE_INITS);
+        var referenceUnguarded = context.referenceAvoidingFrom(context.reference().startingStates(), WORKTREE_INITS);
         for (var state : context.states()) {
-            if (WORKTREE_INITS.contains(state.id()) || !unguarded.contains(state.id())
-                    || referenceUnguarded.contains(state.id())) {
+            var key = context.keyOf(state);
+            if (WORKTREE_INITS.contains(state.id()) || !unguarded.contains(key)
+                    || referenceUnguarded.contains(key)) {
                 continue;
             }
             if (context.inPhase(state, CompiledInvariants.PHASE_EXECUTE) && needsWorktree(state)) {
@@ -133,7 +133,7 @@ final class ExecuteInvariants {
             if (!LOOP_BACK_OUTLINE.equals(edge.transition().outcomeName())) {
                 continue;
             }
-            var intoOutline = context.state(edge.transition().targetStateId())
+            var intoOutline = context.targetOf(edge)
                     .filter(target -> context.inPhase(target, PHASE_OUTLINE)).isPresent();
             if (!intoOutline) {
                 context.reportTransition(id, edge.source(), edge.transition(),
@@ -161,7 +161,7 @@ final class ExecuteInvariants {
     private static void footprintAndExit(Context context) {
         var id = InvariantId.INV_EXEC_2;
         for (var state : context.states()) {
-            if (CompiledInvariants.GIT_UNIT.equals(context.ownerOf(state.id()).orElse(""))) {
+            if (CompiledInvariants.GIT_UNIT.equals(context.ownerOf(state).orElse(""))) {
                 continue;
             }
             if (Context.primitiveId(state).filter(COMMIT_PRIMITIVE::equals).isPresent()) {
@@ -179,7 +179,7 @@ final class ExecuteInvariants {
         for (var edge : context.allEdges()) {
             var source = edge.source();
             var transition = edge.transition();
-            var target = context.state(transition.targetStateId());
+            var target = context.targetOf(edge);
             var entersPhaseSix = !AFTER_PHASE_FIVE.contains(context.phaseOf(source).orElse(""))
                     && target.filter(state -> context.inPhase(state, CompiledInvariants.PHASE_FINALIZE))
                     .isPresent();

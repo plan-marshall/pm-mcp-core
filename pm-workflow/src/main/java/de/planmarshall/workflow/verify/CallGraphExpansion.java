@@ -13,13 +13,13 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import de.planmarshall.workflow.ast.OutcomeTransition;
 import de.planmarshall.workflow.ast.Phase;
@@ -40,6 +40,12 @@ import de.planmarshall.workflow.ast.WorkflowDefinition;
  * therefore decided over the union of the call paths, which is the conservative direction for a guarantee: a refactor
  * that opens a bypass on one call path is still seen.
  * <p>
+ * A state is keyed by its unit and its local state id ({@code <unit>/<state>}): the specification defines states of two
+ * units with the same local id by design (the plan unit calls {@code phase-6-finalize} at its entry {@code hand_back}
+ * in a call state {@code finalize.hand-back}, and the phase unit declares a state of that name), so a bare state id
+ * would merge two states of different units. The local id stays the diagnostic id of the state node and of every
+ * violation; the qualified key names the unit and the state of every graph edge.
+ * <p>
  * The phase of a state is the phase of the unit that declares it; a unit that is no phase sub-workflow itself — the land
  * lane, a remediation unit, a chat — carries the phase of the first frame that calls it, so every sub-workflow called
  * within a phase reports that phase and no unit and no state declares a phase of its own.
@@ -48,23 +54,60 @@ import de.planmarshall.workflow.ast.WorkflowDefinition;
  */
 final class CallGraphExpansion {
 
+    /** The separator between a unit id and a local state id in a qualified key. */
+    static final String KEY_SEPARATOR = "/";
+
     private final Map<String, WorkflowDefinition> units;
 
     private final Map<String, StateNode> states;
 
     private final Map<String, String> owners;
 
+    private final Map<String, StateNode> firstByLocal;
+
+    private final Map<StateNode, String> keysByNode;
+
     private final Map<String, Phase> phases;
 
     private final UnitGraph graph;
 
     private CallGraphExpansion(Map<String, WorkflowDefinition> units, Map<String, StateNode> states,
-            Map<String, String> owners, Map<String, Phase> phases, UnitGraph graph) {
+            Map<String, String> owners, Map<String, StateNode> firstByLocal, Map<StateNode, String> keysByNode,
+            Map<String, Phase> phases, UnitGraph graph) {
         this.units = units;
         this.states = states;
         this.owners = owners;
+        this.firstByLocal = firstByLocal;
+        this.keysByNode = keysByNode;
         this.phases = phases;
         this.graph = graph;
+    }
+
+    /**
+     * @param unitId  the identifier of a unit
+     * @param stateId the local identifier of a state
+     * @return the qualified key of the state in the expansion
+     */
+    static String key(String unitId, String stateId) {
+        return unitId + KEY_SEPARATOR + stateId;
+    }
+
+    /**
+     * @param key the key to split
+     * @return the local state id of the key
+     */
+    static String localId(String key) {
+        var separator = key.lastIndexOf(KEY_SEPARATOR);
+        return separator < 0 ? key : key.substring(separator + 1);
+    }
+
+    /**
+     * @param key a qualified key
+     * @return the identifier of the unit of the key
+     */
+    static String unitOfKey(String key) {
+        var separator = key.indexOf(KEY_SEPARATOR);
+        return separator < 0 ? "" : key.substring(0, separator);
     }
 
     /**
@@ -75,10 +118,16 @@ final class CallGraphExpansion {
      * @return the expansion that holds only the unit's own states
      */
     static CallGraphExpansion single(WorkflowDefinition unit) {
-        return new CallGraphExpansion(Map.of(unit.id(), unit), unit.states(),
-                unit.states().keySet().stream().collect(Collectors.toMap(id -> id, id -> unit.id(),
-                        (left, right) -> left, LinkedHashMap::new)),
-                carriedPhases(unit, Map.of(unit.id(), unit)), UnitGraph.of(unit));
+        var units = Map.<String, WorkflowDefinition>of(unit.id(), unit);
+        var states = new LinkedHashMap<String, StateNode>();
+        var owners = new LinkedHashMap<String, String>();
+        var firstByLocal = new LinkedHashMap<String, StateNode>();
+        var keysByNode = new IdentityHashMap<StateNode, String>();
+        collect(states, owners, firstByLocal, keysByNode, units);
+        return new CallGraphExpansion(Collections.unmodifiableMap(new LinkedHashMap<>(units)),
+                Collections.unmodifiableMap(states), Collections.unmodifiableMap(owners),
+                Collections.unmodifiableMap(firstByLocal), Collections.unmodifiableMap(keysByNode),
+                Collections.unmodifiableMap(carriedPhases(unit, units)), graph(units));
     }
 
     /**
@@ -92,9 +141,12 @@ final class CallGraphExpansion {
         var units = reachableUnits(root, callable);
         var states = new LinkedHashMap<String, StateNode>();
         var owners = new LinkedHashMap<String, String>();
-        collect(states, owners, units);
+        var firstByLocal = new LinkedHashMap<String, StateNode>();
+        var keysByNode = new IdentityHashMap<StateNode, String>();
+        collect(states, owners, firstByLocal, keysByNode, units);
         return new CallGraphExpansion(Collections.unmodifiableMap(units), Collections.unmodifiableMap(states),
-                Collections.unmodifiableMap(owners), Collections.unmodifiableMap(carriedPhases(root, units)),
+                Collections.unmodifiableMap(owners), Collections.unmodifiableMap(firstByLocal),
+                Collections.unmodifiableMap(keysByNode), Collections.unmodifiableMap(carriedPhases(root, units)),
                 graph(units));
     }
 
@@ -126,11 +178,15 @@ final class CallGraphExpansion {
     }
 
     private static void collect(Map<String, StateNode> states, Map<String, String> owners,
+            Map<String, StateNode> firstByLocal, Map<StateNode, String> keysByNode,
             Map<String, WorkflowDefinition> units) {
         for (var definition : units.values()) {
             for (var state : definition.states().values()) {
-                if (states.putIfAbsent(state.id(), state) == null) {
-                    owners.put(state.id(), definition.id());
+                var key = key(definition.id(), state.id());
+                if (states.putIfAbsent(key, state) == null) {
+                    owners.put(key, definition.id());
+                    firstByLocal.putIfAbsent(state.id(), state);
+                    keysByNode.put(state, key);
                 }
             }
         }
@@ -144,17 +200,75 @@ final class CallGraphExpansion {
     }
 
     /**
-     * @return every state of the expansion by identifier, the root's states first
+     * @return every state of the expansion by qualified key, the root's states first
      */
     Map<String, StateNode> states() {
         return states;
     }
 
     /**
-     * @return the identifier of the unit that declares each state
+     * @return the identifier of the unit that declares each state, by qualified key
      */
     Map<String, String> owners() {
         return owners;
+    }
+
+    /**
+     * @return the states by their local id, the root's state first where two units declare one id
+     */
+    Map<String, StateNode> firstByLocal() {
+        return firstByLocal;
+    }
+
+    /**
+     * @param state a state of the expansion
+     * @return its qualified key; empty when the node is no state of this expansion
+     */
+    Optional<String> keyOf(StateNode state) {
+        return Optional.ofNullable(keysByNode.get(state));
+    }
+
+    /**
+     * @param stateId the local identifier of a state
+     * @return the qualified key of the first state with that local id in the expansion; empty when none declares it
+     */
+    Optional<String> keyOfLocal(String stateId) {
+        return Optional.ofNullable(firstByLocal.get(stateId)).flatMap(this::keyOf);
+    }
+
+    /**
+     * @param unitId  the unit identifier
+     * @param stateId the local state id
+     * @return the qualified key when the unit declares the state
+     */
+    Optional<String> keyIn(String unitId, String stateId) {
+        var definition = units.get(unitId);
+        return definition != null && definition.states().containsKey(stateId) ? Optional.of(key(unitId, stateId))
+                : Optional.empty();
+    }
+
+    /**
+     * @param key the qualified key
+     * @return the state, when the expansion declares it
+     */
+    Optional<StateNode> stateByKey(String key) {
+        return Optional.ofNullable(states.get(key));
+    }
+
+    /**
+     * @param stateId the local identifier of a state
+     * @return the first state of the expansion with that local id
+     */
+    Optional<StateNode> stateByLocal(String stateId) {
+        return Optional.ofNullable(firstByLocal.get(stateId));
+    }
+
+    /**
+     * @param key the qualified key
+     * @return the unit that declares the state; empty for an unknown key
+     */
+    Optional<String> ownerOfKey(String key) {
+        return Optional.ofNullable(owners.get(key));
     }
 
     /**
@@ -166,7 +280,7 @@ final class CallGraphExpansion {
 
     /**
      * @return the graph of the expansion: the call edges lead into the callee's entry, and a terminal of the callee
-     *         returns to the caller's transitions of its outcome
+     *         returns to the caller's transitions of its outcome; every node is keyed by its qualified key
      */
     UnitGraph graph() {
         return graph;
@@ -223,18 +337,19 @@ final class CallGraphExpansion {
     }
 
     /**
-     * Seeds every state of the expansion with the targets of its own transitions.
+     * Seeds every state of the expansion with the targets of its own transitions, both keyed by unit and state.
      */
     private static void seedEdges(Map<String, Set<String>> successors, Map<String, Set<String>> predecessors,
             Map<String, WorkflowDefinition> units) {
         for (var definition : units.values()) {
             for (var state : definition.states().values()) {
+                var key = key(definition.id(), state.id());
                 var targets = new LinkedHashSet<String>();
-                predecessors.computeIfAbsent(state.id(), id -> new LinkedHashSet<>());
+                predecessors.computeIfAbsent(key, id -> new LinkedHashSet<>());
                 for (var transition : UnitGraph.allTransitions(state.behavior())) {
-                    targets.add(transition.targetStateId());
+                    targets.add(key(definition.id(), transition.targetStateId()));
                 }
-                successors.put(state.id(), targets);
+                successors.put(key, targets);
             }
         }
     }
@@ -249,11 +364,12 @@ final class CallGraphExpansion {
                 if (state.behavior() instanceof StateBehavior.SubWorkflowCall call) {
                     var callee = units.get(call.subWorkflowId());
                     if (callee != null) {
+                        var callKey = key(definition.id(), state.id());
                         entered(callee, call).ifPresent(entry -> {
-                            successors.get(state.id()).clear();
-                            successors.get(state.id()).add(entry);
+                            successors.get(callKey).clear();
+                            successors.get(callKey).add(key(callee.id(), entry));
                         });
-                        returnEdges(units, state, callee, successors);
+                        returnEdges(units, callee, successors);
                     }
                 }
             }
@@ -280,47 +396,51 @@ final class CallGraphExpansion {
     /**
      * Routes every terminal of the callee back to the targets the calling states route its outcome to.
      */
-    private static void returnEdges(Map<String, WorkflowDefinition> units, StateNode caller,
-            WorkflowDefinition callee, Map<String, Set<String>> successors) {
+    private static void returnEdges(Map<String, WorkflowDefinition> units, WorkflowDefinition callee,
+            Map<String, Set<String>> successors) {
         var callSites = callSites(units, callee.id());
         if (callSites.isEmpty()) {
             return;
         }
         for (var terminal : callee.states().values()) {
-            routeTerminal(terminal, callSites, successors);
-        }
-        for (var transition : UnitGraph.allTransitions(caller.behavior())) {
-            successors.computeIfAbsent(transition.targetStateId(), id -> new LinkedHashSet<>());
+            routeTerminal(terminal, callee.id(), callSites, successors);
         }
     }
 
     /**
-     * @return every state of the expansion that calls the given unit, in declaration order
+     * @return every state of the expansion that calls the given unit, with the unit that declares it
      */
-    private static List<StateNode> callSites(Map<String, WorkflowDefinition> units, String calleeId) {
+    private static List<CallSite> callSites(Map<String, WorkflowDefinition> units, String calleeId) {
         return units.values().stream()
-                .flatMap(definition -> definition.states().values().stream())
-                .filter(state -> state.behavior() instanceof StateBehavior.SubWorkflowCall site
-                        && calleeId.equals(site.subWorkflowId()))
+                .flatMap(definition -> definition.states().values().stream()
+                        .filter(state -> state.behavior() instanceof StateBehavior.SubWorkflowCall site
+                                && calleeId.equals(site.subWorkflowId()))
+                        .map(state -> new CallSite(definition.id(), state)))
                 .toList();
     }
 
     /**
      * Adds to a terminal of the callee an edge into every target the call sites route its outcome to.
      */
-    private static void routeTerminal(StateNode terminal, List<StateNode> callSites,
+    private static void routeTerminal(StateNode terminal, String calleeId, List<CallSite> callSites,
             Map<String, Set<String>> successors) {
         var outcome = terminal.terminalOutcome();
         if (outcome == null) {
             return;
         }
+        var terminalKey = key(calleeId, terminal.id());
+        successors.computeIfAbsent(terminalKey, id -> new LinkedHashSet<>());
         for (var site : callSites) {
-            for (var transition : UnitGraph.allTransitions(site.behavior())) {
+            for (var transition : UnitGraph.allTransitions(site.state().behavior())) {
                 if (outcome.id().equals(transition.outcomeName())) {
-                    successors.get(terminal.id()).add(transition.targetStateId());
+                    successors.get(terminalKey).add(key(site.unitId(), transition.targetStateId()));
                 }
             }
         }
+    }
+
+    /** One call site: the unit that declares the call state and the call state. */
+    private record CallSite(String unitId, StateNode state) {
     }
 
     /**
@@ -346,33 +466,26 @@ final class CallGraphExpansion {
     }
 
     /**
-     * @return the transitions of the expansion, each with its source state
+     * @return the transitions of the expansion, each with its source state and the qualified keys of source and target
      */
     List<CompiledInvariants.Edge> edges() {
         var edges = new ArrayList<CompiledInvariants.Edge>();
-        for (var state : states.values()) {
+        for (var entry : states.entrySet()) {
+            var state = entry.getValue();
+            var owner = owners.get(entry.getKey());
             for (var transition : UnitGraph.allTransitions(state.behavior())) {
-                edges.add(new CompiledInvariants.Edge(state, transition));
+                edges.add(new CompiledInvariants.Edge(state, transition, entry.getKey(),
+                        key(owner, transition.targetStateId())));
             }
         }
         return edges;
     }
 
     /**
-     * @return {@code true} when the expansion has a transition from the source on the outcome into the target
+     * @return the transitions the expansion has from the state at the source key, in declaration order
      */
-    boolean hasTransition(String source, String outcome, String target) {
-        var state = states.get(source);
-        return state != null && UnitGraph.allTransitions(state.behavior()).stream()
-                .anyMatch(transition -> outcome.equals(transition.outcomeName())
-                        && target.equals(transition.targetStateId()));
-    }
-
-    /**
-     * @return the transitions the expansion has from the source, in declaration order
-     */
-    static List<OutcomeTransition> transitionsOf(Map<String, StateNode> states, String source) {
-        var state = states.get(source);
+    static List<OutcomeTransition> transitionsOf(Map<String, StateNode> states, String sourceKey) {
+        var state = states.get(sourceKey);
         return state == null ? List.of() : UnitGraph.allTransitions(state.behavior());
     }
 }

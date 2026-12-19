@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.verify;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -112,31 +113,41 @@ final class RefineInvariants {
         var graph = reference ? context.referenceGraph() : context.graph();
         var reached = reachedRefineStates(context, reference, states, refineEntries(context, reference, states), graph,
                 required);
-        return reached.values().stream()
-                .flatMap(source -> Context.transitions(source).stream().map(transition -> new Edge(source, transition)))
-                .filter(edge -> {
-                    var target = states.get(edge.transition().targetStateId());
-                    return target != null && Context.isTerminal(target) && !FALLBACKS.contains(target.id());
-                })
-                .toList();
+        var edges = new ArrayList<Edge>();
+        for (var entry : reached.entrySet()) {
+            var sourceKey = entry.getKey();
+            var source = entry.getValue();
+            var owner = CallGraphExpansion.unitOfKey(sourceKey);
+            for (var transition : Context.transitions(source)) {
+                var targetKey = CallGraphExpansion.key(owner, transition.targetStateId());
+                var target = states.get(targetKey);
+                if (target != null && Context.isTerminal(target) && !FALLBACKS.contains(target.id())) {
+                    edges.add(new Edge(source, transition, sourceKey, targetKey));
+                }
+            }
+        }
+        return edges;
     }
 
     /**
-     * @return the refine states a path enters the phase at: each starting state of the unit or of the reference (its
-     *         start state or an entry-bound state) that is a refine state, then every refine state a transition from
-     *         outside the phase targets, in declaration order
+     * @return the qualified keys of the refine states a path enters the phase at: each starting state of the unit or
+     *         of the reference (its start state or an entry-bound state) that is a refine state, then every refine
+     *         state a transition from outside the phase targets, in declaration order
      */
     private static Set<String> refineEntries(Context context, boolean reference, Map<String, StateNode> states) {
         var entries = new LinkedHashSet<String>();
-        var starts = reference ? context.reference().startingStates() : context.unit().startingStates();
-        starts.stream()
-                .filter(start -> isRefine(context, reference, states.get(start)))
-                .forEach(entries::add);
+        var root = reference ? context.reference() : context.unit();
+        for (var start : root.startingStates()) {
+            var key = reference ? context.referenceKeyIn(root.id(), start) : context.keyIn(root.id(), start);
+            if (isRefine(context, reference, states.get(key))) {
+                entries.add(key);
+            }
+        }
         var edges = reference ? context.referenceEdges() : context.allEdges();
         for (var edge : edges) {
-            var target = states.get(edge.transition().targetStateId());
-            if (!isRefine(context, reference, edge.source()) && isRefine(context, reference, target)) {
-                entries.add(target.id());
+            if (!isRefine(context, reference, states.get(edge.sourceKey()))
+                    && isRefine(context, reference, states.get(edge.targetKey()))) {
+                entries.add(edge.targetKey());
             }
         }
         return entries;
@@ -151,13 +162,14 @@ final class RefineInvariants {
             Map<String, StateNode> states, Set<String> entries, UnitGraph graph, String required) {
         var reached = new LinkedHashMap<String, StateNode>();
         var queue = new ArrayDeque<String>();
+        var requiredKey = reference ? context.referenceKeyFor(required) : context.keyFor(required);
         entries.stream()
-                .filter(entry -> !entry.equals(required))
+                .filter(entry -> !entry.equals(requiredKey))
                 .forEach(entry -> visit(reached, queue, entry, states.get(entry)));
         while (!queue.isEmpty()) {
             for (var next : graph.successors(queue.poll())) {
                 var nextState = states.get(next);
-                if (isRefine(context, reference, nextState) && !next.equals(required)) {
+                if (isRefine(context, reference, nextState) && !next.equals(requiredKey)) {
                     visit(reached, queue, next, nextState);
                 }
             }

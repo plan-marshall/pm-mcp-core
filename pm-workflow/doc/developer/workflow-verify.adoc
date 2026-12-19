@@ -320,7 +320,10 @@ The phase invariants apply to the plan unit over the call-resolved graph of the 
 (link:../adr/workflow-verify/033-invariants-over-the-call-resolved-graph.adoc[ADR 033]) and to the phase sub-workflow
 whose states they judge, over that unit's own graph; the others apply to the unit they name.
 `CallGraphExpansion` resolves the graph the engine runs: a call state's transitions become an edge into the callee's
-named entry, and a terminal of the callee returns to the transitions of every call site that routes its outcome.
+named entry, and a terminal of the callee returns to the transitions of every call site that routes its outcome. Every
+state is keyed by its unit and its local state id (`<unit>/<state>`), the local id staying the diagnostic id of the
+node and of every violation: the plan unit's call state `finalize.hand-back` and the finalize phase's real state of
+the same local id are two nodes with their own edges, never one merged state.
 `check` looks up the default unit of the same id; a project unit without one is refused as `INV-GEN-1` at its header.
 Where an invariant says that the unit equals the default unit, or that a state lies on every path, the default unit tells what the project unit must keep: the shared helpers of `CompiledInvariants.Context` compare the two transition graphs.
 `requireDominance` and `requireDominatorsOf` require a state that lies on every path of the default unit into a target to be present in the unit and to lie on every path of the unit into it; `requireNoNewBypass` requires every route around a gate to be a route of the default unit as well.
