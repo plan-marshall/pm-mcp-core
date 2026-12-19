@@ -241,6 +241,21 @@ class EnrichmentFileTest {
         }
 
         @Test
+        @DisplayName("refuses a 1 MiB deeply nested document by Jackson's default nesting limit")
+        void refusesADeeplyNestedDocument(@TempDir Path root) throws Exception {
+            var nested = "[".repeat((int) EnrichmentFile.MAX_BYTES);
+
+            var refusal = refusalOf(root, module(), nested);
+
+            assertAll("The nesting limit answers malformed_document",
+                    () -> assertEquals(EnrichmentFile.Refusal.MALFORMED_DOCUMENT, refusal.rule(),
+                            "The refusal names malformed_document"),
+                    () -> assertTrue(refusal.detail().contains("nesting depth")
+                                    && refusal.detail().contains("1000"),
+                            "The detail names the 1000-level nesting limit: " + refusal.detail()));
+        }
+
+        @Test
         @DisplayName("refuses a file that is not regular")
         void refusesANonRegularFile(@TempDir Path root) throws Exception {
             var module = module();

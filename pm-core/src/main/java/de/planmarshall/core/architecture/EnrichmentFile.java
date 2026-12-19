@@ -59,18 +59,18 @@ import de.planmarshall.core.role.corpus.MalformedJson;
  * <p>
  * The document rules are read from the schema resource at class-load time — the declared properties, their JSON
  * types, {@code const}, {@code enum}, {@code required}, {@code additionalProperties} and nested {@code items} — so a
- * property the schema adds is validated without a code change and the differential test in
- * {@code EnrichmentFileSchemaParityTest} holds the two validators to agreement. The reader adds only what a JSON
- * Schema cannot state here: the stable {@code module_path} subject binding, the file-level refusals, the module-id
- * grammar check and the missing-versus-unknown {@code format_version} distinction.
+ * property the schema adds is validated without a code change for those keywords, and the differential test in
+ * {@code EnrichmentFileSchemaParityTest} holds the two validators to agreement on them. The reader adds only what a
+ * JSON Schema cannot state here: the stable {@code module_path} subject binding, the file-level refusals, the
+ * module-id grammar check and the missing-versus-unknown {@code format_version} distinction.
  * <p>
- * The read is confined and no-follow: the requested path is resolved to its real path and refused when the real path
- * leaves the real project root, and the file is then re-opened from the root through a {@link SecureDirectoryStream}
- * with {@link LinkOption#NOFOLLOW_LINKS} at every component, so a component replaced by a link after the containment
- * check is refused as {@code unreadable_document}. A symbolic link that already exists when the path is resolved is
- * followed by that resolution and read when its target lies inside the root; a filesystem whose directory streams are
- * not secure streams (or whose paths cannot be resolved) refuses the present file as {@code unreadable_document}
- * rather than reading it unbound.
+ * The read is confined: the requested path is resolved to its real path and refused when the real path leaves the real
+ * project root, and a symbolic link that already exists when the path is resolved is followed by that resolution and
+ * read when its target lies inside the root. The file is then re-opened from the canonical root through a
+ * {@link SecureDirectoryStream} with {@link LinkOption#NOFOLLOW_LINKS} at every component, which is the bound against
+ * a component replaced by a link after the containment check; that replacement race is not exercised by a test (the
+ * real path is resolved before the secure open). A filesystem whose directory streams are not secure streams (or whose
+ * paths cannot be resolved) refuses the present file as {@code unreadable_document} rather than reading it unbound.
  * <p>
  * The refusal travels in the {@code modules/{module_id}} query result as a typed member of the module answer, so the
  * module is answered without its enrichment and the caller that reads the answer alone sees why.
