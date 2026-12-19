@@ -61,7 +61,10 @@ public sealed interface ConfinementOutcome permits ConfinementOutcome.Confined, 
         }
     }
 
-    /** Why a path is refused. The reasons are diagnostics; the outcome code is the same for all of them. */
+    /**
+     * Why a path is refused. The reasons are diagnostics; the outcome code is the same for all of them, and no
+     * ordinal of the enumeration is part of the contract.
+     */
     enum Reason {
 
         /** The text is no path of the platform, for example because it contains a NUL character. */

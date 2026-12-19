@@ -30,6 +30,10 @@ public interface AuditSink {
      * @param event the record to append to the audit log
      * @throws UncheckedIOException if the record cannot be appended; a producer of a store mutation keeps its intent
      *                              then and hands the record over again later
+     * @throws RuntimeException     if the append fails in another runtime way; the production implementation opens a
+     *                              {@link LockManager} transaction whose contract allows any runtime exception, and a
+     *                              caller that must not lose its record or its report treats that fault as the same
+     *                              delivery failure
      */
     void append(AuditEvent event);
 }

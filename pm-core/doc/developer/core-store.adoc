@@ -763,8 +763,10 @@ anchors nothing and serves the tests of the chain alone. The implementation of t
 scope (`scope_type` with a type of the audit log, and `scope_id`) carries that scope; every other one is a
 machine-level record without a scope id. The details are kept as given, `transaction_id` included. Each record is
 appended in a transaction of its own that acquires the audit lock; two sinks of one runtime serialize on its
-in-process lock. An append that fails throws `UncheckedIOException`, as the `AuditSink` contract states, and the
-producer of a store mutation keeps its intent.
+in-process lock. An append that fails with `UncheckedIOException` throws it, as the `AuditSink` contract states, and the
+producer of a store mutation keeps its intent; a runtime fault of the lock transaction (`LockManager.openTransaction`
+allows any runtime exception) propagates as that runtime exception, and a caller that must not lose its record or its
+report (the runner's `git_metadata_changed` and survivor audit sites) logs it and continues.
 
 === One Transaction Id per Record
 
@@ -1878,6 +1880,21 @@ same `Unreadable`, carrying its refusal; no exception escapes `locate`. The reso
 reads: it writes nothing and rejects nothing, so the refusal of a mutation on an ended plan stays with the mutating
 call. An id outside the identifier grammar is refused before any path is read; an archived status that exists is read,
 so a corrupt one is `unreadable`, never `archived`.
+
+=== The Archived Findings Reader
+
+`ArchivedFindingsStoreReader` is the `core.spi.ArchivedFindingsReader` adapter over the archive (Phase Workflows §
+Security Audit Calibration, item 5): each `archive/<plan_id>/findings.jsonl` is read through the strict `FindingCodec`
+and the versioned line reader. A missing archive directory is an empty archive, never unreadable. The archive root and
+every plan entry are inspected with no-follow: a linked root or plan entry, a root that is no directory or cannot be
+listed (an `IOException` or `DirectoryIteratorException` of the directory stream), and a plan whose attributes cannot
+be read are named unreadable in the archive read. The findings ledger itself is inspected with no-follow, must be a
+regular file and is bounded to `MAX_LEDGER_BYTES` (16 MiB) before it is read, and the bounded stream is opened
+no-follow; a linked, non-regular, oversized or unreadable ledger, a refused line and a torn tail name the plan and
+contribute no findings (never a partial history). A plan without a ledger contributes an empty finding list. An entry
+outside the plan-id grammar or in the reserved pending-entry form is skipped as no plan. The per-round records of
+`PLAN-CL-41` are not read yet; the reader answers none
+(link:../adr/core-store/131-the-archived-findings-ledger-is-read-link-free-and-bounded.adoc[ADR core-store/131]).
 
 [#_slots_metrics_budgets_ledger]
 == The Model-Slot, Metrics, Learned-Budget and Ledger Stores
@@ -3353,7 +3370,7 @@ keeps the records of its operator writes in the same document, `enrolments/<proj
 (<<_the_enrolment_store>>).
 
 `OwedAuditEvents.deliver` hands the owed records over in their order and stops at the first one the sink refuses with
-`UncheckedIOException`, the failure `AuditSink.append` declares. The intent then keeps what was not handed over, the
+`UncheckedIOException`; any other runtime fault of the sink propagates. The intent then keeps what was not handed over, the
 data outcome is still the one the mutation produced, and the warning `PM_CORE-100` (`AUDIT_RECORD_DEFERRED`) names the
 record, its `transaction_id` and the intent. The next recovery of the scope, or the next repair of the store, hands the
 records over again. A record handed over again carries the same `transaction_id`, by which a reader of the audit log
@@ -4535,17 +4552,21 @@ version and scope), and `markers.json`, the accepted marker kinds. Each has a cl
 schema, accepts every schema-valid numeric spelling of version 1 (`1`, `1.0`, `1e0`), holds nothing for an absent file,
 and refuses an invalid file `config_invalid` naming the file, the closed rule and the detail. The writer serializes
 deterministically, refuses a serialized document above the reader's `MAX_BYTES` before replacing the previous file,
-replaces the file atomically and stays inside the project root (a `.marshall/sanity` directory symlinked outside the root
-is refused, writing nothing); its value types refuse a blank coordinate group/artifact/version or a blank accepted
-marker, so it never writes a document its reader would refuse. Both kinds carry
-`ConfigConsequenceClass.REFUSE_LIFECYCLE`.
+replaces the file atomically and stays inside the project root; its value types refuse a blank coordinate group/artifact/version or a blank accepted
+marker, so it never writes a document its reader would refuse. Both the reader and the writers refuse a symbolic link
+at any component (a linked team file or a linked `.marshall`/`.marshall/sanity` ancestor, inside or outside the root);
+a malformed-document refusal carries no file content, and the baseline writes
+one coordinate per line. Both kinds carry the `ConfigConsequenceClass.REFUSE_LIFECYCLE` label; the label is metadata of
+the kind alone: no lifecycle reader in this repository consumes a `Refused` reading to refuse a lifecycle step yet (the
+consumer is owed to the assembly).
 
 `SanityTeamFilesTest` holds the round trip, the absent file, the schema closure and one refusing fixture per rule of
-each schema, the numeric version spellings, the writer's oversized-document refusal, the size and regularity refusals,
-the symlink outside the project root (reader and writer), the blank value refusals and the consequence class;
-`ConfigConsequenceClassTest` lists both kinds in the population of `PM-WATCH-EXT-43`, and `ConfigFileKindPinTest` pins
-the two new schema files with the module's other schemas. `SanityTeamFiles.Coordinate` is the accepted coordinate and
-`Dependencies`/`Markers` are the typed baselines the sanity steps consume.
+each schema, the numeric version spellings, the size boundary at `MAX_BYTES` and one byte over, the writer's
+oversized-document refusal, the size and regularity refusals, the symlink outside and inside the project root (reader and both writers, including
+linked ancestor directories), the malformed refusal without content, the one-coordinate-per-line baseline, the blank value refusals and
+the consequence label; `ConfigConsequenceClassTest` checks each kind's distinct file and its label, and
+`ConfigFileKindPinTest` pins the two new schema files with the module's other schemas. `SanityTeamFiles.Coordinate` is
+the accepted coordinate and `Dependencies`/`Markers` are the typed baselines the sanity steps consume.
 
 The server writes the team file on the operator's `accept_kind` act with the plan's own commit; the workflow side is
 `DependenciesStep.accepted(listing)` in `pm-workflow`'s `workflow.sanity`.

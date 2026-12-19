@@ -1,0 +1,58 @@
+= ADR workflow-finalize 014: The Removed Guard Fails Closed and Names the Fixing Round
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+The `PLAN-CL-58` landing found four gaps in the removed-guard rule and the security history: an empty or partial
+blame ended in `Unchanged` (failing open); the match took the first earlier finding in plan-id order instead of the
+strongest; a renamed guard could not be expressed with one file path for both blame and filing; and the fix commit of
+the security history came from the first round that carried a finding, not the round that fixed it. The removed-guard
+check is inert in production until `PLAN-CL-41` writes the per-round records.
+
+== Decision
+
+1. *An empty or partial blame is unreadable.* `SecurityGuardRemoved.file` reports `Unreadable` with a reason when the
+   blame returns no lines or does not cover every removed line's number, before reading the archive. The blame
+   adapter owed to `plan-marshall-mcp` maps `BINARY_FILE` to `BlameRead.Unreadable`, never to an empty `Lines`.
+2. *The strongest earlier finding wins.* Among all earlier `security_audit` findings resolved `fixed` whose fix commit
+   added a blamed removed line, `match` chooses the strongest severity (then plan id and finding id), never the first
+   in plan-id order.
+3. *A rename is expressed.* `Candidate` gains an optional `baseFilePath`; `blamePath()` returns it when set and the
+   head `filePath` otherwise. The blame is taken at the base path and the filed finding carries the head path.
+4. *The fixing round names the commit.* `SecurityHistory.fixCommits` and `SecurityGuardRemoved` take the highest
+   round number carrying a finding as the fixing round; the fix commit of that round is used, not the first round
+   that carried it.
+5. *Inertness is stated.* The developer guide states that the removed-guard check (D4) is inert until `PLAN-CL-41`
+   writes the round records; the round-record writer, the filing caller of `calibrate` and the blame adapter have
+   register rows in `doc/plans/owed-outside.adoc`.
+
+`SecurityGuardRemovedTest` covers the empty and partial blame, the strongest finding and the rename including the
+blame path and head path; `SecurityHistoryTest` covers a finding carried by two rounds. Production is unaffected
+until the round records exist.
+
+== Alternatives Considered
+
+1. *Treating an empty blame as `Unchanged`.* _Rejected_: a broken or binary-file adapter would then fail open,
+   silently returning the candidate to `review-code`.
+2. *Turning the base path into a second `Candidate`.* _Rejected_: the surfacer reports one candidate at one head; an
+   optional base path states the rename without changing the filed path.
+
+== Consequences
+
+* A broken blame produces an explicit unreadable report instead of letting the guard pass as unchanged.
+* A renamed guard is blamed at the path that existed at the base and filed at the path at the head.
+* The history names the commit of the round that fixed the finding.
+
+== Source
+
+* The plan `PLAN-CL-96` (`cl-96-finalize-prune-and-mutation-completion`), deliverable 6(b), (c)
+* The landing `PLAN-CL-58`, deliverables 3 and 4
+* link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#security-audit-calibration[Phase Workflows § Security Audit Calibration]

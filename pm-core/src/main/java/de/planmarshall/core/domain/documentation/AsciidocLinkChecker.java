@@ -9,12 +9,9 @@
  */
 package de.planmarshall.core.domain.documentation;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -41,6 +38,7 @@ import de.planmarshall.core.store.ConfinementOutcome.Reason;
 import de.planmarshall.core.store.ConfinementOutcome.Rejected;
 import de.planmarshall.core.store.PathConfinement;
 import de.planmarshall.core.store.PathConfinement.CanonicalizationFailure;
+import de.planmarshall.core.store.PathConfinement.Classification;
 import de.planmarshall.core.store.WorkspaceRoots;
 
 /**
@@ -57,10 +55,14 @@ import de.planmarshall.core.store.WorkspaceRoots;
  * {@link BoundedDocumentRead} confined by {@code PathConfinement}, never through a path check of this class. A target
  * refused because it lies outside the roots, or a denied filesystem probe outside the roots, is reported as the
  * warning {@code asciidoc.target-outside-roots} and never opened or existence-checked after the refusal — a file target
- * of {@code xref:} or {@code <<file.adoc#id>>} refused the same way is that warning too, its anchor not checked. An
+ * of {@code xref:} or {@code <<file.adoc#id>>} refused the same way is that warning too, its anchor not checked. The
+ * roots classification of a refused path is read from {@code PathConfinement.Detailed.classification()} with no
+ * second walk here. An
  * in-root denied probe is the error {@code asciidoc.target} with its own denied-probe message; a canonicalization
  * failure (a name too long, a symlink loop) names its reason, as an error inside the roots and as the outside-roots
- * warning outside them; an unparseable path or a {@code ..} after a missing component stays the target error. Every
+ * warning outside them; a refused probe or canonicalization failure whose location cannot be classified is the error
+ * {@code asciidoc.target} saying that the refused path has no location, never read as inside the roots; an unparseable
+ * path or a {@code ..} after a missing component stays the target error. Every
  * finding
  * message passes {@link DiagnosticText}, so it is single-line and bounded. The checker starts no process, changes no
  * file and opens no connection; the outbound-call guard {@code OutboundCallsArchTest} of {@code pm-runtime} proves the
@@ -92,9 +94,10 @@ public final class AsciidocLinkChecker {
     private static final Pattern HEADING = Pattern.compile("^={1,6}\\s+(\\S.*)$");
     private static final Pattern INVALID_SECTION_ID = Pattern.compile("[^\\p{L}\\p{M}\\p{N}_\\-. ]");
     private static final Pattern ENTITY_REFERENCE = Pattern.compile(
-            "&(#[xX][\\da-fA-F]+|#\\d+|[a-zA-Z][a-zA-Z\\d]+);");
+            "&(#x[\\da-fA-F]{2,}|#\\d{2,}|[a-zA-Z]+);");
+    private static final String IMAGE_MACRO_PREFIX = "image:";
     private static final String[] INLINE_MACRO_PREFIXES = {"link:", "xref:", "mailto:", "https:", "http:",
-            "ftp:"};
+            "ftp:", IMAGE_MACRO_PREFIX};
     private static final Set<String> URL_MACRO_SCHEMES = Set.of("https:", "http:", "ftp:");
 
     /**
@@ -143,23 +146,30 @@ public final class AsciidocLinkChecker {
     private record AttributeEntry(String name, String value, boolean unset) {
     }
 
+    private enum Location {CONFINED, INSIDE_ROOTS, OUTSIDE_ROOTS, UNLOCATED}
+
     @Builder
-    private record Resolution(@Nullable Path path, @Nullable Reason reason, boolean insideRoots,
+    private record Resolution(@Nullable Path path, @Nullable Reason reason, Location location,
     @Nullable CanonicalizationFailure failure) {
 
         private static Resolution confined(Path path) {
-            return new Resolution(path, null, true, null);
+            return new Resolution(path, null, Location.CONFINED, null);
         }
 
-        private static Resolution rejected(Reason reason, boolean insideRoots,
+        private static Resolution rejected(Reason reason, Location location,
                 @Nullable CanonicalizationFailure failure) {
-            return new Resolution(null, reason, insideRoots, failure);
+            return new Resolution(null, reason, location, failure);
         }
 
         private boolean outsideRoots() {
             return reason == Reason.OUTSIDE_WORKSPACE
-                    || reason == Reason.PROBE_DENIED && !insideRoots
-                    || reason == Reason.CANONICALIZATION_FAILED && !insideRoots;
+                    || reason == Reason.PROBE_DENIED && location == Location.OUTSIDE_ROOTS
+                    || reason == Reason.CANONICALIZATION_FAILED && location == Location.OUTSIDE_ROOTS;
+        }
+
+        private boolean unlocated() {
+            return location == Location.UNLOCATED
+                    && (reason == Reason.PROBE_DENIED || reason == Reason.CANONICALIZATION_FAILED);
         }
     }
 
@@ -222,7 +232,7 @@ public final class AsciidocLinkChecker {
     }
 
     private static Optional<AttributeEntry> parseAttribute(String stripped) {
-        if (!stripped.startsWith(":")) {
+        if (!BlockTracker.isAttributeEntry(stripped)) {
             return Optional.empty();
         }
         var second = stripped.indexOf(':', 1);
@@ -298,18 +308,7 @@ public final class AsciidocLinkChecker {
             return;
         }
         var resolved = resolve(scan, targetDocument);
-        if (resolved.outsideRoots()) {
-            var message = resolved.reason() == Reason.CANONICALIZATION_FAILED
-                    ? "xref target is outside the project roots: " + failurePhrase(resolved.failure())
-                    + namedTarget(token)
-                    : "xref target '" + token + "' is outside the project roots";
-            addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS, message);
-            return;
-        }
-        if (resolved.reason() == Reason.PROBE_DENIED) {
-            addFinding(scan, line, Severity.ERROR, RULE_TARGET,
-                    "xref target cannot be read inside the project root: the filesystem probe was denied"
-                            + namedTarget(token));
+        if (xrefRefusalReported(scan, line, token, resolved)) {
             return;
         }
         var targetPath = resolved.path();
@@ -324,6 +323,30 @@ public final class AsciidocLinkChecker {
         if (!anchor.isEmpty()) {
             checkAnchorDefined(scan, line, targetPath, "'" + targetDocument + "'", anchor);
         }
+    }
+
+    private static boolean xrefRefusalReported(Scan scan, int line, String token, Resolution resolved) {
+        if (resolved.outsideRoots()) {
+            var message = resolved.reason() == Reason.CANONICALIZATION_FAILED
+                    ? "xref target is outside the project roots: " + failurePhrase(resolved.failure())
+                    + namedTarget(token)
+                    : "xref target '" + token + "' is outside the project roots";
+            addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS, message);
+            return true;
+        }
+        if (resolved.unlocated()) {
+            addFinding(scan, line, Severity.ERROR, RULE_TARGET,
+                    "xref target cannot be classified inside or outside the project root: "
+                            + "the refused path has no location" + namedTarget(token));
+            return true;
+        }
+        if (resolved.reason() == Reason.PROBE_DENIED) {
+            addFinding(scan, line, Severity.ERROR, RULE_TARGET,
+                    "xref target cannot be read inside the project root: the filesystem probe was denied"
+                            + namedTarget(token));
+            return true;
+        }
+        return false;
     }
 
     private static void checkAngleReferences(Scan scan, int line, String raw) {
@@ -422,7 +445,7 @@ public final class AsciidocLinkChecker {
         return switch (kind) {
             case KIND_XREF -> "xref:";
             case KIND_LINK -> "link:";
-            case KIND_IMAGE -> "image:";
+            case KIND_IMAGE -> IMAGE_MACRO_PREFIX;
             default -> "include::";
         };
     }
@@ -493,6 +516,10 @@ public final class AsciidocLinkChecker {
                     + namedTarget(token)
                     : kind + TARGET_QUOTED + token + "' is outside the project roots";
             addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS, message);
+        } else if (resolved.unlocated()) {
+            addFinding(scan, line, Severity.ERROR, RULE_TARGET,
+                    kind + " target cannot be classified inside or outside the project root: "
+                            + "the refused path has no location" + namedTarget(token));
         } else if (resolved.reason() == Reason.PROBE_DENIED) {
             addFinding(scan, line, Severity.ERROR, RULE_TARGET,
                     kind + " target cannot be read inside the project root: the filesystem probe was denied"
@@ -582,65 +609,19 @@ public final class AsciidocLinkChecker {
                 return Resolution.confined(path);
             }
             if (detail.outcome() instanceof Rejected(var reason)) {
-                return Resolution.rejected(reason, isInsideRoots(scan.roots(), detail.refusedAt()),
-                        detail.failure());
+                return Resolution.rejected(reason, location(detail.classification()), detail.failure());
             }
-            return Resolution.rejected(Reason.CANONICALIZATION_FAILED, false, null);
+            return Resolution.rejected(Reason.CANONICALIZATION_FAILED, Location.UNLOCATED, null);
         } catch (InvalidPathException _) {
-            return Resolution.rejected(Reason.UNPARSEABLE_PATH, false, null);
+            return Resolution.rejected(Reason.UNPARSEABLE_PATH, Location.UNLOCATED, null);
         }
     }
 
-    private static boolean isInsideRoots(WorkspaceRoots roots, @Nullable Path refusedAt) {
-        if (refusedAt == null) {
-            return true;
+    private static Location location(@Nullable Classification classification) {
+        if (classification == null) {
+            return Location.UNLOCATED;
         }
-        var candidate = canonicalAncestor(refusedAt);
-        if (underRoot(candidate, roots.enrolledRoot())) {
-            return true;
-        }
-        for (var worktree : roots.liveWorktrees()) {
-            if (underRoot(candidate, worktree)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static Path canonicalAncestor(Path path) {
-        var normalized = path.toAbsolutePath().normalize();
-        var existing = normalized;
-        var missing = new ArrayDeque<String>();
-        while (existing != null) {
-            try {
-                if (!Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
-                    missing.push(existing.getFileName().toString());
-                    existing = existing.getParent();
-                    continue;
-                }
-                var canonical = existing.toRealPath();
-                for (var name : missing) {
-                    canonical = canonical.resolve(name);
-                }
-                return canonical;
-            } catch (IOException | InvalidPathException _) {
-                var parent = existing.getParent();
-                if (parent == null) {
-                    return normalized;
-                }
-                missing.push(existing.getFileName().toString());
-                existing = parent;
-            }
-        }
-        return normalized;
-    }
-
-    private static boolean underRoot(Path candidate, Path root) {
-        try {
-            return candidate.startsWith(root.toRealPath());
-        } catch (IOException | InvalidPathException _) {
-            return candidate.startsWith(root.toAbsolutePath().normalize());
-        }
+        return classification.insideRoots() ? Location.INSIDE_ROOTS : Location.OUTSIDE_ROOTS;
     }
 
     private static String stripTargetSuffix(String token) {
@@ -716,24 +697,21 @@ public final class AsciidocLinkChecker {
             var levelZero = isLevelZeroHeading(stripped);
             var documentTitle = levelZero && !state.documentTitleSeen();
             var generatedId = sectionId(title);
-            if (!explicitBlockId && !state.pendingExplicitId() && !documentTitle && !generatedId.isEmpty()) {
-                anchors.add(uniqueSectionId(generatedId, usedIds, nextSuffixes));
+            if (!explicitBlockId && !state.pendingExplicitId() && !documentTitle) {
+                var uniqueId = uniqueSectionId(generatedId, usedIds, nextSuffixes);
+                if (!uniqueId.isEmpty()) {
+                    anchors.add(uniqueId);
+                }
             }
             return new ScanState(false, state.documentTitleSeen() || levelZero);
         }
         if (stripped.isEmpty()) {
             return state;
         }
-        if (isBlockMetadata(stripped)) {
+        if (BlockTracker.isBlockMetadata(stripped)) {
             return new ScanState(state.pendingExplicitId() || explicitBlockId, state.documentTitleSeen());
         }
         return new ScanState(false, state.documentTitleSeen());
-    }
-
-    private static boolean isBlockMetadata(String stripped) {
-        return stripped.startsWith("[") && stripped.endsWith("]")
-                || stripped.length() > 1 && stripped.charAt(0) == '.'
-                && (Character.isLetterOrDigit(stripped.charAt(1)) || stripped.charAt(1) == '_');
     }
 
     private static boolean isLevelZeroHeading(String stripped) {
@@ -797,13 +775,21 @@ public final class AsciidocLinkChecker {
     }
 
     /**
-     * Derives the section id as Asciidoctor does (Asciidoctor {@code Section#generate_id}): HTML tags are stripped,
-     * the common named and numeric entity references are reduced to their character, inline macros of the link, xref,
-     * mailto, http(s) and ftp schemes are reduced to their text, and {@code --} and {@code ...} replacements are
-     * applied; then lower case, every character outside letters, marks ({@code \p{M}}), digits, {@code _}, {@code -},
-     * space and {@code .} removed, space, {@code .} and {@code -} translated to the separator {@code _}, every run of
-     * {@code _} squeezed to one, a trailing {@code _} removed, and the result prefixed with {@code _} only when it is
-     * non-empty and does not already begin with {@code _}; an empty result stays empty.
+     * Derives the section id as Asciidoctor does (Asciidoctor {@code Section#generate_id}) for the recorded pure-title
+     * cases (Asciidoctor 2.0.26, {@code section-ids.tsv}): a named entity reference whose name is letters only
+     * ({@code &amp;}, {@code &eacute;}) is dropped, a numeric character reference of at least two digits in either
+     * the decimal or the lower-case hex
+     * form is dropped (a single-digit reference is left literal and contributes its digits), a reference whose name
+     * contains digits ({@code &abc123;}) stays literal, inline macros of the link, xref, mailto, http(s), ftp and
+     * image schemes are reduced (an image
+     * macro contributes nothing, a label contributes the label), the {@code (C)}, {@code (R)} and {@code (TM)}
+     * replacements and {@code --} and {@code ...} replacements are applied, and angle brackets are not stripped (the
+     * filter removes them and keeps the tag name); then lower case, every character outside letters, marks
+     * ({@code \p{M}}), digits, {@code _}, {@code -}, space and {@code .} removed, space, {@code .} and {@code -}
+     * translated to the separator {@code _}, every run of {@code _} squeezed to one, a trailing {@code _} removed,
+     * and the result prefixed with {@code _} only when it is non-empty and does not already begin with {@code _}; an
+     * empty result stays empty, and a repeated empty title takes the next numeric suffix such as {@code _2}. Inline
+     * footnote macros (whose number is a document-order counter) are outside the verb's scope.
      *
      * @param title the heading title without its markers
      * @return the Asciidoctor section id, or the empty string for an empty title
@@ -822,14 +808,17 @@ public final class AsciidocLinkChecker {
     }
 
     private static String reduceTitle(String title) {
-        var macrosReduced = reduceInlineMacros(stripHtmlTags(title));
+        var macrosReduced = reduceInlineMacros(title);
         var entity = ENTITY_REFERENCE.matcher(macrosReduced);
         var entitiesReduced = new StringBuilder();
         while (entity.find()) {
-            entity.appendReplacement(entitiesReduced, Matcher.quoteReplacement(decodeEntity(entity.group(1))));
+            entity.appendReplacement(entitiesReduced, "");
         }
         entity.appendTail(entitiesReduced);
         return entitiesReduced.toString()
+                .replace("(C)", "\u00A9")
+                .replace("(R)", "\u00AE")
+                .replace("(TM)", "\u2122")
                 .replace(" -- ", "\u2009\u2014\u2009")
                 .replace("--", "\u2014")
                 .replace("...", "\u2026");
@@ -840,36 +829,45 @@ public final class AsciidocLinkChecker {
         var index = 0;
         while (index < text.length()) {
             var match = nextInlineMacro(text, index);
-            if (match == null) {
+            if (match.isEmpty()) {
                 reduced.append(text, index, text.length());
                 break;
             }
-            reduced.append(text, index, match.start());
-            reduced.append(match.replacement());
-            index = match.end();
+            var macro = match.get();
+            reduced.append(text, index, macro.start());
+            reduced.append(macro.replacement());
+            index = macro.end();
         }
         return reduced.toString();
     }
 
-    private static @Nullable InlineMacro nextInlineMacro(String text, int from) {
+    /**
+     * The returned {@code Optional} is allocated once per inline macro found; the wrapper is bounded, so the
+     * allocation is immaterial.
+     *
+     * @param text the title text
+     * @param from the index to start scanning at
+     * @return the next inline macro, or empty when none follows
+     */
+    private static Optional<InlineMacro> nextInlineMacro(String text, int from) {
         var searchFrom = from;
         while (searchFrom < text.length()) {
             var colon = text.indexOf(':', searchFrom);
             if (colon < 0) {
-                return null;
+                return Optional.empty();
             }
             var scan = scanMacroAt(text, colon);
             if (scan.macro() != null) {
-                return scan.macro();
+                return Optional.of(scan.macro());
             }
             searchFrom = scan.nextIndex();
         }
-        return null;
+        return Optional.empty();
     }
 
     private static MacroScan scanMacroAt(String text, int colon) {
         var prefix = prefixEndingAt(text, colon);
-        if (prefix == null || !isMacroBoundary(text, colon + 1 - prefix.length())) {
+        if (prefix.isEmpty() || !isMacroBoundary(text, colon + 1 - prefix.get().length())) {
             return new MacroScan(colon + 1, null);
         }
         var targetStart = colon + 1;
@@ -890,25 +888,36 @@ public final class AsciidocLinkChecker {
         }
         var target = text.substring(targetStart, open);
         var label = text.substring(open + 1, close);
-        return new MacroScan(close + 1, new InlineMacro(colon + 1 - prefix.length(), close + 1,
-                inlineReplacement(prefix, target, label)));
+        return new MacroScan(close + 1, new InlineMacro(colon + 1 - prefix.get().length(), close + 1,
+                inlineReplacement(prefix.get(), target, label)));
     }
 
     private static String inlineReplacement(String prefix, String target, String label) {
+        if (IMAGE_MACRO_PREFIX.equals(prefix)) {
+            return "";
+        }
         if (!label.isEmpty()) {
             return label;
         }
         return URL_MACRO_SCHEMES.contains(prefix) ? prefix + target : target;
     }
 
-    private static @Nullable String prefixEndingAt(String text, int colon) {
+    /**
+     * The returned {@code Optional} is allocated once per scanned colon; the scan is linear and bounded, so the
+     * allocation is immaterial.
+     *
+     * @param text  the title text
+     * @param colon the colon index
+     * @return the inline-macro prefix ending at the colon, or empty when none does
+     */
+    private static Optional<String> prefixEndingAt(String text, int colon) {
         for (var prefix : INLINE_MACRO_PREFIXES) {
             var start = colon + 1 - prefix.length();
             if (start >= 0 && text.startsWith(prefix, start)) {
-                return prefix;
+                return Optional.of(prefix);
             }
         }
-        return null;
+        return Optional.empty();
     }
 
     private static boolean isMacroBoundary(String text, int index) {
@@ -925,61 +934,4 @@ public final class AsciidocLinkChecker {
     private record InlineMacro(int start, int end, String replacement) {
     }
 
-    private static String decodeEntity(String name) {
-        try {
-            if (name.startsWith("#x") || name.startsWith("#X")) {
-                return codePoint(Integer.parseInt(name.substring(2), 16));
-            }
-            if (name.startsWith("#")) {
-                return codePoint(Integer.parseInt(name.substring(1)));
-            }
-        } catch (NumberFormatException _) {
-            return "";
-        }
-        return switch (name) {
-            case "amp" -> "&";
-            case "lt" -> "<";
-            case "gt" -> ">";
-            case "quot" -> "\"";
-            case "apos" -> "'";
-            case "nbsp" -> "\u00A0";
-            default -> "";
-        };
-    }
-
-    private static String codePoint(int value) {
-        return Character.isValidCodePoint(value) ? new String(Character.toChars(value)) : "";
-    }
-
-    private static String stripHtmlTags(String text) {
-        var nextClose = nextClosePositions(text);
-        var stripped = new StringBuilder(text.length());
-        var index = 0;
-        while (index < text.length()) {
-            var character = text.charAt(index);
-            if (character == '<') {
-                var close = nextClose[index];
-                if (close > index + 1) {
-                    index = close + 1;
-                    continue;
-                }
-            }
-            stripped.append(character);
-            index++;
-        }
-        return stripped.toString();
-    }
-
-    private static int[] nextClosePositions(String text) {
-        var positions = new int[text.length() + 1];
-        positions[text.length()] = -1;
-        var next = -1;
-        for (int index = text.length() - 1; index >= 0; index--) {
-            if (text.charAt(index) == '>') {
-                next = index;
-            }
-            positions[index] = next;
-        }
-        return positions;
-    }
 }

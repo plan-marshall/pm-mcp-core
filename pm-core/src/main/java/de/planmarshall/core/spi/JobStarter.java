@@ -97,8 +97,9 @@ public interface JobStarter {
      * <p>
      * The argument map is name to value. A name follows the free parameter name grammar of the Identifier Registry,
      * {@code ^[a-z][a-z0-9_]{0,31}$}; a value is non-empty printable ASCII text of at most {@value #ARGUMENT_VALUE_MAX}
-     * characters. The builder's {@code @Singular} map starts empty when no argument is given; an explicit
-     * {@code null} map is refused by the builder and by the constructor.
+     * characters, so a non-ASCII path cannot be passed as an argument value. The builder's {@code @Singular} map starts
+     * empty when no argument is given; an explicit {@code null} map is refused by the builder and by the constructor. A
+     * duplicate name given through the builder keeps the last value (the builder collects the map).
      *
      * @param scopeId     the identifier of the plan or epic the state belongs to; {@code null} for the workspace scope
      * @param stateId     the identifier of the job state the job is started for
@@ -120,7 +121,8 @@ public interface JobStarter {
          *                                  name or value is {@code null}
          * @throws IllegalArgumentException if the state or primitive identifier is blank, an argument name breaks the
          *                                  free parameter name grammar or an argument value is empty, longer than
-         *                                  {@value #ARGUMENT_VALUE_MAX} or not printable ASCII
+         *                                  {@value #ARGUMENT_VALUE_MAX} or not printable ASCII (so a non-ASCII path is
+         *                                  refused)
          */
         public StartRequest {
             requireNonBlank(stateId, "stateId");

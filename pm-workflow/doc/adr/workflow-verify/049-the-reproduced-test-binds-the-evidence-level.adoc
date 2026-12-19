@@ -1,0 +1,44 @@
+= ADR workflow-verify 049: The Reproduced Test Binds the Evidence Level
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+`SecurityCalibration.effectiveEvidenceLevel` accepted `test_reproduced` when `evidence.ref` named any plan build job
+with a failing test, unrelated to the weakness the finding describes (`PLAN-CL-58` landing, deliverable 1). The
+finding record now carries `security.reproduced_test` (ADR `core-findings/010`), the test identity that reproduces the
+weakness.
+
+== Decision
+
+`SecurityCalibration.effectiveEvidenceLevel` keeps `test_reproduced` only when the cited build job of the plan's run
+failed the test identity in `security.reproduced_test`; otherwise it records `reasoned`, and `securityWith` clears
+`reproduced_test` with the lowered level. The cap table then applies unchanged. The DTO `PlanBuildJob` already
+carries the failed tests of the job's run, so no new port or external call is needed.
+
+`SecurityCalibrationTest` cites an unrelated red job and expects the `reasoned` cap, with the matched control citing
+the job whose failed tests contain the named test and keeping `test_reproduced`; removing the test-identity match
+fails the test. The assembly's filing caller of `calibrate` has an owed-outside register row.
+
+== Alternatives Considered
+
+1. *Leaving the binding to a filing caller outside this repository.* _Rejected_: no caller exists in this repository
+   and the plan's Done-when requires that citing an unrelated red job keeps the cap, proven by a test here.
+
+== Consequences
+
+* `test_reproduced` requires both the cited job id and the named failing test to match; the reason cap otherwise.
+* The finding schema and codec carry the new member; the pin's digest names ADR `core-findings/010`.
+
+== Source
+
+* The plan `PLAN-CL-96` (`cl-96-finalize-prune-and-mutation-completion`), deliverable 6(a)
+* The landing `PLAN-CL-58`, deliverable 1
+* link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#security-audit-calibration[Phase Workflows § Security Audit Calibration]

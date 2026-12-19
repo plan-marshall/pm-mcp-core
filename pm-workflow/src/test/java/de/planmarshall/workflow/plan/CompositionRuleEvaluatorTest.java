@@ -270,26 +270,42 @@ class CompositionRuleEvaluatorTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"src/test/java/A.java", "test/ExampleTest.java", "tests/test_x.py",
-                "__tests__/x.test.js", "RootTest.java", "RootTests.java", "RootIT.java", "RootTest.kt",
+        @ValueSource(strings = {"src/test/java/A.java", "pm-core/src/test/java/A.java", "__tests__/x.test.js",
                 "x.test.js", "x.test.mjs", "x.test.ts", "x.spec.js", "x.spec.ts", "test_x.py", "x_test.py"})
-        @DisplayName("a realized footprint of root-level test source still prunes the mutation step alone")
-        void realizedFootprintRootLevelTestSources(String testPath) {
+        @DisplayName("a realized footprint of a test source still prunes the mutation step alone")
+        void realizedFootprintTestSources(String testPath) {
             assertEquals(new RuleEffects(List.of(
                             step("default:mutation", PruneReason.NO_PRODUCTION_DELTA, REALIZED)), List.of()),
                     evaluate(facts().realizedFootprint(List.of("doc/guide.adoc", testPath)).build()),
-                    "a root-level test source is no production source");
+                    "a test source is no production source");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"src/main/java/x/test/Foo.java", "src/main/java/x/tests/Foo.java",
+                "test/Foo.java", "tests/Foo.java", "src/main/java/x/FooTest.java", "src/main/java/x/FooIT.java"})
+        @DisplayName("a production path with a test segment or test suffix keeps the mutation step")
+        void realizedFootprintProductionPathWithTestName(String productionPath) {
+            assertEquals(NOTHING, evaluate(facts().realizedFootprint(List.of("doc/guide.adoc", productionPath)).build()),
+                    "a production path with a test segment or suffix stays");
         }
 
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"pom.xml", "pm-core/pom.xml", "package.json", "web/package.json",
                 "pyproject.toml", "Dockerfile", "image/Containerfile"})
-        @DisplayName("a realized footprint with one build file prunes the mutation step alone")
-        void realizedFootprintWithBuildFileControl(String buildPath) {
-            assertEquals(new RuleEffects(List.of(
-                            step("default:mutation", PruneReason.NO_PRODUCTION_DELTA, REALIZED)), List.of()),
-                    evaluate(facts().realizedFootprint(List.of("doc/guide.adoc", buildPath)).build()),
-                    "a build file is code but no production source");
+        @DisplayName("a realized footprint with one build file keeps the mutation step (fail closed)")
+        void realizedFootprintWithBuildFileKeepsMutation(String buildPath) {
+            assertEquals(NOTHING, evaluate(facts().realizedFootprint(List.of("doc/guide.adoc", buildPath)).build()),
+                    "a build file change can change production behaviour");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"\n", "\r", "\u0085", "\u2028", "\u2029"})
+        @DisplayName("a realized path with a line terminator is matched by ** and blocks the prune")
+        void realizedFootprintLineTerminatorBlocksPrune(String terminator) {
+            var path = "src/main/java/Foo" + terminator + ".java";
+
+            assertEquals(NOTHING, evaluate(facts().realizedFootprint(List.of(path)).build()),
+                    "the line terminator path matches ** and is no exempted path");
         }
 
         @Test

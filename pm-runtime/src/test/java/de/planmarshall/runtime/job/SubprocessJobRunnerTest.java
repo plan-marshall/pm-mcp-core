@@ -82,6 +82,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.build.UnparsedEvidence;
 import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.service.JobRunner.CancelCause;
 import de.planmarshall.core.service.LockManager;
@@ -366,9 +368,11 @@ class SubprocessJobRunnerTest {
     }
 
     @Test
-    @DisplayName("an undeclared audit fault propagates from the change report")
-    void undeclaredAuditFaultPropagatesFromChangeReport() {
-        var failure = new IllegalStateException(Generators.nonEmptyStrings().next());
+    @DisplayName("an internal fault of the audit sink is logged and leaves the change report running")
+    void internalFaultOfAuditIsLoggedAndLeavesChangeReportRunning() {
+        var failure = new InternalFaultException(InternalFaultException.Reason.UNRESOLVED_NAME,
+                Generators.nonEmptyStrings().next(), Map.of());
+        var changes = new CopyOnWriteArrayList<GitMetadataChangeSink.Change>();
         runner = SubprocessJobRunner.builder().base(fixture.base).lockManager(locks)
                 .pipeline(fixture.pipeline()).launcher(new PmExecLauncher(home))
                 .termination(new TerminationProtocol(ProcessGroupSignals.system()))
@@ -376,15 +380,17 @@ class SubprocessJobRunnerTest {
                 .parser((job, output, cut) -> SUCCESS).primitives(request -> Optional.empty())
                 .audit(_ -> {
                     throw failure;
-                }).build();
+                }).gitMetadataSink(changes::add).build();
 
-        var jobId = JobId.random(JobId.Kind.PROBE);
-        var parts = Set.of(".git/config");
-        var thrown = assertThrows(IllegalStateException.class,
+        assertDoesNotThrow(
                 () -> runner.reportChange(fixture.project, fixture.root, GitMetadataChangeSink.Point.WORKER_END,
-                        jobId, parts),
-                "the undeclared audit fault propagates out of the report");
-        assertEquals(failure, thrown, "the audit sink's own fault is thrown");
+                        JobId.random(JobId.Kind.PROBE), Set.of(".git/config")),
+                "the internal fault never escapes the report");
+        assertAll(
+                () -> assertEquals(1, changes.size(), "the sink still receives the change"),
+                () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, failure.getMessage()),
+                () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.GIT_METADATA_CHANGE_NOT_REPORTED.resolveIdentifierString()));
     }
 
     @Test
@@ -1928,15 +1934,18 @@ class SubprocessJobRunnerTest {
         }
 
         @Test
-        @DisplayName("an undeclared audit fault propagates out of the survivor audit")
-        void undeclaredAuditFaultPropagatesFromSurvivorAudit() {
-            var failure = new IllegalStateException(Generators.nonEmptyStrings().next());
+        @DisplayName("an internal fault on the first survivor is logged and the next survivor is still audited")
+        void internalFaultOfOneSurvivorIsLoggedAndTheNextIsAudited() {
+            var failure = new InternalFaultException(InternalFaultException.Reason.UNRESOLVED_NAME,
+                    Generators.nonEmptyStrings().next(), Map.of());
+            var attempts = new AtomicInteger();
             runner = SubprocessJobRunner.builder().base(fixture.base).lockManager(locks)
                     .pipeline(fixture.pipeline()).launcher(new PmExecLauncher(home))
                     .termination(new TerminationProtocol(ProcessGroupSignals.system()))
                     .environment((job, ignoredJobId) -> ENVIRONMENT).probeEnvironment((candidate, jobId) -> ENVIRONMENT)
                     .parser((job, output, cut) -> SUCCESS).primitives(request -> Optional.empty())
                     .audit(_ -> {
+                        attempts.incrementAndGet();
                         throw failure;
                     }).build();
             var jobId = JobId.random(JobId.Kind.PROBE);
@@ -1949,11 +1958,115 @@ class SubprocessJobRunnerTest {
                     Set.of(), null, null);
             int pid = Generators.integers(2, 4_000_000).next();
 
-            var survivors = List.of(new ProcessTreeTracker.Survivor(pid, null));
-            var thrown = assertThrows(IllegalStateException.class,
-                    () -> runner.auditSurvivors(job, survivors),
-                    "the undeclared audit fault propagates per survivor");
-            assertEquals(failure, thrown, "the audit sink's own fault is thrown");
+            runner.auditSurvivors(job, List.of(new ProcessTreeTracker.Survivor(pid, null),
+                    new ProcessTreeTracker.Survivor(pid + 1, null)));
+
+            var logged = TestLoggerFactory.getTestHandler().resolveLogMessagesContaining(TestLogLevel.WARN,
+                    WARN.JOB_DESCENDANT_AUDIT_FAILED.resolveIdentifierString());
+            assertAll(
+                    () -> assertEquals(2, attempts.get(), "both survivors reach the audit sink"),
+                    () -> assertEquals(2, logged.size(), "one internal fault is logged per survivor"),
+                    () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, failure.getMessage()));
+        }
+
+        @Test
+        @DisplayName("an error of the audit sink leaves the job settled by the close of the audit block")
+        void auditErrorStillSettlesTheEndedJob() {
+            var failure = new StackOverflowError(Generators.nonEmptyStrings().next());
+            var process = process(() -> false, new CompletableFuture<>(), false);
+            var terms = signalsReturningNoSuchProcess();
+            runner = runnerWithAudit(new TerminationProtocol(terms), _ -> {
+                throw failure;
+            });
+            var jobId = JobId.random(JobId.Kind.GIT);
+            var job = runningJob(jobId);
+            job.tracks(survivorTracker(4_000_001L));
+            job.refreshTree();
+            var launched = new PmExecLauncher.Launched(process, 1_999_999_999L);
+            var at = Instant.now();
+
+            var thrown = assertThrows(StackOverflowError.class,
+                    () -> runner.terminateAndSettle(job, launched, at, 0L),
+                    "the audit error is passed on");
+
+            assertAll(
+                    () -> assertEquals(failure, thrown, "the audit error is the primary fault"),
+                    () -> assertEquals(Status.ENDED, jobs.read(jobId).orElseThrow().status(),
+                            "the settlement ran although the audit failed"));
+        }
+
+        @Test
+        @DisplayName("a settlement fault after the audit error is suppressed onto the primary audit error")
+        void settlementFaultIsSuppressedOntoTheAuditError() {
+            var failure = new StackOverflowError(Generators.nonEmptyStrings().next());
+            var settlementFailure = new IllegalStateException(Generators.nonEmptyStrings().next());
+            var process = process(() -> false, new CompletableFuture<>(), false);
+            var terms = signalsReturningNoSuchProcess();
+            locks.failNextTransaction(settlementFailure);
+            runner = runnerWithAudit(new TerminationProtocol(terms), _ -> {
+                throw failure;
+            });
+            var jobId = JobId.random(JobId.Kind.GIT);
+            var job = runningJob(jobId);
+            job.tracks(survivorTracker(4_000_001L));
+            job.refreshTree();
+            var launched = new PmExecLauncher.Launched(process, 1_999_999_999L);
+            var at = Instant.now();
+
+            var thrown = assertThrows(StackOverflowError.class,
+                    () -> runner.terminateAndSettle(job, launched, at, 0L),
+                    "the audit error stays the primary fault");
+
+            assertAll(
+                    () -> assertEquals(failure, thrown, "the audit error is not replaced"),
+                    () -> assertEquals(List.of(settlementFailure), List.of(thrown.getSuppressed()),
+                            "the settlement fault is suppressed onto the audit error"));
+        }
+
+        private ProcessGroupSignals signalsReturningNoSuchProcess() {
+            ProcessGroupSignals signals = createMock(ProcessGroupSignals.class);
+            expect(signals.signalGroup(anyLong(), anyObject(ProcessGroupSignals.Signal.class)))
+                    .andReturn(new ProcessGroupSignals.NoSuchProcess()).anyTimes();
+            expect(signals.signalProcess(anyLong(), anyObject(ProcessGroupSignals.Signal.class)))
+                    .andReturn(new ProcessGroupSignals.NoSuchProcess()).anyTimes();
+            replay(signals);
+            return signals;
+        }
+
+        private SubprocessJobRunner runnerWithAudit(TerminationProtocol termination, AuditSink audit) {
+            return SubprocessJobRunner.builder().base(fixture.base).lockManager(locks)
+                    .pipeline(fixture.pipeline()).launcher(new PmExecLauncher(home))
+                    .termination(termination)
+                    .environment((job, ignoredJobId) -> ENVIRONMENT).probeEnvironment((candidate, jobId) -> ENVIRONMENT)
+                    .parser((job, output, cut) -> SUCCESS).primitives(request -> Optional.empty())
+                    .audit(audit).build();
+        }
+
+        private SubprocessJobRunner.RunningJob runningJob(JobId jobId) {
+            var jobRecord = JobRecord.builder().jobId(jobId).execution(JobRecord.Execution.PROCESS)
+                    .scope(WORKSPACE).status(Status.RUNNING).budgetKey(BUDGET_KEY).budgetSeconds(30)
+                    .budgetDerivation(FLOOR).argvDigest(sha256Digests().next())
+                    .confinement(JobRecord.Confinement.UNAVAILABLE).createdAt(Instant.now())
+                    .clampedValues(List.of()).build();
+            return new SubprocessJobRunner.RunningJob(jobRecord, jobs, new JobBudget(BUDGET_KEY, 30, FLOOR),
+                    Set.of(), null, null);
+        }
+
+        private ProcessTreeTracker survivorTracker(long memberPid) {
+            var startedAt = Instant.ofEpochSecond(1_700_000_000L);
+            ProcessHandle handle = createMock(ProcessHandle.class);
+            ProcessHandle.Info info = createMock(ProcessHandle.Info.class);
+            expect(handle.isAlive()).andReturn(true).anyTimes();
+            expect(handle.destroy()).andReturn(true).anyTimes();
+            expect(handle.destroyForcibly()).andReturn(true).anyTimes();
+            expect(handle.info()).andReturn(info).anyTimes();
+            expect(info.command()).andReturn(Optional.empty()).anyTimes();
+            replay(handle);
+            replay(info);
+            return new ProcessTreeTracker(4_000_000L,
+                    ignored -> Set.of(new ProcessTreeTracker.Member(memberPid, startedAt, handle)),
+                    ignored -> Optional.of(startedAt), InstantSource.system(), duration -> {
+                    });
         }
 
         @Test
