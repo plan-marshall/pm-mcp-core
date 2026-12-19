@@ -40,11 +40,11 @@ too permissive.
   least as severe as it is, so a failure the base showed as a warning and the plan reports as an error is plan-caused,
   while a milder repeat is still the base's. The line stays out of the fingerprint because lines shift. The floor reads
   the severity enum's declaration order as the severity order, `ERROR` before `WARNING`.
-* **The fail-closed verdict reports no debt.** When the base could not be used, `evaluate` returns an empty
-  `baselineDebt`, every diagnostic in `planCaused` and every coverage failure in the new
-  `BaselineVerdict.planCausedCoverageFailures`, and its `facts` state both counts. In the ordinary branch that component
-  carries the failures of the modules whose main sources the plan changed, so every coverage failure is either
-  plan-caused or debt and never both and never neither.
+* **The fail-closed verdict reports no base proof and still reports unchanged-module debt.** When the base could not be
+  used, `evaluate` returns an empty `baseline`, every diagnostic in `planCaused`, every coverage failure of a module
+  whose main sources the plan changed in `planCausedCoverageFailures`, and the unchanged modules' coverage failures in
+  `baselineDebt`, and its `facts` state the diagnostic and coverage counts. A debt-only red then carries
+  `baseline_debt_only` provenance instead of a base proof that was not obtained (ADR `core-build/022`).
 * **The diagnostic's kind is the envelope's build kind.** `FailureFingerprint` states the total mapping from `Category`
   to the envelope's closed set once, as a `switch` over the enum with no `default`, so a category added without a kind
   does not compile: the compilation, dependency, import and npm failures are `compile`, a failing test is `test`, the

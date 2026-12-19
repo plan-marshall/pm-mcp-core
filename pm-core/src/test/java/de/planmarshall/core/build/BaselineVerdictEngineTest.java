@@ -218,17 +218,20 @@ class BaselineVerdictEngineTest {
     class PlanCausedCoverage {
 
         @Test
-        @DisplayName("an unobtainable base attributes every coverage failure to the plan")
-        void failClosedCarriesEveryFailure() {
-            var failure = new CoverageFailure("pm-core", false);
+        @DisplayName("an unobtainable base keeps an unchanged module's coverage failure as debt")
+        void failClosedKeepsUnchangedCoverageAsDebt() {
+            var changed = new CoverageFailure("pm-workflow", true);
+            var unchanged = new CoverageFailure("pm-core", false);
 
             BaselineVerdict verdict = BaselineVerdictEngine.evaluate(
-                    new BaselineInput(List.of(), null, List.of(failure)));
+                    new BaselineInput(List.of(), null, List.of(changed, unchanged)));
 
             assertAll("the fail-closed coverage",
-                    () -> assertEquals(List.of(failure), verdict.planCausedCoverageFailures(),
-                            "every coverage failure is the plan's"),
-                    () -> assertTrue(verdict.baselineDebt().isEmpty(), "an unobtainable base is no debt"));
+                    () -> assertEquals(List.of(changed), verdict.planCausedCoverageFailures(),
+                            "a changed module's failure is the plan's"),
+                    () -> assertEquals(List.of("pm-core"),
+                            verdict.baselineDebt().stream().map(BaselineDebt::module).toList(),
+                            "an unchanged module's failure is debt without base evidence"));
         }
 
         @Test

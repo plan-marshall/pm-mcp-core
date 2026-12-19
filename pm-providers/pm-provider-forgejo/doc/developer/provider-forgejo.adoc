@@ -51,23 +51,24 @@ code-search API).
 `NotThisProvider` or `Undetermined` out, answered from the host table or `GET https://<host>/api/v1/version`
 unauthenticated; the 401 signature is a version header or the `/api/swagger` URL, never the message alone.
 
-|link:{src}/HostProbeResult.java[`HostProbeResult`]
-|PLAN-PV-05's module-local probe answer, kept for the module's contract tests beside the shared `HostProbe`.
-
 |===
 
 == The Finalize Operations and the Granted Reads
 
 `ci.merge` sends `Do` (the merge style) and `head_commit_id` (the expected head) to
-`POST .../pulls/{index}/merge`; a `409` or moved-head text is `HEAD_MOVED`, a refusal is mapped by the `forgejo` rows of
-`MergeRefusal` (assumptions, no recorded response; ADR `provider-forgejo/003`) or `unknown`, and an accepted merge
-answers `ACCEPTED` with the optional merge commit. Forgejo has no merge queue: `ci.enqueue` answers
+`POST .../pulls/{index}/merge`; a moved-head marker text is `HEAD_MOVED` with no follow-up read, a refusal is mapped by
+the `forgejo` rows of `MergeRefusal` (assumptions, no recorded response; ADR `provider-forgejo/003`), and an unclassified
+`409` takes one re-read of the pull request whose head against the expected head decides `head_moved`, `conflict` (the
+unchanged head) or `unknown` (a failed re-read) — never `head_moved` by status alone. An accepted merge answers
+`ACCEPTED` with the optional merge commit. Forgejo has no merge queue: `ci.enqueue` answers
 `NOT_MERGEABLE`/`blocked` and `ci.queue-membership` `absent` and complete without a request (ADR `provider-forgejo/004`).
 `ci.checks` maps the commit statuses and reports a page cap as `PAGE_CAP`, never green; Forgejo returns the status
 history, so the read keeps the latest row per context (the highest id, or the first seen when ids are absent). `ci.pr-create`
-rejects a draft request (Forgejo has no `draft` member; a draft exists only through a configured title prefix), requires a
-complete existing-pull-request lookup before creating, and rejects an existing open pull request of the head before
-creating; `ci.pr-find` filters the listing by head branch and owner and reports a cut list incomplete; `ci.pr-close`
+rejects a draft request (Forgejo has no `draft` member; a draft exists only through a configured title prefix), reads
+only the repository's open pull requests (`state=open`) for the duplicate rule and requires that read complete before
+creating — a repository with more than 2,500 open pull requests still ends the read at the page cap and the creation is
+`FAILED` — and rejects an existing open pull request of the head before creating; `ci.pr-find` reads every state
+(`state=all`) and filters the listing by head branch and owner, reporting a cut list incomplete; `ci.pr-close`
 posts the marked comment through the issue comments resource and closes with `state: closed`, reusing the marker on a
 retry. The issue-comments read is one unpaged request (Forgejo returns all comments and ignores pagination) whose
 ascending answer is reversed to newest-first, so the retry reuses the newest matching marker. A directory answer from the
@@ -170,7 +171,7 @@ stated as fact:
   link:../adr/provider-forgejo/002-the-host-probe-is-unauthenticated-https-only-and-signature-bound.adoc[ADR
   provider-forgejo/002]; a self-hosted release's exact `version` string is not recorded, so the rule that a version
   string at the lineage's own `/api/v1/version` route is the forge is the assumption. Another service that served a
-  plain version document at that route would read as the lineage.
+  plain version document at that route would read as the lineage; the match is by shape alone and checks no forge name.
 * **The fork's head.** `head.repo.full_name` and `allow_maintainer_edit` are read as the mock shapes this module's tests
   construct; `head.repo.permissions` is read the same way, and a forge that reports the requesting user's push permission
   on the fork is assumed to name the credential's own right there. No response of a real fork is recorded here, and a
@@ -195,9 +196,9 @@ Every other host is asked for its version document, `GET https://<host>/api/v1/v
 * **no redirect out of the origin** — a cross-origin redirect is refused by the base and is `Undetermined`, not followed
   and not retried (link:../adr/provider-forgejo/002-the-host-probe-is-unauthenticated-https-only-and-signature-bound.adoc[ADR provider-forgejo/002]).
 
-`Detected` is the host table's own answer, a `200` whose body is a version document — a version string at the lineage's
-own `/api/v1/version` route, as `1.22.0` on a standard Gitea or Codeberg's
-`17.0.0-166-9de2751+gitea-1.22.0` — or a `401` that carries a Forgejo/Gitea signature (the
+`Detected` is the host table's own answer, a `200` whose body is a version document — a JSON object whose `version`
+member is a version string (digit first, then version characters), matched by shape alone with no forge name checked,
+as `1.22.0` on a standard Gitea or Codeberg's `17.0.0-166-9de2751+gitea-1.22.0` — or a `401` that carries a Forgejo/Gitea signature (the
 `X-Forgejo-Version`/`X-Gitea-Version` header, or a body with the forge's `/api/swagger` URL; the `token is required`
 message alone is not a signature). `NotThisProvider` is a host-table entry of another forge, a `200` whose version member
 is no string or no version shape, a `404`, another `4xx`, or a bare `401`. `Undetermined` is everything that cannot be

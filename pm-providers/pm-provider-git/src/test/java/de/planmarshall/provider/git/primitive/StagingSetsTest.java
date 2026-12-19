@@ -31,9 +31,11 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.store.LedgerPaths;
 import de.planmarshall.core.store.ScopeType;
 import de.planmarshall.provider.git.primitive.StagingSets.StagingSet;
 
@@ -225,6 +227,27 @@ class StagingSetsTest {
             var set = StagingSets.derive(ScopeType.EPIC, worktree, List.of(escape), false);
 
             assertEquals(Set.of(escape), set.outside(), "A name escaping the epic set is outside");
+        }
+
+        @ParameterizedTest(name = "{0} archiving={1} -> {2}")
+        @CsvSource({
+                "'.marshall/epics/epic-a/epic.json', false, true",
+                "'.marshall/epics/epic-a/queue/plan-a.json', false, true",
+                "'.marshall/archived-epics/epic-a-2026-12-18/epic.json', false, false",
+                "'.marshall/archived-epics/epic-a-2026-12-18/epic.json', true, true",
+                "'.marshall/config/project.json', false, false",
+                "'.marshall/epicsX/epic.json', true, false",
+                "'.marshall/epics', false, false"
+        })
+        @DisplayName("LedgerPaths and the epic staging set agree on every table path")
+        void agreesWithLedgerPaths(String path, boolean archiving, boolean ledgerPath) {
+            var set = StagingSets.derive(ScopeType.EPIC, worktree, List.of(path), archiving);
+
+            assertAll("the ledger path rule",
+                    () -> assertEquals(ledgerPath, LedgerPaths.isLedgerPath(path, archiving),
+                            "The ledger rule agrees on the path"),
+                    () -> assertEquals(ledgerPath, set.staged().contains(path),
+                            "The staging set agrees on the path"));
         }
     }
 

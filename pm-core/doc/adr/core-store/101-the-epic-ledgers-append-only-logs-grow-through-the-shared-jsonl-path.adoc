@@ -80,7 +80,7 @@ on that file; the leaf key's OS lock lies on the sidecar (ADR core-store/068).
 
 == Source
 
-* Work package link:../../../../doc/plans/epic-ledger-records.adoc[`epic-ledger-records`], tasks 2 and 3
+* Work package link:https://github.com/plan-marshall/pm-mcp-core/blob/d78007655/doc/plans/epic-ledger-records.adoc[`epic-ledger-records`], tasks 2 and 3
 * link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-inbox-record[Store Schemas § Epic Inbox & Plan Mailbox Records]
 * link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-registers[Store Schemas § Findings and Watches Registers]
 * link:068-leaf-key-os-lock-on-a-sidecar.adoc[ADR core-store/068]

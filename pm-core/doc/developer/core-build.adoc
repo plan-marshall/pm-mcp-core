@@ -705,7 +705,7 @@ not widened.
 
 `GateCoverage` is the honest verdict of a coverage boundary: `COMPLETE` needs an affirmative signal (something checked
 over its full scope) and nothing degraded, `PARTIAL` names the degraded dimensions with their reasons, and `UNKNOWN` is
-the empty boundary, which certifies nothing. `GateFacts` types all nine members of the `gate_facts` object of
+the empty boundary, which certifies nothing. `GateFacts` types all ten members of the `gate_facts` object of
 `job-record.schema.json` and derives the six a gate run produces:
 
 * `gate_coverage` and `degraded` — the verdict and the dimensions it does not certify; `degraded` is non-empty exactly
@@ -722,9 +722,12 @@ the empty boundary, which certifies nothing. `GateFacts` types all nine members 
   `88fcfc9ef`. It is a recorded literal, not a derivation, and it is never empty: a parity table over nothing reads as
   perfect parity.
 
-`skipped_tests` and `side_state` are typed here because the schema requires them; the steps that produce them fill them
-through the public constructor (`GateFacts.withSkippedTests`, `GateFacts.withSideState`), and the record never grows a
-member the schema does not declare. `GateFactsWriter` emits the object in the schema's member order, and
+`skipped_tests`, `side_state` and `diagnostic_paths_outside_root` are typed here because the schema requires them; the
+steps that produce them fill them through the public constructor (`GateFacts.withSkippedTests`, `GateFacts.withSideState`,
+`GateFacts.withDiagnosticPathsOutsideRoot`), and the record never grows a member the schema does not declare.
+`diagnostic_paths_outside_root` carries the count of located diagnostics whose absolute path lay outside the worktree
+root (or could not be normalised) and therefore stayed absolute, so the "kept absolute and says so" rule of the
+baseline verdict reaches the persisted gate facts. `GateFactsWriter` emits the object in the schema's member order, and
 `GateFactsSchemaParityTest` validates the written text against the `gate_facts` block through `SchemaResource` and
 `SchemaValidation`. `JobRecord.gateFacts` keeps the text unchanged.
 
@@ -743,8 +746,9 @@ whole-tree run with no filter and no skip property is the matched control.
 read the test under, and with the reason the log printed (`null` where it printed none), cut to the schema's bound when
 it is longer (ADR `core-build/015`). The settlement maps that label to the module of the realized footprint. A recorded
 skip blocks nothing, changes no `gate_coverage` and is never rendered. The parsers record what their log names: Gradle's
-`<class> > <test> SKIPPED` (the display name may carry spaces) under the last segment of its current task's project path,
-cleared by a non-test task; Jest's `○ skipped` line under the module its suite path names, with or without the reporter's
+`<class> > <test> SKIPPED` (the display name may carry spaces) under the full project path of its current task with the
+leading colon removed (`:a:core:test` gives `a:core`, `:test` gives `root`), cleared by a non-test task; Jest's
+`○ skipped` line under the module its suite path names, with or without the reporter's
 timing suffix; and pytest's `SKIPPED [1] <path>[:<line>]: <reason>` short-summary line under the module its path names.
 Jest and pytest share that derivation, `SkippedTest.moduleOf`, so their labels cannot diverge: it takes the first
 non-empty segment, so an absolute path names the segment after its leading separator rather than the empty string, and a
@@ -783,10 +787,12 @@ fingerprint and by occurrence: the base's diagnostics are grouped by fingerprint
 baseline only while an unused base occurrence of its fingerprint can carry it, the plan's diagnostics being matched most
 severe first. A repeat beyond the base's occurrences is plan-caused, and so is a severity the base does not show, while a
 milder repeat is still the base's; the line takes no part, because lines shift. A base run or result that could not be
-obtained or parsed is no evidence: the verdict is `failClosed`, every diagnostic is plan-caused, no debt is recorded, and
-its `facts` state the diagnostic and coverage counts. A coverage threshold failure in a module whose main sources the plan
-did not change is `BaselineDebt`: one non-blocking finding of severity `info` per module, never fanned out. Every other
-coverage failure — and every one when the base could not be used — is `planCausedCoverageFailures`, so no coverage
+obtained or parsed is no evidence: the verdict is `failClosed`, every diagnostic is plan-caused, every coverage failure
+of a module whose main sources changed is `planCausedCoverageFailures`, the unchanged modules' coverage failures remain
+`BaselineDebt`, and its `facts` state the diagnostic and both coverage counts. A coverage threshold failure in a module
+whose main sources the plan did not change is `BaselineDebt` whether or not the base was usable: one non-blocking
+finding of severity `info` per module, never fanned out. Every other
+coverage failure is `planCausedCoverageFailures`, so no coverage
 failure is dropped: the caller hands a coverage failure as a `CoverageFailure` and not also as a diagnostic (the
 `BaselineInput` contract), so one shortfall is either plan-caused or debt, never both and never neither.
 
@@ -870,7 +876,12 @@ When `buildNotNecessary` holds, the verdict is `EXEMPT`. When `worktree_sha` mat
 `diffPathsSinceHead ∪ dirtyPathsNow ∪ latest.dirtyPaths()` routes as `BuildClass.NONE` through `RoutePrecedence`, and
 otherwise returns `STALE` (`tree_modified_since_build` naming the modifying paths, while `last_build_failed` and other
 stale reasons keep precedence) or `UNDECIDABLE` (`worktree_sha_unavailable`). `BuildRowMembers` derives the build row's
-`head`, `dirty_paths`, `test_files`, and `failed_tests` in build-tool-neutral form.
+`head`, `dirty_paths`, `test_files`, and `failed_tests` in build-tool-neutral form. The module scope of a `build` or
+`baseline_red` row is closed by default: `FreshnessGate.Input.requiredModules` is mandatory, a notation with no
+entry requires whole-tree evidence (the same as an entry with an empty set), and a module-scoped row never satisfies
+it. The gate never falls back to an older whole-tree success when a newer module-scoped success does not cover the
+required footprint: it answers `MISSING_MODULE_BUILD`. That reverse direction is the intended fail-closed answer, because a
+newer narrower success cannot be read as proof for a wider footprint.
 
 === Failure Gathering and the Unknown Tail Parser
 
@@ -893,14 +904,22 @@ example JaCoCo package paths), merging contiguous uncovered lines into `[start, 
 `not_derived` (`file_not_reported`, `no_line_data`, or `stale_report`) when a required source file cannot be joined;
 `GateFacts.derive` defaults the member to `not_derived` with the closed reason `not_computed` until the settlement's join
 replaces it.
-`GateFacts` carries `uncoveredChanges` as its ninth required member, written by `GateFactsWriter` in schema order.
+`GateFacts` carries `uncoveredChanges` as its ninth required member and `diagnosticPathsOutsideRoot` as the tenth,
+written by `GateFactsWriter` in schema order.
 `GateFacts.derive` defaults it to `not_derived` with the closed reason `not_computed`, never a derived empty result;
 the settlement alone replaces it with the join result, passing the staleness flag derived from the coverage report's
 modification time against the job's start and a predicate that requires a report entry only for changed files the build
-map classifies as production or test source (`BuildMapRole`). A documentation change beside a covered source change
-derives; an unreported source file stays `file_not_reported`. `FreshnessGate` reads the build row's `modules` scope: a
-module-scoped row satisfies only a required footprint it covers, a whole-tree row every footprint. The Gradle examined
-label and footprint label share one rule, the full project path with the leading colon removed.
+map classifies as production or test source (`BuildMapRole`). An unclaimed changed path requires coverage unless it is a
+known non-source file: documentation, configuration or build files (`*.adoc`, `*.md`, `*.txt`, `*.rst`, `*.yml`,
+`*.yaml`, `*.json`, `*.toml`, `*.xml`, `*.properties`, `pom.xml`, `package.json`, `pyproject.toml`, `Dockerfile` or
+`Containerfile`). An unclaimed source file such as `scripts/tool.sh` requires coverage, so the join answers
+`file_not_reported` (degraded), consistent with `FreshnessGate`, which never treats an unclaimed path as build-neutral.
+The competing-path lookup is linear in the changed paths: the suffix counts are built once per join and the second
+row beside `README.md` (`docs/README.md`) stays ambiguous and `file_not_reported` when both require coverage. A
+documentation-only change derives with no uncovered lines; an unreported source file stays `file_not_reported`.
+`FreshnessGate` reads the build row's `modules` scope: a module-scoped row satisfies only a required footprint it
+covers, a whole-tree row every footprint. The Gradle examined label, the skipped-test module label and the footprint
+label share one rule, the full project path with the leading colon removed (`:a:core:test` gives `a:core`).
 
 `SideStateFilter.filter(ignoredPaths, moduleDirectories)` records the ignored paths that match no entry of
 `ArtifactPatternTable` and lie outside the root `.marshall/` store; `target`, `node_modules` and the caches drop as a
@@ -914,17 +933,43 @@ sorted before the 100-path bound.
 the same check at that commit (the implementation is the CI contract, PLAN-PV-04). The fallback is a local build of
 the merge base in the baseline scratch worktree `.marshall/local/worktrees/baseline-<plan_id>-<sha12>`.
 `BaselineWorktreePlan` is the pure decision table over the observed state: create when absent, reuse while the merge
-base is unchanged and the worktree is clean, replace when the merge base moved or the worktree is dirty, remove when
-the plan left finalize, and never accept a job that rewrote committed files in the baseline worktree (reported as
-dirtying the base). `BaselineWorktrees` observes and applies the decision through its `Port` of worktree operations and
-the status check, and evaluates the baseline verdict with the primary result or the fallback diagnostics; with neither
-available the verdict is fail-closed and attributes every diagnostic and coverage failure to the plan (ADR `core-build/022`).
+base is unchanged and the worktree is clean, replace when the merge base moved or the worktree is dirty, replace an
+existing tree whose merge base is unreadable (`merge_base_unreadable`) while the plan is active and remove it when the
+plan ended, remove when the plan left finalize, and never accept a job that rewrote committed files in the baseline
+worktree (reported as dirtying the base). The plan id grammar and `BaselineWorktreePlan.isTreeOf(path, planId)` match
+the whole tree name, so a scan for a plan's tree never matches another plan id as a prefix (`ab` against `ab-cd`); the
+`Port.existingTree(planId)` contract states that exact match and carries the tree's path separately from its merge base
+(which is null when unreadable), so an unreadable old tree under another path is replaced or removed.
+`classifyRun(Fate, boolean)` judges a finished base
+job: a dirty worktree is never accepted, a timed-out, killed or otherwise uncompleted clean run is refused (no completed
+baseline result), and only a completed succeeded or failed clean run is accepted. `BaselineWorktrees` observes and
+applies the decision through its `Port` of worktree operations and the status check, and evaluates the baseline verdict
+with the primary result or the fallback diagnostics; a primary result counts only when its check and commit match the
+request, a refused `RunVerdict` withholds the fallback diagnostics, and with neither available the verdict is
+fail-closed: every diagnostic and every coverage failure of a changed module is attributed to the plan, while an
+unchanged module's coverage failure remains baseline debt (ADR `core-build/022`).
 `BaselineRedRow` builds the `baseline_red` ledger row of an all-baseline red (returning no row for a mixed or
 plan-caused red) with the gate's `worktree_sha`, merge base, base commit, proof source and the digest of the accepted
 diagnostics; `FreshnessGate` accepts that row as fresh for the same `worktree_sha` and hash version only, with the
-degraded assurance verdict. `DiagnosticPaths.relativize` rewrites an absolute diagnostic path under a worktree root to
-its root-relative form in both `file` and the message before fingerprinting, so the same failure from two worktrees has
-one `FailureFingerprint`; a path outside the root stays absolute and is reported as outside.
+degraded assurance verdict. A `baseline_red` row needs a baseline explanation for the red: `BaselineRedRow.explainsRed`
+requires an error-severity, non-summary baseline diagnostic or a baseline-debt finding, and the step and
+`BaselineRedRow.fromVerdict` share that one predicate; a warnings-only baseline leaves the red a plan-caused failed
+`build` row. A coverage failure in a module whose main sources the plan did not change is baseline debt without base
+evidence. A debt-only red stamps its `baseline_red` row naming the merge base and base commit; with a usable base it
+names the `ci_base_result` or `local_merge_base_build` proof source, and when no base result or local base build was
+obtained (fail-closed) it names `baseline_debt_only`, never a base proof that was not obtained. A proof-backed row
+certifies that every located baseline diagnostic in the row matches base evidence; an unchanged module's coverage debt
+is not proved on the base, because the verdict derives it from the plan's coverage failures alone and accepts it without
+base evidence. A `baseline_debt_only` row certifies only that the gate's sole unattributed failure is coverage debt of
+modules the plan did not change, never a base diagnostic. `DiagnosticPaths.relativize` rewrites an absolute diagnostic
+path under a worktree
+root to its root-relative form in both `file` and the message before fingerprinting, and relativises every root occurrence
+with a path boundary in the message — a file-less diagnostic included — so the same failure from two worktrees has one
+`FailureFingerprint`. A path outside the root, a root-prefixed sibling and an absolute path that cannot be normalised
+(for example one carrying a NUL character) stay absolute and are counted in `gate_facts.diagnostic_paths_outside_root`,
+so the gate facts say so. The limits that remain are a miss in the safe direction: symlink and real-path spellings and
+drive-letter case are not matched, and a `./x` relative file is kept verbatim; each keeps the failure from matching a
+base path it cannot be proved to be, which attributes it to the plan rather than to the base.
 
 == Specification Tracing
 

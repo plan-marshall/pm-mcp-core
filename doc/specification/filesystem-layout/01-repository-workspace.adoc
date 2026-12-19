@@ -48,7 +48,7 @@ Every repository checkout of an enrolled project contains a `.marshall/` directo
 │   │       └── resume_anchor.md         # Human- and model-readable epic checkpoint summary
 │   │
 │   ├── archived-epics/                  # Archived epics (git-tracked, moved in the shared epic worktree)
-│   │   └── <epic_id>-<YY-MM-DD>/        # Same per-concern layout; epic.json keeps epic_id
+│   │   └── <epic_id>-<YYYY-MM-DD>/        # Same per-concern layout; epic.json keeps epic_id
 │   │
 │   └── local/                           # Git-ignored technical data only, never state
 │       ├── worktrees/                   # Worktree root (git checkouts, recreated from branches)
@@ -89,14 +89,18 @@ The path confinement of `PM-SEC-2` accepts a project path outside the enrolled r
 
 [#shared-epic-worktree]
 === Shared Epic Worktree
-_Implementation watch: link:../../implementation-watch/filesystem-layout.adoc#PM-WATCH-FS-4[PM-WATCH-FS-4], link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-30[PM-WATCH-STORE-30]_
+_Implementation watch: link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-30[PM-WATCH-STORE-30]_
 
-Git-tracked epic state (`.marshall/epics/**`) is edited only in one shared epic worktree and reaches the default branch only through the epic landing (`PM-ARCH-5`):
+Git-tracked epic state (`.marshall/epics/**`) is edited only in one shared epic worktree at
+`.marshall/local/worktrees/_epics/` on the fixed long-lived branch `pm-mcp/epics`, created on the first ledger write
+and reused afterwards, never removed by an ordinary operation (only the operator's `teardown`), and recognised by
+plan-worktree enumeration, recovery and orphan sweeps as not a plan worktree. Ledger writes serialize per epic under
+the epic lock and git operations on the worktree under the project-wide epics-worktree lock taken after the epic
+lock. Every read and write of the epic ledger, the epic's sources and the `pm://epic/**` resources resolves through
+one resolver to the worktree copy and never to the primary checkout's copy; before the first ledger write is routed
+into it the runtime checks the primary checkout for uncommitted or unpushed changes under `.marshall/epics/**` and
+refuses with `ledger_changes_stranded`, naming the paths, until the operator lands them or carries them into the
+worktree with `pm-operator epic-worktree adopt`.
 
-* *Location*: `.marshall/local/worktrees/_epics/`, beside the plan worktrees under the same git-ignored root. The key `_epics` lies outside the link:../identifiers/01-general-rules-and-registry.adoc#id-plan-id[plan ID grammar], so no plan can collide with it.
-* *Branch*: One fixed, long-lived branch (`pm-mcp/epics`) created once off `origin/<default branch>`; the ledger changes of every epic are committed there.
-* *Lifecycle*: Created on the first epic-ledger write and reused as-is afterwards (idempotent). No normal operation removes it, including the epic landing; only `pm-operator epic-worktree teardown` does. Plan-worktree enumeration, startup recovery, and any orphan sweep recognise it and never treat it as an orphaned plan worktree.
-* *Concurrency*: The per-concern ledger layout lets concurrent epics write disjoint files in the one working tree. Ledger writes serialize per epic under the epic lock; git operations on the worktree serialize under the project-wide lock `<PM_MCP_BASE>/projects/<project_id>/locks/epics-worktree.lock`.
-* *No Plan Mechanics*: The ledger is git-tracked, so the worktree is a second checkout of it: no per-scope executor and no plan-keyed merge lease apply. The epics' non-tracked FSM state lives in the machine store (`epics/<epic_id>/`, xref:03-project-store.adoc#machine-store[Per-Project Machine Store]) and the epic locks live there too, outside the tree (link:../store-schemas.adoc[Store Schemas Specification], § Lock-Free Snapshot Reads, Transaction Locks & Leases).
-* *Epic Ledger Resolution Seam*: Every read and write of `.marshall/epics/**` (epic header `epic.json`, queue rows, inbox, landings, the findings and watches registers, spec documents, the epic's sources, `pm://epic/**` resources, and the epic resource of the local API) and every plan-side access (the `default:emit-landing` inbox append, a child plan's read of its specification, the `running` observation) resolves through one resolver to the shared epic worktree copy; nothing reads the primary checkout's copy. A specification staged in the worktree but not yet landed is served to the child plan through this seam.
-* *Stranded-Change Guard*: Before the first ledger write is routed into the shared epic worktree, the runtime checks the primary checkout for uncommitted or unpushed changes under `.marshall/epics/**`. If any exist it refuses with `ledger_changes_stranded`, naming the paths, until the operator lands them or carries them into the worktree with `pm-operator epic-worktree adopt`; two diverging copies are never left behind silently.
+See link:../../../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc#_the_shared_epic_worktree[`provider.git.primitive` § The Shared Epic Worktree],
+link:../../../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_resolver_and_the_ledger_path_rule[`core.store` § The Epic Ledger Resolver and the Ledger Path Rule].

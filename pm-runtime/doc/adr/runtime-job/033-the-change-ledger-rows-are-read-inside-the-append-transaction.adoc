@@ -1,0 +1,50 @@
+= ADR 033: The change-ledger rows are read inside the append transaction
+
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-18
+
+== Context
+
+`ChangeLedgerRowStep` read the ledger rows outside the ledger lock and silently skipped refused lines before deciding
+whether to stamp a row. Two concurrent settlements for the same gate, tree and head could both read the old rows and
+append two rows, and an unreadable ledger line was read as a partial view in which the missing rows looked absent. A
+failure outside the three named store exception types escaped the step and lost the failed `build` row of a red run.
+
+== Decision
+
+`ChangeLedger.read(LockTransaction)` reads the rows under the lock the caller already holds, and `ChangeLedgerRowStep`
+takes that read and the append it informs in one lock transaction (`lockManager.openTransaction`, acquire the ledger
+scope key, read, decide, append and commit). Two concurrent settlements serialize on that lock, and the second sees the
+first's row and reports it as already present instead of stamping a second row. A refused ledger line is reported as an
+`Outcome.Failed` naming the line; the accepted rows are still collected for duplicate suppression, every non-succeeded
+fate records its build row (the red failed row, or the interrupted outcome row) before returning that outcome, and a
+succeeded gate stays fail-closed. Runtime exceptions after the gate inputs are obtained (an `InternalFaultException`, a
+lock-manager fault) are turned into an `Outcome.Failed`, and a non-succeeded run records its build row on that path when
+the recovery append succeeds. An adapter lookup failure before any gate input exists has no gate identity or tree digest
+and is reported as `Outcome.Failed` without a row.
+
+== Alternatives Considered
+
+* *Keep the unlocked read and rely on the final deduplication check at commit.* Not taken: the check-then-act spans two
+  transactions, so two readers can both pass the check and append.
+* *Skip refused ledger lines and read the rest.* Not taken: a partial view can make an existing row look absent and
+  stamp a duplicate or a row over an unreadable ledger.
+
+== Consequences
+
+`ChangeLedger.read()` stays the unlocked snapshot read for reporting; decisions that depend on the rows use
+`ChangeLedger.read(LockTransaction)` inside the append transaction. `ChangeLedgerRowStepTest` pins the two-thread
+single-stamp test, the refused-line report and the failed-row record on the failure paths.
+
+== Source
+
+* Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, item 4]
+* Work package: PLAN-AR-19 deliverable 4(c) of the closed `build-parsers-and-gate-honesty` package
+* Tests: link:../../../src/test/java/de/planmarshall/runtime/job/ChangeLedgerRowStepTest.java[`ChangeLedgerRowStepTest`]

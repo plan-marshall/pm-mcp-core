@@ -61,7 +61,7 @@ the store; the schema follows the submit.
 
 == Source
 
-* Work package link:../../../../doc/plans/epic-ledger-records.adoc[`epic-ledger-records`], task 3
+* Work package link:https://github.com/plan-marshall/pm-mcp-core/blob/d78007655/doc/plans/epic-ledger-records.adoc[`epic-ledger-records`], task 3
 * link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-registers[Store Schemas § Findings and Watches Registers]
 * link:../../../../doc/specification/model-work/08-epic-coordination.adoc#findings-watches[Model Work § An Epic's Findings and Watches]
 * Operator decision 2026-12-11 (grilling G10) and operator-delegated decision 2026-12-11 (the `rules` bound)

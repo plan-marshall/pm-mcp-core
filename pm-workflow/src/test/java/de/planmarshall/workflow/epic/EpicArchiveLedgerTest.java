@@ -58,6 +58,7 @@ import de.planmarshall.core.store.EpicHeader.Lifecycle;
 import de.planmarshall.core.store.EpicHeader.TerminalReason;
 import de.planmarshall.core.store.EpicHeaderCodec;
 import de.planmarshall.core.store.EpicHeaderStore;
+import de.planmarshall.core.store.EpicLedgerResolver;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.LockKey;
@@ -246,6 +247,36 @@ class EpicArchiveLedgerTest {
                     () -> assertArrayEquals(before, read(archived.resolve("epic.json")),
                             "the header is unchanged after the second run"));
             verify(resolver);
+        }
+
+        @Test
+        @DisplayName("a crash after the move resumes already archived with the real resolver and creates no active directory")
+        void crashAfterMoveResumesWithRealResolver() throws Exception {
+            var worktree = base.resolve("worktree");
+            Files.createDirectories(worktree);
+            var resolver = new EpicLedgerResolver(worktree);
+            var activeDirectory = resolver.ensureLedgerDirectory(epicId);
+            new EpicHeaderStore(activeDirectory, LockKey.epic(base, projectId, epicId), locks)
+                    .create(header(Lifecycle.ACTIVE, null));
+            var realLedger = ledger(resolver);
+
+            assertThrows(IllegalStateException.class,
+                    () -> realLedger.archive(TerminalReason.COMPLETED, AT, step -> {
+                        if (step == Step.AFTER_MOVE) {
+                            throw new IllegalStateException("crash after move");
+                        }
+                    }),
+                    "the crash interrupts after the move");
+            var resumed = realLedger.archive(TerminalReason.COMPLETED, AT.plusSeconds(86_400));
+
+            assertAll("the resumed real resolver",
+                    () -> assertInstanceOf(EpicArchiveLedger.AlreadyArchived.class, resumed,
+                            "the next run finds the archived ledger"),
+                    () -> assertEquals(resolver.archivedDirectory(epicId, AT),
+                            ((EpicArchiveLedger.AlreadyArchived) resumed).archivedDirectory(),
+                            "the archive directory is the resolver's"),
+                    () -> assertFalse(Files.exists(activeDirectory),
+                            "no empty active ledger directory is recreated"));
         }
 
         @Test

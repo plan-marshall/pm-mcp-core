@@ -68,7 +68,7 @@ class BuildEgressTest {
     private static ProjectEnrolment enrolment(List<String> hosts, BuildNetwork network) {
         return new ProjectEnrolment("project-one", "/tmp/project-one", Instant.parse("2026-12-15T10:00:00Z"),
                 false, null, null, List.of(), List.of(), Build.defaults(), Map.of(), new TreeMap<>(), new TreeMap<>(),
-                new TreeMap<>(), List.of(), hosts, network, List.of(), new TreeMap<>(), null);
+                new TreeMap<>(), List.of(), hosts, network, List.of(), new TreeMap<>(), null, null);
     }
 
     private static int status(BuildEgress egress, String destination) throws IOException {

@@ -53,7 +53,7 @@ _Rejected_: the records are stores of the runtime's state, not workflow-DSL toke
 
 == Source
 
-* Work package link:../../../../doc/plans/epic-ledger-records.adoc[`epic-ledger-records`]
+* Work package link:https://github.com/plan-marshall/pm-mcp-core/blob/d78007655/doc/plans/epic-ledger-records.adoc[`epic-ledger-records`]
 * link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-ledger-records[Store Schemas § Epic Ledger Records]
 * link:../../../../../plan-marshall-documentation/doc/specification/module-structure.adoc[Module Structure Specification] (of `plan-marshall-documentation`)
 * `pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java`, `AtomicStoreFile.java`, `SyncedFiles.java`, `StoreLockGuard.java`

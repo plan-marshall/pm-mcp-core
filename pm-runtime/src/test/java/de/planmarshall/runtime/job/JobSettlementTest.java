@@ -497,6 +497,19 @@ class JobSettlementTest {
                             && name.ordinal() < Name.SLOT_RELEASE.ordinal());
         }
 
+        @Test
+        @DisplayName("an earlier failure reports the skipped non-cleanup steps")
+        void earlierFailureReportsSkippedSteps() {
+            var report = JobSettlement.of(records, lockManager,
+                    Map.of(Name.WORKER_QUEUE_TASK, failing(Name.WORKER_QUEUE_TASK))).settle(runningJobWithSlot());
+
+            assertAll("skipped steps",
+                    () -> assertEquals(List.of(Name.METRICS_ROW, Name.CHANGE_LEDGER_ROW, Name.TIMING_OBSERVATION),
+                            report.skippedSteps(), "the skipped non-cleanup steps are named"),
+                    () -> assertTrue(report.steps().stream().anyMatch(step -> step.name() == Name.SLOT_RELEASE),
+                            "the cleanup steps still run"));
+        }
+
         @ParameterizedTest(name = "failed {0}")
         @MethodSource("earlierSteps")
         @DisplayName("each earlier step failure through the replacement seam still releases the slot")

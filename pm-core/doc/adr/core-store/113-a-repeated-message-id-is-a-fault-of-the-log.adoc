@@ -20,8 +20,8 @@ of `add` and put every event of one id into one list, so the second message was 
 The operator was asked at the start of PLAN-CL-91 (R07) between two readings:
 
 * (A) the duplicate makes the log's state `unreadable` with the failing line, exactly as an out-of-order transition
-  does today, so no `processed` event can close two messages and the repair is the operator's (ADR core-store/019, and
-  the fold already has this arm); or
+  does today, so no `processed` event can close two messages and the repair is the operator's: a fault of the log is
+  indeterminate and never read as ok, and the fold already has this arm; or
 * (B) the duplicate is quarantined: both messages fold to `unknown` and the rest of the log stays readable, with the
   duplicate named in the fold's result.
 

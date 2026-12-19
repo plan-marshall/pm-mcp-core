@@ -11,10 +11,13 @@ package de.planmarshall.provider.gitlab;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -27,6 +30,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.provider.ci.HostProbe;
 import de.planmarshall.provider.http.HttpClient;
+import de.planmarshall.provider.http.Response;
 import de.planmarshall.provider.http.TokenSource;
 import de.planmarshall.provider.http.testing.generators.HttpGenerators;
 
@@ -140,6 +144,80 @@ class GitLabHostProbeTest {
 
         assertNull(routing.requests().getFirst().getHeaders().get("Authorization"),
                 "the probe sends no Authorization header");
+    }
+
+    /** @return the recorded headers of an unauthenticated stock GitLab API answer, with a generated correlation id */
+    private static Map<String, String> recordedHeaders(boolean withGitLabMeta) {
+        String correlationId = CoreGenerators.lowerCaseWords(8, 20).next();
+        var headers = new LinkedHashMap<String, String>();
+        headers.put("Content-Type", "application/json");
+        if (withGitLabMeta) {
+            headers.put("X-Gitlab-Meta", "{\"correlation_id\":\"" + correlationId + "\",\"version\":\"1\"}");
+        }
+        headers.put("X-Request-Id", correlationId);
+        headers.put("X-Runtime", "0.012");
+        headers.put("RateLimit-Name", "throttle_unauthenticated_api");
+        headers.put("GitLab-Lb", "haproxy-01");
+        headers.put("Server", "cloudflare");
+        return headers;
+    }
+
+    @Test
+    @DisplayName("detects a stock GitLab 401 by the presence of X-Gitlab-Meta")
+    void detectsStockGitLab401ByMetaHeader() {
+        routing.on("GET", VERSION, Routing.response(401, "{\"message\":\"401 Unauthorized\"}",
+                recordedHeaders(true)));
+
+        assertInstanceOf(HostProbe.Answer.Detected.class, probe.probe(host),
+                "a stock GitLab 401 with X-Gitlab-Meta is detected");
+    }
+
+    @Test
+    @DisplayName("reads the same 401 without X-Gitlab-Meta as another provider")
+    void readsStockGitLab401WithoutMetaAsAnotherProvider() {
+        routing.on("GET", VERSION, Routing.response(401, "{\"message\":\"401 Unauthorized\"}",
+                recordedHeaders(false)));
+
+        assertInstanceOf(HostProbe.Answer.NotThisProvider.class, probe.probe(host),
+                "a 401 without the GitLab signature is another provider");
+    }
+
+    @Test
+    @DisplayName("the production factory builds a client that sends no Authorization header")
+    void productionFactorySendsNoCredential() {
+        routing.on("GET", VERSION, Routing.json(200, "{\"version\":\"17.8.1\",\"revision\":\"abc123\"}"));
+        var production = new GitLabHostProbe();
+        HttpClient client = production.clientOfOrigin(base);
+        try {
+            Response response = client.get("version");
+
+            assertAll("the production client",
+                    () -> assertTrue(response.isOk(), "the production client reads the version resource"),
+                    () -> assertNull(routing.requests().getFirst().getHeaders().get("Authorization"),
+                            "the production client sends no Authorization header"));
+        } finally {
+            client.close();
+        }
+    }
+
+    @Test
+    @DisplayName("the production factory's client follows no cross-host redirect")
+    void productionFactoryFollowsNoCrossHostRedirect() {
+        routing.on("GET", VERSION, Routing.response(302, "",
+                Map.of("Location", "https://evil.example/api/v4/version")));
+        var production = new GitLabHostProbe();
+        HttpClient client = production.clientOfOrigin(base);
+        try {
+            Response response = client.get("version");
+
+            assertAll("the production client's redirect",
+                    () -> assertEquals(Response.Outcome.REFUSED, response.outcome(),
+                            "the cross-host redirect is refused"),
+                    () -> assertFalse(response.isOk(), "the refused redirect is not an ok answer"),
+                    () -> assertEquals(1, routing.requests().size(), "the redirect is not followed"));
+        } finally {
+            client.close();
+        }
     }
 
     @Test

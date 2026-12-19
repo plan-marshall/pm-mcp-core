@@ -52,7 +52,7 @@ wider reading would widen the exception beyond the decision.
 
 == Source
 
-* Work package link:../../../../doc/plans/epic-ledger-records.adoc[`epic-ledger-records`], task 2
+* Work package link:https://github.com/plan-marshall/pm-mcp-core/blob/d78007655/doc/plans/epic-ledger-records.adoc[`epic-ledger-records`], task 2
 * link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-inbox-record[Store Schemas § Epic Inbox & Plan Mailbox Records]
 * Operator-delegated decision 2026-12-10 (the narrowest reading of 2026-10-29, ~75 %)
 * `pm-core/src/main/java/de/planmarshall/core/store/MessageLog.java`

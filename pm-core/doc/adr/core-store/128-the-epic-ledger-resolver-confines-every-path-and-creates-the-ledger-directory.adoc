@@ -1,0 +1,68 @@
+= ADR 128: The Epic Ledger Resolver Confines Every Path and Creates the Ledger Directory
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+Every epic-ledger store takes the epic's ledger directory as a constructor parameter and reads and writes it under the
+epic lock (`core-store` ADR 095): `EpicHeaderStore`, `EpicQueueStore`, `EpicInbox`, `EpicRegisterStore`,
+`LandingStore`. No class resolved that directory to the shared epic worktree of the project, so a caller composing
+`.marshall/epics/<epic_id>/` itself could write into the primary checkout or leave the worktree, and
+`EpicHeaderStore.create` creates no parent directory, so the first write of a new epic failed when the directory did
+not exist yet. Git operations on the shared worktree must run under the project-wide epics-worktree lock taken after
+the epic lock (Filesystem Layout § Shared Epic Worktree; Model Work § Epic Ledger).
+
+== Decision
+
+`EpicLedgerResolver` in `pm-core` (`core.store`) implements `EpicLedgerResolverPort` over one shared epic worktree
+root. It maps the root, an epic id and a root kind to the active ledger directory `.marshall/epics/<epic_id>/` or the
+archived directory `.marshall/archived-epics/<epic_id>-<YYYY-MM-DD>/` (the UTC date suffix) and answers the two roots
+that `EpicLinkage` and `EpicEnumeration` read. Every relative path is confined through `PathConfinement` to the
+worktree root; an absolute path, a path with a `..` segment and a symbolic link that leads out of the worktree are
+refused with an `IllegalArgumentException`, so the resolver never answers a path of the primary checkout.
+`ledgerDirectory` resolves the active directory without writing; `ensureLedgerDirectory` creates the ledger directory
+and its parents inside the worktree when absent, keeping the archive's absent-directory checks and post-move retry
+intact.
+`EpicLedgerResolver.acquireGitLocks` acquires the epic lock and then `LockKey.epicsWorktree` in one transaction.
+
+`LedgerPaths` is the one rule of a ledger path: a path below `.marshall/epics/`, and one below
+`.marshall/archived-epics/` only while the epic archives. The landing's diff refusal and the epic staging set of
+`StagingSets` both call it.
+
+== Alternatives Considered
+
+* Composing the ledger path in each store or caller. Rejected: each caller would repeat the worktree root and could
+  silently answer the primary checkout or leave the worktree.
+* Creating the parent directory in `EpicHeaderStore.create`. Rejected: the store takes a directory and resolves no
+  path; the resolver is the one place that knows the worktree root and confines the path.
+* Allowing a symbolic link inside the worktree to lead out. Rejected: the resolver would answer a path outside the
+  worktree and defeat the confinement; the confinement is the same rule as `PM-SEC-2`.
+* Resolving the path without a lock order for git operations. Rejected: an epic lock taken after the epics-worktree
+  lock inverts the total order and is refused by the lock manager as `lock_order_violation`.
+
+== Consequences
+
+* The first write of a new epic lands in the shared epic worktree and never in the primary checkout's
+  `.marshall/epics/`; `EpicLedgerWriteLocationTest` writes through header, queue, inbox, register and landing stores
+  and pins the location against the pre-switch layout. `EpicLedgerResolver.ledgerDirectory` stays side-effect free.
+* `LedgerPaths` and `StagingSets` cannot drift apart; `StagingSetsTest` compares them on the path table.
+* A path that leaves the worktree is a refusal, never a value; the resolver confines every answer.
+* The primary checkout is still the operator's checkout: the resolver never writes there, and the server never moves
+  it.
+
+== Source
+
+* PLAN-CL-84 deliverable 2
+* link:../../../../doc/specification/filesystem-layout/01-repository-workspace.adoc#shared-epic-worktree[Filesystem Layout § Shared Epic Worktree]
+* link:../../../../doc/specification/model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Model Work § Git-Distributed Epic Ledger]
+* link:../../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-30[PM-WATCH-STORE-30]
+* `pm-core/src/main/java/de/planmarshall/core/store/EpicLedgerResolver.java`, `LedgerPaths.java`,
+  `pm-core/src/test/java/de/planmarshall/core/store/EpicLedgerResolverTest.java`, `LedgerPathsTest.java`,
+  `EpicLedgerWriteLocationTest.java`

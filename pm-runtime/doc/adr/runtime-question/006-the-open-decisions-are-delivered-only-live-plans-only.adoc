@@ -38,10 +38,11 @@ guess.
 
 == Consequences
 
-A delivered decision disappears from the list when its first question is answered, withdrawn or cancelled, even while a
-dependent part of its set stays open; how the decision unit closes such a part is `PLAN-V2-295`'s. The listing shows no
-support until the decision log exists, and shows it without a change to this read path once the votes are passed in. A
-plan whose state is absent is no live plan and is skipped, so a directory a manual copy left behind never appears.
+A delivered decision disappears from the list when its first question is answered, withdrawn or cancelled; the decision
+unit closes a dependent part an answer did not take as withdrawn with the reason `dependency_not_taken` in the same
+transaction (`DecisionAnswerEndpoint.withdrawnNotTaken`), so the decision closes whole. The listing shows no support until
+the decision log exists, and shows it without a change to this read path once the votes are passed in. A plan whose
+state is absent is no live plan and is skipped, so a directory a manual copy left behind never appears.
 
 == Source
 
