@@ -1,0 +1,521 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.upstream;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
+import lombok.experimental.UtilityClass;
+
+import de.planmarshall.core.catalogue.Catalogue;
+import de.planmarshall.core.catalogue.CatalogueAudit;
+import de.planmarshall.core.catalogue.ServerTemplate;
+import de.planmarshall.core.catalogue.ServerTemplateCatalogue;
+import de.planmarshall.core.catalogue.TemplateRef;
+import de.planmarshall.core.profile.JsonDocument;
+import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.store.ProjectEnrolment;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.runtime.job.JobConfinementComposer;
+import de.planmarshall.runtime.job.JobEnvironmentComposer;
+import de.planmarshall.runtime.job.PmExecLauncher;
+import de.planmarshall.runtime.job.ProcessGroupSignals;
+import de.planmarshall.runtime.job.TerminationProtocol;
+import de.planmarshall.runtime.job.WorkerEgressProxy;
+import de.planmarshall.runtime.test.AuditSinkDoubles;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
+import de.planmarshall.runtime.worker.VirtualClock;
+
+/**
+ * The fixture of the upstream-pool tests: the fixture MCP server and the fixture launcher {@code pm-exec}, a generated
+ * project enrolment and template record, catalogue composition, the test's JSON-RPC exchange with the fixture server
+ * and the launches the fixture launcher recorded.
+ * <p>
+ * Contract literals of this fixture: the launcher path {@code bin/pm-exec}, the launcher's option names and separator
+ * {@code --}, the {@code /bin/sh} target and the fixture paths; all generated data are template ids, versions,
+ * digests, project ids, arguments, environment values and hosts.
+ */
+@UtilityClass
+final class UpstreamFixture {
+
+    /** The fixture template id and version used by the tests, generated per call. */
+    static String templateId() {
+        return RuntimeGenerators.shortWords().next();
+    }
+
+    /** @return a generated template version */
+    static String version() {
+        return RuntimeGenerators.versions().next();
+    }
+
+    /** @return a generated SHA-256 digest */
+    static String digest() {
+        return RuntimeGenerators.sha256Digests().next();
+    }
+
+    /** @return a generated worker id, as a worker generation id of the job runtime */
+    static String workerId() {
+        return RuntimeGenerators.jobIds(de.planmarshall.core.store.JobId.Kind.LLM).next();
+    }
+
+    /**
+     * @param root the project root
+     * @return the enrolment of a project at the root
+     */
+    static ProjectEnrolment enrolment(Path root) {
+        var generated = CoreGenerators.projectEnrolments().next();
+        return new ProjectEnrolment(generated.projectId(), root.toAbsolutePath().normalize().toString(),
+                generated.enrolledAt(), false, null, null, List.of(), List.of(),
+                ProjectEnrolment.Build.defaults(), Map.of(), new TreeMap<>(), new TreeMap<>(), new TreeMap<>(),
+                List.of(), List.of(), null, List.of(), new TreeMap<>(), null, null);
+    }
+
+    /**
+     * One fixture template record.
+     *
+     * @param id          the template_id
+     * @param version     the record version
+     * @param argv        the launch arguments
+     * @param env         the environment allowlist
+     * @param egressHosts the egress hosts
+     * @param state       the lifetime state
+     */
+    record TemplateSpec(String id, String version, List<String> argv, List<String> env, List<String> egressHosts,
+    ServerTemplate.State state) {
+
+        TemplateRef reference() {
+            return TemplateRef.parse(id + "@" + version);
+        }
+    }
+
+    /** @return the fixture MCP server resource path */
+    static Path fixtureServer() {
+        var resource = UpstreamFixture.class.getClassLoader().getResource("upstream-fixture/mcp-server.sh");
+        try {
+            return Path.of(Objects.requireNonNull(resource, "the fixture server resource is absent").toURI());
+        } catch (java.net.URISyntaxException e) {
+            throw new IllegalStateException("The fixture server path is not a file URL", e);
+        }
+    }
+
+    /**
+     * @param script the fixture server path
+     * @param extra  template arguments after the script path
+     * @return the template argument vector of the fixture server; the shell path is a contract of the fixture
+     */
+    static List<String> fixtureArgv(Path script, String... extra) {
+        var argv = new ArrayList<String>();
+        argv.add("/bin/sh");
+        argv.add(script.toString());
+        argv.addAll(List.of(extra));
+        return List.copyOf(argv);
+    }
+
+    /**
+     * Installs the fixture launcher at {@code <home>/bin/pm-exec}.
+     *
+     * @param home    the fake PM_MCP_HOME
+     * @param argsLog the file every launch's arguments are appended to
+     * @return the home
+     */
+    static Path installLauncher(Path home, Path argsLog) {
+        try {
+            var resource = UpstreamFixture.class.getClassLoader().getResourceAsStream("upstream-fixture/pm-exec-fixture.py");
+            var text = new String(Objects.requireNonNull(resource, "the fixture launcher resource is absent")
+                    .readAllBytes(), StandardCharsets.UTF_8)
+                    .replace("__PYTHON__", pythonExecutable().toString())
+                    .replace("__ARGS_FILE__", pythonString(argsLog.toString()));
+            var launcher = home.resolve("bin/pm-exec");
+            Files.createDirectories(launcher.getParent());
+            Files.writeString(launcher, text, StandardCharsets.UTF_8);
+            Files.setPosixFilePermissions(launcher, PosixFilePermissions.fromString("rwx------"));
+            return home;
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException("The fixture launcher cannot be written", e);
+        }
+    }
+
+    private static String pythonString(String value) {
+        return '"' + value.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
+    }
+
+    private static Path pythonExecutable() {
+        var path = System.getenv().getOrDefault("PATH", "");
+        for (var directory : path.split(Pattern.quote(File.pathSeparator))) {
+            if (directory.isEmpty()) {
+                continue;
+            }
+            for (var name : List.of("python3", "python")) {
+                var candidate = Path.of(directory).resolve(name);
+                if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) {
+                    return candidate.toAbsolutePath().normalize();
+                }
+            }
+        }
+        for (var fallback : List.of(Path.of("/usr/bin/python3"), Path.of("/usr/local/bin/python3"))) {
+            if (Files.isRegularFile(fallback) && Files.isExecutable(fallback)) {
+                return fallback;
+            }
+        }
+        throw new IllegalStateException("No Python 3 executable is available for the fixture launcher");
+    }
+
+    /**
+     * @param id          template id
+     * @param version     template version
+     * @param argv        launch arguments
+     * @param env         environment allowlist
+     * @param egressHosts egress hosts
+     * @param state       lifetime state
+     * @return the template spec
+     */
+    static TemplateSpec template(String id, String version, List<String> argv, List<String> env,
+            List<String> egressHosts, ServerTemplate.State state) {
+        return new TemplateSpec(id, version, List.copyOf(argv), List.copyOf(env), List.copyOf(egressHosts), state);
+    }
+
+    /**
+     * @param base the runtime base the catalogue loads its levels from
+     * @param spec the template record
+     * @return the effective catalogue holding the record
+     */
+    static Catalogue catalogue(Path base, TemplateSpec spec) {
+        var packageMembers = new LinkedHashMap<String, JsonNode>();
+        packageMembers.put("kind", JsonNode.string("executable"));
+        packageMembers.put("name", JsonNode.string(RuntimeGenerators.shortWords().next()));
+        packageMembers.put("sha256", JsonNode.string(digest()));
+        var record = new LinkedHashMap<String, JsonNode>();
+        record.put("template_id", JsonNode.string(spec.id()));
+        record.put("version", JsonNode.string(spec.version()));
+        record.put("package", JsonNode.object(packageMembers));
+        record.put("argv", array(spec.argv()));
+        record.put("env", array(spec.env()));
+        record.put("egress_hosts", array(spec.egressHosts()));
+        record.put("state", JsonNode.string(spec.state().wireName()));
+        record.put("tools_by_role_class", JsonNode.object(new LinkedHashMap<>()));
+        var release = new ServerTemplateCatalogue.Release(List.of(JsonNode.object(record)), Set.of());
+        return ServerTemplateCatalogue.loadFrom(base, null, release, null, null, CatalogueAudit.NONE);
+    }
+
+    private static JsonNode array(List<String> values) {
+        return JsonNode.array(values.stream().map(JsonNode::string).toList());
+    }
+
+    /**
+     * @param argsLog the launcher's record file
+     * @return every launch's argument vector, in launch order
+     */
+    static List<List<String>> launches(Path argsLog) {
+        if (!Files.isRegularFile(argsLog)) {
+            return List.of();
+        }
+        try {
+            var launches = new ArrayList<List<String>>();
+            List<String> current = null;
+            for (var line : Files.readAllLines(argsLog, StandardCharsets.UTF_8)) {
+                if ("LAUNCH".equals(line)) {
+                    current = new ArrayList<>();
+                    launches.add(current);
+                } else if (current != null) {
+                    current.add(line);
+                }
+            }
+            return launches.stream().map(List::copyOf).toList();
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException("The launch record cannot be read", e);
+        }
+    }
+
+    /**
+     * Sends one JSON-RPC request over the instance's stdin and reads its response line from stdout.
+     *
+     * @param instance the instance
+     * @param method   the request method
+     * @return the parsed JSON-RPC response
+     * @throws IOException if the exchange fails
+     */
+    static JsonNode request(UpstreamServerInstance instance, String method) throws IOException {
+        var line = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + method + "\"}\n";
+        instance.stdin().write(line.getBytes(StandardCharsets.UTF_8));
+        instance.stdin().flush();
+        return JsonDocument.parse(readLine(instance.stdout()).getBytes(StandardCharsets.UTF_8), "upstream-fixture");
+    }
+
+    /**
+     * @param input an input stream
+     * @return the next line without its line end
+     * @throws IOException if the stream cannot be read
+     */
+    static String readLine(InputStream input) throws IOException {
+        var bytes = new ByteArrayOutputStream();
+        int read;
+        while ((read = input.read()) != -1) {
+            if (read == '\n') {
+                break;
+            }
+            if (read != '\r') {
+                bytes.write(read);
+            }
+        }
+        return bytes.toString(StandardCharsets.UTF_8);
+    }
+
+    /**
+     * @param response a fixture response
+     * @param member   a string member of the result
+     * @return the member's text
+     */
+    static String resultText(JsonNode response, String member) {
+        return response.member("result").flatMap(result -> result.member(member)).flatMap(JsonNode::text)
+                .orElseThrow(() -> new AssertionError("The response carries no result member " + member + ": "
+                        + response));
+    }
+
+    /**
+     * @param response a response of {@code fixture/env}
+     * @return the child's environment, split at its first equals sign per entry
+     */
+    static Map<String, String> environment(JsonNode response) {
+        var environment = new TreeMap<String, String>();
+        for (var entry : resultText(response, "env").split(";")) {
+            var separator = entry.indexOf('=');
+            if (separator > 0) {
+                environment.put(entry.substring(0, separator), entry.substring(separator + 1));
+            }
+        }
+        return environment;
+    }
+
+    /**
+     * @param instance an instance
+     * @throws Exception if the process does not end in time
+     */
+    static void awaitProcessExit(UpstreamServerInstance instance) throws Exception {
+        instance.exited().get(15, TimeUnit.SECONDS);
+    }
+
+    /**
+     * @param pid a process id
+     * @return the process-group id of the process
+     * @throws IOException if the process table cannot be read
+     */
+    static long processGroup(long pid) throws IOException {
+        var procStat = Path.of("/proc", Long.toString(pid), "stat");
+        if (Files.isRegularFile(procStat)) {
+            var stat = Files.readString(procStat, StandardCharsets.UTF_8);
+            var fields = stat.substring(stat.lastIndexOf(')') + 2).split(" ");
+            return Long.parseLong(fields[2]);
+        }
+        try {
+            var process = new ProcessBuilder("/bin/ps", "-o", "pgid=", "-p", Long.toString(pid))
+                    .redirectErrorStream(true).start();
+            var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
+            if (!process.waitFor(5, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                throw new IOException("ps did not answer in time");
+            }
+            return Long.parseLong(output);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while reading the process group", e);
+        }
+    }
+
+    /**
+     * @param pid a process id
+     * @return every descriptor of the process by its fd number and link target
+     * @throws IOException if the descriptor table cannot be read
+     */
+    static Map<String, String> descriptors(long pid) throws IOException {
+        var directory = Path.of("/proc", Long.toString(pid), "fd");
+        if (!Files.isDirectory(directory)) {
+            throw new IOException("The descriptor table of the process is not readable on this platform");
+        }
+        var descriptors = new TreeMap<String, String>();
+        try (var entries = Files.list(directory)) {
+            for (var entry : entries.toList()) {
+                try {
+                    descriptors.put(entry.getFileName().toString(), Files.readSymbolicLink(entry).toString());
+                } catch (IOException _) {
+                    // the descriptor closed during the listing
+                }
+            }
+        }
+        return descriptors;
+    }
+
+    /**
+     * @param pid a process id
+     * @return whether the process listens on any TCP socket
+     * @throws IOException if the socket table cannot be read
+     */
+    static boolean listensOnTcp(long pid) throws IOException {
+        var procFd = Path.of("/proc", Long.toString(pid), "fd");
+        if (Files.isDirectory(procFd)) {
+            var inodes = new java.util.HashSet<String>();
+            for (var target : descriptors(pid).values()) {
+                if (target.startsWith("socket:[") && target.endsWith("]")) {
+                    inodes.add(target.substring("socket:[".length(), target.length() - 1));
+                }
+            }
+            for (var table : List.of("/proc/net/tcp", "/proc/net/tcp6")) {
+                var file = Path.of(table);
+                if (!Files.isRegularFile(file)) {
+                    continue;
+                }
+                for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                    var columns = line.strip().split("\\s+");
+                    if (columns.length > 9 && "0A".equals(columns[3]) && inodes.contains(columns[9])) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+        var lsof = Path.of("/usr/sbin/lsof");
+        if (!Files.isExecutable(lsof)) {
+            throw new IOException("No socket table is readable on this platform");
+        }
+        try {
+            var process = new ProcessBuilder(lsof.toString(), "-nP", "-a", "-p", Long.toString(pid), "-iTCP",
+                    "-sTCP:LISTEN", "-Fn").redirectErrorStream(true).start();
+            var lines = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).lines().toList();
+            if (!process.waitFor(5, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                throw new IOException("lsof did not answer in time");
+            }
+        return lines.stream().anyMatch(line -> line.startsWith("n"));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while reading the socket table", e);
+        }
+    }
+
+    /**
+     * One test's runtime base, project, fixture launcher, registry and clock.
+     */
+    static final class Pool {
+
+        final Path base;
+        final Path projectRoot;
+        final Path systemTemp;
+        final Path argsLog;
+        final ProjectEnrolment enrolment;
+        final JobConfinementComposer confinement;
+        final JobEnvironmentComposer environment;
+        final VirtualClock clock;
+        final List<AuditEvent> auditEvents = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final AuditSink audit;
+        final UpstreamServerRegistry registry;
+        final PmExecLauncher launcher;
+        final List<UpstreamServerInstance> started = new ArrayList<>();
+        TerminationProtocol termination = new TerminationProtocol(ProcessGroupSignals.system());
+
+        Pool(Path temp) throws IOException {
+            base = Files.createDirectories(temp.resolve("base"));
+            projectRoot = Files.createDirectories(temp.resolve("project"));
+            systemTemp = Files.createDirectories(temp.resolve("system-temp"));
+            argsLog = temp.resolve("launches.log");
+            var home = installLauncher(temp.resolve("home"), argsLog);
+            enrolment = enrolment(projectRoot);
+            confinement = JobConfinementComposer.standard(base, null);
+            environment = new JobEnvironmentComposer(base, systemTemp, Path.of("/dev"));
+            clock = new VirtualClock(java.time.Instant.ofEpochSecond(
+                    de.cuioss.test.generator.Generators.longs(0, 4_000_000_000L).next()));
+            audit = AuditSinkDoubles.recording(auditEvents);
+            registry = new UpstreamServerRegistry(clock);
+            launcher = new PmExecLauncher(home);
+        }
+
+        /**
+         * @param catalogue the effective catalogue to answer
+         * @return a launcher over this pool's collaborators
+         */
+        UpstreamServerLauncher launcher(Catalogue catalogue) {
+            return new UpstreamServerLauncher(launcher, confinement, environment, registry, termination, clock, clock,
+                    audit, project -> catalogue);
+        }
+
+        /**
+         * @param catalogue the effective catalogue to answer
+         * @param resolver  the proxy's resolver seam
+         * @param connector the proxy's connector seam
+         * @return a launcher over this pool's collaborators with explicit proxy seams
+         */
+        UpstreamServerLauncher launcher(Catalogue catalogue, WorkerEgressProxy.Resolver resolver,
+                WorkerEgressProxy.TunnelConnector connector) {
+            return new UpstreamServerLauncher(launcher, confinement, environment, registry, termination, clock, clock,
+                    audit, project -> catalogue, resolver, connector);
+        }
+
+        /**
+         * @param catalogue the effective catalogue
+         * @param spec      the template record
+         * @param owner     the instance's owner
+         * @return the started instance
+         * @throws IOException if the process cannot start
+         */
+        UpstreamServerInstance start(Catalogue catalogue, TemplateSpec spec, UpstreamServerOwner owner)
+                throws IOException {
+            var instance = launcher(catalogue).start(spec.reference(), enrolment, owner);
+            started.add(instance);
+            return instance;
+        }
+
+        /**
+         * @param catalogue the effective catalogue
+         * @param spec      the template record
+         * @param owner     the instance's owner
+         * @param resolver  the proxy's resolver seam
+         * @param connector the proxy's connector seam
+         * @return the started instance
+         * @throws IOException if the process cannot start
+         */
+        UpstreamServerInstance start(Catalogue catalogue, TemplateSpec spec, UpstreamServerOwner owner,
+                WorkerEgressProxy.Resolver resolver, WorkerEgressProxy.TunnelConnector connector) throws IOException {
+            var instance = launcher(catalogue, resolver, connector).start(spec.reference(), enrolment, owner);
+            started.add(instance);
+            return instance;
+        }
+
+        /** Ends every instance and waits for the fixture processes to exit. */
+        void close() {
+            try {
+                registry.close();
+                registry.terminateRemaining();
+                for (var instance : started) {
+                    try {
+                        instance.exited().get(5, TimeUnit.SECONDS);
+                    } catch (Exception _) {
+                        // the fixture process did not exit; the next test has its own base
+                    }
+                }
+            } catch (Exception _) {
+                // the fixture resource cannot be released any further
+            }
+        }
+    }
+}

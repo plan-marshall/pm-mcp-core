@@ -1,0 +1,250 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.upstream;
+
+import static org.easymock.EasyMock.anyLong;
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.getCurrentArguments;
+import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.catalogue.ServerTemplate.State;
+import de.planmarshall.runtime.job.FakePmExec;
+import de.planmarshall.runtime.job.ProcessGroupSignals;
+import de.planmarshall.runtime.job.ProcessGroupSignals.Signal;
+import de.planmarshall.runtime.job.TerminationProtocol;
+
+/**
+ * The registry of live upstream-server instances (Job Runtime § Local Upstream MCP Servers): an instance ends with
+ * its owner (a worker for {@code per_worker}, a worktree for {@code shared}) by {@code SIGTERM} then {@code SIGKILL}
+ * after the grace period, an owner end during a start ends the instance once started, a second end is a no-op, the
+ * drain and stop end every instance, and a drain that cannot get quiet reports the instance it terminates.
+ * <p>
+ * Contract literals that stay: the signal names, the fixture MCP script and the {@code /bin/sh} shell, the sleep
+ * tool of the fixture and the template arguments, and the {@code 5} second drain deadline arithmetic. The template ids,
+ * versions, digests, worker ids and worktree names are generated.
+ */
+@EnableGeneratorController
+@Timeout(value = 60, unit = TimeUnit.SECONDS)
+@EnabledOnOs({OS.LINUX, OS.MAC})
+@DisplayName("Upstream server registry")
+class UpstreamServerRegistryTest {
+
+    @TempDir
+    Path temp;
+
+    private UpstreamFixture.Pool pool;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        pool = new UpstreamFixture.Pool(temp);
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (pool != null) {
+            pool.close();
+        }
+    }
+
+    private List<Signal> recordingSignals() {
+        ProcessGroupSignals signals = createMock(ProcessGroupSignals.class);
+        var seen = new CopyOnWriteArrayList<Signal>();
+        expect(signals.signalGroup(anyLong(), anyObject(Signal.class))).andAnswer(() -> {
+            var arguments = getCurrentArguments();
+            seen.add((Signal) arguments[1]);
+            return new ProcessGroupSignals.Delivered();
+        }).anyTimes();
+        replay(signals);
+        pool.termination = new TerminationProtocol(signals, pool.clock, duration -> pool.clock.advance(duration));
+        return seen;
+    }
+
+    private UpstreamFixture.TemplateSpec fixtureSpec(State state, String... arguments) {
+        return UpstreamFixture.template(UpstreamFixture.templateId(), UpstreamFixture.version(),
+                UpstreamFixture.fixtureArgv(UpstreamFixture.fixtureServer(), arguments), List.of(), List.of(), state);
+    }
+
+    @Test
+    @DisplayName("a worker end ends its per_worker instance with SIGTERM then SIGKILL and a second end is a no-op")
+    void workerEndEndsPerWorkerInstanceOnce() throws Exception {
+        var spec = fixtureSpec(State.PER_WORKER, "--stdio");
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var signals = recordingSignals();
+
+        var instance = pool.start(catalogue, spec, owner);
+        var before = instance.state();
+        pool.registry.workerEnded(owner.id());
+        var after = instance.state();
+        var countAfterEnd = signals.size();
+        pool.registry.workerEnded(owner.id());
+        var countAfterSecond = signals.size();
+
+        assertAll("The worker owner end",
+                () -> assertEquals(UpstreamServerInstance.State.RUNNING, before, "the instance runs before its owner"),
+                () -> assertEquals(UpstreamServerInstance.State.ENDED, after, "the instance ends with its worker"),
+                () -> assertEquals(Signal.SIGTERM, signals.getFirst(), "the group is sent SIGTERM first"),
+                () -> assertEquals(Signal.SIGKILL, signals.getLast(), "the group is sent SIGKILL after the grace"),
+                () -> assertEquals(1, signals.stream().filter(Signal.SIGTERM::equals).count(),
+                        "SIGTERM is sent once to the group"),
+                () -> assertEquals(1, signals.stream().filter(Signal.SIGKILL::equals).count(),
+                        "SIGKILL is sent once to the group"),
+                () -> assertEquals(countAfterEnd, countAfterSecond, "a second end of the instance is a no-op"));
+        UpstreamFixture.awaitProcessExit(instance);
+    }
+
+    @Test
+    @DisplayName("a worktree removal ends its shared instance with SIGTERM then SIGKILL and is idempotent")
+    void worktreeRemovalEndsSharedInstanceOnce() throws Exception {
+        var worktree = Files.createDirectories(pool.projectRoot.resolve("worktree"));
+        var spec = fixtureSpec(State.SHARED, "--stdio");
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var owner = UpstreamServerOwner.worktree(worktree);
+        var signals = recordingSignals();
+
+        var instance = pool.start(catalogue, spec, owner);
+        pool.registry.worktreeRemoved(worktree);
+        var after = instance.state();
+        var countAfterEnd = signals.size();
+        pool.registry.worktreeRemoved(worktree);
+        var countAfterSecond = signals.size();
+
+        assertAll("The worktree owner end",
+                () -> assertEquals(UpstreamServerInstance.State.ENDED, after,
+                        "the shared instance ends with its worktree"),
+                () -> assertEquals(Signal.SIGTERM, signals.getFirst(), "the group is sent SIGTERM first"),
+                () -> assertEquals(Signal.SIGKILL, signals.getLast(), "the group is sent SIGKILL after the grace"),
+                () -> assertEquals(countAfterEnd, countAfterSecond, "a second removal is a no-op"));
+        UpstreamFixture.awaitProcessExit(instance);
+    }
+
+    @Test
+    @DisplayName("an owner end while its instance is starting ends the instance once it has started")
+    void ownerEndedWhileStartingEndsOnceStarted() throws Exception {
+        var spec = fixtureSpec(State.PER_WORKER, "--stdio");
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        recordingSignals();
+        var reservation = pool.registry.reserve(owner, spec.reference());
+        pool.registry.workerEnded(owner.id());
+        var process = new ProcessBuilder("/bin/sh", UpstreamFixture.fixtureServer().toString())
+                .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+        var id = UpstreamServerInstance.newId();
+        var instance = new UpstreamServerInstance(id, spec.reference(), owner, process, pool.termination,
+                pool.clock, null, pool.clock, null, () -> pool.registry.activeEnded(id),
+                () -> pool.registry.processExited(id));
+        pool.started.add(instance);
+
+        pool.registry.register(instance, reservation);
+
+        assertAll("The end during start",
+                () -> assertEquals(UpstreamServerInstance.State.ENDED, instance.state(),
+                        "the instance ends once it has started"),
+                () -> assertTrue(pool.registry.findActive(owner, spec.reference()).isEmpty(),
+                        "no active instance is registered for the owner"));
+        UpstreamFixture.awaitProcessExit(instance);
+    }
+
+    @Test
+    @DisplayName("the drain ends every instance and awaits quiet")
+    void drainEndsEveryInstanceAndAwaitsQuiet() throws Exception {
+        var worktree = Files.createDirectories(pool.projectRoot.resolve("worktree"));
+        var perWorker = fixtureSpec(State.PER_WORKER, "--stdio");
+        var shared = fixtureSpec(State.SHARED, "--stdio");
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var worktreeOwner = UpstreamServerOwner.worktree(worktree);
+        recordingSignals();
+
+        var first = pool.start(UpstreamFixture.catalogue(pool.base, perWorker), perWorker, owner);
+        var second = pool.start(UpstreamFixture.catalogue(pool.base, shared), shared, worktreeOwner);
+        pool.registry.stopAdmitting();
+        pool.registry.endIdle();
+        var quiet = pool.registry.awaitQuiet(pool.clock.instant().plus(Duration.ofSeconds(10)));
+
+        assertAll("The drain of the pool",
+                () -> assertEquals(UpstreamServerInstance.State.ENDED, first.state(),
+                        "the per_worker instance ends on drain"),
+                () -> assertEquals(UpstreamServerInstance.State.ENDED, second.state(),
+                        "the shared instance ends on drain"),
+                () -> assertTrue(quiet, "the drain waits until both processes ended"));
+        UpstreamFixture.awaitProcessExit(first);
+        UpstreamFixture.awaitProcessExit(second);
+    }
+
+    @Test
+    @DisplayName("a drain reports an instance that did not end instead of finishing silently")
+    void drainReportsUnquietInstance() throws Exception {
+        var sleep = FakePmExec.tool("sleep").toString();
+        var spec = UpstreamFixture.template(UpstreamFixture.templateId(), UpstreamFixture.version(),
+                List.of("/bin/sh", "-c", "exec " + sleep + " 60"), List.of(), List.of(), State.PER_WORKER);
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        recordingSignals();
+
+        var instance = pool.start(catalogue, spec, owner);
+        pool.registry.stopAdmitting();
+        pool.registry.endIdle();
+        var quiet = pool.registry.awaitQuiet(pool.clock.instant());
+        var remaining = pool.registry.terminateRemaining();
+
+        assertAll("The unquiet drain",
+                () -> assertEquals(UpstreamServerInstance.State.ENDED, instance.state(),
+                        "the instance was requested to end"),
+                () -> assertFalse(quiet, "the drain reports that the process did not end"),
+                () -> assertTrue(remaining.contains(instance.id()),
+                        "terminateRemaining names the instance it terminated"));
+        UpstreamFixture.awaitProcessExit(instance);
+    }
+
+    @Test
+    @DisplayName("stopping the runtime closes every instance")
+    void closeEndsEveryInstance() throws Exception {
+        var worktree = Files.createDirectories(pool.projectRoot.resolve("worktree"));
+        var perWorker = fixtureSpec(State.PER_WORKER, "--stdio");
+        var shared = fixtureSpec(State.SHARED, "--stdio");
+        recordingSignals();
+
+        var first = pool.start(UpstreamFixture.catalogue(pool.base, perWorker), perWorker,
+                UpstreamServerOwner.worker(UpstreamFixture.workerId()));
+        var second = pool.start(UpstreamFixture.catalogue(pool.base, shared), shared,
+                UpstreamServerOwner.worktree(worktree));
+        pool.registry.close();
+
+        assertAll("The stop of the pool",
+                () -> assertEquals(UpstreamServerInstance.State.ENDED, first.state(),
+                        "the per_worker instance ends on stop"),
+                () -> assertEquals(UpstreamServerInstance.State.ENDED, second.state(),
+                        "the shared instance ends on stop"));
+        UpstreamFixture.awaitProcessExit(first);
+        UpstreamFixture.awaitProcessExit(second);
+    }
+}

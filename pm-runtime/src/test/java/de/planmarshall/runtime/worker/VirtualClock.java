@@ -28,7 +28,7 @@ import java.util.Objects;
  *
  * @since 0.1
  */
-final class VirtualClock implements InstantSource, WorkerTimers {
+public final class VirtualClock implements InstantSource, WorkerTimers {
 
     private final List<Entry> entries = new ArrayList<>();
 
@@ -38,7 +38,7 @@ final class VirtualClock implements InstantSource, WorkerTimers {
      * @param start the instant the clock starts at
      * @throws NullPointerException if the start is {@code null}
      */
-    VirtualClock(Instant start) {
+    public VirtualClock(Instant start) {
         this.now = Objects.requireNonNull(start, "start");
     }
 
@@ -58,7 +58,7 @@ final class VirtualClock implements InstantSource, WorkerTimers {
      * @param duration the time to move forward
      * @throws NullPointerException if the duration is {@code null}
      */
-    void advance(Duration duration) {
+    public void advance(Duration duration) {
         moveTo(now.plus(Objects.requireNonNull(duration, "duration")));
     }
 
@@ -66,7 +66,7 @@ final class VirtualClock implements InstantSource, WorkerTimers {
      * @param at the instant to move to
      * @throws NullPointerException if the instant is {@code null}
      */
-    void moveTo(Instant at) {
+    public void moveTo(Instant at) {
         now = Objects.requireNonNull(at, "at");
         var fired = true;
         while (fired) {
