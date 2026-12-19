@@ -46,9 +46,10 @@ the prerequisite wait and the review-bot rate window.
 
 == Consequences
 
-* The wait rows are written by the workflow engine's `WaitSlices` seam in `pm-workflow` (PLAN-CL-23), which slices
-  each span by `PauseSlices` and appends the rows through `MetricsStore`; `MetricsRecorder` reads them at the start and
-  owns only the figures.
+* The wait rows of the `pm-workflow` waits are written by the workflow engine's `WaitSlices` seam (PLAN-CL-23),
+  which slices each span by `PauseSlices` and appends the rows through `MetricsStore`; the `integrity_hold` row of
+  PLAN-CL-17 is written directly by its owner `HoldActs`. `MetricsRecorder` reads the stored rows at the start and owns
+  only the figures.
 * The codec's document gains a `waitRows` component; a caller that only writes task, idle and foreign rows keeps its
   three-argument constructor.
 * `SleepSpanObserverTest` imports `SleepSpan` from `core.store`; the observer's behaviour is unchanged.

@@ -432,15 +432,6 @@ class WaitSlicesTest {
                 () -> assertTrue(store.snapshot().waitRows().isEmpty(), "neither wait appended a row"));
     }
 
-    private <T> T inTransaction(Function<ScopeTransaction, T> work) {
-        var lock = LockDoubles.holdingEverything();
-        var transaction = ScopeTransaction.open(lock, scope, audit, Clock.fixed(T0, ZoneOffset.UTC));
-        var result = work.apply(transaction);
-        transaction.commit();
-        lock.close();
-        return result;
-    }
-
     private <T> T withoutCommit(Function<ScopeTransaction, T> work) {
         var lock = LockDoubles.holdingEverything();
         var transaction = ScopeTransaction.open(lock, scope, audit, Clock.fixed(T0, ZoneOffset.UTC));

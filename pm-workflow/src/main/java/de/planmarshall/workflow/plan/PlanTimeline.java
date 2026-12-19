@@ -147,9 +147,21 @@ public final class PlanTimeline {
         instance.units().forEach(composed -> units.put(composed.unit(), composed.definition()));
         indexUnits(instance.unit(), List.of(), "", prefixes, units);
         var opened = new LinkedHashMap<String, Instant>();
+        var lastStateByUnitPath = new LinkedHashMap<List<String>, String>();
         var orderedHistory = history.stream().sorted(Comparator.comparingLong(PlanHistoryLine::seq)).toList();
         for (var line : orderedHistory) {
-            var nodeId = PlanProcessTree.nodeId(prefixes.getOrDefault(line.callPath(), ""), line.node());
+            var prefix = prefixes.getOrDefault(line.callPath(), "");
+            String target;
+            if (line.event() == PlanHistoryLine.Event.ENTERED) {
+                lastStateByUnitPath.put(line.callPath(), line.node());
+                target = line.node();
+            } else if (line.event() == PlanHistoryLine.Event.CALLED
+                    || line.event() == PlanHistoryLine.Event.RETURNED) {
+                target = lastStateByUnitPath.getOrDefault(line.callPath(), line.node());
+            } else {
+                target = line.node();
+            }
+            var nodeId = PlanProcessTree.nodeId(prefix, target);
             var kind = "history." + line.event().wireName();
             Long duration = null;
             if (line.event() == PlanHistoryLine.Event.ENTERED) {

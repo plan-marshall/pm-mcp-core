@@ -27,6 +27,7 @@ import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import lombok.Builder;
+import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -35,10 +36,8 @@ import org.jspecify.annotations.Nullable;
  *
  * @since 0.1
  */
+@UtilityClass
 public final class ProcessEvents {
-
-    private ProcessEvents() {
-    }
 
     /**
      * The closed set of event names of a plan's process.

@@ -165,7 +165,7 @@ public record PlanCounters(List<Counter> counters) {
             cap = 3L;
             source = "compiled condition budget";
         } else {
-            cap = 2L;
+            cap = de.planmarshall.workflow.sanity.SanityRun.SERVER_RULE_RETRY_BUDGET;
             source = "compiled server-rule retry budget";
         }
         return new Counter("retry." + rule.wireName(), value, cap, source, null);

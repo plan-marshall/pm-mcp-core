@@ -34,8 +34,9 @@ the transport are the specification's owners, and none of them is wired to `Metr
 `MetricsChanges` in this repository: the runtime's recovery and its owners are other plans' code (the start sequence's
 figures are PLAN-V2-42's task 1, the assembly's status resource is `pm-mcp-server`'s). Until that wiring lands, **every
 figure of the catalogue reads `unavailable`**, and the recording calls are an API the plans that own the call sites use.
-Thirteen figures have a recording method (`work.*`, `models.calls`, the three `models.*` token figures and
-`runtime.disk.machine_store`); seven have none —
+Twelve figures have a recording method (`work.jobs`, `work.workers`, `work.tasks`, `work.scopes`, `work.slots`,
+`work.locks`, `work.leases`, `models.calls`, the three `models.*` token figures and `runtime.disk.machine_store`);
+`work.waits` is restored from stored wait rows by `restore()`. Seven have none —
 `runtime.uptime`, `runtime.memory.heap`, `runtime.memory.resident`, `runtime.cpu` and `runtime.listeners` (the start
 sequence's and the transport's) and `models.errors` and `models.retries` (the attempt-end transaction's) — and are listed
 as not built in the landing message and the pull request.
@@ -75,14 +76,16 @@ timers: the system view reads them from the runtime's stamp (ADR `runtime-metric
 == Wait Rows and the Restored Figures
 
 The wait rows and the restore of the figures are one chain: the workflow engine's `WaitSlices` seam is the one writer
-of every `wait` row (PLAN-CL-23; ADR `core-store/108`), including the runtime's `build`, `model_job` and `git` waits,
-and the recorder of this package reads the plan's metrics store at the start. No other class writes a wait row.
+of `pm-workflow`'s `wait` rows (PLAN-CL-23; ADR `core-store/108`), including the runtime's `build`, `model_job` and
+`git` waits, and the recorder of this package reads the plan's metrics store at the start. The `integrity_hold` row
+is written directly by its owner `HoldActs` (PLAN-CL-17); no second `pm-workflow` writer exists.
 
 When the runtime's start sequence wires the recorder it calls `restore()` and `restoreGauges()`:
 
 * `restore()` counts the waits the plan's store holds, one measured figure per `WaitReason` of `work.waits`; an empty
   store reads every reason as a measured zero, never `unavailable`. The call is idempotent: a second call adds only
-  the rows the store gained since the first and never counts a row twice.
+  the rows the store gained since the first and never counts a row twice. The live increment of `work.waits` during a
+  run is not recorded by this class and remains owed to the assembly's wiring.
 * `restoreGauges()` fills the `models.*` windows from the plan's stored task rows through `ModelWindows`. A figure the
   store cannot give stays `unavailable`, never a fabricated zero.
 
@@ -121,7 +124,8 @@ the instances a previous fill recorded unavailable before it sets them.
 == Invariants and Failure Modes
 
 * *A figure outside the catalogue is refused, never silently dropped*: the registry names the figure or the label.
-* *A wait without a reason is refused*: `work.waits` requires the label `kind`, and the recorder takes a `WaitReason`.
+* *A wait without a reason is refused*: `work.waits` requires the label `kind`, and `restore()` restores every
+  `WaitReason`.
 * *`unavailable` is never `0`*: a gauge nothing measured, an unreadable store and an unmeasured token total all read
   `unavailable`; a measured `0` is a value of its own.
 * *A wait row always carries a phase*: it is written to a plan's metrics store, never to an epic's or the workspace's.

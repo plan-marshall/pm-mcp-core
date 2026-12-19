@@ -16,6 +16,7 @@ import java.util.Objects;
 import de.planmarshall.core.store.CiWaitRecord;
 import de.planmarshall.core.store.JobRecord;
 import lombok.Builder;
+import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -25,10 +26,8 @@ import org.jspecify.annotations.Nullable;
  *
  * @since 0.1
  */
+@UtilityClass
 public final class JobProgress {
-
-    private JobProgress() {
-    }
 
     /**
      * The progress of one job.

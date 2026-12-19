@@ -722,13 +722,15 @@ link:../adr/workflow-plan/020-a-version-is-a-set-of-composed-files.adoc[ADR 020]
 plan's records (Runtime &amp; Interaction Model § The Plan's Process as a Structure). The roots are the states of the
 plan unit in declaration order. A state that calls a phase sub-workflow has kind `phase`; a state that calls any other
 sub-workflow has kind `sub_workflow`; every other state has kind `state` and carries its state kind (`auto`, `job`,
-`composite_job`, `auto`, `link`, `terminal` or `awaiting_user`). A call node's children are the states of the called
+`composite_job`, `link`, `awaiting_user` or `terminal`). A call node's children are the states of the called
 unit that the instance version composes or binds by digest.
 
 A node's `node_id` is the path of state ids from the plan unit, built by `PlanProcessTree.nodeId`. A state of the plan
 unit carries its bare id (`phases.plan`); a state in a called unit is prefixed by the call-site state ids joined by `/`
-(`phases.plan/phase-plan.begin`). The path makes the id unique even when two call sites call the same unit or a state
-id repeats across units; the adapter of the positioned layout passes the same path function to `UnitLayoutGraph`.
+(`phases.plan/phase-plan.begin`). The path makes the id unique even when two call states name the same unit or a state
+id repeats across units; the positioned layout's `UnitLayoutGraph` adapter takes the same path function, and
+`PlanProcessLayout` uses the same path and state order without calling a layout class. Note that the persisted
+history's `callPath` names sub-workflow ids, so two call sites of the same unit share that path's history lines.
 
 Each node carries the state `PlanProcessStates.derive` derives (`done`, `running`, `waiting_for_operator`, `failed`,
 `planned`, `not_taken` or `not_in_plan` with its prune reason), the number of times the history entered it, the 1-based
@@ -741,9 +743,9 @@ caller's link function answers. The tree also carries the `node_id` path to the 
 project with its display name, the epic with its title, the activity derived from the operator's pause record, the
 tokens from `PlanTokens`, and the instance version. It keeps no store and carries no DSL text.
 
-`PlanProcessTreeTest` proves the states, path, context, uniqueness and the same tree after reloading the stores.
-`PlanProcessStatesUnitLevelTest` proves every node names its unit and the project, machine or compiled level of its
-unit reference.
+`PlanProcessTreeTest` proves the states, path, context, uniqueness and the same tree after reloading history and
+metric rows. `PlanProcessStatesUnitLevelTest` proves that tree nodes name their units and that project, machine and
+compiled levels are derived from the unit references, and checks that every node of the fixture tree carries both.
 
 == Events of the Process
 
@@ -785,7 +787,8 @@ its stable sequence, instant, kind, `node_id` where it has one and the correlati
 `PlanTimeline.page(cursor, limit)` returns the entries after the cursor and whether the page reaches the end. The
 `HoldIntervals` and `StepFirings` ports are declared and tested with EasyMock doubles; their production wiring is owed
 to the assembly (`plan-marshall-mcp`) and is listed as not built here. `PlanTimelineTest` proves the merged order,
-each source's fields, stable and complete pages, the same list after a reload and that no file is written.
+each source's fields, stable and complete pages, the same list after reloading history from the store, and that no
+timeline file is written and an existing audit log stays untouched.
 
 == Counters and Job Progress
 
@@ -800,15 +803,17 @@ carries no cap — never a zero cap. The re-planning count is read from the `rep
 JSON and counts the records charged by a task or a queue task.
 
 `JobProgress` derives a job's elapsed time against `budget_seconds` — for a running job to the read instant, for an
-ended job from its creation to its end — and an open CI wait's elapsed time against its expected duration from the
-`CiWaitRecord` of PLAN-CL-18. `PlanCountersTest` proves every counter's value and cap or uncapped reason, the running
-and ended job progress and the open CI wait against its expected duration.
+ended job from its spawn to its end (or its creation when no spawn is recorded) — and an open CI wait's elapsed
+time against its expected duration from the `CiWaitRecord` of PLAN-CL-18. `PlanCountersTest` proves every counter's
+value and cap or uncapped reason, the running and ended job progress and the open CI wait against its expected
+duration.
 
 == Plan Process Layout
 
-`PlanProcessLayout` is the engine side of `GET /api/v1/plans/{plan_id}/process/layout?node={node_id}` and builds on
+`PlanProcessLayout` is the engine side of `GET /api/v1/plans/{plan_id}/process/layout?node={node_id}` and aligns with
 the unit adapter and positioned layout of PLAN-CL-25 (PLAN-V2-292 already landed `UnitLayoutGraph` and
-`WorkflowDiagramGenerator.renderLayout`; this class does not change them). `PlanProcessLayout.of(instance, history,
+`WorkflowDiagramGenerator.renderLayout`; this class changes none of them and uses the same ordered-state and
+depth-first back-edge rules). `PlanProcessLayout.of(instance, history,
 nodeId)` answers the edges of the plan unit when `nodeId` is `null` or blank, or of the sub-workflow a tree node calls
 (`phases.plan` answers the `phase-plan` unit), with the edges' endpoints carrying the tree's `node_id` values. Pruned
 states and edges into states outside the unit are left out, as in the positioned layout.

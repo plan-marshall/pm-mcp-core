@@ -38,7 +38,8 @@ uses the same ids, and every node of the tree has a unique id.
   function.
 * A pruned element is listed as a `not_in_plan` node with its prune reason and has its own unique id.
 * The persisted history keeps its existing line schema: the node id is derived from the instance version and the
-  history's call path, never written as a new member.
+  history's call path, never written as a new member. The history's `call_path` names sub-workflow ids, not the
+  call-site state ids, so two call states of one unit share its history lines; the tree's node ids remain unique.
 
 == Source
 

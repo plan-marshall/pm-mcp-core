@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.plan;
 
 import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -21,10 +22,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,6 +40,7 @@ import de.planmarshall.core.queue.QueueTaskRecord.Kind;
 import de.planmarshall.core.queue.QueueTaskRecord.Outcome;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.queue.QueueTaskRecord.TaskClass;
+import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.spi.HoldIntervals;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
@@ -46,11 +49,15 @@ import de.planmarshall.core.store.JobRecord.Confinement;
 import de.planmarshall.core.store.JobRecord.Execution;
 import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.Scope;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.MetricsRow;
+import de.planmarshall.core.store.PlanHistory;
 import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.PlanHistoryLine.Event;
+import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WaitRow;
+import de.planmarshall.workflow.testing.LockDoubles;
 
 /**
  * The plan's timeline (Runtime &amp; Interaction Model § The Plan's Timeline): history entries with their duration,
@@ -78,7 +85,12 @@ class PlanTimelineTest {
     }
 
     private static PlanHistoryLine line(long seq, Event event, String node, String outcome, Instant at) {
-        return PlanHistoryLine.of(seq, event, node, List.of(), "phase-4-plan", outcome, 2, at);
+        return line(seq, event, node, List.of(), outcome, at);
+    }
+
+    private static PlanHistoryLine line(long seq, Event event, String node, List<String> callPath, String outcome,
+            Instant at) {
+        return PlanHistoryLine.of(seq, event, node, callPath, "phase-4-plan", outcome, 2, at);
     }
 
     private static JobRecord endedJob() {
@@ -235,6 +247,7 @@ class PlanTimelineTest {
     @DisplayName("the timeline writes no file and never reads an audit log")
     void noFileWrittenAndNoAuditLog(@TempDir Path base) throws Exception {
         Files.createDirectories(base.resolve("logs"));
+        Files.writeString(base.resolve("logs/audit.jsonl"), "sentinel\n");
         var before = listing(base);
         var timeline = PlanTimeline.of(outline(), List.of(
                         line(1, Event.ENTERED, "init.ready", null, T0.plusSeconds(1))), List.of(endedJob()),
@@ -244,13 +257,57 @@ class PlanTimelineTest {
         assertAll(
                 () -> assertFalse(timeline.entries().isEmpty(), "the timeline derived entries"),
                 () -> assertEquals(before, listing(base), "no timeline file is written to the store"),
-                () -> assertFalse(Files.exists(base.resolve("logs/audit.jsonl")), "no audit log is created"));
+                () -> assertEquals("sentinel\n", Files.readString(base.resolve("logs/audit.jsonl")),
+                        "the audit log content stays untouched"));
+    }
+
+    @Test
+    @DisplayName("called and returned history lines carry the call state node id")
+    void callAndReturnHistoryNodeIds() {
+        var history = List.of(
+                line(1, Event.ENTERED, "phases.plan", null, T0.plusSeconds(1)),
+                line(2, Event.CALLED, "phase-plan", null, T0.plusSeconds(2)),
+                line(3, Event.ENTERED, "phase-plan.begin", List.of("phase-plan"), null, T0.plusSeconds(3)),
+                line(4, Event.LEFT, "phase-plan.begin", List.of("phase-plan"), "done", T0.plusSeconds(4)),
+                line(5, Event.RETURNED, "phase-plan", "done", T0.plusSeconds(5)),
+                line(6, Event.INSTANCE, "plan", null, T0.plusSeconds(6)));
+        var timeline = PlanTimeline.of(outline(), history, List.of(), List.of(), List.of(), null, null);
+        var entries = timeline.entries();
+
+        assertAll(
+                () -> assertEquals("phases.plan", entries.get(0).nodeId(), "the call state names its node"),
+                () -> assertEquals("phases.plan", entries.get(1).nodeId(), "the called line names the call state"),
+                () -> assertEquals("phases.plan/phase-plan.begin", entries.get(2).nodeId(),
+                        "the callee state names its path node"),
+                () -> assertEquals("phases.plan/phase-plan.begin", entries.get(3).nodeId(),
+                        "the callee left line keeps its path node"),
+                () -> assertEquals("phases.plan", entries.get(4).nodeId(), "the returned line names the call state"),
+                () -> assertEquals("done", entries.get(4).outcome(), "the returned line keeps its outcome"),
+                () -> assertEquals("plan", entries.get(5).nodeId(), "the instance line keeps its plan node"));
     }
 
     @Test
     @DisplayName("the list is the same after a restart")
-    void sameAfterRestart() {
-        assertEquals(entries(), entries(), "deriving the timeline twice yields the same list");
+    void sameAfterRestart(@TempDir Path base) throws Exception {
+        var scope = JournalScope.plan(base, "project-fixture", PLAN_ID);
+        Files.createDirectories(scope.journalFile().getParent());
+        AuditSink audit = createNiceMock(AuditSink.class);
+        replay(audit);
+        var history = List.of(
+                line(1, Event.ENTERED, "init.ready", null, T0.plusSeconds(1)),
+                line(2, Event.LEFT, "init.ready", "deep", T0.plusSeconds(3)));
+        var lock = LockDoubles.holdingEverything();
+        var transaction = ScopeTransaction.open(lock, scope, audit, Clock.fixed(T0, ZoneOffset.UTC));
+        new PlanHistory(scope).append(transaction, history);
+        transaction.commit();
+        lock.close();
+        var reloaded = new PlanHistory(scope).read().records();
+        var first = PlanTimeline.of(outline(), history, List.of(endedJob()), List.of(task()), List.of(waitRow()),
+                steps(), holds());
+        var second = PlanTimeline.of(outline(), reloaded, List.of(endedJob()), List.of(task()), List.of(waitRow()),
+                steps(), holds());
+
+        assertEquals(first.entries(), second.entries(), "reloading the history yields the same list");
     }
 
     private static List<String> listing(Path base) throws IOException {

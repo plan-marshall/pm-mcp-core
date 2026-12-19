@@ -12,6 +12,7 @@ package de.planmarshall.workflow.plan;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -45,15 +46,14 @@ class PlanProcessStatesUnitLevelTest {
                 PlanFixtures.perLaneComposer().compose(request), "the fixture composes a version").instance();
     }
 
-    private static PlanInstance withProjectOverrideOfPhaseExecute(PlanInstance base) {
+    private static PlanInstance withOverrideOfPhaseExecute(PlanInstance base, UnitOrigin origin) {
         var request = PlanFixtures.perLaneRequest(CompositionEvent.OUTLINE, PlanFixtures.facts().build(), base,
                 InstancePosition.at("outline.deep"));
         var subUnits = new ArrayList<CompositionRequest.SubUnit>();
         for (var subUnit : request.subUnits()) {
             var reference = subUnit.reference();
             if ("phase-execute".equals(subUnit.definition().id())) {
-                reference = new UnitReference(reference.unit(), reference.file(), reference.digest(),
-                        UnitOrigin.PROJECT);
+                reference = new UnitReference(reference.unit(), reference.file(), reference.digest(), origin);
             }
             subUnits.add(new CompositionRequest.SubUnit(reference, subUnit.definition()));
         }
@@ -118,16 +118,19 @@ class PlanProcessStatesUnitLevelTest {
     }
 
     @Test
-    @DisplayName("a project-level override of a unit names project and the same unit without it names compiled")
+    @DisplayName("a project or machine override names its level and the same unit without it names compiled")
     void projectOverrideAndCompiledLevel() {
         var base = start(PlanFixtures.perLaneRequest(CompositionEvent.START, PlanFixtures.facts().build(), null,
                 InstancePosition.at("init.ready")));
-        var overridden = withProjectOverrideOfPhaseExecute(base);
+        var overridden = withOverrideOfPhaseExecute(base, UnitOrigin.PROJECT);
+        var machine = withOverrideOfPhaseExecute(base, UnitOrigin.MACHINE);
         var compiledTree = build(base);
         var overriddenTree = build(overridden);
+        var machineTree = build(machine);
         var planNode = find(compiledTree, "phases.execute");
         var compiledNode = find(compiledTree, "phases.execute/phase-execute.begin");
         var overriddenNode = find(overriddenTree, "phases.execute/phase-execute.begin");
+        var machineNode = find(machineTree, "phases.execute/phase-execute.begin");
 
         assertAll(
                 () -> assertEquals("plan", planNode.unit(), "the root state names the plan unit"),
@@ -140,6 +143,11 @@ class PlanProcessStatesUnitLevelTest {
                         "the overridden nested state names the same unit"),
                 () -> assertEquals(ProcessNode.UnitLevel.PROJECT, overriddenNode.unitLevel(),
                         "a project override names the project level"),
+                () -> assertEquals(ProcessNode.UnitLevel.MACHINE, machineNode.unitLevel(),
+                        "a machine override names the machine level"),
+                () -> assertTrue(flatten(compiledTree).stream()
+                                .allMatch(node -> !node.unit().isBlank() && node.unitLevel() != null),
+                        "every node names a unit and a level"),
                 () -> assertEquals(List.of("project", "machine", "compiled"),
                         Arrays.stream(ProcessNode.UnitLevel.values()).map(ProcessNode.UnitLevel::wireName)
                                 .toList(), "the level wire names are the closed set"));

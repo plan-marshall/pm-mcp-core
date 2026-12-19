@@ -21,8 +21,10 @@ import de.planmarshall.core.store.WaitReason;
 
 /**
  * The recording of the runtime's figures where they happen (Runtime Lifecycle Specification § The Runtime's Metrics):
- * the work in flight, the queue's depth, the drain, the locks and leases, and the machine's store size; the wait rows
- * are written by the workflow engine's {@code WaitSlices} seam (ADR {@code core-store/108}).
+ * the work in flight, the queue's depth, the drain, the locks and leases, and the machine's store size. The wait rows
+ * of {@code pm-workflow} are written by the workflow engine's {@code WaitSlices} seam (PLAN-CL-23; ADR
+ * {@code core-store/108}); the {@code integrity_hold} row of PLAN-CL-17 is written directly by its owner
+ * {@code HoldActs}.
  * <p>
  * The gauges are restored from the plan's metrics store: {@link #restore()} counts the waits the store holds, one
  * measured figure per reason, and is idempotent — a second call increments only what the store gained since; an empty

@@ -261,8 +261,8 @@ class PlanProcessTreeTest {
                 .entry("begin")
                 .boundArgs(Map.of())
                 .argSources(Map.of())
-                .commandId(CommandId.random())
-                .correlationId(CorrelationId.random())
+                .commandId(new CommandId("cmd-0000000000000001"))
+                .correlationId(new CorrelationId("cor-0000000000000001"))
                 .pushedAt(T0)
                 .build();
         var status = status("phase-plan.begin", List.of(frame), pause);
