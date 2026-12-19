@@ -229,9 +229,41 @@ public final class PeriodicSweep {
                 failed++;
             }
         }
+        if (!sweepMachineSteps(now, refreshHeartbeat)) {
+            failed++;
+        }
+        if (refreshHeartbeat) {
+            touchHeartbeat();
+        }
         diskUse.measure();
         LOGGER.info(INFO.PERIODIC_SWEEP_FINISHED, swept, skipped, failed);
         return new Summary(swept, skipped, failed);
+    }
+
+    private boolean sweepMachineSteps(Instant at, boolean refreshHeartbeat) {
+        var clean = true;
+        for (var step : steps) {
+            if (step.name() != SweepStep.Name.CLEANUP_CHECK) {
+                continue;
+            }
+            if (refreshHeartbeat) {
+                touchHeartbeat();
+            }
+            var outcome = execute(step, "machine", at);
+            if (outcome instanceof RecoveryStep.Outcome.Failed(var reason)) {
+                LOGGER.warn(WARN.PERIODIC_SWEEP_STEP_FAILED, "machine", step.name(), reason);
+                clean = false;
+            }
+        }
+        return clean;
+    }
+
+    private static RecoveryStep.Outcome execute(SweepStep step, String projectId, Instant at) {
+        // The step runs on the calling thread; whatever it throws, a store refusal, an I/O failure or a broken
+        // contract, reaches the future's handler and becomes a failed outcome of this step alone
+        return CompletableFuture.supplyAsync(() -> step.run(projectId, at), Runnable::run)
+                .exceptionally(thrown -> new RecoveryStep.Outcome.Failed("the step threw " + cause(thrown)))
+                .join();
     }
 
     /**
@@ -249,15 +281,13 @@ public final class PeriodicSweep {
     private boolean sweep(String projectId, Instant at, boolean refreshHeartbeat) {
         var clean = true;
         for (var step : steps) {
+            if (step.name() == SweepStep.Name.CLEANUP_CHECK) {
+                continue;
+            }
             if (refreshHeartbeat) {
                 touchHeartbeat();
             }
-            // The step runs on the calling thread; whatever it throws, a store refusal, an I/O failure or a broken
-            // contract, reaches the future's handler and becomes a failed outcome of this step alone
-            RecoveryStep.Outcome outcome = CompletableFuture
-                    .supplyAsync(() -> step.run(projectId, at), Runnable::run)
-                    .exceptionally(thrown -> new RecoveryStep.Outcome.Failed("the step threw " + cause(thrown)))
-                    .join();
+            var outcome = execute(step, projectId, at);
             if (outcome instanceof RecoveryStep.Outcome.Failed(var reason)) {
                 LOGGER.warn(WARN.PERIODIC_SWEEP_STEP_FAILED, projectId, step.name(), reason);
                 clean = false;

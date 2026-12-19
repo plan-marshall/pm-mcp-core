@@ -249,6 +249,20 @@ class PeriodicSweepTest {
     }
 
     @Test
+    @DisplayName("the machine-wide cleanup check runs once without enrolled projects")
+    void machineCleanupCheckRunsWithoutEnrolledProjects() {
+        var cleanup = step(SweepStep.Name.CLEANUP_CHECK, "cleanup");
+
+        var summary = sweep(() -> List.of(), _ -> true, cleanup).runOnce(now);
+
+        assertAll("the machine-wide cleanup check",
+                () -> assertEquals(1, calls.size(), "the cleanup check runs once"),
+                () -> assertEquals("cleanup CLEANUP_CHECK machine " + now, calls.getFirst(),
+                        "the cleanup check is invoked machine-wide"),
+                () -> assertEquals(new PeriodicSweep.Summary(0, 0, 0), summary, "no project is counted"));
+    }
+
+    @Test
     @DisplayName("each pass measures the machine store once through the port")
     void shouldMeasureTheMachineStoreOncePerPass() {
         MachineStoreSize size = createMock(MachineStoreSize.class);

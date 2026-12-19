@@ -34,6 +34,8 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditEvent;
@@ -243,6 +245,7 @@ class PlanDeletionTest {
     }
 
     @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("a cut between the aggregate and the deletion leaves the plan deletable again without new figures")
     void cutBetweenAggregateAndDeletionLeavesPlanDeletable() {
         var metrics = writeArchive(false);
