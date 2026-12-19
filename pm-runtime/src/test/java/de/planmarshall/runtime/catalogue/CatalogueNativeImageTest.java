@@ -51,7 +51,7 @@ class CatalogueNativeImageTest {
         var missing = unregistered(resources, includes());
 
         assertFalse(resources.isEmpty(), "The shipped catalogue population is not empty");
-        assertTrue(missing.isEmpty(), "Every shipped catalogue resource is registered: " + missing);
+        assertTrue(missing.isEmpty(), "Every shipped catalogue resource is registered");
     }
 
     @Test
@@ -59,7 +59,7 @@ class CatalogueNativeImageTest {
     void everySchemaIsRegistered() throws Exception {
         var missing = unregistered(SCHEMAS, includes());
 
-        assertTrue(missing.isEmpty(), "Every schema the module's validators read is registered: " + missing);
+        assertTrue(missing.isEmpty(), "Every schema the module's validators read is registered");
     }
 
     @Test

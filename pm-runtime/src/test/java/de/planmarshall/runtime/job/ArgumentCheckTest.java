@@ -96,9 +96,6 @@ class ArgumentCheckTest {
         return Optional.of(new DefaultTemplates.DefaultTemplate(argv, TemplateSource.RELEASE));
     }
 
-    private static Optional<DefaultTemplates.DefaultTemplate> machine(Argv argv) {
-        return Optional.of(new DefaultTemplates.DefaultTemplate(argv, TemplateSource.MACHINE));
-    }
 
     private JobEnrolmentFixture fixture;
     private ProjectEnrolment enrolment;
@@ -443,10 +440,10 @@ class ArgumentCheckTest {
         @Test
         @DisplayName("the machine template source is in the closed set with its wire name")
         void machineSourceIsInTheClosedSet() {
-            DefaultTemplates machineDefaults = (buildSystem, verb) -> buildSystem == BuildSystem.MAVEN
-                    && "test".equals(verb) ? machine(Argv.of("test")) : Optional.empty();
+            DefaultTemplates machineDefaults = new RecordDefaultTemplates(
+                    de.planmarshall.core.buildsystem.BuildSystemRecords.compiled(), TemplateSource.MACHINE);
             var stage = ArgumentCheck.check(enrolment, machineDefaults,
-                    fixture.request(fixture.root.toString(), maven("test", null)));
+                    fixture.request(fixture.root.toString(), maven("compile", null)));
             var arguments = assertInstanceOf(VerifyNotResolvePipeline.Stage.Passed.class, stage,
                     "The machine default passes the check");
 
