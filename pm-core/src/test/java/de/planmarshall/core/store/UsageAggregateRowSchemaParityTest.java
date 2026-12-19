@@ -12,14 +12,16 @@ package de.planmarshall.core.store;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.networknt.schema.Schema;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -39,7 +41,7 @@ class UsageAggregateRowSchemaParityTest {
 
     private static final String SCHEMA = "de/planmarshall/core/store/usage-aggregate.schema.json";
 
-    private static java.util.Map<?, ?> schema() {
+    private static Map<?, ?> schema() {
         return SchemaParity.load(SCHEMA);
     }
 
@@ -105,19 +107,19 @@ class UsageAggregateRowSchemaParityTest {
     @Test
     @DisplayName("an unmeasured token figure is written as the word unmeasured and reads back as null")
     void unmeasuredTokensRoundTrip() {
-        var row = UsageAggregateRowCodec.read(java.nio.file.Path.of("usage.jsonl"),
+        var row = UsageAggregateRowCodec.read(Path.of("usage.jsonl"),
                 UsageAggregateRowCodec.write(UsageAggregateRow.builder().formatVersion(1)
                         .day(LocalDate.parse("2026-12-10")).projectId("proj-" + CoreGenerators.lowerCaseWords(3, 6)
-                                .next())
+                        .next())
                         .model("m").role("r").calls(1).tokensIn(null).tokensOut(null).totalTokens(null).tasks(1)
                         .tasksUnmeasured(1).totalIsFloor(true).planId("plan-" + CoreGenerators.lowerCaseWords(3, 6)
-                                .next())
+                        .next())
                         .epicId(null).addedAt(Instant.parse("2026-12-10T10:00:00Z")).build()));
 
         assertAll("the unmeasured figures",
-                () -> assertEquals(null, row.tokensIn(), "unmeasured tokens_in reads back as null"),
-                () -> assertEquals(null, row.tokensOut(), "unmeasured tokens_out reads back as null"),
-                () -> assertEquals(null, row.totalTokens(), "unmeasured total_tokens reads back as null"),
+                () -> assertNull(row.tokensIn(), "unmeasured tokens_in reads back as null"),
+                () -> assertNull(row.tokensOut(), "unmeasured tokens_out reads back as null"),
+                () -> assertNull(row.totalTokens(), "unmeasured total_tokens reads back as null"),
                 () -> assertTrue(row.totalIsFloor(), "the floor marker survives the round trip"));
     }
 }

@@ -139,6 +139,8 @@ class ConfigFileKindPinTest {
     }
 
     private static void pinStore(Map<String, Pin> pins) {
+        pins.put("de/planmarshall/core/store/archive-tombstone.schema.json",
+                p("dbfe131db76b3c6de616f774405e2d0a194f3c90e257adfb543aa41f2a571ae3"));
         pins.put("de/planmarshall/core/store/audit-head.schema.json",
                 p("4db029b3e168214c78f522d7944cc88a6e74571b1640f630da15c4a7c7fab6b9"));
         pins.put("de/planmarshall/core/store/audit-index-entry.schema.json",
@@ -254,6 +256,8 @@ class ConfigFileKindPinTest {
                 p("f2dc1434a3690db710b5188a866c48638597baeac06dbe8e93b59186c066b7bb"));
         pins.put("de/planmarshall/core/store/task-record.schema.json",
                 p("1b0f59b838f3d6f18f605428969ba2d0d41b3c7c3423661826baf0ed8cc2f529"));
+        pins.put("de/planmarshall/core/store/usage-aggregate.schema.json",
+                p("2a6dd308f979285a396b1b12d3c71a08ad543ff59421b918ee35e3850bfc3262"));
         pins.put("de/planmarshall/core/store/waiver-request.schema.json",
                 n("a waiver request is a type plus codec, not a versioned file kind",
                         "8fba9fd385fc57c3357441941a9954ff8c91b7aa874b51a3dfb38b33e5bcb277"));

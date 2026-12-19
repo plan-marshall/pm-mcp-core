@@ -25,8 +25,10 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -364,7 +366,7 @@ class ReportJournalTest {
             append();
             try {
                 Files.setPosixFilePermissions(journal.file(),
-                        java.nio.file.attribute.PosixFilePermissions.fromString("r--------"));
+                        PosixFilePermissions.fromString("r--------"));
                 assertThrows(RuntimeException.class, () -> {
                     try (var transaction = locks.openTransaction()) {
                         transaction.acquire(journal.lockKey());
@@ -377,7 +379,7 @@ class ReportJournalTest {
             } finally {
                 try {
                     Files.setPosixFilePermissions(journal.file(),
-                            java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+                            PosixFilePermissions.fromString("rw-------"));
                 } catch (IOException e) {
                     throw new UncheckedIOException("the permissions cannot be restored", e);
                 }
@@ -472,7 +474,7 @@ class ReportJournalTest {
             Throwable malformed = assertThrows(IllegalArgumentException.class, () -> ReportId.of(0),
                     "a malformed report id is refused as an argument");
             Throwable nullId = assertThrows(IllegalArgumentException.class,
-                    () -> markRead(java.util.Arrays.asList((ReportId) null), ReportChannel.CLI, null),
+                    () -> markRead(Arrays.asList((ReportId) null), ReportChannel.CLI, null),
                     "a null report id is refused as an argument");
 
             assertAll("the bad arguments",

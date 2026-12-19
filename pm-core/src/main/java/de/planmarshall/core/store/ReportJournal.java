@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -78,7 +79,7 @@ public final class ReportJournal {
     static final String REWRITE_JOURNAL_SUFFIX = ".rewrite-journal";
 
     /** The marker content of a rewrite journal: its existence alone marks the rewrite in progress. */
-    private static final byte[] REWRITE_MARKER = "rewrite-journal\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+    private static final byte[] REWRITE_MARKER = "rewrite-journal\n".getBytes(StandardCharsets.US_ASCII);
 
     /**
      * The result of removing read reports from the journal.

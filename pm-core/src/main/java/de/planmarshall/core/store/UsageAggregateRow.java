@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalLong;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -167,7 +168,7 @@ long tasksUnmeasured, boolean totalIsFloor, @Nullable String planId, @Nullable S
         return List.copyOf(result);
     }
 
-    private static @Nullable Long sum(List<MetricsRow> rows, java.util.function.Function<MetricsRow, OptionalLong> part) {
+    private static @Nullable Long sum(List<MetricsRow> rows, Function<MetricsRow, OptionalLong> part) {
         var measured = 0;
         long total = 0;
         for (var row : rows) {

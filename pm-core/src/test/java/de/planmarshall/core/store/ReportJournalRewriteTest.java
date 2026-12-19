@@ -10,6 +10,7 @@
 package de.planmarshall.core.store;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -26,18 +27,17 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.ReportEvent.Event;
 import de.planmarshall.core.testing.generators.CoreGenerators;
@@ -58,8 +58,7 @@ class ReportJournalRewriteTest {
     Path base;
 
     private SerializingLockManager locks;
-    private final List<AuditEvent> audit = new ArrayList<>();
-    private final AuditSink auditSink = audit::add;
+    private final AuditSink auditSink = AuditSinkDoubles.capturing(newCapture(CaptureType.ALL));
     private ReportJournal journal;
     private String project;
     private String plan;
@@ -131,7 +130,7 @@ class ReportJournalRewriteTest {
                 () -> assertEquals(List.of(first.reportId(), third.reportId()), removed.reportIds(),
                         "only the read reports are removed"),
                 () -> assertEquals(ReportId.of(3), removed.lastReportId(), "the highest id is carried"),
-                () -> assertEquals(1, fold.reports().size(), "one report remains"),
+                () -> assertEquals(1, fold.reports().size(), "one report remains in the rewritten journal"),
                 () -> assertEquals(second.reportId(), fold.reports().getFirst().reportId(), "the unread report stays"),
                 () -> assertTrue(fold.reports().getFirst().unread(), "the unread report stays unread"),
                 () -> assertEquals(ReportId.of(4), after.reportId(), "the next id follows last_report_id"),
@@ -142,7 +141,7 @@ class ReportJournalRewriteTest {
                 () -> {
                     var events = readEvents();
                     assertTrue(events.stream().noneMatch(event -> event.event() == Event.REPORT
-                            && (first.reportId().equals(event.reportId()) || third.reportId().equals(event.reportId()))),
+                                    && (first.reportId().equals(event.reportId()) || third.reportId().equals(event.reportId()))),
                             "the removed reports' report events are gone");
                     assertTrue(events.stream().anyMatch(event -> event.event() == Event.DELETED
                             && ReportId.of(3).equals(event.lastReportId())), "the deleted event names the highest id");
@@ -162,7 +161,7 @@ class ReportJournalRewriteTest {
 
         assertAll("the rollback",
                 () -> assertFalse(Files.exists(rewrite), "the incomplete new file is discarded"),
-                () -> assertEquals(2, journal.fold().reports().size(), "no report is lost"),
+                () -> assertEquals(2, journal.fold().reports().size(), "no report is lost by the rollback"),
                 () -> assertTrue(journal.fold().report(second.reportId()).isPresent(), "the second report stays"));
     }
 

@@ -31,6 +31,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.spi.UsageRow;
+import de.planmarshall.core.spi.UsageRows;
 import de.planmarshall.core.store.MetricsRow.CauseClass;
 import de.planmarshall.core.store.MetricsRow.DurationBasis;
 import de.planmarshall.core.store.MetricsRow.Form;
@@ -95,7 +96,7 @@ class UsageAggregateRowStoreTest {
         append(planRow, epicRow);
 
         var stored = store.storedRows();
-        var portRows = ((de.planmarshall.core.spi.UsageRows) store).rows();
+        var portRows = ((UsageRows) store).rows();
         assertAll("the round trip",
                 () -> assertEquals(List.of(planRow, epicRow), stored, "both rows round-trip unchanged"),
                 () -> assertEquals(planId, stored.get(0).planId(), "the plan row carries plan_id"),
@@ -181,11 +182,12 @@ class UsageAggregateRowStoreTest {
         UsageRow portRow = store.rows().getFirst();
 
         assertAll("the port row",
-                () -> assertEquals(stored.day(), portRow.day(), "the day is carried"),
-                () -> assertEquals(stored.projectId(), portRow.projectId(), "the project is carried"),
-                () -> assertEquals(stored.model(), portRow.model(), "the model is carried"),
-                () -> assertEquals(stored.role(), portRow.role(), "the role is carried"),
-                () -> assertEquals(stored.calls(), portRow.calls(), "the calls are carried"),
-                () -> assertEquals(stored.tokensIn(), portRow.tokensIn(), "the input tokens are carried"));
+                () -> assertEquals(stored.day(), portRow.day(), "the port row carries the stored day"),
+                () -> assertEquals(stored.projectId(), portRow.projectId(), "the port row carries the stored project"),
+                () -> assertEquals(stored.model(), portRow.model(), "the port row carries the stored model"),
+                () -> assertEquals(stored.role(), portRow.role(), "the port row carries the stored role"),
+                () -> assertEquals(stored.calls(), portRow.calls(), "the port row carries the stored call count"),
+                () -> assertEquals(stored.tokensIn(), portRow.tokensIn(),
+                        "the port row carries the stored input tokens"));
     }
 }

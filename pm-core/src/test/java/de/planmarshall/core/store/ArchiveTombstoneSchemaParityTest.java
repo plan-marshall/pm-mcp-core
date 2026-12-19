@@ -20,6 +20,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -39,7 +40,7 @@ class ArchiveTombstoneSchemaParityTest {
     private static final String SCHEMA = "de/planmarshall/core/store/archive-tombstone.schema.json";
     private static final Path FILE = Path.of("archive/plan/deleted.json");
 
-    private static java.util.Map<?, ?> schema() {
+    private static Map<?, ?> schema() {
         return SchemaParity.load(SCHEMA);
     }
 
