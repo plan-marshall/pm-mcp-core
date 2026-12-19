@@ -9,7 +9,6 @@
  */
 package de.planmarshall.core.domain.documentation;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
