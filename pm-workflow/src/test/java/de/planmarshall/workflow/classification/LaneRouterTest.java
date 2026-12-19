@@ -334,7 +334,7 @@ class LaneRouterTest {
         void recordRequiresEverySignal() {
             var one = new Signal(SignalName.S1_SOURCE, LaneRouter.NOT_PRE_SPECIFIED, false);
             var three = List.of(one, new Signal(SignalName.S4_COMPATIBILITY,
-                    Compatibility.SMART_AND_ASK.wireName(), false),
+                            Compatibility.SMART_AND_ASK.wireName(), false),
                     new Signal(SignalName.S5_CONCRETENESS, LaneRouter.CONCRETE, false));
 
             assertAll(
