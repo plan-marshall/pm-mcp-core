@@ -661,7 +661,9 @@ wait reads `pause.reached_at` from the plan's status.
 
 Three callers are wired here: an operator wait (an `InteractiveLinks` or `QuestionWait` state) as `operator_wait`, the
 engine's composite job that waits for `TimeElapsed` as `server_retry`, and the operator's pause closed by
-`PlanActivityActs.start` as `paused`. The six remaining reasons (`ci`, `merge_queue`, `merge_mutex`,
+`PlanActivityActs.start` as `paused`. The runtime's `build`, `model_job` and `git` waits are wired through the same
+engine seam: a non-composite job state whose bound `job_id` starts with `b` or `p` is `build`, one starting with `g`
+is `git`, and a `ModelJob` state is `model_job`. The six remaining reasons (`ci`, `merge_queue`, `merge_mutex`,
 `provider_rate_limit`, `prerequisite` and `review_bot_window`) call the same seam from their own owners in later plans
 (PLAN-CL-55, PLAN-CL-43 and PLAN-CL-51) through their own ports; those callers are not built here. The assembly wires
 the `WaitSlices` instance into the engine's `Ports.waits` and the operator's acts; the two ports `HoldIntervals` and

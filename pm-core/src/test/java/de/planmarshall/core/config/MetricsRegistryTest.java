@@ -10,6 +10,7 @@
 package de.planmarshall.core.config;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -110,6 +111,20 @@ class MetricsRegistryTest {
 
             assertFalse(registry.figure(HEAP, List.of()).isMeasured(),
                     "a gauge marked unavailable should read unavailable");
+        }
+
+        @Test
+        @DisplayName("records a zero increment as a measured zero, not unavailable")
+        void zeroIncrementIsMeasured() {
+            var tags = List.of(new MetricTag(KIND, WAITS_REASON));
+
+            registry.increment(WAITS, tags, 0);
+
+            var figure = registry.figure(WAITS, tags);
+            assertAll(
+                    () -> assertTrue(figure.isMeasured(), "a zero increment should be measured"),
+                    () -> assertEquals(0D, figure.measuredValue().getAsDouble(),
+                            "the counter should read zero"));
         }
 
         @Test

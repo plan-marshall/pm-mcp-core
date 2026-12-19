@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.engine;
 
+import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.expect;
@@ -27,6 +28,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -37,6 +39,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.spi.JobStarter;
 import de.planmarshall.core.spi.SleepSpans;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
@@ -85,6 +88,19 @@ class WaitSlicesTest {
                     done -> completed
                     failed -> handed_back
             """;
+    private static final String BUILD_PLAN = """
+            state execute.build
+                job test.build
+                    succeeded -> completed
+                    failed -> handed_back
+                    cancelled -> handed_back
+            """;
+    private static final String MODEL_JOB_PLAN = """
+            state execute.review
+                job llm change role reviewer
+                    approved -> completed
+                    lost -> handed_back
+            """;
 
     @TempDir
     Path base;
@@ -127,8 +143,13 @@ class WaitSlicesTest {
     }
 
     private static WorkflowEngine engine(EngineFixtures fixtures, WorkflowDefinition unit, WaitSlices waits) {
+        return engine(fixtures, unit, waits, fixtures.jobStarter);
+    }
+
+    private static WorkflowEngine engine(EngineFixtures fixtures, WorkflowDefinition unit, WaitSlices waits,
+            JobStarter jobs) {
         var ports = WorkflowEngine.Ports.builder()
-                .jobs(fixtures.jobStarter)
+                .jobs(jobs)
                 .tasks(fixtures.taskCreator)
                 .questions(fixtures.questionReader)
                 .clock(fixtures.clock)
@@ -136,6 +157,19 @@ class WaitSlicesTest {
                 .waits(waits)
                 .build();
         return fixtures.engine(unit, ports);
+    }
+
+    private void startCommitted(WorkflowEngine engine) {
+        var lock = LockDoubles.holdingEverything();
+        var start = ScopeTransaction.open(lock, scope, audit, Clock.fixed(T0, ZoneOffset.UTC));
+        engine.start(JournalScopeType.PLAN, PLAN_ID, statuses, start, history());
+        start.commit();
+        lock.close();
+    }
+
+    private void advanceCommitted(WorkflowEngine engine, EngineEvent event) {
+        var status = statuses.read().orElseThrow();
+        commit(transaction -> engine.advance(status, event, statuses, transaction, history()));
     }
 
     @Test
@@ -166,6 +200,71 @@ class WaitSlicesTest {
                 () -> assertEquals(T0, rows.getFirst().startedAt(), "the row carries the entry instant"),
                 () -> assertEquals(30_000L, rows.getFirst().durationMs(), "the row carries the span"),
                 () -> assertTrue(rows.getFirst().deliberate(), "an operator wait is deliberate"));
+    }
+
+    @Test
+    @DisplayName("a build job entered and left appends exactly one build wait row")
+    void buildWaitAppendsOneRow() {
+        var fixtures = new EngineFixtures();
+        var engine = engine(fixtures, plan("execute.build", BUILD_PLAN), waits(SleepSpans.NONE));
+        startCommitted(engine);
+        fixtures.clock.tick(Duration.ofSeconds(30));
+
+        advanceCommitted(engine, new EngineEvent.JobSettled("b-0000000000000001", "succeeded"));
+
+        var rows = store.snapshot().waitRows();
+        assertAll(
+                () -> assertEquals(1, rows.size(), "the build job appends one wait row"),
+                () -> assertEquals(WaitReason.BUILD, rows.getFirst().waitReason(), "the row carries the build reason"),
+                () -> assertEquals(MetricsRow.Phase.PHASE_5_EXECUTE, rows.getFirst().phase(),
+                        "the row carries the phase"),
+                () -> assertEquals(T0, rows.getFirst().startedAt(), "the row carries the entry instant"),
+                () -> assertEquals(30_000L, rows.getFirst().durationMs(), "the row carries the job span"));
+    }
+
+    @Test
+    @DisplayName("a model job entered and left appends exactly one model_job wait row")
+    void modelJobWaitAppendsOneRow() {
+        var fixtures = new EngineFixtures();
+        var engine = engine(fixtures, plan("execute.review", MODEL_JOB_PLAN), waits(SleepSpans.NONE));
+        startCommitted(engine);
+        fixtures.clock.tick(Duration.ofSeconds(30));
+
+        advanceCommitted(engine, new EngineEvent.TasksSettled(Map.of("change", "submitted"), Map.of(), "approved"));
+
+        var rows = store.snapshot().waitRows();
+        assertAll(
+                () -> assertEquals(1, rows.size(), "the model job appends one wait row"),
+                () -> assertEquals(WaitReason.MODEL_JOB, rows.getFirst().waitReason(),
+                        "the row carries the model job reason"),
+                () -> assertEquals(MetricsRow.Phase.PHASE_5_EXECUTE, rows.getFirst().phase(),
+                        "the row carries the phase"),
+                () -> assertEquals(T0, rows.getFirst().startedAt(), "the row carries the entry instant"),
+                () -> assertEquals(30_000L, rows.getFirst().durationMs(), "the row carries the task span"));
+    }
+
+    @Test
+    @DisplayName("a git operation entered and left appends exactly one git wait row")
+    void gitWaitAppendsOneRow() {
+        JobStarter jobs = createMock(JobStarter.class);
+        expect(jobs.start(anyObject(JobStarter.StartRequest.class)))
+                .andReturn(new JobStarter.StartResult.Started("g-0000000000000001"));
+        replay(jobs);
+        var fixtures = new EngineFixtures();
+        var engine = engine(fixtures, plan("execute.build", BUILD_PLAN), waits(SleepSpans.NONE), jobs);
+        startCommitted(engine);
+        fixtures.clock.tick(Duration.ofSeconds(30));
+
+        advanceCommitted(engine, new EngineEvent.JobSettled("g-0000000000000001", "succeeded"));
+
+        var rows = store.snapshot().waitRows();
+        assertAll(
+                () -> assertEquals(1, rows.size(), "the git operation appends one wait row"),
+                () -> assertEquals(WaitReason.GIT, rows.getFirst().waitReason(), "the row carries the git reason"),
+                () -> assertEquals(MetricsRow.Phase.PHASE_5_EXECUTE, rows.getFirst().phase(),
+                        "the row carries the phase"),
+                () -> assertEquals(T0, rows.getFirst().startedAt(), "the row carries the entry instant"),
+                () -> assertEquals(30_000L, rows.getFirst().durationMs(), "the row carries the operation span"));
     }
 
     @Test
