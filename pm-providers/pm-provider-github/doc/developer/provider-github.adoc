@@ -468,10 +468,10 @@ and `GitHubOperation.CODE_SCANNING_READ`. A dismissal closes the alert for the w
 the adapter re-reads the alert's instances with the read client and dismisses only an alert whose complete, non-empty
 instances read has every instance on the finding's pull request (`refs/pull/<n>/merge` or `/head`); an instance on any
 other reference (the base branch or another branch, in either list order) is refused as `BELONGS_TO_OTHER_PR` without
-a request, and a failed, incomplete or not-enabled instances read refuses the dismissal too. The dismissal comment is `plan <plan-id>: <reason>`, bounded to GitHub's 280 characters. The void
-`FindingResponder.respond` delegates to `GitHubCodeScanningProvider.transmit`, which answers the `Dismissal(outcome,
-reason)` record: `SENT` with no reason on acceptance, `NOT_SENT` or `SKIPPED_NO_ADDRESS` with the closed
-`TransmitReason` otherwise — a refused dismissal is its transmit outcome, never a silent success.
+a request, and a failed, incomplete or not-enabled instances read refuses the dismissal too. The dismissal comment is `plan <plan-id>: <reason>`, bounded to GitHub's 280 characters. `FindingResponder.respond` answers the
+provider-neutral `Transmission(outcome, reason)` record of `de.planmarshall.core.findings`: `SENT` with no reason on
+acceptance, `NOT_SENT` or `SKIPPED_NO_ADDRESS` with the closed `TransmitReason` otherwise — a refused dismissal is the
+responder's returned transmission outcome, never a silent success, observable through `FindingRegistry.responder(key)`.
 
 *Decisions.* Module ADRs
 link:../adr/provider-github/003-a-configured-tool-that-did-not-report-is-never-clean.adoc[003] (the status rules),
@@ -562,7 +562,8 @@ is incomplete or the complete read holds no check, an analysis of another tool, 
 severity map, the positive-evidence base-branch exclusion in both instance list orders, the alert with an empty
 instances list never passed, the PM-WATCH-PHASE-120 scenario, the ignored unconfigured tool, the second poll without a
 duplicate, analysis errors, code scanning not enabled, and the dismissal scenarios (every instance on the pull request,
-refused in both orders for an off-pull-request instance) of `== The GitHub Code Scanning Provider`.
+refused in both orders for an off-pull-request instance, and the refusal returned through `FindingRegistry.responder(key)`)
+of `== The GitHub Code Scanning Provider`.
 link:{test}/GitHubClientTest.java[`GitHubClientTest`] among them the newest-100 comment read across the last and
 previous pages, the cut comment listing with its page and request counts, the malformed last link answering `FAILED`,
 the code scanning reads: the recorded-shape alerts of two tools and an unconfigured tool, the instances carrying their

@@ -24,12 +24,10 @@ instances read every instance of which lies on the finding's pull request (`refs
 refuses the dismissal, because a dismissal closes the alert repository-wide and cannot be undone. An alert with an
 instance off the pull request is refused as `BELONGS_TO_OTHER_PR`, a failed or incomplete instances read as
 `PROVIDER_UNREACHABLE`, a not-enabled repository as `PROVIDER_REJECTED` — all without a `PATCH`. The dismissal body carries `state: dismissed`, the mapped
-`dismissed_reason` and a `dismissed_comment` of `plan <plan-id>: <reason>` bounded to 280 characters. `respond` delegates
-to `transmit`, which returns the `Dismissal(TransmitOutcome, TransmitReason)` record so a refused dismissal is its
-transmission outcome, never a silent success. The core `FindingResponder.respond` contract is `void`, and `FindingRegistry`
-exposes only `FindingResponder`; the adapter's public `transmit` is therefore the carrier of the `Dismissal` outcome
-for the assembly that wires the responder (owed outside this repository), which must keep the concrete
-`GitHubCodeScanningProvider` and call `transmit` (wrapping the void `respond` cannot observe the outcome).
+`dismissed_reason` and a `dismissed_comment` of `plan <plan-id>: <reason>` bounded to 280 characters. `respond`
+returns the provider-neutral `Transmission(TransmitOutcome, TransmitReason)` record of `de.planmarshall.core.findings`,
+so a refused dismissal is its transmission outcome, never a silent success, and a caller holding the responder
+through `FindingRegistry.responder(key)` observes it (`core-findings` ADR 007).
 
 == Alternatives Considered
 
@@ -51,5 +49,6 @@ reason. `security_events: write` is used by this dismissal alone.
 == Source
 
 * PLAN-PV-06 (epic `pm-mcp-core-providers`), deliverable 4.
+* PLAN-PV-19 (epic `pm-mcp-core-providers`), deliverable 2 — the responder contract carries the transmission.
 * Phase Workflows 05 § Code Scanning Alerts as a Code Analysis Provider, step 4.
 * Credentials & Enrolment 01 § Agent Credentials of the Native Variant (the App permission list).
