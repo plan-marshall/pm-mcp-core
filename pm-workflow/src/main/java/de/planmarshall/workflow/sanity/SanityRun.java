@@ -527,7 +527,29 @@ public class SanityRun {
             }
             retriesUsed++;
         }
+        validateKeys(steps, results);
         return new Executed(List.copyOf(results), retriesUsed);
+    }
+
+    private static void validateKeys(List<SanityStep> steps, List<SanityStepResult> results) {
+        var seen = new HashSet<String>();
+        for (var index = 0; index < results.size(); index++) {
+            var result = results.get(index);
+            var stepId = steps.get(index).id();
+            if (!stepId.equals(result.step())) {
+                throw new IllegalArgumentException(
+                        "the step result names '%s' for the step '%s'".formatted(result.step(), stepId));
+            }
+            for (var item : result.items()) {
+                if (!stepId.equals(item.step()) || !item.key().startsWith(stepId + ":")) {
+                    throw new IllegalArgumentException(
+                            "item key '%s' is not prefixed by the step '%s'".formatted(item.key(), stepId));
+                }
+                if (!seen.add(item.key())) {
+                    throw new IllegalArgumentException("item key '%s' is not unique across steps".formatted(item.key()));
+                }
+            }
+        }
     }
 
     private static Filtered filterDecided(List<SanityStepResult> results, Input input) {
@@ -543,7 +565,7 @@ public class SanityRun {
         var remaining = new ArrayList<SanityItem>();
         for (var item : result.items()) {
             var answer = input.decisions() == null ? Optional.<Answer>empty() : input.decisions().answer(item.key());
-            if (answer.isEmpty()) {
+            if (answer.isEmpty() || (answer.get() == Answer.ACCEPT_KIND && !item.acceptKind())) {
                 remaining.add(item);
             } else if (answer.get() == Answer.FIX) {
                 remaining.add(item);

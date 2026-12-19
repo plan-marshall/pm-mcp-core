@@ -47,14 +47,15 @@ public class LedgerTextCheck {
     /**
      * One refusal of a ledger text.
      *
-     * @param code     the refusal code, {@code invalid_link_args}
-     * @param detail   the detail code, {@code hidden_characters}
-     * @param field    the field the text belongs to
-     * @param position the position of the first hidden character, in code points from 0
+     * @param code           the refusal code, {@code invalid_link_args}
+     * @param detail         the detail code, {@code hidden_characters}
+     * @param characterClass the hidden-character class of the first occurrence
+     * @param field          the field the text belongs to
+     * @param position       the position of the first hidden character, in code points from 0
      * @since 0.1
      */
     @Builder
-    public record Refusal(String code, String detail, String field, int position) {
+    public record Refusal(String code, String detail, String characterClass, String field, int position) {
 
         /**
          * @throws NullPointerException if a component is {@code null}
@@ -62,14 +63,16 @@ public class LedgerTextCheck {
         public Refusal {
             Objects.requireNonNull(code, "code");
             Objects.requireNonNull(detail, "detail");
+            Objects.requireNonNull(characterClass, "characterClass");
             Objects.requireNonNull(field, "field");
         }
 
         /**
-         * @return the message the writers throw, naming the detail code, the field and the position
+         * @return the message the writers throw, naming the code, the detail code, the character class, the field and
+         *         the position
          */
         public String message() {
-            return "%s in '%s' at position %d".formatted(detail, field, position);
+            return "%s: %s (%s) in '%s' at position %d".formatted(code, detail, characterClass, field, position);
         }
     }
 
@@ -98,8 +101,10 @@ public class LedgerTextCheck {
         if (occurrences.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(Refusal.builder().code(INVALID_LINK_ARGS).detail(HIDDEN_CHARACTERS).field(field)
-                .position(occurrences.getFirst().position()).build());
+        var occurrence = occurrences.getFirst();
+        return Optional.of(Refusal.builder().code(INVALID_LINK_ARGS).detail(HIDDEN_CHARACTERS)
+                .characterClass(occurrence.kind().wireName()).field(field)
+                .position(occurrence.position()).build());
     }
 
     /**

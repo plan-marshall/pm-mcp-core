@@ -155,8 +155,9 @@ public record CompositionRule(String id, Condition when, List<Prune> prunes, Lis
      * {@code exceptGlobs} glob ignored. An unknown or empty list is indeterminate and never disjoint: absence of a
      * footprint never means disjoint from everything.
      * <p>
-     * A glob matches a whole path: {@code **} matches any sequence of characters, {@code *} any sequence without a
-     * {@code /}, {@code ?} one character other than {@code /}; every other character matches itself.
+     * A glob matches a whole path: {@code **} matches any sequence of characters (line terminators included), {@code
+     * *} any sequence without a {@code /}, {@code ?} one character other than {@code /}; every other character matches
+     * itself.
      *
      * @param fact        the fact name
      * @param globs       the globs a path must not match
@@ -171,10 +172,11 @@ public record CompositionRule(String id, Condition when, List<Prune> prunes, Lis
          * @param fact        the fact name
          * @param globs       the globs a path must not match
          * @param exceptGlobs the globs that exempt a path
+         * @throws NullPointerException if either glob list or any element is {@code null}
          */
         public Disjoint {
-            globs = List.copyOf(globs);
-            exceptGlobs = List.copyOf(exceptGlobs);
+            globs = List.copyOf(Objects.requireNonNull(globs, "globs"));
+            exceptGlobs = List.copyOf(Objects.requireNonNull(exceptGlobs, "exceptGlobs"));
         }
 
         @Override
@@ -209,7 +211,7 @@ public record CompositionRule(String id, Condition when, List<Prune> prunes, Lis
                 }
                 cursor += consumed;
             }
-            return Pattern.compile(regex.toString());
+            return Pattern.compile(regex.toString(), Pattern.DOTALL);
         }
     }
 

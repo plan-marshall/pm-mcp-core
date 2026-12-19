@@ -37,7 +37,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
-import de.planmarshall.core.config.ConfigConsequenceClass;
 
 /**
  * The two sanity-check team files {@code .marshall/sanity/dependencies.json} and {@code .marshall/sanity/markers.json}
@@ -143,11 +142,15 @@ class SanityTeamFilesTest {
     @DisplayName("schema-valid numeric spellings of version 1 are accepted")
     void numericVersionSpellingsAreAccepted(String document, @TempDir Path root) throws Exception {
         write(root, SanityTeamFiles.MARKERS_FILE, document);
+        var schema = SchemaValidation.compile(SchemaResource.text(SanityTeamFiles.MARKERS_SCHEMA));
 
         var reading = SanityTeamFiles.readMarkers(root);
 
-        assertInstanceOf(SanityTeamFiles.MarkersReading.Present.class, reading,
-                "the numeric spelling of version 1 is accepted");
+        assertAll("The numeric spelling of version 1 is accepted",
+                () -> assertInstanceOf(SanityTeamFiles.MarkersReading.Present.class, reading,
+                        "the numeric spelling of version 1 is accepted"),
+                () -> assertTrue(SchemaValidation.validate(schema, document).isEmpty(),
+                        "the document validates against the schema"));
     }
 
     @Test
@@ -331,17 +334,127 @@ class SanityTeamFilesTest {
     }
 
     @Test
-    @DisplayName("both sanity team file kinds carry the refuse_lifecycle consequence class")
+    @DisplayName("both sanity team file kinds carry the refuse_lifecycle label")
     void kindsCarryRefuseLifecycle() {
-        assertAll("Both sanity kinds refuse the lifecycle",
-                () -> assertEquals(ConfigConsequenceClass.REFUSE_LIFECYCLE,
-                        SanityTeamFiles.Kind.DEPENDENCIES.consequenceClass(),
-                        "the dependencies kind refuses the lifecycle"),
-                () -> assertEquals(ConfigConsequenceClass.REFUSE_LIFECYCLE,
-                        SanityTeamFiles.Kind.MARKERS.consequenceClass(),
-                        "the markers kind refuses the lifecycle"),
+        assertAll("Both sanity kinds carry the label",
+                () -> assertEquals("refuse_lifecycle",
+                        SanityTeamFiles.Kind.DEPENDENCIES.consequenceClass().wireName(),
+                        "the dependencies kind carries the label"),
+                () -> assertEquals("refuse_lifecycle",
+                        SanityTeamFiles.Kind.MARKERS.consequenceClass().wireName(),
+                        "the markers kind carries the label"),
                 () -> assertFalse(SanityTeamFiles.Kind.DEPENDENCIES.fileName().isBlank(),
                         "the dependencies kind names its file"));
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    @DisplayName("a team file symlinked to a file inside the project root is refused, never read")
+    void insideSymlinkIsRefused(@TempDir Path root) throws Exception {
+        var target = root.resolve("secret.json");
+        Files.writeString(target, "{\"format_version\": 1, \"accepted\": []}", StandardCharsets.UTF_8);
+        var link = root.resolve(SanityTeamFiles.RELATIVE_DIRECTORY).resolve(SanityTeamFiles.MARKERS_FILE);
+        Files.createDirectories(link.getParent());
+        Files.createSymbolicLink(link, Path.of("../../secret.json"));
+
+        var reading = SanityTeamFiles.readMarkers(root);
+
+        var refused = assertInstanceOf(SanityTeamFiles.MarkersReading.Refused.class, reading,
+                "The inside symlink is refused as a team file");
+        assertEquals(SanityTeamFiles.NOT_REGULAR_FILE, refused.refusal().rule(),
+                "a symbolic link is not a regular team file");
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    @DisplayName("both writers refuse a linked ancestor directory inside the project root")
+    void writersRefuseLinkedDirectoriesInsideRoot(@TempDir Path root) throws Exception {
+        var first = Files.createDirectories(root.resolve("first"));
+        var realMarshall = Files.createDirectories(first.resolve("real-marshall/sanity"));
+        Files.createSymbolicLink(first.resolve(".marshall"), Path.of("real-marshall"));
+        var second = Files.createDirectories(root.resolve("second"));
+        var realSanity = Files.createDirectories(second.resolve("inside-sanity"));
+        Files.createDirectories(second.resolve(".marshall"));
+        Files.createSymbolicLink(second.resolve(".marshall/sanity"), Path.of("../inside-sanity"));
+        var markers = new SanityTeamFiles.Markers(Set.of("TODO"));
+
+        var markersRefused = assertThrows(IllegalArgumentException.class,
+                () -> SanityTeamFiles.writeMarkers(first, markers),
+                "the writer refuses a linked .marshall directory");
+        var dependencies = new SanityTeamFiles.Dependencies(Map.of());
+        var dependenciesRefused = assertThrows(IllegalArgumentException.class,
+                () -> SanityTeamFiles.writeDependencies(second, dependencies),
+                "the writer refuses a linked sanity directory");
+
+        assertAll("The writers reject both inside-root directory links",
+                () -> assertFalse(Files.exists(realMarshall.resolve("markers.json")),
+                        "no markers file is written through the link"),
+                () -> assertFalse(Files.exists(realSanity.resolve("dependencies.json")),
+                        "no dependencies file is written through the link"),
+                () -> assertFalse(markersRefused.getMessage().isBlank(),
+                        "the markers refusal names the link"),
+                () -> assertFalse(dependenciesRefused.getMessage().isBlank(),
+                        "the dependencies refusal names the link"));
+    }
+
+    @Test
+    @DisplayName("a malformed-document refusal never carries the document's content")
+    void malformedRefusalCarriesNoContent(@TempDir Path root) throws Exception {
+        var secret = "SECRET_TOKEN_" + word();
+        var refusal = markersRefusal(root, "{\"format_version\": 1, \"accepted\": [\"" + secret);
+
+        assertAll("The malformed refusal names no content",
+                () -> assertEquals(SanityTeamFiles.MALFORMED_DOCUMENT, refusal.rule(),
+                        "the refusal rule is malformed_document"),
+                () -> assertFalse(refusal.detail().contains(secret), "the detail carries no file content"));
+    }
+
+    @Test
+    @DisplayName("the size boundary is accepted at MAX_BYTES and refused one byte over")
+    void sizeBoundaryIsEnforced(@TempDir Path root) throws Exception {
+        var base = "{\"format_version\": 1, \"accepted\": []}";
+        var exact = base + " ".repeat((int) SanityTeamFiles.MAX_BYTES - base.length());
+        var over = exact + " ";
+        var acceptedRoot = root.resolve("exact");
+        var overRoot = root.resolve("over");
+        write(acceptedRoot, SanityTeamFiles.MARKERS_FILE, exact);
+        write(overRoot, SanityTeamFiles.MARKERS_FILE, over);
+        var schema = SchemaValidation.compile(SchemaResource.text(SanityTeamFiles.MARKERS_SCHEMA));
+
+        var accepted = SanityTeamFiles.readMarkers(acceptedRoot);
+        var refused = SanityTeamFiles.readMarkers(overRoot);
+
+        assertAll("The size boundary follows MAX_BYTES",
+                () -> assertInstanceOf(SanityTeamFiles.MarkersReading.Present.class, accepted,
+                        "a document of exactly MAX_BYTES is accepted"),
+                () -> assertEquals(SanityTeamFiles.OVERSIZED_DOCUMENT,
+                        assertInstanceOf(SanityTeamFiles.MarkersReading.Refused.class, refused,
+                                "one byte over MAX_BYTES is refused").refusal().rule(),
+                        "the over-size refusal names oversized_document"),
+                () -> assertTrue(SchemaValidation.validate(schema, exact).isEmpty(),
+                        "the document at the limit validates against its schema"),
+                () -> assertTrue(SchemaValidation.validate(schema, over).isEmpty(),
+                        "the over-size document is valid; the reader bounds it"));
+    }
+
+    @Test
+    @DisplayName("the dependencies baseline writes one coordinate per line")
+    void baselineWritesOneCoordinatePerLine(@TempDir Path root) throws Exception {
+        var first = SanityTeamFiles.Coordinate.builder().group(word()).artifact(word()).version("1.0.0")
+                .scope("compile").build();
+        var second = SanityTeamFiles.Coordinate.builder().group(word()).artifact(word()).version("2.0.0")
+                .scope("test").build();
+        var baseline = new SanityTeamFiles.Dependencies(Map.of(word(), List.of(first, second)));
+
+        SanityTeamFiles.writeDependencies(root, baseline);
+
+        var lines = Files.readAllLines(root.resolve(SanityTeamFiles.RELATIVE_DIRECTORY)
+                .resolve(SanityTeamFiles.DEPENDENCIES_FILE), StandardCharsets.UTF_8);
+        var coordinateLines = lines.stream().filter(line -> line.contains("\"group\"")).toList();
+        assertAll("Each coordinate occupies its own line",
+                () -> assertEquals(2, coordinateLines.size(), "one line per coordinate"),
+                () -> assertTrue(coordinateLines.stream().allMatch(line -> line.contains("\"artifact\"")),
+                        "each coordinate line carries one coordinate"));
     }
 
     @Test

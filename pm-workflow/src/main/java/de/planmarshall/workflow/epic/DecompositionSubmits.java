@@ -28,7 +28,7 @@ import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
 import de.planmarshall.core.store.EpicSpec;
-import de.planmarshall.core.text.HiddenCharacters;
+import de.planmarshall.core.text.LedgerTextCheck;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -196,13 +196,14 @@ public class DecompositionSubmits {
      *
      * @param code     the refusal code, {@code invalid_link_args} or a surface check refusal
      * @param reason   the detail code or the joined surface-check detail
-     * @param field    the field the refusal names, or {@code null}
-     * @param position the position of the hidden character, or {@code null}
+     * @param field          the field the refusal names, or {@code null}
+     * @param position       the position of the hidden character, or {@code null}
+     * @param characterClass the hidden-character class, or {@code null} for other refusals
      * @since 0.1
      */
     @Builder
-    public record Refused(String code, String reason, @Nullable String field, @Nullable Integer position)
-            implements Result {
+    public record Refused(String code, String reason, @Nullable String field, @Nullable Integer position,
+    @Nullable String characterClass) implements Result {
 
         /** @throws NullPointerException if the code or reason is {@code null} */
         public Refused {
@@ -311,7 +312,7 @@ public class DecompositionSubmits {
             if (row.editedByOperator() && row.specSection().equals(anchor)
                     && !Objects.equals(draft.sections().get(anchor), text)
                     && !named(draft.instruction(), row.planId())) {
-                return new Refused(OPERATOR_EDITED, OPERATOR_EDITED, null, null);
+                return new Refused(OPERATOR_EDITED, OPERATOR_EDITED, null, null, null);
             }
         }
         var sections = new LinkedHashMap<>(draft.sections());
@@ -398,7 +399,7 @@ public class DecompositionSubmits {
         if (existingRow != null) {
             if (existingRow.editedByOperator() && changed(existingRow, stage)
                     && !named(draft.instruction(), stage.planId())) {
-                return new Refused(OPERATOR_EDITED, OPERATOR_EDITED, null, null);
+                return new Refused(OPERATOR_EDITED, OPERATOR_EDITED, null, null, null);
             }
             if (!existingRow.editedByOperator() && !stage.planId().equals(
                     existingRow.replaces())) {
@@ -442,7 +443,7 @@ public class DecompositionSubmits {
                 context.view());
         switch (check) {
             case EpicStagingCheck.Outcome.Refused(var refusal, var plans, var paths) -> {
-                return new Refused(refusal, "plans=" + plans + " paths=" + paths, null, null);
+                return new Refused(refusal, "plans=" + plans + " paths=" + paths, null, null, null);
             }
             case EpicStagingCheck.Outcome.Admitted _ -> {
                 // admitted: the row is persisted into the draft
@@ -577,7 +578,7 @@ public class DecompositionSubmits {
 
     private static Optional<Refused> operatorDropRefusal(DecompositionDraft draft, String planId) {
         if (draft.operatorDropped().contains(planId) && !named(draft.instruction(), planId)) {
-            return Optional.of(new Refused(OPERATOR_DROPPED, OPERATOR_DROPPED, null, null));
+            return Optional.of(new Refused(OPERATOR_DROPPED, OPERATOR_DROPPED, null, null, null));
         }
         return Optional.empty();
     }
@@ -751,7 +752,7 @@ public class DecompositionSubmits {
     }
 
     private static Refused refused(String code, String reason) {
-        return new Refused(code, reason, null, null);
+        return new Refused(code, reason, null, null, null);
     }
 
     @SuppressWarnings("java:S3776") // the intent's free texts are checked field by field in schema order
@@ -807,8 +808,8 @@ public class DecompositionSubmits {
         if (value == null) {
             return Optional.empty();
         }
-        return HiddenCharacters.first(value)
-                .map(occurrence -> new Refused(INVALID_LINK_ARGS, HIDDEN_CHARACTERS, field,
-                        occurrence.position()));
+        return LedgerTextCheck.check(field, value)
+                .map(refusal -> new Refused(refusal.code(), refusal.detail(), refusal.field(), refusal.position(),
+                        refusal.characterClass()));
     }
 }

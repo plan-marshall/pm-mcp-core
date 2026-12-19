@@ -26,7 +26,7 @@ import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkflowStatusStore;
-import de.planmarshall.core.text.HiddenCharacters;
+import de.planmarshall.core.text.LedgerTextCheck;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -111,13 +111,13 @@ public final class OutboxSend {
         var origin = originEpicId(planId);
         if (origin.isEmpty()) {
             return new Refused(NOT_OFFERED, null, null, null,
-                    "'origin.epic_id' is unset or its status is unreadable");
+                    "'origin.epic_id' is unset or its status is unreadable", null);
         }
         var linkage = new EpicLinkage(lockManager, store.base(), store.projectId())
                 .resolve(origin.get(), activeEpicRoot, archivedEpicRoot);
         if (linkage.state() != EpicLinkage.State.ORCHESTRATED || linkage.directory() == null) {
             return new Refused(NOT_OFFERED, null, null, null,
-                    "the epic linkage is " + linkage.state().wireName());
+                    "the epic linkage is " + linkage.state().wireName(), null);
         }
         var epicId = origin.get();
         var inbox = new EpicInbox(linkage.directory(), LockKey.epic(store.base(), store.projectId(), epicId),
@@ -149,7 +149,7 @@ public final class OutboxSend {
     private static Optional<Refused> validate(String kind, @Nullable String summary, @Nullable String body) {
         if (Kind.of(kind).isEmpty()) {
             return Optional.of(new Refused(INVALID_LINK_ARGS, KIND, null, null,
-                    "'kind' is one of blocker_report, process_finding and landing_notification"));
+                    "'kind' is one of blocker_report, process_finding and landing_notification", null));
         }
         var summaryRefusal = requireText(SUMMARY, summary, SUMMARY_MAX_LENGTH);
         if (summaryRefusal.isPresent()) {
@@ -158,7 +158,7 @@ public final class OutboxSend {
         if (summary.indexOf('\n') >= 0 || summary.indexOf('\r') >= 0 || summary.indexOf('\u2028') >= 0
                 || summary.indexOf('\u2029') >= 0) {
             return Optional.of(new Refused(INVALID_LINK_ARGS, SUMMARY, null, null,
-                    "'summary' is one line"));
+                    "'summary' is one line", null));
         }
         var bodyRefusal = requireText(BODY, body, BODY_MAX_LENGTH);
         if (bodyRefusal.isPresent()) {
@@ -170,12 +170,12 @@ public final class OutboxSend {
     private static Optional<Refused> requireText(String field, @Nullable String value, int maximum) {
         if (value == null) {
             return Optional.of(new Refused(INVALID_LINK_ARGS, field, null, null,
-                    "'%s' is required".formatted(field)));
+                    "'%s' is required".formatted(field), null));
         }
         var length = value.codePointCount(0, value.length());
         if (length < 1 || length > maximum) {
             return Optional.of(new Refused(INVALID_LINK_ARGS, field, null, null,
-                    "'%s' is 1 to %d characters: %d".formatted(field, maximum, length)));
+                    "'%s' is 1 to %d characters: %d".formatted(field, maximum, length), null));
         }
         return Optional.empty();
     }
@@ -184,9 +184,13 @@ public final class OutboxSend {
         if (value == null) {
             return Optional.empty();
         }
-        return HiddenCharacters.first(value)
-                .map(occurrence -> new Refused(INVALID_LINK_ARGS, field, occurrence.position(),
-                        occurrence.codePoint(), HIDDEN_CHARACTERS));
+        var occurrences = LedgerTextCheck.hiddenOccurrences(value);
+        if (occurrences.isEmpty()) {
+            return Optional.empty();
+        }
+        var occurrence = occurrences.getFirst();
+        return Optional.of(new Refused(INVALID_LINK_ARGS, field, occurrence.position(),
+                occurrence.codePoint(), HIDDEN_CHARACTERS, occurrence.kind().wireName()));
     }
 
     /**
@@ -251,12 +255,13 @@ public final class OutboxSend {
      * @param field    the field the refusal names; {@code null} when it names none
      * @param position the position of the hidden character; {@code null} when there is none
      * @param codePoint the hidden character's code point; {@code null} when there is none
-     * @param reason   the detail: {@code hidden_characters} or the bound that broke
+     * @param reason         the detail: {@code hidden_characters} or the bound that broke
+     * @param characterClass the hidden-character class, or {@code null} when there is none
      * @since 0.1
      */
     @Builder
     public record Refused(String code, @Nullable String field, @Nullable Integer position,
-    @Nullable Integer codePoint, String reason) implements Result {
+    @Nullable Integer codePoint, String reason, @Nullable String characterClass) implements Result {
 
         /**
          * @throws NullPointerException if the code or the reason is {@code null}
