@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.ByteArrayOutputStream;
@@ -40,6 +41,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditSink;
@@ -361,12 +364,14 @@ class ReportJournalTest {
         }
 
         @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
         @DisplayName("the retry of a failed append writes the intent's report and a new report")
         void retryAfterFailedAppendGivesTwoReports() {
             append();
             try {
                 Files.setPosixFilePermissions(journal.file(),
                         PosixFilePermissions.fromString("r--------"));
+                assumeFalse(Files.isWritable(journal.file()), "the effective user can still write the journal");
                 assertThrows(RuntimeException.class, () -> {
                     try (var transaction = locks.openTransaction()) {
                         transaction.acquire(journal.lockKey());

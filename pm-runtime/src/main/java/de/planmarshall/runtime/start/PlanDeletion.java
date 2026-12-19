@@ -188,10 +188,7 @@ public final class PlanDeletion {
         try (var inner = locks.openTransaction()) {
             inner.acquire(new ProjectStore(base, projectId).planScope(planId).lockKey());
             inner.acquire(usage.lockKey());
-            var existing = usage.storedRows().stream().anyMatch(row -> planId.equals(row.planId()));
-            if (!existing) {
-                usage.append(inner, auditSink, rows);
-            }
+            usage.appendMissing(inner, auditSink, rows);
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException _) {
             return new DeletionResult.Failed("usage_aggregate_failed");

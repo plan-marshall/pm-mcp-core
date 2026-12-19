@@ -72,7 +72,8 @@ import de.planmarshall.runtime.config.CleanupSettings;
  * <p>
  * An item is due when its end (an archived plan's or epic's last status write, a report's reading, a job's end, a
  * project's unenrolment) is older than its duration, taken from {@link CleanupSettings} (the project's own value for
- * plans, epics and logs; the machine's for reports and unenrolled projects); {@code never} is never due. Never due are
+ * plans, epics and project job logs; the machine's for machine job logs, reports and unenrolled projects);
+ * {@code never} is never due. Never due are
  * live work, a pending entry, an unread report, an archived plan with an undischarged owed item, a kept item and an item
  * of an open, postponed or deleting job. Items that become due while a job is open or postponed wait for the next job.
  * A remind whose {@code remind_at} has passed reopens as a new job of the same items with a new report.
@@ -90,6 +91,8 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
     private static final String LOCAL_CONFIG = "local-config.json";
     private static final String CLEANUP = "cleanup";
     private static final String CLEANUP_DETAIL = "/api/v1/system/cleanup";
+    private static final List<String> CLEANUP_DURATION_KEYS = List.of("plans_after_days", "epics_after_days",
+            "logs_after_days", "reports_after_days", "unenrolled_after_days");
 
     private final Path base;
     private final LockManager locks;
@@ -201,7 +204,8 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
             if (fold.jobs().stream().anyMatch(job -> blocksFormation(job, at))) {
                 return Optional.empty();
             }
-            var items = dueItems(at, fold);
+            var reopened = reopenedItems(fold, at);
+            var items = reopened != null ? reopened : dueItems(at, fold);
             if (items.isEmpty()) {
                 return Optional.empty();
             }
@@ -209,6 +213,21 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
         }
         writeReport(opened);
         return Optional.of(opened);
+    }
+
+    private static @Nullable List<Item> reopenedItems(CleanupJournal.Fold fold, Instant at) {
+        CleanupJournal.Job expired = null;
+        for (var job : fold.jobs()) {
+            if (job.state() == JobState.POSTPONED && job.remindAt() != null && !job.remindAt().isAfter(at)) {
+                expired = job;
+            }
+        }
+        if (expired == null) {
+            return null;
+        }
+        var allowed = new LinkedHashSet<>(
+                fold.populationInput(expired.items().stream().map(Item::ref).toList()));
+        return expired.items().stream().filter(item -> allowed.contains(item.ref())).toList();
     }
 
     private static boolean blocksFormation(CleanupJournal.Job job, Instant at) {
@@ -608,7 +627,12 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
                             case VALUE_STRING -> values.put(key, parser.getText());
                             case VALUE_TRUE -> values.put(key, Boolean.TRUE);
                             case VALUE_FALSE -> values.put(key, Boolean.FALSE);
-                            default -> parser.skipChildren();
+                            default -> {
+                                parser.skipChildren();
+                                if (CLEANUP_DURATION_KEYS.contains(key)) {
+                                    values.put(key, "invalid");
+                                }
+                            }
                         }
                     }
                     return values;

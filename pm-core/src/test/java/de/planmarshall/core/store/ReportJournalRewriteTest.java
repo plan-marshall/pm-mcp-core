@@ -260,9 +260,9 @@ class ReportJournalRewriteTest {
     void concurrentAppendWaitsOnTheLock() throws Exception {
         var first = append();
         markRead(first.reportId());
-        try (var held = locks.openTransaction()) {
-            held.acquire(journal.lockKey());
-            try (var executor = Executors.newFixedThreadPool(2)) {
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            try (var held = locks.openTransaction()) {
+                held.acquire(journal.lockKey());
                 var appendFuture = executor.submit(this::append);
                 var rewriteFuture = executor.submit(() -> removeRead(CleanupJobId.of(1), first.reportId()));
                 assertThrows(TimeoutException.class, () -> appendFuture.get(100, TimeUnit.MILLISECONDS),

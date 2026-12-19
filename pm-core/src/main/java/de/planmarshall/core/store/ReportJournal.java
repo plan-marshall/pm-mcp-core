@@ -189,6 +189,9 @@ public final class ReportJournal {
             if (event.reportId() != null) {
                 held.add(event.reportId());
             }
+            if (event.event() == ReportEvent.Event.DELETED) {
+                held.addAll(event.reportIds());
+            }
         }
         var writtenAt = clock.instant();
         var written = owed.stream().filter(event -> !held.contains(event.reportId()))
@@ -264,6 +267,7 @@ public final class ReportJournal {
         Objects.requireNonNull(job, "job");
         Objects.requireNonNull(reportIds, REPORT_IDS);
         recoverRewrite(transaction);
+        store.repairTail(transaction, auditSink);
         var content = store.read(transaction);
         var fold = fold(content);
         requireReadable(fold);

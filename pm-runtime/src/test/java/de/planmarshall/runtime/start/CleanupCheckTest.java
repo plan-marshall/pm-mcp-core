@@ -457,6 +457,7 @@ class CleanupCheckTest {
             transaction.acquire(journal.lockKey());
             decisions.remind(transaction, audit::add, job.jobId(), remindAt, Channel.CLI, null);
         }
+        writeArchivedPlan("plan-" + CoreGenerators.lowerCaseWords(3, 8).next(), OLD, false);
 
         check.run(project, NOW.plus(1, ChronoUnit.DAYS));
         var beforeReminder = jobs();
@@ -698,6 +699,23 @@ class CleanupCheckTest {
                 () -> assertEquals(30, job.items().getFirst().durationDays(), "the configured duration is read"),
                 () -> assertEquals(DurationSource.MACHINE, job.items().getFirst().durationSource(),
                         "the source is the machine configuration"));
+    }
+
+    @Test
+    @DisplayName("a known cleanup duration with a non-integer value is refused")
+    void invalidKnownCleanupDurationIsRefused() {
+        var planId = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        writeArchivedPlan(planId, OLD, false);
+        var machine = base.resolve("machine-config.json");
+        try {
+            Files.writeString(machine, "{\"format_version\":1,\"revision\":1,\"cleanup\":{\"plans_after_days\":7.5}}");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        var check = new CleanupCheck(base, locks, audit::add, clock, reportSink);
+
+        assertThrows(IllegalArgumentException.class, () -> check.run(project, NOW),
+                "a non-integer known cleanup duration is refused");
     }
 
     @Test

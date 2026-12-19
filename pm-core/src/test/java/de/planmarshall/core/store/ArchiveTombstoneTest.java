@@ -69,7 +69,13 @@ class ArchiveTombstoneTest {
                         "a short cleanup job id is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> ArchiveTombstone.plan("Bad", title, "merged", endedAt, deletedAt, jobId),
-                        "a plan id outside the grammar is refused"));
+                        "a plan id outside the grammar is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> ArchiveTombstone.plan(planId, title, "invalid", endedAt, deletedAt, jobId),
+                        "a plan outcome outside the closed list is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> ArchiveTombstone.epic(epicId, title, "invalid", endedAt, deletedAt, jobId),
+                        "an epic terminal reason outside the closed list is refused"));
     }
 
     @Test

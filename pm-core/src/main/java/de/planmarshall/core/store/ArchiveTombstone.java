@@ -110,6 +110,9 @@ String jobId) {
             if (outcome == null) {
                 throw new IllegalArgumentException("A plan's tombstone carries its 'outcome'");
             }
+            if (PlanOutcome.of(outcome).isEmpty()) {
+                throw new IllegalArgumentException("'outcome' is not a plan outcome: " + outcome);
+            }
         } else {
             requireIdentifier(epicId, FIELD_EPIC_ID);
             if (outcome != null) {
@@ -117,6 +120,9 @@ String jobId) {
             }
             if (terminalReason == null) {
                 throw new IllegalArgumentException("An epic's tombstone carries its 'terminal_reason'");
+            }
+            if (!WorkflowStatus.TERMINAL_REASONS.contains(terminalReason)) {
+                throw new IllegalArgumentException("'terminal_reason' is not an epic terminal reason: " + terminalReason);
             }
         }
         if (title != null && title.codePointCount(0, title.length()) > MAX_TITLE) {

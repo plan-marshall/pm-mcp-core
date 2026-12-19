@@ -154,12 +154,16 @@ public final class CleanupEngine {
                     || currentJob.terminal().contains(item.ref())) {
                 return;
             }
-            switch (item.ref().kind()) {
-                case JOB_LOG -> deleteJobLog(transaction, currentJob, item);
-                case UNENROLLED_PROJECT -> deleteUnenrolled(transaction, currentJob, item, at);
-                case PLAN -> apply(transaction, currentJob, item, plans.delete(transaction, currentJob, item, at));
-                case EPIC -> apply(transaction, currentJob, item, epics.delete(transaction, currentJob, item, at));
-                case REPORT -> deleteReport(transaction, currentJob, item);
+            try {
+                switch (item.ref().kind()) {
+                    case JOB_LOG -> deleteJobLog(transaction, currentJob, item);
+                    case UNENROLLED_PROJECT -> deleteUnenrolled(transaction, currentJob, item, at);
+                    case PLAN -> apply(transaction, currentJob, item, plans.delete(transaction, currentJob, item, at));
+                    case EPIC -> apply(transaction, currentJob, item, epics.delete(transaction, currentJob, item, at));
+                    case REPORT -> deleteReport(transaction, currentJob, item);
+                }
+            } catch (StoreRefusal | UncheckedIOException failure) {
+                recordFailed(transaction, currentJob, item, reasonOf(failure));
             }
         }
     }
@@ -373,7 +377,7 @@ public final class CleanupEngine {
             if (rows.isEmpty()) {
                 continue;
             }
-            var failure = appendAggregate(store, id, plan, rows);
+            var failure = appendAggregate(store, rows);
             if (failure != null) {
                 return failure;
             }
@@ -381,15 +385,11 @@ public final class CleanupEngine {
         return null;
     }
 
-    private @Nullable String appendAggregate(ProjectStore store, String id, boolean plan, List<UsageAggregateRow> rows) {
+    private @Nullable String appendAggregate(ProjectStore store, List<UsageAggregateRow> rows) {
         try (var inner = locks.openTransaction()) {
             inner.acquire(store.lockKey());
             inner.acquire(usage.lockKey());
-            var existing = usage.storedRows().stream()
-                    .anyMatch(row -> plan ? id.equals(row.planId()) : id.equals(row.epicId()));
-            if (!existing) {
-                usage.append(inner, auditSink, rows);
-            }
+            usage.appendMissing(inner, auditSink, rows);
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException _) {
             return "usage_aggregate_failed";
@@ -439,6 +439,12 @@ public final class CleanupEngine {
     }
 
     private static String reasonOf(Exception failure) {
+        if (failure instanceof StoreRefusal) {
+            return "store_refusal";
+        }
+        if (failure instanceof UncheckedIOException unchecked && unchecked.getCause() instanceof IOException cause) {
+            return reasonOf(cause);
+        }
         if (failure instanceof AccessDeniedException) {
             return "access_denied";
         }

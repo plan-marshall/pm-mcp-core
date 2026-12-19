@@ -268,7 +268,7 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/task-record.schema.json",
                 p("1b0f59b838f3d6f18f605428969ba2d0d41b3c7c3423661826baf0ed8cc2f529"));
         pins.put("de/planmarshall/core/store/usage-aggregate.schema.json",
-                p("2a6dd308f979285a396b1b12d3c71a08ad543ff59421b918ee35e3850bfc3262"));
+                p("26316435549d186abbf9d840edd6b0382a049fba66263103745b2b17b4e94f3d"));
         pins.put("de/planmarshall/core/store/waiver-request.schema.json",
                 n("a waiver request is a type plus codec, not a versioned file kind",
                         "8fba9fd385fc57c3357441941a9954ff8c91b7aa874b51a3dfb38b33e5bcb277"));

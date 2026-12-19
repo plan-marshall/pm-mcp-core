@@ -349,6 +349,25 @@ class UsageAggregateRowStoreTest {
     }
 
     @Test
+    @DisplayName("appendMissing completes a stored prefix without duplicating rows already stored")
+    void appendMissingAddsOnlyMissingRows() {
+        var planId = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        var first = row(planId, null);
+        var second = baseBuilder(first).day(first.day().plusDays(1)).build();
+        append(first);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(store.lockKey());
+            store.appendMissing(transaction, audit::add, List.of(first, second));
+        }
+
+        var rows = store.storedRows();
+        assertAll("the completed aggregate batch",
+                () -> assertEquals(2, rows.size(), "both rows are stored once"),
+                () -> assertEquals(first, rows.getFirst(), "the stored prefix stays unchanged"),
+                () -> assertEquals(second, rows.getLast(), "the missing row is appended"));
+    }
+
+    @Test
     @DisplayName("a UsageRow of the port carries the stored figure's day, labels and tokens")
     void portRowCarriesTheStoredFigure() {
         var planId = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();

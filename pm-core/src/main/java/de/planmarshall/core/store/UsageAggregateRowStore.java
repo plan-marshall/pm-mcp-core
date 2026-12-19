@@ -143,4 +143,33 @@ public final class UsageAggregateRowStore implements UsageRows {
         }
         store.append(transaction, block.toByteArray(), auditSink);
     }
+
+    /**
+     * Appends only the rows whose day, project, model, role and plan or epic id the journal does not hold yet, so a
+     * retry after a stopped batch append completes the remaining rows without duplicating the stored prefix.
+     *
+     * @param transaction a transaction that holds the lock of the journal
+     * @param auditSink   where the record of a tail repair is handed over
+     * @param rows        the rows that should be stored, at least one
+     * @throws IllegalArgumentException if the row list is empty
+     */
+    public void appendMissing(LockTransaction transaction, AuditSink auditSink, List<UsageAggregateRow> rows) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(auditSink, "auditSink");
+        var copy = List.copyOf(Objects.requireNonNull(rows, "rows"));
+        if (copy.isEmpty()) {
+            throw new IllegalArgumentException("A block of usage aggregate rows is not empty");
+        }
+        var existing = storedRows();
+        var missing = copy.stream().filter(row -> existing.stream().noneMatch(had -> sameKey(had, row))).toList();
+        if (!missing.isEmpty()) {
+            append(transaction, auditSink, missing);
+        }
+    }
+
+    private static boolean sameKey(UsageAggregateRow left, UsageAggregateRow right) {
+        return left.day().equals(right.day()) && left.projectId().equals(right.projectId())
+                && left.model().equals(right.model()) && left.role().equals(right.role())
+                && Objects.equals(left.planId(), right.planId()) && Objects.equals(left.epicId(), right.epicId());
+    }
 }

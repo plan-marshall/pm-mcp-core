@@ -33,9 +33,9 @@ import de.planmarshall.core.store.ReportKind;
  * called at a start, writes it once under the identity the intent already carries. The window between the committed transition and
  * the sink call is not covered here: a stop between them leaves no intent, and the caller-side durable record and the
  * start hook that calls {@code recoverOwed} are owed outside to {@code plan-marshall-mcp}
- * ({@code doc/plans/owed-outside.adoc}). A caller that hands a report over again after a failed append gets a second
- * report: the next append recovers the report the intent still holds and then allocates a new id for the retry, and
- * the fold keeps both.
+ * ({@code doc/plans/owed-outside.adoc}). Once the intent was persisted, a caller that hands a report over again after
+ * a failed append gets a second report: the next append recovers the report the intent still holds and then allocates
+ * a new id for the retry, and the fold keeps both; a failure before the intent was written leaves no report to recover.
  *
  * @since 0.1
  */
@@ -56,8 +56,9 @@ public interface ReportSink {
      * @param bodyArgs    the arguments of the body text, by name
      * @param detail      the local-API path of the record the report is about; {@code null} where there is none
      * @return the report as the journal wrote it, with its identity and both instants
-     * @throws UncheckedIOException if the report cannot be written; the journal's intent stays owed and the next
-     *                              append writes it under its id, while a retry appends a second report of its own
+     * @throws UncheckedIOException if the report cannot be written; once the intent was persisted it stays owed and
+     *                              the next append writes it under its id, while a retry appends a second report of its
+     *                              own; a failure before the intent was written leaves no report to recover
      */
     ReportEvent report(ReportKind kind, ReportFrom from, Map<String, String> subjectArgs,
             Map<String, String> bodyArgs, @Nullable String detail);

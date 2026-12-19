@@ -185,10 +185,7 @@ public final class EpicDeletion {
         try (var inner = locks.openTransaction()) {
             inner.acquire(LockKey.epic(base, projectId, epicId));
             inner.acquire(usage.lockKey());
-            var existing = usage.storedRows().stream().anyMatch(row -> epicId.equals(row.epicId()));
-            if (!existing) {
-                usage.append(inner, auditSink, rows);
-            }
+            usage.appendMissing(inner, auditSink, rows);
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException _) {
             return new DeletionResult.Failed("usage_aggregate_failed");
