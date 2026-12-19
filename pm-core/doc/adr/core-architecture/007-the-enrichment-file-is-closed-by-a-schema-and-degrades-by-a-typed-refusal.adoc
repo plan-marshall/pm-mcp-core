@@ -31,18 +31,33 @@ module's discovered path and refuses a mismatch as `subject_mismatch`.
 
 **A degrading reader that names the file and the rule.** `de.planmarshall.core.architecture.EnrichmentFile.read(projectRoot,
 module, modulePath)` answers a closed `Reading`: `Present(file, JsonValue)`, `Absent(file)` or
-`Refused(Refusal(file, rule, detail))`. It never throws a schema error, confines the canonical path to the project root,
-bounds the document to 1 MiB and reads through a secure directory stream without following links, so a path component
-replaced by a link between the containment check and the read is refused. A refusal always names the repository-relative
-file and the closed rule it broke (`undeclared_member`, `missing_format_version`, `unknown_format_version`,
-`wrong_member_type`, `missing_member`, `invalid_value`, `empty_document`, `oversized_document`, `not_regular_file`,
-`malformed_document`, `unreadable_document`, `outside_project_root`, `subject_mismatch`). An absent file is `Absent`,
-never a refusal.
+`Refused(Refusal(file, rule, detail))`. It never throws a schema error, refuses a module id outside the identifier
+grammar (`invalid_module_id`) before building any path, confines the requested path's real path to the project root,
+bounds the document to 1 MiB and reads through a `SecureDirectoryStream` with `NOFOLLOW_LINKS` at every component
+from the canonical root, so a path component replaced by a link between the containment check and the read is
+refused. A symbolic link already present when the path is resolved is followed by that resolution and read when its
+target lies inside the root; a link to a target outside the root is `outside_project_root`. A filesystem whose
+directory streams are not `SecureDirectoryStream`s, or whose paths cannot be resolved, refuses a present file as
+`unreadable_document` rather than reading it unbound (the choice taken at the outline of PLAN-AR-18 deliverable 1).
+A refusal always names the repository-relative file and the closed rule it broke (`undeclared_member`,
+`missing_format_version`, `unknown_format_version`, `wrong_member_type`, `missing_member`, `invalid_value`,
+`empty_document`, `oversized_document`, `not_regular_file`, `malformed_document`, `unreadable_document`,
+`outside_project_root`, `subject_mismatch`, `invalid_module_id`, `invalid_path`). An absent file is `Absent`, never a
+refusal.
+
+**The document rules are read from the schema; the differential test pins the agreement.** The reader parses the
+schema resource at class-load time and validates against its declared properties, types, `const` (the format version
+1), `enum` (the purpose values), `required`, `additionalProperties` and nested `items`; it adds only the stable
+`module_path` subject binding, the file-level refusals, the module-id grammar check and the missing-versus-unknown
+`format_version` distinction. `EnrichmentFileSchemaParityTest` derives its documents from the schema and requires
+`EnrichmentFile` and the JSON Schema to agree on accept and refuse, so a schema property the reader does not know
+fails the build.
 
 **The refusal is a typed member of the module answer.** `ArchitectureQueries.module(moduleId)` carries
 `enrichmentRefusal` on its `ModuleAnswer` when the file is refused and answers the module without its enrichment; the
-member is absent for a valid file and for an absent file. No class other than `EnrichmentFile` reads the
-`.marshall/project-architecture/` tree.
+member is absent for a valid file and for an absent file. No class other than `EnrichmentFile` accesses the
+enrichment directory or schema constants or builds an enrichment path; `ArchitectureQueries` is the one caller of
+`EnrichmentFile.read` that surfaces the refusal, pinned by `EnrichmentFileReaderArchTest` with a negative control.
 
 == Alternatives Considered
 
