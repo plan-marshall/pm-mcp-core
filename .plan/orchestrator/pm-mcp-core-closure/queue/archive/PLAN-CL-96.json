@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-96",
+  "slug": "finalize-prune-and-mutation-completion",
+  "workstream": "WS-09",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-96-finalize-prune-and-mutation-completion",
+  "pr": "#1098",
+  "landing": "landings/PLAN-CL-96.md",
+  "seq": 96
+}
