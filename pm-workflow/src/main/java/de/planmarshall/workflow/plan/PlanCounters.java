@@ -138,7 +138,7 @@ public record PlanCounters(List<Counter> counters) {
                 Optional.of(CompositeWaitEvaluator.WATCH_RESTART_BUDGET), "compiled watch-restart budget",
                 "no watch-restart cap is declared"));
         var activeTasks = status.activeTasks().values().stream()
-                .sorted(Comparator.comparing(entry -> entry.queueTaskId()))
+                .sorted(Comparator.comparing(WorkflowStatus.TaskEntry::queueTaskId))
                 .toList();
         for (var active : activeTasks) {
             var spent = queueTasks.stream()
