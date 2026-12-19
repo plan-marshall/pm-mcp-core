@@ -9,7 +9,10 @@
  */
 package de.planmarshall.core.build;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 
@@ -28,11 +31,8 @@ public class TestCountSummaries {
     private static final Pattern GRADLE_SUMMARY = Pattern.compile(
             "^\\s*\\d+\\s+tests?\\s+completed(?:,\\s*\\d+\\s+failed)?(?:,\\s*\\d+\\s+skipped)?\\s*$");
     private static final Pattern JEST_SUMMARY = Pattern.compile("^Tests:.*\\btotal\\b");
-    private static final String PYTEST_ENTRY =
-            "\\d+\\s+(?:passed|failed|skipped|errors?|warnings?|deselected|xfailed|xpassed)";
-    private static final Pattern PYTEST_SUMMARY = Pattern.compile(
-            "^\\s*=*\\s*(?:" + PYTEST_ENTRY + "(?:\\s*,\\s*" + PYTEST_ENTRY + ")*|no tests ran)"
-                    + "\\s+in\\s+[\\d.]+s\\s*=*\\s*$");
+    private static final Set<String> PYTEST_STATUSES = Set.of("passed", "failed", "skipped", "error", "errors",
+            "warning", "warnings", "deselected", "xfailed", "xpassed");
 
     /**
      * @param diagnostic the diagnostic to classify
@@ -73,6 +73,119 @@ public class TestCountSummaries {
      * @return whether the diagnostic is a pyproject pytest summary line
      */
     public static boolean isPyprojectSummary(Diagnostic diagnostic) {
-        return diagnostic.file() == null && PYTEST_SUMMARY.matcher(diagnostic.message()).matches();
+        return diagnostic.file() == null && isPytestSummary(diagnostic.message());
+    }
+
+    private static boolean isPytestSummary(String message) {
+        var tokens = whitespaceTokens(stripDecorations(message));
+        if (tokens.size() < 3 || !"in".equals(tokens.get(tokens.size() - 2))
+                || !isDuration(tokens.get(tokens.size() - 1))) {
+            return false;
+        }
+        return arePytestEntries(String.join(" ", tokens.subList(0, tokens.size() - 2)));
+    }
+
+    private static String stripDecorations(String message) {
+        int start = 0;
+        int end = message.length();
+        while (start < end && isDecoration(message.charAt(start))) {
+            start++;
+        }
+        while (end > start && isDecoration(message.charAt(end - 1))) {
+            end--;
+        }
+        return message.substring(start, end);
+    }
+
+    private static boolean isDecoration(char value) {
+        return value == '=' || Character.isWhitespace(value);
+    }
+
+    private static List<String> whitespaceTokens(String text) {
+        var tokens = new ArrayList<String>();
+        int index = 0;
+        while (index < text.length()) {
+            while (index < text.length() && Character.isWhitespace(text.charAt(index))) {
+                index++;
+            }
+            int start = index;
+            while (index < text.length() && !Character.isWhitespace(text.charAt(index))) {
+                index++;
+            }
+            if (index > start) {
+                tokens.add(text.substring(start, index));
+            }
+        }
+        return tokens;
+    }
+
+    private static boolean isDuration(String token) {
+        if (token.length() < 2 || token.charAt(token.length() - 1) != 's') {
+            return false;
+        }
+        boolean digit = false;
+        boolean dot = false;
+        for (int index = 0; index < token.length() - 1; index++) {
+            char value = token.charAt(index);
+            if (value >= '0' && value <= '9') {
+                digit = true;
+            } else if (value == '.' && !dot) {
+                dot = true;
+            } else {
+                return false;
+            }
+        }
+        return digit;
+    }
+
+    private static boolean arePytestEntries(String counts) {
+        if ("no tests ran".equals(counts)) {
+            return true;
+        }
+        int index = 0;
+        boolean first = true;
+        while (index < counts.length()) {
+            if (!first) {
+                if (counts.charAt(index) != ',') {
+                    return false;
+                }
+                index++;
+                while (index < counts.length() && Character.isWhitespace(counts.charAt(index))) {
+                    index++;
+                }
+                if (index >= counts.length()) {
+                    return false;
+                }
+            }
+            int digitStart = index;
+            while (index < counts.length() && Character.isDigit(counts.charAt(index))) {
+                index++;
+            }
+            if (index == digitStart) {
+                return false;
+            }
+            int whitespaceStart = index;
+            while (index < counts.length() && Character.isWhitespace(counts.charAt(index))) {
+                index++;
+            }
+            if (index == whitespaceStart) {
+                return false;
+            }
+            int statusStart = index;
+            while (index < counts.length() && Character.isLetter(counts.charAt(index))) {
+                index++;
+            }
+            if (!PYTEST_STATUSES.contains(counts.substring(statusStart, index))) {
+                return false;
+            }
+            while (index < counts.length() && Character.isWhitespace(counts.charAt(index))) {
+                index++;
+            }
+            if (index < counts.length() && counts.charAt(index) != ',') {
+                return false;
+            }
+            first = false;
+        }
+        return !first;
     }
 }
