@@ -23,19 +23,24 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.EvaluationResult;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.discovery.ArchitectureQueries;
+import de.planmarshall.core.discovery.ImpactClosure;
 
 /**
  * Guards that {@link EnrichmentFile} is the one reader of the architecture enrichment file (Domain Extensions §
  * Configuration File Kinds, Architecture enrichment; ADR core-architecture/007): no other class of {@code pm-core}
- * accesses the enrichment directory or schema constants, calls {@code relativePath}, or reads an enrichment except the
- * {@code ArchitectureQueries} that surfaces the typed refusal. The class-level rule replaces the source-text scan; the
- * fixture control proves it fails on a second reader and the main-class control proves it is silent on the sanctioned
- * reader and its one caller.
+ * accesses the enrichment directory or schema constants, calls {@code relativePath}, or calls {@code read} or
+ * {@code repositoryWideTestModuleOverride} outside the closed caller lists ({@code ArchitectureQueries} for
+ * {@code read}, {@code ImpactClosure} for the override). The class-level rule replaces the source-text scan; the
+ * fixture controls prove it fails on a second reader and on an override caller outside the closed list, and the
+ * main-class control proves it is silent on the sanctioned reader and its two callers. A class that builds the
+ * enrichment path from its own literal string is not seen by the guard (the guide states the limit).
  */
 @DisplayName("The enrichment file has one reader")
 class EnrichmentFileReaderArchTest {
@@ -45,6 +50,14 @@ class EnrichmentFileReaderArchTest {
     private static final String ENRICHMENT_FILE = EnrichmentFile.class.getName();
 
     private static final String QUERIES = ArchitectureQueries.class.getName();
+
+    private static final String IMPACT_CLOSURE = ImpactClosure.class.getName();
+
+    /** The closed allowed callers per {@link EnrichmentFile} operation; no caller means only the reader itself. */
+    private static final Map<String, Set<String>> ALLOWED_CALLERS = Map.of(
+            "read", Set.of(QUERIES),
+            "relativePath", Set.of(),
+            "repositoryWideTestModuleOverride", Set.of(IMPACT_CLOSURE));
 
     private static final ArchCondition<JavaClass> READS_ENRICHMENT_THROUGH_THE_READER =
             new ArchCondition<>("read the enrichment file only through EnrichmentFile") {
@@ -62,8 +75,9 @@ class EnrichmentFileReaderArchTest {
                                     access.getDescription())));
                     javaClass.getMethodCallsFromSelf().stream()
                             .filter(call -> ENRICHMENT_FILE.equals(call.getTarget().getOwner().getName()))
-                            .filter(call -> "relativePath".equals(call.getTarget().getName())
-                                    || "read".equals(call.getTarget().getName()) && !QUERIES.equals(javaClass.getName()))
+                            .filter(call -> ALLOWED_CALLERS.containsKey(call.getTarget().getName()))
+                            .filter(call -> !ALLOWED_CALLERS.get(call.getTarget().getName())
+                                    .contains(javaClass.getName()))
                             .forEach(call -> events.add(SimpleConditionEvent.violated(call, call.getDescription())));
                 }
             };
@@ -113,10 +127,22 @@ class EnrichmentFileReaderArchTest {
     }
 
     @Test
-    @DisplayName("is silent on the sanctioned reader and its one query caller")
-    void silentOnTheReaderAndQuery() {
-        var result = evaluate(EnrichmentFile.class, ArchitectureQueries.class);
+    @DisplayName("fails on a caller of the override outside the closed caller list")
+    void failsOnAnOverrideCallerOutsideTheClosedList() {
+        var result = evaluate(EnrichmentOverrideCallerFixture.class);
 
-        assertFalse(result.hasViolation(), "The reader and its query caller pass the guard");
+        assertAll("The override caller negative control fails the guard",
+                () -> assertTrue(result.hasViolation(), "The override caller is refused"),
+                () -> assertTrue(result.getFailureReport().getDetails().stream()
+                                .anyMatch(detail -> detail.contains("repositoryWideTestModuleOverride")),
+                        "The failure report names the override call"));
+    }
+
+    @Test
+    @DisplayName("is silent on the sanctioned reader and its two callers")
+    void silentOnTheReaderAndItsCallers() {
+        var result = evaluate(EnrichmentFile.class, ArchitectureQueries.class, ImpactClosure.class);
+
+        assertFalse(result.hasViolation(), "The reader and its two callers pass the guard");
     }
 }
