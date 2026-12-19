@@ -325,7 +325,7 @@ class FindingCodecTest {
                 () -> assertTrue(document.contains("\"finding_type\":\"surviving_mutant\""),
                         "the mutation finding writes its finding_type"),
                 () -> assertTrue(finding.filePath() == null && finding.ruleId() == null
-                                && finding.raisedAtHead() == null,
+                        && finding.raisedAtHead() == null,
                         "the mutation-shaped finding has no path, rule id or head"));
     }
 

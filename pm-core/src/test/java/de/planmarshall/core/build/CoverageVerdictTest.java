@@ -10,6 +10,7 @@
 package de.planmarshall.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -97,7 +98,7 @@ class CoverageVerdictTest {
     void itemHelperDrawsOnlyNonBlankNames() {
         for (var index = 0; index < 10_000; index++) {
             var item = item(Generators.integers(0, 100).next().doubleValue());
-            assertTrue(!item.name().isBlank(), "the item helper never draws a blank name");
+            assertFalse(item.name().isBlank(), "the item helper never draws a blank name");
         }
     }
 

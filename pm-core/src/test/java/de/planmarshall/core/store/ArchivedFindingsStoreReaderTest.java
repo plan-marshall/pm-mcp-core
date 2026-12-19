@@ -166,6 +166,7 @@ class ArchivedFindingsStoreReaderTest {
                     () -> assertEquals(List.of(refusedPlan, blockedPlan, tornPlan), archive.unreadable(),
                             "each unreadable or torn plan is named by its id"));
         }
+
         @Test
         @DisplayName("a symbolic link or an oversized findings ledger names the plan and reads nothing")
         void linkedOrOversizedLedgerIsRefused() throws Exception {
