@@ -40,6 +40,7 @@ import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
 import de.planmarshall.workflow.finalize.PipelineViolation;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -1270,6 +1271,7 @@ public final class CompiledInvariants {
      * @param sourceKey  the qualified key of the source state
      * @param targetKey  the qualified key of the target state in the unit of the source
      */
+    @Builder
     record Edge(StateNode source, OutcomeTransition transition, String sourceKey, String targetKey) {
 
         String key() {
