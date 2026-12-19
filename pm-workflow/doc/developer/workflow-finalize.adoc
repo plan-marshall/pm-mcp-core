@@ -119,14 +119,23 @@ Step). `MutationStep` is a pure step decision over recorded values:
 * `decide(DecisionInput)` answers `NOT_CONFIGURED` when the project's `final_verification` does not list
   `default:mutation`, `EARLIER_STEP_FAILED` when another sweep step failed, `NOT_RUN` (wire name `not_run`) when the
   domain has no `mutation` verb, and `RUN` otherwise.
-* `startRequest(scopeId, productionClasses)` builds the `JobStarter.StartRequest` of the build job `build.mutation`
-  with the changed production classes as arguments (`verb=mutation`, `classes` sorted comma-separated; the server
-  selects no tests); `start(starter, scopeId, productionClasses)` hands it to the engine port.
-* `complete(run, findingIds, filer, createdAt)` takes the parsed `MutationRun` as a value. It is non-blocking
-  (`Result.blocking()` and `Result.sweepFailed()` are always `false`) and files every surviving mutant and every
-  changed code no mutant judged through the `FindingFiler` seam (`FindingLedger.append` in the assembly), with source
-  `mutation` and type `surviving_mutant` or `not_mutated`, `blocking: false`. The not-mutated classes are `no_mutant`,
-  `no_viable_mutant`, `timed_out` (never counted as killed) and `excluded` naming the setting; known exclusions are
+* `startRequest(scopeId, productionClasses)` returns a `RequestOutcome`: `PreparedRequest` carries the
+  `JobStarter.StartRequest` of the build job state `finalize.mutation` of primitive `build.mutation` with the changed
+  production classes as arguments (`verb=mutation`, `classes` sorted comma-separated; the server selects no tests), and
+  `NotDerivedRequest` carries a `not_derived` reason for an empty list, a class name outside the ASCII Java binary name
+  grammar (`^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$`), or a joined list over the 4096-character
+  argument value bound (the reason names the count); such a list never reaches the argument.
+  `start(starter, scopeId, productionClasses)` hands a prepared request to the engine port and answers
+  `StartResult.Refused` with the `not_derived` reason otherwise. The engine port's argument value grammar is printable
+  ASCII, so a non-ASCII path (the worktree path `PLAN-CL-83` plans to pass) is refused by the port; a duplicate argument
+  name given through the builder keeps the last value.
+* `complete(run, findingIds, filer, createdAt)` takes the parsed `MutationRun` as a value. The step is non-blocking:
+  every filed finding carries `blocking: false`, and a failed or indeterminate run files nothing; the property is shown
+  by those findings and by the failed run's result, not by a constant accessor on `Result`. It files every surviving
+  mutant and every changed code no mutant judged through the `FindingFiler` seam (`FindingLedger.append` in the
+  assembly), with source `mutation` and type `surviving_mutant` or `not_mutated`. The not-mutated classes are `no_mutant`,
+  `no_viable_mutant`, `timed_out` (never counted as killed; the parser reports the tool's killed figure including
+  timed-out mutants and the step subtracts them) and `excluded` naming the setting; known exclusions are
   listed even when the changed members cannot be derived. `ChangedMember` and `MethodRun` carry an optional declaration
   signature so overloads sharing a name match their own method run; when either side names no signature, class and
   method name match. A `NO_MUTANT` or `NO_VIABLE_MUTANT` entry preserves the signature and start line in `NotMutated`,
@@ -134,7 +143,9 @@ Step). `MutationStep` is a pure step decision over recorded values:
   set carries a `NOT_DERIVED` marker entry (`not_mutated: not_derived`) with its reason, never an empty list, and files
   no finding for that marker. `Result.reviewCodeFacts()` offers the mutants to `review-code`.
 * `SurvivingMutantsSection.render(result)` renders `## Surviving Mutants` with each surviving mutant's class, line and
-  mutator and the not-mutated entries with their markers; it returns empty when there is nothing to state.
+  mutator and the not-mutated entries with their markers; it returns empty only for a completed run with nothing to
+  state. A failed or indeterminate run always renders a `status` line with its status name (`failed` or
+  `indeterminate`), never as the clean output of a fully killed run.
 
 The prune of the step for a change without production source is the composition rule `no-production-delta` of
 `workflow.plan` (ADR `workflow-plan/034`); the assembly still owes the unit text, the mutation verb mapping in its

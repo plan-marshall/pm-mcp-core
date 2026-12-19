@@ -474,10 +474,34 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`remediation-units`
 
 |The prune and the step order
-|staged `PLAN-CL-52` (finalize-prune-and-step-order)
+|PLAN-CL-52 (finalize-prune-and-step-order, deliverable 3)
 |The canonical PIT template of the Java build extension, the step's unit text and the `review-code` unit text; the mapping of a request's arguments into the verified job's target by the assembly's `PrimitiveJobs`; the descriptor of `default:land-files` in the default roster and the unit text of `finalize.land-files`, on which the index row of `finalize-prune-and-land-files` ends `blocked`.
 |`plan-marshall-mcp` (`default-units-and-drift-tests`)
 |`finalize-prune-and-land-files`
+
+|The mutation step's changed-member derivation
+|PLAN-CL-96 (deliverable 3), wiring of PLAN-CL-52 deliverable 3
+|The derivation of the changed members (`ChangedMember` of `MutationStep`) from the document symbols of `pm_lsp` and the plan's diff against `base_ref`; the framework-free value types exist in `pm-workflow`, the derivation is built nowhere.
+|`plan-marshall-mcp`
+|`phase-sub-workflows`
+
+|The mutation step's result parser
+|PLAN-CL-96 (deliverable 3), wiring of PLAN-CL-52 deliverable 3
+|The parser of the mutation tool's output into `MutationRun` (`survivingMutants`, `timedOutMutants`, `methodRuns`, `exclusions`, `changedMembers`, `killedMutants`); the parser must report `killedMutants` as the tool's killed figure including every timed-out mutant the tool counts as killed (the PIT convention), because `MutationStep` subtracts the timed-out list from it.
+|`plan-marshall-mcp`
+|`phase-sub-workflows`
+
+|The mutation step's findings binding
+|PLAN-CL-96 (deliverable 3), wiring of PLAN-CL-52 deliverable 3
+|The binding of `MutationStep.FindingFiler` to `FindingLedger.append(ScopeTransaction, Finding, Instant)` of `core.store`, allocating finding ids through the scope's counter inside the caller's transaction.
+|`plan-marshall-mcp`
+|`phase-sub-workflows`
+
+|The mutation step's caller
+|PLAN-CL-96 (deliverable 3), wiring of PLAN-CL-52 deliverable 3
+|The workflow unit that calls `MutationStep.decide`, `MutationStep.start` and `MutationStep.complete` in the Phase 6 sweep and passes the findings to the ledger binding; the unit text and its route are `plan-marshall-mcp`'s.
+|`plan-marshall-mcp` (`default-units-and-drift-tests`)
+|`phase-sub-workflows`
 
 |The commit boundary's site
 |staged `PLAN-CL-53` (commit-boundary-protected-paths)

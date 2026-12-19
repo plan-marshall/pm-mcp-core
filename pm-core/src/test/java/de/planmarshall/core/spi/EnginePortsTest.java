@@ -191,6 +191,45 @@ class EnginePortsTest {
                                     .argument(name, "bad\u0001value").build(),
                             "a non-printable argument value is refused"));
         }
+
+        @Test
+        @DisplayName("the argument grammar accepts its exact boundaries and refuses one past each (boundary contract)")
+        void requestArgumentBoundaries() {
+            // contract: 4096 characters is the value bound and 32 characters the name bound
+            var maxValue = "v".repeat(StartRequest.ARGUMENT_VALUE_MAX);
+            var overValue = maxValue + "x";
+            var maxName = "n" + "a".repeat(31);
+            var overName = maxName + "b";
+
+            assertAll(
+                    () -> assertDoesNotThrow(() -> StartRequest.builder().stateId("setup.build")
+                                    .primitiveId("build.run").argument("value", maxValue).build(),
+                            "a value of 4096 characters is accepted"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> StartRequest.builder().stateId("setup.build").primitiveId("build.run")
+                                    .argument("value", overValue).build(),
+                            "a value of 4097 characters is refused"),
+                    () -> assertDoesNotThrow(() -> StartRequest.builder().stateId("setup.build")
+                                    .primitiveId("build.run").argument(maxName, "value").build(),
+                            "a 32-character name is accepted"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> StartRequest.builder().stateId("setup.build").primitiveId("build.run")
+                                    .argument(overName, "value").build(),
+                            "a 33-character name is refused"));
+        }
+
+        @Test
+        @DisplayName("a duplicate argument name given through the builder keeps the last value")
+        void duplicateArgumentNameKeepsLastValue() {
+            var name = CoreGenerators.lowerCaseWords(1, 8).next();
+            var first = CoreGenerators.lowerCaseWords(3, 20).next();
+            var second = CoreGenerators.lowerCaseWords(3, 20).next();
+
+            var arguments = StartRequest.builder().stateId("setup.build").primitiveId("build.run")
+                    .argument(name, first).argument(name, second).build().arguments();
+
+            assertEquals(Map.of(name, second), arguments, "a duplicate name keeps the last value");
+        }
     }
 
     @Nested

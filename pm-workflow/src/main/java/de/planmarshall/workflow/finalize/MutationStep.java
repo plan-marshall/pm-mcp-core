@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingSourceKind;
@@ -41,9 +42,14 @@ import org.jspecify.annotations.Nullable;
  * {@code not_run}. Otherwise the step starts the verb {@code mutation} as a build job through the existing
  * {@link JobStarter} ({@code build.mutation}, the build kind): the changed production classes are the arguments of the
  * widened {@link JobStarter.StartRequest} (the job arguments are {@code verb=mutation} and {@code classes} in natural
- * order, comma-separated; the server selects no tests), and the parsed result is taken as a value.
+ * order, comma-separated; the server selects no tests), and the parsed result is taken as a value. The class names are
+ * an ASCII Java binary name each, and the joined value is bounded by the request's argument value bound; a class list
+ * that breaks the grammar or the bound is answered as {@code not_derived} with its reason and never reaches the
+ * request.
  * <p>
- * The step is non-blocking: no result of it fails the sweep or calls a remediation policy. Each surviving mutant is
+ * The step is non-blocking: no result of it fails the sweep or calls a remediation policy. That property is carried by
+ * every filed finding's {@code blocking: false} and by a failed or indeterminate run filing nothing. Each surviving
+ * mutant is
  * filed as a non-blocking finding of type {@code surviving_mutant} through the findings write seam
  * ({@link FindingFiler}, bound to the assembly's {@code FindingLedger.append}); the step's result offers the mutants as
  * a value for the {@code review-code} facts. Beside the survivors the result names the changed code no mutant judged: a
@@ -78,6 +84,10 @@ public final class MutationStep {
 
     /** The marker of a run whose changed members could not be derived. */
     public static final String NOT_DERIVED = "not_derived";
+
+    /** The ASCII Java binary name grammar of one changed production class. */
+    private static final Pattern BINARY_CLASS_NAME =
+            Pattern.compile("^[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)*$");
 
     private static final String CLASS_NAME = "className";
     private static final String METHOD_NAME = "methodName";
@@ -151,41 +161,103 @@ public final class MutationStep {
     }
 
     /**
-     * @param scopeId           the scope of the plan
-     * @param productionClasses the production classes the plan changed, non-empty
-     * @return the start request of the mutation build job, with the classes as its arguments
-     * @throws IllegalArgumentException if no production class is named, or an argument breaks the request's grammar
+     * The result of preparing the start request of the mutation build job.
+     *
+     * @since 0.1
      */
-    public static JobStarter.StartRequest startRequest(@Nullable String scopeId, List<String> productionClasses) {
+    public sealed interface RequestOutcome permits PreparedRequest, NotDerivedRequest {
+    }
+
+    /**
+     * The start request was built.
+     *
+     * @param request the request of the mutation build job
+     * @since 0.1
+     */
+    public record PreparedRequest(JobStarter.StartRequest request) implements RequestOutcome {
+
+        /**
+         * @throws NullPointerException if the request is {@code null}
+         */
+        public PreparedRequest {
+            Objects.requireNonNull(request, "request");
+        }
+    }
+
+    /**
+     * The class list could not be turned into a start request; the reason names the rule it broke.
+     *
+     * @param reason why the class list is not derived, non-blank and starting with {@value #NOT_DERIVED}
+     * @since 0.1
+     */
+    public record NotDerivedRequest(String reason) implements RequestOutcome {
+
+        /**
+         * @throws NullPointerException     if the reason is {@code null}
+         * @throws IllegalArgumentException if the reason is blank or does not start with {@value #NOT_DERIVED}
+         */
+        public NotDerivedRequest {
+            Objects.requireNonNull(reason, "reason");
+            if (reason.isBlank() || !reason.startsWith(NOT_DERIVED)) {
+                throw new IllegalArgumentException("the reason must name " + NOT_DERIVED);
+            }
+        }
+    }
+
+    /**
+     * Prepares the start request of the mutation build job. It never throws for a malformed, non-ASCII or long class
+     * list: an empty list, a class name outside the ASCII Java binary name grammar {@code
+     * ^[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)*$}, or a joined class list longer than the argument
+     * value bound is answered as {@value #NOT_DERIVED} with its reason and never reaches the argument.
+     *
+     * @param scopeId           the scope of the plan
+     * @param productionClasses the production classes the plan changed
+     * @return the prepared request or the not-derived refusal with its reason
+     * @throws NullPointerException if the list or an element is {@code null}
+     */
+    public static RequestOutcome startRequest(@Nullable String scopeId, List<String> productionClasses) {
         Objects.requireNonNull(productionClasses, "productionClasses");
         if (productionClasses.isEmpty()) {
-            throw new IllegalArgumentException("the mutation step needs at least one changed production class");
+            return new NotDerivedRequest(NOT_DERIVED + ": the mutation step needs at least one changed production class");
         }
         for (var className : productionClasses) {
-            if (Objects.requireNonNull(className, "productionClasses element").isBlank()) {
-                throw new IllegalArgumentException("a production class must not be blank");
+            Objects.requireNonNull(className, "productionClasses element");
+            if (!BINARY_CLASS_NAME.matcher(className).matches()) {
+                return new NotDerivedRequest(NOT_DERIVED + ": the class name '" + className
+                        + "' is not an ASCII Java binary name");
             }
         }
         var classes = productionClasses.stream().distinct().sorted().toList();
-        return JobStarter.StartRequest.builder()
+        var joined = String.join(",", classes);
+        if (joined.length() > JobStarter.StartRequest.ARGUMENT_VALUE_MAX) {
+            return new NotDerivedRequest(NOT_DERIVED + ": " + classes.size()
+                    + " changed classes exceed the argument value bound of "
+                    + JobStarter.StartRequest.ARGUMENT_VALUE_MAX + " characters");
+        }
+        return new PreparedRequest(JobStarter.StartRequest.builder()
                 .scopeId(scopeId)
                 .stateId(STATE_ID)
                 .primitiveId(PRIMITIVE_ID)
                 .argument(ARGUMENT_VERB, VERB)
-                .argument(ARGUMENT_CLASSES, String.join(",", classes))
-                .build();
+                .argument(ARGUMENT_CLASSES, joined)
+                .build());
     }
 
     /**
      * @param starter           the engine port that starts the job
      * @param scopeId           the scope of the plan
      * @param productionClasses the production classes the plan changed
-     * @return the port's answer to the start
+     * @return the port's answer to the start, or a refusal carrying the {@code not_derived} reason; the port is called
+     *         only when the request was prepared
+     * @throws NullPointerException if the starter or the list is {@code null}, or an element is {@code null}
      */
     public static JobStarter.StartResult start(JobStarter starter, @Nullable String scopeId,
             List<String> productionClasses) {
         Objects.requireNonNull(starter, "starter");
-        return starter.start(startRequest(scopeId, productionClasses));
+        return switch (startRequest(scopeId, productionClasses)) {
+            case PreparedRequest(var request) -> starter.start(request);
+            case NotDerivedRequest(var reason) -> new JobStarter.StartResult.Refused(reason);
+        };
     }
 
     /**
@@ -461,8 +533,8 @@ public final class MutationStep {
     /**
      * The findings write seam of the step: the assembly binds it to {@code FindingLedger.append} of
      * {@code core.store}. The filer runs inside the caller's transaction: a fault it throws propagates to the caller so
-     * the transaction fails rather than losing a finding, while the step's result remains non-blocking
-     * ({@link Result#blocking()} and {@link Result#sweepFailed()} are always {@code false}).
+     * the transaction fails rather than losing a finding, while the step's result never blocks and never fails the
+     * sweep.
      *
      * @since 0.1
      */
@@ -490,8 +562,8 @@ public final class MutationStep {
 
     /**
      * The result of the step: its status, the surviving mutants, the changed code no mutant judged, the killed count
-     * (timed-out mutants excluded) and the findings filed. The step is non-blocking: {@link #blocking()} and
-     * {@link #sweepFailed()} are always {@code false}.
+     * (timed-out mutants excluded) and the findings filed. The step is non-blocking: every filed finding carries
+     * {@code blocking: false}, and a failed or indeterminate run files nothing.
      *
      * @param status           the status of the run
      * @param survivingMutants the surviving mutants of the run
@@ -513,24 +585,6 @@ public final class MutationStep {
             survivingMutants = List.copyOf(Objects.requireNonNull(survivingMutants, "survivingMutants"));
             notMutated = List.copyOf(Objects.requireNonNull(notMutated, "notMutated"));
             findings = List.copyOf(Objects.requireNonNull(findings, "findings"));
-        }
-
-        /**
-         * @return whether the step blocks the sweep; always {@code false}
-         */
-        // the step is non-blocking by contract; the constant result is the contract, not a missing state
-        @SuppressWarnings("java:S3400")
-        public boolean blocking() {
-            return false;
-        }
-
-        /**
-         * @return whether the step failed the sweep; always {@code false}
-         */
-        // the step never fails the sweep by contract; the constant result is the contract, not a missing state
-        @SuppressWarnings("java:S3400")
-        public boolean sweepFailed() {
-            return false;
         }
 
         /**
