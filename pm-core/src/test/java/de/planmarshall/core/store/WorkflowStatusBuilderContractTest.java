@@ -40,7 +40,7 @@ class WorkflowStatusBuilderContractTest {
     @DisplayName("the builder builds the constructor's workflow status")
     void builderBuildsWorkflowStatus() {
         var canonical = new WorkflowStatus(JournalScopeType.PLAN, "plan-core", "A status title", "phase-5-execute",
-                "execute.step", List.of(), 3, 0, 0, Map.of(), List.of(), RetryCounters.empty(), null, null, Map.of(),
+                "execute.step", List.of(), 3, 0, 0, 0, Map.of(), List.of(), RetryCounters.empty(), null, null, Map.of(),
                 Map.of(), Map.of(), null, Map.of(), null, null, null, AT, AT, null, AT, Map.of(),
                 IdentifierCounters.empty(), List.of(), Map.of(), 0);
 
@@ -50,6 +50,7 @@ class WorkflowStatusBuilderContractTest {
                 .instanceVersion(canonical.instanceVersion())
                 .loopBackIteration(canonical.loopBackIteration())
                 .outlineLoopBacks(canonical.outlineLoopBacks())
+                .outlineReviewRevisions(canonical.outlineReviewRevisions())
                 .policyCounters(canonical.policyCounters())
                 .waiverRequests(canonical.waiverRequests()).retryCounters(canonical.retryCounters())
                 .commitAttemptCaps(canonical.commitAttemptCaps())
@@ -69,7 +70,7 @@ class WorkflowStatusBuilderContractTest {
                 () -> new WorkflowStatus(null, canonical.scopeId(), canonical.title(), canonical.phase(),
                         canonical.state(),
                         canonical.callStack(), canonical.instanceVersion(), canonical.loopBackIteration(),
-                        canonical.outlineLoopBacks(), canonical.policyCounters(),
+                        canonical.outlineLoopBacks(), canonical.outlineReviewRevisions(), canonical.policyCounters(),
                         canonical.waiverRequests(), canonical.retryCounters(), canonical.commitAttemptCaps(),
                         canonical.activeJob(),
                         canonical.activeJobs(), canonical.activeTasks(), canonical.ciWaits(),
@@ -83,6 +84,7 @@ class WorkflowStatusBuilderContractTest {
                 .state(canonical.state()).callStack(canonical.callStack())
                 .loopBackIteration(canonical.loopBackIteration())
                 .outlineLoopBacks(canonical.outlineLoopBacks())
+                .outlineReviewRevisions(canonical.outlineReviewRevisions())
                 .policyCounters(canonical.policyCounters())
                 .waiverRequests(canonical.waiverRequests())
                 .retryCounters(canonical.retryCounters()).activeJob(canonical.activeJob())

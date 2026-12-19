@@ -31,8 +31,12 @@ import lombok.experimental.UtilityClass;
  * <li>{@code policy_counters}, per remediation policy class the retries and fixes charged, bounded by the budgets the
  * plan instance binds for that class. Re-entering the policy's unit reads the same counter again.</li>
  * </ul>
- * A charge returns the status with the count raised ({@link Charge.Granted}), or, when the budget is spent, the
- * outcome {@value #EXHAUSTED} with the status unchanged ({@link Charge.Exhausted}). The accounting is kept for plan
+ * Beside them, {@code outline_review_revisions} counts the {@code revise} answers of the outline review of a light
+ * plan, charged by {@code outline.route-review} on every path against its budget: the default of the {@code fix}
+ * budget of {@code qgate-findings} ({@value #OUTLINE_REVIEW_REVISIONS_DEFAULT}), hard cap
+ * {@value #OUTLINE_REVIEW_REVISIONS_HARD_CAP}, never reset. A charge returns the status with the count raised
+ * ({@link Charge.Granted}), or, when the budget is spent, the outcome {@value #EXHAUSTED} (or, for the outline
+ * review, {@value #RETURNED}) with the status unchanged ({@link Charge.Exhausted}). The accounting is kept for plan
  * scopes only, as the status store admits.
  *
  * @since 0.1
@@ -43,8 +47,17 @@ public final class LoopBackBudget {
     /** The compiled budget of {@code loop_back_outline} transitions per plan. */
     public static final long OUTLINE_LOOP_BACK_BUDGET = 1;
 
+    /** The default budget of the outline review revisions of a light plan: the {@code fix} budget of qgate-findings. */
+    public static final long OUTLINE_REVIEW_REVISIONS_DEFAULT = 3;
+
+    /** The hard cap of the outline review revisions budget of a light plan. */
+    public static final long OUTLINE_REVIEW_REVISIONS_HARD_CAP = 5;
+
     /** The outcome a spent budget yields instead of the loop-back. */
     public static final String EXHAUSTED = "exhausted";
+
+    /** The fallback a spent outline review revisions budget takes. */
+    public static final String RETURNED = "returned";
 
     /**
      * What a charge against a budget yields.
@@ -68,17 +81,29 @@ public final class LoopBackBudget {
         }
 
         /**
-         * The budget is spent: the outcome {@value LoopBackBudget#EXHAUSTED} is taken instead, and nothing is counted.
+         * The budget is spent: the outcome it yields is taken instead, and nothing is counted.
          *
-         * @param used   the charges counted against the budget
-         * @param budget the budget
+         * @param used    the charges counted against the budget
+         * @param budget  the budget
+         * @param outcome the outcome a spent budget yields: {@value LoopBackBudget#EXHAUSTED} for a loop-back, or
+         *                {@value LoopBackBudget#RETURNED} for the outline review revisions
          * @since 0.1
          */
-        record Exhausted(long used, long budget) implements Charge {
+        public record Exhausted(long used, long budget, String outcome) implements Charge {
 
-            /** @return the outcome a spent budget yields, {@value LoopBackBudget#EXHAUSTED} */
-            public String outcome() {
-                return EXHAUSTED;
+            /**
+             * The exhaustion of a loop-back budget, which yields {@value LoopBackBudget#EXHAUSTED}.
+             *
+             * @param used   the charges counted against the budget
+             * @param budget the budget
+             */
+            public Exhausted(long used, long budget) {
+                this(used, budget, EXHAUSTED);
+            }
+
+            /** @throws NullPointerException if the outcome is {@code null} */
+            public Exhausted {
+                Objects.requireNonNull(outcome, "outcome");
             }
         }
     }
@@ -92,6 +117,45 @@ public final class LoopBackBudget {
      */
     public static Charge outlineLoopBack(WorkflowStatus status) {
         return outlineLoopBack(status, OUTLINE_LOOP_BACK_BUDGET);
+    }
+
+    /**
+     * Charges a {@code revise} answer of the outline review of a light plan against its default budget,
+     * {@value #OUTLINE_REVIEW_REVISIONS_DEFAULT}.
+     *
+     * @param status the status of a plan
+     * @return the granted charge, or the exhaustion whose outcome is {@value #RETURNED}
+     * @throws IllegalArgumentException if the status is not that of a plan
+     */
+    public static Charge outlineReviewRevision(WorkflowStatus status) {
+        return outlineReviewRevision(status, OUTLINE_REVIEW_REVISIONS_DEFAULT);
+    }
+
+    /**
+     * Charges a {@code revise} answer of the outline review of a light plan against the budget the plan instance
+     * binds (the default {@value #OUTLINE_REVIEW_REVISIONS_DEFAULT}, hard cap
+     * {@value #OUTLINE_REVIEW_REVISIONS_HARD_CAP}). A granted charge raises {@code outline_review_revisions} by one;
+     * the count is never reset.
+     *
+     * @param status the status of a plan
+     * @param budget the effective budget: the default or the raised one of the plan instance
+     * @return the granted charge, or the exhaustion whose outcome is {@value #RETURNED}
+     * @throws IllegalArgumentException if the status is not that of a plan, or the budget is negative or above the
+     *                                  hard cap {@value #OUTLINE_REVIEW_REVISIONS_HARD_CAP}
+     */
+    public static Charge outlineReviewRevision(WorkflowStatus status, long budget) {
+        requirePlan(status);
+        requireBudget(budget);
+        if (budget > OUTLINE_REVIEW_REVISIONS_HARD_CAP) {
+            throw new IllegalArgumentException("the outline review revisions budget is at most %d: %d"
+                    .formatted(OUTLINE_REVIEW_REVISIONS_HARD_CAP, budget));
+        }
+        if (status.outlineReviewRevisions() >= budget) {
+            return new Charge.Exhausted(status.outlineReviewRevisions(), budget, RETURNED);
+        }
+        return new Charge.Granted(status.toBuilder()
+                .outlineReviewRevisions(status.outlineReviewRevisions() + 1)
+                .build());
     }
 
     /**

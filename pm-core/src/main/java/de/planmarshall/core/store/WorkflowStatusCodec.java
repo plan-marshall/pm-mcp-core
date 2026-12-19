@@ -71,10 +71,9 @@ import de.planmarshall.core.store.WorkflowStatus.TaskEntry;
  * waiver requests {@code waiver_requests[]}, each by the closed schema of the {@link WaiverRequest}. An absent
  * {@code waiver_requests} is read as the empty list: no request was filed, and an absent {@code ci_waits} as the empty
  * map: no wait is recorded. Every other member the closed schema declares and the codec carries is captured as the raw
- * JSON text it was read with. A member the schema does not declare, a declared member the codec does not carry yet
- * ({@code outline_review_revisions}), a member twice, a missing required member and a value
- * outside the schema are refused as a {@link StoreRefusal} that names the file and the member; the store is never
- * rewritten by a refusal.
+ * JSON text it was read with. A member the schema does not declare, a declared member the codec does not carry, a
+ * member twice, a missing required member and a value outside the schema are refused as a {@link StoreRefusal} that
+ * names the file and the member; the store is never rewritten by a refusal.
  * <p>
  * The writer writes every member in the order the schema declares it: the typed members from the
  * {@link WorkflowStatus}, the retained members as the raw text they were read with, so what another component wrote
@@ -86,7 +85,8 @@ import de.planmarshall.core.store.WorkflowStatus.TaskEntry;
  * {@code setup_aspect} always, as {@code null} for a scope that
  * carries none, {@code created_at} and {@code phase_entered_at} always as the instants they hold,
  * {@code counters} and {@code amendments} when they hold any entry (omitted when empty, as an absent one reads
- * empty), and {@code outline_loop_backs}, {@code policy_counters} and {@code waiver_requests} (as {@code []} when no
+ * empty), and {@code outline_loop_backs}, {@code outline_review_revisions}, {@code policy_counters} and
+ * {@code waiver_requests} (as {@code []} when no
  * request was filed) for plan scopes only. A waiver request is written with every member, an unset one as
  * {@code null}. A document in that form round-trips byte for byte.
  *
@@ -121,6 +121,7 @@ public class WorkflowStatusCodec {
     private static final String FRAME_ID = "frame_id";
     private static final String TASKS = "tasks";
     private static final String OUTLINE_LOOP_BACKS = "outline_loop_backs";
+    private static final String OUTLINE_REVIEW_REVISIONS = "outline_review_revisions";
     private static final String INSTANCE_VERSION = "instance_version";
     private static final String POLICY_COUNTERS = "policy_counters";
     private static final String WAIVER_REQUESTS = "waiver_requests";
@@ -229,20 +230,22 @@ public class WorkflowStatusCodec {
             PHASE_ENTERED_AT, PAUSE, "main_sha", "origin", PHASE, OUTCOME, TERMINAL_REASON, INSTANCE_VERSION, "setup_run",
             SETUP_ASPECT, "onboard_run", "onboard_steps", STATE, CALL_STACK, SLOTS,
             "worktree_path", "entry_baseline", "merge_outcome", "owed", "branch_name", "branch_pushed_at",
-            LOOP_BACK_ITERATION, COUNTERS, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS, OUTLINE_LOOP_BACKS, POLICY_COUNTERS, WAIVER_REQUESTS,
+            LOOP_BACK_ITERATION, COUNTERS, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS, OUTLINE_LOOP_BACKS,
+            OUTLINE_REVIEW_REVISIONS, POLICY_COUNTERS, WAIVER_REQUESTS,
             "gaps", "replan_pending", "replans", "follow_ups", "settle_trigger", WATCH_RESTARTS, "loop_backs",
             "remediation_cause", "refine_relaunch_count", "outline_relaunch_count", "metadata",
             AMENDMENTS, STEPS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, FACTS,
             UPDATED_AT);
 
     /** The members that only the status of a plan scope carries. */
-    private static final Set<String> PLAN_ONLY_MEMBERS = Set.of(OUTLINE_LOOP_BACKS, POLICY_COUNTERS, WAIVER_REQUESTS);
+    private static final Set<String> PLAN_ONLY_MEMBERS = Set.of(OUTLINE_LOOP_BACKS, OUTLINE_REVIEW_REVISIONS,
+            POLICY_COUNTERS, WAIVER_REQUESTS);
 
     /** The members this codec types. */
     static final Set<String> TYPED_MEMBERS = Set.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, TITLE, CREATED_AT,
             PHASE_ENTERED_AT, PAUSE, PHASE, OUTCOME, TERMINAL_REASON, SETUP_ASPECT, STATE,
             CALL_STACK, SLOTS, INSTANCE_VERSION, LOOP_BACK_ITERATION, COUNTERS, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS,
-            OUTLINE_LOOP_BACKS, POLICY_COUNTERS,
+            OUTLINE_LOOP_BACKS, OUTLINE_REVIEW_REVISIONS, POLICY_COUNTERS,
             WAIVER_REQUESTS, AMENDMENTS, STEPS, WATCH_RESTARTS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS,
             PENDING_CONDITION, UPDATED_AT);
 
@@ -346,6 +349,7 @@ public class WorkflowStatusCodec {
             case RETRY_COUNTERS -> writeRetryCounters(generator, status.retryCounters());
             case COMMIT_ATTEMPT_CAPS -> writeCommitAttemptCaps(generator, status.commitAttemptCaps());
             case OUTLINE_LOOP_BACKS -> generator.writeNumberField(member, status.outlineLoopBacks());
+            case OUTLINE_REVIEW_REVISIONS -> generator.writeNumberField(member, status.outlineReviewRevisions());
             case POLICY_COUNTERS -> writePolicyCounters(generator, status.policyCounters());
             case WAIVER_REQUESTS -> writeWaiverRequests(generator, status.waiverRequests());
             case CI_WAITS -> writeCiWaits(generator, status.ciWaits());
@@ -863,6 +867,7 @@ public class WorkflowStatusCodec {
                     case COMMIT_ATTEMPT_CAPS -> status.commitAttemptCaps(
                             isNull(parser) ? null : readCommitAttemptCaps(parser));
                     case OUTLINE_LOOP_BACKS -> status.outlineLoopBacks(integer(parser, field));
+                    case OUTLINE_REVIEW_REVISIONS -> status.outlineReviewRevisions(integer(parser, field));
                     case POLICY_COUNTERS -> status.policyCounters(
                             StrictJson.map(parser, field, WorkflowStatusCodec::readPolicyCounter));
                     case WAIVER_REQUESTS -> status.waiverRequests(

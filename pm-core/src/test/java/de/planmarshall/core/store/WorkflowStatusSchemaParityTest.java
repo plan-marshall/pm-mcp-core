@@ -53,8 +53,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 /**
  * The closed lists of the status codec keep parity with the schema of the workflow state store (PM-ARCH-6, PM-WF-7):
  * the members {@link WorkflowStatusCodec#MEMBERS} the codec reads and writes are the schema's members in schema
- * order, minus the one the schema declares and the plan that owns it adds later ({@code outline_review_revisions},
- * PLAN-CL-42) — the only member the parity may find missing — the
+ * order — the last member a later plan added, {@code outline_review_revisions}, is typed here, so no listed member is
+ * owed — the
  * {@link RetryRule}s are the property names the schema admits for {@code retry_counters}, the
  * {@link WorkflowStatus#PHASES} are the values of the schema's {@code phase} enum, and the scope types of
  * {@link JournalScopeType} the status can carry are the values of its {@code scope_type} enum, and the members, the
@@ -86,11 +86,10 @@ class WorkflowStatusSchemaParityTest {
     }
 
     /**
-     * The member the schema already declares whose codec support another plan owns: {@code outline_review_revisions}
-     * belongs to PLAN-CL-42. A member that plan has already added to the codec is no exclusion any more — it stays in
-     * the expected list, so the parity covers it.
+     * No schema member is owed any more: {@code outline_review_revisions} was the last one and is now in the codec, so
+     * a member the schema declares and the codec does not carry fails the parity.
      */
-    private static final List<String> OWED_MEMBERS = List.of("outline_review_revisions");
+    private static final List<String> OWED_MEMBERS = List.of();
 
     @Test
     @DisplayName("the members of the codec are the members of the schema in schema order, minus the only owed members")
