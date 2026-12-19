@@ -368,14 +368,11 @@ public final class VerdictCurrencyEvaluator {
     private static void validateGlob(String glob) {
         var index = 0;
         while (index < glob.length()) {
-            var current = glob.charAt(index);
-            if (current == '\\') {
-                index += 2;
-            } else if (current == '[') {
-                index = bracketClose(glob, index) + 1;
-            } else {
-                index++;
-            }
+            index = switch (glob.charAt(index)) {
+                case '\\' -> index + 2;
+                case '[' -> bracketClose(glob, index) + 1;
+                default -> index + 1;
+            };
         }
     }
 
