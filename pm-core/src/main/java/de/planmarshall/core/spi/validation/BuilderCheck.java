@@ -22,9 +22,8 @@ import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.IntentRecord.Decision;
 
 /**
- * The submission of the builder check, {@code submit:builder-check} (Phase Workflows § Builder Check;
- * PM-WATCH-PHASE-109, and the former `PM-WATCH-PHASE-111`, retired by this change): every question a builder of the
- * plan would still need answered, each sorted.
+ * The submission of the builder check, {@code submit:builder-check} (Phase Workflows § Builder Check): every question
+ * a builder of the plan would still need answered, each sorted.
  * <p>
  * The server checks what it can decide: a question that names a constraint {@code CN-<n>} or two criteria is always the
  * operator's, because whether the two items can both hold and whether a default the operator accepted permits what the
@@ -32,7 +31,11 @@ import de.planmarshall.core.store.IntentRecord.Decision;
  * call and becomes a choice of decider {@code role}, marked as the builder check's, in a new revision.
  * <p>
  * The facts of the check carry the intent record only: no member of {@code request.md}'s original input or
- * clarifications and no earlier submission reaches the task.
+ * clarifications and no earlier submission reaches the task ({@link #facts}). The operator questions the check
+ * returns follow the check's routing: while the refine relaunch is unused the first four in submission order open the
+ * plan's clarification round ({@link Routing.AwaitingAnswers}); the operator questions beyond those four, and every
+ * operator question once the relaunch is spent, are kept as {@code facts.builder_open_questions} and the check
+ * continues ({@link Routing.Continue}).
  *
  * @since 0.1
  */
@@ -161,6 +164,103 @@ public final class BuilderCheck {
     /** The highest decision identifier the schema admits. */
     private static final int MAX_DECISION_NUMBER = 9999;
 
+    /** The most operator questions the one clarification round asks in its batch. */
+    public static final int MAX_BATCH_PARTS = 4;
+
+    /** Where the builder check continues once the submission was accepted (Phase Workflows § Builder Check, Routing). */
+    public sealed interface Routing permits AwaitingAnswers, Continue {
+
+        /**
+         * @return the facts this routing contributes to the pass; empty when it contributes none
+         */
+        Map<String, Object> facts();
+    }
+
+    /**
+     * The operator questions open the plan's clarification round while the refine relaunch is unused.
+     *
+     * @param batch         the parts of the round's batch: the first {@value #MAX_BATCH_PARTS} operator questions, in
+     *                      the order the task submitted them
+     * @param openQuestions the operator questions beyond the batch, kept as {@code facts.builder_open_questions}
+     * @since 0.1
+     */
+    public record AwaitingAnswers(List<Question> batch, List<Question> openQuestions) implements Routing {
+
+        /**
+         * @throws NullPointerException     if a list, a question or an item is {@code null}
+         * @throws IllegalArgumentException if the batch is empty or holds more than {@value #MAX_BATCH_PARTS} parts
+         */
+        public AwaitingAnswers {
+            batch = List.copyOf(Objects.requireNonNull(batch, "batch"));
+            openQuestions = List.copyOf(Objects.requireNonNull(openQuestions, "openQuestions"));
+            if (batch.isEmpty() || batch.size() > MAX_BATCH_PARTS) {
+                throw new IllegalArgumentException("a clarification batch holds one to %d questions"
+                        .formatted(MAX_BATCH_PARTS));
+            }
+        }
+
+        @Override
+        public Map<String, Object> facts() {
+            if (openQuestions.isEmpty()) {
+                return Map.of();
+            }
+            return Map.of(RefineSubmission.BUILDER_OPEN_QUESTIONS, openQuestions);
+        }
+    }
+
+    /**
+     * The check continues without a clarification round; the operator questions are kept as
+     * {@code facts.builder_open_questions}.
+     *
+     * @param openQuestions the operator questions kept in the facts, in submission order; empty when none
+     * @since 0.1
+     */
+    public record Continue(List<Question> openQuestions) implements Routing {
+
+        /**
+         * @throws NullPointerException if the list or a question is {@code null}
+         */
+        public Continue {
+            openQuestions = List.copyOf(Objects.requireNonNull(openQuestions, "openQuestions"));
+        }
+
+        @Override
+        public Map<String, Object> facts() {
+            if (openQuestions.isEmpty()) {
+                return Map.of();
+            }
+            return Map.of(RefineSubmission.BUILDER_OPEN_QUESTIONS, openQuestions);
+        }
+    }
+
+    /**
+     * Routes the accepted check's operator questions (Phase Workflows § Builder Check, Routing): while the refine
+     * relaunch is unused, the first {@value #MAX_BATCH_PARTS} operator questions open the plan's clarification round
+     * and the questions beyond them are kept as {@code facts.builder_open_questions}; once the relaunch is used every
+     * operator question is kept in the facts and the check continues.
+     *
+     * @param accepted            the accepted submission's outcome
+     * @param refineRelaunchCount the plan's {@code refine_relaunch_count}: 0 while the relaunch is unused, 1 once the
+     *                            round was used
+     * @return where the check routes
+     * @throws NullPointerException     if the accepted outcome is {@code null}
+     * @throws IllegalArgumentException if the relaunch count lies outside 0 to 1
+     */
+    public static Routing route(Accepted accepted, int refineRelaunchCount) {
+        Objects.requireNonNull(accepted, "accepted");
+        if (refineRelaunchCount < 0 || refineRelaunchCount > RefineSubmission.MAX_RELAUNCH_COUNT) {
+            throw new IllegalArgumentException("'refine_relaunch_count' lies between 0 and %d: %d"
+                    .formatted(RefineSubmission.MAX_RELAUNCH_COUNT, refineRelaunchCount));
+        }
+        var questions = accepted.operatorQuestions();
+        if (refineRelaunchCount == 0 && !questions.isEmpty()) {
+            var batchSize = Math.min(MAX_BATCH_PARTS, questions.size());
+            return new AwaitingAnswers(List.copyOf(questions.subList(0, batchSize)),
+                    List.copyOf(questions.subList(batchSize, questions.size())));
+        }
+        return new Continue(questions);
+    }
+
     /** The name of the record parameter, as a null refusal names it. */
     private static final String INTENT_RECORD = "intentRecord";
 
@@ -200,8 +300,7 @@ public final class BuilderCheck {
     }
 
     /**
-     * The facts the check's task receives: the intent record, and nothing of the conversation that produced it
-     * (PM-WATCH-PHASE-109).
+     * The facts the check's task receives: the intent record, and nothing of the conversation that produced it.
      *
      * @param intentRecord the record
      * @return the facts, by their names

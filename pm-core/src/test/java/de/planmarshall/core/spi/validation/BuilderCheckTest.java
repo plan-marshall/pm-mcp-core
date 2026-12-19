@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.spi.validation;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -21,11 +22,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.spi.validation.BuilderCheck.Accepted;
+import de.planmarshall.core.spi.validation.BuilderCheck.AwaitingAnswers;
+import de.planmarshall.core.spi.validation.BuilderCheck.Continue;
 import de.planmarshall.core.spi.validation.BuilderCheck.Question;
 import de.planmarshall.core.spi.validation.BuilderCheck.Refused;
+import de.planmarshall.core.spi.validation.BuilderCheck.Routing;
 import de.planmarshall.core.spi.validation.BuilderCheck.Sort;
 import de.planmarshall.core.spi.validation.BuilderCheck.Submission;
 import de.planmarshall.core.store.DeciderKind;
@@ -40,7 +45,7 @@ import de.planmarshall.core.store.IntentRecord.SourceClaim;
 import de.planmarshall.core.store.IntentRecord.VerifiedBy;
 
 @EnableGeneratorController
-@DisplayName("The builder check's submission (PM-WATCH-PHASE-109)")
+@DisplayName("The builder check's submission")
 class BuilderCheckTest {
 
     // static: arbitrary question text within the bound, only carried through the submission.
@@ -193,6 +198,101 @@ class BuilderCheckTest {
         var facts = BuilderCheck.facts(intentRecord());
         assertThrows(UnsupportedOperationException.class,
                 () -> facts.put("request", Map.of()), "the facts refuse a further member");
+    }
+
+    @Nested
+    @DisplayName("Operator question overflow")
+    class Routing {
+
+        private static List<Question> operatorQuestions(int count) {
+            var questions = new ArrayList<Question>();
+            for (var index = 1; index <= count; index++) {
+                questions.add(new Question(Sort.OPERATOR, "Operator question number " + index, List.of("AC-1"),
+                        null));
+            }
+            return questions;
+        }
+
+        private static Accepted accepted(List<Question> questions) {
+            return assertInstanceOf(Accepted.class,
+                    BuilderCheck.validate(new Submission(questions), intentRecord()),
+                    "valid operator questions should be accepted");
+        }
+
+        @Test
+        @DisplayName("Up to four operator questions route to the clarification round while the relaunch is left")
+        void questionsRouteToClarificationRound() {
+            var questions = operatorQuestions(4);
+
+            var routing = BuilderCheck.route(accepted(questions), 0);
+
+            var round = assertInstanceOf(AwaitingAnswers.class, routing, "the questions should open the round");
+            assertAll(
+                    () -> assertEquals(questions, round.batch(), "the batch should hold the four questions"),
+                    () -> assertTrue(round.openQuestions().isEmpty(), "no question should remain in the facts"),
+                    () -> assertTrue(round.facts().isEmpty(), "the round routing contributes no open facts"));
+        }
+
+        @Test
+        @DisplayName("Operator questions beyond four are kept as builder_open_questions")
+        void questionsBeyondFourAreKeptInFacts() {
+            var questions = operatorQuestions(6);
+
+            var round = assertInstanceOf(AwaitingAnswers.class, BuilderCheck.route(accepted(questions), 0),
+                    "the first four questions should open the round");
+
+            assertAll(
+                    () -> assertEquals(questions.subList(0, 4), round.batch(), "the first four form the batch"),
+                    () -> assertEquals(questions.subList(4, 6), round.openQuestions(),
+                            "the questions beyond four are kept"),
+                    () -> assertEquals(Map.of(RefineSubmission.BUILDER_OPEN_QUESTIONS, questions.subList(4, 6)),
+                            round.facts(), "the open questions are facts.builder_open_questions"));
+        }
+
+        @Test
+        @DisplayName("Operator questions after the spent relaunch are kept in the facts and the check continues")
+        void questionsAfterSpentRelaunchAreKeptInFacts() {
+            var questions = operatorQuestions(2);
+
+            var continued = assertInstanceOf(Continue.class, BuilderCheck.route(accepted(questions), 1),
+                    "with the relaunch spent the check should continue");
+
+            assertAll(
+                    () -> assertEquals(questions, continued.openQuestions(), "every question is kept in the facts"),
+                    () -> assertEquals(Map.of(RefineSubmission.BUILDER_OPEN_QUESTIONS, questions), continued.facts(),
+                            "the kept questions are facts.builder_open_questions"));
+        }
+
+        @Test
+        @DisplayName("No operator questions continue without facts")
+        void noQuestionsContinueWithoutFacts() {
+            var continued = assertInstanceOf(Continue.class, BuilderCheck.route(accepted(List.of()), 0),
+                    "without operator questions the check should continue");
+
+            assertAll(
+                    () -> assertTrue(continued.openQuestions().isEmpty(), "no question is kept in facts"),
+                    () -> assertTrue(continued.facts().isEmpty(), "no fact is contributed"));
+        }
+
+        @Test
+        @DisplayName("The routing refuses a relaunch count outside 0 to 1 and an empty or oversized batch")
+        void routingRefusesInvalidInput() {
+            var accepted = accepted(operatorQuestions(1));
+
+            assertAll(
+                    () -> assertThrows(IllegalArgumentException.class, () -> BuilderCheck.route(accepted, 2),
+                            "a relaunch count above one is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> BuilderCheck.route(accepted, -1),
+                            "a negative relaunch count is refused"),
+                    () -> assertThrows(NullPointerException.class, () -> BuilderCheck.route(null, 0),
+                            "an absent accepted outcome is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new AwaitingAnswers(List.of(), List.of()),
+                            "an empty batch is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new AwaitingAnswers(operatorQuestions(5), List.of()),
+                            "a batch beyond four parts is refused"));
+        }
     }
 
     private static IntentRecord intentRecord() {
