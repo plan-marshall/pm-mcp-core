@@ -18,11 +18,13 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.store.ChangeLedgerRecord.Baseline.ProofSource;
 import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Expect;
 import de.planmarshall.core.store.ChangeLedgerRecord.ExpectResult;
@@ -134,19 +136,90 @@ class ChangeLedgerSchemaParityTest {
                 "the nested test file members should equal the schema's");
     }
 
+    private static Map<?, ?> kindBranch(Map<?, ?> schema, String kind) {
+        for (Object entry : SchemaParity.array(schema.get("allOf"))) {
+            var branch = SchemaParity.object(entry);
+            var condition = SchemaParity.object(branch.get("if"));
+            var properties = SchemaParity.object(condition.get("properties"));
+            var kindNode = properties.get("kind");
+            if (kindNode instanceof Map<?, ?> kindDecl && kind.equals(kindDecl.get("const"))) {
+                return branch;
+            }
+        }
+        throw new AssertionError("missing allOf branch for kind " + kind);
+    }
+
+    private static Map<?, ?> thenProperties(Map<?, ?> branch) {
+        return SchemaParity.object(SchemaParity.object(branch.get("then")).get("properties"));
+    }
+
+    private static Map<?, ?> diffDigestPattern(Map<?, ?> properties) {
+        var testFiles = SchemaParity.object(properties.get("test_files"));
+        var items = SchemaParity.object(testFiles.get("items"));
+        var itemProperties = SchemaParity.object(items.get("properties"));
+        return SchemaParity.object(itemProperties.get("diff_digest"));
+    }
+
     @Test
     @DisplayName("the patterns of head and diff_digest are the wire contract")
     void headAndDiffDigestPatternsMatchTheContract() {
         var schema = SchemaParity.load(RESOURCE);
-        var testFileItems = SchemaParity.object(SchemaParity.member(schema, "test_files").get("items"));
-        var testFileProperties = SchemaParity.object(testFileItems.get("properties"));
+        var topTestFileProperties = SchemaParity.object(
+                SchemaParity.object(SchemaParity.member(schema, "test_files")).get("items"));
+        var buildThen = thenProperties(kindBranch(schema, "build"));
+        var javaCommit = "^" + ChangeLedgerRecord.SHA1.pattern() + "$";
+        var javaDigest = "^" + ChangeLedgerRecord.SHA256.pattern() + "$";
 
         assertAll("the digest patterns are the wire contract",
-                () -> assertEquals("^[0-9a-f]{40}$", SchemaParity.member(schema, "head").get("pattern"),
-                        "head's schema pattern stays the 40-hex commit grammar"),
-                () -> assertEquals("^[0-9a-f]{64}$",
-                        SchemaParity.object(testFileProperties.get("diff_digest")).get("pattern"),
-                        "diff_digest keeps the 64-hex SHA-256 pattern"));
+                () -> assertEquals(javaCommit, SchemaParity.member(schema, "head").get("pattern"),
+                        "head's schema pattern equals the Java commit pattern"),
+                () -> assertEquals(javaDigest,
+                        SchemaParity.object(SchemaParity.object(topTestFileProperties.get("properties"))
+                                .get("diff_digest")).get("pattern"),
+                        "diff_digest equals the Java digest pattern"),
+                () -> assertEquals(javaCommit,
+                        SchemaParity.object(buildThen.get("head")).get("pattern"),
+                        "the build allOf copy follows the Java commit pattern"),
+                () -> assertEquals(javaDigest,
+                        diffDigestPattern(buildThen).get("pattern"),
+                        "the build allOf diff_digest copy follows the Java pattern"));
+    }
+
+    @Test
+    @DisplayName("the modules member carries the schema bounds and the else branch closes it")
+    void modulesScopeMatchesSchema() {
+        var schema = SchemaParity.load(RESOURCE);
+        var modules = SchemaParity.member(schema, "modules");
+        var items = SchemaParity.object(modules.get("items"));
+        var buildModules = SchemaParity.object(thenProperties(kindBranch(schema, "build")).get("modules"));
+        var baselineModules = SchemaParity.object(
+                thenProperties(kindBranch(schema, "baseline_red")).get("modules"));
+        var elseBranch = SchemaParity.array(schema.get("allOf")).stream()
+                .map(SchemaParity::object)
+                .filter(branch -> branch.get("else") != null)
+                .filter(branch -> SchemaParity.object(SchemaParity.object(branch.get("else")).get("properties"))
+                        .containsKey("modules"))
+                .findFirst().orElseThrow();
+        var elseModules = SchemaParity.object(
+                SchemaParity.object(SchemaParity.object(elseBranch.get("else")).get("properties"))
+                        .get("modules"));
+        var kindEnum = SchemaParity.object(SchemaParity.object(
+                SchemaParity.object(elseBranch.get("if")).get("properties")).get("kind")).get("enum");
+
+        assertAll("modules schema bounds",
+                () -> assertEquals(Boolean.TRUE, modules.get("uniqueItems"),
+                        "the modules array is unique"),
+                () -> assertEquals("\\S", items.get("pattern"),
+                        "a module entry is non-blank"),
+                () -> assertEquals(Boolean.TRUE, buildModules.get("uniqueItems"),
+                        "the build allOf modules array is unique"),
+                () -> assertEquals(Boolean.TRUE, baselineModules.get("uniqueItems"),
+                        "the baseline_red allOf modules array is unique"),
+                () -> assertEquals(0, SchemaParity.bound(elseModules, "maxItems"),
+                        "the else branch forbids modules"),
+                () -> assertEquals(Set.of("build", "baseline_red"), Set.copyOf(SchemaParity.array(kindEnum)
+                                .stream().map(String::valueOf).toList()),
+                        "the else branch covers every other kind"));
     }
 
     @Test
@@ -197,6 +270,9 @@ class ChangeLedgerSchemaParityTest {
                 () -> assertEquals(SchemaParity.enumOf(schema, "expect_result"),
                         SchemaParity.wireNames(ExpectResult.values(), ExpectResult::wireName),
                         "the expectation results should equal the schema enum"),
+                () -> assertEquals(SchemaParity.enumOf(SchemaParity.member(schema, "baseline"), "proof_source"),
+                        SchemaParity.wireNames(ProofSource.values(), ProofSource::wireName),
+                        "the proof sources should equal the schema enum"),
                 () -> assertEquals(1,
                         ((Number) SchemaParity.member(schema, "worktree_sha_version").get("const")).intValue(),
                         "the schema's hash version stays 1"),

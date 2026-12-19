@@ -35,6 +35,10 @@ import de.planmarshall.runtime.job.SettlementStep.Settled;
  * ({@code JOB_PRIVATE_DIRECTORY}) run even when an earlier step ({@code WORKER_QUEUE_TASK}, {@code METRICS_ROW},
  * {@code CHANGE_LEDGER_ROW}, {@code TIMING_OBSERVATION}) returned {@code Failed} or threw, and the report names every
  * failed step; a {@code Failed} {@code FATE} still stops every later step, because its record stays for the recovery.
+ * The report also names every skipped step ({@link Report#skippedSteps()}): a failed earlier step withholds the gate
+ * evidence ({@code CHANGE_LEDGER_ROW} does not run when {@code WORKER_QUEUE_TASK} or {@code METRICS_ROW} failed before
+ * it) because the evidence chain of the job is incomplete without the earlier record, so the missing evidence is
+ * reported instead of silent.
  * Of the steps after the fate, this runtime implements only the slot release: the worker queue task record with its
  * task lease release is a named seam, and the
  * slot is named by the caller of the settlement. The runner settles its own jobs without a slot, and the recovery of
@@ -168,16 +172,27 @@ public final class JobSettlement {
     }
 
     /**
-     * The report of a settlement: the steps that ran, in their order.
+     * The report of a settlement: the steps that ran, in their order, and the steps skipped after an earlier failure.
      *
-     * @param steps the reports of the steps that ran, in the fixed write order
+     * @param steps        the reports of the steps that ran, in the fixed write order
+     * @param skippedSteps the steps an earlier failure skipped, in the fixed write order
      * @since 0.1
      */
-    public record Report(List<StepReport> steps) {
+    public record Report(List<StepReport> steps, List<Name> skippedSteps) {
 
-        /** @throws NullPointerException if the steps are {@code null} */
+        /**
+         * @param steps the reports of the steps that ran, with no skipped steps
+         */
+        public Report(List<StepReport> steps) {
+            this(steps, List.of());
+        }
+
+        /**
+         * @throws NullPointerException if the steps or skipped steps are {@code null}
+         */
         public Report {
             steps = List.copyOf(Objects.requireNonNull(steps, "steps"));
+            skippedSteps = List.copyOf(Objects.requireNonNull(skippedSteps, "skippedSteps"));
         }
 
         /**
@@ -213,21 +228,24 @@ public final class JobSettlement {
     public Report settle(Settled settled) {
         Objects.requireNonNull(settled, "settled");
         var reports = new ArrayList<StepReport>();
+        var skipped = new ArrayList<Name>();
         boolean failed = false;
         boolean fateFailed = false;
         int index = 0;
-        while (index < steps.size() && !fateFailed) {
+        while (index < steps.size()) {
             var step = steps.get(index++);
-            if (!failed || cleanupStep(step.name())) {
-                var outcome = run(step, settled);
-                reports.add(new StepReport(step.name(), outcome));
-                if (outcome instanceof Outcome.Failed) {
-                    failed = true;
-                    fateFailed = step.name() == Name.FATE;
-                }
+            if (fateFailed || (failed && !cleanupStep(step.name()))) {
+                skipped.add(step.name());
+                continue;
+            }
+            var outcome = run(step, settled);
+            reports.add(new StepReport(step.name(), outcome));
+            if (outcome instanceof Outcome.Failed) {
+                failed = true;
+                fateFailed = step.name() == Name.FATE;
             }
         }
-        return new Report(reports);
+        return new Report(reports, skipped);
     }
 
     private static boolean cleanupStep(Name name) {

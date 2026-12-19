@@ -238,9 +238,11 @@ public class GradleOutputParser {
 
     /**
      * Reads the per-test skipped lines Gradle prints under a test task. Each names its test but no reason, so the reason
-     * is {@code null}. The module is the project path of the task the output belongs to, and its last segment is the
-     * module; every task line updates it, so a non-test task that follows a test task clears the test context and a
-     * following line is not attributed to the earlier module. A skipped line outside a test task is not recorded.
+     * is {@code null}. The module is the project path of the task the output belongs to with its leading colon removed
+     * (the same full path rule as the failure label, so {@code :subprojects:app-core:test} gives
+     * {@code subprojects:app-core} and {@code :test} gives {@code root}); every task line updates it, so a non-test
+     * task that follows a test task clears the test context and a following line is not attributed to the earlier
+     * module. A skipped line outside a test task is not recorded.
      *
      * @param lines the bounded log lines
      * @return the skipped tests in log order
@@ -259,9 +261,7 @@ public class GradleOutputParser {
                 int lastSeparator = path.lastIndexOf(':');
                 String name = path.substring(lastSeparator + 1);
                 String projectPath = lastSeparator <= 0 ? "" : path.substring(1, lastSeparator);
-                module = projectPath.isEmpty()
-                        ? "root"
-                        : projectPath.substring(projectPath.lastIndexOf(':') + 1);
+                module = projectPath.isEmpty() ? "root" : projectPath;
                 testTask = isTestTask(name) && (outcome == null || !NON_EXECUTED_OUTCOMES.contains(outcome));
                 continue;
             }

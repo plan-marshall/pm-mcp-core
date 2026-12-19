@@ -78,8 +78,8 @@ Instant recordedAt) {
     /** The hash version of {@code worktree_sha}. */
     public static final int WORKTREE_SHA_VERSION = 1;
 
-    private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
-    private static final Pattern SHA1 = Pattern.compile("[0-9a-f]{40}");
+    static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
+    static final Pattern SHA1 = Pattern.compile("[0-9a-f]{40}");
     private static final Pattern JOB_ID = Pattern.compile("[bcgp]-[0-9a-f]{16}");
     private static final Pattern GATE_KIND = Pattern.compile(
             "(compile|test-compile|module-tests|integration-tests|e2e|coverage|quality-gate|arch-gate|verify|ci_check:[\\x20-\\x7E]{1,128})");
@@ -324,7 +324,12 @@ Instant recordedAt) {
             /** The provider's CI result of the same check on the base commit. */
             CI_BASE_RESULT("ci_base_result"),
             /** A build of the merge base in the baseline scratch worktree. */
-            LOCAL_MERGE_BASE_BUILD("local_merge_base_build");
+            LOCAL_MERGE_BASE_BUILD("local_merge_base_build"),
+            /**
+             * No base result or build was obtained; the row rests solely on the unchanged-module coverage debt of a
+             * fail-closed, debt-only red.
+             */
+            BASELINE_DEBT_ONLY("baseline_debt_only");
 
             private final String wireName;
 

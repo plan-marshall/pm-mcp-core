@@ -14,6 +14,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 
+import de.planmarshall.core.service.LockTransaction;
+
 /**
  * The writer and reader of a {@code change-ledger.jsonl} (Store Schemas § Change Ledger Record): the append-only ledger
  * of a plan, an epic or the workspace, one {@link ChangeLedgerRecord} per line.
@@ -76,6 +78,25 @@ public final class ChangeLedger {
     public List<JsonlStoreFile.Entry<ChangeLedgerRecord>> read() {
         var file = store();
         return new JsonlStoreFile(file, scope.lockKey()).snapshot().decode(ChangeLedgerRecord.FORMAT_VERSION,
+                line -> ChangeLedgerCodec.read(file, line));
+    }
+
+    /**
+     * Reads the ledger while the transaction holds the lock of the ledger's scope. A line that is unreadable or of
+     * another format version stays in the ledger and is reported with its line number. A decision that depends on the
+     * rows — stamping a row only when an equivalent one is absent — reads them through this method inside the same
+     * lock transaction that appends its result, so two concurrent settlements see one another's rows.
+     *
+     * @param transaction a transaction that holds the lock of the ledger's scope
+     * @return one entry per complete line, in the order of the ledger
+     * @throws NullPointerException if the transaction is {@code null}
+     * @throws de.planmarshall.core.service.InternalFaultException if the transaction does not hold the scope lock
+     * @throws UncheckedIOException if the ledger exists and cannot be read
+     */
+    public List<JsonlStoreFile.Entry<ChangeLedgerRecord>> read(LockTransaction transaction) {
+        Objects.requireNonNull(transaction, "transaction");
+        var file = store();
+        return new JsonlStoreFile(file, scope.lockKey()).read(transaction).decode(ChangeLedgerRecord.FORMAT_VERSION,
                 line -> ChangeLedgerCodec.read(file, line));
     }
 

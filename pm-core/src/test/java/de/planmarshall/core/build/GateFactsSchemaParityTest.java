@@ -90,7 +90,7 @@ class GateFactsSchemaParityTest {
         List<String> expected = gateFactsProperties.keySet().stream().map(String::valueOf).toList();
 
         assertAll("the written members equal the schema's",
-                () -> assertEquals(9, expected.size(), "the schema declares nine members"),
+                () -> assertEquals(10, expected.size(), "the schema declares ten members"),
                 () -> assertEquals(expected, SchemaParity.members(written().getBytes(StandardCharsets.UTF_8)),
                         "the written members follow the schema order"),
                 () -> assertEquals(Set.copyOf(expected),
