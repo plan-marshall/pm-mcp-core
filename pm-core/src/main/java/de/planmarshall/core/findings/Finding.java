@@ -33,7 +33,10 @@ import org.jspecify.annotations.Nullable;
  * @param formatVersion        the version of the record format; always 1
  * @param findingId            the id of the finding, {@code F-} followed by digits
  * @param source               the kind of producer that filed the finding
- * @param findingType          the type of a finding whose producer declares one; nullable
+ * @param findingType          the type of a finding whose producer declares one: a {@code mutation} finding carries
+ *                             {@code surviving_mutant} or {@code not_mutated}; {@code security_guard_removed} is
+ *                             carried by a {@code self_review} or {@code security_audit} source; every other finding
+ *                             carries {@code null}
  * @param provider             the id of the code analysis provider iff {@code source} is
  *                             {@link FindingSourceKind#ANALYSIS}; {@code null} otherwise
  * @param ciFailure            the failed check iff {@code source} is {@link FindingSourceKind#CI}; {@code null}
@@ -164,6 +167,7 @@ Instant createdAt,
         requireThat(formatVersion == FORMAT_VERSION, "format_version must be " + FORMAT_VERSION);
         requireMatch(FINDING_ID, findingId, "finding_id");
         checkSourceMembers(source, provider, ciFailure, phase, raisedAtHead, providerRef);
+        checkFindingType(source, findingType);
         requireThat((source == FindingSourceKind.SECURITY_AUDIT) == (security != null),
                 "security is required iff source is security_audit");
         requireThat(source == FindingSourceKind.SECURITY_AUDIT || submittedSeverity == null,
@@ -208,6 +212,18 @@ Instant createdAt,
                 "raised_at_head is required for source " + source.wireName());
         requireThat(analysis || providerRef == null || providerRef.issueKey() == null,
                 "provider_ref.issue_key is set only for source analysis");
+    }
+
+    private static void checkFindingType(FindingSourceKind source, @Nullable FindingType findingType) {
+        if (source == FindingSourceKind.MUTATION) {
+            requireThat(findingType == FindingType.SURVIVING_MUTANT || findingType == FindingType.NOT_MUTATED,
+                    "finding_type must be surviving_mutant or not_mutated for source mutation");
+        } else if (findingType == FindingType.SECURITY_GUARD_REMOVED) {
+            requireThat(source == FindingSourceKind.SELF_REVIEW || source == FindingSourceKind.SECURITY_AUDIT,
+                    "finding_type security_guard_removed is limited to self_review or security_audit");
+        } else {
+            requireThat(findingType == null, "finding_type is null for a source other than mutation");
+        }
     }
 
     private static void requireMatchIfSet(Pattern pattern, @Nullable String value, String member) {

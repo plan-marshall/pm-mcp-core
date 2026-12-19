@@ -79,7 +79,9 @@ holds the phase sub-workflows' values, the sanity-check phase (`phase-sanity-che
 reports its items as findings (link:../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#phase-sub-workflows[Store
 Schemas § Phases as Sub-Workflows]). `FindingType` is the closed `finding_type` member of the record: `surviving_mutant`
 and `not_mutated` of the opt-in mutation step (whose findings carry `source: mutation` and `blocking: false`) and
-`security_guard_removed` of the security audit; the member is nullable for a finding of another producer
+`security_guard_removed` of a `self_review` or `security_audit` source; a finding of any other source carries none, and the
+codec writes the member only when it is present (link:../adr/core-findings/009-the-finding-type-member-and-the-in-place-version-1-rollback.adoc[ADR 009]).
+The member is nullable for a finding of another producer
 (link:../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store
 Schemas § Findings Ledger Record]).
 
@@ -173,6 +175,10 @@ empty, which is not an outcome of an operation.
 * *The package stays declarations, serialization and validation.* No class here makes a network call, writes a file or
   depends on a `core.store` class; the exact rule is stated in
   link:core-analysis.adoc#boundary[`core.analysis` § The Boundary Rule], which covers both packages.
+* *A rollback of the finding record keeps the last readable line.* `finding_type` is an in-place version-1 member
+  (ADR 009, R13): a pre-upgrade reader of the finding record refuses a mutation record as an undeclared member, and
+  `FindingLedger.current` keeps the last readable line of the finding, so the refused mutation finding is invisible to
+  that reader rather than failing the ledger read.
 * *The wire vocabulary has one source.* A caller tells a value apart by its constant, never by a string it wrote
   itself; the schema parity test proves that the enums equal the schema's `enum` members.
 

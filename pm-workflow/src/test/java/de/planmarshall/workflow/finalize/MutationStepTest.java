@@ -37,6 +37,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.findings.Finding;
+import de.planmarshall.core.findings.FindingCodec;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.FindingType;
 import de.planmarshall.core.spi.JobStarter;
@@ -193,6 +194,29 @@ class MutationStepTest {
                         "the finding summary names its class and mutator"),
                 () -> assertTrue(filed.stream().allMatch(finding -> finding.createdAt().equals(createdAt)),
                         "every finding carries the creation instant"));
+    }
+
+    @Test
+    @DisplayName("a MutationStep finding without path, rule id or head round-trips through the codec")
+    void mutationStepFindingRoundTripsThroughTheCodec() {
+        var className = word() + "." + word();
+        var mutant = new SurvivingMutant(className, line(), word());
+        var run = completedRun(List.of(mutant), List.of(), List.of(), List.of(), new DerivedMembers(List.of()), 0);
+        var filed = new ArrayList<Finding>();
+        var ids = new AtomicInteger();
+
+        MutationStep.complete(run, () -> "F-" + ids.incrementAndGet(), filed::add, instant());
+
+        var finding = filed.getFirst();
+        assertAll(
+                () -> assertEquals(finding, FindingCodec.read(FindingCodec.write(finding)),
+                        "the mutation finding round-trips through the codec"),
+                () -> assertEquals(FindingSourceKind.MUTATION, finding.source(), "the finding names mutation"),
+                () -> assertEquals(FindingType.SURVIVING_MUTANT, finding.findingType(),
+                        "the finding carries its type"),
+                () -> assertTrue(finding.filePath() == null && finding.ruleId() == null
+                                && finding.raisedAtHead() == null,
+                        "the finding has no path, rule id or head"));
     }
 
     @ParameterizedTest(name = "{0}")

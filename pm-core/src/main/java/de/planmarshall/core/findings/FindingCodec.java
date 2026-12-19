@@ -43,7 +43,9 @@ import de.planmarshall.core.findings.Finding.Security;
  * Record).
  * <p>
  * The writer produces one JSON object, UTF-8 encoded, with every member of the schema {@code FindingRecord} present and
- * in schema order; an absent value is written as a JSON {@code null}. The reader accepts one JSON object and nothing
+ * in schema order, except {@code finding_type}, which is written only when the finding carries one (a mutation finding
+ * and a security guard removal); an absent value of the other members is written as a JSON {@code null}. The reader
+ * accepts one JSON object and nothing
  * else: only the declared members, each at most once, the members the schema requires, each with its one JSON type,
  * every enumeration's declared wire names, an RFC 3339 instant with an offset (normalized to an {@link Instant}) and
  * the schema's constraints enforced by hand (the codec is stricter than the JSON-schema validation on the date-time
@@ -165,7 +167,9 @@ public class FindingCodec {
             generator.writeNumberField(FIELD_FORMAT_VERSION, finding.formatVersion());
             generator.writeStringField(FIELD_FINDING_ID, finding.findingId());
             generator.writeStringField(FIELD_SOURCE, finding.source().wireName());
-            writeNullableWire(generator, FIELD_FINDING_TYPE, finding.findingType(), FindingType::wireName);
+            if (finding.findingType() != null) {
+                generator.writeStringField(FIELD_FINDING_TYPE, finding.findingType().wireName());
+            }
             writeNullableString(generator, FIELD_PROVIDER, finding.provider());
             writeCiFailure(generator, finding.ciFailure());
             writeNullableWire(generator, FIELD_PHASE, finding.phase(), FindingPhase::wireName);

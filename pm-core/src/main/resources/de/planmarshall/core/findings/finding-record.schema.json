@@ -26,7 +26,7 @@
     "finding_type": {
       "type": ["string", "null"],
       "enum": ["surviving_mutant", "not_mutated", "security_guard_removed", null],
-      "description": "The type of a finding whose producer declares one: surviving_mutant and not_mutated of the opt-in mutation step, security_guard_removed of the security audit; null otherwise."
+      "description": "The type of a finding whose producer declares one: surviving_mutant and not_mutated of the opt-in mutation step (source mutation), security_guard_removed of a self_review or security_audit source; null or absent otherwise. Written only when present."
     },
     "provider": {
       "type": ["string", "null"],
@@ -183,6 +183,20 @@
     {
       "if": { "properties": { "source": { "const": "qgate" } }, "required": ["source"] },
       "then": { "required": ["phase"], "properties": { "phase": { "type": "string" } } }
+    },
+    {
+      "if": { "properties": { "source": { "const": "mutation" } }, "required": ["source"] },
+      "then": {
+        "required": ["finding_type"],
+        "properties": { "finding_type": { "type": "string", "enum": ["surviving_mutant", "not_mutated"] } }
+      },
+      "else": {
+        "properties": { "finding_type": { "type": ["string", "null"], "enum": ["security_guard_removed", null] } }
+      }
+    },
+    {
+      "if": { "properties": { "finding_type": { "const": "security_guard_removed" } }, "required": ["finding_type"] },
+      "then": { "properties": { "source": { "enum": ["self_review", "security_audit"] } } }
     },
     {
       "if": { "properties": { "source": { "enum": ["self_review", "qgate", "code_review", "security_audit", "arch_gate", "ci"] } }, "required": ["source"] },

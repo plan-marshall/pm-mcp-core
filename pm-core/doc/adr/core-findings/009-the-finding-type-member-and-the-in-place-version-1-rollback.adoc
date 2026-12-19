@@ -1,0 +1,60 @@
+= ADR 009: The Finding Type Member and the In-Place Version-1 Rollback
+
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+PLAN-CL-52 added the nullable `finding_type` member to the finding record `Finding` and its schema
+`finding-record.schema.json`, with `format_version` staying 1 per standing rule R13. Its first writer wrote the member
+on every record, as a JSON `null` for every source that declares no type. A reader of the previous release refuses an
+undeclared member, so a mutation record carrying `finding_type` — and, in the first writer, every record written after
+the upgrade — is refused line by line. `FindingLedger` keeps a refused line as a `Refused` entry and reads the last
+readable line of the finding, so the refused finding is invisible to the reader rather than failing the read.
+
+== Decision
+
+* `FindingCodec` writes `finding_type` only when the finding carries one. A record of another source is byte-identical to
+  what the previous codec wrote and read.
+* `Finding`'s compact constructor and the schema `allOf` rules tie the member to `source`: a `mutation` finding carries
+  `surviving_mutant` or `not_mutated`; `security_guard_removed` is carried by a `self_review` or `security_audit`
+  source; every other finding carries no type. The constructor, the codec and the schema each refuse a `mutation`
+  finding without a type and a `code_review` finding with `surviving_mutant`.
+* `format_version` stays 1 (R13). The in-place change is the accepted version-1 decision of PLAN-CL-52 (pre-1.0, no
+  version bump, no reader for an older version, no migration).
+* What a rollback does is stated in `core.findings`'s developer guide: a pre-upgrade reader refuses a mutation record as
+  an undeclared member and the ledger keeps the last readable line, so the finding is invisible, not failing. No
+  sentence claims the read fails closed.
+
+== Alternatives Considered
+
+* **Raising the format version to 2 for the member.** Rejected: R13 keeps every versioned artifact at version 1 before
+  the first release and forbids a version bump and a reader for the older version.
+* **A tolerant reader that accepts `finding_type` on a record of another source.** Rejected: the schema's
+  `additionalProperties: false` and the strict codec accept only the declared shape; the member is tied to `source` so
+  a wrong combination is refused rather than silently ignored.
+* **Writing `finding_type` as `null` on every record.** Rejected: it changed the bytes of every other source and made a
+  previous reader refuse every record written after the upgrade, including records the reader knows nothing about.
+
+== Consequences
+
+* A record of a source other than `mutation` keeps the bytes the previous codec wrote; only a mutation record (and a
+  security guard removal) carries `finding_type`.
+* A previous reader refuses a mutation record as an undeclared member; `FindingLedger.current` falls back to the last
+  readable line, so an older rollback sees the finding as absent rather than as an error. This is accepted under R13.
+* The schema digest pin of `pm-core` is rebaselined with this ADR named, per the pin's review obligation.
+
+== Source
+
+* Plan `PLAN-CL-52-finalize-prune-and-step-order` (pm-mcp-core-closure), which added `finding_type` in place under
+  standing rule R13
+* Plan `PLAN-CL-96-finalize-prune-and-mutation-completion` (pm-mcp-core-closure), deliverable 2
+* Standing rule R13 (format versions stay 1)
+* Store Schemas § Findings Ledger Record
