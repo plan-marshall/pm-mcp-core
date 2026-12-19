@@ -80,9 +80,10 @@ disabled record) and its parser from the record's `discovery` id; `DiscoveryTemp
 the crawl looks the module up under, and attributes the module facts, coordinates and reactor members to it — a
 Maven-compatible launcher is a record, never code. The `template_source` of a build job carries a
 `JobRecord.TemplateSource` value and is written into the job record's `template_source` member from the verified job.
-The current compiled path writes `enrolled` or `release` only; `machine` is in the closed enum but no code path sets
-it (the machine level and its merge are PLAN-CL-93's, and the runtime wiring is owed). `BuildLogParsers` carries the
-cut-log population rules that `BuildOutputParser` held before the catalogue split.
+The shipped default uses `release`; the `RecordDefaultTemplates` adapter can return `machine` for a machine-level
+record set, and the assembly wiring that passes `MACHINE` remains owed outside this plan (the machine level and its
+merge are PLAN-CL-93's). `BuildLogParsers` carries the cut-log population rules that `BuildOutputParser` held before
+the catalogue split.
 
 == Owed Outside
 

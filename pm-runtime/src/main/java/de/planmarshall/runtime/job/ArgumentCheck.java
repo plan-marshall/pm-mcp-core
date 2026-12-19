@@ -83,12 +83,6 @@ class ArgumentCheck {
     /** The placeholder of the module-argument group. */
     static final String MODULE_PLACEHOLDER = "{module}";
 
-    /** The forbidden short flags of a build job, refused alone and with an attached value. */
-    static final List<String> FORBIDDEN_SHORT_FLAGS = List.of("-D", "-f", "-s");
-
-    /** The forbidden long flags of a build job, refused alone and with {@code =value}. */
-    static final List<String> FORBIDDEN_LONG_FLAGS = List.of("--file", "--settings", "--init-script");
-
     /** The shell metacharacters, refused anywhere in an argument of every job kind. */
     static final String SHELL_METACHARACTERS = "|;&$`><";
 
@@ -295,12 +289,12 @@ class ArgumentCheck {
         if (metacharacter.isPresent()) {
             return metacharacter;
         }
-        for (var flag : FORBIDDEN_SHORT_FLAGS) {
+        for (var flag : de.planmarshall.core.buildsystem.BuildSystemRecordValidator.FORBIDDEN_SHORT_FLAGS) {
             if (argument.startsWith(flag)) {
                 return Optional.of("is the forbidden flag " + flag);
             }
         }
-        for (var flag : FORBIDDEN_LONG_FLAGS) {
+        for (var flag : de.planmarshall.core.buildsystem.BuildSystemRecordValidator.FORBIDDEN_LONG_FLAGS) {
             if (argument.equals(flag) || argument.startsWith(flag + "=")) {
                 return Optional.of("is the forbidden flag " + flag);
             }

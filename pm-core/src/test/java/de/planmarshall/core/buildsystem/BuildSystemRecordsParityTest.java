@@ -97,8 +97,8 @@ class BuildSystemRecordsParityTest {
                         "npm ships no discovery template"),
                 () -> assertTrue(DiscoveryTemplates.compiledDefault(ProjectEnrolment.BuildSystem.PYPROJECT).isEmpty(),
                         "pyproject ships no discovery template"),
-                () -> assertEquals(List.of("maven", "gradle", "npm", "pyproject"),
-                        List.copyOf(parsed.ids()), "The discovery registry ids are the record ids"));
+                () -> assertEquals(List.copyOf(RECORDS.ids()), List.copyOf(parsed.ids()),
+                        "The discovery registry ids are the record ids"));
     }
 
     @Test

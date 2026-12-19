@@ -97,9 +97,11 @@ public class BuildSystemRecordValidator {
     /** The reserved file-tree system ids, which are no build-system record ids. */
     static final Set<String> RESERVED_IDS = Set.of("none", "documentation", "marshall-plugin");
 
-    /** The forbidden free flags of a canonical template, matched as short prefixes or as long flags with {@code =}. */
-    private static final List<String> FORBIDDEN_SHORT_FLAGS = List.of("-D", "-f", "-s");
-    private static final List<String> FORBIDDEN_LONG_FLAGS = List.of("--file", "--settings", "--init-script");
+    /** The forbidden short free flags of a canonical template, matched as prefixes. */
+    public static final List<String> FORBIDDEN_SHORT_FLAGS = List.of("-D", "-f", "-s");
+
+    /** The forbidden long free flags of a canonical template, matched alone or with {@code =value}. */
+    public static final List<String> FORBIDDEN_LONG_FLAGS = List.of("--file", "--settings", "--init-script");
 
     /** The log_parser implementation id of an enrolled project script. */
     public static final String PROJECT_SCRIPT = "project-script";

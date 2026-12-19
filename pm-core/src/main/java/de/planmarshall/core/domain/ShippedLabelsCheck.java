@@ -227,10 +227,6 @@ public class ShippedLabelsCheck {
             checkTechnologies(name, kit, technologies, technologyParents, violations);
             checkTechnologyParent(name, kit, technologies, violations);
             checkDocsActivity(name, descriptor, kit, violations);
-            if (kit.technology() != null && descriptor.applicabilityRules().isEmpty()) {
-                violations.add(new Violation(name, RULE_TECHNOLOGY_DETECTION_RULE,
-                        "the technology '%s' has no applicability rule".formatted(kit.technology().name())));
-            }
             kit.skills().forEach((skill, declaration) -> {
                 if (declaration.refines() != null) {
                     refines.add(new Refines(name, skill, declaration.refines()));

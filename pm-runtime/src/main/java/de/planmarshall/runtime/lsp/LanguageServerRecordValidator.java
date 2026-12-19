@@ -66,12 +66,12 @@ public class LanguageServerRecordValidator {
     /** The greatest length of one argument or one file glob. */
     public static final int MAX_TEXT = 1024;
 
+    /** The install-hint grammar: no control or format/escape character. */
+    public static final String INSTALL_HINT_PATTERN = "^[^\\p{Cc}\\p{Cf}]*$";
+
     private static final Pattern LANGUAGE_ID = Pattern.compile(LANGUAGE_ID_PATTERN);
     private static final Pattern EXECUTABLE = Pattern.compile(EXECUTABLE_PATTERN);
-
-    private static boolean isControlOrEscape(int codePoint) {
-        return Character.isISOControl(codePoint) || Character.getType(codePoint) == Character.FORMAT;
-    }
+    private static final Pattern INSTALL_HINT = Pattern.compile(INSTALL_HINT_PATTERN);
 
     /**
      * @param document the record document, UTF-8 encoded
@@ -122,7 +122,7 @@ public class LanguageServerRecordValidator {
                 throw LanguageServerRecordRefusal.invalid(document, pointer("", NAME_INSTALL_HINT),
                         "'install_hint' is not empty");
             }
-            if (installHint.codePoints().anyMatch(LanguageServerRecordValidator::isControlOrEscape)) {
+            if (!INSTALL_HINT.matcher(installHint).matches()) {
                 throw LanguageServerRecordRefusal.invalid(document, pointer("", NAME_INSTALL_HINT),
                         "'install_hint' carries no control or escape character");
             }

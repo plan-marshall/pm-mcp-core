@@ -50,4 +50,4 @@ index and the language-server catalogue.
 
 * Spec: `.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-22-catalogue-records-leftovers.md`, deliverable 2.
 * Specification: `doc/specification/kits/01-items-and-registry.adoc#kit-shipped-labels`,
-  `doc/specification/domain-extensions/01-four-axis-architecture.adoc#kit-labels`.
+  `doc/specification/domain-extensions/01-four-axis-architecture.adoc#kit-labels-of-shipped-skills`.
