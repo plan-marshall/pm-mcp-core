@@ -122,28 +122,10 @@ public final class EpicWorktree {
         }
         var existing = listed.value().stream().filter(worktree -> samePath(worktree.path(), path)).findFirst();
         if (existing.isPresent() && !existing.get().prunable() && Files.exists(path)) {
-            if (!BRANCH.equals(existing.get().branch())) {
-                throw new IllegalStateException("The shared epic worktree is not on " + BRANCH + ": "
-                        + existing.get().branch());
-            }
-            return new EnsureOutcome(EnsureState.REUSED, path);
+            return reuse(existing.get(), path);
         }
         if (existing.isPresent()) {
-            var refreshed = git.worktreeList(projectRoot);
-            if (!refreshed.isOk()) {
-                throw new IllegalStateException("The worktrees cannot be listed: " + refreshed.outcome());
-            }
-            var current = refreshed.value().stream().filter(worktree -> samePath(worktree.path(), path)).findFirst();
-            if (current.isPresent() && !current.get().prunable() && Files.exists(path)) {
-                throw new IllegalStateException("The epic worktree was restored while clearing a stale entry: " + path);
-            }
-            if (current.isPresent()) {
-                var removed = git.worktreeRemove(projectRoot, path);
-                if (!removed.isOk()) {
-                    throw new IllegalStateException(
-                            "The stale epic worktree cannot be cleared: " + removed.outcome());
-                }
-            }
+            clearStale(path);
         }
         var branchRef = REFS_HEADS + BRANCH;
         var branch = git.log(projectRoot, branchRef, 1);
@@ -162,6 +144,32 @@ public final class EpicWorktree {
             throw new IllegalStateException("The epic worktree cannot be created: " + added.outcome());
         }
         return new EnsureOutcome(EnsureState.CREATED, path);
+    }
+
+    private EnsureOutcome reuse(GitOperations.Worktree worktree, Path path) {
+        if (!BRANCH.equals(worktree.branch())) {
+            throw new IllegalStateException("The shared epic worktree is not on " + BRANCH + ": "
+                    + worktree.branch());
+        }
+        return new EnsureOutcome(EnsureState.REUSED, path);
+    }
+
+    private void clearStale(Path path) {
+        var refreshed = git.worktreeList(projectRoot);
+        if (!refreshed.isOk()) {
+            throw new IllegalStateException("The worktrees cannot be listed: " + refreshed.outcome());
+        }
+        var current = refreshed.value().stream().filter(worktree -> samePath(worktree.path(), path)).findFirst();
+        if (current.isPresent() && !current.get().prunable() && Files.exists(path)) {
+            throw new IllegalStateException("The epic worktree was restored while clearing a stale entry: " + path);
+        }
+        if (current.isEmpty()) {
+            return;
+        }
+        var removed = git.worktreeRemove(projectRoot, path);
+        if (!removed.isOk()) {
+            throw new IllegalStateException("The stale epic worktree cannot be cleared: " + removed.outcome());
+        }
     }
 
     /**
