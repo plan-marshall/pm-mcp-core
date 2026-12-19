@@ -405,7 +405,7 @@ class EpicWorktreeTest {
                 var update = repository.updateRef("refs/heads/" + defaultBranch);
                 update.setNewObjectId(mergeId);
                 update.setForceUpdate(true);
-                assertSame(update.update(), RefUpdate.Result.FORCED, "the local branch points at the merge");
+                assertSame(RefUpdate.Result.FORCED, update.update(), "the local branch points at the merge");
             }
 
             var found = EpicWorktree.unpushedPort(git, defaultBranch).unpushedPaths(repo);
