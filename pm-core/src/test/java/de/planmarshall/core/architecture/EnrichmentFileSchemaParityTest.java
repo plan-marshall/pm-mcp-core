@@ -159,7 +159,7 @@ class EnrichmentFileSchemaParityTest {
 
     @Test
     @DisplayName("agrees on numeric spellings of format_version 1")
-    void agreesOnNumericFormatVersionSpellings(@TempDir Path root) throws Exception {
+    void agreesOnNumericFormatVersionSpellings(@TempDir Path root) {
         var module = module();
         var valid = json(validDocument(module));
 
