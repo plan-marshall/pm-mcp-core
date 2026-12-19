@@ -263,7 +263,7 @@ class MetricsRecorderTest {
             var secondStore = new MetricsStore(secondScope);
             appendTaskAt(secondScope, secondStore, model, role, secondTokens);
             var usage = UsageRow.builder()
-                    .day(now.atZone(ZoneOffset.UTC).toLocalDate())
+                    .day(now.atZone(ZoneOffset.UTC).toLocalDate().minusDays(1))
                     .projectId("project")
                     .model(model)
                     .role(role)
@@ -287,6 +287,8 @@ class MetricsRecorderTest {
                     new MetricTag(MetricCatalogue.KIND, "hour"));
             var todayTags = List.of(new MetricTag("model", model), new MetricTag("role", role),
                     new MetricTag(MetricCatalogue.KIND, "today"));
+            var weekTags = List.of(new MetricTag("model", model), new MetricTag("role", role),
+                    new MetricTag(MetricCatalogue.KIND, "7d"));
             assertAll(
                     () -> assertEquals(2D, afterRestart.figure(MetricCatalogue.MODELS_CALLS, hourTags)
                                     .measuredValue().getAsDouble(),
@@ -295,13 +297,16 @@ class MetricsRecorderTest {
                             afterRestart.figure(MetricCatalogue.MODELS_TOTAL_TOKENS, hourTags)
                                     .measuredValue().getAsDouble(),
                             "both plan stores contribute their hourly tokens"),
-                    () -> assertEquals(5D, afterRestart.figure(MetricCatalogue.MODELS_CALLS, todayTags)
+                    () -> assertEquals(2D, afterRestart.figure(MetricCatalogue.MODELS_CALLS, todayTags)
                                     .measuredValue().getAsDouble(),
-                            "the usage aggregate contributes the deleted plan's day calls"),
+                            "the live stores contribute the day's calls"),
+                    () -> assertEquals(5D, afterRestart.figure(MetricCatalogue.MODELS_CALLS, weekTags)
+                                    .measuredValue().getAsDouble(),
+                            "the aggregate adds the deleted plan's calls"),
                     () -> assertEquals((double) (firstTokens + secondTokens + 30L),
-                            afterRestart.figure(MetricCatalogue.MODELS_TOTAL_TOKENS, todayTags)
+                            afterRestart.figure(MetricCatalogue.MODELS_TOTAL_TOKENS, weekTags)
                                     .measuredValue().getAsDouble(),
-                            "the aggregate adds the deleted plan's day tokens"));
+                            "the aggregate adds the deleted plan's tokens"));
         }
     }
 

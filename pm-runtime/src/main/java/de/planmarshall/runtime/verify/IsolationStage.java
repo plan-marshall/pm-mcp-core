@@ -263,9 +263,8 @@ public final class IsolationStage {
             // (Harness Profiles § Profile Verification, row isolation), keeping a cleanup fault suppressed
             try {
                 placement.close();
-            }
-            /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
-            catch (RuntimeException | Error cleanup) {
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
+            } catch (RuntimeException | Error cleanup) {
                 failure.addSuppressed(cleanup);
             }
             throw failure;

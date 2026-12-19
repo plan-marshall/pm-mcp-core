@@ -247,6 +247,21 @@ class ModelWindowsTest {
         }
 
         @Test
+        @DisplayName("a same-day aggregate keeps the hourly figure unavailable even beside live rows")
+        void todayAggregateKeepsHourUnavailable() throws Exception {
+            var plan = plan();
+            append(plan, now.minusSeconds(86_400L), 500L);
+            var today = LocalDate.ofInstant(now, ZoneOffset.UTC);
+            var derived = new ModelWindows(List.of(plan.store()), aggregate(List.of(UsageRow.builder().day(today)
+                    .projectId(project).model(model).role(role).calls(2).tokensIn(1_000L).tokensOut(0L)
+                    .totalTokens(1_000L).tasks(2).tasksUnmeasured(0).totalIsFloor(false).build())), clock())
+                    .derive();
+
+            assertTrue(derived.matching(model, role, Window.HOUR).isEmpty(),
+                    "a same-day aggregate keeps the hourly figure unavailable");
+        }
+
+        @Test
         @DisplayName("skips a row whose model or role is blank instead of publishing a blank label")
         void skipsABlankModel() throws Exception {
             var plan = plan();

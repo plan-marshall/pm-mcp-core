@@ -716,8 +716,9 @@ is entered and never left.
 
 `PlanProcessStates` derives the state of every node of the process from the stored lines and the version's composed
 files: `done`, `running`, `waiting_for_operator`, `failed` with its outcome, `planned`, `not_taken` once the plan
-reached a terminal state, and `not_in_plan` with the prune reason of a pruned call or pruned state. Nothing else is
-durable, so a runtime that restarts derives the same states.
+reached a terminal state, and `not_in_plan` with the prune reason of a pruned call or pruned state. A called unit is
+ended once its terminal state has been left; while a pause holds it at an entered terminal before the return, its
+unvisited states stay `planned`. Nothing else is durable, so a runtime that restarts derives the same states.
 
 link:../adr/workflow-plan/020-a-version-is-a-set-of-composed-files.adoc[ADR 020], link:../../../pm-core/doc/adr/core-store/051-the-plan-history-in-core-store.adoc[ADR core-store 051].
 
@@ -754,8 +755,11 @@ caller's link function answers. The tree also carries the `node_id` path to the 
 project with its display name, the epic with its title, the activity derived from the operator's pause record, the
 tokens from `PlanTokens`, and the instance version. It keeps no store and carries no DSL text.
 
-`PlanProcessTreeTest` proves the states, path, context, uniqueness and the same tree after reloading history and
-metric rows. `PlanProcessStatesUnitLevelTest` proves that tree nodes name their units and that project, machine and
+`PlanProcessTree.build` also accepts the resolved digest-bound sub-units by unit id, so a called unit whose definition
+is bound by digest rather than composed derives from its own version without changing the plan's instance version.
+`PlanProcessTreeTest` proves the states, path, context, uniqueness, the same tree after reloading history and
+metric rows, a supplied version 1 sub-unit under a version 2 plan, and a called unit held at its entered terminal.
+`PlanProcessStatesUnitLevelTest` proves that tree nodes name their units and that project, machine and
 compiled levels are derived from the unit references, and checks that every node of the fixture tree carries both.
 
 == Events of the Process

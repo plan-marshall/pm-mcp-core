@@ -232,6 +232,10 @@ class PlanProcessTreeTest {
                         "a resting question state waits for the operator"),
                 () -> assertEquals(State.FAILED, find(failed, "handed_back").state(),
                         "a terminal failure entered is failed"),
+                () -> assertEquals(1, find(failed, "handed_back").currentRun(),
+                        "a terminal node on the current path carries its run"),
+                () -> assertEquals(0, find(failed, "finalize.create-pr").currentRun(),
+                        "a node off the current path carries no current run"),
                 () -> assertEquals(State.NOT_TAKEN, find(failed, "finalize.create-pr").state(),
                         "a state never entered after the plan ended is not taken"),
                 () -> assertEquals(State.NOT_TAKEN, find(failed, "phases.plan/phase-plan.begin").state(),
@@ -320,6 +324,48 @@ class PlanProcessTreeTest {
         assertAll(
                 () -> assertEquals(first, second, "reloading the stores yields the same tree"),
                 () -> assertEquals(history, reloadedHistory, "the history reloads unchanged"));
+    }
+
+    @Test
+    @DisplayName("a called unit held at its entered terminal keeps its unvisited states planned")
+    void pausedChildTerminalKeepsUnvisitedPlanned() {
+        var instance = outline(PlanInstanceHeader.Lane.DEEP);
+        var history = List.of(
+                line(1, Event.ENTERED, "phases.plan", List.of(), null),
+                line(2, Event.ENTERED, "phase-plan.ready", List.of("phase-plan"), null));
+        var tree = build(instance, history, status("phase-plan.ready", List.of(), null), List.of());
+
+        assertEquals(State.PLANNED, find(tree, "phases.plan/phase-plan.deliver").state(),
+                "a held child terminal leaves unvisited states planned");
+    }
+
+    @Test
+    @DisplayName("a version 2 plan derives a supplied version 1 digest-bound unit without failing")
+    void versionTwoPlanWithVersionOneSubUnit() {
+        var first = ((CompositionResult.Composed) PlanFixtures.composer().compose(
+                PlanFixtures.start(PlanFixtures.facts().build()))).instance();
+        var second = assertInstanceOf(CompositionResult.Composed.class,
+                PlanFixtures.composer().compose(PlanFixtures.request(CompositionEvent.WAIVER,
+                        PlanFixtures.facts().build(), first, List.of(),
+                        InstancePosition.at("finalize.push-barrier"))), "the waiver yields version 2").instance();
+        var git = PlanFixtures.subUnits().stream()
+                .filter(subUnit -> "git.commit_and_push".equals(subUnit.definition().id()))
+                .findFirst().orElseThrow().definition();
+        var records = PlanProcessTree.Records.builder()
+                .status(status("finalize.push-barrier", List.of(), null))
+                .jobs(List.of())
+                .queueTasks(List.of())
+                .metricsRows(List.of())
+                .build();
+        var tree = PlanProcessTree.build(second, List.of(), records, project(), epic(),
+                taskId -> ACTIVITY_URI_PREFIX + taskId + ACTIVITY_URI_SUFFIX,
+                Map.of("git.commit_and_push", git));
+
+        assertAll(
+                () -> assertEquals(2, second.version(), "the plan version is 2"),
+                () -> assertEquals(1, git.version(), "the digest-bound sub-unit version is 1"),
+                () -> assertEquals(State.PLANNED, find(tree, "finalize.push-barrier/git.collect").state(),
+                        "the version 1 sub-unit derives under the version 2 plan"));
     }
 
     @Test

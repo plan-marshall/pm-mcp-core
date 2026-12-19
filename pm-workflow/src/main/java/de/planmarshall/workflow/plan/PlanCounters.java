@@ -11,9 +11,11 @@ package de.planmarshall.workflow.plan;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
@@ -118,7 +120,7 @@ public record PlanCounters(List<Counter> counters) {
             var rule = entry.getKey();
             counters.add(retryCounter(rule, entry.getValue().attempts()));
         }
-        for (var entry : status.policyCounters().entrySet()) {
+        for (var entry : new TreeMap<>(status.policyCounters()).entrySet()) {
             var policyClass = entry.getKey();
             var counter = entry.getValue();
             var retryCap = policyCap(instance, status, policyClass, "retry_budget");
@@ -135,7 +137,10 @@ public record PlanCounters(List<Counter> counters) {
         counters.add(cappedOrUncapped("watch_restarts", status.watchRestarts(),
                 Optional.of(CompositeWaitEvaluator.WATCH_RESTART_BUDGET), "compiled watch-restart budget",
                 "no watch-restart cap is declared"));
-        for (var active : status.activeTasks().values()) {
+        var activeTasks = status.activeTasks().values().stream()
+                .sorted(Comparator.comparing(entry -> entry.queueTaskId()))
+                .toList();
+        for (var active : activeTasks) {
             var spent = queueTasks.stream()
                     .filter(task -> task.queueTaskId().equals(active.queueTaskId()))
                     .findFirst()

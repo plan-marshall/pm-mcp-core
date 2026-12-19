@@ -266,7 +266,7 @@ int instanceVersion) {
 
         private List<ProcessNode> roots() {
             var result = new ArrayList<ProcessNode>();
-            result.addAll(expand(instance.unit(), List.of(), List.of()));
+            result.addAll(expand(instance.unit(), List.of(), List.of(), true));
             for (var pruned : instance.header().pruned()) {
                 var node = prunedNode(pruned);
                 if (node != null && nodeIds.add(node.nodeId())) {
@@ -277,12 +277,10 @@ int instanceVersion) {
         }
 
         private List<ProcessNode> expand(WorkflowDefinition unit, List<String> callSitePath,
-                List<String> unitCallPath) {
+                List<String> unitCallPath, boolean root) {
             var branchHistory = history.stream().filter(line -> line.callPath().equals(unitCallPath)).toList();
-            var synthetic = new PlanInstance(instance.version(), instance.header(), unit, instance.text(),
-                    List.of(), null);
             var derived = new LinkedHashMap<String, PlanProcessStates.NodeState>();
-            for (var state : PlanProcessStates.derive(synthetic, branchHistory)) {
+            for (var state : PlanProcessStates.deriveUnit(unit, branchHistory, root)) {
                 derived.putIfAbsent(state.node(), state);
             }
             var nodes = new ArrayList<ProcessNode>();
@@ -306,7 +304,7 @@ int instanceVersion) {
             var entered = historyLines(branchHistory, state.id(), PlanHistoryLine.Event.ENTERED);
             var left = historyLines(branchHistory, state.id(), PlanHistoryLine.Event.LEFT);
             var runs = entered.size();
-            var current = isCurrent(currentNodePath, nodeState);
+            var current = isCurrent(currentNodePath);
             var call = callOf(state);
             var children = childrenOf(state, call, callSitePath, unitCallPath);
             return ProcessNode.builder()
@@ -371,10 +369,8 @@ int instanceVersion) {
                     .toList();
         }
 
-        private boolean isCurrent(List<String> pathSegments, PlanProcessStates.NodeState nodeState) {
-            return isPrefix(pathSegments, currentPath)
-                    && (nodeState.state() == PlanProcessStates.State.RUNNING
-                    || nodeState.state() == PlanProcessStates.State.WAITING_FOR_OPERATOR);
+        private boolean isCurrent(List<String> pathSegments) {
+            return isPrefix(pathSegments, currentPath);
         }
 
         private static @Nullable SubWorkflowCall callOf(StateNode state) {
@@ -402,7 +398,7 @@ int instanceVersion) {
             calleeCallPath.add(state.id());
             var calleeUnitPath = new ArrayList<>(unitCallPath);
             calleeUnitPath.add(call.subWorkflowId());
-            return expand(callee, List.copyOf(calleeCallPath), List.copyOf(calleeUnitPath));
+            return expand(callee, List.copyOf(calleeCallPath), List.copyOf(calleeUnitPath), false);
         }
 
         private @Nullable ProcessNode prunedNode(PrunedElement pruned) {

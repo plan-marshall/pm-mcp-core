@@ -109,7 +109,9 @@ occurred: the seam is ready for that caller, and the zero is only the absence of
 A task row contributes one call and its measured token figures; a usage-aggregate row contributes its calls and its three
 token figures to `today` and `7d` only. The aggregate writes one row per deletion, per UTC day, project, model and role,
 and `ModelWindows` is the reader that folds the rows of one key by summation — a deleted plan keeps `today` and `7d` and
-no hourly split: its current-hour figure stays `unavailable`, never a fabricated zero. A window is measured only when
+no hourly split: its current-hour figure stays `unavailable`, never a fabricated zero. A same-day aggregate keeps the
+`hour` figure unavailable even beside live rows, because that aggregate can carry calls of the current hour; an
+aggregate that cannot overlap the current hour leaves a live model's empty current hour as an explicit zero. A window is measured only when
 every row it rests on was read and every token figure was measured: an unreadable store, and a window whose rows carry an
 unmeasured total (or a floor), answer `unavailable`, never `0`; a window the sources were read for and no row matched is
 an explicit zero, which is what a live model that made no call in an hour shows. A task row whose model or role is blank is

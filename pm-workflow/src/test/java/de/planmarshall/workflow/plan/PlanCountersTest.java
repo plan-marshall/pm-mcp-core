@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -251,6 +252,33 @@ class PlanCountersTest {
                         "conflicting bindings with no active call report no cap"),
                 () -> assertNotNull(counter(inactive, "policy.ci-failure.fix_used").uncappedReason(),
                         "no active call leaves the cap uncapped"));
+    }
+
+    @Test
+    @DisplayName("policy and active task counters keep a stable order regardless of map insertion order")
+    void stableCounterOrder() {
+        var instance = withPolicyCall(outline(), "remediation.ci-failure", 4, 2);
+        var base = status();
+        var policyA = new LinkedHashMap<String, WorkflowStatus.PolicyCounter>();
+        policyA.put("ci-failure", base.policyCounters().get("ci-failure"));
+        policyA.put("analysis", base.policyCounters().get("analysis"));
+        var policyB = new LinkedHashMap<String, WorkflowStatus.PolicyCounter>();
+        policyB.put("analysis", base.policyCounters().get("analysis"));
+        policyB.put("ci-failure", base.policyCounters().get("ci-failure"));
+        var secondTask = new WorkflowStatus.TaskEntry("qt-0000000000000002", "writer", "queued", null, null);
+        var tasksA = new LinkedHashMap<String, WorkflowStatus.TaskEntry>();
+        tasksA.put("z-entity", secondTask);
+        tasksA.put("envelope-1", base.activeTasks().get("envelope-1"));
+        var tasksB = new LinkedHashMap<String, WorkflowStatus.TaskEntry>();
+        tasksB.put("envelope-1", base.activeTasks().get("envelope-1"));
+        tasksB.put("z-entity", secondTask);
+        var statusA = base.toBuilder().policyCounters(policyA).activeTasks(tasksA).build();
+        var statusB = base.toBuilder().policyCounters(policyB).activeTasks(tasksB).build();
+
+        var countersA = PlanCounters.of(instance, statusA, List.of(), null).counters();
+        var countersB = PlanCounters.of(instance, statusB, List.of(), null).counters();
+
+        assertEquals(countersA, countersB, "counters keep a stable order");
     }
 
     @Test
