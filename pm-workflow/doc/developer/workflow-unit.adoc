@@ -214,7 +214,7 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-
 `UnitNames` answers every act that names a unit to place or remove at the machine or the project level:
 
 * A workflow unit name must match the canonical `state_id` grammar of the identifier registry
-  (`UnitNames.STATE_ID`, at most 64 characters, segments `[a-z][a-z0-9_-]{0,31}` separated by dots), so no path
+  (`UnitNames.isValidName`, at most 64 characters, segments `[a-z][a-z0-9_-]{0,31}` separated by dots), so no path
   separator, no `..` and no absolute path; a recipe workflow name must be a valid `RecipeDescriptor` key.
 * A well-formed workflow name must be designable (`DesignableUnits.isDesignable`); a recipe key must not belong to a
   built-in or domain recipe (`DesignableUnits.recipeVerdict`).

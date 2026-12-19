@@ -16,7 +16,6 @@ import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 import de.planmarshall.core.recipe.RecipeDescriptor;
 import de.planmarshall.core.recipe.RecipeRegistry;
@@ -53,11 +52,10 @@ public class UnitNames {
     /** The refusal when the confined store could not be written or deleted. */
     public static final String UNIT_STORE_IO_FAILED = "unit_store_io_failed";
 
-    /** The {@code state_id} grammar: identifiers joined by dots, each segment 1 to 32 characters, at most 64 total. */
-    public static final Pattern STATE_ID = Pattern.compile("^[a-z][a-z0-9_-]{0,31}(\\.[a-z][a-z0-9_-]{0,31})*$");
-
     /** The longest {@code state_id} the identifier registry admits. */
     public static final int MAX_STATE_ID_LENGTH = 64;
+
+    private static final int MAX_SEGMENT_LENGTH = 32;
 
     /** What a named unit is: a workflow unit in the unit store or a recipe's workflow. */
     public enum Kind {
@@ -118,9 +116,30 @@ public class UnitNames {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(name, "name");
         return switch (kind) {
-            case WORKFLOW -> name.length() <= MAX_STATE_ID_LENGTH && STATE_ID.matcher(name).matches();
+            case WORKFLOW -> isStateId(name);
             case RECIPE -> RecipeDescriptor.isValidRecipeKey(name);
         };
+    }
+
+    private static boolean isStateId(String name) {
+        if (name.isEmpty() || name.length() > MAX_STATE_ID_LENGTH) {
+            return false;
+        }
+        for (var segment : name.split("\\.", -1)) {
+            if (segment.isEmpty() || segment.length() > MAX_SEGMENT_LENGTH) {
+                return false;
+            }
+            if (segment.charAt(0) < 'a' || segment.charAt(0) > 'z') {
+                return false;
+            }
+            for (var index = 1; index < segment.length(); index++) {
+                var ch = segment.charAt(index);
+                if (!(ch >= 'a' && ch <= 'z' || ch >= '0' && ch <= '9' || ch == '_' || ch == '-')) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /**
@@ -165,15 +184,15 @@ public class UnitNames {
         var file = relativeFile(level, kind, name);
         var roots = new WorkspaceRoots(root, Set.of());
         var confinedDirectory = PathConfinement.confine(roots, directory);
-        if (confinedDirectory instanceof ConfinementOutcome.Rejected rejected) {
+        if (confinedDirectory instanceof ConfinementOutcome.Rejected(var reason)) {
             return new Refused(UNIT_NAME_INVALID, "the unit directory '%s' is refused: %s".formatted(directory,
-                    rejected.reason()));
+                    reason));
         }
         var directoryPath = ((ConfinementOutcome.Confined) confinedDirectory).path();
         var confinedFile = PathConfinement.confine(roots, file);
-        if (confinedFile instanceof ConfinementOutcome.Rejected rejected) {
+        if (confinedFile instanceof ConfinementOutcome.Rejected(var reason)) {
             return new Refused(UNIT_NAME_INVALID, "the unit path '%s' is refused: %s".formatted(file,
-                    rejected.reason()));
+                    reason));
         }
         var filePath = ((ConfinementOutcome.Confined) confinedFile).path();
         if (!filePath.startsWith(directoryPath) || filePath.equals(directoryPath)) {
@@ -200,10 +219,10 @@ public class UnitNames {
             Path projectRoot, Collection<String> compiledRecipeKeys) {
         Objects.requireNonNull(text, "text");
         var confined = confine(level, kind, name, machineBase, projectRoot, compiledRecipeKeys);
-        if (confined instanceof Refused) {
+        if (!(confined instanceof Accepted accepted)) {
             return confined;
         }
-        var file = ((Accepted) confined).file();
+        var file = accepted.file();
         try {
             var parent = file.getParent();
             if (parent != null) {
@@ -232,10 +251,10 @@ public class UnitNames {
     public static Outcome remove(UnitResolver.Level level, Kind kind, String name, Path machineBase, Path projectRoot,
             Collection<String> compiledRecipeKeys) {
         var confined = confine(level, kind, name, machineBase, projectRoot, compiledRecipeKeys);
-        if (confined instanceof Refused) {
+        if (!(confined instanceof Accepted accepted)) {
             return confined;
         }
-        var file = ((Accepted) confined).file();
+        var file = accepted.file();
         try {
             Files.deleteIfExists(file);
             return confined;

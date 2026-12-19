@@ -271,7 +271,7 @@ class UnitNamesTest {
 
     @Test
     @DisplayName("a designable workflow name passes and maps to its canonical file at both levels")
-    void designableWorkflowPasses() throws Exception {
+    void designableWorkflowPasses() {
         var machine = assertInstanceOf(Accepted.class,
                 place(UnitResolver.Level.MACHINE, Kind.WORKFLOW, "replan", "machine replan"),
                 "the machine placement succeeds");

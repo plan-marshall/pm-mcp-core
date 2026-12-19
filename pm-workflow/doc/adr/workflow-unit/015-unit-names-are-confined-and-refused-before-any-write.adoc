@@ -20,7 +20,7 @@ the identifier registry and the recipe key grammar differ.
 == Decision
 
 `UnitNames` in `workflow.unit` accepts only the canonical grammar of its kind — `state_id` for a workflow unit (max 64
-characters, dot-separated segments `[a-z][a-z0-9_-]{0,31}`, as `UnitNames.STATE_ID`) and `RecipeDescriptor`'s
+characters, dot-separated segments `[a-z][a-z0-9_-]{0,31}`, validated by `UnitNames.isValidName`) and `RecipeDescriptor`'s
 recipe-key grammar for a recipe — and only a designable name (`DesignableUnits.isDesignable` for a workflow unit,
 `DesignableUnits.recipeVerdict` for a recipe key against the built-in and domain keys). A workflow unit's target file
 is its canonical unit-file name (`DesignableUnits.fileName(name)`: dots and underscores replaced by hyphens, plus
