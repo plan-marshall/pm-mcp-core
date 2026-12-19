@@ -52,10 +52,14 @@ import de.planmarshall.core.store.CleanupEvent.Kind;
 import de.planmarshall.core.store.CleanupEventCodec;
 import de.planmarshall.core.store.CleanupJournal;
 import de.planmarshall.core.store.CleanupJournal.JobState;
+import de.planmarshall.core.store.HarnessUsage;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.JsonlStoreFile;
+import de.planmarshall.core.store.Measurement;
+import de.planmarshall.core.store.MetricsCodec;
+import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ProjectStoreIdentity;
 import de.planmarshall.core.store.ReportChannel;
@@ -63,6 +67,7 @@ import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportId;
 import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ReportKind;
+import de.planmarshall.core.store.ServedModels;
 import de.planmarshall.core.store.UsageAggregateRowStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
@@ -188,6 +193,25 @@ class CleanupEngineTest {
             }
             return written.reportId();
         }
+    }
+
+    private byte[] metrics(Instant recordedAt) {
+        var role = CoreGenerators.lowerCaseWords(3, 8).next();
+        var model = CoreGenerators.lowerCaseWords(3, 8).next();
+        var harness = "harness-" + CoreGenerators.lowerCaseWords(3, 6).next();
+        var jobId = "l-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+        var harnessUsage = new HarnessUsage(Measurement.measured(100), Measurement.measured(200),
+                Measurement.notApplicable(), Measurement.notApplicable(), Measurement.notApplicable(),
+                Measurement.measured(1), null, null);
+        var row = MetricsRow.builder()
+                .queueTaskId("qt-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next())).attempt(1)
+                .role(role).jobId(jobId).generationId(jobId).harness(harness).harnessVersion("1.0").model(model)
+                .effort("high").servedModels(ServedModels.unmeasured()).form(MetricsRow.Form.FRESH)
+                .phase(MetricsRow.Phase.PHASE_5_EXECUTE).outcome(MetricsRow.Outcome.SUBMITTED)
+                .causeClass(MetricsRow.CauseClass.BENIGN).spendClass(MetricsRow.SpendClass.SUBMITTED)
+                .population(MetricsRow.Population.MODEL_JOB).usage(harnessUsage).durationMs(1000L)
+                .durationBasis(MetricsRow.DurationBasis.PROCESS).recordedAt(recordedAt).build();
+        return MetricsCodec.write(new MetricsCodec.Document(List.of(row), List.of(), List.of(), List.of()));
     }
 
     private CleanupEvent formAndDelete(List<Item> items) {
@@ -485,19 +509,24 @@ class CleanupEngineTest {
 
         var failingEngine = engine(stopping);
         assertThrows(AssertionError.class, () -> failingEngine.run(NOW), "the stop interrupts the first item");
+        var firstLogAfterStop = Files.exists(firstStore.logPath(firstJob));
         var afterStop = journal.fold().job(opened.jobId()).orElseThrow();
         engine().run(NOW);
         var afterResume = journal.fold().job(opened.jobId()).orElseThrow();
 
         assertAll("the resumed deletion",
-                () -> assertFalse(Files.exists(firstStore.logPath(firstJob)), "the first log stays removed"),
+                () -> assertTrue(firstLogAfterStop, "the first log stays when its audit record fails first"),
+                () -> assertFalse(Files.exists(firstStore.logPath(firstJob)), "the first log is removed by the resume"),
                 () -> assertFalse(Files.exists(secondStore.logPath(secondJob)), "the remaining log is removed"),
                 () -> assertEquals(JobState.DELETING, afterStop.state(), "the job is still deleting after the stop"),
                 () -> assertEquals(JobState.DONE, afterResume.state(), "the resume completes the job"),
                 () -> assertEquals(1, deletedEvents(logItem(firstProject, firstJob).ref()),
                         "the first item is deleted once"),
                 () -> assertEquals(1, deletedEvents(logItem(secondProject, secondJob).ref()),
-                        "the second item is deleted once"));
+                        "the second item is deleted once"),
+                () -> assertEquals(2, audit.stream()
+                                .filter(event -> AuditEvent.CLEANUP_DELETED.equals(event.event())).count(),
+                        "one cleanup_deleted audit record is written per deleted log"));
     }
 
     @Test
@@ -534,6 +563,56 @@ class CleanupEngineTest {
                         "the record names the kind"),
                 () -> assertEquals(project, newAudit.getFirst().details().get("project_id"),
                         "the record names the project"));
+    }
+
+    @Test
+    @DisplayName("an unenrolled project keeps archived, live and epic usage rows before its store is removed")
+    void unenrolledProjectStorePreservesUsageRows() {
+        var project = project();
+        var archivedPlan = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        var livePlan = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        var epicId = "epic-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        var store = new ProjectStore(base, project);
+        var identity = ProjectStoreIdentity.builder().projectId(project)
+                .projectRoot(base.resolve("checkout").toAbsolutePath().toString()).displayName("Project")
+                .createdAt(NOW.minusSeconds(86400)).build();
+        var unenrolledAt = NOW.minusSeconds(40 * 86400L);
+        try (var transaction = locks.openTransaction()) {
+            store.create(transaction, identity);
+            store.writeUnenrolledAt(transaction, unenrolledAt);
+            var archived = store.directory(ProjectStore.Directory.ARCHIVE).resolve(archivedPlan);
+            Files.createDirectories(archived);
+            Files.write(archived.resolve("metrics.json"), metrics(NOW.minusSeconds(86400)));
+            var live = store.directory(ProjectStore.Directory.PLANS).resolve(livePlan);
+            Files.createDirectories(live);
+            Files.write(live.resolve("metrics.json"), metrics(NOW.minusSeconds(86400)));
+            var epic = store.directory(ProjectStore.Directory.EPICS).resolve(epicId);
+            Files.createDirectories(epic);
+            Files.write(epic.resolve("metrics.json"), metrics(NOW.minusSeconds(86400)));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        var item = Item.builder().ref(new ItemRef(Kind.UNENROLLED_PROJECT, project, project)).title("Project")
+                .outcome(null).endedAt(unenrolledAt).sizeBytes(123).durationDays(30)
+                .durationSource(DurationSource.MACHINE).build();
+        var opened = formAndDelete(List.of(item));
+
+        engine().run(NOW);
+
+        var rows = usage.storedRows();
+        assertAll("the preserved unenrolled usage",
+                () -> assertFalse(Files.exists(store.root()), "the whole store is removed"),
+                () -> assertEquals(JobState.DONE, journal.fold().job(opened.jobId()).orElseThrow().state(),
+                        "the job reaches the done state"),
+                () -> assertEquals(3, rows.size(), "one aggregate row is preserved per plan and epic"),
+                () -> assertTrue(rows.stream().anyMatch(row -> archivedPlan.equals(row.planId())),
+                        "the archived plan row is preserved"),
+                () -> assertTrue(rows.stream().anyMatch(row -> livePlan.equals(row.planId())),
+                        "the live plan row is preserved"),
+                () -> assertTrue(rows.stream().anyMatch(row -> epicId.equals(row.epicId())),
+                        "the epic row is preserved"),
+                () -> assertTrue(rows.stream().allMatch(row -> Long.valueOf(100L).equals(row.tokensIn())),
+                        "the preserved rows carry the token figures"));
     }
 
     @Test

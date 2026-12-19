@@ -134,11 +134,32 @@ class CleanupCheckTest {
     }
 
     private static CleanupCheck.Settings fixed(CleanupSettings settings) {
+        return splitSettings(settings, settings);
+    }
+
+    private static CleanupCheck.Settings splitSettings(CleanupSettings project, CleanupSettings machine) {
         CleanupCheck.Settings mock = createNiceMock(CleanupCheck.Settings.class);
-        expect(mock.forProject(anyString())).andReturn(settings).anyTimes();
-        expect(mock.machine()).andReturn(settings).anyTimes();
+        expect(mock.forProject(anyString())).andReturn(project).anyTimes();
+        expect(mock.machine()).andReturn(machine).anyTimes();
         replay(mock);
         return mock;
+    }
+
+    private void writeLivePlan(String planId, Instant updatedAt) {
+        var status = WorkflowStatus.builder().scopeType(JournalScopeType.PLAN).scopeId(planId)
+                .title("Plan " + planId).phase("phase-5-execute").state("execute.implement")
+                .callStack(List.of()).policyCounters(Map.of()).waiverRequests(List.of())
+                .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of())
+                .createdAt(updatedAt.minusSeconds(3600)).phaseEnteredAt(updatedAt).updatedAt(updatedAt).retained(Map.of())
+                .build();
+        var file = base.resolve("projects").resolve(project).resolve("plans").resolve(planId).resolve("mcp")
+                .resolve("status.json");
+        try {
+            Files.createDirectories(file.getParent());
+            Files.write(file, WorkflowStatusCodec.write(status));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private void writeArchivedPlan(String planId, Instant endedAt, boolean undischargedOwed) {
@@ -294,12 +315,11 @@ class CleanupCheckTest {
         var owedPlan = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
         writeArchivedPlan(owedPlan, OLD, true);
         writeReport(OLD, false);
-        var live = base.resolve("projects").resolve(project).resolve("plans").resolve("plan-live");
+        writeLivePlan("plan-" + CoreGenerators.lowerCaseWords(3, 8).next(), OLD);
         var pending = base.resolve("projects").resolve(project).resolve("pending").resolve("ent-0123456789abcdef");
         try {
-            Files.createDirectories(live.resolve("mcp"));
-            Files.writeString(live.resolve("mcp").resolve("status.json"), "{}");
             Files.createDirectories(pending);
+            Files.writeString(pending.resolve("entry.toml"), "requested_at = \"" + OLD + "\"\n");
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -381,6 +401,24 @@ class CleanupCheckTest {
                 () -> assertEquals(Kind.JOB_LOG, job.items().getFirst().ref().kind(), "the item is a job log"),
                 () -> assertEquals(jobId.value(), job.items().getFirst().ref().id(), "the item names the job"),
                 () -> assertNull(job.items().getFirst().ref().projectId(), "the item has no project"));
+    }
+
+    @Test
+    @DisplayName("a machine job log reads the machine duration not a project override")
+    void machineJobLogIgnoresProjectDurationOverride() {
+        writeLivePlan("plan-" + CoreGenerators.lowerCaseWords(3, 8).next(), OLD);
+        var jobId = new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next());
+        writeMachineJobLog(jobId, OLD);
+        var machineSettings = settings(30, 30, 30, 30, 30);
+        var projectSettings = settings(30, 30, 1000, 30, 30);
+
+        check(splitSettings(projectSettings, machineSettings)).run(project, NOW);
+
+        var job = onlyJob();
+        assertAll("the machine job log duration",
+                () -> assertEquals(1, job.items().size(), "the machine job log is due by the machine duration"),
+                () -> assertEquals(Kind.JOB_LOG, job.items().getFirst().ref().kind(), "the item is a job log"),
+                () -> assertEquals(jobId.value(), job.items().getFirst().ref().id(), "the item names the job"));
     }
 
     @Test

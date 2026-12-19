@@ -1261,8 +1261,9 @@ _Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-7[PM-ARCH-7]
 `CleanupCheck` is the sweep step `CLEANUP_CHECK`, after the residue steps. In the first pass after the start and the
 first pass of each new UTC day it computes the work history that is due — an item is due when its end (an archived
 plan's or epic's last status write, a report's reading, a job's end, a project's unenrolment) is older than its
-duration from `CleanupSettings` (the project's own value for plans, epics and logs; the machine's for reports and
-unenrolled projects) — and, when there are due items not yet in a job and no job is open, postponed or deleting, forms
+duration from `CleanupSettings` (the project's own value for plans, epics and project job logs; the machine's for
+machine job logs, reports and unenrolled projects) — and, when there are due items not yet in a job and no job is open,
+postponed or deleting, forms
 one job fixed from then on with `CleanupJournal.openJob` and writes one report `system.cleanup_due` from the machine
 whose subject and body carry the counts per kind and whose detail is the cleanup endpoint. Never due are live work, a
 pending entry, an unread report, an archived plan with an undischarged owed item (a retained capture ref), a kept item
@@ -1275,9 +1276,12 @@ and a decided job contributes none. `CleanupItemKind` maps the runtime kinds to 
 `CleanupEngine` deletes the checked items of a job in state `deleting`, one by one, each in a transaction holding the
 item's scope lock and the cleanup journal's leaf lock: the item's `deleted` or `delete_failed` event is appended and a
 removed item hands one `cleanup_deleted` audit record over (category `store`; kind, id, project where it has one,
-`job_id`, channel and size). An item no longer due when its turn comes is skipped as `deleted` with reason
-`no_longer_due`; a failure records `delete_failed` with its reason and the next item is processed; a resume after a stop
-processes only the remaining items. `CleanupItemKind` and `CleanupEngineTest` pin the engine.
+`job_id`, channel and size) before the journal event. A job log's or an unenrolled project store's audit record is
+handed over before its irreversibly removed files. An item no longer due when its turn comes is skipped as `deleted`
+with reason `no_longer_due`; a failure records `delete_failed` with its reason and the next item is processed; a resume
+after a stop processes only the remaining items. Before an unenrolled project's store is removed whole, the usage rows
+of its archived and live plans and of its epics are preserved in the usage aggregate store (existing rows of a scope are
+not written again). `CleanupItemKind` and `CleanupEngineTest` pin the engine.
 
 `PlanDeletion` replaces an archived plan's directory with the tombstone `archive/<plan_id>/deleted.json` and
 `EpicDeletion` replaces an archived epic's machine store with `epics/<epic_id>/deleted.json` (`ArchiveTombstone` in

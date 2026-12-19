@@ -39,10 +39,13 @@ import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.MetricsCodec;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ReportId;
 import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.store.StoreSnapshot;
+import de.planmarshall.core.store.UsageAggregateRow;
 import de.planmarshall.core.store.UsageAggregateRowStore;
 
 /**
@@ -57,14 +60,17 @@ import de.planmarshall.core.store.UsageAggregateRowStore;
  * The item kinds are the logs of ended work ({@code job_log}: the raw logs of settled jobs in the project and machine
  * job stores, the job records and the records of a plan or epic staying), the machine stores of archived plans and
  * epics replaced by their tombstones after their usage aggregate rows, the machine store of an unenrolled project
- * ({@code unenrolled_project}, whole, {@code store.json} removed last so a cut deletion stays resumable), and read
- * reports through the journaled rewrite.
+ * ({@code unenrolled_project}, whole, {@code store.json} removed last so a cut deletion stays resumable; its plans' and
+ * epics' usage aggregate rows are preserved before its store is removed), and read reports through the journaled
+ * rewrite. A deletion's audit record is handed over before its journal event, and a job log's or an unenrolled
+ * project store's audit record before its irreversibly removed files.
  *
  * @since 0.1
  */
 public final class CleanupEngine {
 
     private static final String NO_LONGER_DUE = "no_longer_due";
+    private static final String METRICS = "metrics.json";
 
     private final Path base;
     private final LockManager locks;
@@ -243,12 +249,14 @@ public final class CleanupEngine {
         long size;
         try {
             size = Files.size(log);
+            auditDeleted(job, item, size);
             Files.delete(log);
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (IOException e) {
             recordFailed(transaction, job, item, reasonOf(e));
             return;
         }
-        recordDeleted(transaction, job, item, null, size);
+        appendDeleted(transaction, job, item, null);
     }
 
     private void deleteReport(LockTransaction transaction, CleanupJournal.Job job, Item item) {
@@ -291,19 +299,119 @@ public final class CleanupEngine {
             recordDeleted(transaction, job, item, NO_LONGER_DUE, 0);
             return;
         }
+        var aggregateFailure = preserveUnenrolledUsage(projectId, store);
+        if (aggregateFailure != null) {
+            recordFailed(transaction, job, item, aggregateFailure);
+            return;
+        }
         long size;
         try {
             size = size(store.root());
+            auditDeleted(job, item, size);
             deleteTree(store.root());
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (IOException e) {
             recordFailed(transaction, job, item, reasonOf(e));
             return;
         }
-        recordDeleted(transaction, job, item, null, size);
+        appendDeleted(transaction, job, item, null);
+    }
+
+    private @Nullable String preserveUnenrolledUsage(String projectId, ProjectStore store) {
+        var failure = aggregateDirectory(store, store.directory(ProjectStore.Directory.ARCHIVE), projectId, true);
+        if (failure == null) {
+            failure = aggregateDirectory(store, store.directory(ProjectStore.Directory.PLANS), projectId, true);
+        }
+        if (failure == null) {
+            failure = aggregateDirectory(store, store.directory(ProjectStore.Directory.EPICS), projectId, false);
+        }
+        return failure;
+    }
+
+    // java:S135 does not apply: one flat scan over the archived plans or epics; a non-metrics entry or empty aggregate
+    // skips its entry.
+    @SuppressWarnings("java:S135")
+    private @Nullable String aggregateDirectory(ProjectStore store, Path root, String projectId, boolean plan) {
+        if (Files.notExists(root, LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
+        List<Path> directories;
+        try (var entries = Files.list(root)) {
+            directories = entries.filter(path -> Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)).sorted().toList();
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (IOException e) {
+            return ArchiveDeletion.reasonOf(e);
+        }
+        for (var directory : directories) {
+            var id = directory.getFileName().toString();
+            if (!LockKey.isIdentifier(id)) {
+                continue;
+            }
+            var metricsFile = directory.resolve(METRICS);
+            if (!Files.isRegularFile(metricsFile, LinkOption.NOFOLLOW_LINKS)) {
+                continue;
+            }
+            var content = StoreSnapshot.read(metricsFile).content();
+            if (content.isEmpty()) {
+                continue;
+            }
+            MetricsCodec.Document document;
+            try {
+                document = MetricsCodec.read(metricsFile, content.get());
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
+            } catch (StoreRefusal _) {
+                return "store_refusal";
+            }
+            List<UsageAggregateRow> rows;
+            try {
+                rows = UsageAggregateRow.fromMetrics(document.taskRows(), projectId, plan ? id : null,
+                        plan ? null : id, clock.instant());
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
+            } catch (IllegalArgumentException _) {
+                return "store_refusal";
+            }
+            if (rows.isEmpty()) {
+                continue;
+            }
+            var failure = appendAggregate(store, id, plan, rows);
+            if (failure != null) {
+                return failure;
+            }
+        }
+        return null;
+    }
+
+    private @Nullable String appendAggregate(ProjectStore store, String id, boolean plan, List<UsageAggregateRow> rows) {
+        try (var inner = locks.openTransaction()) {
+            inner.acquire(store.lockKey());
+            inner.acquire(usage.lockKey());
+            var existing = usage.storedRows().stream()
+                    .anyMatch(row -> plan ? id.equals(row.planId()) : id.equals(row.epicId()));
+            if (!existing) {
+                usage.append(inner, auditSink, rows);
+            }
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException _) {
+            return "usage_aggregate_failed";
+        }
+        return null;
     }
 
     private void recordDeleted(LockTransaction transaction, CleanupJournal.Job job, Item item,
             @Nullable String reason, long auditSize) {
+        if (reason == null) {
+            auditDeleted(job, item, auditSize);
+        }
+        appendDeleted(transaction, job, item, reason);
+    }
+
+    private void auditDeleted(CleanupJournal.Job job, Item item, long auditSize) {
+        auditSink.append(AuditEvent.cleanupDeleted(item.ref().kind().wireName(), item.ref().id(),
+                item.ref().projectId(), job.jobId().value(), channel(job), auditSize));
+    }
+
+    private void appendDeleted(LockTransaction transaction, CleanupJournal.Job job, Item item,
+            @Nullable String reason) {
         journal.append(transaction, auditSink, CleanupEvent.builder()
                 .formatVersion(CleanupEvent.FORMAT_VERSION)
                 .event(Event.DELETED)
@@ -312,10 +420,6 @@ public final class CleanupEngine {
                 .ref(item.ref())
                 .reason(reason)
                 .build());
-        if (reason == null) {
-            auditSink.append(AuditEvent.cleanupDeleted(item.ref().kind().wireName(), item.ref().id(),
-                    item.ref().projectId(), job.jobId().value(), channel(job), auditSize));
-        }
     }
 
     private void recordFailed(LockTransaction transaction, CleanupJournal.Job job, Item item, String reason) {
