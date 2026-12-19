@@ -54,6 +54,8 @@ import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.MetricsRow;
+import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatus.ActiveJob;
 import de.planmarshall.core.store.WorkflowStatus.JobEntry;
@@ -215,6 +217,7 @@ public final class WorkflowEngine {
     private final WorkflowClock clock;
     private final ProgressAwakeClock progress;
     private final Supplier<String> project;
+    private final @Nullable WaitSlices waits;
     private final RandomGenerator ids;
     private final @Nullable InputBindingContext bindingContext;
     private final @Nullable InstanceComposition composition;
@@ -245,7 +248,8 @@ public final class WorkflowEngine {
     @Nullable InstanceComposition composition,
     @Nullable InstanceUnits units,
     @Nullable ProgressAwakeClock progress,
-    @Nullable Supplier<String> project) {
+    @Nullable Supplier<String> project,
+    @Nullable WaitSlices waits) {
 
         /** @throws NullPointerException if a port other than the two instance ports is {@code null} */
         public Ports {
@@ -320,6 +324,7 @@ public final class WorkflowEngine {
         this.clock = ports.clock();
         this.progress = Objects.requireNonNullElse(ports.progress(), ProgressAwakeClock.NONE);
         this.project = Objects.requireNonNullElse(ports.project(), () -> "");
+        this.waits = ports.waits();
         this.ids = ports.ids();
         this.bindingContext = ports.bindingContext();
         this.composition = ports.composition();
@@ -1393,7 +1398,71 @@ public final class WorkflowEngine {
          * reason the primitive's result carried, if any.
          */
         void leave(StateNode node, String outcome, @Nullable String reason) {
+            recordWaitOnLeave(node);
             record(PlanHistoryLine.Event.LEFT, node.id(), outcome, reason);
+        }
+
+        /**
+         * Closes the wait the state was resting in, in this advance's transaction, when the state is a wait this plan
+         * writes. The wait's start instant comes from the state's entry line in the plan history, so a wait open over
+         * a restart closes with its true beginning.
+         */
+        private void recordWaitOnLeave(StateNode node) {
+            if (waits == null || transaction == null || history == null
+                    || status.scopeType() != JournalScopeType.PLAN) {
+                return;
+            }
+            var waitReason = waitReasonOf(node);
+            if (waitReason == null) {
+                return;
+            }
+            var unitCallPath = stack.toStore().stream().map(WorkflowStatus.CallFrame::subworkflowId).toList();
+            PlanHistoryLine entry = null;
+            var records = history.read().records();
+            for (var index = records.size() - 1; index >= 0; index--) {
+                var line = records.get(index);
+                if (line.event() == PlanHistoryLine.Event.ENTERED && line.node().equals(node.id())
+                        && line.callPath().equals(unitCallPath)) {
+                    entry = line;
+                    break;
+                }
+            }
+            if (entry == null) {
+                return;
+            }
+            var phaseText = entry.phase() != null ? entry.phase() : status.phase();
+            var phase = MetricsRow.Phase.fromWireName(phaseText).orElse(null);
+            if (phase == null) {
+                return;
+            }
+            waits.open(waitReason, phase, entry.at()).close(transaction, clock.now());
+        }
+
+        private @Nullable WaitReason waitReasonOf(StateNode node) {
+            return switch (node.behavior()) {
+                case StateBehavior.InteractiveLinks _, StateBehavior.QuestionWait _ -> WaitReason.OPERATOR_WAIT;
+                case StateBehavior.ModelJob _ -> WaitReason.MODEL_JOB;
+                case StateBehavior.JobStep job -> {
+                    if (job.composite()) {
+                        var awaited = awaitedEventOf(job);
+                        yield awaited == AwaitedEvent.TIME ? WaitReason.SERVER_RETRY
+                                : awaited == AwaitedEvent.OPERATOR_WAIVER ? WaitReason.OPERATOR_WAIT : null;
+                    }
+                    var jobId = status.activeJobBinding()
+                            .filter(binding -> binding.stateId().equals(node.id()))
+                            .map(WorkflowStatus.ActiveJob::jobId)
+                            .orElse(null);
+                    if (jobId == null || jobId.isEmpty()) {
+                        yield null;
+                    }
+                    yield switch (jobId.charAt(0)) {
+                        case 'b', 'p' -> WaitReason.BUILD;
+                        case 'g' -> WaitReason.GIT;
+                        default -> null;
+                    };
+                }
+                default -> null;
+            };
         }
 
         /**
