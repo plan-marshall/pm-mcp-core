@@ -8,7 +8,9 @@
 |Module |`pm-core`
 |Specification |link:../../../doc/specification/domain-extensions/07-catalogues.adoc#catalogue-build-systems[Domain Extensions § Catalogues as Data, Build Systems],
 link:../../../doc/specification/domain-extensions/03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Domain Extensions § Server-Owned Module Discovery]
-|Decisions |link:../adr/core-buildsystem/001-the-build-system-is-a-record-and-its-parsers-are-looked-up-by-id.adoc[ADR core-buildsystem/001]
+|Decisions |link:../adr/core-buildsystem/001-the-build-system-is-a-record-and-its-parsers-are-looked-up-by-id.adoc[ADR core-buildsystem/001],
+link:../adr/core-buildsystem/002-the-build-system-record-grammars-and-ids-are-closed-and-tied.adoc[ADR core-buildsystem/002],
+link:../adr/core-buildsystem/003-the-enabled-switch-is-honoured-by-every-consumer.adoc[ADR core-buildsystem/003]
 |===
 
 == Purpose
@@ -39,16 +41,23 @@ ids `discovery`, `log_parser` and `coverage_parser`, and `enabled`. `ClassifyGlo
 
 |`BuildSystemRecordValidator` |The closed validator over the bounded JSON tree (`JsonDocument`), handed the
 `Registries(discoveryParsers, logParsers, coverageParsers)` ids. An id outside the handed set is refused as
-`unknown_implementation` naming the member and the id; `log_parser` may also name `project-script`. The templates
-are `ProjectEnrolment.Argv` values with at most one module-argument group and `{module}` only inside the group. The
-`canonical_templates` keys are checked against `BuildSystemRecordValidator.CANONICAL_VERBS`, a closed set declared
-beside the validator that mirrors the specification's Canonical Build Verb Set rather than being derived from it.
+`unknown_implementation` naming the member and the id; `log_parser` may also name `project-script`. A reserved
+file-tree system id (`none`, `documentation`, `marshall-plugin`) is refused as a record id. A classify glob is a
+bare file name with no path separator, and two globs claiming one file name are refused, in one record and across
+records; the role is the config role. The templates are `ProjectEnrolment.Argv` values with at most one
+module-argument group and `{module}` only inside the group; a canonical template argument carrying a forbidden free
+flag (`-D`, `-f`, `-s`, `--file`, `--settings`, `--init-script`) is refused. The `canonical_templates` keys are
+checked against `BuildSystemRecordValidator.CANONICAL_VERBS`, which is `EffectiveConfigKeys.buildVerbs()` — the
+effective configuration's closed build-verb set, one source for both. The template maps keep `TreeMap` key order
+behind an unmodifiable view, so a rendering never depends on `Map.copyOf` iteration order.
 
-|`BuildSystemRecords` |Loads and validates the shipped catalogue (`compiled()`), finds a record by id, and lists the
-records in catalogue order. The shipped file declares `maven`, `gradle`, `npm` and `pyproject`. `compiled()`
+|`BuildSystemRecords` |Loads and validates the shipped catalogue (`compiled()`), finds an enabled record by id, and
+lists the records in catalogue order. The shipped file declares `maven`, `gradle`, `npm` and `pyproject`. `compiled()`
 validates against `DiscoveryParsers.compiled().ids()`, the four log-parser ids in
-`BuildSystemRecords.COMPILED_LOG_PARSERS` (declared in this class rather than derived from
-`BuildLogParsers.compiled().ids()`) and `CoverageParsers.compiled().ids()`.
+`BuildSystemRecords.COMPILED_LOG_PARSERS` (declared in this class because `pm-core` cannot depend on `pm-runtime`;
+`BuildLogParsersTest` of `pm-runtime` ties it to `BuildLogParsers.compiled().ids()`) and
+`CoverageParsers.compiled().ids()`. `CoverageParsers` is an id-only registry; its dead `Parser.parse` bodies are
+removed.
 
 |`BuildSystemRecordRefusal` |The refusal naming the file, the JSON Pointer and the closed outcome code.
 |===
@@ -60,33 +69,50 @@ The shipped records carry the values compiled before the catalogue existed: the 
 -DoutputType=text` and `properties dependencies tasks --console=plain`), the descriptor file names `ModuleDiscovery`
 reads (`pom.xml`, `settings.gradle`, `settings.gradle.kts`, `package.json`, `pyproject.toml`), and the parser each
 build system uses (`maven`, `gradle`, `npm`, `pyproject`; coverage `jacoco` for Maven and Gradle, `istanbul` for npm,
-`cobertura` for pyproject). `BuildSystemRecordsParityTest` pins that parity.
+`cobertura` for pyproject). `DiscoveryTemplatesTest` pins the specification's discovery-template table,
+`BuildSystemRecordsParityTest` ties the wrappers to `WrapperName`, the catalogue ids to the discovery registry, the
+classify globs to bare config file names and each parser id to its compiled registry, and `BuildLogParsersTest` ties
+the log-parser ids to `BuildSystemRecords.COMPILED_LOG_PARSERS`. The per-build-system coverage assignment is catalogue
+data and is not duplicated in a compiled test table.
 
-The consumers read the records: `ModuleDiscovery` takes its descriptor names from `classify_globs` and its parser
-from the record's `discovery` id; `DiscoveryTemplates` takes the record's `discovery_templates`;
-`RecordDefaultTemplates` (in `pm-runtime`) implements `DefaultTemplates` over the record's `canonical_templates`;
-`BuildOutputParser` selects its build-log parser by the record's `log_parser` id through `BuildLogParsers`. The
-`template_source` of a build job carries a `JobRecord.TemplateSource` value and is written into the job record's
-`template_source` member from the verified job. The current compiled path writes `enrolled` or `release` only;
-`machine` is in the closed enum but no code path sets it (the machine level and its merge are PLAN-CL-93's, and
-the runtime wiring is owed).
+The consumers read the records: `ModuleDiscovery` takes its descriptor names from `classify_globs` (skipping a
+disabled record) and its parser from the record's `discovery` id; `DiscoveryTemplates` takes the record's
+`discovery_templates`; `RecordDefaultTemplates` (in `pm-runtime`) implements `DefaultTemplates` over the record's
+`canonical_templates`; `BuildOutputParser` selects its build-log parser by the record's `log_parser` id through
+`BuildLogParsers`. `ModuleDiscovery` also accepts the record set on its package-private overload so an operator record
+`{id: mvnd, discovery: maven, glob: pom.xml}` is discovered under `mvnd`: the compiled parser receives the record id
+the crawl looks the module up under, and attributes the module facts, coordinates and reactor members to it — a
+Maven-compatible launcher is a record, never code. The `template_source` of a build job carries a
+`JobRecord.TemplateSource` value and is written into the job record's `template_source` member from the verified job.
+The shipped default uses `release`; the `RecordDefaultTemplates` adapter can return `machine` for a machine-level
+record set, and the assembly wiring that passes `MACHINE` remains owed outside this plan (the machine level and its
+merge are PLAN-CL-93's). `BuildLogParsers` carries the cut-log population rules that `BuildOutputParser` held before
+the catalogue split.
 
 == Owed Outside
 
-Native-image registration of `catalogues/build-systems.json` and the `pm-e2e` load of the catalogue are owed outside
-to `plan-marshall/plan-marshall-mcp` (R24). A record the operator adds names a compiled parser or `project-script`;
-the per-project binding of a `project-script` log parser and the level merge are not built here.
+The native-image registration of `catalogues/build-systems.json` travels with its module; the `pm-e2e` load of the
+catalogue and the native build of `pm-mcpd` in `plan-marshall/plan-marshall-mcp` against the deployed `SNAPSHOT` are the
+verification owed outside (R24). A record the operator adds names a compiled parser or `project-script`; the
+per-project binding of a `project-script` log parser and the level merge are not built here.
 
 == Testing
 
-* `BuildSystemRecordValidatorTest` — the accepted fixture, `project-script` and a null coverage parser, and a refusing
-  fixture per rule (unknown member, missing required member, malformed id and served domain, unknown role and build
-  class, duplicate or malformed wrapper, unknown canonical verb and discovery-template name, empty template and module
-  group, module placeholder outside the group, two module groups, non-string template element, unknown classify
-  member, unknown discovery, log-parser and coverage-parser ids, non-boolean switch, unreadable document), with schema
-  parity.
-* `BuildSystemRecordsParityTest` — the shipped catalogue holds the four build systems, pins the wrappers, discovery
-  templates, classify globs and parser ids to the compiled values and the coverage formats, and checks the
-  discovery and coverage registries' ids and named refusal of an unknown id. It does not compare every member
-  (for example the Maven `verify` canonical template) or the build-log registry's unknown-id refusal.
-* `BuildLogParsersTest` — the registry ids and the named refusal of an unknown id.
+* `BuildSystemRecordValidatorTest` — the accepted fixture, `project-script` and a null coverage parser, the stable
+  template key order, the canonical verbs tied to `EffectiveConfigKeys`, and a refusing fixture per rule (unknown
+  member, missing required member, malformed id and served domain, reserved file-tree ids, duplicate globs in one
+  record and across records, a glob with a path separator, a canonical template carrying a forbidden free flag with a
+  non-forbidden matched control, unknown role and build class, duplicate or malformed wrapper, unknown canonical
+  verb and discovery-template name, empty template and module group, module placeholder outside the group, two module
+  groups, non-string template element, unknown classify member, unknown discovery, log-parser and coverage-parser
+  ids, non-boolean switch, unreadable document), with schema parity.
+* `BuildSystemRecordsParityTest` — the shipped catalogue ids are tied to `DiscoveryParsers.compiled().ids()`,
+  `DiscoveryTemplates.compiledDefault` resolves the records, the wrappers are tied to `WrapperName`, the classify
+  globs are bare file names with the config role, the parser ids resolve in the compiled registries, and the
+  discovery and coverage registries refuse an unknown id naming it. The tautological coverage-id comparison and the
+  literal discovery-template copy are gone: the registry ids are tied to the record ids there and the
+  `CoverageFormat` ids are pinned by `CoverageFormatTest`.
+* `BuildLogParsersTest` — the registry ids tied to `BuildSystemRecords.COMPILED_LOG_PARSERS`, each parser's
+  test-count summary recognition, and the named refusal of an unknown id.
+* `ModuleDiscoveryCatalogueTest` — an operator record `{id: mvnd, discovery: maven, glob: pom.xml}` files its module
+  under `mvnd`, not under the compiled parser id `maven`.

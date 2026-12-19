@@ -40,12 +40,19 @@ shipped file, and the kit item reference `template_id@version` with its verdict 
 ## Claim Labels
 
 - OBSERVED: no class of `pm-*/src/main` starts an upstream server or reads a template — read at `pm-runtime/src/main/java/de/planmarshall/runtime/` (no `template` or `upstream` symbol outside configuration keys) at `186abed6b`
+  - verdict: corroborated | checked_at: 559669a8c | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: git grep at 559669a8c^ finds no template reader or upstream starter in pm-*/src/main; PmExecLauncher and LspClient start no template server
 - OBSERVED: the catalogue mechanism exists as `core.catalogue` with `CatalogueDescriptor`, `CatalogueLoader`, `CatalogueValidator`, `EffectiveRecord` — read at `pm-core/src/main/java/de/planmarshall/core/catalogue/` at `186abed6b`
+  - verdict: corroborated | checked_at: 559669a8c | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: CatalogueDescriptor.java, CatalogueLoader.java, CatalogueValidator, EffectiveRecord all present at the base; the merge adds only refuseDuplicateKeys
 - OBSERVED: the members, the levels and the reserved switch of the record are the table of `doc/specification/domain-extensions/07-catalogues.adoc` — read at `#catalogue-server-templates`, `:382-415`
+  - verdict: corroborated | checked_at: 559669a8c | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: 07-catalogues.adoc:380-415 lists the nine members, release and machine levels, every member operator-only, HMAC sidecar; descriptor and schema match
 - OBSERVED: the catalogue digest in `config_hash` and `EffectiveConfiguration.catalogues` have no production caller — read in `landings/PLAN-CL-93.md` of `pm-mcp-core-closure` (re-read there at the merge commit)
+  - verdict: corroborated | checked_at: 559669a8c | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: no production caller of ConfigHash.compute( or new EffectiveConfiguration( in */src/main/* at 559669a8c; the landing adds none
 - HYPOTHESIS: the validator needs no type of `pm-runtime`, so the records belong in `pm-core` — confirm/refute at `pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueDescriptor.java` § the validator member and `pm-runtime/src/main/java/de/planmarshall/runtime/config/ProviderCatalogue.java` § what it is handed (verify-at-outline)
+  - verdict: corroborated | checked_at: 559669a8c | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: CatalogueDescriptor.validator takes a JsonNode; ServerTemplateCatalogue.java:24-27 imports only core.role.RoleClass; no pm-runtime import
 - HYPOTHESIS: the spec names no shipped template record, so the release ships an empty list — confirm/refute at `doc/specification/domain-extensions/07-catalogues.adoc` § `catalogue-server-templates` and `doc/specification/kits/01-items-and-registry.adoc` § `kit-shipped` (verify-at-outline)
+  - verdict: corroborated | checked_at: 559669a8c | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: the spec section names no template record; catalogues/server-templates.json ships records and retired as empty arrays
 - HYPOTHESIS: the item's recorded pin is available to the caller as a value (`template_id@version` plus a pin) — confirm/refute at `doc/specification/store-schemas/12-machine-stores.adoc` § `kit-registry` (verify-at-outline)
+  - verdict: corroborated | checked_at: 559669a8c | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: TemplateVerdict.evaluate takes recordedPin as a String parameter; the future registry writer of the pin is not built, so only the caller-side premise holds
 - Verify-first clause: the catalogue's kind registration is what `CatalogueLoader` asks of a descriptor at `186abed6b`; re-read `UnregisteredKindException` and `CatalogueRequest` before writing the descriptor, since the closure epic's follow-ups may have changed them.
 
 ## Expected Surface

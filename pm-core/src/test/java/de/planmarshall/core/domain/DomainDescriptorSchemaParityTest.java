@@ -18,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.networknt.schema.Schema;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -33,8 +32,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
-import de.planmarshall.core.profile.JsonDocument;
-import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.buildsystem.BuildSystemRecords;
+import de.planmarshall.core.discovery.DiscoveryParsers;
 
 /**
  * {@link DomainDescriptorValidator} keeps parity with the descriptor schema (Domain Extensions § Declarative Domain
@@ -166,46 +165,41 @@ class DomainDescriptorSchemaParityTest {
     }
 
     @Test
-    @DisplayName("the compiled registries agree with the fixture catalogue")
-    void registriesAgreeWithTheFixtureCatalogue() {
+    @DisplayName("the closed registries are tied to the compiled catalogues that define them")
+    void registriesAgreeWithTheCompiledCatalogue() {
         var fixtureSkills = new TreeSet<String>();
-        var fixtureBuildSystems = new TreeSet<String>();
         for (var fixture : List.of("domains/java.json", "domains/java-cui.json", "domains/documentation.json",
                 "domains/full.json")) {
             var document = SchemaResource.text(fixture);
             fixtureSkills.addAll(skillUris(document));
-            fixtureBuildSystems.addAll(buildSystems(JsonDocument.parse(document.getBytes(UTF_8), fixture)));
         }
         var registry = DomainDescriptorValidatorTest.REGISTRIES;
-        var compiledEngines = Arrays.stream(ArchGateEngine.values()).map(ArchGateEngine::wire).toList();
+        var expectedBuildSystems = new TreeSet<String>(BuildSystemRecords.compiled().ids());
+        expectedBuildSystems.addAll(Set.of("documentation", "marshall-plugin", "none"));
+        var expectedResolvers = new TreeSet<String>(DiscoveryParsers.compiled().ids());
+        expectedResolvers.addAll(Set.of("markdown", "documentation", "lsp", "project-script"));
+        var compiledEngines = new TreeSet<String>();
+        for (var engine : ArchGateEngine.values()) {
+            compiledEngines.add(engine.wire());
+        }
 
         assertAll(
                 () -> assertTrue(registry.skills().containsAll(fixtureSkills),
                         "The handed skill registry covers the fixture catalogue"),
-                () -> assertTrue(registry.buildSystems().containsAll(fixtureBuildSystems),
-                        "The handed build systems cover the fixture catalogue"),
-                () -> assertEquals(Set.of("maven", "gradle", "npm", "pyproject", "documentation", "marshall-plugin",
-                        "none"), registry.buildSystems(), "The build-system registry is the compiled set"),
-                () -> assertEquals(Set.of("maven", "gradle", "npm", "pyproject", "markdown", "documentation", "lsp",
-                        "project-script"), registry.edgeResolvers(), "The resolver registry is the compiled set"),
-                () -> assertEquals(Set.of("marker-detect", "rewrite-log-parse", "asciidoc.validate",
-                                "asciidoc.verify-links", "asciidoc.format"), registry.domainVerbs(),
-                        "The verb registry is the compiled set"),
-                () -> assertEquals(Set.copyOf(compiledEngines), registry.archGateEngines(),
+                () -> assertEquals(expectedBuildSystems, new TreeSet<>(DomainDescriptorValidator.BUILD_SYSTEMS),
+                        "The build-system set is the catalogue plus file-tree systems"),
+                () -> assertEquals(expectedResolvers, new TreeSet<>(DomainDescriptorValidator.EDGE_RESOLVERS),
+                        "The resolver set is discovery plus compiled extras"),
+                () -> assertEquals(DomainDescriptorValidator.DOMAIN_VERBS, registry.domainVerbs(),
+                        "The handed verb registry is the validator's closed set"),
+                () -> assertEquals(compiledEngines, new TreeSet<>(registry.archGateEngines()),
                         "The arch-gate registry is the compiled enum's set"),
                 () -> assertEquals(Set.of("java", "javascript", "python"), registry.languageServers(),
-                        "The language-server registry is the fixture set"));
-    }
-
-    private static Set<String> buildSystems(JsonNode root) {
-        var values = new TreeSet<String>();
-        for (var list : List.of("applicability_rules", "technique_preconditions")) {
-            root.member(list).ifPresent(node -> node.elements().forEach(element -> element.member("when")
-                    .flatMap(when -> when.member("build_system"))
-                    .flatMap(JsonNode::text)
-                    .ifPresent(values::add)));
-        }
-        return values;
+                        "The language-server registry is the handed fixture set"),
+                () -> assertEquals(expectedBuildSystems, new TreeSet<>(registry.buildSystems()),
+                        "The handed build-system registry is the closed set"),
+                () -> assertEquals(expectedResolvers, new TreeSet<>(registry.edgeResolvers()),
+                        "The handed resolver registry is the closed set"));
     }
 
     private static List<String> skillUris(String document) {
@@ -235,6 +229,7 @@ class DomainDescriptorSchemaParityTest {
                 "rule_id");
         var technique = member(member(member(member(properties(), "technique_preconditions"), "items"), "properties"),
                 "technique");
+        var kitSkills = member(member(member(properties(), "kit"), "properties"), "skills");
 
         assertAll(
                 () -> assertEquals(DomainDescriptorValidator.DOMAIN_ID_PATTERN,
@@ -244,6 +239,9 @@ class DomainDescriptorSchemaParityTest {
                         "The parent-id grammar is the domain's"),
                 () -> assertEquals(DomainDescriptorValidator.SKILL_REF_PATTERN,
                         member(definition("skillRef"), "pattern"), "The skill grammar is the schema's"),
+                () -> assertEquals("^" + DomainDescriptorValidator.SKILL_SHORT_NAME_PATTERN + "$",
+                        member(member(kitSkills, "propertyNames"), "pattern"),
+                        "The kit.skills key grammar is the skill short-name grammar"),
                 () -> assertEquals(DomainDescriptorValidator.TRIAGE_SKILL_PATTERN,
                         member(member(properties(), "triage_skill"), "pattern"), "The triage grammar is the schema's"),
                 () -> assertEquals(DomainDescriptorValidator.RULE_ID_PATTERN, member(rule, "pattern"),

@@ -1,0 +1,42 @@
+= ADR 004: The install hint is checked for control and escape characters
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+A language-server record's `install_hint` is shown to the operator when the executable is not found, but
+`LanguageServerRecordValidator` checked only that it was non-empty and bounded, so a record could carry terminal
+escape sequences or line breaks into the operator's output.
+
+== Decision
+
+The validator refuses an `install_hint` carrying a control or format character with
+`language_server_record_invalid` at `/install_hint`; the schema carries the same character-class pattern,
+spelled with portable `\uXXXX` ranges rather than `\p{...}` property escapes so that Java, Python and ECMAScript
+schema validators evaluate it alike. The hint remains plain text; the whitespace-only hint remains accepted as
+nonempty.
+
+== Alternatives considered
+
+* Sanitising the hint when rendering: rejected, because the refusal belongs at the record boundary and the hint is
+  shipped data; a consuming client outside this repository is not changed here.
+* Refusing only ESC: rejected, because other control characters (newlines, C1 controls) are as unwanted in a
+  one-line hint.
+
+== Consequences
+
+A record with an escape sequence or control character fails validation; existing shipped and fixture hints pass.
+The consumption side remains the assembly's to wire.
+
+== Source
+
+* Spec: `.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-22-catalogue-records-leftovers.md`, deliverable 4(d).
+* Specification: `doc/specification/domain-extensions/07-catalogues.adoc#catalogue-language-servers`.

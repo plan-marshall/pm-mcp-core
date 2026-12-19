@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -49,7 +50,8 @@ class DomainDescriptorValidatorTest {
     private static final String DOCUMENTATION = "domains/documentation.json";
 
     static final DomainDescriptorRegistries REGISTRIES = DomainDescriptorRegistries.compiled(
-            Set.of("skill://pm/domain/java/java-core", "skill://pm/domain/java/java-lombok",
+            Set.of("skill://pm/domain/java/1cdi",
+                    "skill://pm/domain/java/java-core", "skill://pm/domain/java/java-lombok",
                     "skill://pm/domain/java/java-cdi", "skill://pm/domain/java/junit-core",
                     "skill://pm/domain/java/javadoc", "skill://pm/domain/java-cui/cui-logging",
                     "skill://pm/domain/java-cui/cui-java", "skill://pm/domain/java-cui/cui-http-testing",
@@ -568,7 +570,9 @@ class DomainDescriptorValidatorTest {
                     "module_testing": {"defaults": ["skill://pm/domain/java/junit-core"], "optionals": []}
                   },
                   "minimal_profiles": ["integration_testing", "quality", "security", "documentation"],
-                  "applicability_rules": [],
+                  "applicability_rules": [
+                    {"rule_id": "demo", "when": {}, "activate_profiles": ["implementation"]}
+                  ],
                   "kit": {
                     "ecosystem": "java",
                     "technology": {"name": "java-cui", "parent": "java", "concerns": ["ui"]},
@@ -835,5 +839,92 @@ class DomainDescriptorValidatorTest {
 
         assertEquals("java-cui", descriptor.kit().technology().name(),
                 "The technology descriptor's technology is carried");
+    }
+
+    @Test
+    @DisplayName("a technology descriptor with no applicability rule is refused")
+    void technologyDescriptorWithoutApplicabilityRuleRefused() {
+        var document = fixture(JAVA_CUI).replaceAll("(?s)\"applicability_rules\": \\[.*?\\n  \\],",
+                "\"applicability_rules\": [],");
+
+        var refusal = refused(document, "java-cui.json");
+
+        assertAll(
+                () -> assertEquals(Outcome.DESCRIPTOR_INVALID, refusal.outcome(),
+                        "The technology descriptor without detection rule is invalid"),
+                () -> assertTrue(refusal.getMessage().contains("applicability_rules"),
+                        "The refusal names the missing detection rule"));
+    }
+
+    @Test
+    @DisplayName("matched control: a technology descriptor with an applicability rule validates")
+    void technologyDescriptorWithApplicabilityRuleValidates() {
+        var descriptor = validate(fixture(JAVA_CUI), "java-cui.json");
+
+        assertEquals("java-cui", descriptor.kit().technology().name(),
+                "The technology descriptor with its detection rule validates");
+    }
+
+    @Test
+    @DisplayName("a skill short name starting with a digit can have a kit record")
+    void skillShortNameStartingWithDigitHasRecord() {
+        var document = mutated(JAVA, "skill://pm/domain/java/java-cdi", "skill://pm/domain/java/1cdi")
+                .replace("\"java-cdi\": {\"technology\": \"java-cdi\"}",
+                        "\"1cdi\": {\"technology\": \"java-cdi\"}");
+
+        var descriptor = validate(document, "java.json");
+
+        assertEquals("java-cdi", descriptor.kit().skills().get("1cdi").technology(),
+                "The digit-leading short name carries its kit record");
+    }
+
+    private static DomainDescriptor.DomainDescriptorBuilder minimalBuilder() {
+        return DomainDescriptor.builder()
+                .formatVersion(1)
+                .domainId("minimal")
+                .displayName("Minimal")
+                .alwaysOn(false)
+                .providesFileGlobs(List.of())
+                .skillsByProfile(Map.of())
+                .minimalProfiles(Set.of())
+                .applicabilityRules(List.of())
+                .techniquePreconditions(List.of())
+                .edgeResolvers(Set.of())
+                .claimPaths(List.of())
+                .domainVerbs(Set.of())
+                .languageServers(Set.of());
+    }
+
+    @Test
+    @DisplayName("the builder enables a descriptor by default as the validator does")
+    void builderDefaultEnablesDescriptor() {
+        var descriptor = minimalBuilder().build();
+
+        assertTrue(descriptor.active(), "A builder user gets an enabled descriptor");
+    }
+
+    @Test
+    @DisplayName("a disabled descriptor is switched off in the domain catalogue")
+    void disabledDescriptorIsSwitchedOffInTheCatalogue() {
+        var disabled = minimalBuilder().enabled(false).build();
+
+        var catalogue = DomainCatalog.of(List.of(disabled));
+
+        assertTrue(catalogue.domains().isEmpty(), "The disabled descriptor is not in the catalogue");
+    }
+
+    @Test
+    @DisplayName("an orphan kit.skills entry is refused naming the entry")
+    void orphanKitSkillEntryRefused() {
+        var document = mutated(JAVA, "\"java-cdi\": {\"technology\": \"java-cdi\"}",
+                "\"java-cdi\": {\"technology\": \"java-cdi\"}, \"ghost\": {\"technology\": \"java-cdi\"}");
+
+        var refusal = refused(document, "java.json");
+
+        assertAll(
+                () -> assertEquals(Outcome.DESCRIPTOR_INVALID, refusal.outcome(),
+                        "The orphan kit skill record is invalid"),
+                () -> assertTrue(refusal.getMessage().contains("ghost"),
+                        "The refusal names the orphan kit skill record"));
     }
 }

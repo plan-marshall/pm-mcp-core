@@ -322,7 +322,9 @@ class VerifyNotResolvePipelineTest {
 
         /** The caller's defaults: Maven {@code verify}; nothing else. */
         private static final DefaultTemplates DEFAULTS = (buildSystem, verb) ->
-                buildSystem == BuildSystem.MAVEN && "verify".equals(verb) ? Optional.of(Argv.of("verify"))
+                buildSystem == BuildSystem.MAVEN && "verify".equals(verb)
+                        ? Optional.of(new DefaultTemplates.DefaultTemplate(Argv.of("verify"),
+                                de.planmarshall.core.store.JobRecord.TemplateSource.RELEASE))
                         : Optional.empty();
 
         private VerifiedJob verifiedWithDefaults(JobRequest.Target target) {

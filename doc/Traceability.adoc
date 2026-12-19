@@ -6128,7 +6128,7 @@ member provenance, owner classes, sealed HMAC sidecar, findings and canonical di
 `config_hash` and `catalogues[]` of the published view, the lock `locks/catalogues.lock`, the review-bot records and
 their reader, the provider records and their reader, the profile index of `ShippedProfiles`, and the removal of
 `upstream_mcp` from `local-config.json`; the served `catalogues[]`, the operator acts and the native-binary test are owed
-outside; the domain, build-system, language-server and server-template catalogues are other epics'):
+outside; the domain, build-system and language-server catalogues are other epics'):
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueLoader.java[CatalogueLoader],
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueDescriptor.java[CatalogueDescriptor],
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/Catalogue.java[Catalogue],
@@ -6148,8 +6148,9 @@ its closed schema and validator, the shipped `catalogues/build-systems.json`, th
 `BuildLogParsers` and `CoverageParsers` registries, and the consumers reading the records; the language-server
 record, its closed schema and validator, the shipped `catalogues/language-servers.json` and the pure PATH proposal;
 the shipped-labels check; the registration with the catalogue mechanism, the levels, merge, switch-off, provenance,
-sidecar and digest are owed to PLAN-CL-93, and the native-image registration and `pm-e2e` load to
-`plan-marshall/plan-marshall-mcp`):
+sidecar and digest are owed to PLAN-CL-93, the native-image registration of the build-system and language-server
+catalogues and their schemas travels with its module (PLAN-AR-22 deliverable 1), and the `pm-e2e` load and the native
+build of `pm-mcpd` to `plan-marshall/plan-marshall-mcp`):
 link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecord.java[BuildSystemRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecordValidator.java[BuildSystemRecordValidator],
 link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecords.java[BuildSystemRecords],
@@ -6170,12 +6171,15 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/BuildLogParsersTest
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/RecordDefaultTemplatesTest.java[RecordDefaultTemplatesTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/lsp/LanguageServerRecordValidatorTest.java[LanguageServerRecordValidatorTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/enrolment/LanguageServerProposalTest.java[LanguageServerProposalTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorValidatorTest.java[DomainDescriptorValidatorTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/ShippedLabelsCheckTest.java[ShippedLabelsCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryCatalogueTest.java[ModuleDiscoveryCatalogueTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryReactorOnlyTest.java[ModuleDiscoveryReactorOnlyTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesImpactDriftTest.java[ArchitectureQueriesImpactDriftTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesFileNeighboursTest.java[ArchitectureQueriesFileNeighboursTest],
 link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueLoaderTest.java[CatalogueLoaderTest],
 link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueNativeImageTest.java[CatalogueNativeImageTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/catalogue/CatalogueNativeImageTest.java[pm-runtime CatalogueNativeImageTest],
 link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewBotCatalogueTest.java[ReviewBotCatalogueTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/ShippedProfilesTest.java[ShippedProfilesTest],
 link:../pm-core/src/test/java/de/planmarshall/core/config/UpstreamMcpRemovalTest.java[UpstreamMcpRemovalTest],
@@ -6203,6 +6207,12 @@ Verified by: link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewB
 link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewBotCatalogueTest.java[ReviewBotCatalogueTest]
 Documentation: link:../pm-core/doc/developer/core-findings.adoc[The Findings Contract Developer Guide],
 link:../pm-core/doc/adr/core-findings/008-the-full-verb-is-selected-only-as-the-no-new-commits-remedy.adoc[ADR core-findings/008]
+
+Implementation (PLAN-KIT-01's share of PM-EXT-9: the local MCP server template record family — the typed record, the closed schema `server-template-v1`, the validator with one refusing fixture per rule and their matched controls, the duplicate `template_id` refusal, the descriptor at release and machine levels only with every member sealed, the shipped empty `catalogues/server-templates.json` and its native-image registration, and the kit item reference `template_id@version` with its verdict against the effective record): link:../pm-core/src/main/java/de/planmarshall/core/catalogue/ServerTemplate.java[ServerTemplate], link:../pm-core/src/main/java/de/planmarshall/core/catalogue/ServerTemplateCatalogue.java[ServerTemplateCatalogue], link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueLoader.java[CatalogueLoader], link:../pm-core/src/main/java/de/planmarshall/core/catalogue/TemplateRef.java[TemplateRef], link:../pm-core/src/main/java/de/planmarshall/core/catalogue/TemplateVerdict.java[TemplateVerdict], link:../pm-core/src/main/resources/de/planmarshall/core/catalogue/server-template-v1.schema.json[server-template-v1.schema.json], link:../pm-core/src/main/resources/catalogues/server-templates.json[server-templates.json], link:../pm-core/src/main/resources/META-INF/native-image/de.planmarshall/pm-core-catalogues/resource-config.json[resource-config.json]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/catalogue/ServerTemplateCatalogueTest.java[ServerTemplateCatalogueTest], link:../pm-core/src/test/java/de/planmarshall/core/catalogue/TemplateRefTest.java[TemplateRefTest], link:../pm-core/src/test/java/de/planmarshall/core/catalogue/TemplateVerdictTest.java[TemplateVerdictTest], link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueNativeImageTest.java[CatalogueNativeImageTest]
+
+Documentation: link:../pm-core/doc/developer/core-catalogue.adoc[Catalogue Mechanism Developer Guide], link:../pm-core/doc/adr/core-catalogue/004-the-server-templates-live-in-pm-core.adoc[ADR core-catalogue/004]
 
 == link:../../plan-marshall-documentation/doc/requirements/16-model-work.adoc[Model Work]
 
