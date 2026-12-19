@@ -15,11 +15,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+
+import de.planmarshall.core.analysis.AnalysisStatus;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
-
-import de.planmarshall.core.analysis.AnalysisStatus;
 
 /**
  * The deterministic evaluation and immediate short-circuit matrix of the composite wait {@code finalize.concurrent-wait}
@@ -519,7 +519,7 @@ public class CompositeWaitEvaluator {
             case COMPLETED -> input.openFindings() == 0
                     ? allGreen()
                     : Decision.builder().outcome(CompositeOutcome.FINDINGS_OPEN).targetState(REMEDIATE_REVIEW)
-                            .cancelled(Set.of()).build();
+                    .cancelled(Set.of()).build();
             case NOT_CONFIGURED -> allGreen();
             case REFUSED_AWAITABLE -> Decision.builder().outcome(CompositeOutcome.BOT_REFUSED_AWAITABLE)
                     .targetState(REVIEW_WINDOW_WAIT).cancelled(Set.of()).build();
@@ -629,7 +629,7 @@ public class CompositeWaitEvaluator {
                 case PARTICIPATED, PARTICIPATED_BUT_EMPTY -> BotStateMapping.SATISFIED;
                 case IN_PROGRESS -> BotStateMapping.RUNNING;
                 case ABSENT, NOT_TRIGGERED, PARTICIPATED_STALE, REREVIEW_SILENT_FAILURE, RUN_STUCK, SILENT,
-                        UNREADABLE -> BotStateMapping.PENDING;
+                    UNREADABLE -> BotStateMapping.PENDING;
                 case DECLINED, NOT_WIRED, UNSATISFIABLE, UNREGISTERED_KIND ->
                     BotStateMapping.FAIL_FAST_UNPROVEN;
                 case REFUSED -> BotStateMapping.REFUSED;
