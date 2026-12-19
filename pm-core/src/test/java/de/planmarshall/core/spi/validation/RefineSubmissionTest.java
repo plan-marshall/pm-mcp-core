@@ -222,6 +222,8 @@ class RefineSubmissionTest {
         @DisplayName("A score outside 0 to 100 and a relaunch count outside 0 to 1 are refused")
         void invalidInputsAreRefused() {
             var valid = submission(100, 0);
+            var emptyPrompt = List.<DecisionPart>of();
+            var all100 = scores(100);
 
             assertAll(
                     () -> assertThrows(IllegalArgumentException.class, () -> scores(101),
@@ -238,10 +240,10 @@ class RefineSubmissionTest {
                             () -> RefineSubmission.route(null, 0),
                             "an absent submission is refused"),
                     () -> assertThrows(NullPointerException.class,
-                            () -> new RefineSubmission(null, List.of(), null),
+                            () -> new RefineSubmission(null, emptyPrompt, null),
                             "a submission without scores is refused"),
                     () -> assertThrows(NullPointerException.class,
-                            () -> new RefineSubmission(scores(100), null, null),
+                            () -> new RefineSubmission(all100, null, null),
                             "a submission without a prompt list is refused"));
         }
 
@@ -352,20 +354,22 @@ class RefineSubmissionTest {
         @Test
         @DisplayName("The derivation refuses a null plan, list or answer")
         void derivationRefusesNulls() {
+            var noAnswers = List.<AnsweredPart>of();
+            var nullAnswerList = Arrays.asList((AnsweredPart) null);
+            var webAndNull = Arrays.asList(new AnsweredPart(PLAN_ID, AnswerChannel.WEB), null);
+
             assertAll(
                     () -> assertThrows(NullPointerException.class,
-                            () -> IntentAcceptance.evidenceClass(null, List.of()),
+                            () -> IntentAcceptance.evidenceClass(null, noAnswers),
                             "a derivation without a plan is refused"),
                     () -> assertThrows(NullPointerException.class,
                             () -> IntentAcceptance.evidenceClass(PLAN_ID, null),
                             "a derivation without answers is refused"),
                     () -> assertThrows(NullPointerException.class,
-                            () -> IntentAcceptance.evidenceClass(PLAN_ID,
-                                    Arrays.asList((AnsweredPart) null)),
+                            () -> IntentAcceptance.evidenceClass(PLAN_ID, nullAnswerList),
                             "a derivation with a null answer is refused"),
                     () -> assertThrows(NullPointerException.class,
-                            () -> IntentAcceptance.evidenceClass(PLAN_ID,
-                                    Arrays.asList(new AnsweredPart(PLAN_ID, AnswerChannel.WEB), null)),
+                            () -> IntentAcceptance.evidenceClass(PLAN_ID, webAndNull),
                             "a null answer after a matching one is refused"));
         }
     }

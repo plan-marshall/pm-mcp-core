@@ -58,6 +58,7 @@ public final class LaneRouter {
     public static final int MAX_SCAN_CHARS = 50000;
 
     /** The path reference pattern the specification fixes. */
+    @SuppressWarnings("java:S8786") // the specification fixes this exact token pattern; the fixtures pin its behaviour
     private static final Pattern PATH_REFERENCE = Pattern.compile("[\\w./-]+/[\\w.-]+\\.[A-Za-z0-9]+");
 
     /** A fenced code block opens on a line with at least three backticks or tildes, indented at most three spaces. */
@@ -227,34 +228,41 @@ public final class LaneRouter {
     static String scanned(List<String> texts) {
         var read = new StringBuilder();
         for (var text : texts) {
-            if (text.isEmpty()) {
-                continue;
-            }
-            var start = 0;
-            while (read.length() < MAX_SCAN_CHARS) {
-                var newline = text.indexOf('\n', start);
-                var end = newline < 0 ? text.length() : newline;
-                var lineEnd = end > start && text.charAt(end - 1) == '\r' ? end - 1 : end;
-                var line = text.substring(start, lineEnd);
-                if (line.length() <= MAX_LINE_LENGTH) {
-                    if (read.length() > 0) {
-                        read.append('\n');
-                        if (read.length() >= MAX_SCAN_CHARS) {
-                            break;
-                        }
-                    }
-                    var room = MAX_SCAN_CHARS - read.length();
-                    read.append(line, 0, Math.min(line.length(), room));
-                }
-                if (newline < 0) {
-                    break;
-                }
-                start = newline + 1;
-            }
+            appendText(read, text);
             if (read.length() >= MAX_SCAN_CHARS) {
                 break;
             }
         }
         return read.toString();
+    }
+
+    private static void appendText(StringBuilder read, String text) {
+        if (text.isEmpty()) {
+            return;
+        }
+        var start = 0;
+        while (start <= text.length() && read.length() < MAX_SCAN_CHARS) {
+            var newline = text.indexOf('\n', start);
+            var end = newline < 0 ? text.length() : newline;
+            var lineEnd = end > start && text.charAt(end - 1) == '\r' ? end - 1 : end;
+            var line = text.substring(start, lineEnd);
+            if (line.length() <= MAX_LINE_LENGTH) {
+                appendLine(read, line);
+            }
+            if (newline < 0) {
+                return;
+            }
+            start = newline + 1;
+        }
+    }
+
+    private static void appendLine(StringBuilder read, String line) {
+        if (!read.isEmpty()) {
+            read.append('\n');
+        }
+        var room = MAX_SCAN_CHARS - read.length();
+        if (room > 0) {
+            read.append(line, 0, Math.min(line.length(), room));
+        }
     }
 }

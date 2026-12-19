@@ -341,19 +341,23 @@ class LaneRouterTest {
                             Compatibility.SMART_AND_ASK.wireName(), false),
                     new Signal(SignalName.S5_CONCRETENESS, LaneRouter.CONCRETE, false));
 
+            var missing = List.of(one);
+            var duplicates = new ArrayList<>(List.of(one, one, one));
+            var outOfOrder = new ArrayList<>(List.of(three.get(1), one, three.get(2)));
+            var nullSignal = Arrays.asList(one, null, three.get(2));
+
             assertAll(
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new LaneRoute(List.of(one), Lane.LIGHT, Lane.LIGHT),
+                            () -> new LaneRoute(missing, Lane.LIGHT, Lane.LIGHT),
                             "a route missing a signal is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new LaneRoute(new ArrayList<>(List.of(one, one, one)), Lane.LIGHT, Lane.LIGHT),
+                            () -> new LaneRoute(duplicates, Lane.LIGHT, Lane.LIGHT),
                             "duplicate signals are refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new LaneRoute(new ArrayList<>(List.of(three.get(1), one, three.get(2))),
-                                    Lane.LIGHT, Lane.LIGHT),
+                            () -> new LaneRoute(outOfOrder, Lane.LIGHT, Lane.LIGHT),
                             "signals out of order are refused"),
                     () -> assertThrows(NullPointerException.class,
-                            () -> new LaneRoute(Arrays.asList(one, null, three.get(2)), Lane.LIGHT, Lane.LIGHT),
+                            () -> new LaneRoute(nullSignal, Lane.LIGHT, Lane.LIGHT),
                             "a null signal is refused"),
                     () -> assertThrows(NullPointerException.class,
                             () -> new LaneRoute(three, null, Lane.LIGHT),
@@ -371,34 +375,34 @@ class LaneRouterTest {
         @Test
         @DisplayName("The input refuses an absent value and a blank recipe key")
         void inputRefusesAbsentValues() {
+            var withoutSources = Input.builder().texts(List.of()).compatibility(Compatibility.SMART_AND_ASK)
+                    .minimumLane(Lane.LIGHT);
+            var withoutTexts = Input.builder().sources(List.of()).compatibility(Compatibility.SMART_AND_ASK)
+                    .minimumLane(Lane.LIGHT);
+            var blankRecipe = Input.builder().sources(List.of()).recipeKey(" ").texts(List.of())
+                    .compatibility(Compatibility.SMART_AND_ASK).minimumLane(Lane.LIGHT);
+            var withoutCompatibility = Input.builder().sources(List.of()).texts(List.of()).minimumLane(Lane.LIGHT);
+            var withoutMinimumLane = Input.builder().sources(List.of()).texts(List.of())
+                    .compatibility(Compatibility.SMART_AND_ASK);
+            var nullSource = Input.builder().sources(Arrays.asList((SourceKind) null)).texts(List.of())
+                    .compatibility(Compatibility.SMART_AND_ASK).minimumLane(Lane.LIGHT);
+            var nullText = Input.builder().sources(List.of()).texts(Arrays.asList((String) null))
+                    .compatibility(Compatibility.SMART_AND_ASK).minimumLane(Lane.LIGHT);
+
             assertAll(
-                    () -> assertThrows(NullPointerException.class,
-                            () -> Input.builder().texts(List.of()).compatibility(Compatibility.SMART_AND_ASK)
-                                    .minimumLane(Lane.LIGHT).build(),
+                    () -> assertThrows(NullPointerException.class, () -> withoutSources.build(),
                             "an input without sources is refused"),
-                    () -> assertThrows(NullPointerException.class,
-                            () -> Input.builder().sources(List.of()).compatibility(Compatibility.SMART_AND_ASK)
-                                    .minimumLane(Lane.LIGHT).build(),
+                    () -> assertThrows(NullPointerException.class, () -> withoutTexts.build(),
                             "an input without texts is refused"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> Input.builder().sources(List.of()).recipeKey(" ").texts(List.of())
-                                    .compatibility(Compatibility.SMART_AND_ASK).minimumLane(Lane.LIGHT).build(),
+                    () -> assertThrows(IllegalArgumentException.class, () -> blankRecipe.build(),
                             "a blank recipe key is refused"),
-                    () -> assertThrows(NullPointerException.class,
-                            () -> Input.builder().sources(List.of()).texts(List.of()).minimumLane(Lane.LIGHT).build(),
+                    () -> assertThrows(NullPointerException.class, () -> withoutCompatibility.build(),
                             "an input without compatibility is refused"),
-                    () -> assertThrows(NullPointerException.class,
-                            () -> Input.builder().sources(List.of()).texts(List.of())
-                                    .compatibility(Compatibility.SMART_AND_ASK).build(),
+                    () -> assertThrows(NullPointerException.class, () -> withoutMinimumLane.build(),
                             "an input without a minimum lane is refused"),
-                    () -> assertThrows(NullPointerException.class,
-                            () -> Input.builder().sources(Arrays.asList((SourceKind) null))
-                                    .texts(List.of()).compatibility(Compatibility.SMART_AND_ASK)
-                                    .minimumLane(Lane.LIGHT).build(),
+                    () -> assertThrows(NullPointerException.class, () -> nullSource.build(),
                             "a null source kind is refused"),
-                    () -> assertThrows(NullPointerException.class,
-                            () -> Input.builder().sources(List.of()).texts(Arrays.asList((String) null))
-                                    .compatibility(Compatibility.SMART_AND_ASK).minimumLane(Lane.LIGHT).build(),
+                    () -> assertThrows(NullPointerException.class, () -> nullText.build(),
                             "a null request text is refused"));
         }
     }

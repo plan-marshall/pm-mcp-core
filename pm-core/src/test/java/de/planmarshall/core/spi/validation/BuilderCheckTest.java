@@ -30,7 +30,6 @@ import de.planmarshall.core.spi.validation.BuilderCheck.AwaitingAnswers;
 import de.planmarshall.core.spi.validation.BuilderCheck.Continue;
 import de.planmarshall.core.spi.validation.BuilderCheck.Question;
 import de.planmarshall.core.spi.validation.BuilderCheck.Refused;
-import de.planmarshall.core.spi.validation.BuilderCheck.Routing;
 import de.planmarshall.core.spi.validation.BuilderCheck.Sort;
 import de.planmarshall.core.spi.validation.BuilderCheck.Submission;
 import de.planmarshall.core.store.DeciderKind;
@@ -278,6 +277,8 @@ class BuilderCheckTest {
         @DisplayName("The routing refuses a relaunch count outside 0 to 1 and an empty or oversized batch")
         void routingRefusesInvalidInput() {
             var accepted = accepted(operatorQuestions(1));
+            var empty = List.<Question>of();
+            var tooMany = operatorQuestions(5);
 
             assertAll(
                     () -> assertThrows(IllegalArgumentException.class, () -> BuilderCheck.route(accepted, 2),
@@ -287,10 +288,10 @@ class BuilderCheckTest {
                     () -> assertThrows(NullPointerException.class, () -> BuilderCheck.route(null, 0),
                             "an absent accepted outcome is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new AwaitingAnswers(List.of(), List.of()),
+                            () -> new AwaitingAnswers(empty, empty),
                             "an empty batch is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new AwaitingAnswers(operatorQuestions(5), List.of()),
+                            () -> new AwaitingAnswers(tooMany, empty),
                             "a batch beyond four parts is refused"));
         }
     }

@@ -78,6 +78,8 @@ public final class IntentAcceptance {
         }
     }
 
+    private static final String PLAN_ID_ARGUMENT = "planId";
+
     /** The key under which the derived evidence class is shown in the refine task's facts. */
     public static final String EVIDENCE_CLASS_FACT = "evidence_class";
 
@@ -93,7 +95,7 @@ public final class IntentAcceptance {
      * @throws NullPointerException if the plan id, the list or an answer is {@code null}
      */
     public static EvidenceClass evidenceClass(String planId, List<AnsweredPart> roundAnswers) {
-        Objects.requireNonNull(planId, "planId");
+        Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
         Objects.requireNonNull(roundAnswers, "roundAnswers");
         for (var answer : roundAnswers) {
             Objects.requireNonNull(answer, "answer");
@@ -132,7 +134,7 @@ public final class IntentAcceptance {
          * @throws NullPointerException if a value is {@code null}
          */
         public AnsweredPart {
-            Objects.requireNonNull(planId, "planId");
+            Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
             Objects.requireNonNull(channel, "channel");
         }
     }
@@ -186,7 +188,7 @@ public final class IntentAcceptance {
          * @throws NullPointerException if a value other than {@code epic} is {@code null}
          */
         public Context {
-            Objects.requireNonNull(planId, "planId");
+            Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
             Objects.requireNonNull(questions, "questions");
             Objects.requireNonNull(treeRoot, "treeRoot");
         }

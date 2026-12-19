@@ -306,6 +306,7 @@ public class WorkflowStatusCodec {
         }
     }
 
+    @SuppressWarnings("java:S1479") // one case per schema member, in schema order, by design (the pattern of the codecs)
     private static void writeMember(JsonGenerator generator, String member, WorkflowStatus status)
             throws IOException {
         if (STEPS.equals(member)) {
@@ -827,7 +828,7 @@ public class WorkflowStatusCodec {
     }
 
     // one case per schema member, in schema order, by design (the pattern of the sibling codecs)
-    @SuppressWarnings("java:S3776")
+    @SuppressWarnings({"java:S3776", "java:S1479"})
     private static WorkflowStatus readDocument(JsonParser parser, byte[] document) throws IOException {
         var status = WorkflowStatus.builder().callStack(List.of()).policyCounters(Map.of()).waiverRequests(List.of())
                 .retryCounters(RetryCounters.empty()).ciWaits(Map.of()).activeJobs(Map.of()).activeTasks(Map.of())
