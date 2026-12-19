@@ -25,6 +25,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.DecisionBlocks;
 import de.planmarshall.core.store.DecisionBlocks.ScopeKind;
@@ -35,21 +36,25 @@ import de.planmarshall.core.store.QuestionRecord.Decision;
 import de.planmarshall.core.store.QuestionRecord.Origin;
 import de.planmarshall.core.store.QuestionRecord.QuestionClass;
 import de.planmarshall.core.store.QuestionRecord.Reversibility;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.decision.DecisionScopes.EntryKind;
+import de.planmarshall.workflow.decision.DecisionScopes.RoleState;
 import de.planmarshall.workflow.decision.DecisionScopes.SubjectKind;
 
 /**
  * The scopes of a decision (Model Work § Question Records &amp; Decisions; Domain Extensions § Setup Questions):
- * the setup and the entry share the plan path, with their own subject, stores, block and chat offer. The project and
- * plan ids, the entry id form and the store paths are the contract of the store; the rest is generated.
+ * the setup and the entry share the plan path, with their own subject, stores, block and chat offer. The store paths,
+ * the entry id form, the subject kinds and the closed wire names are the contract of the store and the specification;
+ * the project, plan and epic ids are generated.
  */
 @EnableGeneratorController
 @DisplayName("Decision scopes")
 class DecisionScopesTest {
 
-    private static final String PROJECT = "project-a";
-    private static final String PLAN = "fix-relay";
-    private static final String EPIC = "epic-one";
-    private static final String ENTRY = "ent-01234567";
+    private static final String PROJECT = "project-" + CoreGenerators.lowerCaseWords(3, 12).next();
+    private static final String PLAN = "plan-" + CoreGenerators.lowerCaseWords(3, 12).next();
+    private static final String EPIC = "epic-" + CoreGenerators.lowerCaseWords(3, 12).next();
+    private static final String ENTRY = "ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
 
     @TempDir
     Path base;
@@ -138,9 +143,10 @@ class DecisionScopesTest {
     @Test
     @DisplayName("the setup workflow question has no planning role and its chat is disabled with that reason")
     void setupChatDisabledWithoutPlanningRole() {
-        var disabled = setup().chat(null, true);
-        var offered = setup().chat("implement", true);
-        var unqualified = setup().chat("implement", false);
+        var disabled = setup().chat(null, null, RoleState.QUALIFIES);
+        var offered = setup().chat("implement", null, RoleState.QUALIFIES);
+        var unqualified = setup().chat("implement", null, RoleState.UNQUALIFIED);
+        var undefined = setup().chat("implement", null, RoleState.UNDEFINED);
 
         assertAll("The setup offers chat only for a role that exists and qualifies",
                 () -> assertFalse(disabled.offered(), "a workflow-raised setup question offers no chat"),
@@ -150,21 +156,34 @@ class DecisionScopesTest {
                 () -> assertTrue(offered.offered(), "a worker-asked setup question offers chat"),
                 () -> assertEquals("implement", offered.role(), "the chat routes to the asking role"),
                 () -> assertEquals(DecisionScopes.ROLE_UNQUALIFIED, unqualified.disabledReason(),
-                        "an unqualified role disables chat with its reason"));
+                        "an unqualified role disables chat with its reason"),
+                () -> assertEquals(DecisionScopes.ROLE_UNDEFINED, undefined.disabledReason(),
+                        "an undefined role disables chat with role_undefined"));
     }
 
     @Test
     @DisplayName("a server-raised plan, epic or entry decision routes chat to the subject's planning role")
     void planningRolesOfTheOtherScopes() {
         assertAll("Each subject names its planning role",
-                () -> assertEquals(DecisionScopes.PLAN_PLANNING_ROLE, plan().chat(null, true).role(),
-                        "a plan routes chat to replan"),
-                () -> assertEquals(DecisionScopes.EPIC_PLANNING_ROLE, epic().chat(null, true).role(),
-                        "an epic routes chat to decompose"),
-                () -> assertEquals(DecisionScopes.ENTRY_PLANNING_ROLE, entry().chat(null, true).role(),
-                        "an entry routes chat to refine"),
-                () -> assertEquals(DecisionScopes.ROLE_UNQUALIFIED, plan().chat(null, false).disabledReason(),
-                        "an unqualified planning role disables chat"));
+                () -> assertEquals(DecisionScopes.PLAN_PLANNING_ROLE,
+                        plan().chat(null, null, RoleState.QUALIFIES).role(), "a plan routes chat to replan"),
+                () -> assertEquals(DecisionScopes.EPIC_PLANNING_ROLE,
+                        epic().chat(null, null, RoleState.QUALIFIES).role(), "an epic routes chat to decompose"),
+                () -> assertEquals(DecisionScopes.ENTRY_PLANNING_ROLE,
+                        entry().chat(null, EntryKind.PLAN, RoleState.QUALIFIES).role(),
+                        "a plan entry routes chat to refine"),
+                () -> assertEquals(DecisionScopes.EPIC_PLANNING_ROLE,
+                        entry().chat(null, EntryKind.EPIC, RoleState.QUALIFIES).role(),
+                        "an epic entry routes chat to decompose"),
+                () -> assertEquals(DecisionScopes.ROLE_UNQUALIFIED,
+                        plan().chat(null, null, RoleState.UNQUALIFIED).disabledReason(),
+                        "an unqualified planning role disables chat"),
+                () -> assertEquals(DecisionScopes.ROLE_UNDEFINED,
+                        plan().chat(null, null, RoleState.UNDEFINED).disabledReason(),
+                        "an undefined planning role disables chat"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> entry().chat(null, null, RoleState.QUALIFIES),
+                        "a server-raised entry decision needs its entry kind"));
     }
 
     @Test
@@ -195,6 +214,9 @@ class DecisionScopesTest {
                 () -> assertEquals(ScopeKind.SETUP, DecisionScopes.of(base, PROJECT, workspace.scope(), null).kind(),
                         "a workspace without an entry is the setup scope"),
                 () -> assertEquals(ScopeKind.PLAN, DecisionScopes.of(base, PROJECT, plan().scope(), null).kind(),
-                        "a plan scope stays a plan"));
+                        "a plan scope stays a plan"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> DecisionScopes.of(base, PROJECT, plan().scope(), new EntryId(ENTRY)),
+                        "an entry id on a plan scope is refused"));
     }
 }

@@ -145,6 +145,10 @@ class ReadBackTest {
                                 Act.CONFIRM, null, null),
                         "an option result with an own option is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
+                        () -> ReadBack.act(part, new ReadBack.Prompt(words, reading, words + "x"), ownResult,
+                                Act.CONFIRM, null, null),
+                        "an own option that is not the operator's words is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
                         () -> ReadBack.act(part, ReadBack.show(words, unclear), unclear, Act.CHOOSE, null, option),
                         "an unclear result has no read-back action"));
     }

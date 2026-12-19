@@ -133,10 +133,18 @@ class OwnWordsInterpretationTest {
             var words = Generators.letterStrings(20, 50).next();
             var leaked = new TaskFacts(rationale, List.of(option(option)), words);
 
+            var partWithRationale = DecisionPart.builder().partKey("part").questionText(rationale)
+                    .decisionKind(DecisionKind.APPROACH).answerType(AnswerType.ONE)
+                    .options(List.of(option(option), option(branchKey()))).recommendation(recommendation)
+                    .ownWords(true).note(false).delegation(false).build();
+
             assertAll("A recommendation in the facts is refused",
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> leaked.refuseRecommendation(recommendation),
                             "a facts question carrying the rationale is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> OwnWordsInterpretation.taskFacts(partWithRationale, words),
+                            "taskFacts refuses a question carrying the recommendation"),
                     () -> assertFalse(Arrays.stream(TaskFacts.class.getRecordComponents())
                                     .anyMatch(component -> component.getName().toLowerCase(Locale.ROOT)
                                             .contains("recommendation")),

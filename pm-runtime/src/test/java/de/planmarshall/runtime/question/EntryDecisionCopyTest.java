@@ -48,7 +48,8 @@ import de.planmarshall.runtime.lock.FileLockManager;
  * The end-to-end copy of an entry's decision at {@code start.create-scope} (Model Work § Answers &amp; Amendments;
  * Store Schemas § Decision Log): an entry's decision is answered through the answer endpoint, the scope is created
  * through {@link PendingEntryCreation}, and the new plan's stores hold the answered lines and the decision-log line
- * with its identifier, the plan's counter continuing after the highest copied identifier.
+ * with its identifier, the plan's counter continuing after the highest copied identifier. The fixture project id, plan
+ * id, entry id and the store paths and decision ids are contract literals of the store.
  */
 @EnableGeneratorController
 @DisplayName("Entry decision copy at creation")
@@ -132,6 +133,14 @@ class EntryDecisionCopyTest {
 
         var planQuestions = new QuestionLog(plan).read();
         var planDecisions = new DecisionLog(plan).read();
+        String nextDecisionId;
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(plan.lockKey());
+            var transaction = ScopeTransaction.open(lock, plan, event -> {
+            }, DecisionStore.CLOCK);
+            nextDecisionId = new DecisionLog(plan).allocateDecisionId(transaction);
+            transaction.commit();
+        }
         var planStatus = statusStore.read().orElseThrow();
         assertAll("The new plan scope holds the entry's lines and continues after the highest identifier",
                 () -> assertEquals(QuestionEvent.ANSWERED, planQuestions.current(SET).orElseThrow().event(),
@@ -145,8 +154,9 @@ class EntryDecisionCopyTest {
                         "the copied decision keeps its identifier"),
                 () -> assertEquals("question.answer", planDecisions.records().getFirst().decisionPoint(),
                         "the copied decision names its decision point"),
-                () -> assertEquals(1, planStatus.counters().counter(IdentifierCounters.Kind.DECISION_ID),
-                        "the plan counter continues after the copied id"),
+                () -> assertEquals("D-0002", nextDecisionId, "the plan continues after the copied id"),
+                () -> assertEquals(2, planStatus.counters().counter(IdentifierCounters.Kind.DECISION_ID),
+                        "the plan counter counts the copied and the next id"),
                 () -> assertFalse(Files.exists(store.entryDirectory(entryId)), "the entry directory is deleted"));
     }
 }

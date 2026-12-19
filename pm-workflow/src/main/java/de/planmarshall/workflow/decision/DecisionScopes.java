@@ -21,6 +21,7 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.QuestionRecord;
+import de.planmarshall.workflow.chat.ChatRouting;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -49,25 +50,56 @@ import org.jspecify.annotations.Nullable;
 public class DecisionScopes {
 
     /** The chat is disabled because the subject has no planning role: a question the setup raised itself. */
-    public static final String NO_PLANNING_ROLE = "no_planning_role";
+    public static final String NO_PLANNING_ROLE = ChatRouting.DisabledReason.NO_PLANNING_ROLE.wireName();
 
     /** The chat is disabled because the routed role does not exist or is invalid. */
-    public static final String ROLE_UNDEFINED = "role_undefined";
+    public static final String ROLE_UNDEFINED = ChatRouting.DisabledReason.ROLE_UNDEFINED.wireName();
 
     /** The chat is disabled because no configuration of the routed role qualifies. */
-    public static final String ROLE_UNQUALIFIED = "role_unqualified";
+    public static final String ROLE_UNQUALIFIED = ChatRouting.DisabledReason.ROLE_UNQUALIFIED.wireName();
 
     /** The planning role of a plan's subject. */
-    public static final String PLAN_PLANNING_ROLE = "replan";
+    public static final String PLAN_PLANNING_ROLE = ChatRouting.REPLAN;
 
     /** The planning role of an epic's subject. */
-    public static final String EPIC_PLANNING_ROLE = "decompose";
+    public static final String EPIC_PLANNING_ROLE = ChatRouting.DECOMPOSE;
 
-    /** The planning role of a start's entry. */
-    public static final String ENTRY_PLANNING_ROLE = "refine";
+    /** The planning role of a plan's start entry. */
+    public static final String ENTRY_PLANNING_ROLE = ChatRouting.REFINE;
 
     private static final Set<String> INTENT_PHASES = Set.of("phase-3-outline", "phase-4-plan", "phase-5-execute",
             "phase-sanity-check", "phase-6-finalize");
+
+    /** The kind of a start's pending entry, which decides the entry's planning role. */
+    public enum EntryKind {
+
+        /** A plan's entry, whose planning role is {@code refine}. */
+        PLAN(ENTRY_PLANNING_ROLE),
+        /** An epic's entry, whose planning role is {@code decompose}. */
+        EPIC(EPIC_PLANNING_ROLE);
+
+        private final String planningRole;
+
+        EntryKind(String planningRole) {
+            this.planningRole = planningRole;
+        }
+
+        /** @return the planning role of an entry of this kind */
+        public String planningRole() {
+            return planningRole;
+        }
+    }
+
+    /** Whether the routed role exists and qualifies. */
+    public enum RoleState {
+
+        /** The routed role is defined and a configuration of it qualifies. */
+        QUALIFIES,
+        /** The routed role is defined but no configuration of it qualifies. */
+        UNQUALIFIED,
+        /** The routed role does not exist or is invalid. */
+        UNDEFINED
+    }
 
     /**
      * The kind of subject a decision is announced with.
@@ -247,30 +279,40 @@ public class DecisionScopes {
 
         /**
          * The chat offer of a decision of this scope. A decision a worker asked routes to the asking role; a decision
-         * a server raised routes to the subject's planning role, except in the setup, whose workflow-raised question
-         * has no planning role and offers the chat disabled with {@link #NO_PLANNING_ROLE}.
+         * a server raised routes to the subject's planning role (the entry's kind names its role: {@code refine} for a
+         * plan's entry, {@code decompose} for an epic's). The setup's workflow-raised question has no planning role
+         * and offers the chat disabled with {@link #NO_PLANNING_ROLE}.
          *
-         * @param askingRole         the role of the task that asked; {@code null} for a server-raised question
-         * @param routedRoleQualified whether the routed role qualifies; for a worker's question, whether the asking role
-         *                           qualifies
+         * @param askingRole  the role of the task that asked; {@code null} for a server-raised question
+         * @param entryKind   the kind of a pending entry; {@code null} for every other scope and ignored for a
+         *                    worker-asked decision
+         * @param routedRole  whether the routed role exists and qualifies
          * @return the chat offer
+         * @throws IllegalArgumentException if a server-raised entry decision names no entry kind
          */
-        public ChatOffer chat(@Nullable String askingRole, boolean routedRoleQualified) {
-            var role = askingRole != null ? askingRole : planningRole();
+        public ChatOffer chat(@Nullable String askingRole, @Nullable EntryKind entryKind, RoleState routedRole) {
+            Objects.requireNonNull(routedRole, "routedRole");
+            var role = askingRole != null ? askingRole : planningRole(entryKind);
             if (role == null) {
                 return ChatOffer.disabled(NO_PLANNING_ROLE);
             }
-            if (!routedRoleQualified) {
-                return ChatOffer.disabled(ROLE_UNQUALIFIED);
-            }
-            return ChatOffer.offered(role);
+            return switch (routedRole) {
+                case QUALIFIES -> ChatOffer.offered(role);
+                case UNQUALIFIED -> ChatOffer.disabled(ROLE_UNQUALIFIED);
+                case UNDEFINED -> ChatOffer.disabled(ROLE_UNDEFINED);
+            };
         }
 
-        private @Nullable String planningRole() {
+        private @Nullable String planningRole(@Nullable EntryKind entryKind) {
             return switch (kind()) {
                 case PLAN -> PLAN_PLANNING_ROLE;
                 case EPIC -> EPIC_PLANNING_ROLE;
-                case ENTRY -> ENTRY_PLANNING_ROLE;
+                case ENTRY -> {
+                    if (entryKind == null) {
+                        throw new IllegalArgumentException("A server-raised entry decision names its entry kind");
+                    }
+                    yield entryKind.planningRole();
+                }
                 case SETUP -> null;
             };
         }
@@ -347,10 +389,8 @@ public class DecisionScopes {
      */
     public static Scope of(Path base, String projectId, JournalScope scope, @Nullable EntryId entryId) {
         Objects.requireNonNull(base, "base");
+        Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(projectId, "projectId");
-        if (entryId != null) {
-            return entry(base, projectId, entryId);
-        }
-        return new Scope(scope, null, projectId);
+        return new Scope(scope, entryId, projectId);
     }
 }

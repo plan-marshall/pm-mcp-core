@@ -46,11 +46,17 @@ the caller's `ScopeTransaction`, under the lock the transaction holds:
   already holds and writes no `question.answer` line and no amendment (the adjudication and an amendment of source
   `quorum` belong to `PLAN-CL-37`).
 
+This adds two small store capabilities in `pm-core` that the plan's Expected Surface did not list: `DecisionLog` gains
+a batch `append(transaction, List<DecisionRecord>)` so the decided line and its correction are one block of one
+append target, and `QuestionRecord.Decision` carries the `revisits` link the envelope already defines so the answer
+transaction can compare the revisited choice. Both are reported as surface deltas in the landing record.
+
 The scope's decision log allocates from the workspace, plan or epic status counter, or for an entry from the highest
 identifier the entry's log holds plus one; the entry's lines and their identifiers move into the new scope at
 `start.create-scope` through the shipped `PendingEntryCreation` copy. A rolled-back transaction leaves neither the line,
-the correction, the counter change nor the amendment. The quorum channel's `answered` line names the record named by
-the question's `adjudicated` line.
+the correction, the counter change nor the amendment. Every refusal is decided before anything is staged: the
+decision log is read and its refused lines, follow target, revisited decision and plan status for an amendment are
+checked first. A quorum channel's `answered` line names the record of its own part's `adjudicated` line.
 
 == Alternatives Considered
 

@@ -361,19 +361,21 @@ class DecisionAnswerEndpointTest {
     void quorumAnswersThroughTheEndpoint() {
         askTwoParts(true);
         DecisionStore.append(locks, plan, DecisionStore.adjudicated(SET, 1, "D-0007"),
-                DecisionStore.adjudicated(SECOND, 1, "D-0007"));
+                DecisionStore.adjudicated(SECOND, 1, "D-0008"));
         var request = AnswerRequest.builder().scopeId(PLAN).questionId(SET).revision(1)
                 .parts(Map.of(SET, chosen("light"), SECOND, chosen("narrow"))).channel(QuestionChannel.QUORUM)
                 .build();
 
         var outcome = answer(request);
 
-        assertAll("A quorum answer is recorded with its channel and adjudication id",
+        assertAll("Each quorum answered line names its part's adjudication record",
                 () -> assertTrue(outcome.accepted(), "the quorum answer should be accepted"),
                 () -> assertEquals(QuestionChannel.QUORUM, log().read().current(SET).orElseThrow().channel(),
                         "the answered line should carry the quorum channel"),
                 () -> assertEquals("D-0007", log().read().current(SET).orElseThrow().decisionId(),
-                        "the answered line names the adjudication record"));
+                        "the first part names its adjudication record"),
+                () -> assertEquals("D-0008", log().read().current(SECOND).orElseThrow().decisionId(),
+                        "the second part names its own adjudication record"));
     }
 
     @Test
@@ -488,7 +490,9 @@ class DecisionAnswerEndpointTest {
                         "the answered line should say it followed a chat"),
                 () -> assertEquals("chat-0123456789abcdef",
                         log().read().current(SET).orElseThrow().answer().chat().chatId(),
-                        "the answered line should name its chat"));
+                        "the answered line should name its chat"),
+                () -> assertTrue(decisionLog().read().records().getFirst().decider().afterChat(),
+                        "the decision line carries the after_chat flag"));
     }
 
     @Test
@@ -656,7 +660,7 @@ class DecisionAnswerEndpointTest {
                         records.getFirst().decider().answer(), "the decider names how it was answered"),
                 () -> assertEquals(expectedChoice(kind), records.getFirst().choice(),
                         "the choice repeats the answered choice"),
-                () -> assertEquals(false, records.getFirst().decider().afterChat(),
+                () -> assertFalse(records.getFirst().decider().afterChat(),
                         "the after-chat flag is the request's"),
                 () -> assertNull(records.getFirst().follows(),
                         "no adjudication is followed"),
@@ -772,10 +776,12 @@ class DecisionAnswerEndpointTest {
     }
 
     @Test
-    @DisplayName("a rolled-back answer leaves no decision line, no counter and no answered line")
+    @DisplayName("a rolled-back answer leaves no decision line, no counter, no amendment and no answered line")
     void rolledBackAnswerLeavesNothing() {
         DecisionStore.append(locks, plan,
-                DecisionStore.asked(SET, SET, DecisionStore.LANE_PART), DecisionStore.delivered(SET, 1));
+                DecisionStore.asked(SET, SET, DecisionStore.LANE_PART, QuestionClass.CLARIFICATION,
+                        "phase-5-execute", null, true),
+                DecisionStore.delivered(SET, 1));
         var questionBefore = DecisionStore.size(log());
 
         try (var lock = locks.openTransaction()) {
@@ -791,14 +797,77 @@ class DecisionAnswerEndpointTest {
         assertAll("The rollback leaves no decision line and no counter",
                 () -> assertEquals(0, decisionLog().read().records().size(),
                         "the decision log should hold no line"),
-                () -> assertEquals(0, status.counters().counter(IdentifierCounters.Kind
-                        .DECISION_ID), "the decision counter should stay zero"),
+                () -> assertEquals(0, status.counters().counter(IdentifierCounters.Kind.DECISION_ID),
+                        "the decision counter should stay zero"),
+                () -> assertEquals(0, status.counters().counter(IdentifierCounters.Kind.AMENDMENT_ID),
+                        "the amendment counter should stay zero"),
+                () -> assertTrue(status.amendments().isEmpty(), "the status should hold no amendment"),
                 () -> assertEquals(questionBefore, DecisionStore.size(log()),
                         "the question log should not change"));
         assertTrue(answer(request(1, Map.of(SET, chosen("light")))).accepted(),
                 "the next answer is accepted");
         assertEquals("D-0001", decisionLog().read().records().getFirst().decisionId(),
                 "the next answer takes the rolled-back id again");
+    }
+
+    @Test
+    @DisplayName("an absent follow or revisited decision is refused before anything is staged")
+    void decisionLogRefusalsStageNothing() {
+        DecisionStore.append(locks, plan,
+                DecisionStore.asked(SET, SET, DecisionStore.LANE_PART, QuestionClass.CLARIFICATION, null, null, true),
+                DecisionStore.adjudicated(SET, 1, "D-0009"), DecisionStore.delivered(SET, 1));
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(plan.lockKey());
+            var transaction = ScopeTransaction.open(lock, plan, event -> {
+            }, DecisionStore.CLOCK);
+            var outcome = endpoint.answer(endpoint.resolve(PLAN).orElseThrow(), transaction,
+                    request(1, Map.of(SET, chosen("light"))));
+            assertAll("An absent follow target is refused without staging",
+                    () -> assertEquals(Reason.UNREADABLE, outcome.refusal().orElseThrow().reason(),
+                            "the missing follow target is unreadable"),
+                    () -> assertThrows(IllegalStateException.class, transaction::commit,
+                            "a refused answer stages no target"));
+        }
+        DecisionStore.append(locks, plan,
+                DecisionStore.asked(SECOND, SECOND, DecisionStore.LANE_PART, QuestionClass.CLARIFICATION, null,
+                        "D-0009", true),
+                DecisionStore.delivered(SECOND, 1));
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(plan.lockKey());
+            var transaction = ScopeTransaction.open(lock, plan, event -> {
+            }, DecisionStore.CLOCK);
+            var outcome = endpoint.answer(endpoint.resolve(PLAN).orElseThrow(), transaction, AnswerRequest.builder()
+                    .scopeId(PLAN).questionId(SECOND).revision(1).parts(Map.of(SECOND, chosen("light")))
+                    .channel(QuestionChannel.CLI).build());
+            assertAll("An absent revisited decision is refused without staging",
+                    () -> assertEquals(Reason.INVALID_ANSWER, outcome.refusal().orElseThrow().reason(),
+                            "the missing revisited decision is invalid"),
+                    () -> assertThrows(IllegalStateException.class, transaction::commit,
+                            "a refused revisiting answer stages no target"));
+        }
+    }
+
+    @Test
+    @DisplayName("a decision log holding a refused line refuses the answer and stages nothing")
+    void refusedDecisionLogStagesNothing() throws Exception {
+        DecisionStore.append(locks, plan,
+                DecisionStore.asked(SET, SET, DecisionStore.LANE_PART), DecisionStore.delivered(SET, 1));
+        var store = decisionLog().store();
+        Files.createDirectories(store.getParent());
+        Files.writeString(store, "{not a decision record}\n");
+
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(plan.lockKey());
+            var transaction = ScopeTransaction.open(lock, plan, event -> {
+            }, DecisionStore.CLOCK);
+            var outcome = endpoint.answer(endpoint.resolve(PLAN).orElseThrow(), transaction,
+                    request(1, Map.of(SET, chosen("light"))));
+            assertAll("A refused decision log refuses the answer without staging",
+                    () -> assertEquals(Reason.UNREADABLE, outcome.refusal().orElseThrow().reason(),
+                            "the decision log refusal is unreadable"),
+                    () -> assertThrows(IllegalStateException.class, transaction::commit,
+                            "a refused answer stages no target"));
+        }
     }
 
     @Test

@@ -76,7 +76,11 @@ The assembly's compiled unit calls these pure functions from the states the stat
 submits its closed result to `OwnWordsInterpretation.check`, the result of a successful check enters `ReadBack.show`,
 the operator's act calls `ReadBack.act`, a completed answer goes through `DecisionConfirmation.stateAfterAnswer` and
 `DecisionConfirmation.act`, and the assembly appends `OwnWordsInterpretation.decidedLine` in the transaction that ends
-the interpreting task, before the read-back. `NoneFitsAndLater.later()` and `NoneFitsAndLater.workerContinues(...)` answer the
+the interpreting task, before the read-back. The assembly resolves a decision's scope through
+`DecisionScopes.plan`, `.epic`, `.setup` or `.entry`, announces it with `Scope.announcement()`, reads and writes its
+stores through `Scope.questionLog()` and `Scope.decisionLog()`, derives its block with `Scope.blocks(...)`, offers or
+disables its chat with `Scope.chat(...)`, and asks `Scope.changesPlanIntent(asked)` before recording an intent
+amendment. `NoneFitsAndLater.later()` and `NoneFitsAndLater.workerContinues(...)` answer the
 whole-decision links; `WaiverRequestAnswer` is the override wait's answer rule. No class here reads a clock, a store or
 a model request; the caller supplies the instants, the ids and the facts digest.
 

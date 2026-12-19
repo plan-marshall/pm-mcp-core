@@ -138,7 +138,9 @@ public class ReadBack {
      * @param newWords  the new words of an {@code edit}; {@code null} otherwise
      * @param branchKey the option of a {@code choose}; {@code null} otherwise
      * @return the transition the act leads to
-     * @throws IllegalArgumentException if the act lacks its value, the option is not offered, or the result is unclear
+     * @throws IllegalArgumentException if the act lacks its value, the option is not offered, the result is unclear, or
+     *                                  the prompt does not show the result (another reading, an own option outside an
+     *                                  own-option result, or an own option that is not the operator's words)
      */
     public static Transition act(DecisionPart part, Prompt prompt, OwnWordsInterpretation.Result result, Act act,
             @Nullable String newWords, @Nullable String branchKey) {

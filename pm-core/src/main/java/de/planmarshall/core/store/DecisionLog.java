@@ -270,7 +270,8 @@ public final class DecisionLog {
      * @param decisions   the records to append, at least one
      * @return empty if the lines were added to the transaction; the refusal naming the reason otherwise, nothing added
      * @throws IllegalArgumentException if the transaction belongs to another scope, the log is a target of the
-     *                                  transaction already, the list is empty, or a decision is {@code null}
+     *                                  transaction already, or the list is empty
+     * @throws NullPointerException     if a decision in the list is {@code null}
      * @throws IllegalStateException    if the transaction was committed
      * @throws UncheckedIOException     if the log exists and cannot be read
      */

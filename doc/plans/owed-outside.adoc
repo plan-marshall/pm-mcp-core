@@ -1141,9 +1141,9 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
-|The assembly wiring of the decision unit's five classes
-|PLAN-CL-34 deliverable 4 (the PLAN-CL-33 landing, findings F3 and F8)
-|The assembly wires `OwnWordsInterpretation`, `ReadBack`, `DecisionConfirmation`, `NoneFitsAndLater` and `WaiverRequestAnswer` from the states the state catalogue names; the five classes are pure engine logic with no production caller in this repository.
+|The assembly wiring of the decision unit's classes
+|PLAN-CL-34 deliverables 2 to 4 (the PLAN-CL-33 landing, layer 2: the library half has no production caller)
+|The assembly wires `OwnWordsInterpretation`, `ReadBack`, `DecisionConfirmation`, `NoneFitsAndLater`, `WaiverRequestAnswer` and `DecisionScopes` from the states the state catalogue names; they are pure engine logic with no production caller in this repository.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |`decision-engine`
 |===
