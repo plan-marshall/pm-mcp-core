@@ -50,8 +50,7 @@ class TransmissionTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @EnumSource(value = TransmitOutcome.class, names = {"NOT_SENT", "SENT_UNRESOLVED", "SKIPPED_NO_ADDRESS",
-                "PARTIAL"})
+        @EnumSource(value = TransmitOutcome.class, mode = EnumSource.Mode.EXCLUDE, names = {"SENT", "PENDING"})
         @DisplayName("a transmission that did not fully succeed without a reason is refused")
         void reasonMissingOnUnsuccessfulOutcomeIsRefused(TransmitOutcome outcome) {
             var refusal = assertThrows(IllegalArgumentException.class, () -> new Transmission(outcome, null),
