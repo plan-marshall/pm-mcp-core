@@ -415,8 +415,9 @@ public final class ReportJournal {
      * @param channel     the channel the operator marked them in
      * @param deviceId    the paired web device, {@code null} outside the web channel
      * @return the {@code read} event that was appended; empty when every named report was read already
-     * @throws IllegalArgumentException if a named report is not in the journal
-     * @throws IllegalStateException    if the journal holds a line it cannot read
+     * @throws UnknownReportException  if a named report is not in the journal; the exception carries its id
+     * @throws IllegalArgumentException if a report id is {@code null} or the channel is not the contract's
+     * @throws IllegalStateException   if the journal holds a line it cannot read
      */
     public Optional<ReportEvent> markRead(LockTransaction transaction, AuditSink auditSink, List<ReportId> reportIds,
             ReportChannel channel, @Nullable String deviceId) {
@@ -429,8 +430,11 @@ public final class ReportJournal {
         requireReadable(fold);
         var unread = new LinkedHashSet<ReportId>();
         for (var reportId : reportIds) {
+            if (reportId == null) {
+                throw new IllegalArgumentException("A report id is not null");
+            }
             var report = fold.report(reportId)
-                    .orElseThrow(() -> new IllegalArgumentException("The report is not in the journal: " + reportId));
+                    .orElseThrow(() -> new UnknownReportException(reportId));
             if (report.unread()) {
                 unread.add(reportId);
             }

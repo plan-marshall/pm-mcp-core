@@ -18,7 +18,6 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -29,7 +28,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.easymock.Capture;
@@ -77,10 +78,12 @@ class HoldReleasedReportTest {
     private HoldReleasedReport adapter;
     private ReportJournal journal;
     private OperatorPort opening;
+    private Instant clockInstant;
 
     @BeforeEach
     void createAdapter() {
         project = "project-" + CoreGenerators.lowerCaseWords(4, 10).next();
+        clockInstant = Instant.parse("2026-12-19T10:30:00Z");
         LockTransaction transaction = createNiceMock(LockTransaction.class);
         expect(transaction.holds(anyObject())).andReturn(true).anyTimes();
         replay(transaction);
@@ -89,7 +92,7 @@ class HoldReleasedReportTest {
         replay(locks);
         AuditSink auditSink = createNiceMock(AuditSink.class);
         replay(auditSink);
-        journal = new ReportJournal(base);
+        journal = new ReportJournal(base, Clock.fixed(clockInstant, ZoneOffset.UTC));
         opening = createNiceMock(OperatorPort.class);
         replay(opening);
         adapter = new HoldReleasedReport(project, new JournalReportSink(journal, locks, auditSink), opening);
@@ -127,7 +130,13 @@ class HoldReleasedReportTest {
                         "the report comes from the project and the plan"),
                 () -> assertEquals(ReportKind.PLAN_HOLD_RELEASED.subjectKey(), report.subject().key(),
                         "the subject carries the kind's key"),
-                () -> assertNotNull(report.createdAt(), "the report carries the instant it happened"),
+                () -> assertEquals(Map.of("scope_id", hold.scopeId(), "state", hold.state()),
+                        report.subject().args(), "the subject arguments are the scope id and the state"),
+                () -> assertEquals(Map.of("idle_seconds", hold.facts().get("idle_seconds")),
+                        report.body().args(), "the body argument is the idle seconds"),
+                () -> assertEquals(clockInstant, report.createdAt(),
+                        "created_at is the sink-call instant of the journal clock"),
+                () -> assertEquals(clockInstant, report.sentAt(), "sent_at is the journal's append instant"),
                 () -> assertNull(report.detail(), "the kind carries no detail"),
                 () -> assertTrue(report.unread(), "a written report is unread"));
     }

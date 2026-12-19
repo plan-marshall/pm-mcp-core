@@ -884,7 +884,8 @@ owed to the plans that own their transitions.
 One report, the ids named and all shown are one act with another list: `ReportJournal.markRead` appends one `read` event
 with the channel and the device, and only for the reports still unread, so marking a report twice changes nothing and
 appends nothing. A report read on one device is read on every device. An id that is not in the journal is refused with
-its own refusal. Unread reports are never removed by this code.
+`UnknownReportException` carrying that id, while a bad argument is an `IllegalArgumentException` and never that type.
+The cleanup's journaled rewrite is the only act that removes read reports; unread reports are never removed.
 
 === The Journaled Rewrite
 

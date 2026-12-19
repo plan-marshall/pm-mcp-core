@@ -30,7 +30,7 @@ import de.planmarshall.runtime.start.StalledScopeDetector.OperatorPort;
  * <p>
  * One adapter belongs to one project: the port names the hold and its report, never the project, and the detector that
  * announces the hold knows the project it read. The assembly constructs the detector of a project with that project's
- * adapter.
+ * adapter. The report's {@code created_at} is the sink-call instant of the report journal's clock.
  *
  * @since 0.1
  */

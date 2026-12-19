@@ -448,18 +448,38 @@ class ReportJournalTest {
         }
 
         @Test
-        @DisplayName("a report that is not in the journal is refused and nothing is appended")
+        @DisplayName("a report that is not in the journal is refused with its own type carrying the id")
         void unknownReportIsRefused() {
             var written = append();
+            var unknown = ReportId.of(9_999);
 
-            var refusal = assertThrows(IllegalArgumentException.class,
-                    () -> markRead(List.of(ReportId.of(9_999)), ReportChannel.CLI, null),
-                    "a report that is not in the journal is refused");
+            var refusal = assertThrows(UnknownReportException.class,
+                    () -> markRead(List.of(unknown), ReportChannel.CLI, null),
+                    "an unknown report is refused with its own type");
 
             assertAll("the refused read",
+                    () -> assertEquals(unknown, refusal.reportId(), "the refusal carries the unknown report id"),
                     () -> assertTrue(refusal.getMessage().contains("rep-9999"), "the refusal names the report"),
                     () -> assertTrue(journal.fold().report(written.reportId()).orElseThrow().unread(),
                             "nothing was marked read"));
+        }
+
+        @Test
+        @DisplayName("a bad argument is not the unknown report type")
+        void badArgumentIsNotUnknownReport() {
+            append();
+
+            Throwable malformed = assertThrows(IllegalArgumentException.class, () -> ReportId.of(0),
+                    "a malformed report id is refused as an argument");
+            Throwable nullId = assertThrows(IllegalArgumentException.class,
+                    () -> markRead(java.util.Arrays.asList((ReportId) null), ReportChannel.CLI, null),
+                    "a null report id is refused as an argument");
+
+            assertAll("the bad arguments",
+                    () -> assertFalse(malformed instanceof UnknownReportException,
+                            "the malformed id is not the unknown report type"),
+                    () -> assertFalse(nullId instanceof UnknownReportException,
+                            "the null id is not the unknown report type"));
         }
 
         @Test
