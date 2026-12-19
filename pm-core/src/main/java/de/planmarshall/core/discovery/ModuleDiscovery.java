@@ -445,9 +445,9 @@ public final class ModuleDiscovery {
                 var namingReactor = descriptors.get(reactorPath);
                 if (namingReactor != null
                         && reactorOnlyTree(root, namingReactor.file().getParent(), descriptors, readable, reactor,
-                                catalog).isEmpty()
+                        catalog).isEmpty()
                         && isModuleDescriptor(root, namingReactor, entry.getKey(), reactor, descriptors, readable,
-                                catalog, new HashSet<>())) {
+                        catalog, new HashSet<>())) {
                     return true;
                 }
             }
@@ -478,9 +478,9 @@ public final class ModuleDiscovery {
                 var namingReactor = descriptors.get(reactorPath);
                 if (namingReactor != null
                         && reactorOnlyTree(root, namingReactor.file().getParent(), descriptors, readable, reactor,
-                                catalog).isEmpty()
+                        catalog).isEmpty()
                         && isModuleDescriptor(root, namingReactor, buildSystem, reactor, descriptors, readable,
-                                catalog, visiting)) {
+                        catalog, visiting)) {
                     return Optional.empty();
                 }
             }

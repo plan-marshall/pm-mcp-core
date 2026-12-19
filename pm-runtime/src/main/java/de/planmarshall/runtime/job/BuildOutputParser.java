@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.job;
 
+import java.util.Objects;
 import java.util.Optional;
 
 import de.planmarshall.core.build.BuildLogText;
@@ -42,7 +43,7 @@ public final class BuildOutputParser implements SubprocessJobRunner.OutputParser
 
     /** @param records the build-system records the parser reads the job's build system from */
     BuildOutputParser(BuildSystemRecords records) {
-        this.records = java.util.Objects.requireNonNull(records, "records");
+        this.records = Objects.requireNonNull(records, "records");
     }
 
     /**

@@ -49,7 +49,7 @@ import org.jspecify.annotations.Nullable;
  * @param from          where the report came from; {@code report} events only
  * @param subject       the one-line text of the report; {@code report} events only
  * @param body          the longer text of the report; {@code report} events only
- * @param createdAt     the instant the reported thing happened; {@code report} events only
+ * @param createdAt     the sink-call instant the journal stamped the report; {@code report} events only
  * @param sentAt        the instant the journal appended the report, when a client could first read it; {@code report}
  *                      events only
  * @param detail        the local-API path of the report's detail, {@code null} where it has none; {@code report} events

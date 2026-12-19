@@ -359,13 +359,15 @@ link:../pm-core/doc/adr/core-spi/023-the-usage-rows-port-is-the-foundations.adoc
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-10[PM-ARCH-10]
 
-Implementation (of the fourth bullet, the pass of the periodic sweep of the running runtime, with its residue kinds —
-the workspace scope's technical rows, the ended queue task and job records, the daemon and job-private directories,
-the temporary files, and the rotated audit files — its run surface (the listing, the run at once, the counts and the
-disk-use measurement) and the cleanup settings the steps read; the cleanup journal with its records, codec, fold and
-kept list, the operator's decisions and the recurring-waiver count over the audit log; the cleanup of the first three
-bullets is not traced here; and the plan archive the cleanup deletes from: the writer, its recovery and the location by
-id, which answers a deleted plan by its tombstone — the deletion itself is not built here):
+Implementation (the ring and the ring's parts in this repository: the sweep of the periodic pass with its residue
+kinds — the workspace scope's technical rows, the ended queue task and job records, the daemon and job-private
+directories, the temporary files, and the rotated audit files — its run surface (the listing, the run at once, the
+counts and the disk-use measurement) and the cleanup settings the steps read; the cleanup journal with its records,
+codec, fold, kept list, the operator's decisions and the recurring-waiver count over the audit log; the due check
+`CLEANUP_CHECK` and the one `system.cleanup_due` report, the deletion engine with its per-item journal and audit, the
+tombstones of plans and epics, the usage aggregate the deletion keeps, and the journaled rewrite of read reports; the
+plan archive the cleanup deletes from: the writer, its recovery and the location by id, which answers a deleted plan by
+its tombstone; the endpoints, verbs and events of the local API stay owed to the assembly):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PeriodicSweep.java[PeriodicSweep],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PendingEntryRecordsSweep.java[PendingEntryRecordsSweep],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/StoreResidueSweep.java[StoreResidueSweep],
@@ -373,6 +375,11 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/FilesystemResidue
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/SweepRun.java[SweepRun],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/DiskUse.java[DiskUse],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/QuietWindowRetirement.java[QuietWindowRetirement],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupCheck.java[CleanupCheck],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupItemKind.java[CleanupItemKind],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupEngine.java[CleanupEngine],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PlanDeletion.java[PlanDeletion],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/EpicDeletion.java[EpicDeletion],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/CleanupSettings.java[CleanupSettings],
 link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupEvent.java[CleanupEvent],
 link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupEventCodec.java[CleanupEventCodec],
@@ -380,6 +387,11 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupJobId.java[Clean
 link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupJournal.java[CleanupJournal],
 link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupDecisions.java[CleanupDecisions],
 link:../pm-core/src/main/java/de/planmarshall/core/store/RecurringWaivers.java[RecurringWaivers],
+link:../pm-core/src/main/java/de/planmarshall/core/store/UsageAggregateRow.java[UsageAggregateRow],
+link:../pm-core/src/main/java/de/planmarshall/core/store/UsageAggregateRowCodec.java[UsageAggregateRowCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/UsageAggregateRowStore.java[UsageAggregateRowStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ArchiveTombstone.java[ArchiveTombstone],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReportJournal.java[ReportJournal],
 link:../pm-core/src/main/java/de/planmarshall/core/service/AuditEvent.java[AuditEvent],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanArchive.java[PlanArchive],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanArchiveRecovery.java[PlanArchiveRecovery],
@@ -391,29 +403,41 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/StoreResidueSweep
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/FilesystemResidueSweepTest.java[FilesystemResidueSweepTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/SweepRunTest.java[SweepRunTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/DiskUseTest.java[DiskUseTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/CleanupCheckTest.java[CleanupCheckTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/CleanupEngineTest.java[CleanupEngineTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/PlanDeletionTest.java[PlanDeletionTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/EpicDeletionTest.java[EpicDeletionTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/CleanupSettingsTest.java[CleanupSettingsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupEventCodecTest.java[CleanupEventCodecTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupEventSchemaParityTest.java[CleanupEventSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupJournalTest.java[CleanupJournalTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupDecisionsTest.java[CleanupDecisionsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/RecurringWaiversTest.java[RecurringWaiversTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/UsageAggregateRowStoreTest.java[UsageAggregateRowStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/UsageAggregateRowSchemaParityTest.java[UsageAggregateRowSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ArchiveTombstoneSchemaParityTest.java[ArchiveTombstoneSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReportJournalRewriteTest.java[ReportJournalRewriteTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/LockKeyTest.java[LockKeyTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/LockOrderTest.java[LockOrderTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveTest.java[PlanArchiveTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveRecoveryTest.java[PlanArchiveRecoveryTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanLocationTest.java[PlanLocationTest]
 
-Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_the_residue_sweeps_and_the_sweep_run[Runtime Start Developer Guide § The Residue Sweeps and the Sweep Run],
+Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_the_cleanups_due_check_and_deletion[Runtime Start Developer Guide § The Cleanup's Due Check and Deletion],
+link:../pm-runtime/doc/developer/runtime-start.adoc#_the_residue_sweeps_and_the_sweep_run[Runtime Start Developer Guide § The Residue Sweeps and the Sweep Run],
 link:../pm-runtime/doc/developer/runtime-config.adoc#_the_cleanup_settings[Runtime Configuration Developer Guide § The Cleanup Settings],
 link:../pm-core/doc/developer/core-store.adoc#_the_cleanup_journal[Scope Stores Developer Guide § The Cleanup Journal],
+link:../pm-core/doc/developer/core-store.adoc#_the_usage_aggregate[Scope Stores Developer Guide § The Usage Aggregate],
 link:../pm-core/doc/developer/core-store.adoc#_plan_archive[Scope Stores Developer Guide § The Plan Archive],
 link:../pm-core/doc/developer/core-store.adoc#_plan_location[Scope Stores Developer Guide § The Plan Location by Id],
 link:../pm-runtime/doc/adr/runtime-start/016-the-sweep-removes-pending-entry-residue-by-evidence.adoc[ADR runtime-start/016],
 link:../pm-runtime/doc/adr/runtime-start/027-a-retention-step-selects-by-end-evidence-and-age.adoc[ADR runtime-start/027],
 link:../pm-runtime/doc/adr/runtime-start/028-the-sweep-lists-and-applies-one-evidence-pass.adoc[ADR runtime-start/028],
+link:../pm-runtime/doc/adr/runtime-start/033-a-deletion-is-journaled-item-by-item.adoc[ADR runtime-start/033],
 link:../pm-runtime/doc/adr/runtime-config/009-cleanup-settings-resolve-each-value-with-its-source.adoc[ADR runtime-config/009],
 link:../pm-core/doc/adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109],
-link:../pm-core/doc/adr/core-store/115-the-cleanup-journal-is-one-leaf-locked-journal.adoc[ADR core-store/115]
+link:../pm-core/doc/adr/core-store/115-the-cleanup-journal-is-one-leaf-locked-journal.adoc[ADR core-store/115],
+link:../pm-core/doc/adr/core-store/131-the-report-journal-is-rewritten-through-a-journaled-swap.adoc[ADR core-store/131]
 
 [#PM-ARCH-11]
 === PM-ARCH-11: The Operator's Two Clients & Their Contract
@@ -2042,26 +2066,37 @@ strict codec of the shipped schema file, the fifteen kinds with their wire names
 the closed kind of detail each carries and the transition that owns it, the journal with its own leaf lock, its fold, its
 identity above the highest id ever allocated — the `last_report_id` of a `deleted` event included — and the read acts that
 mark reports read for every device of the machine; the writer seam a transition calls after its own transaction
-committed, with the durable intent that carries an owed report to the next start, and the one source that exists at this
-head, `plan.hold_released` for a stall that clears by itself; the endpoints, the list, the routes, the completion report
-and the sources of the other fourteen kinds are not built here):
+committed, with the durable intent that carries an owed report across a stop between the intent write and the journal
+append (the window between the committed transition and the sink call is owed outside to `plan-marshall-mcp`, the
+caller-side durable record and start hook, link:plans/owed-outside.adoc[`owed-outside`]); a caller retrying after a
+failed append gets a second report, the intent's and its own; and the sources that exist at
+this head, `plan.hold_released` for a stall that clears by itself and `system.cleanup_due` from the cleanup's check;
+the journal's journaled rewrite of read reports; the endpoints, the list,
+the routes, the completion report and the sources of the other thirteen kinds are not built here):
 link:../pm-core/src/main/java/de/planmarshall/core/store/ReportEvent.java[ReportEvent],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ReportEventCodec.java[ReportEventCodec],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ReportKind.java[ReportKind],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ReportJournal.java[ReportJournal],
 link:../pm-core/src/main/java/de/planmarshall/core/service/ReportSink.java[ReportSink],
-link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldReleasedReport.java[HoldReleasedReport]
+link:../pm-core/src/main/java/de/planmarshall/core/store/UnknownReportException.java[UnknownReportException],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldReleasedReport.java[HoldReleasedReport],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupCheck.java[CleanupCheck]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ReportEventCodecTest.java[ReportEventCodecTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/ReportEventSchemaParityTest.java[ReportEventSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/ReportKindTest.java[ReportKindTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/ReportJournalTest.java[ReportJournalTest] (the fold and its
 reload, the id after a `deleted` event, two concurrent appends, a torn tail, the owed report written once at the next
-start, the read acts), link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/HoldReleasedReportTest.java[HoldReleasedReportTest]
+append, the window before the sink call that leaves no owed report, the retry that writes two reports, the read acts,
+the unknown report's own refusal),
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReportJournalRewriteTest.java[ReportJournalRewriteTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/HoldReleasedReportTest.java[HoldReleasedReportTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/CleanupCheckTest.java[CleanupCheckTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_report_journal[Scope Stores Developer Guide § The Report
 Journal], link:../pm-runtime/doc/developer/runtime-start.adoc#_the_released_holds_report[Runtime Start Developer Guide § The
-Released Hold's Report], link:../pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc[ADR core-store/110]
+Released Hold's Report], link:../pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc[ADR core-store/110],
+link:../pm-core/doc/adr/core-store/131-the-report-journal-is-rewritten-through-a-journaled-swap.adoc[ADR core-store/131]
 
 Implementation (the read side of the journal and the completion report, PLAN-CL-21: the unread list newest first and
 grouped by project, epic and plan with its count, the paged list of every state by cursor, marking one report, the ids

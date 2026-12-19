@@ -23,7 +23,8 @@ This guide covers the stores of a scope that `pm-core` adds on top of the store 
   `runtime.audit` of `pm-runtime`
   (link:../../../pm-runtime/doc/developer/runtime-audit.adoc[Audit Trail (`runtime.audit`)]);
 * the report journal `state/reports.jsonl` of the machine scope, with its leaf lock, its fold, its identity and the
-  durable intent that carries a report a committed transition still owes (<<_the_report_journal>>);
+  durable intent that carries a report owed by a stop between its intent write and the journal append
+  (<<_the_report_journal>>);
 * the cleanup journal `state/cleanup.jsonl` of the machine scope, its records, codec, id allocation, fold, decisions and
   kept list, and the recurring-waiver count over the audit log (<<_the_cleanup_journal>>);
 * the job record `jobs/<job_id>.json` of a project, of the machine scope and of an onboarding entry, its identifier and
@@ -838,8 +839,9 @@ The reports to the operator are records of the machine scope in one append-only 
 `state/reports.jsonl.lock` beside it, as the audit log's). A report is a `ReportEvent` of the three events the
 schema file `report-event.schema.json` declares, which the strict `ReportEventCodec` writes and reads: `report` (a
 report sent), `read` (reports marked read, for every device of the machine) and `deleted` (read reports the cleanup
-deleted). A report's state, unread or read, is the fold of its events; the journal is never rewritten, and the one
-journaled rewrite of read reports is the cleanup's (PLAN-CL-31).
+deleted). A report's state, unread or read, is the fold of its events; the journal is appended by every report and read
+act, and the one rewrite of the journal is the cleanup's journaled swap of read reports
+(link:../adr/core-store/131-the-report-journal-is-rewritten-through-a-journaled-swap.adoc[ADR core-store/131]).
 
 The kinds are the closed catalogue of `ReportKind`, the fifteen kinds with their wire names. The subject and the
 body are message keys and arguments, never text of their own: the subject key is `report.subject.` and the body key
@@ -857,14 +859,18 @@ carry.
 
 === The Owed Report
 
-A transition that committed owes its report, and a stop before the journal holds it must not lose it. The writer writes
-the complete `report` event — its id and `sent_at` included — into the intent file beside the journal
+The durable window this repository covers is a stop between the intent write and the journal append. The writer writes
+the complete `report` event — the id it allocated included — into the intent file beside the journal
 (`state/reports.jsonl.report-intent`, `ReportIntentFile`) by one atomic rename under the leaf lock, appends the
 journal, and removes the intent only after the append. A stop leaves the intent, and `ReportJournal.recoverOwed` — which
 every append runs first — writes the owed reports once; the fold keeps one report per id, and a report the journal
-already holds is not written again, so a repeated recovery changes nothing. `created_at` stays the instant the thing
-happened; `sent_at` is the instant the journal appended the report, so a report written at the next start after a stop
-carries the later `sent_at`.
+already holds is not written again. `created_at` is the sink-call instant (the journal's clock at the append); `sent_at`
+is the instant the journal appended the report, so a report recovered after a stop carries the later `sent_at`. A stop
+between the committed transition and the sink call writes no intent; the caller-side durable release record and the
+start hook that calls `recoverOwed` are owed outside to `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`). A caller
+that hands a report over again after a failed append gets a second report: the retry recovers the report the intent
+still holds under its id and then allocates a new id for its own report, and the fold keeps both. `ReportJournalTest`
+pins the window and the retry.
 
 === The Writer Seam
 
@@ -881,7 +887,21 @@ owed to the plans that own their transitions.
 One report, the ids named and all shown are one act with another list: `ReportJournal.markRead` appends one `read` event
 with the channel and the device, and only for the reports still unread, so marking a report twice changes nothing and
 appends nothing. A report read on one device is read on every device. An id that is not in the journal is refused with
-its own refusal. Unread reports are never removed by this code.
+`UnknownReportException` carrying that id, while a bad argument is an `IllegalArgumentException` and never that type.
+The cleanup's journaled rewrite is the only act that removes read reports; unread reports are never removed.
+
+=== The Journaled Rewrite
+
+The cleanup removes read reports through `ReportJournal.removeRead`: under the journal's leaf lock it writes the
+surviving events — the reports not removed, the read events filtered to the surviving ids — and one `deleted` event at
+the end carrying the cleanup job id, the removed ids and `last_report_id` as the highest id the journal ever carried,
+to `state/reports.jsonl.rewrite`, forces it to disk, writes the marker `state/reports.jsonl.rewrite-journal`, replaces
+the journal by one atomic rename, forces the directory and removes the marker. An unread report is never removed; a
+requested id that is absent or still unread is skipped, and no rewrite happens when nothing remains to remove.
+`ReportJournal.recoverRewrite` completes a marked rewrite whose new file is still there, removes a marker whose new
+file has already been moved into place, and discards a new file that has no marker; `append`, `markRead` and
+`removeRead` run it first, and the start hook that also calls `recoverOwed` is owed outside to `plan-marshall-mcp`
+(`doc/plans/owed-outside.adoc`).
 
 === Invariants
 
@@ -891,7 +911,8 @@ its own refusal. Unread reports are never removed by this code.
 * The fold is the state of the journal: it never guesses. A line the codec refuses is named with its number while the
   other lines stay readable, and a torn tail is repaired by the next append.
 * A report written from the intent keeps the id and `created_at` its intent carries; the append stamps `at` and
-  `sent_at` with its own instant, and a report the journal already holds is not written again.
+  `sent_at` with its own instant, and a report the journal already holds is not written again. A retry after a failed
+  append writes the intent's report and then a new report of its own.
 
 === Failure Modes
 
@@ -907,25 +928,39 @@ read act is refused until the operator repairs the line, because the journal all
 not establish.
 
 |A stop between the intent and the append
-|The intent stays, and the next append or `recoverOwed` writes the owed report once, with the later `sent_at`; a
-report the journal already holds is not written again.
+|The intent stays, and the next append or read act or `recoverOwed` writes the owed report once, with the later
+`sent_at`; a report the journal already holds is not written again.
+
+|A stop between the committed transition and the sink call
+|No intent is written and the report is lost; the window is owed outside to `plan-marshall-mcp` (caller-side durable
+record and start hook).
+
+|A caller's retry after a failed append
+|The retry recovers the intent's report and appends its own new report; two reports result and the fold keeps both.
 
 |A torn tail
 |A read taken meanwhile sees the complete lines only; the next append cuts the tail and writes the record of the
 repair.
 
 |A read act naming a report that is not in the journal
-|`IllegalArgumentException` naming the report; nothing is appended.
+|`UnknownReportException` carrying the report id; nothing is appended. A bad argument is an `IllegalArgumentException`
+and never the unknown-report type.
 
 |An intent line that is no `report` event
 |`StoreRefusal` naming the intent; nothing is appended, and the intent stays for the operator.
+
+|A stop at any step of the journaled rewrite
+|The next `recoverRewrite` completes the marked swap or discards an incomplete new file; the journal holds the old or
+the new events, never a partial file, and no report is lost.
 |===
 
 Tested by `ReportEventCodecTest` and `ReportEventSchemaParityTest` (the three events, the refusals, the members and the
 required lists against the schema file), `ReportKindTest` (the catalogue against the schema's `kind` enumeration, the
 subject keys, the detail kinds), `ReportJournalTest` (the fold, the reload, the id after a `deleted` event, two
-concurrent appends, a torn tail, the owed report and its idempotence, the read acts) and `HoldReleasedReportTest` (the
-one source, its origin, and the owed report written once at the next start).
+concurrent appends, a torn tail, the owed report and its idempotence, the read acts, the unknown report's own refusal),
+`ReportJournalRewriteTest` (the removal of read reports, the id after `last_report_id`, the three crash states of the
+rewrite and the waiting append) and `HoldReleasedReportTest` (the one source, its origin, the clock of `created_at`,
+the argument maps and the owed report written once by the next report act).
 
 [#_the_cleanup_journal]
 == The Cleanup Journal
@@ -1008,6 +1043,58 @@ reload, the state, the counts and size, the kept list, two concurrent appends, t
 (the three acts, the first decision, the kept list and release, the population input, the unknown job),
 `RecurringWaiversTest` (the recurring gate, the window, the rotated files, the count across a store deletion) and
 `LockKeyTest` and `LockOrderTest` (the leaf key and its place in the lock order).
+
+[#_the_usage_aggregate]
+== The Usage Aggregate
+_Requirement: link:{docs}/Requirements.adoc#PM-ARCH-10[PM-ARCH-10]_
+
+The machine's usage aggregate `<PM_MCP_BASE>/state/usage-aggregate.jsonl` is one append-only journal of the machine scope
+with its own leaf lock (`LockKey.usageAggregate`, the OS lock on the state sidecar). Before the cleanup removes an
+archived plan's or an archived epic's metrics rows, what the metrics rows used is added to it, one row per UTC day,
+project, model and role, in tokens with their coverage (Store Schemas § Machine Stores, Usage aggregate). The rows
+survive the deletion so the models' windows keep counting the deleted work.
+
+`UsageAggregateRow` is one row, with the strict codec `UsageAggregateRowCodec` and the schema file
+`usage-aggregate.schema.json`: `format_version` 1, `day`, `project_id`, `model`, `role`, `calls`, `tokens_in`,
+`tokens_out`, `total_tokens` (integers or `unmeasured`), `tasks`, `tasks_unmeasured`, `total_is_floor`, `added_at` and
+exactly one of `plan_id` and `epic_id`. A row with both identifiers or neither is refused naming both members.
+`UsageAggregateRow.fromMetrics` groups the task rows of a plan's or epic's `metrics.json` by day, model and role and
+keeps the measured figures, the unmeasured task count and the floor marker. `UsageAggregateRowStore` appends rows in a
+transaction holding the leaf lock, folds the journal for its raw rows, and implements the `UsageRows` port of
+`core.spi` (`rows()` answers the stored figures for the models' windows). The rows are not the never-persisted
+`UsageAggregate` of a scope's metrics rows.
+
+=== Invariants
+
+* A row names exactly one of `plan_id` and `epic_id`; both or neither is refused naming both members.
+* A token figure that is unmeasured stays `unmeasured`, never `0`; `total_is_floor` is true exactly while
+  `tasks_unmeasured` is above zero.
+* The aggregate rows of a plan or an epic are written before its first file is removed and are not written again when
+  rows of the same scope are already stored, so a cut between the aggregate and the deletion leaves the item deletable
+  without changing the figures.
+
+=== Failure Modes
+
+|===
+|Failure |Effect
+
+|An append without the leaf lock
+|`InternalFaultException`; nothing is written.
+
+|A line the codec refuses
+|The read refuses naming the file; an unreadable store is never an empty one.
+
+|A row with both or neither of `plan_id` and `epic_id`
+|`IllegalArgumentException` naming both members; the row is not built or written.
+
+|A metrics store that cannot be read before a deletion
+|The deletion fails as `delete_failed` with `store_refusal`; no file of the plan or epic is removed.
+|===
+
+Tested by `UsageAggregateRowStoreTest` (the plan and epic rows, the both-or-neither refusal, the figures equal before
+and after a reload, the port rows), `UsageAggregateRowSchemaParityTest` (the members, pattern, bounds and validation of
+both rows) and `PlanDeletionTest` / `EpicDeletionTest` (the aggregate before the first file, the resumable cut and the
+figures across the deletion and a restart).
 
 [#_job_records]
 == Job Records
@@ -1711,6 +1798,12 @@ owes keeps the journal as the intent of those records, and it must stay under `p
 the writer. It answers `Done(archived)` or `Faulted(archived, faults)`. A plan present under both directories, an ended
 plan whose transaction journal is still open, and a plan whose status cannot be read, is a fault naming its id; it is
 never arbitrated. A plan that is not ended stays.
+`ArchiveTombstone`:: The tombstone `deleted.json` the cleanup leaves in `archive/<plan_id>/` or `epics/<epic_id>/`
+when it deletes the entry: `format_version` 1, exactly one of `plan_id` and `epic_id`, the title, the plan's outcome or
+the epic's terminal reason, `ended_at`, `deleted_at` and the cleanup `job_id`. The strict reader/writer and the schema
+file `archive-tombstone.schema.json` refuse both or neither id and the other kind's member; `PlanLocation` answers a
+plan's tombstone as `Deleted`, the archive writer refuses to move over one, and `ReportLinks` reads its `deleted_at` for
+the report detail's deleted date.
 
 Candidates come from positive evidence only: a directory of `plans/` whose name is an identifier that is not the
 pending-entry form (`ent-` and hex digits). The status decides whether the plan is ended; a directory without one is
@@ -1770,8 +1863,8 @@ Resolution): a plan has exactly one directory, so the answer is one of four in t
 
 |`Live(directory)` |`plans/<plan_id>/mcp/status.json` exists and is readable
 |`Archived(directory)` |`archive/<plan_id>/` holds the archived status; the archive is read only for its callers
-|`Deleted(tombstone)` |the archive entry holds only `deleted.json`; the id stays taken, and the tombstone's date is the
-tombstone's own until PLAN-CL-31 fixes its schema, so the caller reads it
+|`Deleted(tombstone)` |the archive entry holds only `deleted.json`; the id stays taken, and the tombstone's date is
+the `deleted_at` of its `ArchiveTombstone`
 |`Absent()` |neither directory exists: the error code `scope_not_found`
 |===
 

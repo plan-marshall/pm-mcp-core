@@ -380,7 +380,7 @@ final class RuntimeChildProcess {
                 List.of(new PendingEntryRecordsSweep(base, lockManager, _ -> {
                     markers.println(inside(SWEEP));
                     awaitKill();
-                }, Clock.systemUTC())), Clock.systemUTC()).runOnce(Instant.now());
+                }, Clock.systemUTC())), Clock.systemUTC(), new DiskUse(base, Clock.systemUTC())).runOnce(Instant.now());
         throw new IllegalStateException("the sweep ended although its sink blocks");
     }
 

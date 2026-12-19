@@ -1,0 +1,64 @@
+= ADR 033: A Deletion Is Journaled Item by Item
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+The cleanup's check forms one job of due work history (`CleanupCheck`), the operator decides it delete, and the deletion
+engine deletes the checked items one by one, each in a transaction of its scope with its journal event and its
+`cleanup_deleted` audit record (Timeouts &amp; Budgets § One Cleanup; Store Schemas § Cleanup Journal and § Audit Log).
+A stop or crash can cut a deletion between two items or inside one; an item can also stop being due before its turn
+comes; and an archived plan's or epic's token figures must survive the deletion and never go down.
+
+== Decision
+
+`CleanupEngine` reads the fold of the cleanup journal and processes every job in the state `deleting` item by item.
+For each pending item it opens a transaction, acquires the item's scope lock (the plan, epic, workspace or queue lock
+the item belongs to) and the cleanup journal's leaf lock, re-reads the fold under those locks, and deletes only when the
+job is still `deleting` and the item still lacks a `deleted` or `delete_failed` event. The journal event is appended
+for each item; an item no longer due when its turn comes is skipped as `deleted` with the reason `no_longer_due`; a
+failure is recorded as `delete_failed` with its reason and the next item is processed; a removed item also hands one
+`cleanup_deleted` audit record over.
+
+An archived plan's or epic's usage aggregate rows are written before the first file is removed, in a nested transaction
+holding the scope lock and the usage aggregate's leaf lock (the two leaf locks are never held in one transaction), and
+existing rows of the same plan or epic are not written again, so a cut between the aggregate and the deletion leaves
+the item deletable without changing the figures. The archive directory is replaced by the tombstone last, so a cut
+midway leaves the item pending and resumable.
+
+The due check `CLEANUP_CHECK` is the last sweep step; it computes the due items in the first pass after the start and the
+first pass of each new UTC day, blocks no job while one is open, postponed or deleting, and writes one
+`system.cleanup_due` report per formed job. The read reports are removed through `ReportJournal.removeRead`'s journaled
+rewrite, and an unread report is never removed.
+
+== Alternatives Considered
+
+* *Deleting a whole job's items in one transaction.* Refused: a failure of one item would stop the job and a plan's lock
+  would be held across the whole job.
+* *Recording the deletion before the file removal.* Refused: a stop between the event and the removal would lose the
+  item from the next job while its files remain.
+* *Deleting the plan directory without a tombstone.* Refused: the id would become free and the report detail would
+  resolve to an absent plan.
+
+== Consequences
+
+* Every item is deleted at most once and a resume after a stop processes only the remaining items.
+* The aggregate rows and the tombstone exist before the plan's or epic's files go; the id stays taken and the report
+  detail resolves to the deletion's date.
+* `CleanupCheckTest`, `CleanupEngineTest`, `PlanDeletionTest`, `EpicDeletionTest` and `ReportJournalRewriteTest` pin the
+  behaviour.
+
+== Source
+
+* Work package link:../../../../doc/plans/cleanup.adoc[`cleanup`]
+* link:../../../../doc/specification/timeouts/03-retention-harness-config.adoc#cleanup[Timeouts &amp; Budgets § One Cleanup]
+* link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#cleanup-journal[Store Schemas § Cleanup Journal]
+* `pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupCheck.java`,
+  `CleanupEngine.java`, `PlanDeletion.java`, `EpicDeletion.java`

@@ -21,7 +21,7 @@ The specification sections named are the single statement of what each task buil
 
 Left out: the pending entry records by age (link:start-source-intake.adoc[`start-source-intake`]); the report journal and its kind (link:operator-reports.adoc[`operator-reports`]); the system view's figures (link:runtime-metrics.adoc[`runtime-metrics`]); the machine's settings and the project's (link:project-onboarding-unit.adoc[`project-onboarding-unit`]); the audit trail and the entity addressing (`audit-trail`, `entity-addressing`, done).
 
-Remaining after PLAN-CL-30: the cleanup's check (task 3), its deletion per kind (task 6) and the endpoints, verbs and events (task 8). The cache kinds of the filesystem residue are not built and are owed to a follow-up plan of the closure epic.
+Remaining after PLAN-CL-30 and PLAN-CL-31: the endpoints, verbs and events (the last task of the list above; owed outside to `plan-marshall-mcp` and `pm-mcp-clients`). The cache kinds of the filesystem residue are not built; they are recorded as unowned in link:owed-outside.adoc#_unowned[`owed-outside` § Unowned] until the operator names the plan that carries them.
 
 == Trace
 

@@ -28,6 +28,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.runtime.log.RuntimeLogMessages.ERROR;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.metrics.MachineStoreSize;
 
 /**
  * The periodic sweep of the runtime over the enrolled projects
@@ -35,7 +36,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * ticks at half the heartbeat threshold, stamps its heartbeat on the scheduled thread at every tick (a sweep built
  * without a registry stamps nothing), and, once the period has passed since the last run, runs each {@link SweepStep}
  * for each project of {@link EnrolledProjects}, with
- * the instant of the run as the first argument of the step ({@link PendingEntryRecordsSweep}). The period is the
+ * the instant of the run as the first argument of the step ({@link PendingEntryRecordsSweep}), and measures the machine
+ * store once through {@link MachineStoreSize} on every pass. The period is the
  * heartbeat threshold times the sweep multiple, both values of the module's {@code self-watch.properties}
  * ({@link RuntimeSelfWatch#SWEEP_PERIOD}), so one number controls the heartbeat and the sweep; the first run is one
  * period after the start. Nothing is removed by time: a step's evidence decides, never an age.
@@ -65,6 +67,7 @@ public final class PeriodicSweep {
     private final Clock clock;
     private final Ticker awake;
     private final @Nullable RuntimeSelfWatch selfWatch;
+    private final MachineStoreSize diskUse;
     private @Nullable ScheduledFuture<?> schedule;
     private final AtomicReference<@Nullable Heartbeat> heartbeat = new AtomicReference<>();
     private long lastRunNanos;
@@ -85,9 +88,11 @@ public final class PeriodicSweep {
      *                  {@link ProjectRecovery#isRecovered(String)}
      * @param steps     the sweep steps, run in this order
      * @param clock     the clock of a scheduled run
+     * @param diskUse   the port that measures the machine store on every pass
      */
-    public PeriodicSweep(EnrolledProjects enrolled, Predicate<String> recovered, List<SweepStep> steps, Clock clock) {
-        this(enrolled, recovered, steps, clock, new Ticker(), null);
+    public PeriodicSweep(EnrolledProjects enrolled, Predicate<String> recovered, List<SweepStep> steps, Clock clock,
+            MachineStoreSize diskUse) {
+        this(enrolled, recovered, steps, clock, new Ticker(), null, diskUse);
     }
 
     /**
@@ -97,20 +102,23 @@ public final class PeriodicSweep {
      * @param steps     the sweep steps, run in this order
      * @param clock     the clock of a scheduled run
      * @param selfWatch the registry whose heartbeat the sweep stamps and whose awake clock it reads
+     * @param diskUse   the port that measures the machine store on every pass
      */
     public PeriodicSweep(EnrolledProjects enrolled, Predicate<String> recovered, List<SweepStep> steps, Clock clock,
-            RuntimeSelfWatch selfWatch) {
-        this(enrolled, recovered, steps, clock, Objects.requireNonNull(selfWatch, "selfWatch").ticker(), selfWatch);
+            RuntimeSelfWatch selfWatch, MachineStoreSize diskUse) {
+        this(enrolled, recovered, steps, clock, Objects.requireNonNull(selfWatch, "selfWatch").ticker(), selfWatch,
+                diskUse);
     }
 
     private PeriodicSweep(EnrolledProjects enrolled, Predicate<String> recovered, List<SweepStep> steps, Clock clock,
-            Ticker awake, @Nullable RuntimeSelfWatch selfWatch) {
+            Ticker awake, @Nullable RuntimeSelfWatch selfWatch, MachineStoreSize diskUse) {
         this.enrolled = Objects.requireNonNull(enrolled, "enrolled");
         this.recovered = Objects.requireNonNull(recovered, "recovered");
         this.steps = List.copyOf(steps);
         this.clock = Objects.requireNonNull(clock, "clock");
         this.awake = Objects.requireNonNull(awake, "awake");
         this.selfWatch = selfWatch;
+        this.diskUse = Objects.requireNonNull(diskUse, "diskUse");
     }
 
     /**
@@ -221,8 +229,41 @@ public final class PeriodicSweep {
                 failed++;
             }
         }
+        if (!sweepMachineSteps(now, refreshHeartbeat)) {
+            failed++;
+        }
+        if (refreshHeartbeat) {
+            touchHeartbeat();
+        }
+        diskUse.measure();
         LOGGER.info(INFO.PERIODIC_SWEEP_FINISHED, swept, skipped, failed);
         return new Summary(swept, skipped, failed);
+    }
+
+    private boolean sweepMachineSteps(Instant at, boolean refreshHeartbeat) {
+        var clean = true;
+        for (var step : steps) {
+            if (step.name() != SweepStep.Name.CLEANUP_CHECK) {
+                continue;
+            }
+            if (refreshHeartbeat) {
+                touchHeartbeat();
+            }
+            var outcome = execute(step, "machine", at);
+            if (outcome instanceof RecoveryStep.Outcome.Failed(var reason)) {
+                LOGGER.warn(WARN.PERIODIC_SWEEP_STEP_FAILED, "machine", step.name(), reason);
+                clean = false;
+            }
+        }
+        return clean;
+    }
+
+    private static RecoveryStep.Outcome execute(SweepStep step, String projectId, Instant at) {
+        // The step runs on the calling thread; whatever it throws, a store refusal, an I/O failure or a broken
+        // contract, reaches the future's handler and becomes a failed outcome of this step alone
+        return CompletableFuture.supplyAsync(() -> step.run(projectId, at), Runnable::run)
+                .exceptionally(thrown -> new RecoveryStep.Outcome.Failed("the step threw " + cause(thrown)))
+                .join();
     }
 
     /**
@@ -240,15 +281,13 @@ public final class PeriodicSweep {
     private boolean sweep(String projectId, Instant at, boolean refreshHeartbeat) {
         var clean = true;
         for (var step : steps) {
+            if (step.name() == SweepStep.Name.CLEANUP_CHECK) {
+                continue;
+            }
             if (refreshHeartbeat) {
                 touchHeartbeat();
             }
-            // The step runs on the calling thread; whatever it throws, a store refusal, an I/O failure or a broken
-            // contract, reaches the future's handler and becomes a failed outcome of this step alone
-            RecoveryStep.Outcome outcome = CompletableFuture
-                    .supplyAsync(() -> step.run(projectId, at), Runnable::run)
-                    .exceptionally(thrown -> new RecoveryStep.Outcome.Failed("the step threw " + cause(thrown)))
-                    .join();
+            var outcome = execute(step, projectId, at);
             if (outcome instanceof RecoveryStep.Outcome.Failed(var reason)) {
                 LOGGER.warn(WARN.PERIODIC_SWEEP_STEP_FAILED, projectId, step.name(), reason);
                 clean = false;

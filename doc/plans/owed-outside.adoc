@@ -1195,6 +1195,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
+|The owed report's caller-side durable record and start hook
+|PLAN-CL-31 (deliverable 6; restored claim window)
+|The caller-side durable release record for a stop between the committed transition (or the stall that clears) and the sink call, and the runtime start entry point that calls `ReportJournal.recoverOwed` and `ReportJournal.recoverRewrite`; the report journal covers only a stop between the intent write and the journal append, and the next report-journal act recovers a rewrite before the start hook exists.
+|`plan-marshall-mcp` (the assembly, runtime start hook)
+|`operator-reports`
+
+|The periodic sweep's machine-store port wiring
+|PLAN-CL-31 (deliverable 8)
+|The assembly passes the `MachineStoreSize` port (`new DiskUse(base, clock)`) to `PeriodicSweep`'s constructor that carries the registry (six arguments: enrolled, recovered, steps, clock, selfWatch, diskUse); this supersedes the five-argument registry note of the self-watch wiring row above. The sweep calls `measure()` once on every periodic pass, and the assembly still reads `last()` into the metrics registry through `MetricsRecorder.recordMachineStoreSize`.
+|`plan-marshall-mcp` (the assembly, runtime start wiring)
+|`cleanup`
+
 |The filing caller of `SecurityCalibration.calibrate`
 |PLAN-CL-58 deliverable 1 and PLAN-CL-96 deliverable 6(a)
 |The assembly's filing route calls `SecurityCalibration.calibrate` with the finding's security facts (including `reproduced_test` and the cited job's failed tests) and the build jobs of the plan's run, so the calibrated severity and evidence level are written at filing; nothing in this repository calls it.
@@ -1587,6 +1599,12 @@ Items whose recipient repository has no package for them. The operator names the
 |Pointer row: the enrolment's egress members (`egress_hosts`, `build_network`, `build_credential_files`) are staged PLAN-CL-73 deliverable 1, not unowned; evidence `PLAN-CL-73-build-egress-and-read-set.md` deliverable 1.
 |this repository (`PLAN-CL-73` deliverable 1)
 |`project-onboarding-unit`
+
+|The cache kinds of the filesystem residue
+|PLAN-CL-31 deliverable 8 (leftover of PLAN-CL-29 and PLAN-CL-30)
+|The periodic sweep's filesystem residue removes the daemon store directories, the job-private directories and the disposable temporary files of `.marshall/local/temp/`; the cache kinds the specification names (`01-startup-recovery-drain.adoc` § Periodic Sweep, `13-leases-integrity-testing.adoc` § Evidence-Based Removal Sweeps: "temporary files and caches") are not built and no staged plan owns them. `FilesystemResidueSweep.java`, `SweepStep.FILESYSTEM_RESIDUE`, ADR `runtime-start/027`, the `runtime.start` developer guide and `doc/plans/cleanup.adoc` name this row.
+|this repository (`pm-runtime`, `runtime.start`), `unowned` until the operator or orchestrator names the plan that carries them
+|`cleanup`
 |===
 
 == Not in this register
