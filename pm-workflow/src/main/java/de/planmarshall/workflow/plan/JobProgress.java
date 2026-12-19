@@ -48,8 +48,8 @@ public final class JobProgress {
      */
     @Builder
     public record Job(String jobId, JobRecord.Status status, String state, Instant startedAt,
-            @Nullable Instant endedAt, long elapsedMs, long budgetSeconds, long budgetMs, long remainingMs,
-            boolean finished) {
+    @Nullable Instant endedAt, long elapsedMs, long budgetSeconds, long budgetMs, long remainingMs,
+    boolean finished) {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}
@@ -79,7 +79,7 @@ public final class JobProgress {
      */
     @Builder
     public record CiWait(String stateId, Instant since, Duration expectedDuration, long elapsedMs, long expectedMs,
-            boolean overdue) {
+    boolean overdue) {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}

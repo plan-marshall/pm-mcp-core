@@ -49,7 +49,7 @@ public interface StepFirings {
      */
     @Builder
     public record StepFiring(String stepId, Instant firedAt, String outcome, @Nullable String jobId,
-            long loopBackIteration, List<String> queueTaskIds) {
+    long loopBackIteration, List<String> queueTaskIds) {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}

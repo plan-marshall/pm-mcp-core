@@ -15,8 +15,10 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -139,7 +141,7 @@ class PlanProcessStatesUnitLevelTest {
                 () -> assertEquals(ProcessNode.UnitLevel.PROJECT, overriddenNode.unitLevel(),
                         "a project override names the project level"),
                 () -> assertEquals(List.of("project", "machine", "compiled"),
-                        java.util.Arrays.stream(ProcessNode.UnitLevel.values()).map(ProcessNode.UnitLevel::wireName)
+                        Arrays.stream(ProcessNode.UnitLevel.values()).map(ProcessNode.UnitLevel::wireName)
                                 .toList(), "the level wire names are the closed set"));
     }
 }

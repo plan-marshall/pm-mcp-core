@@ -11,6 +11,7 @@ package de.planmarshall.workflow.engine;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -86,7 +87,7 @@ public final class WaitSlices {
         if (slices.isEmpty()) {
             return List.of();
         }
-        var rows = new java.util.ArrayList<WaitRow>(slices.size());
+        var rows = new ArrayList<WaitRow>(slices.size());
         for (var slice : slices) {
             rows.add(WaitRow.builder()
                     .phase(phase)

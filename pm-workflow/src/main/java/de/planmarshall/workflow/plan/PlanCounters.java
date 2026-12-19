@@ -19,6 +19,7 @@ import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.store.RetryCounters;
+import de.planmarshall.core.store.StrictJson;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.engine.LoopBackBudget;
@@ -57,7 +58,7 @@ public record PlanCounters(List<Counter> counters) {
      */
     @Builder
     public record Counter(String name, long value, @Nullable Long cap, @Nullable String capSource,
-            @Nullable String uncappedReason) {
+    @Nullable String uncappedReason) {
 
         /**
          * @throws NullPointerException     if the name is {@code null}
@@ -92,7 +93,7 @@ public record PlanCounters(List<Counter> counters) {
      * @param name a counter name
      * @return the counter of that name; empty when this plan has none
      */
-    public java.util.Optional<Counter> counter(String name) {
+    public Optional<Counter> counter(String name) {
         Objects.requireNonNull(name, "name");
         return counters.stream().filter(counter -> counter.name().equals(name)).findFirst();
     }
@@ -194,7 +195,7 @@ public record PlanCounters(List<Counter> counters) {
         if (raw == null || raw.isBlank()) {
             return 0L;
         }
-        try (JsonParser parser = de.planmarshall.core.store.StrictJson.factory().createParser(raw)) {
+        try (JsonParser parser = StrictJson.factory().createParser(raw)) {
             if (parser.nextToken() != JsonToken.START_ARRAY) {
                 return 0L;
             }

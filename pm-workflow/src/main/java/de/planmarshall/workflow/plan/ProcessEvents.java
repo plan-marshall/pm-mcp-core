@@ -10,7 +10,9 @@
 package de.planmarshall.workflow.plan;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,9 +20,11 @@ import java.util.Objects;
 import java.util.Optional;
 
 import de.planmarshall.core.config.MetricsEventInterval;
+import de.planmarshall.core.spi.OutcomeClass;
 import de.planmarshall.core.store.Firing;
 import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -122,9 +126,9 @@ public final class ProcessEvents {
      */
     @Builder
     public record Event(Name name, @Nullable String nodeId, @Nullable String state, @Nullable String outcome,
-            @Nullable String reason, @Nullable String activity, @Nullable String previousActivity,
-            @Nullable Integer instanceVersion, @Nullable String stepId, @Nullable Integer firing,
-            @Nullable PlanTokens tokens, @Nullable Instant at) {
+    @Nullable String reason, @Nullable String activity, @Nullable String previousActivity,
+    @Nullable Integer instanceVersion, @Nullable String stepId, @Nullable Integer firing,
+    @Nullable PlanTokens tokens, @Nullable Instant at) {
 
         /** @throws NullPointerException if the name or the instant is {@code null} */
         public Event {
@@ -146,7 +150,7 @@ public final class ProcessEvents {
      */
     @Builder(toBuilder = true)
     public record Cursor(long historySeq, @Nullable String activity, @Nullable PlanTokens tokens,
-            @Nullable Instant tokensEmittedAt, Map<String, StepState> steps) {
+    @Nullable Instant tokensEmittedAt, Map<String, StepState> steps) {
 
         /**
          * @throws NullPointerException     if the step map is {@code null}
@@ -243,10 +247,10 @@ public final class ProcessEvents {
         knownUnits.put(instance.unit().id(), instance.unit());
         instance.units().forEach(composed -> knownUnits.put(composed.unit(), composed.definition()));
         indexUnits(instance.unit(), List.of(), "", unitPaths, prefixes, knownUnits);
-        var events = new java.util.ArrayList<Event>();
+        var events = new ArrayList<Event>();
         var lastStateByUnitPath = new LinkedHashMap<List<String>, String>();
         long historySeq = cursor.historySeq();
-        var ordered = history.stream().sorted(java.util.Comparator.comparingLong(PlanHistoryLine::seq)).toList();
+        var ordered = history.stream().sorted(Comparator.comparingLong(PlanHistoryLine::seq)).toList();
         for (var line : ordered) {
             var prefix = prefixes.getOrDefault(line.callPath(), "");
             var unit = unitPaths.get(line.callPath());
@@ -371,10 +375,10 @@ public final class ProcessEvents {
         unitPaths.putIfAbsent(unitPath, unit);
         prefixes.putIfAbsent(unitPath, prefix);
         for (var state : unit.states().values()) {
-            if (state.behavior() instanceof de.planmarshall.workflow.ast.StateBehavior.SubWorkflowCall call) {
+            if (state.behavior() instanceof StateBehavior.SubWorkflowCall call) {
                 var callee = knownUnits.get(call.subWorkflowId());
                 if (callee != null) {
-                    var childPath = new java.util.ArrayList<>(unitPath);
+                    var childPath = new ArrayList<>(unitPath);
                     childPath.add(call.subWorkflowId());
                     var childPrefix = PlanProcessTree.nodeId(prefix, state.id());
                     indexUnits(callee, List.copyOf(childPath), childPrefix, unitPaths, prefixes, knownUnits);
@@ -389,27 +393,27 @@ public final class ProcessEvents {
             return PlanProcessStates.State.RUNNING;
         }
         if (state.terminalOutcome() != null) {
-            return state.terminalOutcome().outcomeClass() == de.planmarshall.core.spi.OutcomeClass.FAILURE
+            return state.terminalOutcome().outcomeClass() == OutcomeClass.FAILURE
                     ? PlanProcessStates.State.FAILED
                     : PlanProcessStates.State.DONE;
         }
-        return state.behavior() instanceof de.planmarshall.workflow.ast.StateBehavior.InteractiveLinks
-                || state.behavior() instanceof de.planmarshall.workflow.ast.StateBehavior.QuestionWait
-                        ? PlanProcessStates.State.WAITING_FOR_OPERATOR
-                        : PlanProcessStates.State.RUNNING;
+        return state.behavior() instanceof StateBehavior.InteractiveLinks
+                || state.behavior() instanceof StateBehavior.QuestionWait
+                ? PlanProcessStates.State.WAITING_FOR_OPERATOR
+                : PlanProcessStates.State.RUNNING;
     }
 
     private static PlanProcessStates.State stateOnLeft(WorkflowDefinition unit, String stateId) {
         var state = unit == null ? null : unit.states().get(stateId);
         if (state != null && state.terminalOutcome() != null
-                && state.terminalOutcome().outcomeClass() == de.planmarshall.core.spi.OutcomeClass.FAILURE) {
+                && state.terminalOutcome().outcomeClass() == OutcomeClass.FAILURE) {
             return PlanProcessStates.State.FAILED;
         }
         return PlanProcessStates.State.DONE;
     }
 
     private static List<String> currentPath(WorkflowStatus status) {
-        var path = new java.util.ArrayList<String>();
+        var path = new ArrayList<String>();
         status.callStack().forEach(frame -> path.add(frame.callerStateId()));
         path.add(status.state());
         return List.copyOf(path);

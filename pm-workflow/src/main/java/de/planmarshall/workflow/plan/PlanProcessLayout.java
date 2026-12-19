@@ -77,7 +77,7 @@ public record PlanProcessLayout(@Nullable String nodeId, String unit, int instan
      */
     @Builder
     public record Edge(String from, String to, String kind, String label, boolean back, int runCount,
-            boolean notTaken) {
+    boolean notTaken) {
 
         /**
          * @throws NullPointerException     if a text component is {@code null}

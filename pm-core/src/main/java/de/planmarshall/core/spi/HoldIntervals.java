@@ -12,7 +12,6 @@ package de.planmarshall.core.spi;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -66,7 +65,7 @@ public interface HoldIntervals {
      */
     @Builder
     record HoldInterval(String id, String kind, @Nullable String nodeId, Instant openedAt,
-            @Nullable Instant closedAt, @Nullable String reason) {
+    @Nullable Instant closedAt, @Nullable String reason) {
 
         /**
          * @throws NullPointerException     if the id, the kind or the opening instant is {@code null}

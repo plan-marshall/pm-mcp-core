@@ -15,10 +15,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+import de.planmarshall.workflow.ast.UnitOrigin;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
-
-import de.planmarshall.workflow.ast.UnitOrigin;
 
 /**
  * One node of a plan's process tree (Runtime &amp; Interaction Model § The Plan's Process as a Structure): a state of
@@ -46,10 +45,10 @@ import de.planmarshall.workflow.ast.UnitOrigin;
  */
 @Builder
 public record ProcessNode(String nodeId, Kind kind, String unit, UnitLevel unitLevel, @Nullable String stateKind,
-        PlanProcessStates.State state, @Nullable String outcome, @Nullable String reason, int runCount,
-        int currentRun, @Nullable Instant firstEnteredAt, @Nullable Instant lastEnteredAt,
-        @Nullable Instant firstExitedAt, @Nullable Instant lastExitedAt, @Nullable String jobId,
-        List<ActivityLink> tasks, List<ProcessNode> children) {
+PlanProcessStates.State state, @Nullable String outcome, @Nullable String reason, int runCount,
+int currentRun, @Nullable Instant firstEnteredAt, @Nullable Instant lastEnteredAt,
+@Nullable Instant firstExitedAt, @Nullable Instant lastExitedAt, @Nullable String jobId,
+List<ActivityLink> tasks, List<ProcessNode> children) {
 
     /**
      * @throws NullPointerException     if a required component is {@code null}

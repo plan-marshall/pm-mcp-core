@@ -52,8 +52,9 @@ import org.jspecify.annotations.Nullable;
  * @param instanceVersion the instance version in force
  * @since 0.1
  */
+@Builder
 public record PlanProcessTree(List<ProcessNode> nodes, List<String> path, ProcessContext context,
-        int instanceVersion) {
+int instanceVersion) {
 
     /**
      * @throws NullPointerException if a required component is {@code null}
@@ -110,7 +111,7 @@ public record PlanProcessTree(List<ProcessNode> nodes, List<String> path, Proces
      */
     @Builder
     public record Records(WorkflowStatus status, List<JobRecord> jobs, List<QueueTaskRecord> queueTasks,
-            List<MetricsRow> metricsRows) {
+    List<MetricsRow> metricsRows) {
 
         /**
          * @throws NullPointerException if a required component is {@code null}
@@ -292,11 +293,11 @@ public record PlanProcessTree(List<ProcessNode> nodes, List<String> path, Proces
                 var runs = entered.size();
                 var current = isPrefix(pathSegments, currentPath)
                         && (nodeState.state() == PlanProcessStates.State.RUNNING
-                                || nodeState.state() == PlanProcessStates.State.WAITING_FOR_OPERATOR);
+                        || nodeState.state() == PlanProcessStates.State.WAITING_FOR_OPERATOR);
                 var call = state.behavior() instanceof StateBehavior.SubWorkflowCall subWorkflow ? subWorkflow : null;
                 var kind = call == null ? ProcessNode.Kind.STATE
                         : Phase.ofUnit(call.subWorkflowId()).isPresent() ? ProcessNode.Kind.PHASE
-                                : ProcessNode.Kind.SUB_WORKFLOW;
+                        : ProcessNode.Kind.SUB_WORKFLOW;
                 var stateKind = call == null ? stateKind(state) : null;
                 var children = List.<ProcessNode>of();
                 if (call != null) {

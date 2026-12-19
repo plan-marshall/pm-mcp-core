@@ -26,13 +26,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Consumer;
+
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,10 +39,13 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.id.CommandId;
+import de.planmarshall.core.id.CorrelationId;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.HarnessUsage;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.Measurement;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsStore;
@@ -56,9 +58,7 @@ import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.ServedModels;
 import de.planmarshall.core.store.WorkflowStatus;
-import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.plan.PlanProcessStates.State;
-import de.planmarshall.workflow.plan.ProcessNode.Kind;
 import de.planmarshall.workflow.testing.LockDoubles;
 
 /**
@@ -100,7 +100,7 @@ class PlanProcessTreeTest {
     private static WorkflowStatus status(String state, List<WorkflowStatus.CallFrame> stack,
             PlanPauseRecord pause) {
         var builder = WorkflowStatus.builder()
-                .scopeType(de.planmarshall.core.store.JournalScopeType.PLAN)
+                .scopeType(JournalScopeType.PLAN)
                 .scopeId(PlanFixtures.PLAN_ID)
                 .title("Fixture plan")
                 .phase("phase-4-plan")
@@ -213,16 +213,16 @@ class PlanProcessTreeTest {
     void everyDerivedState() {
         var deep = outline(PlanInstanceHeader.Lane.DEEP);
         var done = build(deep, List.of(
-                line(1, Event.ENTERED, "init.ready", null),
-                line(2, Event.LEFT, "init.ready", "deep"),
-                line(3, Event.ENTERED, "phases.plan", null)),
+                        line(1, Event.ENTERED, "init.ready", null),
+                        line(2, Event.LEFT, "init.ready", "deep"),
+                        line(3, Event.ENTERED, "phases.plan", null)),
                 status("phases.plan", List.of(), null), List.of());
         var light = outline(PlanInstanceHeader.Lane.LIGHT);
         var waiting = build(light, List.of(
-                line(1, Event.ENTERED, "outline.light-approve", null)),
+                        line(1, Event.ENTERED, "outline.light-approve", null)),
                 status("outline.light-approve", List.of(), null), List.of());
         var failed = build(deep, List.of(
-                line(1, Event.ENTERED, "handed_back", null)),
+                        line(1, Event.ENTERED, "handed_back", null)),
                 status("handed_back", List.of(), null), List.of());
 
         assertAll(
@@ -240,7 +240,7 @@ class PlanProcessTreeTest {
                 () -> assertTrue(flatten(done).stream().anyMatch(node -> node.state() == State.NOT_IN_PLAN),
                         "a pruned element is listed as not_in_plan"),
                 () -> assertTrue(flatten(done).stream().filter(node -> node.state() == State.NOT_IN_PLAN)
-                        .allMatch(node -> node.reason() != null && !node.reason().isBlank()),
+                                .allMatch(node -> node.reason() != null && !node.reason().isBlank()),
                         "every not_in_plan node carries its prune reason"));
     }
 
@@ -261,8 +261,8 @@ class PlanProcessTreeTest {
                 .entry("begin")
                 .boundArgs(Map.of())
                 .argSources(Map.of())
-                .commandId(de.planmarshall.core.id.CommandId.random())
-                .correlationId(de.planmarshall.core.id.CorrelationId.random())
+                .commandId(CommandId.random())
+                .correlationId(CorrelationId.random())
                 .pushedAt(T0)
                 .build();
         var status = status("phase-plan.begin", List.of(frame), pause);

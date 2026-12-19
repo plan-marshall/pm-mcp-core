@@ -10,7 +10,6 @@
 package de.planmarshall.core.spi;
 
 import java.util.List;
-import java.util.Objects;
 
 import de.planmarshall.core.store.SleepSpan;
 

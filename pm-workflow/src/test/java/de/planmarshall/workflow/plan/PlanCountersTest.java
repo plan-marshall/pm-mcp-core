@@ -20,6 +20,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
+
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,7 +35,11 @@ import de.planmarshall.core.queue.QueueTaskRecord.LostReason;
 import de.planmarshall.core.queue.QueueTaskRecord.Outcome;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.queue.QueueTaskRecord.TaskClass;
+import de.planmarshall.core.store.CiWaitRecord;
+import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
+import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.plan.PlanCounters.Counter;
@@ -67,7 +73,7 @@ class PlanCountersTest {
         var call = PolicyCall.builder()
                 .callSite("finalize.remediate")
                 .unit(unit)
-                .args(new java.util.TreeMap<>(Map.of(
+                .args(new TreeMap<>(Map.of(
                         "retry_budget", BoundArgument.fromTemplate(new CallValue.IntValue(retryBudget), "unit.pmwf"),
                         "fix_budget", BoundArgument.fromTemplate(new CallValue.IntValue(fixBudget), "unit.pmwf"))))
                 .build();
@@ -114,16 +120,16 @@ class PlanCountersTest {
 
     private static WorkflowStatus status() {
         return WorkflowStatus.builder()
-                .scopeType(de.planmarshall.core.store.JournalScopeType.PLAN)
+                .scopeType(JournalScopeType.PLAN)
                 .scopeId(PLAN_ID)
                 .phase("phase-5-execute")
                 .state("execute.task")
                 .callStack(List.of())
                 .instanceVersion(2)
-                .retryCounters(de.planmarshall.core.store.RetryCounters.empty()
-                        .attempt(de.planmarshall.core.store.RetryCounters.RetryRule.SYNC_FAILED, "s")
-                        .attempt(de.planmarshall.core.store.RetryCounters.RetryRule.SYNC_FAILED, "s")
-                        .attempt(de.planmarshall.core.store.RetryCounters.RetryRule.CONDITION_BUDGET, "c"))
+                .retryCounters(RetryCounters.empty()
+                        .attempt(RetryCounters.RetryRule.SYNC_FAILED, "s")
+                        .attempt(RetryCounters.RetryRule.SYNC_FAILED, "s")
+                        .attempt(RetryCounters.RetryRule.CONDITION_BUDGET, "c"))
                 .policyCounters(Map.of(
                         "ci-failure", WorkflowStatus.PolicyCounter.builder().retryUsed(1).fixUsed(2).build(),
                         "analysis", WorkflowStatus.PolicyCounter.builder().retryUsed(0).fixUsed(0).build()))
@@ -207,7 +213,7 @@ class PlanCountersTest {
 
     private static JobRecord job(boolean ended) {
         var builder = JobRecord.builder()
-                .jobId(new de.planmarshall.core.store.JobId("g-0000000000000001"))
+                .jobId(new JobId("g-0000000000000001"))
                 .execution(JobRecord.Execution.IN_PROCESS)
                 .scope(new JobRecord.Scope(JobRecord.Scope.Type.PLAN, PLAN_ID))
                 .budgetKey("git:commit")
@@ -246,7 +252,7 @@ class PlanCountersTest {
     @Test
     @DisplayName("an open CI wait shows elapsed against its expected duration")
     void openCiWaitElapsed() {
-        var record = de.planmarshall.core.store.CiWaitRecord.builder()
+        var record = CiWaitRecord.builder()
                 .expectedDuration(Duration.ofSeconds(120))
                 .since(T0)
                 .lastObservedChange(T0)

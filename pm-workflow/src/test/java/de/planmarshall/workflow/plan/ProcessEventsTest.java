@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -227,7 +228,7 @@ class ProcessEventsTest {
                 () -> assertTrue(inside.events().isEmpty(), "a change inside the interval is held"),
                 () -> assertEquals(1, afterInterval.events().size(), "the interval yields one event"),
                 () -> assertEquals(third, afterInterval.events().getFirst().tokens(),
-                        "the event carries the latest figures, not the intermediate one"),
+                        "the event carries the latest token figures"),
                 () -> assertEquals(T0.plusSeconds(2), afterInterval.events().getFirst().at(),
                         "the event carries the read instant"),
                 () -> assertEquals(T0.plusSeconds(2), afterInterval.cursor().tokensEmittedAt(),

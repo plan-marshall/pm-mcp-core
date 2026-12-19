@@ -29,7 +29,7 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record ProcessContext(Project project, @Nullable Epic epic, @Nullable String activity, PlanTokens tokens,
-        int instanceVersion) {
+int instanceVersion) {
 
     /**
      * @throws NullPointerException     if a required component is {@code null}

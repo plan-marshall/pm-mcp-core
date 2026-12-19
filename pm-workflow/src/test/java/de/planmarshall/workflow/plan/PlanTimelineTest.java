@@ -24,7 +24,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,13 +39,13 @@ import de.planmarshall.core.queue.QueueTaskRecord.Outcome;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.queue.QueueTaskRecord.TaskClass;
 import de.planmarshall.core.spi.HoldIntervals;
+import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.BudgetDerivation;
 import de.planmarshall.core.store.JobRecord.Confinement;
 import de.planmarshall.core.store.JobRecord.Execution;
 import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.Scope;
-import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.PlanHistoryLine.Event;
@@ -206,8 +206,8 @@ class PlanTimelineTest {
     @DisplayName("pages are stable and complete")
     void pagesStableAndComplete() {
         var timeline = PlanTimeline.of(outline(), List.of(
-                line(1, Event.ENTERED, "init.ready", null, T0.plusSeconds(1)),
-                line(2, Event.LEFT, "init.ready", "deep", T0.plusSeconds(3))), List.of(endedJob()),
+                        line(1, Event.ENTERED, "init.ready", null, T0.plusSeconds(1)),
+                        line(2, Event.LEFT, "init.ready", "deep", T0.plusSeconds(3))), List.of(endedJob()),
                 List.of(task()), List.of(waitRow()), steps(), holds());
         var all = entries();
         var collected = new ArrayList<PlanTimeline.Entry>();
@@ -233,17 +233,17 @@ class PlanTimelineTest {
 
     @Test
     @DisplayName("the timeline writes no file and never reads an audit log")
-    void noFileWrittenAndNoAuditLog(@TempDir Path base) throws IOException {
+    void noFileWrittenAndNoAuditLog(@TempDir Path base) throws Exception {
         Files.createDirectories(base.resolve("logs"));
         var before = listing(base);
         var timeline = PlanTimeline.of(outline(), List.of(
-                line(1, Event.ENTERED, "init.ready", null, T0.plusSeconds(1))), List.of(endedJob()),
+                        line(1, Event.ENTERED, "init.ready", null, T0.plusSeconds(1))), List.of(endedJob()),
                 List.of(task()), List.of(waitRow()), steps(), holds());
         timeline.page(0, 10);
 
         assertAll(
                 () -> assertFalse(timeline.entries().isEmpty(), "the timeline derived entries"),
-                () -> assertEquals(before, listing(base), "no file is written"),
+                () -> assertEquals(before, listing(base), "no timeline file is written to the store"),
                 () -> assertFalse(Files.exists(base.resolve("logs/audit.jsonl")), "no audit log is created"));
     }
 

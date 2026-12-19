@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -71,7 +72,7 @@ class PlanProcessLayoutTest {
                 .filter(edge -> edge.from().equals(from) && edge.to().equals(to)
                         && edge.kind().equals(outcome))
                 .findFirst().orElseThrow(() -> new AssertionError(
-                        "no edge %s -> %s (%s)".formatted(from, to, outcome)));
+                "no edge %s -> %s (%s)".formatted(from, to, outcome)));
     }
 
     @Test
@@ -111,8 +112,7 @@ class PlanProcessLayoutTest {
                 () -> assertTrue(layout.edges().stream().allMatch(edge -> edge.from().startsWith("phases.plan/")
                                 && edge.to().startsWith("phases.plan/")),
                         "the called unit's edges are prefixed by the call site path"),
-                () -> assertTrue(layout.edges().stream().anyMatch(edge -> edge.from().equals(
-                                "phases.plan/phase-plan.begin")),
+                () -> assertTrue(layout.edges().stream().anyMatch(edge -> "phases.plan/phase-plan.begin".equals(edge.from())),
                         "the called unit's states are named by the tree path"));
     }
 }

@@ -90,10 +90,10 @@ public final class PlanTimeline {
      */
     @Builder
     public record Entry(long seq, Instant at, String kind, @Nullable String nodeId, @Nullable String transactionId,
-            @Nullable String jobId, @Nullable String queueTaskId, @Nullable String generationId,
-            @Nullable String outcome, @Nullable String reason, @Nullable Long durationMs,
-            @Nullable Long budgetSeconds, @Nullable String stepId, @Nullable Long reOfferCount,
-            @Nullable String detail) {
+    @Nullable String jobId, @Nullable String queueTaskId, @Nullable String generationId,
+    @Nullable String outcome, @Nullable String reason, @Nullable Long durationMs,
+    @Nullable Long budgetSeconds, @Nullable String stepId, @Nullable Long reOfferCount,
+    @Nullable String detail) {
 
         /** @throws NullPointerException if the instant or kind is {@code null}; a non-positive seq is refused */
         public Entry {
@@ -256,10 +256,11 @@ public final class PlanTimeline {
         }
     }
 
+    @Builder
     private record Draft(Instant at, int source, String tie, String kind, @Nullable String nodeId,
-            @Nullable String transactionId, @Nullable String jobId, @Nullable String queueTaskId,
-            @Nullable String generationId, @Nullable String outcome, @Nullable String reason,
-            @Nullable Long durationMs, @Nullable Long budgetSeconds, @Nullable String stepId,
-            @Nullable Long reOfferCount, @Nullable String detail) {
+    @Nullable String transactionId, @Nullable String jobId, @Nullable String queueTaskId,
+    @Nullable String generationId, @Nullable String outcome, @Nullable String reason,
+    @Nullable Long durationMs, @Nullable Long budgetSeconds, @Nullable String stepId,
+    @Nullable Long reOfferCount, @Nullable String detail) {
     }
 }
