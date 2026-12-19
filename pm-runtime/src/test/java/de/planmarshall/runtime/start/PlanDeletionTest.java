@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -49,6 +50,7 @@ import de.planmarshall.core.store.CleanupEventCodec;
 import de.planmarshall.core.store.CleanupJournal;
 import de.planmarshall.core.store.CleanupJournal.JobState;
 import de.planmarshall.core.store.HarnessUsage;
+import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.JsonlStoreFile;
 import de.planmarshall.core.store.Measurement;
 import de.planmarshall.core.store.MetricsCodec;
@@ -56,6 +58,7 @@ import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.PlanLocation;
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ServedModels;
 import de.planmarshall.core.store.UsageAggregate;
@@ -64,7 +67,6 @@ import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
-import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The deletion of an archived plan (Timeouts &amp; Budgets § One Cleanup): the directory is replaced by the tombstone,
@@ -107,10 +109,10 @@ class PlanDeletionTest {
     private WorkflowStatus status(boolean undischargedOwed) {
         var owed = undischargedOwed
                 ? Map.of("owed", "[{\"owed_id\":\"O-1\",\"kind\":\"capture_ref_retained\",\"what\":\"capture\","
-                        + "\"discharger\":\"operator\",\"incurred_by_step\":\"finalize\",\"incurred_at\":\"" + ENDED
-                        + "\",\"discharge_proof\":null,\"discharged_at\":null}]")
+                + "\"discharger\":\"operator\",\"incurred_by_step\":\"finalize\",\"incurred_at\":\"" + ENDED
+                + "\",\"discharge_proof\":null,\"discharged_at\":null}]")
                 : Map.<String, String>of();
-        return WorkflowStatus.builder().scopeType(de.planmarshall.core.store.JournalScopeType.PLAN).scopeId(planId)
+        return WorkflowStatus.builder().scopeType(JournalScopeType.PLAN).scopeId(planId)
                 .title("Plan " + planId).phase("completed").state("plan.ended").outcome(PlanOutcome.MERGED)
                 .callStack(List.of()).policyCounters(Map.of()).waiverRequests(List.of())
                 .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of())
@@ -172,13 +174,13 @@ class PlanDeletionTest {
 
     private CleanupEngine engine() {
         return new CleanupEngine(base, locks, audit::add, clock, journal,
-                new de.planmarshall.core.store.ReportJournal(base, clock), usage);
+                new ReportJournal(base, clock), usage);
     }
 
     private List<CleanupEvent> events() {
         List<JsonlStoreFile.Entry<CleanupEvent>> entries = new JsonlStoreFile(journal.file(), journal.lockKey())
                 .snapshot().decode(CleanupEvent.FORMAT_VERSION,
-                        line -> CleanupEventCodec.read(journal.file(), line));
+                line -> CleanupEventCodec.read(journal.file(), line));
         return entries.stream().filter(entry -> entry instanceof JsonlStoreFile.Accepted<CleanupEvent>)
                 .map(entry -> ((JsonlStoreFile.Accepted<CleanupEvent>) entry).value()).toList();
     }
@@ -206,7 +208,7 @@ class PlanDeletionTest {
         var newAudit = audit.subList(before, audit.size());
         assertAll("the deleted plan",
                 () -> assertEquals(JobState.DONE, journal.fold().job(opened.jobId()).orElseThrow().state(),
-                        "the job is done"),
+                        "the job reaches the done state"),
                 () -> assertEquals(List.of("deleted.json"), children(archive()), "only the tombstone remains"),
                 () -> assertEquals(planId, tombstone.planId(), "the tombstone names the plan"),
                 () -> assertEquals("Plan " + planId, tombstone.title(), "the tombstone keeps the title"),
@@ -219,16 +221,18 @@ class PlanDeletionTest {
                         "the resolver answers the tombstone"),
                 () -> assertEquals(1, stored.size(), "one usage aggregate row is written"),
                 () -> assertEquals(planId, stored.getFirst().planId(), "the row carries plan_id"),
-                () -> assertEquals(null, stored.getFirst().epicId(), "the row carries no epic_id"),
+                () -> assertNull(stored.getFirst().epicId(), "the row carries no epic_id"),
                 () -> assertEquals(expected.totalTokens(), stored.getFirst().totalTokens(),
                         "the aggregate keeps the total tokens"),
                 () -> assertEquals(expected.tokensIn(), stored.getFirst().tokensIn(), "the aggregate keeps the input"),
                 () -> assertEquals(expected.tokensOut(), stored.getFirst().tokensOut(),
                         "the aggregate keeps the output"),
-                () -> assertEquals(expected.populationCount(), stored.getFirst().tasks(), "the tasks are equal"),
+                () -> assertEquals(expected.populationCount(), stored.getFirst().tasks(),
+                        "the stored task count equals the aggregate"),
                 () -> assertEquals(expected.rowsUnmeasured(), stored.getFirst().tasksUnmeasured(),
                         "the unmeasured tasks are equal"),
-                () -> assertEquals(expected.totalIsFloor(), stored.getFirst().totalIsFloor(), "the floor is equal"),
+                () -> assertEquals(expected.totalIsFloor(), stored.getFirst().totalIsFloor(),
+                        "the stored floor marker equals the aggregate"),
                 () -> assertEquals(stored, aggregate, "the rows survive a restart"),
                 () -> assertEquals(1, newAudit.size(), "one audit record is written"),
                 () -> assertEquals("cleanup_deleted", newAudit.getFirst().event(), "the record is cleanup_deleted"),

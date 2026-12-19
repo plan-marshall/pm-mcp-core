@@ -9,6 +9,11 @@
  */
 package de.planmarshall.runtime.start;
 
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.getCurrentArguments;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -19,6 +24,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -36,13 +42,13 @@ import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.CleanupDecisions;
 import de.planmarshall.core.store.CleanupEvent;
-import de.planmarshall.core.store.CleanupEventCodec;
 import de.planmarshall.core.store.CleanupEvent.Channel;
 import de.planmarshall.core.store.CleanupEvent.DurationSource;
 import de.planmarshall.core.store.CleanupEvent.Event;
 import de.planmarshall.core.store.CleanupEvent.Item;
 import de.planmarshall.core.store.CleanupEvent.ItemRef;
 import de.planmarshall.core.store.CleanupEvent.Kind;
+import de.planmarshall.core.store.CleanupEventCodec;
 import de.planmarshall.core.store.CleanupJournal;
 import de.planmarshall.core.store.CleanupJournal.JobState;
 import de.planmarshall.core.store.JobId;
@@ -51,6 +57,7 @@ import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.JsonlStoreFile;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ProjectStoreIdentity;
+import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.UsageAggregateRowStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
@@ -91,7 +98,7 @@ class CleanupEngineTest {
 
     private CleanupEngine engine(AuditSink sink) {
         return new CleanupEngine(base, locks, sink, clock, journal,
-                new de.planmarshall.core.store.ReportJournal(base, clock), usage);
+                new ReportJournal(base, clock), usage);
     }
 
     private String project() {
@@ -144,7 +151,7 @@ class CleanupEngineTest {
     }
 
     private List<CleanupEvent> events() {
-        java.util.List<JsonlStoreFile.Entry<CleanupEvent>> entries = new JsonlStoreFile(journal.file(),
+        List<JsonlStoreFile.Entry<CleanupEvent>> entries = new JsonlStoreFile(journal.file(),
                 journal.lockKey()).snapshot()
                 .decode(CleanupEvent.FORMAT_VERSION, line -> CleanupEventCodec.read(journal.file(), line));
         return entries.stream().filter(entry -> entry instanceof JsonlStoreFile.Accepted<CleanupEvent>)
@@ -162,7 +169,7 @@ class CleanupEngineTest {
         var jobId = writeEndedJob(project, NOW.minusSeconds(86400));
         var store = JobRecordStore.ofProject(base, project);
         var log = store.logPath(jobId);
-        long expectedSize = "log payload ".getBytes(java.nio.charset.StandardCharsets.UTF_8).length
+        long expectedSize = "log payload ".getBytes(StandardCharsets.UTF_8).length
                 + (long) jobId.value().length();
         var item = logItem(project, jobId);
         var opened = formAndDelete(List.of(item));
@@ -176,7 +183,7 @@ class CleanupEngineTest {
                 () -> assertEquals(1, processed, "one item was processed"),
                 () -> assertFalse(Files.exists(log), "the raw log is removed"),
                 () -> assertTrue(Files.exists(store.recordPath(jobId)), "the job record stays"),
-                () -> assertEquals(JobState.DONE, job.state(), "the job is done"),
+                () -> assertEquals(JobState.DONE, job.state(), "the job reaches the done state"),
                 () -> assertTrue(job.terminal().contains(item.ref()), "the item carries a terminal event"),
                 () -> assertEquals(1, deletedEvents(item.ref()), "the journal holds one deleted event"),
                 () -> assertEquals(1, newAudit.size(), "one audit record is written"),
@@ -243,12 +250,17 @@ class CleanupEngineTest {
         var firstStore = JobRecordStore.ofProject(base, firstProject);
         var secondStore = JobRecordStore.ofProject(base, secondProject);
         var opened = formAndDelete(List.of(logItem(firstProject, firstJob), logItem(secondProject, secondJob)));
-        AuditSink stopping = event -> {
+        AuditSink stopping = createMock(AuditSink.class);
+        stopping.append(anyObject(AuditEvent.class));
+        expectLastCall().andAnswer(() -> {
+            var event = (AuditEvent) getCurrentArguments()[0];
             if (AuditEvent.CLEANUP_DELETED.equals(event.event())) {
                 throw new AssertionError("stopped after the first item");
             }
             audit.add(event);
-        };
+            return null;
+        }).anyTimes();
+        replay(stopping);
 
         assertThrows(AssertionError.class, () -> engine(stopping).run(NOW), "the stop interrupts the first item");
         var afterStop = journal.fold().job(opened.jobId()).orElseThrow();
@@ -294,7 +306,7 @@ class CleanupEngineTest {
         var newAudit = audit.subList(before, audit.size());
         assertAll("the unenrolled store",
                 () -> assertFalse(Files.exists(store.root()), "the whole store is removed"),
-                () -> assertEquals(JobState.DONE, job.state(), "the job is done"),
+                () -> assertEquals(JobState.DONE, job.state(), "the job reaches the done state"),
                 () -> assertEquals(1, newAudit.size(), "one audit record is written"),
                 () -> assertEquals("unenrolled_project", newAudit.getFirst().details().get("kind"),
                         "the record names the kind"),
@@ -332,7 +344,7 @@ class CleanupEngineTest {
                 && event.ref() != null && item.ref().equals(event.ref())).toList();
         assertAll("the skipped item",
                 () -> assertTrue(Files.exists(store.root()), "the store stays on disk"),
-                () -> assertEquals(JobState.DONE, job.state(), "the job ends"),
+                () -> assertEquals(JobState.DONE, job.state(), "the job ends in the done state"),
                 () -> assertEquals(1, skipped.size(), "one deleted event records the skip"),
                 () -> assertEquals("no_longer_due", skipped.getFirst().reason(), "the reason is no_longer_due"),
                 () -> assertEquals(before, audit.size(), "a skipped item writes no cleanup_deleted record"));

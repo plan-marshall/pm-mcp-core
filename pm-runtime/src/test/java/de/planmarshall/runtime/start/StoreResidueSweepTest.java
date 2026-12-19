@@ -12,6 +12,7 @@ package de.planmarshall.runtime.start;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -742,14 +743,17 @@ class StoreResidueSweepTest {
             writeJob(store, job);
             var jobDirectory = base.resolve("run/jobs").resolve(job.jobId().value());
             var changed = new boolean[1];
-            AuditSink sink = event -> {
+            AuditSink sink = createMock(AuditSink.class);
+            sink.append(anyObject(AuditEvent.class));
+            expectLastCall().andAnswer(() -> {
+                var event = (AuditEvent) getCurrentArguments()[0];
                 events.add(event);
                 if (!changed[0] && AuditEvent.TECHNICAL_RESIDUE_REMOVED.equals(event.event())
                         && sentinelId.equals(event.details().get(AuditEvent.DETAIL_ID))) {
                     changed[0] = true;
                     queue.updateAll(records -> records.stream().map(task -> task.queueTaskId().equals(targetId)
                             ? task.toBuilder().status(QueueTaskRecord.Status.QUEUED).outcome(null)
-                                    .closedAt(null).build()
+                            .closedAt(null).build()
                             : task).toList());
                     try {
                         Files.createDirectories(jobDirectory);
@@ -757,7 +761,9 @@ class StoreResidueSweepTest {
                         throw new UncheckedIOException("the job-private directory cannot be created", e);
                     }
                 }
-            };
+                return null;
+            }).anyTimes();
+            replay(sink);
             var step = new StoreResidueSweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS, base, locks, sink,
                     Clock.fixed(NOW, ZoneOffset.UTC), retention);
 

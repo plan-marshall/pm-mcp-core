@@ -30,6 +30,7 @@ import de.planmarshall.core.store.MetricsCodec;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreSnapshot;
+import de.planmarshall.core.store.UsageAggregateRow;
 import de.planmarshall.core.store.UsageAggregateRowStore;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
@@ -176,7 +177,7 @@ public final class PlanDeletion {
         } catch (StoreRefusal _) {
             return new DeletionResult.Failed("store_refusal");
         }
-        var rows = de.planmarshall.core.store.UsageAggregateRow.fromMetrics(document.taskRows(), projectId, planId,
+        var rows = UsageAggregateRow.fromMetrics(document.taskRows(), projectId, planId,
                 null, clock.instant());
         if (rows.isEmpty()) {
             return null;
@@ -188,6 +189,7 @@ public final class PlanDeletion {
             if (!existing) {
                 usage.append(inner, auditSink, rows);
             }
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException failure) {
             return new DeletionResult.Failed("usage_aggregate_failed");
         }

@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditSink;
@@ -333,7 +334,7 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
     private void addUnenrolled(List<Due> out, ProjectStore project, ProjectStoreIdentity identity,
             CleanupSettings machine) {
         out.add(new Due(CleanupItemKind.UNENROLLED_PROJECT, new ItemRef(CleanupEvent.Kind.UNENROLLED_PROJECT,
-                project.projectId(), project.projectId()), identity.displayName(), null, identity.unenrolledAt(),
+                        project.projectId(), project.projectId()), identity.displayName(), null, identity.unenrolledAt(),
                 size(project.root()), machine.unenrolledAfterDays()));
     }
 
@@ -349,7 +350,7 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
                 continue;
             }
             out.add(new Due(CleanupItemKind.REPORT, new ItemRef(CleanupEvent.Kind.REPORT,
-                    report.reportId().value(), null), null, null, report.readAt(), reportSize(report),
+                            report.reportId().value(), null), null, null, report.readAt(), reportSize(report),
                     machine.reportsAfterDays()));
         }
     }
@@ -476,8 +477,17 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
     }
 
     /** One due candidate with the setting its duration and source come from. */
+    @Builder
     private record Due(CleanupItemKind kind, ItemRef ref, @Nullable String title, @Nullable String outcome,
     Instant endedAt, long sizeBytes, CleanupSettings.Setting<CleanupDuration> duration) {
+
+        /** @throws NullPointerException if a required component is {@code null} */
+        private Due {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(ref, "ref");
+            Objects.requireNonNull(endedAt, "endedAt");
+            Objects.requireNonNull(duration, "duration");
+        }
 
         Optional<Item> item(Instant at) {
             if (duration.value().days() == null) {

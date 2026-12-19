@@ -12,6 +12,7 @@ package de.planmarshall.runtime.start;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -48,6 +49,7 @@ import de.planmarshall.core.store.Measurement;
 import de.planmarshall.core.store.MetricsCodec;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ServedModels;
 import de.planmarshall.core.store.UsageAggregate;
@@ -151,7 +153,7 @@ class EpicDeletionTest {
 
     private CleanupEngine engine() {
         return new CleanupEngine(base, locks, audit::add, clock, journal,
-                new de.planmarshall.core.store.ReportJournal(base, clock), usage);
+                new ReportJournal(base, clock), usage);
     }
 
     @Test
@@ -171,7 +173,7 @@ class EpicDeletionTest {
         var newAudit = audit.subList(before, audit.size());
         assertAll("the deleted epic store",
                 () -> assertEquals(JobState.DONE, journal.fold().job(opened.jobId()).orElseThrow().state(),
-                        "the job is done"),
+                        "the job reaches the done state"),
                 () -> assertEquals(List.of("deleted.json"), children(directory()), "only the tombstone remains"),
                 () -> assertEquals(epicId, tombstone.epicId(), "the tombstone names the epic"),
                 () -> assertEquals("Epic " + epicId, tombstone.title(), "the tombstone keeps the title"),
@@ -182,14 +184,16 @@ class EpicDeletionTest {
                 () -> assertFalse(Files.exists(directory().resolve("status.json")), "the status is removed"),
                 () -> assertEquals(1, stored.size(), "one usage aggregate row is written"),
                 () -> assertEquals(epicId, stored.getFirst().epicId(), "the row carries epic_id"),
-                () -> assertEquals(null, stored.getFirst().planId(), "the row carries no plan_id"),
+                () -> assertNull(stored.getFirst().planId(), "the row carries no plan_id"),
                 () -> assertEquals(expected.totalTokens(), stored.getFirst().totalTokens(),
                         "the aggregate keeps the total tokens"),
                 () -> assertEquals(expected.tokensIn(), stored.getFirst().tokensIn(), "the aggregate keeps the input"),
                 () -> assertEquals(expected.tokensOut(), stored.getFirst().tokensOut(),
                         "the aggregate keeps the output"),
-                () -> assertEquals(expected.populationCount(), stored.getFirst().tasks(), "the tasks are equal"),
-                () -> assertEquals(expected.totalIsFloor(), stored.getFirst().totalIsFloor(), "the floor is equal"),
+                () -> assertEquals(expected.populationCount(), stored.getFirst().tasks(),
+                        "the stored task count equals the aggregate"),
+                () -> assertEquals(expected.totalIsFloor(), stored.getFirst().totalIsFloor(),
+                        "the stored floor marker equals the aggregate"),
                 () -> assertEquals(stored, restarted, "the rows survive a restart"),
                 () -> assertEquals(1, newAudit.size(), "one audit record is written"),
                 () -> assertEquals("epic", newAudit.getFirst().details().get("kind"), "the record names the epic kind"),

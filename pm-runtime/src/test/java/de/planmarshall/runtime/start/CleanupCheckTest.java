@@ -9,9 +9,12 @@
  */
 package de.planmarshall.runtime.start;
 
+import static org.easymock.EasyMock.anyString;
+import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,6 +28,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +41,6 @@ import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.NeedsOperatorSource;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.store.CleanupDecisions;
-import de.planmarshall.core.store.CleanupEvent;
 import de.planmarshall.core.store.CleanupEvent.Channel;
 import de.planmarshall.core.store.CleanupEvent.DurationSource;
 import de.planmarshall.core.store.CleanupEvent.Kind;
@@ -46,7 +49,7 @@ import de.planmarshall.core.store.CleanupJournal.JobState;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecordStore;
-import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.JournalReportSink;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.ProjectStore;
@@ -77,7 +80,7 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 class CleanupCheckTest {
 
     private static final Instant NOW = Instant.parse("2026-12-19T12:00:00Z");
-    private static final Instant OLD = NOW.minus(40, java.time.temporal.ChronoUnit.DAYS);
+    private static final Instant OLD = NOW.minus(40, ChronoUnit.DAYS);
 
     @TempDir
     Path base;
@@ -97,7 +100,7 @@ class CleanupCheckTest {
         project = "proj-" + CoreGenerators.lowerCaseWords(3, 8).next();
         journal = new CleanupJournal(base, clock);
         reports = new ReportJournal(base, clock);
-        reportSink = new de.planmarshall.core.store.JournalReportSink(reports, locks, audit::add);
+        reportSink = new JournalReportSink(reports, locks, audit::add);
     }
 
     private CleanupCheck check(int plansDays, int reportsDays) {
@@ -128,24 +131,18 @@ class CleanupCheckTest {
     }
 
     private static CleanupCheck.Settings fixed(CleanupSettings settings) {
-        return new CleanupCheck.Settings() {
-            @Override
-            public CleanupSettings forProject(String projectId) {
-                return settings;
-            }
-
-            @Override
-            public CleanupSettings machine() {
-                return settings;
-            }
-        };
+        CleanupCheck.Settings mock = createNiceMock(CleanupCheck.Settings.class);
+        expect(mock.forProject(anyString())).andReturn(settings).anyTimes();
+        expect(mock.machine()).andReturn(settings).anyTimes();
+        replay(mock);
+        return mock;
     }
 
     private void writeArchivedPlan(String planId, Instant endedAt, boolean undischargedOwed) {
         var owed = undischargedOwed
                 ? "[{\"owed_id\":\"O-1\",\"kind\":\"capture_ref_retained\",\"what\":\"capture\","
-                        + "\"discharger\":\"operator\",\"incurred_by_step\":\"finalize\",\"incurred_at\":\""
-                        + endedAt + "\",\"discharge_proof\":null,\"discharged_at\":null}]"
+                + "\"discharger\":\"operator\",\"incurred_by_step\":\"finalize\",\"incurred_at\":\""
+                + endedAt + "\",\"discharge_proof\":null,\"discharged_at\":null}]"
                 : null;
         var status = WorkflowStatus.builder().scopeType(JournalScopeType.PLAN).scopeId(planId)
                 .title("Plan " + planId).phase("completed").state("plan.ended").outcome(PlanOutcome.MERGED)
@@ -287,8 +284,7 @@ class CleanupCheckTest {
         assertAll("the never-due items",
                 () -> assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the check step is done"),
                 () -> assertTrue(jobs().isEmpty(), "no job is formed for never-due items"),
-                () -> assertTrue(reports.fold().reports().size() == 1,
-                        "the unread report is not the report of a job"));
+                () -> assertEquals(1, reports.fold().reports().size(), "the unread report is not the report of a job"));
     }
 
     @Test
@@ -330,7 +326,7 @@ class CleanupCheckTest {
             decisions.ignore(transaction, audit::add, job.jobId(), Channel.CLI, null);
         }
 
-        check.run(project, NOW.plus(1, java.time.temporal.ChronoUnit.DAYS));
+        check.run(project, NOW.plus(1, ChronoUnit.DAYS));
         var contributions = check.contributions();
 
         assertAll("the kept item",
@@ -346,14 +342,14 @@ class CleanupCheckTest {
         var check = check(30, 30);
         check.run(project, NOW);
         var job = onlyJob();
-        var remindAt = NOW.plus(3, java.time.temporal.ChronoUnit.DAYS);
+        var remindAt = NOW.plus(3, ChronoUnit.DAYS);
         var decisions = new CleanupDecisions(journal, clock);
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(journal.lockKey());
             decisions.remind(transaction, audit::add, job.jobId(), remindAt, Channel.CLI, null);
         }
 
-        check.run(project, NOW.plus(1, java.time.temporal.ChronoUnit.DAYS));
+        check.run(project, NOW.plus(1, ChronoUnit.DAYS));
         var beforeReminder = jobs();
         check.run(project, remindAt.plusSeconds(1));
         var afterReminder = jobs();
@@ -402,7 +398,7 @@ class CleanupCheckTest {
         check.run(project, NOW);
         writeArchivedPlan(second, OLD, false);
 
-        check.run(project, NOW.plus(1, java.time.temporal.ChronoUnit.DAYS));
+        check.run(project, NOW.plus(1, ChronoUnit.DAYS));
         var stillOne = jobs();
         var job = onlyJob();
         var decisions = new CleanupDecisions(journal, clock);
@@ -410,7 +406,7 @@ class CleanupCheckTest {
             transaction.acquire(journal.lockKey());
             decisions.ignore(transaction, audit::add, job.jobId(), Channel.CLI, null);
         }
-        check.run(project, NOW.plus(2, java.time.temporal.ChronoUnit.DAYS));
+        check.run(project, NOW.plus(2, ChronoUnit.DAYS));
 
         assertAll("the waiting item",
                 () -> assertEquals(1, stillOne.size(), "no job forms while one is open"),
@@ -486,7 +482,7 @@ class CleanupCheckTest {
     @DisplayName("a project's own duration wins over the machine's and a machine never keeps its kind")
     void projectDurationWinsOverMachine() {
         writeArchivedPlan("plan-" + CoreGenerators.lowerCaseWords(3, 8).next(),
-                NOW.minus(10, java.time.temporal.ChronoUnit.DAYS), false);
+                NOW.minus(10, ChronoUnit.DAYS), false);
         var machine = base.resolve("machine-config.json");
         var local = base.resolve("projects").resolve(project).resolve("local-config.json");
         try {

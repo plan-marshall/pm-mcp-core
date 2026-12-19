@@ -119,8 +119,8 @@ class SweepRunTest {
         assertAll(
                 () -> assertEquals(NOW, listing.at(), "the listing carries the instant it would run at"),
                 () -> assertEquals(Arrays.stream(SweepStep.Name.values())
-                        .filter(name -> name != SweepStep.Name.CLEANUP_CHECK)
-                        .map(Enum::name).toList(),
+                                .filter(name -> name != SweepStep.Name.CLEANUP_CHECK)
+                                .map(Enum::name).toList(),
                         listing.steps().stream().map(step -> step.step().name()).toList(),
                         "the listing names every residue-lister step"),
                 () -> assertTrue(listing.steps().stream().allMatch(step -> step.candidates().isEmpty()),

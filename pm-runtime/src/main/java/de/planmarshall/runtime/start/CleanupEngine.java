@@ -33,8 +33,6 @@ import de.planmarshall.core.store.CleanupEvent;
 import de.planmarshall.core.store.CleanupEvent.Channel;
 import de.planmarshall.core.store.CleanupEvent.Event;
 import de.planmarshall.core.store.CleanupEvent.Item;
-import de.planmarshall.core.store.CleanupEvent.ItemRef;
-import de.planmarshall.core.store.CleanupEvent.Kind;
 import de.planmarshall.core.store.CleanupJournal;
 import de.planmarshall.core.store.CleanupJournal.JobState;
 import de.planmarshall.core.store.JobId;
@@ -262,6 +260,7 @@ public final class CleanupEngine {
         try (var inner = locks.openTransaction()) {
             inner.acquire(reports.lockKey());
             removed = reports.removeRead(inner, auditSink, job.jobId(), List.of(id));
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException e) {
             recordFailed(transaction, job, item, reasonOf(e));
             return;
