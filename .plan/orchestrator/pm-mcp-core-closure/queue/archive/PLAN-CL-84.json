@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-84",
+  "slug": "epic-worktree-and-landing-job",
+  "workstream": "WS-03",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-84-epic-worktree-and-landing-job",
+  "pr": "#1087",
+  "landing": "landings/PLAN-CL-84.md",
+  "seq": 84
+}

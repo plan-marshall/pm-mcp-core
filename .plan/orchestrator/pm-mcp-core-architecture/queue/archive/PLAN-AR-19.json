@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-AR-19",
+  "slug": "baseline-separation-leftovers",
+  "workstream": "WS-03",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "baseline-separation-leftovers",
+  "pr": "1080",
+  "landing": "landings/PLAN-AR-19.md",
+  "seq": 19
+}
