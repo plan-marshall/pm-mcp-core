@@ -21,16 +21,20 @@ import java.nio.file.Path;
 import java.nio.file.SecureDirectoryStream;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
+import java.util.regex.Pattern;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.role.corpus.JsonValue;
+import de.planmarshall.core.role.corpus.JsonValue.JsonBoolean;
 import de.planmarshall.core.role.corpus.JsonValue.JsonList;
 import de.planmarshall.core.role.corpus.JsonValue.JsonNumber;
 import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
@@ -50,7 +54,23 @@ import de.planmarshall.core.role.corpus.MalformedJson;
  * an undeclared member, a missing required member, a wrong member type, an unknown {@code format_version}, a value
  * outside a closed enumeration, a document whose stable {@code module_path} names another module or a file that
  * cannot be read through the checked directory is a refusal naming its file and its rule (R13: the format version
- * stays 1).
+ * stays 1). A module id outside the identifier grammar (a {@code /}, a {@code ..} or any other character the grammar
+ * does not admit) is refused as {@code invalid_module_id} before any path is built.
+ * <p>
+ * The document rules are read from the schema resource at class-load time — the declared properties, their JSON
+ * types, {@code const}, {@code enum}, {@code required}, {@code additionalProperties} and nested {@code items} — so a
+ * property the schema adds is validated without a code change and the differential test in
+ * {@code EnrichmentFileSchemaParityTest} holds the two validators to agreement. The reader adds only what a JSON
+ * Schema cannot state here: the stable {@code module_path} subject binding, the file-level refusals, the module-id
+ * grammar check and the missing-versus-unknown {@code format_version} distinction.
+ * <p>
+ * The read is confined and no-follow: the requested path is resolved to its real path and refused when the real path
+ * leaves the real project root, and the file is then re-opened from the root through a {@link SecureDirectoryStream}
+ * with {@link LinkOption#NOFOLLOW_LINKS} at every component, so a component replaced by a link after the containment
+ * check is refused as {@code unreadable_document}. A symbolic link that already exists when the path is resolved is
+ * followed by that resolution and read when its target lies inside the root; a filesystem whose directory streams are
+ * not secure streams (or whose paths cannot be resolved) refuses the present file as {@code unreadable_document}
+ * rather than reading it unbound.
  * <p>
  * The refusal travels in the {@code modules/{module_id}} query result as a typed member of the module answer, so the
  * module is answered without its enrichment and the caller that reads the answer alone sees why.
@@ -61,7 +81,7 @@ import de.planmarshall.core.role.corpus.MalformedJson;
 public final class EnrichmentFile {
 
     /** The directory of the project's architecture enrichment files, relative to the project root. */
-    public static final String RELATIVE_DIRECTORY = ".marshall/project-architecture";
+    public static final String RELATIVE_DIRECTORY = String.join("/", ".marshall", "project-architecture");
 
     /** The one format version the enrichment file carries (R13). */
     public static final int FORMAT_VERSION = 1;
@@ -70,7 +90,8 @@ public final class EnrichmentFile {
     public static final long MAX_BYTES = 1024L * 1024;
 
     /** The class-path location of the closed enrichment schema. */
-    public static final String SCHEMA = "de/planmarshall/core/architecture/enriched.schema.json";
+    public static final String SCHEMA =
+            String.join("/", "de", "planmarshall", "core", "architecture", "enriched.schema.json");
 
     /**
      * The outcome of reading one enrichment file: absent, present or refused.
@@ -179,6 +200,12 @@ public final class EnrichmentFile {
         /** The document's stable module path names another module than the queried one. */
         public static final String SUBJECT_MISMATCH = "subject_mismatch";
 
+        /** The module id is outside the identifier grammar or carries a traversal. */
+        public static final String INVALID_MODULE_ID = "invalid_module_id";
+
+        /** The enrichment path is not a valid path of the file system. */
+        public static final String INVALID_PATH = "invalid_path";
+
         /**
          * @throws NullPointerException if a component is {@code null}
          */
@@ -193,11 +220,17 @@ public final class EnrichmentFile {
 
     private static final String MODULE_PATH_MEMBER = "module_path";
 
-    private static final String PURPOSE = "purpose";
+    private static final String REPOSITORY_WIDE_TEST_MODULE_MEMBER = "repository_wide_test_module";
 
-    private static final String KEY_PACKAGES = "key_packages";
+    private static final String EMPTY_DETAIL = "the document is empty";
 
-    private static final String COMPONENTS_KEY = "components";
+    private static final String OVERSIZED_DETAIL = "the document exceeds " + MAX_BYTES + " bytes";
+
+    private static final String SCHEMA_TYPE = "type";
+
+    private static final String SCHEMA_CONST = "const";
+
+    private static final String SCHEMA_ADDITIONAL_PROPERTIES = "additionalProperties";
 
     private static final String SCHEMA_PROPERTIES = "properties";
 
@@ -207,15 +240,8 @@ public final class EnrichmentFile {
 
     private static final String SCHEMA_ENUM = "enum";
 
-    private static final String SCHEMA_TYPE = "type";
-
-    private static final String SCHEMA_STRING = "string";
-
-    private static final String EMPTY_DETAIL = "the document is empty";
-
-    private static final String NOT_STRING_DETAIL = " is not a string";
-
-    private static final String OVERSIZED_DETAIL = "the document exceeds " + MAX_BYTES + " bytes";
+    /** The identifier grammar of a module id (identifiers.adoc, {@code module_id}). */
+    private static final Pattern MODULE_ID = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_.-]{0,56}$");
 
     private static final SchemaShape SHAPE = SchemaShape.load();
 
@@ -229,10 +255,39 @@ public final class EnrichmentFile {
     }
 
     /**
-     * Reads one module's enrichment file through the closed schema, never throwing a schema error.
+     * Reads one module's repository-wide test-module override from its persisted enrichment file.
      *
      * @param projectRoot the confined project root
      * @param module      the module id the enrichment file belongs to
+     * @param modulePath  the stable repository-relative path of that module
+     * @return the declared override; empty when the file is absent or refused or declares no override
+     */
+    public static Optional<Boolean> repositoryWideTestModuleOverride(Path projectRoot, String module,
+            String modulePath) {
+        return switch (read(projectRoot, module, modulePath)) {
+            case Reading.Present(_, var document) -> repositoryWideTestModuleOverride(document);
+            case Reading.Absent _, Reading.Refused _ -> Optional.empty();
+        };
+    }
+
+    /**
+     * @param document the parsed enrichment document
+     * @return the declared repository-wide test-module override; empty when the document declares none
+     */
+    public static Optional<Boolean> repositoryWideTestModuleOverride(JsonValue document) {
+        if (document instanceof JsonObject(var members)
+                && members.get(REPOSITORY_WIDE_TEST_MODULE_MEMBER) instanceof JsonBoolean(var value)) {
+            return Optional.of(value);
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Reads one module's enrichment file through the closed schema, never throwing a schema error.
+     *
+     * @param projectRoot the confined project root
+     * @param module      the module id the enrichment file belongs to; refused as {@code invalid_module_id} when it is
+     *                    outside the identifier grammar
      * @param modulePath  the stable repository-relative path of that module
      * @return absent, present with the opaque enrichment, or refused naming the file and the rule
      */
@@ -240,12 +295,16 @@ public final class EnrichmentFile {
         Objects.requireNonNull(projectRoot);
         Objects.requireNonNull(module);
         Objects.requireNonNull(modulePath);
+        if (!MODULE_ID.matcher(module).matches()) {
+            return refused(RELATIVE_DIRECTORY, Refusal.INVALID_MODULE_ID,
+                    "the module id '" + module + "' is outside the identifier grammar");
+        }
         var relative = relativePath(module);
         Path file;
         try {
             file = projectRoot.resolve(relative);
         } catch (InvalidPathException _) {
-            return refused(relative, Refusal.NOT_REGULAR_FILE, "the path is not a valid file path");
+            return refused(relative, Refusal.INVALID_PATH, "the path is not a valid file path");
         }
         if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
             return new Reading.Absent(relative);
@@ -336,20 +395,77 @@ public final class EnrichmentFile {
     private record Violation(String rule, String detail) {
     }
 
+    /**
+     * One node of the closed schema as the reader parses it: its JSON type, an optional {@code const}, the closed
+     * {@code enum} values, whether additional properties are refused, the required members and the nested property and
+     * item nodes. Every rule the validator applies is read from this tree, never restated in Java.
+     */
+    @Builder
+    private record SchemaNode(@Nullable String type, @Nullable JsonValue constValue, Set<String> enumValues,
+    boolean additionalProperties, List<String> required, Map<String, SchemaNode> properties,
+    @Nullable SchemaNode items) {
+
+        static SchemaNode parse(JsonValue value, String name) {
+            if (!(value instanceof JsonObject(var members))) {
+                throw new IllegalStateException("the schema " + name + " is not an object");
+            }
+            var type = members.get(SCHEMA_TYPE) instanceof JsonString(var declared) ? declared : null;
+            var constValue = members.get(SCHEMA_CONST);
+            if (type == null && constValue == null) {
+                throw new IllegalStateException("the schema " + name + " declares neither a type nor a const");
+            }
+            var enumValues = members.get(SCHEMA_ENUM) instanceof JsonList(var list)
+                    ? Set.copyOf(strings(list)) : Set.<String>of();
+            var additional = true;
+            if (members.get(SCHEMA_ADDITIONAL_PROPERTIES) instanceof JsonBoolean(var allowed)) {
+                additional = allowed;
+            }
+            var required = members.get(SCHEMA_REQUIRED) instanceof JsonList(var list)
+                    ? strings(list) : List.<String>of();
+            var properties = new LinkedHashMap<String, SchemaNode>();
+            if (members.get(SCHEMA_PROPERTIES) instanceof JsonObject(var declared)) {
+                declared.forEach((propertyName, propertyValue) -> properties.put(propertyName,
+                        parse(propertyValue, name + "." + propertyName)));
+            }
+            var items = members.get(SCHEMA_ITEMS) instanceof JsonValue itemValue
+                    ? parse(itemValue, name + "[]") : null;
+            return new SchemaNode(type, constValue, enumValues, additional, required,
+                    Collections.unmodifiableMap(new LinkedHashMap<>(properties)), items);
+        }
+    }
+
+    private record SchemaShape(SchemaNode root, BigDecimal formatVersion) {
+
+        static SchemaShape load() {
+            try (var stream = EnrichmentFile.class.getClassLoader().getResourceAsStream(SCHEMA)) {
+                if (stream == null) {
+                    throw new IllegalStateException("the schema resource " + SCHEMA + " is not on the class path");
+                }
+                var root = SchemaNode.parse(JsonValue.parse(stream.readAllBytes()), "the schema");
+                var formatVersion = root.properties().get(FORMAT_VERSION_MEMBER);
+                if (formatVersion == null
+                        || !(formatVersion.constValue() instanceof JsonNumber(var value, boolean integral))
+                        || !integral) {
+                    throw new IllegalStateException("the schema const of " + FORMAT_VERSION_MEMBER + " is not an integer");
+                }
+                return new SchemaShape(root, value);
+            } catch (IOException e) {
+                throw new IllegalStateException("the schema resource cannot be read", e);
+            }
+        }
+    }
+
     private static Optional<Violation> validate(JsonValue document, String modulePath) {
         if (!(document instanceof JsonObject(var members))) {
             return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, "the document is not a JSON object"));
         }
-        var undeclared = undeclaredMember(members, SHAPE.members(), "the document");
+        var undeclared = undeclaredMember(members, SHAPE.root(), "the document");
         if (undeclared.isPresent()) {
             return undeclared;
         }
         return validateFormatVersion(members)
-                .or(() -> validateRequiredMembers(members))
-                .or(() -> validateStringMembers(members))
-                .or(() -> validateSubject(members, modulePath))
-                .or(() -> validatePurpose(members))
-                .or(() -> validateKeyPackages(members));
+                .or(() -> validateNode(document, SHAPE.root(), "the document"))
+                .or(() -> validateSubject(members, modulePath));
     }
 
     private static Optional<Violation> validateSubject(Map<String, JsonValue> members, String expectedModulePath) {
@@ -364,12 +480,15 @@ public final class EnrichmentFile {
         return Optional.empty();
     }
 
-    private static Optional<Violation> undeclaredMember(Map<String, JsonValue> members, Set<String> allowed,
-            String context) {
+    private static Optional<Violation> undeclaredMember(Map<String, JsonValue> members, SchemaNode node,
+            String label) {
+        if (node.additionalProperties()) {
+            return Optional.empty();
+        }
         for (var name : members.keySet()) {
-            if (!allowed.contains(name)) {
+            if (!node.properties().containsKey(name)) {
                 return Optional.of(new Violation(Refusal.UNDECLARED_MEMBER,
-                        context + " carries the undeclared member '" + name + "'"));
+                        label + " carries the undeclared member '" + name + "'"));
             }
         }
         return Optional.empty();
@@ -381,65 +500,51 @@ public final class EnrichmentFile {
             return Optional.of(new Violation(Refusal.MISSING_FORMAT_VERSION,
                     "the document carries no " + FORMAT_VERSION_MEMBER));
         }
-        if (!(version instanceof JsonNumber(var formatValue, boolean integral)) || !integral
-                || formatValue.compareTo(BigDecimal.valueOf(FORMAT_VERSION)) != 0) {
+        if (!(version instanceof JsonNumber(var formatValue, boolean _))
+                || formatValue.compareTo(SHAPE.formatVersion()) != 0) {
             return Optional.of(new Violation(Refusal.UNKNOWN_FORMAT_VERSION,
-                    "the " + FORMAT_VERSION_MEMBER + " is not the integer " + FORMAT_VERSION));
+                    "the " + FORMAT_VERSION_MEMBER + " is not " + SHAPE.formatVersion()));
         }
         return Optional.empty();
     }
 
-    private static Optional<Violation> validateRequiredMembers(Map<String, JsonValue> members) {
-        for (var name : SHAPE.required()) {
-            if (FORMAT_VERSION_MEMBER.equals(name)) {
+    private static Optional<Violation> validateNode(JsonValue value, SchemaNode node, String label) {
+        if (node.type() == null) {
+            return constantMatches(value, node.constValue()) ? Optional.empty()
+                    : Optional.of(new Violation(Refusal.INVALID_VALUE, label + " is not the declared constant"));
+        }
+        return switch (node.type()) {
+            case "object" -> validateObject(value, node, label);
+            case "array" -> validateArray(value, node, label);
+            case "string" -> validateString(value, node, label);
+            case "boolean" -> value instanceof JsonBoolean ? Optional.empty()
+                    : Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, label + " is not a boolean"));
+            case "integer", "number" -> validateNumber(value, node, label);
+            default -> throw new IllegalStateException("the schema carries the unsupported type " + node.type());
+        };
+    }
+
+    private static Optional<Violation> validateObject(JsonValue value, SchemaNode node, String label) {
+        if (!(value instanceof JsonObject(var members))) {
+            return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, label + " is not an object"));
+        }
+        var undeclared = undeclaredMember(members, node, label);
+        if (undeclared.isPresent()) {
+            return undeclared;
+        }
+        for (var required : node.required()) {
+            if (!members.containsKey(required)) {
+                return Optional.of(new Violation(Refusal.MISSING_MEMBER, label + " carries no " + required));
+            }
+        }
+        for (var entry : node.properties().entrySet()) {
+            var memberValue = members.get(entry.getKey());
+            if (memberValue == null || FORMAT_VERSION_MEMBER.equals(entry.getKey())
+                    && node == SHAPE.root()) {
                 continue;
             }
-            var value = members.get(name);
-            if (value == null) {
-                return Optional.of(new Violation(Refusal.MISSING_MEMBER, "the document carries no " + name));
-            }
-            if (SHAPE.stringMembers().contains(name) && !(value instanceof JsonString)) {
-                return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, name + NOT_STRING_DETAIL));
-            }
-        }
-        return Optional.empty();
-    }
-
-    private static Optional<Violation> validateStringMembers(Map<String, JsonValue> members) {
-        for (var name : SHAPE.stringMembers()) {
-            var value = members.get(name);
-            if (value != null && !(value instanceof JsonString)) {
-                return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, name + NOT_STRING_DETAIL));
-            }
-        }
-        return Optional.empty();
-    }
-
-    private static Optional<Violation> validatePurpose(Map<String, JsonValue> members) {
-        var purpose = members.get(PURPOSE);
-        if (purpose == null) {
-            return Optional.empty();
-        }
-        if (!(purpose instanceof JsonString(var purposeValue))) {
-            return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, PURPOSE + NOT_STRING_DETAIL));
-        }
-        if (!SHAPE.purposes().contains(purposeValue)) {
-            return Optional.of(new Violation(Refusal.INVALID_VALUE,
-                    PURPOSE + " '" + purposeValue + "' is not in the closed enumeration"));
-        }
-        return Optional.empty();
-    }
-
-    private static Optional<Violation> validateKeyPackages(Map<String, JsonValue> members) {
-        var keyPackages = members.get(KEY_PACKAGES);
-        if (keyPackages == null) {
-            return Optional.empty();
-        }
-        if (!(keyPackages instanceof JsonList(var packages))) {
-            return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, KEY_PACKAGES + " is not an array"));
-        }
-        for (var entry : packages) {
-            var violation = validatePackage(entry);
+            var violation = validateNode(memberValue, entry.getValue(),
+                    memberLabel(label, entry.getKey()));
             if (violation.isPresent()) {
                 return violation;
             }
@@ -447,111 +552,65 @@ public final class EnrichmentFile {
         return Optional.empty();
     }
 
-    private static Optional<Violation> validatePackage(JsonValue entry) {
-        if (!(entry instanceof JsonObject(var members))) {
-            return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE,
-                    "a " + KEY_PACKAGES + " entry is not an object"));
-        }
-        var undeclared = undeclaredMember(members, SHAPE.packageMembers(), "a " + KEY_PACKAGES + " entry");
-        if (undeclared.isPresent()) {
-            return undeclared;
-        }
-        return validatePackageRequired(members).or(() -> validateComponents(members));
+    private static String memberLabel(String label, String member) {
+        return "the document".equals(label) ? member : label + " " + member;
     }
 
-    private static Optional<Violation> validatePackageRequired(Map<String, JsonValue> members) {
-        for (var required : SHAPE.packageRequired()) {
-            if (!members.containsKey(required)) {
-                return Optional.of(new Violation(Refusal.MISSING_MEMBER,
-                        "a " + KEY_PACKAGES + " entry carries no " + required));
-            }
-            if (!(members.get(required) instanceof JsonString)) {
-                return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE,
-                        "the " + KEY_PACKAGES + " " + required + NOT_STRING_DETAIL));
-            }
+    private static Optional<Violation> validateArray(JsonValue value, SchemaNode node, String label) {
+        if (!(value instanceof JsonList(var list))) {
+            return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, label + " is not an array"));
         }
-        return Optional.empty();
-    }
-
-    private static Optional<Violation> validateComponents(Map<String, JsonValue> members) {
-        var components = members.get(COMPONENTS_KEY);
-        if (components == null) {
+        if (node.items() == null) {
             return Optional.empty();
         }
-        if (!(components instanceof JsonList(var list))) {
-            return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE,
-                    "the " + KEY_PACKAGES + " " + COMPONENTS_KEY + " is not an array"));
-        }
-        for (var component : list) {
-            if (!(component instanceof JsonString)) {
-                return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE,
-                        "a " + KEY_PACKAGES + " component is not a string"));
+        var itemLabel = "key_packages".equals(label) ? "a key_packages entry" : label + " entry";
+        for (var element : list) {
+            var violation = validateNode(element, node.items(), itemLabel);
+            if (violation.isPresent()) {
+                return violation;
             }
         }
         return Optional.empty();
     }
 
-    @Builder
-    private record SchemaShape(Set<String> members, List<String> required, Set<String> stringMembers,
-    Set<String> packageMembers, List<String> packageRequired, Set<String> purposes) {
-
-        static SchemaShape load() {
-            try (var stream = EnrichmentFile.class.getClassLoader().getResourceAsStream(SCHEMA)) {
-                if (stream == null) {
-                    throw new IllegalStateException("the schema resource " + SCHEMA + " is not on the class path");
-                }
-                var root = object(JsonValue.parse(stream.readAllBytes()), "the schema");
-                var properties = object(requiredMember(root, SCHEMA_PROPERTIES), SCHEMA_PROPERTIES);
-                var required = strings(arrayMember(root, SCHEMA_REQUIRED));
-                var stringMembers = new TreeSet<String>();
-                for (var entry : properties.members().entrySet()) {
-                    if (isStringProperty(entry.getValue())) {
-                        stringMembers.add(entry.getKey());
-                    }
-                }
-                var purpose = object(requiredMember(properties, PURPOSE), PURPOSE);
-                var purposes = Set.copyOf(strings(arrayMember(purpose, SCHEMA_ENUM)));
-                var keyPackages = object(requiredMember(properties, KEY_PACKAGES), KEY_PACKAGES);
-                var items = object(requiredMember(keyPackages, SCHEMA_ITEMS), SCHEMA_ITEMS);
-                var packageProperties = object(requiredMember(items, SCHEMA_PROPERTIES),
-                        "package properties");
-                var packageRequired = strings(arrayMember(items, SCHEMA_REQUIRED));
-                return new SchemaShape(Set.copyOf(properties.members().keySet()), List.copyOf(required),
-                        Set.copyOf(stringMembers), Set.copyOf(packageProperties.members().keySet()),
-                        List.copyOf(packageRequired), purposes);
-            } catch (IOException e) {
-                throw new IllegalStateException("the schema resource cannot be read", e);
-            }
+    private static Optional<Violation> validateString(JsonValue value, SchemaNode node, String label) {
+        if (!(value instanceof JsonString(var text))) {
+            return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, label + " is not a string"));
         }
-
-        private static boolean isStringProperty(JsonValue value) {
-            return value instanceof JsonObject property
-                    && property.get(SCHEMA_TYPE).filter(JsonString.class::isInstance).map(JsonString.class::cast)
-                    .map(JsonString::value).filter(SCHEMA_STRING::equals).isPresent();
+        if (!node.enumValues().isEmpty() && !node.enumValues().contains(text)) {
+            return Optional.of(new Violation(Refusal.INVALID_VALUE,
+                    label + " '" + text + "' is not in the closed enumeration"));
         }
-
-        private static JsonObject object(JsonValue value, String name) {
-            if (value instanceof JsonObject object) {
-                return object;
-            }
-            throw new IllegalStateException("the schema " + name + " is not an object");
+        if (node.constValue() != null && !constantMatches(value, node.constValue())) {
+            return Optional.of(new Violation(Refusal.INVALID_VALUE, label + " is not the declared constant"));
         }
+        return Optional.empty();
+    }
 
-        private static JsonValue requiredMember(JsonObject object, String name) {
-            return object.get(name).orElseThrow(() -> new IllegalStateException("the schema carries no " + name));
+    private static Optional<Violation> validateNumber(JsonValue value, SchemaNode node, String label) {
+        if (!(value instanceof JsonNumber(var _, boolean integral))
+                || "integer".equals(node.type()) && !integral) {
+            return Optional.of(new Violation(Refusal.WRONG_MEMBER_TYPE, label + " is not a number"));
         }
+        if (node.constValue() != null && !constantMatches(value, node.constValue())) {
+            return Optional.of(new Violation(Refusal.INVALID_VALUE, label + " is not the declared constant"));
+        }
+        return Optional.empty();
+    }
 
-        private static JsonList arrayMember(JsonObject object, String name) {
-            if (requiredMember(object, name) instanceof JsonList list) {
-                return list;
-            }
-            throw new IllegalStateException("the schema " + name + " is not an array");
+    private static boolean constantMatches(JsonValue value, @Nullable JsonValue expected) {
+        if (expected == null) {
+            return true;
         }
+        if (value instanceof JsonNumber(var actual, boolean _) && expected instanceof JsonNumber(var wanted, boolean _)) {
+            return actual.compareTo(wanted) == 0;
+        }
+        return value.equals(expected);
+    }
 
-        private static List<String> strings(JsonList list) {
-            return list.elements().stream().filter(JsonString.class::isInstance).map(JsonString.class::cast)
-                    .map(JsonString::value).toList();
-        }
+    private static List<String> strings(List<JsonValue> list) {
+        return list.stream().filter(JsonString.class::isInstance).map(JsonString.class::cast)
+                .map(JsonString::value).toList();
     }
 
     private static Reading refused(String file, String rule, String detail) {

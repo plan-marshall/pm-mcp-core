@@ -23,13 +23,16 @@ import de.planmarshall.core.spi.WorkerEndPort;
 import de.planmarshall.core.spi.WorkerEndPort.EndResult;
 import de.planmarshall.core.store.JournalRecovery;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.TransactionJournal;
+import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.engine.MergeSection;
+import de.planmarshall.workflow.engine.WaitSlices;
 import de.planmarshall.workflow.epic.PlanFollow;
 import org.jspecify.annotations.Nullable;
 
@@ -73,6 +76,8 @@ public final class PlanActivityActs {
     private final WorkerEndPort workers;
     @Nullable
     private final PlanFollow follow;
+    @Nullable
+    private final WaitSlices waits;
 
     /**
      * @param base      the base directory of the runtime, below which the plan stores lie
@@ -103,6 +108,24 @@ public final class PlanActivityActs {
     @SuppressWarnings("java:S107") // the act's runtime seams stay explicit collaborators, as in the base constructor
     public PlanActivityActs(Path base, String projectId, LockManager locks, AuditSink audit, Clock clock,
             TaskProtocol protocol, WorkerEndPort workers, @Nullable PlanFollow follow) {
+        this(base, projectId, locks, audit, clock, protocol, workers, follow, null);
+    }
+
+    /**
+     * @param base      the base directory of the runtime, below which the plan stores lie
+     * @param projectId the project whose plan the acts address
+     * @param locks     the lock manager of the runtime
+     * @param audit     where the act's audit record is handed over
+     * @param clock     the clock of the transaction ids
+     * @param protocol  the task protocol that withdraws the running tasks of a pause at once
+     * @param workers   the runtime's worker end path
+     * @param follow    the epic-follow seam; {@code null} when the plan is not followed
+     * @param waits     the wait-slice seam that records the operator's pause; {@code null} when no metrics store is wired
+     * @throws NullPointerException if a required argument is {@code null}
+     */
+    @SuppressWarnings("java:S107") // the act's runtime seams stay explicit collaborators, as in the base constructor
+    public PlanActivityActs(Path base, String projectId, LockManager locks, AuditSink audit, Clock clock,
+            TaskProtocol protocol, WorkerEndPort workers, @Nullable PlanFollow follow, @Nullable WaitSlices waits) {
         this.base = Objects.requireNonNull(base, "base");
         this.projectId = Objects.requireNonNull(projectId, "projectId");
         this.locks = Objects.requireNonNull(locks, "locks");
@@ -111,6 +134,7 @@ public final class PlanActivityActs {
         this.protocol = Objects.requireNonNull(protocol, "protocol");
         this.workers = Objects.requireNonNull(workers, "workers");
         this.follow = follow;
+        this.waits = waits;
     }
 
     /**
@@ -226,8 +250,15 @@ public final class PlanActivityActs {
             // A pause at once cancelled the plan's jobs: the bindings it left would keep the engine from entering the job
             // state again, so the start clears them and the state starts its job once more. A pause after a task or a
             // phase cancelled nothing, and its bindings stay.
-            var cancelledJobs = status.pauseRecord().map(PlanPauseRecord::point).filter(PlanPauseRecord.NOW::equals)
+            var oldPause = status.pauseRecord();
+            var cancelledJobs = oldPause.map(PlanPauseRecord::point).filter(PlanPauseRecord.NOW::equals)
                     .isPresent();
+            if (waits != null && oldPause.isPresent() && oldPause.get().reachedAt() != null) {
+                var phase = MetricsRow.Phase.fromWireName(status.phase()).orElse(null);
+                if (phase != null) {
+                    waits.close(transaction, WaitReason.PAUSED, phase, oldPause.get().reachedAt(), at);
+                }
+            }
             var cleared = cancelledJobs
                     ? status.toBuilder().pause(null).activeJob(null).activeJobs(Map.of()).build()
                     : status.withPause(null);

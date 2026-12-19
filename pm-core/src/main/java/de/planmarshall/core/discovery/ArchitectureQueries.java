@@ -141,7 +141,7 @@ public final class ArchitectureQueries {
         public ModuleSummary {
             Objects.requireNonNull(moduleId);
             Objects.requireNonNull(path);
-            buildSystems = Set.copyOf(Objects.requireNonNull(buildSystems));
+            buildSystems = Collections.unmodifiableSortedSet(new TreeSet<>(Objects.requireNonNull(buildSystems)));
         }
     }
 
@@ -166,7 +166,7 @@ public final class ArchitectureQueries {
             if (enriched < 0 || unenriched < 0 || refused < 0) {
                 throw new IllegalArgumentException("An enrichment count is not negative");
             }
-            refusedFiles = List.copyOf(Objects.requireNonNull(refusedFiles));
+            refusedFiles = List.copyOf(new TreeSet<>(Objects.requireNonNull(refusedFiles)));
         }
     }
 
@@ -204,13 +204,16 @@ public final class ArchitectureQueries {
      * The answer of the {@code which-module} query (Domain Extensions § Architecture Query Resources,
      * {@code files?path=}): the owning module and the matching build-map route.
      *
-     * @param path         the repository-relative path as the query received it
-     * @param moduleId     the owning module id
-     * @param buildMapClaim the build-map route that claims the path, or {@code null} when none does or the map was
-     *                     refused
+     * @param path             the repository-relative path as the query received it
+     * @param moduleId         the owning module id
+     * @param buildMapClaim    the build-map route that claims the path, or {@code null} when none does or the map was
+     *                         refused
+     * @param buildMapRefusal  the refusal of the build-map read, or {@code null} when the map was read
      * @since 0.1
      */
-    public record WhichModule(String path, String moduleId, RoutePrecedence.@Nullable Claim buildMapClaim) {
+    @Builder
+    public record WhichModule(String path, String moduleId, RoutePrecedence.@Nullable Claim buildMapClaim,
+    @Nullable BuildMapRefusal buildMapRefusal) {
 
         /**
          * @throws NullPointerException if the path or the module id is {@code null}
@@ -221,8 +224,15 @@ public final class ArchitectureQueries {
         }
     }
 
-    /** The reason stated when a query needs the tracked listing and the source marks it incomplete or unavailable. */
-    public static final String FILE_LISTING_INCOMPLETE_REASON = "file_listing_incomplete";
+    /**
+     * The reason stated when a query needs the tracked listing and the source marks it incomplete or unavailable; it
+     * carries the cause with the closed reason identifier.
+     */
+    public static final String FILE_LISTING_INCOMPLETE_REASON =
+            "file_listing_incomplete: the tracked file listing is incomplete or unavailable";
+
+    /** The refusal code of an impact request that names no module. */
+    public static final String EMPTY_IMPACT_REQUEST = "empty_impact_request";
 
     private static final String MODULE_DISCOVERY = "module_discovery";
 
@@ -243,6 +253,10 @@ public final class ArchitectureQueries {
     private static final String MODULES_FACT = "modules";
 
     private static final String OWNER_FACT = "owner";
+
+    private static final String EDGES_FACT = "edges";
+
+    private static final String ENRICHMENT_FILES = "enrichment_files";
 
     private final Inputs inputs;
     private final ModuleGraph moduleGraph;
@@ -266,6 +280,13 @@ public final class ArchitectureQueries {
         if (!enrolled()) {
             return notEnrolled();
         }
+        if (!moduleGraph.isEmptyOverMultipleModules()
+                && !ModuleGraph.allEdgesKnown(inputs.modules(), inputs.derivation().resolverReports())) {
+            return new QueryResult.Indeterminate<>(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON,
+                    provenance(EDGES_FACT, DERIVATION_MERGE, RESOLVER_STATUS, DERIVATION_MERGE,
+                            MODULES_FACT, MODULE_DISCOVERY),
+                    moduleGraph.resolverReports());
+        }
         return moduleGraph.graph();
     }
 
@@ -280,6 +301,15 @@ public final class ArchitectureQueries {
         Objects.requireNonNull(moduleId);
         if (!enrolled()) {
             return notEnrolled();
+        }
+        var module = inputs.modules().stream().filter(candidate -> candidate.moduleId().equals(moduleId))
+                .findFirst();
+        if (module.isPresent() && !moduleGraph.isEmptyOverMultipleModules()
+                && !ModuleGraph.edgesKnownFor(module.get(), inputs.derivation().resolverReports())) {
+            return new QueryResult.Indeterminate<>(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON,
+                    provenance(EDGES_FACT, DERIVATION_MERGE, RESOLVER_STATUS, DERIVATION_MERGE,
+                            MODULES_FACT, MODULE_DISCOVERY),
+                    moduleGraph.resolverReports());
         }
         return moduleGraph.neighbours(moduleId);
     }
@@ -316,7 +346,7 @@ public final class ArchitectureQueries {
         return new QueryResult.Answered<>(
                 new Overview(summaries, activeDomains, inputs.derivation().resolverReports(), status),
                 provenance(MODULES_FACT, MODULE_DISCOVERY, "active_domains", DOMAIN_CATALOG,
-                        RESOLVER_STATUS, DERIVATION_MERGE, "enrichment_status", "enrichment_files"));
+                        RESOLVER_STATUS, DERIVATION_MERGE, "enrichment_status", ENRICHMENT_FILES));
     }
 
     /**
@@ -420,8 +450,9 @@ public final class ArchitectureQueries {
      * every repository-wide test module and the {@code derive-verification} set.
      *
      * @param moduleIds the module ids to analyse
-     * @return the impact closure, the closed not-found outcome for an unknown module id, the indeterminate answer over
-     *         an empty graph of two or more modules, or the refusal of a read of an unenrolled project
+     * @return the impact closure, the refusal of an empty request, the closed not-found outcome for an unknown module
+     *         id, the indeterminate answer over an empty graph of two or more modules, or the refusal of a read of an
+     *         unenrolled project
      */
     public QueryResult<ImpactClosure> impact(List<String> moduleIds) {
         Objects.requireNonNull(moduleIds);
@@ -431,6 +462,10 @@ public final class ArchitectureQueries {
         }
         if (!enrolled()) {
             return notEnrolled();
+        }
+        if (requested.isEmpty()) {
+            return new QueryResult.Refused<>(EMPTY_IMPACT_REQUEST, "the impact request names no module",
+                    provenance(MODULES_FACT, MODULE_DISCOVERY));
         }
         var known = modulesById();
         for (var moduleId : requested) {
@@ -499,19 +534,19 @@ public final class ArchitectureQueries {
                     moduleGraph.resolverReports());
         }
         var reverseDependents = new TreeSet<>(moduleGraph.transitiveReverseDependents(seeds));
-        var repositoryWide = ImpactClosure.repositoryWideTestModules(inputs.modules(),
-                inputs.fileInventorySource().tracked());
+        var tracked = inputs.fileInventorySource().tracked();
+        var repositoryWide = ImpactClosure.repositoryWideTestModules(inputs.modules(), tracked,
+                inputs.projectRoot(), inputs.owningModule());
         var closure = new TreeSet<>(seeds);
         closure.addAll(reverseDependents);
         closure.addAll(repositoryWide);
-        var tracked = inputs.fileInventorySource().tracked();
         var paths = footprint != null ? footprint
                 : pathsOf(closure, inputs.owningModule(), tracked, inputs.modules());
         var outcome = DeriveVerification.derive(inputs.buildMapReading(), inputs.owningModule(), paths,
                 inputs.widenedDomains(), inputs.validatingVerbs());
         var provenance = provenance(MODULES_FACT, MODULE_DISCOVERY, "reverse_dependents", DERIVATION_MERGE,
-                "repository_wide_tests", FILE_LISTING, "verification_paths", FILE_LISTING,
-                "verification", BUILD_MAP);
+                "repository_wide_tests", FILE_LISTING, "repository_wide_override", ENRICHMENT_FILES,
+                "verification_paths", FILE_LISTING, "verification", BUILD_MAP);
         return switch (outcome) {
             case DeriveVerification.Outcome.Derived(var plan) -> new QueryResult.Answered<>(ImpactClosure.builder()
                     .modules(List.copyOf(seeds))
@@ -549,12 +584,12 @@ public final class ArchitectureQueries {
 
     private static <T> QueryResult<T> listingIncomplete() {
         return QueryResult.Indeterminate.of(FILE_LISTING_INCOMPLETE_REASON,
-                List.of(new QueryResult.Provenance(FILE_LISTING, "file_inventory_source")));
+                List.of(new QueryResult.Provenance(FILE_LISTING, FILE_LISTING)));
     }
 
     private QueryResult<ImpactClosure> graphIndeterminate() {
         return new QueryResult.Indeterminate<>(ModuleGraph.EMPTY_GRAPH_REASON,
-                provenance("edges", DERIVATION_MERGE, RESOLVER_STATUS, DERIVATION_MERGE,
+                provenance(EDGES_FACT, DERIVATION_MERGE, RESOLVER_STATUS, DERIVATION_MERGE,
                         MODULES_FACT, MODULE_DISCOVERY),
                 moduleGraph.resolverReports());
     }
@@ -582,17 +617,24 @@ public final class ArchitectureQueries {
                     provenance(OWNER_FACT, PATH_ATTRIBUTION_MERGE, MODULE_ROOTS, MODULE_DISCOVERY));
         }
         RoutePrecedence.Claim claim = null;
+        BuildMapRefusal refusal = null;
         var provenance = new ArrayList<QueryResult.Provenance>();
         provenance.add(new QueryResult.Provenance(OWNER_FACT, PATH_ATTRIBUTION_MERGE));
         provenance.add(new QueryResult.Provenance(OWNER_FACT, MODULE_ROOTS));
         if (inputs.buildMapReading() instanceof BuildMapReader.Reading.Read(var map)) {
             claim = new RoutePrecedence(map).classify(PathAttributionMerge.normalizeSpelling(path)).orElse(null);
             provenance.add(new QueryResult.Provenance("build_map_route", BUILD_MAP));
-        } else {
+        } else if (inputs.buildMapReading() instanceof BuildMapReader.Reading.Refused(var readRefusal)) {
+            refusal = readRefusal;
             provenance.add(new QueryResult.Provenance("build_map_route", "build_map_unavailable"));
+            provenance.add(new QueryResult.Provenance("build_map_refusal", readRefusal.diagnostic()));
         }
-        return new QueryResult.Answered<>(new WhichModule(path, owner.get(), claim),
-                List.copyOf(provenance));
+        return new QueryResult.Answered<>(WhichModule.builder()
+                .path(path)
+                .moduleId(owner.get())
+                .buildMapClaim(claim)
+                .buildMapRefusal(refusal)
+                .build(), List.copyOf(provenance));
     }
 
     /**

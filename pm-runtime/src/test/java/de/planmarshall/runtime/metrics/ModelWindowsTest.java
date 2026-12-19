@@ -228,6 +228,40 @@ class ModelWindowsTest {
         }
 
         @Test
+        @DisplayName("a historical aggregate row does not hide a live model's empty current hour")
+        void historicalAggregateKeepsLiveHourZero() throws Exception {
+            var plan = plan();
+            append(plan, now.minusSeconds(86_400L), 500L);
+            var oldDay = LocalDate.ofInstant(now, ZoneOffset.UTC).minusDays(8);
+            var derived = new ModelWindows(List.of(plan.store()), aggregate(List.of(UsageRow.builder().day(oldDay)
+                    .projectId(project).model(model).role(role).calls(2).tokensIn(1_000L).tokensOut(0L)
+                    .totalTokens(1_000L).tasks(2).tasksUnmeasured(0).totalIsFloor(false).build())), clock())
+                    .derive();
+            var currentHour = derived.matching(model, role, Window.HOUR).stream()
+                    .filter(window -> window.windowStart().equals(now.truncatedTo(ChronoUnit.HOURS))).findFirst()
+                    .orElseThrow();
+
+            assertAll(
+                    () -> assertEquals(0L, currentHour.calls(), "a live model with no call this hour is zero"),
+                    () -> assertEquals(0L, currentHour.tokens(), "a live model with no call this hour is zero"));
+        }
+
+        @Test
+        @DisplayName("a same-day aggregate keeps the hourly figure unavailable even beside live rows")
+        void todayAggregateKeepsHourUnavailable() throws Exception {
+            var plan = plan();
+            append(plan, now.minusSeconds(86_400L), 500L);
+            var today = LocalDate.ofInstant(now, ZoneOffset.UTC);
+            var derived = new ModelWindows(List.of(plan.store()), aggregate(List.of(UsageRow.builder().day(today)
+                    .projectId(project).model(model).role(role).calls(2).tokensIn(1_000L).tokensOut(0L)
+                    .totalTokens(1_000L).tasks(2).tasksUnmeasured(0).totalIsFloor(false).build())), clock())
+                    .derive();
+
+            assertTrue(derived.matching(model, role, Window.HOUR).isEmpty(),
+                    "a same-day aggregate keeps the hourly figure unavailable");
+        }
+
+        @Test
         @DisplayName("skips a row whose model or role is blank instead of publishing a blank label")
         void skipsABlankModel() throws Exception {
             var plan = plan();

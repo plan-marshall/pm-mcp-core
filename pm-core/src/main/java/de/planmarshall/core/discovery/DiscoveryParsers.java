@@ -109,7 +109,7 @@ public final class DiscoveryParsers {
     }
 
     private static void mavenMembers(Path root, ModuleDiscovery.Descriptor descriptor, byte[] content,
-            Map<String, Set<String>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
+            Map<String, Map<String, Set<String>>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
             List<DiscoveryDiagnostic> diagnostics, Set<String> ignored) {
         var pom = PomDescriptorParser.parse(content, descriptor.path());
         var base = descriptor.file().getParent();
@@ -125,13 +125,13 @@ public final class DiscoveryParsers {
                     : declared.resolve(ModuleDiscovery.POM);
             if (pomPath.startsWith(root) && !ModuleDiscovery.isIgnored(root, ignored, pomPath)
                     && Files.exists(pomPath, LinkOption.NOFOLLOW_LINKS)) {
-                ModuleDiscovery.addMember(root, members, MAVEN, pomPath.getParent());
+                ModuleDiscovery.addMember(root, members, MAVEN, pomPath.getParent(), descriptor.path());
             }
         }
     }
 
     private static void gradleMembers(Path root, ModuleDiscovery.Descriptor descriptor, byte[] content,
-            Map<String, Set<String>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
+            Map<String, Map<String, Set<String>>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
             List<DiscoveryDiagnostic> diagnostics, Set<String> ignored) {
         var settings = GradleDescriptorParser.parse(content, descriptor.path());
         for (var included : settings.includedProjects()) {
@@ -141,7 +141,8 @@ public final class DiscoveryParsers {
             ConfinedFiles.canonicalUnder(root, descriptor.file().getParent(), included)
                     .filter(directory -> !ThirdPartyTrees.contains(root, directory))
                     .filter(directory -> !ModuleDiscovery.isIgnored(root, ignored, directory))
-                    .ifPresent(directory -> ModuleDiscovery.addMember(root, members, GRADLE, directory));
+                    .ifPresent(directory -> ModuleDiscovery.addMember(root, members, GRADLE, directory,
+                            descriptor.path()));
         }
     }
 
@@ -154,7 +155,7 @@ public final class DiscoveryParsers {
     }
 
     private static void npmMembers(Path root, ModuleDiscovery.Descriptor descriptor, byte[] content,
-            Map<String, Set<String>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
+            Map<String, Map<String, Set<String>>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
             List<DiscoveryDiagnostic> diagnostics, Set<String> ignored) {
         var npm = PackageJsonParser.parse(content, descriptor.path());
         var globs = ModuleDiscovery.admissibleGlobs(npm.workspaces(), descriptor.path(), diagnostics);
@@ -168,14 +169,14 @@ public final class DiscoveryParsers {
                     && !directory.equals(base) && !ThirdPartyTrees.contains(root, directory)) {
                 var relative = base.relativize(directory).toString().replace('\\', '/');
                 if (globs.stream().anyMatch(glob -> ModuleDiscovery.matchesGlob(glob, relative))) {
-                    ModuleDiscovery.addMember(root, members, NPM, directory);
+                    ModuleDiscovery.addMember(root, members, NPM, directory, descriptor.path());
                 }
             }
         }
     }
 
     private static void pyprojectMembers(Path root, ModuleDiscovery.Descriptor descriptor, byte[] content,
-            Map<String, Set<String>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
+            Map<String, Map<String, Set<String>>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
             List<DiscoveryDiagnostic> diagnostics, Set<String> ignored) {
         var pyproject = PyprojectParser.parse(content, descriptor.file().getParent(), descriptor.path());
         var globs = ModuleDiscovery.admissibleGlobs(pyproject.members(), descriptor.path(), diagnostics);
@@ -189,7 +190,7 @@ public final class DiscoveryParsers {
                     && !directory.equals(base) && !ThirdPartyTrees.contains(root, directory)) {
                 var relative = base.relativize(directory).toString().replace('\\', '/');
                 if (globs.stream().anyMatch(glob -> ModuleDiscovery.matchesGlob(glob, relative))) {
-                    ModuleDiscovery.addMember(root, members, PYPROJECT, directory);
+                    ModuleDiscovery.addMember(root, members, PYPROJECT, directory, descriptor.path());
                 }
             }
         }
@@ -330,7 +331,7 @@ public final class DiscoveryParsers {
          * @param ignored     the git-ignored paths of the project, never module roots
          */
         void reactorMembers(Path root, ModuleDiscovery.Descriptor descriptor, byte[] content,
-                Map<String, Set<String>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
+                Map<String, Map<String, Set<String>>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
                 List<DiscoveryDiagnostic> diagnostics, Set<String> ignored);
 
         /**
@@ -355,7 +356,7 @@ public final class DiscoveryParsers {
     @FunctionalInterface
     private interface ReactorMembers {
         void read(Path root, ModuleDiscovery.Descriptor descriptor, byte[] content,
-                Map<String, Set<String>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
+                Map<String, Map<String, Set<String>>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
                 List<DiscoveryDiagnostic> diagnostics, Set<String> ignored);
     }
 
@@ -376,7 +377,7 @@ public final class DiscoveryParsers {
 
         @Override
         public void reactorMembers(Path root, ModuleDiscovery.Descriptor descriptor, byte[] content,
-                Map<String, Set<String>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
+                Map<String, Map<String, Set<String>>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
                 List<DiscoveryDiagnostic> diagnostics, Set<String> ignored) {
             this.members.read(root, descriptor, content, members, descriptors, diagnostics, ignored);
         }

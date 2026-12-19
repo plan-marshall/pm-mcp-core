@@ -41,7 +41,7 @@ class CatchAuditAdrTest {
 
     @Test
     @DisplayName("every table row names an existing catch line and its enclosing method")
-    void rowsNameExistingCatchLinesAndMethods() throws IOException {
+    void rowsNameExistingCatchLinesAndMethods() throws Exception {
         var root = repositoryRoot();
         var adr = Files.readString(root.resolve(Path.of("doc", "adr", ADR_FILE)), StandardCharsets.UTF_8);
         var rows = parse(adr);
@@ -73,7 +73,7 @@ class CatchAuditAdrTest {
 
     @Test
     @DisplayName("the table names the two restored audit sites as NECESSARY by contract text")
-    void auditSitesAreNecessaryByContractText() throws IOException {
+    void auditSitesAreNecessaryByContractText() throws Exception {
         var root = repositoryRoot();
         var adr = Files.readString(root.resolve(Path.of("doc", "adr", ADR_FILE)), StandardCharsets.UTF_8);
 
@@ -87,7 +87,7 @@ class CatchAuditAdrTest {
 
     @Test
     @DisplayName("the ADR file lives at the repository root above the module")
-    void adrFileLivesAtTheRepositoryRoot() throws IOException {
+    void adrFileLivesAtTheRepositoryRoot() throws Exception {
         var root = repositoryRoot();
         assertTrue(Files.isRegularFile(root.resolve(Path.of("doc", "adr", ADR_FILE))),
                 "the ADR file exists below the repository root");
