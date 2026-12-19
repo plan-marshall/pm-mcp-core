@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.PlanHistoryLine.Event;
+import de.planmarshall.workflow.ast.UnitOrigin;
 
 /**
  * The plan layout's edges, back loops and not-taken branches (Runtime &amp; Interaction Model § The Plan's Process as a
@@ -135,4 +136,89 @@ class PlanProcessLayoutTest {
                 () -> assertTrue(layout.edges().stream().anyMatch(edge -> "phases.plan/phase-plan.begin".equals(edge.from())),
                         "the called unit's states are named by the tree path"));
     }
+
+    @Test
+    @DisplayName("a pruned state of another unit with the same id does not remove the selected unit's state")
+    void pruneScopedToSelectedUnit() {
+        var base = start();
+        var header = base.header();
+        var pruned = new ArrayList<>(header.pruned());
+        pruned.add(PrunedElement.builder()
+                .element(PrunedElement.Kind.STATE)
+                .id("phase-plan.begin")
+                .reason(PruneReason.OTHER_LANE)
+                .sourceFact("lane")
+                .build());
+        var changed = PlanInstanceHeader.builder()
+                .planId(header.planId())
+                .version(header.version())
+                .event(header.event())
+                .composedAt(header.composedAt())
+                .inputs(header.inputs())
+                .lane(header.lane())
+                .posture(header.posture())
+                .steps(header.steps())
+                .pruned(List.copyOf(pruned))
+                .policyCalls(header.policyCalls())
+                .waivedGates(header.waivedGates())
+                .build();
+        var instance = new PlanInstance(base.version(), changed, base.unit(), base.text(), base.units(),
+                base.verified());
+
+        var layout = PlanProcessLayout.of(instance, List.of(), "phases.plan");
+
+        assertTrue(layout.edges().stream().anyMatch(edge -> "phases.plan/phase-plan.begin".equals(edge.from())),
+                "the selected unit keeps its own state with that id");
+    }
+
+    @Test
+    @DisplayName("two transitions with one outcome count only the target the history selected")
+    void duplicateOutcomeCountsSelectedTarget() {
+        var base = start();
+        var unit = PlanFixtures.parse("same-outcome.pmwf", SAME_OUTCOME_PLAN, UnitOrigin.DEFAULT);
+        var instance = new PlanInstance(base.version(), base.header(), unit, base.text(), base.units(),
+                base.verified());
+        var history = List.of(
+                PlanHistoryLine.of(1, Event.ENTERED, "branch.source", List.of(), "phase-1-init", null, 1, T0),
+                PlanHistoryLine.of(2, Event.LEFT, "branch.source", List.of(), "phase-1-init", "done", 1,
+                        T0.plusSeconds(1)),
+                PlanHistoryLine.of(3, Event.ENTERED, "branch.taken", List.of(), "phase-1-init", null, 1,
+                        T0.plusSeconds(2)));
+
+        var layout = PlanProcessLayout.of(instance, history, null);
+        var taken = edge(layout, "branch.source", "branch.taken", "done");
+        var skipped = edge(layout, "branch.source", "branch.skipped", "done");
+
+        assertAll(
+                () -> assertEquals(1, taken.runCount(), "the selected target counts the traversal"),
+                () -> assertFalse(taken.notTaken(), "the selected target is taken"),
+                () -> assertEquals(0, skipped.runCount(), "the other target with the same outcome counts nothing"),
+                () -> assertTrue(skipped.notTaken(), "the unselected target is not taken"));
+    }
+
+    private static final String SAME_OUTCOME_PLAN = """
+            ---
+            name: same-outcome
+            description: A plan unit with two guarded transitions of one outcome, written for the layout test.
+            type: workflow
+            icon: unit.plan
+            modification_date: 2026-01-15
+            version: 0.1.0
+            author: plan-marshall
+            ---
+            workflow same-outcome version 1 format 1
+            scope plan
+            start branch.source
+
+            state branch.source
+                call branch.callee
+                    done -> branch.taken
+                        guard result.ok
+                    done -> branch.skipped
+                        guard not result.ok
+
+            state branch.taken terminal done success
+
+            state branch.skipped terminal done success
+            """;
 }

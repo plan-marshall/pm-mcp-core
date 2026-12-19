@@ -206,6 +206,7 @@ int instanceVersion) {
         private final Map<String, WorkflowDefinition> units;
         private final Map<String, UnitOrigin> origins;
         private final UnaryOperator<String> activityLink;
+        private final boolean ended;
         private final Set<String> nodeIds = new LinkedHashSet<>();
 
         private TreeBuilder(PlanInstance instance, List<PlanHistoryLine> history, Records records,
@@ -218,6 +219,21 @@ int instanceVersion) {
             this.units = units;
             this.origins = origins;
             this.activityLink = activityLink;
+            this.ended = planEnded(instance, history);
+        }
+
+        /** Whether the root history reached a terminal state of the plan unit, so unvisited states are not taken. */
+        private static boolean planEnded(PlanInstance instance, List<PlanHistoryLine> history) {
+            var last = new LinkedHashMap<String, PlanHistoryLine.Event>();
+            for (var line : history) {
+                if (line.callPath().isEmpty()
+                        && (line.event() == PlanHistoryLine.Event.ENTERED
+                        || line.event() == PlanHistoryLine.Event.LEFT)) {
+                    last.put(line.node(), line.event());
+                }
+            }
+            return instance.unit().states().values().stream().anyMatch(state -> state.terminalOutcome() != null
+                    && last.get(state.id()) == PlanHistoryLine.Event.ENTERED);
         }
 
         private ProcessNode.UnitLevel levelOf(String unitId) {
@@ -284,6 +300,9 @@ int instanceVersion) {
                 List<String> unitCallPath, String nodeId) {
             var pathSegments = pathSegments(callSitePath, state.id());
             var nodeState = nodeStateFor(state, derived);
+            if (ended && nodeState.state() == PlanProcessStates.State.PLANNED) {
+                nodeState = notTaken(state.id());
+            }
             var entered = historyLines(branchHistory, state.id(), PlanHistoryLine.Event.ENTERED);
             var left = historyLines(branchHistory, state.id(), PlanHistoryLine.Event.LEFT);
             var runs = entered.size();
@@ -315,6 +334,15 @@ int instanceVersion) {
             var path = new ArrayList<>(callSitePath);
             path.add(stateId);
             return List.copyOf(path);
+        }
+
+        private static PlanProcessStates.NodeState notTaken(String stateId) {
+            return PlanProcessStates.NodeState.builder()
+                    .node(stateId)
+                    .state(PlanProcessStates.State.NOT_TAKEN)
+                    .outcome(null)
+                    .reason(null)
+                    .build();
         }
 
         private static PlanProcessStates.NodeState nodeStateFor(StateNode state,

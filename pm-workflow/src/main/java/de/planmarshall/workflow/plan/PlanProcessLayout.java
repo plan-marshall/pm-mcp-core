@@ -10,12 +10,12 @@
 package de.planmarshall.workflow.plan;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.workflow.ast.LinkSpec;
@@ -139,15 +139,12 @@ public record PlanProcessLayout(@Nullable String nodeId, String unit, int instan
         var selected = resolve(instance, unitNodeId, subUnits);
         var unit = selected.unit();
         var prefix = String.join("/", selected.callSitePath());
-        var prunedStates = prunedStates(instance);
-        var ordered = orderedStates(unit).stream()
-                .filter(state -> !prunedStates.contains(state.id()))
-                .toList();
+        var ordered = orderedStates(unit);
         var nodeIds = new LinkedHashSet<String>();
         for (var state : ordered) {
             nodeIds.add(PlanProcessTree.nodeId(prefix, state.id()));
         }
-        var leftCounts = leftCounts(history, selected.callPath());
+        var leftCounts = leftCounts(history, selected.callPath(), unit);
         var drafts = new ArrayList<EdgeDraft>();
         for (var state : ordered) {
             var from = PlanProcessTree.nodeId(prefix, state.id());
@@ -156,8 +153,8 @@ public record PlanProcessLayout(@Nullable String nodeId, String unit, int instan
                 if (!nodeIds.contains(target)) {
                     continue;
                 }
-                var runCount = leftCounts.getOrDefault(state.id(), Map.of())
-                        .getOrDefault(transition.outcomeName(), 0);
+                var runCount = leftCounts.getOrDefault(new TransitionKey(state.id(), transition.outcomeName(),
+                        transition.targetStateId()), 0);
                 drafts.add(new EdgeDraft(from, target, transition.outcomeName(), runCount));
             }
         }
@@ -219,16 +216,6 @@ public record PlanProcessLayout(@Nullable String nodeId, String unit, int instan
         throw new IllegalArgumentException("the instance carries no unit '%s'".formatted(unitId));
     }
 
-    private static Set<String> prunedStates(PlanInstance instance) {
-        var states = new LinkedHashSet<String>();
-        for (var pruned : instance.header().pruned()) {
-            if (pruned.element() == PrunedElement.Kind.STATE) {
-                states.add(pruned.id());
-            }
-        }
-        return states;
-    }
-
     private static List<StateNode> orderedStates(WorkflowDefinition unit) {
         var ordered = new ArrayList<StateNode>();
         var start = unit.startState();
@@ -246,18 +233,48 @@ public record PlanProcessLayout(@Nullable String nodeId, String unit, int instan
         return List.copyOf(ordered);
     }
 
-    private static Map<String, Map<String, Integer>> leftCounts(List<PlanHistoryLine> history,
-            List<String> callPath) {
-        var counts = new LinkedHashMap<String, Map<String, Integer>>();
-        for (var line : history) {
+    private static Map<TransitionKey, Integer> leftCounts(List<PlanHistoryLine> history, List<String> callPath,
+            WorkflowDefinition unit) {
+        var ordered = history.stream().sorted(Comparator.comparingLong(PlanHistoryLine::seq)).toList();
+        var counts = new LinkedHashMap<TransitionKey, Integer>();
+        for (var index = 0; index < ordered.size(); index++) {
+            var line = ordered.get(index);
             if (line.event() != PlanHistoryLine.Event.LEFT || !line.callPath().equals(callPath)
                     || line.outcome() == null) {
                 continue;
             }
-            counts.computeIfAbsent(line.node(), ignored -> new LinkedHashMap<>())
-                    .merge(line.outcome(), 1, Integer::sum);
+            var entered = nextEntered(ordered, index, callPath);
+            var candidates = outcomeTransitions(unit, line.node(), line.outcome());
+            var target = entered;
+            if (target == null || candidates.stream().noneMatch(
+                    transition -> transition.targetStateId().equals(entered))) {
+                target = candidates.size() == 1 ? candidates.getFirst().targetStateId() : null;
+            }
+            if (target != null) {
+                counts.merge(new TransitionKey(line.node(), line.outcome(), target), 1, Integer::sum);
+            }
         }
         return counts;
+    }
+
+    private static @Nullable String nextEntered(List<PlanHistoryLine> history, int leftIndex, List<String> callPath) {
+        for (var index = leftIndex + 1; index < history.size(); index++) {
+            var candidate = history.get(index);
+            if (candidate.event() == PlanHistoryLine.Event.ENTERED
+                    && candidate.callPath().equals(callPath)) {
+                return candidate.node();
+            }
+        }
+        return null;
+    }
+
+    private static List<OutcomeTransition> outcomeTransitions(WorkflowDefinition unit, String stateId,
+            String outcome) {
+        var state = unit.states().get(stateId);
+        if (state == null) {
+            return List.of();
+        }
+        return transitions(state).stream().filter(transition -> transition.outcomeName().equals(outcome)).toList();
     }
 
     private static List<OutcomeTransition> transitions(StateNode state) {
@@ -311,6 +328,9 @@ public record PlanProcessLayout(@Nullable String nodeId, String unit, int instan
     }
 
     private record Resolved(WorkflowDefinition unit, List<String> callSitePath, List<String> callPath) {
+    }
+
+    private record TransitionKey(String node, String outcome, String target) {
     }
 
     private static final class EdgeDraft {

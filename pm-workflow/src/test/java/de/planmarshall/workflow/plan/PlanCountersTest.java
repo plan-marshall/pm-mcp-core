@@ -27,6 +27,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.id.CommandId;
+import de.planmarshall.core.id.CorrelationId;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.queue.QueueTaskRecord.Attempt;
 import de.planmarshall.core.queue.QueueTaskRecord.AttemptEnd;
@@ -70,13 +72,20 @@ class PlanCountersTest {
     }
 
     private static PlanInstance withPolicyCall(PlanInstance instance, String unit, int retryBudget, int fixBudget) {
-        var call = PolicyCall.builder()
-                .callSite("finalize.remediate")
+        return withPolicyCalls(instance, List.of(policyCall("finalize.remediate", unit, retryBudget, fixBudget)));
+    }
+
+    private static PolicyCall policyCall(String callSite, String unit, int retryBudget, int fixBudget) {
+        return PolicyCall.builder()
+                .callSite(callSite)
                 .unit(unit)
                 .args(new TreeMap<>(Map.of(
                         "retry_budget", BoundArgument.fromTemplate(new CallValue.IntValue(retryBudget), "unit.pmwf"),
                         "fix_budget", BoundArgument.fromTemplate(new CallValue.IntValue(fixBudget), "unit.pmwf"))))
                 .build();
+    }
+
+    private static PlanInstance withPolicyCalls(PlanInstance instance, List<PolicyCall> calls) {
         var h = instance.header();
         var header = PlanInstanceHeader.builder()
                 .planId(h.planId())
@@ -88,7 +97,7 @@ class PlanCountersTest {
                 .posture(h.posture())
                 .steps(h.steps())
                 .pruned(h.pruned())
-                .policyCalls(List.of(call))
+                .policyCalls(calls)
                 .waivedGates(h.waivedGates())
                 .build();
         return new PlanInstance(instance.version(), header, instance.unit(), instance.text(), instance.units(),
@@ -198,6 +207,39 @@ class PlanCountersTest {
                         "the re-planning budget counts its charged records"),
                 () -> assertEquals(3L, counter(counters, "replan_budget").cap(),
                         "the re-planning budget shows the declaration value"));
+    }
+
+    @Test
+    @DisplayName("a policy cap with differing call bindings reports the active call's binding or stays uncapped")
+    void conflictingPolicyBindingsUseActiveCall() {
+        var instance = withPolicyCalls(outline(), List.of(
+                policyCall("finalize.remediate", "remediation.ci-failure", 4, 2),
+                policyCall("phase.remediate", "remediation.ci-failure", 6, 5)));
+        var frame = WorkflowStatus.CallFrame.builder()
+                .callerWorkflowId("plan")
+                .callerStateId("phase.remediate")
+                .subworkflowId("remediation.ci-failure")
+                .entry("begin")
+                .boundArgs(Map.of())
+                .argSources(Map.of())
+                .commandId(new CommandId("cmd-0000000000000001"))
+                .correlationId(new CorrelationId("cor-0000000000000001"))
+                .pushedAt(T0)
+                .build();
+        var activeStatus = status().toBuilder().callStack(List.of(frame)).build();
+
+        var active = PlanCounters.of(instance, activeStatus, List.of(), null);
+        var inactive = PlanCounters.of(instance, status(), List.of(), null);
+
+        assertAll(
+                () -> assertEquals(5L, counter(active, "policy.ci-failure.fix_used").cap(),
+                        "the active call's fix budget is the reported cap"),
+                () -> assertEquals(6L, counter(active, "policy.ci-failure.retry_used").cap(),
+                        "the active call's retry budget is the reported cap"),
+                () -> assertNull(counter(inactive, "policy.ci-failure.fix_used").cap(),
+                        "conflicting bindings with no active call report no cap"),
+                () -> assertNotNull(counter(inactive, "policy.ci-failure.fix_used").uncappedReason(),
+                        "no active call leaves the cap uncapped"));
     }
 
     @Test

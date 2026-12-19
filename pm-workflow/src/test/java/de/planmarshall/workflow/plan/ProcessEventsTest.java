@@ -259,9 +259,46 @@ class ProcessEventsTest {
                 () -> assertEquals(Name.STEP_OPENED, opened.events().getFirst().name(), "the event is step.opened"),
                 () -> assertEquals("default:push", opened.events().getFirst().stepId(), "the event names the step"),
                 () -> assertEquals(1, opened.events().getFirst().firing(), "the event names the firing"),
+                () -> assertEquals("running", opened.events().getFirst().state(),
+                        "an opening firing reports the running state"),
                 () -> assertEquals(1, settled.events().size(), "a settled firing yields step.closed"),
                 () -> assertEquals(Name.STEP_CLOSED, settled.events().getFirst().name(), "the event is step.closed"),
+                () -> assertEquals("done", settled.events().getFirst().state(),
+                        "a closed firing reports the settled state"),
                 () -> assertEquals("done", settled.events().getFirst().outcome(), "the event carries the outcome"));
+    }
+
+    @Test
+    @DisplayName("a digest-bound sub-unit supplied by the caller names its history events by the call-site path")
+    void digestBoundSubUnitResolved() {
+        var instance = ((CompositionResult.Composed) PlanFixtures.composer().compose(
+                PlanFixtures.start(PlanFixtures.facts().build()))).instance();
+        var git = PlanFixtures.subUnits().stream()
+                .filter(subUnit -> "git.commit_and_push".equals(subUnit.definition().id()))
+                .findFirst().orElseThrow().definition();
+        var history = List.of(
+                line(1, Event.ENTERED, "finalize.push-barrier", List.of(), null, 1),
+                line(2, Event.CALLED, "git.commit_and_push", List.of(), null, 1),
+                line(3, Event.ENTERED, "git.begin", List.of("git.commit_and_push"), null, 1),
+                line(4, Event.LEFT, "git.begin", List.of("git.commit_and_push"), "done", 1));
+        var cursor = ProcessEvents.Cursor.empty().toBuilder().activity("running")
+                .tokens(PlanTokens.empty(PLAN_ID)).build();
+
+        var batch = ProcessEvents.derive(instance, history, cursor,
+                status("finalize.push-barrier", null, Map.of()), PlanTokens.empty(PLAN_ID),
+                Map.of("git.commit_and_push", git), T0);
+
+        var events = batch.events();
+        assertAll(
+                () -> assertEquals(4, events.size(), "the history lines yield four events"),
+                () -> assertEquals("finalize.push-barrier", events.get(0).nodeId(),
+                        "the plan unit call state keeps its bare id"),
+                () -> assertEquals("finalize.push-barrier", events.get(1).nodeId(),
+                        "the called event names the calling state"),
+                () -> assertEquals("finalize.push-barrier/git.begin", events.get(2).nodeId(),
+                        "the sub-unit state is prefixed by the call-site path"),
+                () -> assertEquals("done", events.get(3).state(),
+                        "the sub-unit state left resolves its unit outcome"));
     }
 
     @Test

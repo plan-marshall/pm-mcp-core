@@ -234,8 +234,12 @@ class PlanProcessTreeTest {
                         "a terminal failure entered is failed"),
                 () -> assertEquals(State.NOT_TAKEN, find(failed, "finalize.create-pr").state(),
                         "a state never entered after the plan ended is not taken"),
+                () -> assertEquals(State.NOT_TAKEN, find(failed, "phases.plan/phase-plan.begin").state(),
+                        "a child state never entered after the end is not taken"),
                 () -> assertEquals(State.PLANNED, find(done, "finalize.create-pr").state(),
                         "a state never entered while the plan runs is planned"),
+                () -> assertEquals(State.PLANNED, find(done, "phases.plan/phase-plan.begin").state(),
+                        "a child state not entered while running is planned"),
                 () -> assertTrue(flatten(done).stream().anyMatch(node -> node.state() == State.NOT_IN_PLAN),
                         "a pruned element is listed as not_in_plan"),
                 () -> assertTrue(flatten(done).stream().filter(node -> node.state() == State.NOT_IN_PLAN)

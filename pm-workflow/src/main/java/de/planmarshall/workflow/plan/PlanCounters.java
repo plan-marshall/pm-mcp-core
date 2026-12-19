@@ -121,14 +121,16 @@ public record PlanCounters(List<Counter> counters) {
         for (var entry : status.policyCounters().entrySet()) {
             var policyClass = entry.getKey();
             var counter = entry.getValue();
-            var retryCap = policyCap(instance, policyClass, "retry_budget");
+            var retryCap = policyCap(instance, status, policyClass, "retry_budget");
             counters.add(cappedOrUncapped("policy." + policyClass + ".retry_used", counter.retryUsed(), retryCap,
                     "plan instance policy_calls retry_budget",
-                    "no remediation.%s call binds retry_budget in the plan instance".formatted(policyClass)));
-            var fixCap = policyCap(instance, policyClass, "fix_budget");
+                    "no single remediation.%s call in force binds retry_budget in the plan instance"
+                            .formatted(policyClass)));
+            var fixCap = policyCap(instance, status, policyClass, "fix_budget");
             counters.add(cappedOrUncapped("policy." + policyClass + ".fix_used", counter.fixUsed(), fixCap,
                     "plan instance policy_calls fix_budget",
-                    "no remediation.%s call binds fix_budget in the plan instance".formatted(policyClass)));
+                    "no single remediation.%s call in force binds fix_budget in the plan instance"
+                            .formatted(policyClass)));
         }
         counters.add(cappedOrUncapped("watch_restarts", status.watchRestarts(),
                 Optional.of(CompositeWaitEvaluator.WATCH_RESTART_BUDGET), "compiled watch-restart budget",
@@ -175,18 +177,46 @@ public record PlanCounters(List<Counter> counters) {
                 .orElseGet(() -> new Counter(name, value, null, null, uncappedReason));
     }
 
-    private static Optional<Integer> policyCap(PlanInstance instance, String policyClass, String argument) {
+    private static Optional<Integer> policyCap(PlanInstance instance, WorkflowStatus status, String policyClass,
+            String argument) {
         var unit = "remediation." + policyClass;
+        var bound = new ArrayList<PolicyCall>();
+        var values = new ArrayList<Integer>();
         for (var call : instance.header().policyCalls()) {
             if (!call.unit().equals(unit)) {
                 continue;
             }
-            var bound = call.args().get(argument);
-            if (bound != null && bound.value() instanceof CallValue.IntValue(var value)) {
-                return Optional.of(value);
+            var boundArgument = call.args().get(argument);
+            if (boundArgument != null && boundArgument.value() instanceof CallValue.IntValue(var value)) {
+                bound.add(call);
+                values.add(value);
+            }
+        }
+        if (values.isEmpty()) {
+            return Optional.empty();
+        }
+        var distinct = values.stream().distinct().toList();
+        if (distinct.size() == 1) {
+            return Optional.of(distinct.getFirst());
+        }
+        for (var index = 0; index < bound.size(); index++) {
+            if (isActivePolicyCall(bound.get(index), status, unit)) {
+                return Optional.of(values.get(index));
             }
         }
         return Optional.empty();
+    }
+
+    private static boolean isActivePolicyCall(PolicyCall call, WorkflowStatus status, String unit) {
+        if (status.callStack().isEmpty()) {
+            return false;
+        }
+        var top = status.callStack().getLast();
+        if (!top.subworkflowId().equals(unit) || !top.callerStateId().equals(call.callSite())) {
+            return false;
+        }
+        return call.inUnit() == null ? "plan".equals(top.callerWorkflowId())
+                : call.inUnit().equals(top.callerWorkflowId());
     }
 
     private static long chargedReplans(@Nullable String raw) {

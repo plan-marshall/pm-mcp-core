@@ -41,6 +41,8 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.config.MetricTag;
 import de.planmarshall.core.config.MetricsRegistry;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.spi.UsageRow;
+import de.planmarshall.core.spi.UsageRows;
 import de.planmarshall.core.store.HarnessUsage;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.Measurement;
@@ -92,11 +94,11 @@ class MetricsRecorderTest {
     }
 
     private MetricsRecorder recorder() {
-        return new MetricsRecorder(registry, store, Clock.fixed(now, ZoneOffset.UTC));
+        return new MetricsRecorder(registry, List.of(store), List::of, Clock.fixed(now, ZoneOffset.UTC));
     }
 
     private MetricsRecorder recorder(MetricsRegistry target) {
-        return new MetricsRecorder(target, store, Clock.fixed(now, ZoneOffset.UTC));
+        return new MetricsRecorder(target, List.of(store), List::of, Clock.fixed(now, ZoneOffset.UTC));
     }
 
     private <T> T inTransaction(Function<ScopeTransaction, T> write) {
@@ -123,6 +125,10 @@ class MetricsRecorderTest {
     }
 
     private void appendTask(String model, String role, long tokens) {
+        appendTask(store, model, role, tokens);
+    }
+
+    private void appendTask(MetricsStore targetStore, String model, String role, long tokens) {
         var usage = new HarnessUsage(Measurement.measured(tokens), Measurement.measured(0),
                 Measurement.measured(0), Measurement.measured(0), Measurement.measured(0),
                 Measurement.measured(0), null, null);
@@ -138,9 +144,33 @@ class MetricsRecorderTest {
                 .durationBasis(MetricsRow.DurationBasis.PROCESS).queuedMs(null).consultationOf(null)
                 .recordedAt(now).build();
         inTransaction(transaction -> {
-            store.append(transaction, row);
+            targetStore.append(transaction, row);
             return Boolean.TRUE;
         });
+    }
+
+    private void appendTaskAt(JournalScope targetScope, MetricsStore targetStore, String model, String role,
+            long tokens) {
+        var usage = new HarnessUsage(Measurement.measured(tokens), Measurement.measured(0),
+                Measurement.measured(0), Measurement.measured(0), Measurement.measured(0),
+                Measurement.measured(0), null, null);
+        var row = MetricsRow.builder()
+                .queueTaskId("qt-%016x".formatted(tasks.incrementAndGet()))
+                .attempt(1).role(role)
+                .jobId("l-0000000000000001").generationId("l-0000000000000001").harness("opencode")
+                .harnessVersion("1.0").model(model).effort(null).servedModels(ServedModels.unmeasured())
+                .form(MetricsRow.Form.FRESH).phase(MetricsRow.Phase.PHASE_5_EXECUTE).stepId(null).envelopeId(null)
+                .predictedCost(null).yieldReason(null).outcome(MetricsRow.Outcome.SUBMITTED).continuation(null)
+                .causeClass(MetricsRow.CauseClass.BENIGN).spendClass(MetricsRow.SpendClass.SUBMITTED)
+                .population(MetricsRow.Population.MODEL_JOB).usage(usage).durationMs(null)
+                .durationBasis(MetricsRow.DurationBasis.PROCESS).queuedMs(null).consultationOf(null)
+                .recordedAt(now).build();
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(targetScope.lockKey());
+            var scopeTransaction = ScopeTransaction.open(transaction, targetScope, audit, Clock.systemUTC());
+            targetStore.append(scopeTransaction, row);
+            scopeTransaction.commit();
+        }
     }
 
     private double waitCount(String reason) {
@@ -218,6 +248,60 @@ class MetricsRecorderTest {
                                     new MetricTag(MetricCatalogue.KIND, "build"),
                                     new MetricTag(MetricCatalogue.STATE, "running"))).isMeasured(),
                             "a figure the store cannot give should stay unavailable"));
+        }
+
+        @Test
+        @DisplayName("restores model windows from all plan stores and the machine usage aggregate")
+        void restoreGaugesFromAllSources() throws IOException {
+            var model = CoreGenerators.lowerCaseWords(2, 20).next();
+            var role = CoreGenerators.lowerCaseWords(2, 20).next();
+            var firstTokens = Generators.longs(1, 1_000L).next();
+            var secondTokens = Generators.longs(1, 1_000L).next();
+            appendTask(model, role, firstTokens);
+            var secondScope = JournalScope.plan(base, "pm-mcp-core", "plan-2");
+            Files.createDirectories(secondScope.journalFile().getParent());
+            var secondStore = new MetricsStore(secondScope);
+            appendTaskAt(secondScope, secondStore, model, role, secondTokens);
+            var usage = UsageRow.builder()
+                    .day(now.atZone(ZoneOffset.UTC).toLocalDate())
+                    .projectId("project")
+                    .model(model)
+                    .role(role)
+                    .calls(3L)
+                    .tokensIn(10L)
+                    .tokensOut(20L)
+                    .totalTokens(30L)
+                    .tasks(1L)
+                    .tasksUnmeasured(0L)
+                    .totalIsFloor(false)
+                    .build();
+            UsageRows usageRows = createNiceMock(UsageRows.class);
+            expect(usageRows.rows()).andReturn(List.of(usage));
+            replay(usageRows);
+            var afterRestart = MetricCatalogue.inMemoryRegistry();
+
+            new MetricsRecorder(afterRestart, List.of(store, secondStore), usageRows,
+                    Clock.fixed(now, ZoneOffset.UTC)).restoreGauges();
+
+            var hourTags = List.of(new MetricTag("model", model), new MetricTag("role", role),
+                    new MetricTag(MetricCatalogue.KIND, "hour"));
+            var todayTags = List.of(new MetricTag("model", model), new MetricTag("role", role),
+                    new MetricTag(MetricCatalogue.KIND, "today"));
+            assertAll(
+                    () -> assertEquals(2D, afterRestart.figure(MetricCatalogue.MODELS_CALLS, hourTags)
+                                    .measuredValue().getAsDouble(),
+                            "both plan stores contribute their hourly calls"),
+                    () -> assertEquals((double) (firstTokens + secondTokens),
+                            afterRestart.figure(MetricCatalogue.MODELS_TOTAL_TOKENS, hourTags)
+                                    .measuredValue().getAsDouble(),
+                            "both plan stores contribute their hourly tokens"),
+                    () -> assertEquals(5D, afterRestart.figure(MetricCatalogue.MODELS_CALLS, todayTags)
+                                    .measuredValue().getAsDouble(),
+                            "the usage aggregate contributes the deleted plan's day calls"),
+                    () -> assertEquals((double) (firstTokens + secondTokens + 30L),
+                            afterRestart.figure(MetricCatalogue.MODELS_TOTAL_TOKENS, todayTags)
+                                    .measuredValue().getAsDouble(),
+                            "the aggregate adds the deleted plan's day tokens"));
         }
     }
 

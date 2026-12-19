@@ -19,8 +19,9 @@ Metrics]).
   is one `WaitReason` of `core.store` (link:../../../pm-core/doc/developer/core-store.adoc[`core.store`]).
 * `MetricsRecorder` — the recording call of each owner the plan owns: the jobs, the workers, the tasks (the queue's
   depth is the `queued` state), the scopes, the slots, the locks and leases, and the machine store's size. A start
-  restores the waits and the model gauges from the plan's metrics store; the wait rows are written by the workflow
-  engine's `WaitSlices` seam (PLAN-CL-23).
+  restores the waits from the plans' metrics stores and the model gauges from their stored task rows and the
+  machine's usage aggregate through `UsageRows`; the wait rows are written by the workflow engine's `WaitSlices` seam
+  (PLAN-CL-23).
 * `ModelWindows` — the models' windows of calls and tokens (`hour`, `today`, `7d`) per model and role, from the task rows
   of the plans' metrics stores and, for a plan the cleanup deleted, from the machine's usage aggregate through the
   `UsageRows` port of `core.spi`.
@@ -82,17 +83,21 @@ is written directly by its owner `HoldActs` (PLAN-CL-17); no second `pm-workflow
 
 When the runtime's start sequence wires the recorder it calls `restore()` and `restoreGauges()`:
 
-* `restore()` counts the waits the plan's store holds, one measured figure per `WaitReason` of `work.waits`; an empty
-  store reads every reason as a measured zero, never `unavailable`. The call is idempotent: a second call adds only
-  the rows the store gained since the first and never counts a row twice. The live increment of `work.waits` during a
-  run is not recorded by this class and remains owed to the assembly's wiring.
-* `restoreGauges()` fills the `models.*` windows from the plan's stored task rows through `ModelWindows`. A figure the
-  store cannot give stays `unavailable`, never a fabricated zero.
+* `restore()` counts the waits the plans' metrics stores hold, one measured figure per `WaitReason` of `work.waits`;
+  an empty store reads every reason as a measured zero, never `unavailable`. The call is idempotent: a second call
+  adds only the rows the stores gained since the first and never counts a row twice. The live increment of `work.waits`
+  during a run is not recorded by this class and remains owed to the assembly's wiring.
+* `restoreGauges()` fills the `models.*` windows from the stored task rows of every plan store the recorder was
+  constructed with and the machine's usage aggregate through the `UsageRows` port. A figure the sources cannot give
+  stays `unavailable`, never a fabricated zero.
 
-The rows of all thirteen reasons are written to the plan's metrics store by their owners: `operator_wait`, `paused`
-and `server_retry` are PLAN-CL-23's; `build`, `model_job` and `git` are the engine's through the same seam; `ci`,
-`merge_queue` and `provider_rate_limit` are PLAN-CL-55's; `merge_mutex` PLAN-CL-55 deliverable 1's; `prerequisite`
-PLAN-CL-43's; `review_bot_window` PLAN-CL-51 deliverable 5's; `integrity_hold` PLAN-CL-17's.
+The writer seam is ready for all thirteen reasons. The callers wired in this plan are `operator_wait`, the operator's
+`paused` row and the engine's `server_retry` backoff, plus `build`, `model_job` and `git` entered and left by the
+engine through the same seam. The other callers are not built here: `ci`, `merge_queue`, `merge_mutex` and
+`provider_rate_limit` are PLAN-CL-55's, `prerequisite` is PLAN-CL-43's and `review_bot_window` is PLAN-CL-51
+deliverable 5's; each calls the same seam through its own port. `integrity_hold` is written directly by its owner
+`HoldActs` (PLAN-CL-17). A zero figure for a reason whose caller is not built is no evidence that no such wait
+occurred: the seam is ready for that caller, and the zero is only the absence of stored rows.
 
 == The Models' Windows
 
@@ -135,11 +140,11 @@ the instances a previous fill recorded unavailable before it sets them.
   PLAN-CL-17's figure and the pause PLAN-CL-14's, and this plan never sets either.
 * *One instant per derivation and fill*: `derive` and `fill` read the clock once, so a fill that crosses a midnight cannot
   mix the two days' windows.
-* *A restore is idempotent and an empty store is zero*: `restore()` adds only the difference between the store's rows
-  and the registry's measured count and sets every reason to a measured zero when the store is empty.
-* *A gauge without a store source stays unavailable*: `restoreGauges()` reads only the plan's stored task rows; the held
-  and paused states of a scope and `runtime.disk.machine_store` stay `unavailable` until their owners implement a
-  durable source.
+* *A restore is idempotent and an empty store is zero*: `restore()` adds only the difference between the stores' rows
+  and the registry's measured count and sets every reason to a measured zero when the stores are empty.
+* *A gauge without a source stays unavailable*: `restoreGauges()` reads only the plans' stored task rows and the
+  machine's usage aggregate; the held and paused states of a scope and `runtime.disk.machine_store` stay
+  `unavailable` until their owners implement a durable source.
 * *No production owner records yet*: every figure reads `unavailable` until the runtime's start sequence, its owners and
   the assembly call the recording API; the landing message lists the figures without a recording call as not built.
 

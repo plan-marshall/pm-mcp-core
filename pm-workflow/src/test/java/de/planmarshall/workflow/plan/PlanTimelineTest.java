@@ -27,6 +27,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -285,6 +286,35 @@ class PlanTimelineTest {
                 () -> assertEquals("phases.plan", entries.get(4).nodeId(), "the returned line names the call state"),
                 () -> assertEquals("done", entries.get(4).outcome(), "the returned line keeps its outcome"),
                 () -> assertEquals("plan", entries.get(5).nodeId(), "the instance line keeps its plan node"));
+    }
+
+    @Test
+    @DisplayName("a digest-bound sub-unit resolved by the caller gives its history entries the call-site path")
+    void digestBoundSubUnitResolved() {
+        var instance = ((CompositionResult.Composed) PlanFixtures.composer().compose(
+                PlanFixtures.start(PlanFixtures.facts().build()))).instance();
+        var git = PlanFixtures.subUnits().stream()
+                .filter(subUnit -> "git.commit_and_push".equals(subUnit.definition().id()))
+                .findFirst().orElseThrow().definition();
+        var history = List.of(
+                line(1, Event.ENTERED, "finalize.push-barrier", null, T0.plusSeconds(1)),
+                line(2, Event.CALLED, "git.commit_and_push", null, T0.plusSeconds(2)),
+                line(3, Event.ENTERED, "git.begin", List.of("git.commit_and_push"), null, T0.plusSeconds(3)),
+                line(4, Event.LEFT, "git.begin", List.of("git.commit_and_push"), "done", T0.plusSeconds(4)));
+
+        var timeline = PlanTimeline.of(instance, history, List.of(), List.of(), List.of(), null, null,
+                Map.of("git.commit_and_push", git));
+        var entries = timeline.entries();
+
+        assertAll(
+                () -> assertEquals("finalize.push-barrier", entries.get(0).nodeId(),
+                        "the plan call state keeps its bare id"),
+                () -> assertEquals("finalize.push-barrier", entries.get(1).nodeId(),
+                        "the called event names the calling state"),
+                () -> assertEquals("finalize.push-barrier/git.begin", entries.get(2).nodeId(),
+                        "the sub-unit entry is prefixed by the call-site path"),
+                () -> assertEquals("finalize.push-barrier/git.begin", entries.get(3).nodeId(),
+                        "the sub-unit left entry keeps the call-site path"));
     }
 
     @Test

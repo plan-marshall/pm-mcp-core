@@ -16,6 +16,7 @@ import java.util.Objects;
 
 import de.planmarshall.core.config.MetricTag;
 import de.planmarshall.core.config.MetricsRegistry;
+import de.planmarshall.core.spi.UsageRows;
 import de.planmarshall.core.store.MetricsStore;
 import de.planmarshall.core.store.WaitReason;
 
@@ -40,36 +41,51 @@ public final class MetricsRecorder {
     private static final String PAUSED = "paused";
 
     private final MetricsRegistry registry;
-    private final MetricsStore store;
+    private final List<MetricsStore> stores;
+    private final UsageRows usageRows;
     private final Clock clock;
 
     /**
-     * @param registry the registry the figures are recorded into
-     * @param store    the metrics store of the plan whose waits and task rows are read
+     * @param registry  the registry the figures are recorded into
+     * @param store     the metrics store of the plan whose waits and task rows are read
+     * @param usageRows the port onto the machine's usage aggregate
      */
-    public MetricsRecorder(MetricsRegistry registry, MetricsStore store) {
-        this(registry, store, Clock.systemUTC());
+    public MetricsRecorder(MetricsRegistry registry, MetricsStore store, UsageRows usageRows) {
+        this(registry, List.of(store), usageRows, Clock.systemUTC());
     }
 
     /**
-     * @param registry the registry the figures are recorded into
-     * @param store    the metrics store of the plan whose waits and task rows are read
-     * @param clock    the clock the gauge instants and model windows are taken from
+     * @param registry  the registry the figures are recorded into
+     * @param stores    the metrics stores of the plans whose waits and task rows are read
+     * @param usageRows the port onto the machine's usage aggregate
      */
-    MetricsRecorder(MetricsRegistry registry, MetricsStore store, Clock clock) {
+    public MetricsRecorder(MetricsRegistry registry, List<MetricsStore> stores, UsageRows usageRows) {
+        this(registry, stores, usageRows, Clock.systemUTC());
+    }
+
+    /**
+     * @param registry  the registry the figures are recorded into
+     * @param stores    the metrics stores of the plans whose waits and task rows are read
+     * @param usageRows the port onto the machine's usage aggregate
+     * @param clock     the clock the gauge instants and model windows are taken from
+     */
+    MetricsRecorder(MetricsRegistry registry, List<MetricsStore> stores, UsageRows usageRows, Clock clock) {
         this.registry = Objects.requireNonNull(registry, "registry");
-        this.store = Objects.requireNonNull(store, "store");
+        this.stores = List.copyOf(Objects.requireNonNull(stores, "stores"));
+        this.usageRows = Objects.requireNonNull(usageRows, "usageRows");
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     /**
-     * Counts the waits the plan's store holds, one measured figure per reason: a reason with no row reads zero, never
-     * {@code unavailable}. The call is idempotent: a second call adds only the rows the store gained since the first.
+     * Counts the waits the plan's stores hold, one measured figure per reason: a reason with no row reads zero, never
+     * {@code unavailable}. The call is idempotent: a second call adds only the rows the stores gained since the first.
      */
     public void restore() {
         var counted = new EnumMap<WaitReason, Long>(WaitReason.class);
-        for (var row : store.snapshot().waitRows()) {
-            counted.merge(row.waitReason(), 1L, Long::sum);
+        for (var store : stores) {
+            for (var row : store.snapshot().waitRows()) {
+                counted.merge(row.waitReason(), 1L, Long::sum);
+            }
         }
         for (var reason : WaitReason.values()) {
             var target = counted.getOrDefault(reason, 0L);
@@ -83,11 +99,12 @@ public final class MetricsRecorder {
     }
 
     /**
-     * Restores the gauges the plan's metrics store can give into a fresh registry at start: the models' windows from
-     * the stored task rows. A figure the store cannot give stays {@code unavailable}; never a fabricated zero.
+     * Restores the gauges the plans' metrics stores and the machine's usage aggregate can give into a fresh registry
+     * at start: the models' windows from the stored task rows and the aggregate. A figure the sources cannot give
+     * stays {@code unavailable}; never a fabricated zero.
      */
     public void restoreGauges() {
-        new ModelWindows(List.of(store), List::of, clock).fill(registry);
+        new ModelWindows(stores, usageRows, clock).fill(registry);
     }
 
     /**

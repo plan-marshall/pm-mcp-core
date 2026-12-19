@@ -416,7 +416,7 @@ public final class ProcessEvents {
                 .stepId(stepId)
                 .firing(firing)
                 .nodeId(stepId)
-                .state(outcome)
+                .state(name == Name.STEP_OPENED ? PlanProcessStates.State.RUNNING.wireName() : outcome)
                 .outcome(name == Name.STEP_CLOSED ? outcome : null)
                 .at(at)
                 .build();
