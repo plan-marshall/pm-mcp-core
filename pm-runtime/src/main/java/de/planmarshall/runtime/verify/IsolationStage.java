@@ -260,8 +260,12 @@ public final class IsolationStage {
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (IOException | RuntimeException | Error failure) {
             // last-resort cleanup recorded in ADR 035 class (c): the placement closes before the failure is rethrown
-            // (Harness Profiles § Profile Verification, row isolation)
-            placement.close();
+            // (Harness Profiles § Profile Verification, row isolation), keeping a cleanup fault suppressed
+            try {
+                placement.close();
+            } catch (RuntimeException | Error cleanup) {
+                failure.addSuppressed(cleanup);
+            }
             throw failure;
         }
     }

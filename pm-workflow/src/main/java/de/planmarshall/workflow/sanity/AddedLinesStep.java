@@ -221,7 +221,9 @@ public final class AddedLinesStep implements SanityStep {
                             displayPath + ":" + line.line() + " (commit " + commit.commit() + ")", identity);
                 }
             }
-            var messageIdentity = distinguish(occurrences, "message:" + commitIndex);
+            var redactedMessage = redactedDisplayPath(commit.message(), input);
+            var messageIdentity = distinguish(occurrences,
+                    "message:" + SanityRun.digest(redactedMessage));
             addCredentialShaped(items, input, commit.message(), "commit message of " + commit.commit(),
                     messageIdentity);
         }
@@ -329,7 +331,8 @@ public final class AddedLinesStep implements SanityStep {
         }
         var previous = codePoints[position - 1];
         if (occurrence.kind() == HiddenCharacters.Kind.VARIATION_SELECTOR) {
-            return isEmojiVariationSelector(occurrence.codePoint()) && isEmojiBase(previous);
+            return isEmojiVariationSelector(occurrence.codePoint())
+                    && isVariationSelectorBase(codePoints, position, previous);
         }
         if (occurrence.codePoint() != ZERO_WIDTH_JOINER) {
             return false;
@@ -353,8 +356,16 @@ public final class AddedLinesStep implements SanityStep {
         return codePoint == 0xFE0E || codePoint == 0xFE0F;
     }
 
+    private static boolean isVariationSelectorBase(int[] codePoints, int position, int previous) {
+        if (isEmojiBase(previous) || previous == 0xA9 || previous == 0xAE) {
+            return true;
+        }
+        var keycapBase = (previous >= '0' && previous <= '9') || previous == '#' || previous == '*';
+        return keycapBase && position + 1 < codePoints.length && codePoints[position + 1] == 0x20E3;
+    }
+
     private static boolean isEmojiBase(int codePoint) {
-        // Character.isEmoji is true for digits, '#', '*' and the copyright/registered signs; they are no emoji base
+        // Character.isEmoji is true for digits, '#', '*' and the copyright/registered signs; they are no joiner base
         if ((codePoint >= '0' && codePoint <= '9') || codePoint == '#' || codePoint == '*'
                 || codePoint == 0xA9 || codePoint == 0xAE) {
             return false;

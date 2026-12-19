@@ -266,7 +266,7 @@ public class DispositionSeam {
     }
 
     private static String normalizeReply(String reply) {
-        return reply.strip().replaceAll("\\s+", " ");
+        return reply.strip().replaceAll("\\p{javaWhitespace}+", " ");
     }
 
     private static Optional<String> contradiction(Finding finding, Submission submission, boolean recordedContradicts) {

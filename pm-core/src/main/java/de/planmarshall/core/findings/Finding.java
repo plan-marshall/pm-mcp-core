@@ -236,6 +236,9 @@ Instant createdAt,
         requireThat(pattern.matcher(value).matches(), member + " must match " + pattern.pattern());
     }
 
+    // javabugs:S6416 does not apply: the dataflow read the reproduced-test tie refusal as always throwing, but both
+    // arms (`test_reproduced` with a test identity and `reasoned` without one) are reachable and tested.
+    @SuppressWarnings("javabugs:S6416")
     private static void requireThat(boolean rule, String message) {
         if (!rule) {
             throw new IllegalArgumentException(message);

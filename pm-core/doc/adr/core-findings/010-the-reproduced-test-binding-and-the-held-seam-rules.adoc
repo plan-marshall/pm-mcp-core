@@ -25,7 +25,7 @@ A reply differing from the stored `disposition_rationale` only in whitespace was
 
 1. *The finding record names the failing test.* `Finding.Security` gains the nullable member `reproduced_test`
    between `evidence_level` and `cap_rule` in schema order; `finding-record.schema.json` carries it in the same
-   order with a non-empty string when set, required exactly when `evidence_level` is `test_reproduced` and `null`
+   order with a non-whitespace string when set (`minLength: 1` and pattern `\P{javaWhitespace}`), required exactly when `evidence_level` is `test_reproduced` and `null`
    when `reasoned` (two `allOf` if/then rules). `FindingCodec` writes and reads the nullable member in schema order.
    `format_version` stays 1 under standing rule R13. The calibration (`workflow-verify/049`) keeps `test_reproduced`
    only when the cited job's failed tests contain this test identity; a rejected claim records `reasoned` and clears

@@ -104,7 +104,7 @@ class ConfigFileKindPinTest {
                 p("c7471ea9894b02c86be7fd3db5df003d307f666673e16c492b30e88f6a36fc65"));
         pins.put("de/planmarshall/core/findings/finding-record.schema.json",
                 a("pm-core/doc/adr/core-findings/010-the-reproduced-test-binding-and-the-held-seam-rules.adoc",
-                        "cf933778ab3848cb1dc7009c5a30fe5e9c8a8b60b2aeed776d2c81427437d55d"));
+                        "f33975b626eee209ce4729d6f36d740f9a3c5d740c964d3b979dbf7be4b6e2aa"));
         pins.put("de/planmarshall/core/findings/review-bot-registry.schema.json",
                 n("the registry is a shipped reference list, a type plus codec without format_version",
                         "e0b1262ad4aa3e37a2b0516816dff9b8d849a07dd71c51f68891ef991707cc66"));

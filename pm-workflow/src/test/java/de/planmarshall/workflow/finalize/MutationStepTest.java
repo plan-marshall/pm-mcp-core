@@ -52,7 +52,6 @@ import de.planmarshall.workflow.finalize.MutationStep.NotDerivedMembers;
 import de.planmarshall.workflow.finalize.MutationStep.NotDerivedRequest;
 import de.planmarshall.workflow.finalize.MutationStep.NotMutatedKind;
 import de.planmarshall.workflow.finalize.MutationStep.PreparedRequest;
-import de.planmarshall.workflow.finalize.MutationStep.RequestOutcome;
 import de.planmarshall.workflow.finalize.MutationStep.RunStatus;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 

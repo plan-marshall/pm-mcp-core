@@ -38,7 +38,8 @@ path not recognized as known non-production (including an unknown source suffix)
    fail-closed principle; the specification requires no build-file prune). The broad configuration globs `**.json`,
    `**.toml` and `**.xml` were removed with the build-file entries: they matched `package.json`, `pyproject.toml` and
    `pom.xml` and the glob grammar has no exception inside an exception list, so keeping them would have left the build
-   files pruned; a JSON, TOML or XML file that is not exempted keeps the step (fail closed). *The test-tree and Java suffix globs are
+   files pruned; a JSON, TOML or XML file that is not exempted keeps the step (fail closed) *unless another exception
+   matches it* (for example `src/test/pom.xml` matches the test-tree exception and is pruned). *The test-tree and Java suffix globs are
    anchored to `src/test`-style trees:* `test/**`, `**/test/**`, `tests/**`, `**/tests/**`, `*Test.java`,
    `**/*Test.java`, `*Tests.java`, `**/*Tests.java`, `*IT.java`, `**/*IT.java`, `*Test.kt` and `**/*Test.kt` were
    removed, because a production path can carry a `test` segment or a `*Test`/`*IT` file name
@@ -52,14 +53,16 @@ path not recognized as known non-production (including an unknown source suffix)
    from the disjointness; a known non-empty list with no path that matches `globs` while not exempted holds. An absent
    or empty list remains indeterminate and never holds. `Disjoint.compile` compiles with `Pattern.DOTALL`, so `**`
    matches a path that contains a line terminator (`\n`, `\r`, `U+0085`, `U+2028`, `U+2029`); such a path therefore
-   matches the positive glob and blocks the prune instead of escaping it. The extension stays inside the closed shape
+   matches the positive glob and blocks the prune instead of escaping it unless an `except` glob matches it (a document
+   path such as `docs/a\nb.md` still matches `**.md` and is exempt). The extension stays inside the closed shape
    of `CompositionRules`: one more member of the existing `disjoint` condition, not a new operator, fact or prune
    reason. `CompositionRules` refuses a `disjoint` object with no `globs` or an undeclared member as `MALFORMED`.
 3. *The shipped rule file, revision `7`, carries `no-production-delta`.* It reads `realized_footprint` with
    `globs` `["**"]` and the known non-production `except` list and prunes the step `default:mutation` with reason
    `no_production_delta`. Every path matches `**`, so the condition holds only when every realized path is exempted as
    known non-production; a source file, a build file, a Gradle or Kotlin build script or an unknown suffix keeps the
-   step. The step is an element of a composed instance under the Phase 6 step id `default:mutation`; the roster entry
+   step unless an `except` glob matches the path (build files and line-terminator paths keep it only when no exception
+   matches). The step is an element of a composed instance under the Phase 6 step id `default:mutation`; the roster entry
    itself is owed to the assembly.
 
 == Alternatives Considered

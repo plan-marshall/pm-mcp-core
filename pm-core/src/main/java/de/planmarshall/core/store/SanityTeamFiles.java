@@ -912,6 +912,11 @@ public class SanityTeamFiles {
         var marshall = projectRoot.resolve(".marshall");
         try {
             var canonicalRoot = projectRoot.toRealPath();
+            if (hasSymbolicLink(projectRoot, RELATIVE_DIRECTORY)
+                    || hasSymbolicLink(projectRoot, RELATIVE_DIRECTORY + "/" + fileName)) {
+                throw new IllegalArgumentException(
+                        "the sanity team-file path is a symbolic link: " + directory.resolve(fileName));
+            }
             if (Files.exists(marshall, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(marshall)) {
                 checkInside(canonicalRoot, marshall);
             }

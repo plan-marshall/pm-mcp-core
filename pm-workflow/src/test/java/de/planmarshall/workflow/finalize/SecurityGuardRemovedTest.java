@@ -464,10 +464,10 @@ class SecurityGuardRemovedTest {
             var emptyArchive = archiveReader(new Archive(List.of(), List.of()));
             assertThrows(IllegalArgumentException.class, () -> candidate(" ", base, head, 1),
                     "a blank candidate file is refused");
-            assertThrows(IllegalArgumentException.class,
-                    () -> Candidate.builder().filePath("src/App.java").baseFilePath(" ")
-                            .baseCommit(base).headCommit(head)
-                            .removedLines(List.of(new RemovedLine(1, "x"))).build(),
+            var blankBasePath = Candidate.builder().filePath("src/App.java").baseFilePath(" ")
+                    .baseCommit(base).headCommit(head)
+                    .removedLines(List.of(new RemovedLine(1, "x")));
+            assertThrows(IllegalArgumentException.class, blankBasePath::build,
                     "a blank base path is refused");
             assertThrows(IllegalArgumentException.class, () -> candidate("src/App.java", "bad", head, 1),
                     "a malformed base commit is refused");

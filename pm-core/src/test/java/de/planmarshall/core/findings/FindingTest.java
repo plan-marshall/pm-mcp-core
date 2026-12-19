@@ -483,19 +483,20 @@ class FindingTest {
         @Test
         @DisplayName("reproduced_test is required exactly with test_reproduced and not blank")
         void reproducedTestBinding() {
+            var ingress = new Security.Ingress(FILE_PATH, LINE);
             assertAll(
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new Security(new Security.Ingress(FILE_PATH, LINE),
+                            () -> new Security(ingress,
                                     Security.AttackerPosition.LOCAL, Security.PrivilegesRequired.NONE,
                                     Security.EvidenceLevel.TEST_REPRODUCED, null, null),
                             "test_reproduced without reproduced_test is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new Security(new Security.Ingress(FILE_PATH, LINE),
+                            () -> new Security(ingress,
                                     Security.AttackerPosition.LOCAL, Security.PrivilegesRequired.NONE,
                                     Security.EvidenceLevel.REASONED, "src/AppTest.java:test", null),
                             "reasoned with reproduced_test is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new Security(new Security.Ingress(FILE_PATH, LINE),
+                            () -> new Security(ingress,
                                     Security.AttackerPosition.LOCAL, Security.PrivilegesRequired.NONE,
                                     Security.EvidenceLevel.TEST_REPRODUCED, " ", null),
                             "a blank reproduced_test is refused"));

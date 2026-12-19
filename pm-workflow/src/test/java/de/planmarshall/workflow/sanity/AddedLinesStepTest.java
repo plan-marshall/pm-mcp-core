@@ -103,7 +103,8 @@ class AddedLinesStepTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"smile \uD83D\uDE00\uFE0F", "family \uD83D\uDC68\u200D\uD83D\uDC69",
-            "heart \u2764\uFE0F\u200D\uD83D\uDD25", "String s = \"\\u200B\";", "ordinary text with tab\tkept",
+            "heart \u2764\uFE0F\u200D\uD83D\uDD25", "copyright \u00A9\uFE0F", "registered \u00AE\uFE0F",
+            "keycap 1\uFE0F\u20E3", "String s = \"\\u200B\";", "ordinary text with tab\tkept",
             "text with \u00E4\u00F6\u00FC"})
     @DisplayName("matched hidden-character negative controls are no item")
     void hiddenCharacterNegativeControls(String line) {

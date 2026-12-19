@@ -451,7 +451,7 @@ The shipped rules, revision `7`, in file order:
 |`posture-default-off` |`posture` in `minimal`, `standard`, `full` |prune `default:adr-propose`, `default:plan-retrospective` (`posture`)
 |`analysis-provider-unconfigured` |`integrations.sonar` unset |prune `default:analysis-roundtrip` (`provider_unconfigured`)
 |`no-code-delta` |`realized_footprint` disjoint from the code and build globs |prune `default:finalize-step-simplify`, `default:adr-propose` (`no_code_delta`)
-|`no-production-delta` |`realized_footprint` fully matched by the known non-production globs: test trees, listed test-suffix conventions, document and configuration files |prune `default:mutation` (`no_production_delta`); a build file, a production test-named path and a path with a line terminator keep the step |
+|`no-production-delta` |`realized_footprint` fully matched by the known non-production globs: test trees, listed test-suffix conventions, document and configuration files |prune `default:mutation` (`no_production_delta`); a build file, a production test-named path and a path with a line terminator keep the step only when no exception glob matches them
 |`post-run-returned`, `post-run-handed-back`, `post-run-empty-harvest` |`post_run` = the form |prune `order<900` (the form's reason)
 |===
 

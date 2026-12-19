@@ -1696,7 +1696,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var endedAt = clock.instant();
         // the end of the process is observed: the cancel door closes here and the cause it returns is the one read;
         // the settlement runs in close(), so an error of the audit stays primary and a settlement fault is suppressed
-        try (CloseAction settlement = () -> settleEnded(job, Ended.builder()
+        try (CloseAction _ = () -> settleEnded(job, Ended.builder()
                 .spawnedAt(spawnedAt)
                 .endedAt(endedAt)
                 .exitValue(exit.value())
@@ -1935,7 +1935,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             @Nullable Termination endedCause = cause;
             TerminationProtocol.@Nullable Report endedReport = report;
             // the settlement runs in close(), so an error of the audit stays primary and a settlement fault is suppressed
-            try (CloseAction settlement = () -> settleEnded(job, Ended.builder()
+            try (CloseAction _ = () -> settleEnded(job, Ended.builder()
                     .spawnedAt(spawnedAt)
                     .endedAt(endedAt)
                     .exitValue(exit.value())
@@ -2271,9 +2271,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /**
      * Reports a difference of a project's git metadata: the security audit record, the WARN, the sink and the
      * {@code git_metadata_changed} breach on every plan of the project. A runtime fault of any part — the audit
-     * record, the sink or the raise — is logged and never stops the settlement or the refusal; an error of the audit
-     * sink, the change sink or the raise propagates (ADR 035 class (c); the audit catch is NECESSARY by contract text:
-     * the production {@link de.planmarshall.core.store.AuditLogSink} opens a {@link LockManager} transaction whose
+     * record, the sink or the raise — is logged and never stops the settlement or the refusal; a runtime fault or
+     * error of the change sink or the raise is logged, while an {@link Error} of the audit append propagates (ADR 035
+     * class (c); the audit catch is NECESSARY by contract text: the production
+     * {@link de.planmarshall.core.store.AuditLogSink} opens a {@link LockManager} transaction whose
      * contract allows any runtime exception).
      *
      * @param projectRoot the project whose metadata differed

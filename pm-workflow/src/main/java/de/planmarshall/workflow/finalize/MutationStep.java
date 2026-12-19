@@ -17,7 +17,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
 
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingSourceKind;
@@ -86,8 +85,34 @@ public final class MutationStep {
     public static final String NOT_DERIVED = "not_derived";
 
     /** The ASCII Java binary name grammar of one changed production class. */
-    private static final Pattern BINARY_CLASS_NAME =
-            Pattern.compile("^[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)*$");
+    private static boolean isAsciiJavaBinaryName(String value) {
+        if (value.isEmpty() || value.startsWith(".") || value.endsWith(".") || value.contains("..")) {
+            return false;
+        }
+        var segmentStart = true;
+        for (var index = 0; index < value.length(); index++) {
+            var c = value.charAt(index);
+            if (c == '.') {
+                segmentStart = true;
+            } else if (segmentStart) {
+                if (!isAsciiJavaNameStart(c)) {
+                    return false;
+                }
+                segmentStart = false;
+            } else if (!isAsciiJavaNamePart(c)) {
+                return false;
+            }
+        }
+        return !segmentStart;
+    }
+
+    private static boolean isAsciiJavaNameStart(char c) {
+        return c == '_' || c == '$' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z';
+    }
+
+    private static boolean isAsciiJavaNamePart(char c) {
+        return isAsciiJavaNameStart(c) || c >= '0' && c <= '9';
+    }
 
     private static final String CLASS_NAME = "className";
     private static final String METHOD_NAME = "methodName";
@@ -222,7 +247,7 @@ public final class MutationStep {
             return new NotDerivedRequest(NOT_DERIVED + ": the mutation step needs at least one changed production class");
         }
         for (var className : productionClasses) {
-            if (className == null || !BINARY_CLASS_NAME.matcher(className).matches()) {
+            if (className == null || !isAsciiJavaBinaryName(className)) {
                 return new NotDerivedRequest(NOT_DERIVED + ": a class name '"
                         + (className == null ? "null" : className) + "' is not an ASCII Java binary name");
             }

@@ -300,7 +300,7 @@ class DecompositionSubmitsTest {
     @ParameterizedTest
     @ValueSource(strings = {"store", "submitter", "added-lines"})
     @DisplayName("a hidden-character refusal from a store, a submitter and added-lines carries code and class")
-    void hiddenRefusalCarriesSameCodeAndClass(String path, @TempDir Path root) throws Exception {
+    void hiddenRefusalCarriesSameCodeAndClass(String path, @TempDir Path root) {
         String refusal;
         switch (path) {
             case "store" -> {

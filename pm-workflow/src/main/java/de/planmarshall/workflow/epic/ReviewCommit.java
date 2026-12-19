@@ -67,7 +67,6 @@ public final class ReviewCommit {
     private static final String DUPLICATE_PLAN_ID = "duplicate_plan_id";
     private static final String SPEC_SECTION_IN_USE = "spec_section_in_use";
     private static final String UNREADABLE_QUEUE_ROW = "unreadable_queue_row";
-    private static final String HIDDEN_CHARACTERS = "hidden_characters";
 
     /** The writes of the commit, in their crash-resumable order. */
     public enum Step {

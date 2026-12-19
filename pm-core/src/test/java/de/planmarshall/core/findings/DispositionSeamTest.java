@@ -529,7 +529,7 @@ class DispositionSeamTest {
     @DisplayName("a whitespace-only change of the reply is no new reply")
     void whitespaceOnlyReplyChangeIsNoNewReply() {
         var storedReply = reply() + " " + reply();
-        var spacedReply = "  " + storedReply.replace(" ", "   ") + "  ";
+        var spacedReply = " \u2003" + storedReply.replace(" ", "\u2003") + "\u2003 ";
         var changedReply = storedReply + " " + reply();
         var stored = sent(Disposition.ACCEPT, null, Resolution.ACCEPTED, storedReply);
         var ports = unreplayedPorts();

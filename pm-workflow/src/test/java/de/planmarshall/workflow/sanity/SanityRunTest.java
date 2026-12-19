@@ -299,9 +299,10 @@ class SanityRunTest {
                 .key(WorkflowGenerators.identifiers(4, 12).next())
                 .kind(MarkersStep.KIND).evidence("src/Main.java:1 TODO").acceptKind(true).build();
         var step = stepReturning(input, foreign);
+        var steps = List.of(step);
 
         var thrown = assertThrows(IllegalArgumentException.class,
-                () -> SanityRun.run(List.of(step), input), "a key without the step prefix is refused");
+                () -> SanityRun.run(steps, input), "a key without the step prefix is refused");
 
         assertTrue(thrown.getMessage().contains("prefixed"),
                 "the refusal names the missing step prefix");
@@ -318,9 +319,10 @@ class SanityRunTest {
         expect(a.id()).andReturn("ext-a").anyTimes();
         expect(a.run(input)).andReturn(SanityStepResult.items("ext-a", List.of(first, second)));
         replay(a);
+        var steps = List.of(a);
 
         var thrown = assertThrows(IllegalArgumentException.class,
-                () -> SanityRun.run(List.of(a), input), "a repeated key is refused");
+                () -> SanityRun.run(steps, input), "a repeated key is refused");
 
         assertTrue(thrown.getMessage().contains("unique"),
                 "the refusal names the uniqueness rule");

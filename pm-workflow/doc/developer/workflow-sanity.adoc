@@ -16,7 +16,9 @@ to `plan-marshall-mcp`.
 
 == The Item Model
 
-`SanityItem` is one item a step found: its `step` id, its stable `key` (`<step>:<identity>`, never a line number), its
+`SanityItem` is one item a step found: its `step` id, its stable `key` (`<step>:<identity>`; never a line number for
+markers, hidden characters or model instructions, while the credential key includes the line's position and a digest
+of its redacted line, never a commit id or the credential-bearing text), its
 closed `kind` (`marker`, `hidden_characters`, `model_instruction`, `credential_shaped`, `dependency_added`,
 `dependency_removed`, `fix_red_missing`), its evidence, whether the step supports `accept_kind` and the optional
 `group`. `SanityItem.of` builds the key from the step id and an identity; a transitive dependency item carries the

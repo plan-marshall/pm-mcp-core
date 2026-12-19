@@ -196,12 +196,14 @@ class EnginePortsTest {
         @DisplayName("the argument grammar accepts its exact boundaries and refuses one past each (boundary contract)")
         void requestArgumentBoundaries() {
             // contract: 4096 characters is the value bound and 32 characters the name bound
-            var maxValue = "v".repeat(StartRequest.ARGUMENT_VALUE_MAX);
-            var overValue = maxValue + "x";
+            var maxValue = "v".repeat(4096);
+            var overValue = "v".repeat(4097);
             var maxName = "n" + "a".repeat(31);
             var overName = maxName + "b";
 
             assertAll(
+                    () -> assertEquals(4096, StartRequest.ARGUMENT_VALUE_MAX,
+                            "the argument value bound is 4096"),
                     () -> assertDoesNotThrow(() -> StartRequest.builder().stateId("setup.build")
                                     .primitiveId("build.run").argument("value", maxValue).build(),
                             "a value of 4096 characters is accepted"),

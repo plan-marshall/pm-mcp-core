@@ -1983,9 +1983,10 @@ class SubprocessJobRunnerTest {
             job.tracks(survivorTracker(4_000_001L));
             job.refreshTree();
             var launched = new PmExecLauncher.Launched(process, 1_999_999_999L);
+            var at = Instant.now();
 
             var thrown = assertThrows(StackOverflowError.class,
-                    () -> runner.terminateAndSettle(job, launched, Instant.now(), 0L),
+                    () -> runner.terminateAndSettle(job, launched, at, 0L),
                     "the audit error is passed on");
 
             assertAll(
@@ -2010,9 +2011,10 @@ class SubprocessJobRunnerTest {
             job.tracks(survivorTracker(4_000_001L));
             job.refreshTree();
             var launched = new PmExecLauncher.Launched(process, 1_999_999_999L);
+            var at = Instant.now();
 
             var thrown = assertThrows(StackOverflowError.class,
-                    () -> runner.terminateAndSettle(job, launched, Instant.now(), 0L),
+                    () -> runner.terminateAndSettle(job, launched, at, 0L),
                     "the audit error stays the primary fault");
 
             assertAll(
