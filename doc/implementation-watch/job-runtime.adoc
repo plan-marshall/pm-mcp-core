@@ -203,10 +203,15 @@ no listening TCP socket; no job record is written and no slot taken. A `per_work
 ends on drain and on stop; after a simulated runtime crash the instance ends when its `stdin` closes. Matched control:
 a template the catalogue does not hold is refused before spawn, and a remote upstream server is called without a pool
 process.
-Remaining:: The server-template record family, its validator, its shipped catalogue and the kit item verdict
-(`TemplateRef`, `TemplateVerdict`) are built in `pm-core` (PLAN-KIT-01, ADR `core-catalogue/004`); the pool-process
-launcher, its confinement and egress proxy, the owner lifecycle and the integration tests of the Guard remain owed to
-PLAN-KIT-02 and the assembly.
+Remaining:: Implemented for the engine side on 2026-12-20: the server-template record family, its validator, its
+shipped catalogue and the kit item verdict (`TemplateRef`, `TemplateVerdict`) are in `pm-core` (PLAN-KIT-01, ADR
+`core-catalogue/004`); the pool-process launcher `UpstreamServerLauncher`, the handle `UpstreamServerInstance`, the
+registry and drain participant `UpstreamServerRegistry` with its `workerEnded`/`worktreeRemoved` listener seam, the
+idle timer `UpstreamIdleTimer` and the refusals `UpstreamRefusal` are in `pm-runtime` package `runtime.upstream`
+(PLAN-KIT-02, ADRs `runtime-upstream/001` and `002`), with the integration guard `UpstreamServerIT` and the unit tests
+of the package. Remaining: the assembly's wiring of the pool into the daemon (`pm-mcp-server`), the worker end and
+worktree removal call sites bound to the two registry listener methods, the shipped server-template record content and
+the native-image build of `pm-mcpd`, all in `plan-marshall-mcp` and recorded in `doc/plans/owed-outside.adoc`.
 Source:: design review.
 
 == Linux Filesystem Confinement (Landlock)

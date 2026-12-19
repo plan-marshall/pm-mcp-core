@@ -3890,6 +3890,30 @@ Verified by (the job token): link:../pm-runtime/src/test/java/de/planmarshall/ru
 
 Documentation: link:../pm-runtime/doc/developer/runtime-security.adoc[Authentication Seams Developer Guide]
 
+Implementation (PLAN-KIT-02's share of PM-SEC-4 and PM-SVC-3: the local upstream MCP server pool in `pm-runtime` package `runtime.upstream` — `UpstreamServerLauncher` resolves the template reference through `TemplateVerdict` and refuses `template_unknown`, `update_available` or `catalogue_unreadable` before any spawn, runs the record's `argv` and environment allowlist through `PmExecLauncher.launchPiped`, the job confinement of its project (`JobConfinementComposer.forUpstreamServer`), the environment built from the allowlist only (`JobEnvironmentComposer.forUpstreamServer`) and the `egress_hosts` proxy (`WorkerEgressProxy.startForBuild`), hands the caller the two streams and instance id with no job record, slot or `job_id`, ends with its single owner `worker` or `worktree` through `UpstreamServerRegistry`'s `workerEnded`/`worktreeRemoved` listener seam (at the head neither `runtime.worker` nor `runtime.workspace` publishes an event), idempotently with `SIGTERM` then `SIGKILL` after the grace period through `TerminationProtocol`, ends a `shared` instance after the fixed `900` second `UpstreamIdleTimer` or on its `stdin` closing after a runtime crash, and ends every instance on drain and stop with `awaitQuiet` and `terminateRemaining` reporting what did not end; the worker end and worktree removal call sites, the assembly's daemon wiring and the native-image build are owed to `plan-marshall-mcp`):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerLauncher.java[UpstreamServerLauncher],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerInstance.java[UpstreamServerInstance],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerRegistry.java[UpstreamServerRegistry],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerOwner.java[UpstreamServerOwner],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamIdleTimer.java[UpstreamIdleTimer],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamRefusal.java[UpstreamRefusal],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/PmExecLauncher.java[PmExecLauncher],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinementComposer.java[JobConfinementComposer],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/JobEnvironmentComposer.java[JobEnvironmentComposer],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/WorkerEgressProxy.java[WorkerEgressProxy],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/TerminationProtocol.java[TerminationProtocol],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java[RuntimeLogMessages]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/upstream/UpstreamServerLauncherTest.java[UpstreamServerLauncherTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/upstream/UpstreamServerInstanceTest.java[UpstreamServerInstanceTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/upstream/UpstreamServerRegistryTest.java[UpstreamServerRegistryTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/upstream/UpstreamIdleTimerTest.java[UpstreamIdleTimerTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/upstream/UpstreamServerOwnerTest.java[UpstreamServerOwnerTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/upstream/UpstreamRefusalTest.java[UpstreamRefusalTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/upstream/UpstreamServerIT.java[UpstreamServerIT]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-upstream.adoc[Local Upstream MCP Server Pool Developer Guide], link:../pm-runtime/doc/developer/runtime-job.adoc[Job Runtime Developer Guide], link:../pm-runtime/doc/adr/runtime-upstream/001-the-owner-ends-the-instance.adoc[ADR runtime-upstream/001], link:../pm-runtime/doc/adr/runtime-upstream/002-the-handle-is-the-instance-value.adoc[ADR runtime-upstream/002]
+
 [#PM-SEC-5]
 === PM-SEC-5: Subprocess Environment Sanitization & Linux Filesystem Confinement
 

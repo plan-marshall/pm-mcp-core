@@ -41,6 +41,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`, `pm-e2e`)
 |none
 
+|The local upstream server pool in the assembly
+|PLAN-KIT-02 (Standing Constraints; ADR `runtime-upstream/001`, `002`)
+|The wiring of the pool into the daemon `pm-mcp-server`: the worker end call site bound to `UpstreamServerRegistry.workerEnded(workerId)`, the worktree removal call site bound to `UpstreamServerRegistry.worktreeRemoved(worktree)`, the registration of the registry as a `DrainParticipant`, the offer of the upstream server's tools through the job relay and the operator endpoints (`upstream.*`), and the native build of `pm-mcpd` confirming the reachability metadata; the pool's launcher, instance, registry, owner, idle timer and refusals are in `pm-runtime` package `runtime.upstream`.
+|`plan-marshall-mcp` (`pm-mcp-server`, `pm-e2e`)
+|none
+
 |The local-config integrations membership check
 |PLAN-CL-93 (deliverable 3, review finding)
 |Wiring `ProviderCatalogue.checkIntegrations` into the local-config read path: `pm-core`'s `ConfigFileReader` cannot depend on `pm-runtime`, so the assembly's local-config read must reject an `integrations` key naming no effective provider record with `unknown_catalogue_record` (the helper is in `pm-runtime`).

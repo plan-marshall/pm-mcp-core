@@ -1,0 +1,66 @@
+= ADR runtime-upstream/002: The handle is the instance value and its id is outside the job id
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-20
+
+== Context
+
+The Job Runtime Specification (§ Local Upstream MCP Servers) says a local upstream MCP server is a pool process like a
+warm language server, receives no job record, no `job_id`, no outcome and no build or model slot, speaks MCP over
+`stdio`, and ends with its owner, after its idle timeout when shared, on drain and stop, or when its `stdin` closes
+after a runtime crash. The production watch item `PM-WATCH-JOB-52` and the kit plan call for a consumer-visible handle
+whose members are the instance id, the template reference, the owner, the two streams and the state, and for the
+`shared` instance to be reused while it lives.
+
+== Decision
+
+`UpstreamServerInstance` is the handle. Its identity members are immutable (`id()`, `templateRef()`, `owner()`), its
+streams are the wrapped child pipes (`stdin()` writes to the server's input, `stdout()` reads its MCP frames), and
+`state()` is the atomic lifetime state `STARTING`, `RUNNING` or `ENDED`. The instance id is `u-` followed by 16 random
+lower-case hexadecimal digits, which is not a `job_id` (its grammar is `[bcglpsv]-[0-9a-f]{16}`); no job record is
+written and no job id is allocated. `UpstreamServerLauncher` starts the process through
+`PmExecLauncher.launchPiped`, which is the same `pm-exec` launcher with piped `stdin` and `stdout`, discarded `stderr`
+and no job log. The launcher writes no job record, takes no build or model slot.
+
+A `shared` instance owns the fixed compiled `UpstreamIdleTimer.IDLE_TIMEOUT_SECONDS` = `900` seconds, scheduled on the
+injected `InstantSource` and `WorkerTimers` (`WorkerTimers.system` in production, the fixture `VirtualClock` in tests);
+its streams call `touch()` on every read or write, resetting the deadline; expiry ends the instance with
+`TerminationProtocol`, and the next start creates a new one. A `per_worker` instance has no timer. The instance closes
+its streams and its egress proxy when it ends; the process watcher ends it without a signal when the child exits on
+its own after its stdin closes. The constant is no machine configuration key.
+
+== Alternatives Considered
+
+Return the `Process` and its streams as a tuple:: Rejected. The caller would lose the identity, template reference and
+owner the state and the logging need, and a leaked process could not be told apart from a reused shared instance.
+
+Allocate a `job_id` for the pool process:: Rejected. The specification says a local upstream MCP server is no job and
+takes no job record, no `job_id`, no outcome and no build or model slot; a job id would put it into the job recovery
+and the slot accounting of the runtime.
+
+Make the idle timeout a configuration key like `lsp_idle_timeout_seconds`:: Rejected. The Timeouts Specification fixes
+the local MCP server idle timeout as a compiled constant; the key table does not gain one.
+
+Expose a separate touch method instead of wrapping the streams:: Rejected. A caller that writes a request and reads
+the answer through the handle is making a call; wrapping the streams makes that call reset the timer without the
+caller having to remember a second method.
+
+== Consequences
+
+The handle's consumer-visible set is one test per member (id, template reference, owner, streams, state), and the two
+reuse edges are pinned by tests. The pools of the assembly call `stdin()`/`stdout()` directly and need no separate
+activity call. No job record or slot exists for a crashed pool process, so its end depends only on the stdin pipe
+closing; the launch keeps exactly one descriptor for that pipe in the child. The process-watcher and the runtime's
+shutdown do not signal a child that already exited by itself.
+
+== Source
+
+Plan PLAN-KIT-02 (Deliverables 1, 2, 3 and 4), work package
+link:../../../../doc/plans/README.adoc[`local-upstream-server-pool`]; link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime § Local Upstream MCP Servers];
+link:../../../../doc/specification/timeouts/02-runtime-leases-operator-web.adoc#upstream-server-idle-timeout[Timeouts § Local MCP Server Idle Timeout].
