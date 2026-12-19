@@ -1160,7 +1160,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/SanityTeamFilesTest.jav
 Documentation: link:../pm-workflow/doc/developer/workflow-sanity.adoc[Sanity Check Developer Guide],
 link:../pm-workflow/doc/developer/workflow-finalize.adoc[Finalize Pipeline Developer Guide],
 link:../pm-core/doc/developer/core-store.adoc#_the_sanity_team_files[Scope Stores Developer Guide § The Sanity Team Files],
-link:../pm-workflow/doc/adr/workflow-finalize/006-a-sanity-step-reads-only-values.adoc[ADR workflow-finalize/006],
+link:../pm-workflow/doc/adr/workflow-finalize/013-a-sanity-step-reads-only-values.adoc[ADR workflow-finalize/013],
 link:../pm-core/doc/adr/core-store/125-the-sanity-team-files.adoc[ADR core-store/125]
 
 Implementation (PLAN-CL-54's share of PM-WF-13: the deterministic verdict-currency algorithm over a build-neutrality

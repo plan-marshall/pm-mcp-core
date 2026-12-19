@@ -21,8 +21,11 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -183,6 +186,17 @@ class MarkersStepTest {
 
         assertEquals(first.items().getFirst().key(), shifted.items().getFirst().key(),
                 "the marker key is stable across a line shift");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"pytest.skip()", "unittest.skip('x')"})
+    @DisplayName("a dotted skip call raises one item and no overlapping test.skip item")
+    void dottedSkipCallRaisesOneItem(String call) {
+        var result = new MarkersStep().run(input("src/Test.java", "    " + call, SanityTeamFiles.Markers.empty()));
+
+        assertAll("A dotted skip call gives one item",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(), "the skip call is an item"),
+                () -> assertEquals(1, result.items().size(), "exactly one item per occurrence"));
     }
 
     @Test

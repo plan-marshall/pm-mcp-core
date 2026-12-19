@@ -497,6 +497,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |`phase-sub-workflows`
 
+|The undo of the sanity check's team-file read
+|PLAN-CL-96 (deliverable 5), naming what PLAN-CL-57 left as a label
+|The lifecycle-refusing consumer of a `Refused` reading of `SanityTeamFiles` (the label `refuse_lifecycle` is metadata of the kind alone) and the configuration-file-kind population of the two sanity kinds; the readers, schemas and writers are in `pm-core`.
+|`plan-marshall-mcp`
+|`phase-sub-workflows`
+
+|The fix-proof task of the sanity check
+|PLAN-CL-96 (deliverable 5), naming what PLAN-CL-57 left as constants
+|The assembly's `sanity.fix` task creation for the `fix_red_missing` items: a task of the writer role that runs first and commits nothing; the two constants `TASK_ORDER` and `COMMITS_NOTHING` were removed from `FixProofStep` until the task consumes them.
+|`plan-marshall-mcp` (`default-units-and-drift-tests`)
+|`phase-sub-workflows`
+
 |The mutation step's caller
 |PLAN-CL-96 (deliverable 3), wiring of PLAN-CL-52 deliverable 3
 |The workflow unit that calls `MutationStep.decide`, `MutationStep.start` and `MutationStep.complete` in the Phase 6 sweep and passes the findings to the ledger binding; the unit text and its route are `plan-marshall-mcp`'s.

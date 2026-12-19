@@ -155,6 +155,17 @@ class AddedLinesStepTest {
     }
 
     @Test
+    @DisplayName("the lone zero-width joiner between two digits is not an emoji sequence and is an item")
+    void joinerBetweenDigitsIsAnItem() {
+        var result = new AddedLinesStep().run(input(files("a.java", "1\u200D2"), false, null, List.of()));
+
+        assertAll("A digit is no emoji base",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(),
+                        "the joiner between digits is an item"),
+                () -> assertEquals(1, result.items().size(), "the joiner gives one hidden item"));
+    }
+
+    @Test
     @DisplayName("a lone zero-width joiner outside an emoji sequence is an item")
     void loneJoinerIsAnItem() {
         var result = new AddedLinesStep().run(input(files("a.java", "a\u200Db"), false, null, List.of()));
@@ -245,6 +256,29 @@ class AddedLinesStepTest {
                         "the item key never carries the value"),
                 () -> assertFalse(result.items().getFirst().evidence().contains(token),
                         "the item evidence never carries the value"));
+    }
+
+    @Test
+    @DisplayName("a credential item key is stable across a rebased commit and holds no line digest")
+    void credentialKeyStableAcrossRebase() {
+        var token = "ghp_" + "B".repeat(36);
+        var first = new AddedLinesStep().run(input(new GitInput(List.of(), List.of(new CommitAdditions(
+                "7777777777777777777777777777777777777777", List.of(new FileAdditions("app/.env",
+                        List.of(new AddedLine(1, "TOKEN=" + token)))), "add")), null),
+                false, null, List.of()));
+        var rebased = new AddedLinesStep().run(input(new GitInput(List.of(), List.of(new CommitAdditions(
+                "8888888888888888888888888888888888888888", List.of(new FileAdditions("app/.env",
+                        List.of(new AddedLine(1, "TOKEN=" + token)))), "add rebased")), null),
+                false, null, List.of()));
+        var generatedDigest = SanityRun.digest("TOKEN=" + token);
+
+        assertAll("The credential key is rebase-stable and carries no line digest",
+                () -> assertEquals(first.items().getFirst().key(), rebased.items().getFirst().key(),
+                        "the key is equal across a rebase that changes the commit id"),
+                () -> assertFalse(first.items().getFirst().key().contains("7777777777777777777777777777777777777777"),
+                        "the key carries no commit id"),
+                () -> assertFalse(first.items().getFirst().key().contains(generatedDigest),
+                        "the key carries no digest of the credential-bearing line"));
     }
 
     @Test

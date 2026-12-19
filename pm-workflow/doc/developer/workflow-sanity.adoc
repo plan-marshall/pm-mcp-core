@@ -10,7 +10,7 @@ the run engine, the compiled steps and the selection of the self-review surfacer
 realized footprint. The specification is
 link:../../../doc/specification/phase-workflows/09-sanity-check.adoc#sanity-check[Phase Workflows § Sanity Check] and
 link:../../../doc/specification/state-catalogue/20-sanity-check.adoc[State Catalogue § Sanity Check]; the decisions are
-link:../adr/workflow-finalize/006-a-sanity-step-reads-only-values.adoc[ADR workflow-finalize/006]. The phase unit, the
+link:../adr/workflow-finalize/013-a-sanity-step-reads-only-values.adoc[ADR workflow-finalize/013]. The phase unit, the
 operator question's text, the git read adapter, the offline listing job and the instruction-rule table are owed outside
 to `plan-marshall-mcp`.
 
@@ -100,9 +100,9 @@ change ledger: a `build` row that ended `failed` before the last green run, run 
 `D-<n>` or `<n>`), with at least one failed test of a listed test file whose diff digest is unchanged in the green row.
 `BuildRowMembers` resolves a diagnostic's simple class file name to the row's repository-relative test path when
 exactly one test file matches, so a surefire-style failed test identity is comparable. Where none exists it yields a
-`fix_red_missing` item keyed by the criterion. The step declares the task ordering (`TASK_ORDER`, the task runs first)
-and that the task commits nothing (`COMMITS_NOTHING`) for the assembly's `sanity.fix` task, which is owed outside. An
-unreadable ledger or a missing intent or outline record is `indeterminate`.
+`fix_red_missing` item keyed by the criterion. The task the assembly creates for the items (a task of its own that runs
+first and commits nothing) is owed outside; the step itself declares no constants for it. An unreadable ledger or a
+missing intent or outline record is `indeterminate`.
 |===
 
 == The Team Files
@@ -110,7 +110,8 @@ unreadable ledger or a missing intent or outline record is `indeterminate`.
 `SanityTeamFiles` in `pm-core` `core.store` reads and writes `.marshall/sanity/dependencies.json` and
 `.marshall/sanity/markers.json` against their closed schemas in `pm-core`'s `core/store/` resources; an absent file
 holds nothing, an invalid one is refused `config_invalid` naming the file and rule, and both kinds carry the
-`refuse_lifecycle` consequence class. See
+`refuse_lifecycle` consequence-class label (the label of the kind alone: the lifecycle-refusing consumer is owed to the
+assembly). See
 link:../../../pm-core/doc/developer/core-store.adoc#_the_sanity_team_files[Scope Stores Developer Guide § The Sanity
 Team Files] and link:../../../pm-core/doc/adr/core-store/125-the-sanity-team-files.adoc[ADR core-store/125].
 
@@ -148,6 +149,6 @@ invariance.
 * Specification: `doc/specification/phase-workflows/09-sanity-check.adoc`,
   `doc/specification/state-catalogue/20-sanity-check.adoc`,
   `doc/specification/domain-extensions/05-recipes-and-extension-points.adoc`
-* Decisions: link:../adr/workflow-finalize/006-a-sanity-step-reads-only-values.adoc[ADR workflow-finalize/006],
+* Decisions: link:../adr/workflow-finalize/013-a-sanity-step-reads-only-values.adoc[ADR workflow-finalize/013],
   link:../../../pm-core/doc/adr/core-store/125-the-sanity-team-files.adoc[ADR core-store/125],
   link:../../../pm-core/doc/adr/core-text/001-the-ledger-text-check.adoc[ADR core-text/001]

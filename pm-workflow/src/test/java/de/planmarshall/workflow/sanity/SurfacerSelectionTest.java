@@ -170,19 +170,21 @@ class SurfacerSelectionTest {
     }
 
     @Test
-    @DisplayName("a re-round at an unchanged head records the same outcome and reason")
-    void reRoundAtUnchangedHeadIsInvariant() {
+    @DisplayName("a round at an unchanged head selects the reviewed domain's surfacer and aspect")
+    void roundAtUnchangedHeadSelectsTheSurfacer() {
         var registered = List.of(surfacer("java", Set.of("java", "markdown"), List.of("restated-set")));
         var aspects = List.of(new RegisteredAspect("java", "docstring"));
         var domains = Set.of("java");
         var footprint = Set.of("markdown");
 
-        var first = SurfacerSelection.select(registered, aspects, domains, footprint);
-        var second = SurfacerSelection.select(registered, aspects, domains, footprint);
+        var selection = SurfacerSelection.select(registered, aspects, domains, footprint);
 
-        assertAll("The selection is invariant at an unchanged head",
-                () -> assertEquals(first, second, "a re-round at an unchanged head is equal"),
-                () -> assertEquals(first.reason(), second.reason(), "the reason is round-invariant"),
-                () -> assertEquals(Outcome.REVIEWED, first.outcome(), "the re-round outcome is reviewed"));
+        assertAll("The selection names the reviewing surfacer",
+                () -> assertEquals(Outcome.REVIEWED, selection.outcome(), "the outcome is reviewed"),
+                () -> assertNull(selection.reason(), "a reviewed round carries no reason"),
+                () -> assertEquals("java", selection.applicable().getFirst().domainId(),
+                        "the java surfacer is the applicable one"),
+                () -> assertEquals(List.of(new RegisteredAspect("java", "docstring")), selection.aspects(),
+                        "the java aspect is selected"));
     }
 }

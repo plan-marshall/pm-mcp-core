@@ -9,11 +9,13 @@
  */
 package de.planmarshall.core.config;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -40,11 +42,19 @@ class ConfigConsequenceClassTest {
     }
 
     @Test
-    @DisplayName("Every sanity-check team file kind has the refuse_lifecycle consequence class")
-    void everySanityTeamFileKindHasRefuseLifecycle() {
-        Arrays.stream(SanityTeamFiles.Kind.values()).forEach(kind ->
-                assertEquals(ConfigConsequenceClass.REFUSE_LIFECYCLE, kind.consequenceClass(),
-                        "every sanity kind carries refuse_lifecycle"));
+    @DisplayName("Every sanity-check team file kind carries its distinct file and the refuse_lifecycle label")
+    void everySanityTeamFileKindHasItsLabel() {
+        var expected = ConfigConsequenceClass.fromWireName("refuse_lifecycle").orElseThrow();
+        var fileNames = Arrays.stream(SanityTeamFiles.Kind.values()).map(SanityTeamFiles.Kind::fileName).toList();
+
+        assertAll(
+                () -> assertTrue(Arrays.stream(SanityTeamFiles.Kind.values())
+                                .allMatch(kind -> kind.consequenceClass() == expected),
+                        "every sanity kind carries the refuse_lifecycle label"),
+                () -> assertEquals(SanityTeamFiles.Kind.values().length, Set.copyOf(fileNames).size(),
+                        "every sanity kind carries a distinct file name"),
+                () -> assertTrue(fileNames.stream().allMatch(name -> name.endsWith(".json")),
+                        "every sanity kind names a json file"));
     }
 
     @Test

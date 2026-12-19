@@ -345,6 +345,79 @@ class SanityTeamFilesTest {
     }
 
     @Test
+    @EnabledOnOs(OS.LINUX)
+    @DisplayName("a team file symlinked to a file inside the project root is refused, never read")
+    void insideSymlinkIsRefused(@TempDir Path root) throws Exception {
+        var target = root.resolve("secret.json");
+        Files.writeString(target, "{\"format_version\": 1, \"accepted\": []}", StandardCharsets.UTF_8);
+        var link = root.resolve(SanityTeamFiles.RELATIVE_DIRECTORY).resolve(SanityTeamFiles.MARKERS_FILE);
+        Files.createDirectories(link.getParent());
+        Files.createSymbolicLink(link, Path.of("../../secret.json"));
+
+        var reading = SanityTeamFiles.readMarkers(root);
+
+        var refused = assertInstanceOf(SanityTeamFiles.MarkersReading.Refused.class, reading,
+                "The inside symlink is refused as a team file");
+        assertEquals(SanityTeamFiles.NOT_REGULAR_FILE, refused.refusal().rule(),
+                "a symbolic link is not a regular team file");
+    }
+
+    @Test
+    @DisplayName("a malformed-document refusal never carries the document's content")
+    void malformedRefusalCarriesNoContent(@TempDir Path root) throws Exception {
+        var secret = "SECRET_TOKEN_" + word();
+        var refusal = markersRefusal(root, "{\"format_version\": 1, \"accepted\": [\"" + secret);
+
+        assertAll("The malformed refusal names no content",
+                () -> assertEquals(SanityTeamFiles.MALFORMED_DOCUMENT, refusal.rule(),
+                        "the refusal rule is malformed_document"),
+                () -> assertFalse(refusal.detail().contains(secret), "the detail carries no file content"));
+    }
+
+    @Test
+    @DisplayName("the size boundary is accepted at MAX_BYTES and refused one byte over")
+    void sizeBoundaryIsEnforced(@TempDir Path root) throws Exception {
+        var base = "{\"format_version\": 1, \"accepted\": []}";
+        var exact = base + " ".repeat((int) SanityTeamFiles.MAX_BYTES - base.length());
+        var over = exact + " ";
+        var acceptedRoot = root.resolve("exact");
+        var overRoot = root.resolve("over");
+        write(acceptedRoot, SanityTeamFiles.MARKERS_FILE, exact);
+        write(overRoot, SanityTeamFiles.MARKERS_FILE, over);
+
+        var accepted = SanityTeamFiles.readMarkers(acceptedRoot);
+        var refused = SanityTeamFiles.readMarkers(overRoot);
+
+        assertAll("The size boundary follows MAX_BYTES",
+                () -> assertInstanceOf(SanityTeamFiles.MarkersReading.Present.class, accepted,
+                        "a document of exactly MAX_BYTES is accepted"),
+                () -> assertEquals(SanityTeamFiles.OVERSIZED_DOCUMENT,
+                        assertInstanceOf(SanityTeamFiles.MarkersReading.Refused.class, refused,
+                                "one byte over MAX_BYTES is refused").refusal().rule(),
+                        "the over-size refusal names oversized_document"));
+    }
+
+    @Test
+    @DisplayName("the dependencies baseline writes one coordinate per line")
+    void baselineWritesOneCoordinatePerLine(@TempDir Path root) throws Exception {
+        var first = SanityTeamFiles.Coordinate.builder().group(word()).artifact(word()).version("1.0.0")
+                .scope("compile").build();
+        var second = SanityTeamFiles.Coordinate.builder().group(word()).artifact(word()).version("2.0.0")
+                .scope("test").build();
+        var baseline = new SanityTeamFiles.Dependencies(Map.of(word(), List.of(first, second)));
+
+        SanityTeamFiles.writeDependencies(root, baseline);
+
+        var lines = Files.readAllLines(root.resolve(SanityTeamFiles.RELATIVE_DIRECTORY)
+                .resolve(SanityTeamFiles.DEPENDENCIES_FILE), StandardCharsets.UTF_8);
+        var coordinateLines = lines.stream().filter(line -> line.contains("\"group\"")).toList();
+        assertAll("Each coordinate occupies its own line",
+                () -> assertEquals(2, coordinateLines.size(), "one line per coordinate"),
+                () -> assertTrue(coordinateLines.stream().allMatch(line -> line.contains("\"artifact\"")),
+                        "each coordinate line carries one coordinate"));
+    }
+
+    @Test
     @DisplayName("a blank coordinate or accepted marker is refused by the value types")
     void blankValuesAreRefused() {
         var coordinateBuilder = SanityTeamFiles.Coordinate.builder().group("").artifact("a").version("1").scope("");

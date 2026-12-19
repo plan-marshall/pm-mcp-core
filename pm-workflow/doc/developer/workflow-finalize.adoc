@@ -182,7 +182,7 @@ There is no JSON-Schema engine on this module's class path, and by the operator'
   link:../../../doc/specification/phase-workflows/04-finalize-step-bands.adoc#finalize-step-bands[§ Finalize Step Ordering Bands],
   link:../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc#change-size[Store Schemas § The Size of a Plan's Change]
 * Decisions: `pm-workflow/doc/adr/workflow-finalize/` ADRs 001 to 006, the last on the sanity steps and the surfacer
-  selection (link:../adr/workflow-finalize/006-a-sanity-step-reads-only-values.adoc[ADR 006])
+  selection (link:../adr/workflow-finalize/013-a-sanity-step-reads-only-values.adoc[ADR 013])
 
 == The Sanity Check
 

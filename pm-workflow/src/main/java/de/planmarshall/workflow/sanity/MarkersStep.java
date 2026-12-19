@@ -47,8 +47,8 @@ public final class MarkersStep implements SanityStep {
             "@Ignore", "pytest.mark.skip", "pytest.mark.xfail", "pytest.skip(", "unittest.skip", "it.skip", "test.skip",
             "describe.skip", "xit(", "xdescribe(", "it.only", "test.only", "describe.only", "fit(", "fdescribe(");
 
-    /** The four call markers that match only where a word starts. */
-    private static final Set<String> WORD_START_MARKERS = Set.of("xit(", "xdescribe(", "fit(", "fdescribe(");
+    /** The call markers that match only where a word starts. */
+    private static final Set<String> WORD_START_MARKERS = Set.of("xit(", "xdescribe(", "fit(", "fdescribe(", "test.skip");
 
     @Override
     public String id() {

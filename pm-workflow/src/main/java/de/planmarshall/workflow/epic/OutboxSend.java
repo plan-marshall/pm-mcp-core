@@ -26,7 +26,7 @@ import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkflowStatusStore;
-import de.planmarshall.core.text.HiddenCharacters;
+import de.planmarshall.core.text.LedgerTextCheck;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -184,9 +184,13 @@ public final class OutboxSend {
         if (value == null) {
             return Optional.empty();
         }
-        return HiddenCharacters.first(value)
-                .map(occurrence -> new Refused(INVALID_LINK_ARGS, field, occurrence.position(),
-                        occurrence.codePoint(), HIDDEN_CHARACTERS));
+        var occurrences = LedgerTextCheck.hiddenOccurrences(value);
+        if (occurrences.isEmpty()) {
+            return Optional.empty();
+        }
+        var occurrence = occurrences.getFirst();
+        return Optional.of(new Refused(INVALID_LINK_ARGS, field, occurrence.position(),
+                occurrence.codePoint(), HIDDEN_CHARACTERS));
     }
 
     /**

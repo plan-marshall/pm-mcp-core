@@ -4446,15 +4446,19 @@ and refuses an invalid file `config_invalid` naming the file, the closed rule an
 deterministically, refuses a serialized document above the reader's `MAX_BYTES` before replacing the previous file,
 replaces the file atomically and stays inside the project root (a `.marshall/sanity` directory symlinked outside the root
 is refused, writing nothing); its value types refuse a blank coordinate group/artifact/version or a blank accepted
-marker, so it never writes a document its reader would refuse. Both kinds carry
-`ConfigConsequenceClass.REFUSE_LIFECYCLE`.
+marker, so it never writes a document its reader would refuse. The reader never follows a symbolic link (a link
+inside or outside the root is refused), a malformed-document refusal carries no file content, and the baseline writes
+one coordinate per line. Both kinds carry the `ConfigConsequenceClass.REFUSE_LIFECYCLE` label; the label is metadata of
+the kind alone: no lifecycle reader in this repository consumes a `Refused` reading to refuse a lifecycle step yet (the
+consumer is owed to the assembly).
 
 `SanityTeamFilesTest` holds the round trip, the absent file, the schema closure and one refusing fixture per rule of
-each schema, the numeric version spellings, the writer's oversized-document refusal, the size and regularity refusals,
-the symlink outside the project root (reader and writer), the blank value refusals and the consequence class;
-`ConfigConsequenceClassTest` lists both kinds in the population of `PM-WATCH-EXT-43`, and `ConfigFileKindPinTest` pins
-the two new schema files with the module's other schemas. `SanityTeamFiles.Coordinate` is the accepted coordinate and
-`Dependencies`/`Markers` are the typed baselines the sanity steps consume.
+each schema, the numeric version spellings, the size boundary at `MAX_BYTES` and one byte over, the writer's
+oversized-document refusal, the size and regularity refusals, the symlink outside and inside the project root (reader
+and writer), the malformed refusal without content, the one-coordinate-per-line baseline, the blank value refusals and
+the consequence label; `ConfigConsequenceClassTest` checks each kind's distinct file and its label, and
+`ConfigFileKindPinTest` pins the two new schema files with the module's other schemas. `SanityTeamFiles.Coordinate` is
+the accepted coordinate and `Dependencies`/`Markers` are the typed baselines the sanity steps consume.
 
 The server writes the team file on the operator's `accept_kind` act with the plan's own commit; the workflow side is
 `DependenciesStep.accepted(listing)` in `pm-workflow`'s `workflow.sanity`.

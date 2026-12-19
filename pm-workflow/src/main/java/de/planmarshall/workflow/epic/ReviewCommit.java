@@ -41,7 +41,7 @@ import de.planmarshall.core.store.ReviewDraft.DraftedRow;
 import de.planmarshall.core.store.ReviewDraft.Item;
 import de.planmarshall.core.store.ReviewDraftStore;
 import de.planmarshall.core.store.StoreRefusal;
-import de.planmarshall.core.text.HiddenCharacters;
+import de.planmarshall.core.text.LedgerTextCheck;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -623,8 +623,8 @@ public final class ReviewCommit {
     }
 
     private static void checkHidden(String field, @Nullable String value) {
-        if (value != null && HiddenCharacters.isHidden(value)) {
-            throw new IllegalArgumentException(HIDDEN_CHARACTERS + " in " + field);
+        if (value != null) {
+            LedgerTextCheck.requireClean(field, value);
         }
     }
 

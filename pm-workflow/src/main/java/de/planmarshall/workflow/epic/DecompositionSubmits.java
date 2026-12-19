@@ -28,7 +28,7 @@ import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
 import de.planmarshall.core.store.EpicSpec;
-import de.planmarshall.core.text.HiddenCharacters;
+import de.planmarshall.core.text.LedgerTextCheck;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -807,8 +807,7 @@ public class DecompositionSubmits {
         if (value == null) {
             return Optional.empty();
         }
-        return HiddenCharacters.first(value)
-                .map(occurrence -> new Refused(INVALID_LINK_ARGS, HIDDEN_CHARACTERS, field,
-                        occurrence.position()));
+        return LedgerTextCheck.check(field, value)
+                .map(refusal -> new Refused(refusal.code(), refusal.detail(), refusal.field(), refusal.position()));
     }
 }

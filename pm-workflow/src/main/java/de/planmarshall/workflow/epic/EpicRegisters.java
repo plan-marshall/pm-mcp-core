@@ -35,7 +35,7 @@ import de.planmarshall.core.store.EpicRegisterStore;
 import de.planmarshall.core.store.JsonlStoreFile;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.LockLevel;
-import de.planmarshall.core.text.HiddenCharacters;
+import de.planmarshall.core.text.LedgerTextCheck;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -652,7 +652,7 @@ public final class EpicRegisters implements NeedsOperatorSource {
         if (value == null) {
             return Optional.empty();
         }
-        return HiddenCharacters.first(value).map(occurrence -> refused(HIDDEN_CHARACTERS));
+        return LedgerTextCheck.check("text", value).map(refusal -> refused(HIDDEN_CHARACTERS));
     }
 
     private static Refused refused(String reason) {

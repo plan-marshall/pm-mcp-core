@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 import de.planmarshall.core.text.HiddenCharacters;
+import de.planmarshall.core.text.LedgerTextCheck;
 import lombok.Builder;
 
 /**
@@ -92,6 +93,18 @@ public final class AddedLinesStep implements SanityStep {
         }
     }
 
+    /** The pattern name of the GitHub token prefixes. */
+    private static final String GITHUB_TOKEN = "github_token";
+
+    /** The pattern name of the Slack token prefixes. */
+    private static final String SLACK_TOKEN = "slack_token";
+
+    private static final String EXAMPLE = "example";
+    private static final String REDACTED = "[redacted]";
+    private static final String ALPHANUMERIC = "A-Za-z0-9";
+    private static final String ALPHANUMERIC_HYPHEN = "A-Za-z0-9-";
+    private static final String ALPHANUMERIC_UNDERSCORE_HYPHEN = "A-Za-z0-9_-";
+
     /**
      * The compiled provider-prefix table: each prefix with the length and alphabet of the value that follows it. The
      * GitHub classic tokens ({@code ghp_}, {@code gho_}, {@code ghu_}, {@code ghs_}, {@code ghr_}) take 36
@@ -102,14 +115,6 @@ public final class AddedLinesStep implements SanityStep {
      * {@code xoxb-}, {@code xoxp-}, {@code xoxa-}, {@code xoxr-} and {@code xoxs-} 20 characters of alphanumerics and
      * hyphen.
      */
-    private static final String GITHUB_TOKEN = "github_token";
-    private static final String SLACK_TOKEN = "slack_token";
-    private static final String EXAMPLE = "example";
-    private static final String REDACTED = "[redacted]";
-    private static final String ALPHANUMERIC = "A-Za-z0-9";
-    private static final String ALPHANUMERIC_HYPHEN = "A-Za-z0-9-";
-    private static final String ALPHANUMERIC_UNDERSCORE_HYPHEN = "A-Za-z0-9_-";
-
     public static final List<ProviderPrefix> PROVIDER_PREFIXES = List.of(
             new ProviderPrefix(GITHUB_TOKEN, "ghp_", 36, ALPHANUMERIC),
             new ProviderPrefix(GITHUB_TOKEN, "gho_", 36, ALPHANUMERIC),
@@ -199,18 +204,20 @@ public final class AddedLinesStep implements SanityStep {
 
     private static void markCommits(LinkedHashMap<String, SanityItem> items, Map<String, Integer> occurrences,
             SanityRun.Input input) {
-        for (var commit : input.git().commits()) {
+        var commits = input.git().commits();
+        for (var commitIndex = 0; commitIndex < commits.size(); commitIndex++) {
+            var commit = commits.get(commitIndex);
             for (var file : commit.files()) {
                 var displayPath = redactedDisplayPath(file.path(), input);
                 var pathDigest = SanityRun.digest(file.path());
                 for (var line : file.lines()) {
-                    var identity = distinguish(occurrences,
-                            "line:" + commit.commit() + ":" + pathDigest + ":" + SanityRun.digest(line.text()));
+                    // the key holds no commit id and no digest of the credential-bearing text
+                    var identity = distinguish(occurrences, "line:" + pathDigest + ":" + line.line());
                     addCredentialShaped(items, input, line.text(),
                             displayPath + ":" + line.line() + " (commit " + commit.commit() + ")", identity);
                 }
             }
-            var messageIdentity = "message:" + commit.commit() + ":" + SanityRun.digest(commit.message());
+            var messageIdentity = distinguish(occurrences, "message:" + commitIndex);
             addCredentialShaped(items, input, commit.message(), "commit message of " + commit.commit(),
                     messageIdentity);
         }
@@ -291,7 +298,7 @@ public final class AddedLinesStep implements SanityStep {
     private static void addHiddenCharacters(LinkedHashMap<String, SanityItem> items, Map<String, Integer> occurrences,
             String pathDigest, String displayPath, SanityRun.AddedLine line) {
         var codePoints = line.text().codePoints().toArray();
-        var hidden = HiddenCharacters.detect(line.text()).stream()
+        var hidden = LedgerTextCheck.hiddenOccurrences(line.text()).stream()
                 .filter(occurrence -> !insideEmojiSequence(codePoints, occurrence))
                 .filter(occurrence -> !isFileStartByteOrderMark(line, occurrence)).toList();
         if (hidden.isEmpty()) {
@@ -340,8 +347,13 @@ public final class AddedLinesStep implements SanityStep {
     }
 
     private static boolean isEmojiBase(int codePoint) {
-        return Character.isEmoji(codePoint) || Character.isExtendedPictographic(codePoint)
-                || Character.isEmojiModifierBase(codePoint) || Character.isEmojiPresentation(codePoint);
+        // Character.isEmoji is true for digits, '#', '*' and the copyright/registered signs; they are no emoji base
+        if ((codePoint >= '0' && codePoint <= '9') || codePoint == '#' || codePoint == '*'
+                || codePoint == 0xA9 || codePoint == 0xAE) {
+            return false;
+        }
+        return Character.isExtendedPictographic(codePoint) || Character.isEmojiModifierBase(codePoint)
+                || Character.isEmojiPresentation(codePoint);
     }
 
     private static boolean isFileStartByteOrderMark(SanityRun.AddedLine line,
