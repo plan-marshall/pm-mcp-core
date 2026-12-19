@@ -10,12 +10,14 @@
 package de.planmarshall.workflow.unit;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import de.planmarshall.workflow.dsl.WorkflowPrinter;
 import lombok.experimental.UtilityClass;
@@ -27,8 +29,9 @@ import lombok.experimental.UtilityClass;
  * <p>
  * The level in force and the per-level copies are read from the {@link UnitResolver} of the machine's unit store and
  * the project's load; this class holds no precedence rule of its own. A compiled-only unit is no designable unit and is
- * never listed. The text and digest of a copy are its printed text and the SHA-256 digest the instance header records
- * for that unit.
+ * never listed; the workflow units of machine and project recipes have no compiled default and are included when the
+ * caller supplies their designable recipe keys (from {@code RecipeRegistry}). The text and digest of a copy are its
+ * printed text and the SHA-256 digest the instance header records for that unit.
  *
  * @since 0.1
  */
@@ -127,8 +130,23 @@ public class InstalledUnits {
      * @throws NullPointerException if the resolver is {@code null}
      */
     public static View project(UnitResolver resolver) {
+        return project(resolver, Set.of());
+    }
+
+    /**
+     * The project scope with the workflow units of designable recipes included: a recipe workflow has no compiled
+     * default and is designable by its recipe key (the keys of the machine's and the project's recipes, never a
+     * compiled key). The caller supplies those keys from the {@code RecipeRegistry}; the copies and the level in force
+     * are read from the resolver like those of every other designable unit.
+     *
+     * @param resolver            the unit resolver
+     * @param designableRecipeKeys the keys of the designable machine and project recipe workflows
+     * @return the project view of the installed units
+     * @throws NullPointerException if an argument or an element is {@code null}
+     */
+    public static View project(UnitResolver resolver, Collection<String> designableRecipeKeys) {
         return view(resolver, List.of(UnitResolver.Level.PROJECT, UnitResolver.Level.MACHINE,
-                UnitResolver.Level.COMPILED));
+                UnitResolver.Level.COMPILED), designableRecipeKeys);
     }
 
     /**
@@ -140,14 +158,30 @@ public class InstalledUnits {
      * @throws NullPointerException if the resolver is {@code null}
      */
     public static View machine(UnitResolver resolver) {
-        return view(resolver, List.of(UnitResolver.Level.MACHINE, UnitResolver.Level.COMPILED));
+        return machine(resolver, Set.of());
     }
 
-    private static View view(UnitResolver resolver, List<UnitResolver.Level> levels) {
+    /**
+     * The machine scope with the workflow units of designable recipes included.
+     *
+     * @param resolver            the unit resolver
+     * @param designableRecipeKeys the keys of the designable machine recipe workflows
+     * @return the machine view of the installed units
+     * @throws NullPointerException if an argument or an element is {@code null}
+     */
+    public static View machine(UnitResolver resolver, Collection<String> designableRecipeKeys) {
+        return view(resolver, List.of(UnitResolver.Level.MACHINE, UnitResolver.Level.COMPILED),
+                designableRecipeKeys);
+    }
+
+    private static View view(UnitResolver resolver, List<UnitResolver.Level> levels,
+            Collection<String> designableRecipeKeys) {
         Objects.requireNonNull(resolver, "resolver");
+        Objects.requireNonNull(designableRecipeKeys, "designableRecipeKeys");
+        var recipeKeys = Set.copyOf(designableRecipeKeys);
         var rows = new ArrayList<InstalledUnit>();
         for (var unitId : resolver.resolved().keySet()) {
-            if (!DesignableUnits.isDesignable(unitId)) {
+            if (!DesignableUnits.isDesignable(unitId) && !recipeKeys.contains(unitId)) {
                 continue;
             }
             if (levels.stream().noneMatch(level -> resolver.resolvedAt(level).containsKey(unitId))) {

@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -167,5 +168,29 @@ class InstalledUnitsTest {
                                 !resolver.resolvedAt(UnitResolver.Level.MACHINE).containsKey(unit)
                                         && !resolver.resolvedAt(UnitResolver.Level.COMPILED).containsKey(unit)),
                         "the machine view lists only machine or compiled units"));
+    }
+
+    @Test
+    @DisplayName("a designable recipe workflow is a row when its recipe key is supplied")
+    void recipeKeysIncludedWhenDesignable() {
+        var recipe = replanCopy("the machine recipe workflow");
+        var resolver = resolver(Map.of("project-recipe", recipe), Map.of());
+        var unitOnly = InstalledUnits.project(resolver);
+        var withRecipe = InstalledUnits.project(resolver, Set.of("project-recipe"));
+        var machineRecipe = InstalledUnits.machine(resolver, Set.of("project-recipe"));
+
+        assertAll(
+                () -> assertFalse(unitOnly.find("project-recipe").isPresent(),
+                        "a recipe key is no designable unit id by itself"),
+                () -> assertTrue(withRecipe.find("project-recipe").isPresent(),
+                        "a supplied designable recipe key is a project row"),
+                () -> assertEquals(UnitResolver.Level.MACHINE,
+                        row(withRecipe, "project-recipe").inForce(),
+                        "the machine recipe copy is in force"),
+                () -> assertEquals(WorkflowPrinter.print(recipe),
+                        row(withRecipe, "project-recipe").copyAt(UnitResolver.Level.MACHINE).orElseThrow().text(),
+                        "the recipe row carries its machine text"),
+                () -> assertTrue(machineRecipe.find("project-recipe").isPresent(),
+                        "a supplied designable recipe key is a machine row"));
     }
 }

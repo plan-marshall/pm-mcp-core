@@ -22,10 +22,13 @@ and could disagree with it.
 `InstalledUnits` in `workflow.unit` is the read model. Its project scope covers `PROJECT`, `MACHINE` and `COMPILED`;
 its machine scope covers `MACHINE` and `COMPILED`. The level in force and the per-level copies come from
 `UnitResolver.resolve`, `resolvedAt` and `resolved`; the class holds no precedence of its own. A compiled-only unit
-is skipped (`DesignableUnits.isDesignable`); a unit absent from the scope's levels is not listed. A copy's text is the
-printed unit and its digest is the resolver's digest of the printed text — the value the instance header records for
-the unit's reference (`PlanFacts.sha256` of the composed file for a composed unit; the resolver's reference digest for
-the bound digest unit).
+is skipped (`DesignableUnits.isDesignable`); a unit absent from the scope's levels is not listed. Recipe workflows
+have no compiled default and are designable by their recipe key; the caller supplies the designable recipe keys from
+`RecipeRegistry` through `project(resolver, designableRecipeKeys)` and `machine(resolver, designableRecipeKeys)`, so
+those rows appear at their resolver levels and compiled recipe keys stay out. A copy's text is the printed unit and
+its digest is the resolver's digest of the printed text — the value the instance header records for the unit's
+reference (`PlanFacts.sha256` of the composed file for a composed unit; the resolver's reference digest for the bound
+digest unit).
 
 == Alternatives Considered
 
