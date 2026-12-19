@@ -24,6 +24,7 @@ import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.engine.LoopBackBudget;
 import de.planmarshall.workflow.finalize.CompositeWaitEvaluator;
+import de.planmarshall.workflow.sanity.SanityRun;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -165,7 +166,7 @@ public record PlanCounters(List<Counter> counters) {
             cap = 3L;
             source = "compiled condition budget";
         } else {
-            cap = de.planmarshall.workflow.sanity.SanityRun.SERVER_RULE_RETRY_BUDGET;
+            cap = SanityRun.SERVER_RULE_RETRY_BUDGET;
             source = "compiled server-rule retry budget";
         }
         return new Counter("retry." + rule.wireName(), value, cap, source, null);
