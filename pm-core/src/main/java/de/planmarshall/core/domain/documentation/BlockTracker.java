@@ -10,6 +10,7 @@
 package de.planmarshall.core.domain.documentation;
 
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.Locale;
@@ -61,6 +62,22 @@ final class BlockTracker {
 
     /** One table separator with its KMP failure table, so every line is scanned once. */
     private record Separator(String value, int[] failure) {
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Separator that && value.equals(that.value)
+                    && Arrays.equals(failure, that.failure);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * value.hashCode() + Arrays.hashCode(failure);
+        }
+
+        @Override
+        public String toString() {
+            return "Separator[value=" + value + ", failure=" + Arrays.toString(failure) + "]";
+        }
 
         static Separator of(String value) {
             return new Separator(value, failureTable(value));

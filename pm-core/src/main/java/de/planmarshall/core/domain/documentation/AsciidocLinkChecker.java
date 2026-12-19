@@ -94,9 +94,10 @@ public final class AsciidocLinkChecker {
     private static final Pattern HEADING = Pattern.compile("^={1,6}\\s+(\\S.*)$");
     private static final Pattern INVALID_SECTION_ID = Pattern.compile("[^\\p{L}\\p{M}\\p{N}_\\-. ]");
     private static final Pattern ENTITY_REFERENCE = Pattern.compile(
-            "&(#[x][\\da-fA-F]{2,}|#\\d{2,}|[a-zA-Z][a-zA-Z\\d]+);");
+            "&(#x[\\da-fA-F]{2,}|#\\d{2,}|[a-zA-Z][a-zA-Z\\d]+);");
+    private static final String IMAGE_MACRO_PREFIX = "image:";
     private static final String[] INLINE_MACRO_PREFIXES = {"link:", "xref:", "mailto:", "https:", "http:",
-            "ftp:", "image:"};
+            "ftp:", IMAGE_MACRO_PREFIX};
     private static final Set<String> URL_MACRO_SCHEMES = Set.of("https:", "http:", "ftp:");
 
     /**
@@ -307,24 +308,7 @@ public final class AsciidocLinkChecker {
             return;
         }
         var resolved = resolve(scan, targetDocument);
-        if (resolved.outsideRoots()) {
-            var message = resolved.reason() == Reason.CANONICALIZATION_FAILED
-                    ? "xref target is outside the project roots: " + failurePhrase(resolved.failure())
-                    + namedTarget(token)
-                    : "xref target '" + token + "' is outside the project roots";
-            addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS, message);
-            return;
-        }
-        if (resolved.unlocated()) {
-            addFinding(scan, line, Severity.ERROR, RULE_TARGET,
-                    "xref target cannot be classified inside or outside the project root: "
-                            + "the refused path has no location" + namedTarget(token));
-            return;
-        }
-        if (resolved.reason() == Reason.PROBE_DENIED) {
-            addFinding(scan, line, Severity.ERROR, RULE_TARGET,
-                    "xref target cannot be read inside the project root: the filesystem probe was denied"
-                            + namedTarget(token));
+        if (xrefRefusalReported(scan, line, token, resolved)) {
             return;
         }
         var targetPath = resolved.path();
@@ -339,6 +323,30 @@ public final class AsciidocLinkChecker {
         if (!anchor.isEmpty()) {
             checkAnchorDefined(scan, line, targetPath, "'" + targetDocument + "'", anchor);
         }
+    }
+
+    private static boolean xrefRefusalReported(Scan scan, int line, String token, Resolution resolved) {
+        if (resolved.outsideRoots()) {
+            var message = resolved.reason() == Reason.CANONICALIZATION_FAILED
+                    ? "xref target is outside the project roots: " + failurePhrase(resolved.failure())
+                    + namedTarget(token)
+                    : "xref target '" + token + "' is outside the project roots";
+            addFinding(scan, line, Severity.WARNING, RULE_TARGET_OUTSIDE_ROOTS, message);
+            return true;
+        }
+        if (resolved.unlocated()) {
+            addFinding(scan, line, Severity.ERROR, RULE_TARGET,
+                    "xref target cannot be classified inside or outside the project root: "
+                            + "the refused path has no location" + namedTarget(token));
+            return true;
+        }
+        if (resolved.reason() == Reason.PROBE_DENIED) {
+            addFinding(scan, line, Severity.ERROR, RULE_TARGET,
+                    "xref target cannot be read inside the project root: the filesystem probe was denied"
+                            + namedTarget(token));
+            return true;
+        }
+        return false;
     }
 
     private static void checkAngleReferences(Scan scan, int line, String raw) {
@@ -437,7 +445,7 @@ public final class AsciidocLinkChecker {
         return switch (kind) {
             case KIND_XREF -> "xref:";
             case KIND_LINK -> "link:";
-            case KIND_IMAGE -> "image:";
+            case KIND_IMAGE -> IMAGE_MACRO_PREFIX;
             default -> "include::";
         };
     }
@@ -884,7 +892,7 @@ public final class AsciidocLinkChecker {
     }
 
     private static String inlineReplacement(String prefix, String target, String label) {
-        if ("image:".equals(prefix)) {
+        if (IMAGE_MACRO_PREFIX.equals(prefix)) {
             return "";
         }
         if (!label.isEmpty()) {
