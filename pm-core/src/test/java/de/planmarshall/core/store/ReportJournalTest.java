@@ -340,6 +340,60 @@ class ReportJournalTest {
                     () -> assertTrue(Files.exists(intent), "the intent stays for the operator"));
         }
 
+        @Test
+        @DisplayName("a stop between the committed transition and the sink call leaves no owed report")
+        void stopBetweenCommittedTransitionAndSinkCallLeavesNoOwedReport() {
+            var intent = ReportIntentFile.beside(journal.file(), journal.lockKey()).file();
+            // the transition committed and the process stopped before it called the sink: no sink call, no intent
+            var restarted = new ReportJournal(base);
+            List<ReportEvent> recovered;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(restarted.lockKey());
+                recovered = restarted.recoverOwed(transaction, auditSink);
+            }
+
+            assertAll("the window before the sink call",
+                    () -> assertTrue(recovered.isEmpty(), "no report is recovered without an intent"),
+                    () -> assertFalse(Files.exists(intent), "no intent exists before the sink call"),
+                    () -> assertTrue(restarted.fold().reports().isEmpty(), "no report is written for the window"));
+        }
+
+        @Test
+        @DisplayName("the retry of a failed append writes the intent's report and a new report")
+        void retryAfterFailedAppendGivesTwoReports() {
+            append();
+            try {
+                Files.setPosixFilePermissions(journal.file(),
+                        java.nio.file.attribute.PosixFilePermissions.fromString("r--------"));
+                assertThrows(RuntimeException.class, () -> {
+                    try (var transaction = locks.openTransaction()) {
+                        transaction.acquire(journal.lockKey());
+                        journal.append(transaction, auditSink, ReportKind.PLAN_STARTED,
+                                ReportFrom.plan(project, plan), Map.of("plan_id", plan), Map.of(), null);
+                    }
+                }, "the failed append throws after writing its intent");
+            } catch (IOException e) {
+                throw new UncheckedIOException("the permissions cannot be set", e);
+            } finally {
+                try {
+                    Files.setPosixFilePermissions(journal.file(),
+                            java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+                } catch (IOException e) {
+                    throw new UncheckedIOException("the permissions cannot be restored", e);
+                }
+            }
+
+            var retried = append();
+            var fold = journal.fold();
+
+            assertAll("the retry",
+                    () -> assertEquals(ReportId.of(3), retried.reportId(), "the retry gets the next id"),
+                    () -> assertEquals(3, fold.reports().size(), "the failed append's report and the retry both exist"),
+                    () -> assertEquals(List.of(ReportId.of(1), ReportId.of(2), ReportId.of(3)),
+                            fold.reports().stream().map(ReportJournal.Report::reportId).toList(),
+                            "the intent's report and the retry's report have their ids"));
+        }
+
         private void recover() {
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(journal.lockKey());

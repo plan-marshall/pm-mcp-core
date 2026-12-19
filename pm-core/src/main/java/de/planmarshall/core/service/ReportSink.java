@@ -24,11 +24,18 @@ import de.planmarshall.core.store.ReportKind;
  * <p>
  * The port takes the kind of the report, where it came from, the arguments of its two texts and the path of the detail
  * the kind carries. The texts and the subject key are the kind's: a caller supplies the arguments alone, never a key.
- * The journal stamps {@code created_at}, the instant the thing happened, when the transition calls the port and
- * {@code sent_at}, the instant the journal appended the report, when the journal holds it.
+ * The journal stamps the sink-call instant as {@code created_at} (its {@code clock} at the append) and
+ * {@code sent_at} as the instant the journal appended the report.
  * <p>
- * The report is delivered at least once: a stop between the transition and the append leaves the report in the
- * journal's durable intent, and the next start writes it once under the identity the intent already carries.
+ * The durable window this repository covers is a stop between the intent write and the journal append: the journal
+ * writes the complete {@code report} event into the intent file beside it inside this call before appending it, and a
+ * stop leaves the report owed there; the next append of the journal, or {@code ReportJournal.recoverOwed} called at a
+ * start, writes it once under the identity the intent already carries. The window between the committed transition and
+ * the sink call is not covered here: a stop between them leaves no intent, and the caller-side durable record and the
+ * start hook that calls {@code recoverOwed} are owed outside to {@code plan-marshall-mcp}
+ * ({@code doc/plans/owed-outside.adoc}). A caller that hands a report over again after a failed append gets a second
+ * report: the next append recovers the report the intent still holds and then allocates a new id for the retry, and
+ * the fold keeps both.
  *
  * @since 0.1
  */

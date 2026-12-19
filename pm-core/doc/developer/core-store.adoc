@@ -856,14 +856,18 @@ carry.
 
 === The Owed Report
 
-A transition that committed owes its report, and a stop before the journal holds it must not lose it. The writer writes
-the complete `report` event — its id and `sent_at` included — into the intent file beside the journal
+The durable window this repository covers is a stop between the intent write and the journal append. The writer writes
+the complete `report` event — the id it allocated included — into the intent file beside the journal
 (`state/reports.jsonl.report-intent`, `ReportIntentFile`) by one atomic rename under the leaf lock, appends the
 journal, and removes the intent only after the append. A stop leaves the intent, and `ReportJournal.recoverOwed` — which
 every append runs first — writes the owed reports once; the fold keeps one report per id, and a report the journal
-already holds is not written again, so a repeated recovery changes nothing. `created_at` stays the instant the thing
-happened; `sent_at` is the instant the journal appended the report, so a report written at the next start after a stop
-carries the later `sent_at`.
+already holds is not written again. `created_at` is the sink-call instant (the journal's clock at the append); `sent_at`
+is the instant the journal appended the report, so a report recovered after a stop carries the later `sent_at`. A stop
+between the committed transition and the sink call writes no intent; the caller-side durable release record and the
+start hook that calls `recoverOwed` are owed outside to `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`). A caller
+that hands a report over again after a failed append gets a second report: the retry recovers the report the intent
+still holds under its id and then allocates a new id for its own report, and the fold keeps both. `ReportJournalTest`
+pins the window and the retry.
 
 === The Writer Seam
 
@@ -902,7 +906,8 @@ file has already been moved into place, and discards a new file that has no mark
 * The fold is the state of the journal: it never guesses. A line the codec refuses is named with its number while the
   other lines stay readable, and a torn tail is repaired by the next append.
 * A report written from the intent keeps the id and `created_at` its intent carries; the append stamps `at` and
-  `sent_at` with its own instant, and a report the journal already holds is not written again.
+  `sent_at` with its own instant, and a report the journal already holds is not written again. A retry after a failed
+  append writes the intent's report and then a new report of its own.
 
 === Failure Modes
 
@@ -920,6 +925,13 @@ not establish.
 |A stop between the intent and the append
 |The intent stays, and the next append or `recoverOwed` writes the owed report once, with the later `sent_at`; a
 report the journal already holds is not written again.
+
+|A stop between the committed transition and the sink call
+|No intent is written and the report is lost; the window is owed outside to `plan-marshall-mcp` (caller-side durable
+record and start hook).
+
+|A caller's retry after a failed append
+|The retry recovers the intent's report and appends its own new report; two reports result and the fold keeps both.
 
 |A torn tail
 |A read taken meanwhile sees the complete lines only; the next append cuts the tail and writes the record of the

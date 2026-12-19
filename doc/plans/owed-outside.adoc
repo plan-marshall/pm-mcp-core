@@ -1140,6 +1140,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The assembly populates `EffectiveConfiguration.catalogues` beside its served `catalogues[]`, so the published view names every effective catalogue and its findings.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
+
+|The owed report's caller-side durable record and start hook
+|PLAN-CL-31 (deliverable 6; restored claim window)
+|The caller-side durable release record for a stop between the committed transition (or the stall that clears) and the sink call, and the runtime start entry point that calls `ReportJournal.recoverOwed`; the report journal covers only a stop between the intent write and the journal append.
+|`plan-marshall-mcp` (the assembly, runtime start hook)
+|`operator-reports`
 |===
 
 == To `pm-mcp-clients`
