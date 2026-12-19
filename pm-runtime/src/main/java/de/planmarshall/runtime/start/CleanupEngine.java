@@ -271,19 +271,31 @@ public final class CleanupEngine {
             recordDeleted(transaction, job, item, NO_LONGER_DUE, 0);
             return;
         }
-        ReportJournal.Removed removed;
+        ReportJournal.Removed removed = null;
+        String failure = null;
         try (var inner = locks.openTransaction()) {
             inner.acquire(reports.lockKey());
-            removed = reports.removeRead(inner, auditSink, job.jobId(), List.of(id));
-            // cui-rewrite:disable InvalidExceptionUsageRecipe
-        } catch (RuntimeException e) {
-            recordFailed(transaction, job, item, reasonOf(e));
+            reports.recoverRewrite(inner);
+            var readableRead = reports.fold(inner).report(id)
+                    .filter(report -> !report.unread()).isPresent();
+            if (readableRead) {
+                auditDeleted(job, item, item.sizeBytes());
+            }
+            try {
+                removed = reports.removeRead(inner, auditSink, job.jobId(), List.of(id));
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
+            } catch (RuntimeException e) {
+                failure = reasonOf(e);
+            }
+        }
+        if (failure != null) {
+            recordFailed(transaction, job, item, failure);
             return;
         }
-        if (removed.reportIds().isEmpty()) {
+        if (removed == null || removed.reportIds().isEmpty()) {
             recordDeleted(transaction, job, item, NO_LONGER_DUE, 0);
         } else {
-            recordDeleted(transaction, job, item, null, item.sizeBytes());
+            appendDeleted(transaction, job, item, null);
         }
     }
 
