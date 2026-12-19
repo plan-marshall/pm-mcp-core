@@ -29,8 +29,8 @@ import de.planmarshall.core.store.ReportKind;
  * <p>
  * The durable window this repository covers is a stop between the intent write and the journal append: the journal
  * writes the complete {@code report} event into the intent file beside it inside this call before appending it, and a
- * stop leaves the report owed there; the next append of the journal, or {@code ReportJournal.recoverOwed} called at a
- * start, writes it once under the identity the intent already carries. The window between the committed transition and
+ * stop leaves the report owed there; the next append or read act of the journal, or {@code ReportJournal.recoverOwed}
+ * called at a start, writes it once under the identity the intent already carries. The window between the committed transition and
  * the sink call is not covered here: a stop between them leaves no intent, and the caller-side durable record and the
  * start hook that calls {@code recoverOwed} are owed outside to {@code plan-marshall-mcp}
  * ({@code doc/plans/owed-outside.adoc}). A caller that hands a report over again after a failed append gets a second

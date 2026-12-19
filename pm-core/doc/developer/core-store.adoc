@@ -23,7 +23,8 @@ This guide covers the stores of a scope that `pm-core` adds on top of the store 
   `runtime.audit` of `pm-runtime`
   (link:../../../pm-runtime/doc/developer/runtime-audit.adoc[Audit Trail (`runtime.audit`)]);
 * the report journal `state/reports.jsonl` of the machine scope, with its leaf lock, its fold, its identity and the
-  durable intent that carries a report a committed transition still owes (<<_the_report_journal>>);
+  durable intent that carries a report owed by a stop between its intent write and the journal append
+  (<<_the_report_journal>>);
 * the cleanup journal `state/cleanup.jsonl` of the machine scope, its records, codec, id allocation, fold, decisions and
   kept list, and the recurring-waiver count over the audit log (<<_the_cleanup_journal>>);
 * the job record `jobs/<job_id>.json` of a project, of the machine scope and of an onboarding entry, its identifier and
@@ -925,8 +926,8 @@ read act is refused until the operator repairs the line, because the journal all
 not establish.
 
 |A stop between the intent and the append
-|The intent stays, and the next append or `recoverOwed` writes the owed report once, with the later `sent_at`; a
-report the journal already holds is not written again.
+|The intent stays, and the next append or read act or `recoverOwed` writes the owed report once, with the later
+`sent_at`; a report the journal already holds is not written again.
 
 |A stop between the committed transition and the sink call
 |No intent is written and the report is lost; the window is owed outside to `plan-marshall-mcp` (caller-side durable

@@ -54,17 +54,17 @@ import de.planmarshall.core.store.UsageAggregateRowStore;
  * comes is skipped with the {@code deleted} event carrying {@code no_longer_due}. A stop or crash resumes from the
  * journal: an item that already carries a terminal outcome is never processed twice.
  * <p>
- * The first two kinds are the logs of ended work ({@code job_log}: the ended jobs' raw logs, a job record staying with
- * its plan) and the machine store of an unenrolled project ({@code unenrolled_project}, whole, {@code store.json}
- * removed last so a cut deletion stays resumable). The archive-plan, archive-epic and read-report kinds are added by
- * the deliverables that own them.
+ * The item kinds are the logs of ended work ({@code job_log}: the raw logs of settled jobs in the project and machine
+ * job stores, the job records and the records of a plan or epic staying), the machine stores of archived plans and
+ * epics replaced by their tombstones after their usage aggregate rows, the machine store of an unenrolled project
+ * ({@code unenrolled_project}, whole, {@code store.json} removed last so a cut deletion stays resumable), and read
+ * reports through the journaled rewrite.
  *
  * @since 0.1
  */
 public final class CleanupEngine {
 
     private static final String NO_LONGER_DUE = "no_longer_due";
-    private static final String NOT_BUILT = "not_built";
 
     private final Path base;
     private final LockManager locks;
@@ -163,15 +163,17 @@ public final class CleanupEngine {
             case JOB_LOG -> {
                 var projectId = item.ref().projectId();
                 var jobId = JobId.parse(item.ref().id()).orElse(null);
-                if (projectId == null || jobId == null) {
+                if (jobId == null) {
                     yield null;
                 }
-                var store = JobRecordStore.ofProject(base, projectId);
+                var store = projectId == null ? JobRecordStore.ofMachine(base)
+                        : JobRecordStore.ofProject(base, projectId);
                 Optional<JobRecord> job;
                 try {
                     job = store.read(jobId);
                 } catch (StoreRefusal | UncheckedIOException _) {
-                    yield store.lockKey(new JobRecord.Scope(JobRecord.Scope.Type.WORKSPACE, null));
+                    yield store.lockKey(new JobRecord.Scope(
+                            projectId == null ? JobRecord.Scope.Type.MACHINE : JobRecord.Scope.Type.WORKSPACE, null));
                 }
                 yield job.map(value -> store.lockKey(value.scope())).orElse(null);
             }
@@ -214,13 +216,14 @@ public final class CleanupEngine {
     }
 
     private void deleteJobLog(LockTransaction transaction, CleanupJournal.Job job, Item item) {
-        var projectId = Objects.requireNonNull(item.ref().projectId());
+        var projectId = item.ref().projectId();
         var jobId = JobId.parse(item.ref().id()).orElse(null);
         if (jobId == null) {
             recordDeleted(transaction, job, item, NO_LONGER_DUE, 0);
             return;
         }
-        var store = JobRecordStore.ofProject(base, projectId);
+        var store = projectId == null ? JobRecordStore.ofMachine(base)
+                : JobRecordStore.ofProject(base, projectId);
         Optional<JobRecord> record;
         try {
             record = store.read(jobId);

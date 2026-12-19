@@ -73,8 +73,8 @@ import de.planmarshall.runtime.config.CleanupSettings;
  * project's unenrolment) is older than its duration, taken from {@link CleanupSettings} (the project's own value for
  * plans, epics and logs; the machine's for reports and unenrolled projects); {@code never} is never due. Never due are
  * live work, a pending entry, an unread report, an archived plan with an undischarged owed item, a kept item and an item
- * of an open or postponed job. Items that become due while a job is open or postponed wait for the next job. A remind
- * whose {@code remind_at} has passed reopens as a new job of the same items with a new report.
+ * of an open, postponed or deleting job. Items that become due while a job is open or postponed wait for the next job.
+ * A remind whose {@code remind_at} has passed reopens as a new job of the same items with a new report.
  * <p>
  * An open job is offered to the {@code needs_operator} summary as the kind {@code cleanup_due} through
  * {@link NeedsOperatorSource}; a decided job contributes none.
@@ -118,9 +118,7 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
         /**
          * @return the machine's settings without a project's overrides
          */
-        default CleanupSettings machine() {
-            return forProject("machine");
-        }
+        CleanupSettings machine();
     }
 
     /**
@@ -246,6 +244,7 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
             addArchivedEpics(candidates, project, projectSettings);
             addJobLogs(candidates, project, projectSettings);
         }
+        addMachineJobLogs(candidates, machine);
         addReadReports(candidates, machine);
         var byRef = new LinkedHashMap<ItemRef, Item>();
         for (var due : candidates) {
@@ -328,6 +327,31 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
             }
             out.add(new Due(CleanupItemKind.JOB_LOG, new ItemRef(CleanupEvent.Kind.JOB_LOG, id.value(),
                     project.projectId()), null, null, job.endedAt(), fileSize(log), projectSettings.logsAfterDays()));
+        }
+    }
+
+    private void addMachineJobLogs(List<Due> out, CleanupSettings machine) {
+        var store = JobRecordStore.ofMachine(base);
+        for (var id : store.jobIds()) {
+            Optional<JobRecord> read;
+            try {
+                read = store.read(id);
+            } catch (StoreRefusal | UncheckedIOException _) {
+                continue;
+            }
+            if (read.isEmpty()) {
+                continue;
+            }
+            var job = read.get();
+            if (!job.status().isSettled() || job.endedAt() == null) {
+                continue;
+            }
+            var log = store.logPath(id);
+            if (!Files.isRegularFile(log, LinkOption.NOFOLLOW_LINKS)) {
+                continue;
+            }
+            out.add(new Due(CleanupItemKind.JOB_LOG, new ItemRef(CleanupEvent.Kind.JOB_LOG, id.value(), null),
+                    null, null, job.endedAt(), fileSize(log), machine.logsAfterDays()));
         }
     }
 
@@ -524,6 +548,11 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
             var machine = readCleanup(base.resolve(MACHINE_CONFIG));
             var project = readCleanup(LockKey.projectStore(base, projectId).resolve(LOCAL_CONFIG));
             return CleanupSettings.resolve(machine, project, Map.of(), Map.of());
+        }
+
+        @Override
+        public CleanupSettings machine() {
+            return CleanupSettings.resolve(readCleanup(base.resolve(MACHINE_CONFIG)), Map.of(), Map.of(), Map.of());
         }
     }
 

@@ -563,7 +563,7 @@ public final class ReportJournal {
      * @param from      where the report came from
      * @param subject   the one-line text of the report
      * @param body      the longer text of the report
-     * @param createdAt the instant the reported thing happened
+     * @param createdAt the sink-call instant the journal stamped the report
      * @param sentAt    the instant the journal appended the report
      * @param detail    the local-API path of the report's detail; {@code null} where it has none
      * @param readAt    the instant the report was marked read; {@code null} while it is unread

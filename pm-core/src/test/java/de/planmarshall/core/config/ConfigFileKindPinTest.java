@@ -242,7 +242,8 @@ class ConfigFileKindPinTest {
                 n("a replan record is a type plus codec, not a versioned file kind",
                         "5de8df9a54a1e4cbb8356f4f51ccbabc5ba1439256211e715aae5292abbce591"));
         pins.put("de/planmarshall/core/store/report-event.schema.json",
-                p("597ff99bf663e08653b6816b2b6be3e8fdebb2336ef413814f989cc5a2dd4490"));
+                a("pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc",
+                        "1925b84f408c3551793ddafda929d679d8bb56e5dd29a3a062d19075c65bd4af"));
         pins.put("de/planmarshall/core/store/review-draft.schema.json",
                 a("pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc",
                         "5913c40da5c72c8dc5f3215de52702340f381af3689fb294f572cd8e2e0f5300"));

@@ -199,6 +199,29 @@ class CleanupCheckTest {
         }
     }
 
+    private void writeMachineJobLog(JobId jobId, Instant endedAt) {
+        var store = JobRecordStore.ofMachine(base);
+        var job = JobRecord.builder().jobId(jobId).execution(JobRecord.Execution.IN_PROCESS)
+                .scope(new JobRecord.Scope(JobRecord.Scope.Type.MACHINE, null))
+                .status(JobRecord.Status.ENDED).fate(JobRecord.Fate.SUCCEEDED)
+                .confinement(JobRecord.Confinement.NOT_APPLICABLE).egress(JobRecord.Egress.UNENFORCED)
+                .budgetKey(RuntimeGenerators.shortWords().next() + ":" + RuntimeGenerators.shortWords().next())
+                .budgetSeconds(Generators.longs(1, 3600).next())
+                .budgetDerivation(new JobRecord.BudgetDerivation(JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT,
+                        null))
+                .createdAt(endedAt.minusSeconds(60)).endedAt(endedAt).outcomeRow(1).clampedValues(List.of()).build();
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(store.lockKey(job.scope()));
+            store.writeFate(transaction, job);
+        }
+        try {
+            Files.createDirectories(store.directoryPath());
+            Files.writeString(store.logPath(jobId), "machine log " + jobId.value());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     private ReportId writeReport(Instant at, boolean read) {
         var oldClock = Clock.fixed(at, ZoneOffset.UTC);
         var oldJournal = new ReportJournal(base, oldClock);
@@ -310,6 +333,51 @@ class CleanupCheckTest {
         neverCheck.run(project, NOW);
 
         assertTrue(jobs().isEmpty(), "a never duration forms no job");
+    }
+
+    @Test
+    @DisplayName("several due items form one job and exactly one report")
+    void severalDueItemsFormOneJobAndOneReport() {
+        writeArchivedPlan("plan-" + CoreGenerators.lowerCaseWords(3, 8).next(), OLD, false);
+        writeArchivedPlan("plan-" + CoreGenerators.lowerCaseWords(3, 8).next(), OLD, false);
+        writeArchivedEpic("epic-" + CoreGenerators.lowerCaseWords(3, 8).next(), OLD);
+        var check = check(30, 30);
+
+        check.run(project, NOW);
+
+        assertAll("the several due items",
+                () -> assertEquals(1, jobs().size(), "one job is formed for all due items"),
+                () -> assertEquals(3, onlyJob().items().size(), "all three due items are in the job"),
+                () -> assertEquals(1, reports.fold().reports().size(), "one report is written for the job"));
+    }
+
+    @Test
+    @DisplayName("an item younger than its duration is not due and forms no job")
+    void youngItemIsNotDue() {
+        writeArchivedPlan("plan-" + CoreGenerators.lowerCaseWords(3, 8).next(), NOW.minus(10, ChronoUnit.DAYS),
+                false);
+
+        check(30, 30).run(project, NOW);
+
+        assertAll("the young plan",
+                () -> assertTrue(jobs().isEmpty(), "no job is formed for a young item"),
+                () -> assertTrue(reports.fold().reports().isEmpty(), "no report is written for a young item"));
+    }
+
+    @Test
+    @DisplayName("an ended machine-scope job's log is due with no project id")
+    void machineJobLogIsDue() {
+        var jobId = new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next());
+        writeMachineJobLog(jobId, OLD);
+
+        check(30, 30).run(project, NOW);
+
+        var job = onlyJob();
+        assertAll("the machine job log",
+                () -> assertEquals(1, job.items().size(), "the machine job log is the one item"),
+                () -> assertEquals(Kind.JOB_LOG, job.items().getFirst().ref().kind(), "the item is a job log"),
+                () -> assertEquals(jobId.value(), job.items().getFirst().ref().id(), "the item names the job"),
+                () -> assertEquals(null, job.items().getFirst().ref().projectId(), "the item has no project"));
     }
 
     @Test

@@ -29,7 +29,10 @@ public enum CleanupItemKind {
     PLAN(CleanupEvent.Kind.PLAN),
     /** An archived epic's machine store; its directory is replaced by a tombstone after its usage aggregate row. */
     EPIC(CleanupEvent.Kind.EPIC),
-    /** The logs of ended jobs and the worker logs of archived plans; a job record stays with its plan. */
+    /**
+     * The raw logs of ended jobs in the project and machine job stores, the worker logs of archived plans included; a
+     * job record stays with its plan.
+     */
     JOB_LOG(CleanupEvent.Kind.JOB_LOG),
     /** A read report; unread reports are never removed. */
     REPORT(CleanupEvent.Kind.REPORT),

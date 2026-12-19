@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -20,11 +21,13 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,13 +41,16 @@ import de.planmarshall.core.store.CleanupDecisions;
 import de.planmarshall.core.store.CleanupEvent;
 import de.planmarshall.core.store.CleanupEvent.Channel;
 import de.planmarshall.core.store.CleanupEvent.DurationSource;
+import de.planmarshall.core.store.CleanupEvent.Event;
 import de.planmarshall.core.store.CleanupEvent.Item;
 import de.planmarshall.core.store.CleanupEvent.ItemRef;
 import de.planmarshall.core.store.CleanupEvent.Kind;
+import de.planmarshall.core.store.CleanupEventCodec;
 import de.planmarshall.core.store.CleanupJournal;
 import de.planmarshall.core.store.CleanupJournal.JobState;
 import de.planmarshall.core.store.HarnessUsage;
 import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.JsonlStoreFile;
 import de.planmarshall.core.store.Measurement;
 import de.planmarshall.core.store.MetricsCodec;
 import de.planmarshall.core.store.MetricsRow;
@@ -156,6 +162,18 @@ class EpicDeletionTest {
                 new ReportJournal(base, clock), usage);
     }
 
+    private List<CleanupEvent> events() {
+        List<JsonlStoreFile.Entry<CleanupEvent>> entries = new JsonlStoreFile(journal.file(), journal.lockKey())
+                .snapshot().decode(CleanupEvent.FORMAT_VERSION,
+                        line -> CleanupEventCodec.read(journal.file(), line));
+        return entries.stream().filter(entry -> entry instanceof JsonlStoreFile.Accepted<CleanupEvent>)
+                .map(entry -> ((JsonlStoreFile.Accepted<CleanupEvent>) entry).value()).toList();
+    }
+
+    private List<CleanupEvent> jobEvents(CleanupEvent opened) {
+        return events().stream().filter(event -> event.jobId().equals(opened.jobId())).toList();
+    }
+
     @Test
     @DisplayName("the epic machine store is replaced by the tombstone and the aggregate row carries epic_id")
     void epicReplacedByTombstoneWithEpicAggregateRow() {
@@ -198,6 +216,57 @@ class EpicDeletionTest {
                 () -> assertEquals(1, newAudit.size(), "one audit record is written"),
                 () -> assertEquals("epic", newAudit.getFirst().details().get("kind"), "the record names the epic kind"),
                 () -> assertEquals(epicId, newAudit.getFirst().details().get("id"), "the record names the epic"));
+    }
+
+    @Test
+    @DisplayName("a cut between the aggregate and the deletion leaves the epic deletable again without new figures")
+    void cutBetweenAggregateAndDeletionLeavesEpicDeletable() {
+        var metrics = writeArchive();
+        var expected = UsageAggregate.of(metrics);
+        var dirs = directories(directory());
+        try {
+            for (var dir : dirs) {
+                Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("r-x------"));
+            }
+            var first = formAndDelete();
+            engine().run(NOW);
+
+            var rowsAfterFailure = usage.storedRows();
+            var failed = jobEvents(first).stream().filter(event -> event.event() == Event.DELETE_FAILED).toList();
+            assertAll("the cut epic deletion",
+                    () -> assertTrue(Files.exists(directory().resolve("status.json")),
+                            "the epic status stays after the failed removal"),
+                    () -> assertTrue(Files.exists(directory().resolve("metrics.json")),
+                            "the epic metrics stay after the failed removal"),
+                    () -> assertEquals(1, rowsAfterFailure.size(), "the aggregate row exists before the first file"),
+                    () -> assertEquals(1, failed.size(), "one delete_failed event is recorded"),
+                    () -> assertEquals("access_denied", failed.getFirst().reason(), "the reason names the cause"));
+            for (var dir : dirs) {
+                Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwx------"));
+            }
+            var second = formAndDelete();
+            engine().run(NOW);
+            var rowsAfterSecond = usage.storedRows();
+            assertAll("the epic deleted again",
+                    () -> assertEquals(JobState.DONE, journal.fold().job(second.jobId()).orElseThrow().state(),
+                            "the second job reaches the done state"),
+                    () -> assertEquals(List.of("deleted.json"), children(directory()), "only the tombstone remains"),
+                    () -> assertEquals(1, rowsAfterSecond.size(), "the aggregate row is not written twice"),
+                    () -> assertEquals(expected.totalTokens(), rowsAfterSecond.getFirst().totalTokens(),
+                            "the figures stay equal after the second deletion"),
+                    () -> assertEquals(expected.tokensIn(), rowsAfterSecond.getFirst().tokensIn(),
+                            "the input figures stay equal"));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static List<Path> directories(Path root) {
+        try (var paths = Files.walk(root)) {
+            return paths.filter(path -> Files.isDirectory(path)).sorted(Comparator.reverseOrder()).toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static byte[] readBytes(Path file) {

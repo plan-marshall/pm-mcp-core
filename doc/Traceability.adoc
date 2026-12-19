@@ -2068,7 +2068,8 @@ identity above the highest id ever allocated — the `last_report_id` of a `dele
 mark reports read for every device of the machine; the writer seam a transition calls after its own transaction
 committed, with the durable intent that carries an owed report across a stop between the intent write and the journal
 append (the window between the committed transition and the sink call is owed outside to `plan-marshall-mcp`, the
-caller-side durable record and start hook, link:plans/owed-outside.adoc[`owed-outside`]), and the sources that exist at
+caller-side durable record and start hook, link:plans/owed-outside.adoc[`owed-outside`]); a caller retrying after a
+failed append gets a second report, the intent's and its own; and the sources that exist at
 this head, `plan.hold_released` for a stall that clears by itself and `system.cleanup_due` from the cleanup's check;
 the journal's journaled rewrite of read reports; the endpoints, the list,
 the routes, the completion report and the sources of the other thirteen kinds are not built here):

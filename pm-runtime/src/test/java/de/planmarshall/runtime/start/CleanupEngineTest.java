@@ -130,8 +130,39 @@ class CleanupEngineTest {
         return jobId;
     }
 
+    private JobId writeMachineEndedJob(Instant endedAt) {
+        var store = JobRecordStore.ofMachine(base);
+        var jobId = new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next());
+        var job = JobRecord.builder().jobId(jobId).execution(JobRecord.Execution.IN_PROCESS)
+                .scope(new JobRecord.Scope(JobRecord.Scope.Type.MACHINE, null))
+                .status(JobRecord.Status.ENDED).fate(JobRecord.Fate.SUCCEEDED)
+                .confinement(JobRecord.Confinement.NOT_APPLICABLE).egress(JobRecord.Egress.UNENFORCED)
+                .budgetKey(RuntimeGenerators.shortWords().next() + ":" + RuntimeGenerators.shortWords().next())
+                .budgetSeconds(Generators.longs(1, 3600).next())
+                .budgetDerivation(new JobRecord.BudgetDerivation(JobRecord.BudgetDerivation.Kind.FLOOR_DEFAULT,
+                        null))
+                .createdAt(endedAt.minusSeconds(60)).endedAt(endedAt).outcomeRow(1).clampedValues(List.of()).build();
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(store.lockKey(job.scope()));
+            store.writeFate(transaction, job);
+        }
+        try {
+            Files.createDirectories(store.directoryPath());
+            Files.writeString(store.logPath(jobId), "log payload " + jobId.value());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return jobId;
+    }
+
     private Item logItem(String project, JobId jobId) {
         return Item.builder().ref(new ItemRef(Kind.JOB_LOG, jobId.value(), project)).title(null).outcome(null)
+                .endedAt(NOW.minusSeconds(86400)).sizeBytes(40).durationDays(30)
+                .durationSource(DurationSource.MACHINE).build();
+    }
+
+    private Item machineLogItem(JobId jobId) {
+        return Item.builder().ref(new ItemRef(Kind.JOB_LOG, jobId.value(), null)).title(null).outcome(null)
                 .endedAt(NOW.minusSeconds(86400)).sizeBytes(40).durationDays(30)
                 .durationSource(DurationSource.MACHINE).build();
     }
@@ -200,6 +231,29 @@ class CleanupEngineTest {
                         "the record names the channel"),
                 () -> assertEquals(expectedSize, newAudit.getFirst().details().get("size_bytes"),
                         "the record names the deleted size"));
+    }
+
+    @Test
+    @DisplayName("a machine-scope job log is removed with its journal event and audit record")
+    void machineJobLogRemovedWithEventAndAudit() {
+        var jobId = writeMachineEndedJob(NOW.minusSeconds(86400));
+        var store = JobRecordStore.ofMachine(base);
+        var log = store.logPath(jobId);
+        var item = machineLogItem(jobId);
+        var opened = formAndDelete(List.of(item));
+        var before = audit.size();
+
+        engine().run(NOW);
+
+        var job = journal.fold().job(opened.jobId()).orElseThrow();
+        var newAudit = audit.subList(before, audit.size());
+        assertAll("the deleted machine job log",
+                () -> assertFalse(Files.exists(log), "the raw machine log is removed"),
+                () -> assertTrue(Files.exists(store.recordPath(jobId)), "the machine job record stays"),
+                () -> assertEquals(JobState.DONE, job.state(), "the job reaches the done state"),
+                () -> assertEquals(1, deletedEvents(item.ref()), "the journal holds one deleted event"),
+                () -> assertEquals(1, newAudit.size(), "one audit record is written"),
+                () -> assertEquals("cleanup_deleted", newAudit.getFirst().event(), "the record is cleanup_deleted"));
     }
 
     @Test

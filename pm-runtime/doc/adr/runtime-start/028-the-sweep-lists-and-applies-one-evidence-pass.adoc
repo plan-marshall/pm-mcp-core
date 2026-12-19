@@ -51,10 +51,11 @@ listing is a measurement of what the pass would do, not a reservation.
 
 * Every residue step has one selection used twice, so a new kind is added once; `SweepRun.list` includes the
   pending-entry step now that it implements `ResidueLister`.
-* The listing can be stale by the time `--apply` runs; the re-judgement under the store's lock is the guard, and the
-  kept candidate is counted in the run's report. `SweepRunTest` fills the stores and the filesystem, including a job
-  record whose private directory exists and a pending-entry directory, and pins that `--apply` removes exactly the ids
-  the listing names.
+* The listing can be stale by the time `--apply` runs; the re-judgement under the store's lock is the guard, and a
+  `StoreResidueSweep` candidate kept by the re-judgement is counted in the run's report as `(kept: evidence changed)`,
+  while a changed pending-entry or filesystem candidate is dropped silently as stated above. `SweepRunTest` fills the
+  stores and the filesystem, including a job record whose private directory exists and a pending-entry directory, and
+  pins that `--apply` removes exactly the ids the listing names.
 
 == Source
 
