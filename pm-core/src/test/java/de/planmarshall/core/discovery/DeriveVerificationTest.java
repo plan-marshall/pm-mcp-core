@@ -717,7 +717,7 @@ class DeriveVerificationTest {
                     new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, "mod", "test-compile",
                             VerificationPlan.Kind.BUILD));
             assertEquals(expected, ordered,
-                    "The fixed list input is sorted by the documented command order");
+                    "The fixed list input is sorted by comparator");
         }
 
         @Test

@@ -296,7 +296,7 @@ class DeclarativeBuildSystemAxisBTest {
 
         assertAll("The helper negative control fails the guard",
                 () -> assertTrue(result.hasViolation(),
-                        "A private copy in a helper class of the axis package is refused"),
+                        "A helper private copy in the axis package is refused"),
                 () -> assertTrue(result.getFailureReport().getDetails().stream()
                                 .anyMatch(detail -> detail.contains("BuildMapRoute.claims")),
                         "The failure names the private rule call in the helper"));
