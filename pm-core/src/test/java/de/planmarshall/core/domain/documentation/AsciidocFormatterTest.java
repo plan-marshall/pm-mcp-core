@@ -557,6 +557,18 @@ class AsciidocFormatterTest {
         }
 
         @Test
+        @DisplayName("scans repeated huge column spans in linear time")
+        void hugeColumnSpanIsLinear() {
+            var source = "[cols=\"1000000*d\"]\n|===\n" + "1000000+|x\n".repeat(50_000) + "|===\n";
+
+            var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                    () -> AsciidocFormatter.format(source, "huge-span.adoc"),
+                    "The repeated huge spans finish within the bound");
+
+            assertTrue(result.text().contains("1000000+|x\n"), "The spanned rows are kept in the formatted text");
+        }
+
+        @Test
         @DisplayName("scans a one-mebibyte line once with a hostile table separator")
         void hostileTableSeparatorIsLinear() {
             var separator = "a".repeat(5_000) + "b";

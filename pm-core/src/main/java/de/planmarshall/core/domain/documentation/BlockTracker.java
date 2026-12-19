@@ -17,7 +17,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Optional;
+import java.util.TreeMap;
 
 /**
  * Tracks the delimited blocks of one AsciiDoc document — the listing ({@code ----}), literal ({@code ....}),
@@ -49,62 +51,55 @@ final class BlockTracker {
     private record CellSpec(int colspan, int rowspan, char explicitStyle) {
     }
 
-    /** The column layout of one table, with O(1) amortized style lookup and rowspan occupancy. */
+    private record RowSpan(long end, int remainingRows) {
+    }
+
+    /**
+     * The compact column layout of one table: compressed column runs are located by binary search over their
+     * cumulative ends, spans move the position in bulk, and rowspans occupy intervals rather than individual slots.
+     */
     private static final class TableLayout {
 
         private final List<ColumnStyle> columns;
+        private final long[] columnEnds;
         private final long totalColumns;
-        private final Map<Long, Integer> occupied = new HashMap<>();
-        private final Map<Long, Integer> pendingSpans = new HashMap<>();
-        private int columnIndex;
-        private long withinColumn;
+        private final NavigableMap<Long, RowSpan> occupied = new TreeMap<>();
+        private final NavigableMap<Long, RowSpan> pendingSpans = new TreeMap<>();
         private long position;
 
         private TableLayout(List<ColumnStyle> columns) {
             this.columns = columns;
-            var total = 0L;
-            for (var column : columns) {
-                total += column.repeat();
+            this.columnEnds = new long[columns.size()];
+            var end = 0L;
+            for (int index = 0; index < columns.size(); index++) {
+                end += columns.get(index).repeat();
+                columnEnds[index] = end;
             }
-            this.totalColumns = Math.max(1L, total);
+            this.totalColumns = Math.max(1L, end);
         }
 
         private boolean asciiDocCell(CellSpec spec) {
             skipOccupied();
             var style = spec.explicitStyle() == '\0' ? currentStyle() : spec.explicitStyle();
-            var colspan = Math.clamp(spec.colspan(), 1L, totalColumns);
+            var colspan = Math.clamp(spec.colspan(), 1L, Math.max(1L, totalColumns - position));
             if (spec.rowspan() > 1) {
-                for (long offset = 0; offset < colspan; offset++) {
-                    var slot = (position + offset) % totalColumns;
-                    pendingSpans.merge(slot, spec.rowspan() - 1, Integer::sum);
-                }
+                pendingSpans.put(position, new RowSpan(position + colspan, spec.rowspan() - 1));
             }
-            advance(colspan);
+            position += colspan;
+            if (position >= totalColumns) {
+                position = 0;
+                finishRow();
+            }
             return style == 'a';
         }
 
         private void skipOccupied() {
-            var skipped = 0L;
-            while (occupied.getOrDefault(position, 0) > 0 && skipped < totalColumns) {
-                advance(1);
-                skipped++;
-            }
-        }
-
-        private char currentStyle() {
-            return columns.isEmpty() ? 'd' : columns.get(columnIndex).style();
-        }
-
-        private void advance(long steps) {
-            for (long step = 0; step < steps; step++) {
-                position++;
-                if (!columns.isEmpty()) {
-                    withinColumn++;
-                    if (withinColumn >= columns.get(columnIndex).repeat()) {
-                        withinColumn = 0;
-                        columnIndex = (columnIndex + 1) % columns.size();
-                    }
+            while (true) {
+                var covering = occupied.floorEntry(position);
+                if (covering == null || covering.getValue().end() <= position) {
+                    return;
                 }
+                position = covering.getValue().end();
                 if (position >= totalColumns) {
                     position = 0;
                     finishRow();
@@ -112,22 +107,36 @@ final class BlockTracker {
             }
         }
 
+        private char currentStyle() {
+            if (columns.isEmpty()) {
+                return 'd';
+            }
+            var low = 0;
+            var high = columnEnds.length - 1;
+            while (low < high) {
+                var middle = (low + high) >>> 1;
+                if (columnEnds[middle] <= position) {
+                    low = middle + 1;
+                } else {
+                    high = middle;
+                }
+            }
+            return columns.get(low).style();
+        }
+
         private void finishRow() {
             var iterator = occupied.entrySet().iterator();
             while (iterator.hasNext()) {
                 var entry = iterator.next();
-                if (entry.getValue() <= 1) {
+                var remaining = entry.getValue().remainingRows();
+                if (remaining <= 1) {
                     iterator.remove();
                 } else {
-                    entry.setValue(entry.getValue() - 1);
+                    entry.setValue(new RowSpan(entry.getValue().end(), remaining - 1));
                 }
             }
-            for (var entry : pendingSpans.entrySet()) {
-                occupied.merge(entry.getKey(), entry.getValue(), Integer::sum);
-            }
+            occupied.putAll(pendingSpans);
             pendingSpans.clear();
-            columnIndex = 0;
-            withinColumn = 0;
         }
     }
 
