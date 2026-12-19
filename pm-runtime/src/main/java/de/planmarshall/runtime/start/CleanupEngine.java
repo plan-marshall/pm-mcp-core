@@ -74,6 +74,7 @@ public final class CleanupEngine {
     private final CleanupJournal journal;
     private final ReportJournal reports;
     private final UsageAggregateRowStore usage;
+    private final PlanDeletion plans;
 
     /**
      * @param base      the base directory of the runtime
@@ -104,6 +105,7 @@ public final class CleanupEngine {
         this.journal = Objects.requireNonNull(journal, "journal");
         this.reports = Objects.requireNonNull(reports, "reports");
         this.usage = Objects.requireNonNull(usage, "usage");
+        this.plans = new PlanDeletion(this.base, this.locks, this.usage, this.auditSink, this.clock);
     }
 
     /**
@@ -148,7 +150,8 @@ public final class CleanupEngine {
             switch (item.ref().kind()) {
                 case JOB_LOG -> deleteJobLog(transaction, currentJob, item);
                 case UNENROLLED_PROJECT -> deleteUnenrolled(transaction, currentJob, item, at);
-                default -> recordFailed(transaction, currentJob, item, NOT_BUILT);
+                case PLAN -> apply(transaction, currentJob, item, plans.delete(transaction, currentJob, item, at));
+                case EPIC, REPORT -> recordFailed(transaction, currentJob, item, NOT_BUILT);
             }
         }
     }
@@ -174,8 +177,38 @@ public final class CleanupEngine {
                 var projectId = item.ref().projectId();
                 yield projectId == null ? null : new ProjectStore(base, projectId).lockKey();
             }
-            default -> null;
+            case PLAN -> {
+                var projectId = item.ref().projectId();
+                if (projectId == null) {
+                    yield null;
+                }
+                try {
+                    yield new ProjectStore(base, projectId).planScope(item.ref().id()).lockKey();
+                } catch (IllegalArgumentException _) {
+                    yield null;
+                }
+            }
+            case EPIC -> {
+                var projectId = item.ref().projectId();
+                if (projectId == null) {
+                    yield null;
+                }
+                try {
+                    yield LockKey.epic(base, projectId, item.ref().id());
+                } catch (IllegalArgumentException _) {
+                    yield null;
+                }
+            }
+            case REPORT -> null;
         };
+    }
+
+    private void apply(LockTransaction transaction, CleanupJournal.Job job, Item item, DeletionResult result) {
+        switch (result) {
+            case DeletionResult.Deleted(long sizeBytes) -> recordDeleted(transaction, job, item, null, sizeBytes);
+            case DeletionResult.NoLongerDue _ -> recordDeleted(transaction, job, item, NO_LONGER_DUE, 0);
+            case DeletionResult.Failed(String reason) -> recordFailed(transaction, job, item, reason);
+        }
     }
 
     private void deleteJobLog(LockTransaction transaction, CleanupJournal.Job job, Item item) {
