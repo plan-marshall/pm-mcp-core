@@ -26,7 +26,7 @@
     "finding_type": {
       "type": ["string", "null"],
       "enum": ["surviving_mutant", "not_mutated", "security_guard_removed", null],
-      "description": "The type of a finding whose producer declares one: surviving_mutant and not_mutated of the opt-in mutation step, security_guard_removed of the security audit; null otherwise."
+      "description": "The type of a finding whose producer declares one: surviving_mutant and not_mutated of the opt-in mutation step (source mutation), security_guard_removed of a self_review or security_audit source; null or absent otherwise. Written only when present."
     },
     "provider": {
       "type": ["string", "null"],
@@ -76,8 +76,19 @@
         "attacker_position": { "type": "string", "enum": ["remote_unauthenticated", "remote_authenticated", "adjacent", "local", "trusted_operator"] },
         "privileges_required": { "type": "string", "enum": ["none", "low", "high"] },
         "evidence_level": { "type": "string", "enum": ["reasoned", "test_reproduced"] },
+        "reproduced_test": { "type": ["string", "null"], "minLength": 1, "pattern": "\\P{javaWhitespace}", "description": "The failing test that reproduces the weakness; required exactly when evidence_level is test_reproduced, else null. The calibration keeps test_reproduced only when evidence.ref names a build job of the plan whose failed tests contain this identity." },
         "cap_rule": { "type": ["string", "null"], "description": "Server-written: the cap-table rule that lowered the severity, null when none applied." }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "evidence_level": { "const": "test_reproduced" } }, "required": ["evidence_level"] },
+          "then": { "required": ["reproduced_test"], "properties": { "reproduced_test": { "type": "string" } } }
+        },
+        {
+          "if": { "properties": { "evidence_level": { "const": "reasoned" } }, "required": ["evidence_level"] },
+          "then": { "properties": { "reproduced_test": { "type": "null" } } }
+        }
+      ]
     },
     "blocking": { "type": "boolean", "description": "Set at write time from the producer's declared class for this finding type; later changed only by triage." },
     "status": { "type": "string", "enum": ["open", "triaged_fix", "triaged_dismiss", "triaged_accept", "resolved", "carried"] },
@@ -183,6 +194,20 @@
     {
       "if": { "properties": { "source": { "const": "qgate" } }, "required": ["source"] },
       "then": { "required": ["phase"], "properties": { "phase": { "type": "string" } } }
+    },
+    {
+      "if": { "properties": { "source": { "const": "mutation" } }, "required": ["source"] },
+      "then": {
+        "required": ["finding_type"],
+        "properties": { "finding_type": { "type": "string", "enum": ["surviving_mutant", "not_mutated"] } }
+      },
+      "else": {
+        "properties": { "finding_type": { "type": ["string", "null"], "enum": ["security_guard_removed", null] } }
+      }
+    },
+    {
+      "if": { "properties": { "finding_type": { "const": "security_guard_removed" } }, "required": ["finding_type"] },
+      "then": { "properties": { "source": { "enum": ["self_review", "security_audit"] } } }
     },
     {
       "if": { "properties": { "source": { "enum": ["self_review", "qgate", "code_review", "security_audit", "arch_gate", "ci"] } }, "required": ["source"] },

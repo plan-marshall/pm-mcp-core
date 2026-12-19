@@ -227,6 +227,8 @@ class OutboxSendTest {
                 () -> assertEquals(OutboxSend.INVALID_LINK_ARGS, inSummary.code(), "the code is invalid_link_args"),
                 () -> assertEquals("summary", inSummary.field(), "the refusal names the summary"),
                 () -> assertEquals(12, inSummary.position(), "the position is the zero-width space's"),
+                () -> assertEquals("format", inSummary.characterClass(),
+                        "the refusal names the hidden-character class"),
                 () -> assertTrue(inBody.hiddenCharacters(), "the body refusal is the hidden-character one"),
                 () -> assertEquals("body", inBody.field(), "the refusal names the body"),
                 () -> assertTrue(refusedNothingWritten, "the two refusals write nothing"),

@@ -23,10 +23,18 @@ renders them in `## Surviving Mutants`. Beside the survivors it must list the ch
 
 1. *The step is a pure decision over recorded values.* `MutationStep` in `de.planmarshall.workflow.finalize` holds the
    decision (`NOT_CONFIGURED`, `EARLIER_STEP_FAILED`, `NOT_RUN` with wire name `not_run`, `RUN`), the start request
-   (`build.mutation`, scope id, arguments `verb=mutation` and `classes` as the sorted changed production classes; the
-   server selects no tests), and the completion over the parsed `MutationRun`. It never reads a store and never fails
-   the sweep: `Result.blocking()` and `Result.sweepFailed()` are always `false`, and a failed or indeterminate run files
-   nothing.
+   (`build.mutation`, state `finalize.mutation`, scope id, arguments `verb=mutation` and `classes` as the sorted changed
+   production classes joined by commas; the server selects no tests), and the completion over the parsed `MutationRun`.
+   It never reads a store and never fails the sweep: every filed finding carries `blocking: false` and a failed or
+   indeterminate run files nothing.
+   *Argument bound and class grammar.* `startRequest` returns a `RequestOutcome`: a `PreparedRequest` or a
+   `NotDerivedRequest` whose reason names `not_derived`. Each class name must be an ASCII Java binary name
+   (`^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$`); an empty list, a name outside that grammar (a non-ASCII
+   name, a name with a comma or space) or a joined class list over the 4096-character argument value bound of
+   `JobStarter.StartRequest` answers `not_derived` with its reason (the count for the bound) and never reaches the
+   argument. `start` answers `StartResult.Refused` with that reason and calls the port only for a prepared request.
+   `startRequest` never throws for a long, non-ASCII or malformed class list. A non-ASCII path cannot be passed as an
+   argument value either: the port refuses it as printable-ASCII text (the worktree path `PLAN-CL-83` plans to pass).
 2. *Findings are filed through a port over the findings write seam.* `MutationStep.FindingFiler` is the step's seam;
    the assembly binds it to `FindingLedger.append` of `core.store`, allocating the finding ids it supplies through the
    scope's counter. The step files every surviving mutant with source `mutation` and `finding_type: surviving_mutant`,
@@ -46,7 +54,13 @@ renders them in `## Surviving Mutants`. Beside the survivors it must list the ch
    entry (`not_mutated: not_derived`) with its reason, never an empty list, and files no finding for the marker.
 5. *`SurvivingMutantsSection` is a pure renderer.* It renders the `## Surviving Mutants` heading, each surviving mutant
    with its class, line and mutator, each not-mutated entry with its marker and setting, and a `not_derived` line with
-   its reason; it returns empty (omits the section) when there is nothing to state.
+   its reason; it returns empty (omits the section) only for a completed run with nothing to state, and a failed or
+   indeterminate run always renders its `status` line (`failed` or `indeterminate`), never as the clean output of a
+   fully killed run.
+6. *`killedCount` subtracts timed-out mutants from the tool's killed figure.* The parser registered for the mutation
+   tool reports the tool's killed count including every timed-out mutant it counts as killed (the PIT convention);
+   `complete` subtracts the timed-out mutant list from that figure, and a run with no timed-out mutant keeps the
+   reported figure.
 
 == Alternatives Considered
 
@@ -65,6 +79,9 @@ renders them in `## Surviving Mutants`. Beside the survivors it must list the ch
 * The mutation step is built as a decision, a start request and a result value; the assembly still owes the unit text,
   the mutation build verb mapping in its `PrimitiveJobs` and the canonical PIT template.
 * A surviving mutant or not-mutated entry is always a non-blocking finding; no mutation result can fail the sweep.
+* A long, non-ASCII or malformed class list never escapes as an exception; the step answers `not_derived` with its
+  reason and starts no job. A failed or indeterminate run is rendered with its status, never omitted as if it were a
+  clean run.
 * `PLAN-CL-58` writes `security_guard_removed` into the finding-type member the schema and `FindingType` already declare.
 
 == Source

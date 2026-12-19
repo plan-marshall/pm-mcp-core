@@ -30,8 +30,12 @@ that check free text for hidden characters; the sanity-check team-file stores ha
   refuses a serialized document above the reader's `MAX_BYTES` before replacing the previous file, stays inside the
   project root (a `.marshall/sanity` directory resolving outside it is refused) and its value types refuse blank
   coordinates or markers, so it writes only documents its reader accepts.
-* Both kinds carry `ConfigConsequenceClass.REFUSE_LIFECYCLE`, like every team file, and the population test of
-  `PM-WATCH-EXT-43` (`ConfigConsequenceClassTest`) lists them.
+* Both kinds carry the `ConfigConsequenceClass.REFUSE_LIFECYCLE` label. The label is metadata of the kind alone: no
+  lifecycle reader in this repository consumes a `Refused` reading to refuse a lifecycle step yet (the consumer is owed
+  to the assembly); the `ConfigConsequenceClassTest` check compares each kind's distinct file and label and can fail.
+* The reader refuses a symbolic link inside or outside the project root, and both writers refuse a linked team file or
+  ancestor directory before writing; a malformed-document refusal carries no file content, and the baseline writes one
+  coordinate per line for the team's review of the file in the pull request.
 * The `accept_kind` write of the server turns the offline listing into the baseline (`DependenciesStep.accepted`), so
   a removed coordinate is gone and an added one is present; the commit that carries the team file is the plan's own
   commit and is reviewed in its pull request like code.
@@ -47,7 +51,9 @@ that check free text for hidden characters; the sanity-check team-file stores ha
 
 == Consequences
 
-* An invalid `.marshall/sanity/<check>.json` refuses the project's lifecycle until a commit repairs it.
+* An invalid `.marshall/sanity/<check>.json` is refused `config_invalid` naming the file and rule; the kind carries
+  the `refuse_lifecycle` label only (the label of the kind alone: no lifecycle reader in this repository consumes the
+  refusal yet; the consumer is owed to the assembly).
 * `PM-WATCH-EXT-43`'s population test now covers the two sanity kinds; the population over every remaining reader of
   `.marshall/` and every operator file reader stays open.
 * `ConfigFileKindPinTest`'s pin and count move with the two new schema files.

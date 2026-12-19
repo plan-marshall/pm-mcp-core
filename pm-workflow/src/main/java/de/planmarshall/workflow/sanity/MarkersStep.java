@@ -24,8 +24,9 @@ import java.util.Set;
  * The step reads only the run's git {@link SanityRun.Input} values. Each occurrence is an item keyed by the digest of
  * the file's path, the marker and the digest of the added line's text, so a later commit that shifts line numbers
  * leaves the key unchanged; the evidence names the redacted display path and the line.
- * The four call markers {@code xit(}, {@code xdescribe(}, {@code fit(} and {@code fdescribe(} match only where a word
- * starts, so {@code exit(} and {@code benefit(} are no item. Every item supports {@code accept_kind}: an accepted marker
+ * The call markers {@code xit(}, {@code xdescribe(}, {@code fit(} and {@code fdescribe(} and the skip marker
+ * {@code test.skip} match only where a word starts, so {@code exit(}, {@code benefit(}, {@code pytest.skip(} and
+ * {@code unittest.skip} give no extra item. Every item supports {@code accept_kind}: an accepted marker
  * kind is no item in any later run. An unreadable git input is {@code indeterminate}, never clean.
  *
  * @since 0.1
@@ -47,8 +48,8 @@ public final class MarkersStep implements SanityStep {
             "@Ignore", "pytest.mark.skip", "pytest.mark.xfail", "pytest.skip(", "unittest.skip", "it.skip", "test.skip",
             "describe.skip", "xit(", "xdescribe(", "it.only", "test.only", "describe.only", "fit(", "fdescribe(");
 
-    /** The four call markers that match only where a word starts. */
-    private static final Set<String> WORD_START_MARKERS = Set.of("xit(", "xdescribe(", "fit(", "fdescribe(");
+    /** The call markers that match only where a word starts. */
+    private static final Set<String> WORD_START_MARKERS = Set.of("xit(", "xdescribe(", "fit(", "fdescribe(", "test.skip");
 
     @Override
     public String id() {

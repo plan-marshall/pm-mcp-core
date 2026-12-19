@@ -10,6 +10,7 @@
 package de.planmarshall.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -92,9 +93,18 @@ class CoverageVerdictTest {
         assertTrue(verdict.passed(), "A line at or above the threshold passes");
     }
 
+    @Test
+    @DisplayName("the item helper draws only non-blank names over 10,000 draws")
+    void itemHelperDrawsOnlyNonBlankNames() {
+        for (var index = 0; index < 10_000; index++) {
+            var item = item(Generators.integers(0, 100).next().doubleValue());
+            assertFalse(item.name().isBlank(), "the item helper never draws a blank name");
+        }
+    }
+
     private static CoverageItem item(double line) {
         return CoverageItem.builder()
-                .name(Generators.nonEmptyStrings().next())
+                .name(Generators.nonBlankStrings().next())
                 .line(line)
                 .missedMethods(List.of())
                 .build();

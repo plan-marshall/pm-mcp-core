@@ -55,7 +55,8 @@ class SecurityCalibrationTest {
     private static Finding.Security security(Finding.Security.AttackerPosition position,
             Finding.Security.PrivilegesRequired privileges, Finding.Security.EvidenceLevel level, String capRule) {
         var ingress = baseFinding().security().ingress();
-        return new Finding.Security(ingress, position, privileges, level, capRule);
+        var reproducedTest = level == Finding.Security.EvidenceLevel.TEST_REPRODUCED ? FAILED_TEST : null;
+        return new Finding.Security(ingress, position, privileges, level, reproducedTest, capRule);
     }
 
     private static Finding audit(Finding.Security security, Severity submitted) {
@@ -112,6 +113,34 @@ class SecurityCalibrationTest {
                             "another job id records reasoned"),
                     () -> assertEquals(Finding.Security.EvidenceLevel.REASONED, jobWithoutTests.security()
                             .evidenceLevel(), "a job with no failed test records reasoned"));
+        }
+
+        @Test
+        @DisplayName("test_reproduced needs the cited job to have failed the named reproducing test")
+        void reproducedNeedsTheJobToNameTheTest() {
+            var reproduced = audit(security(Finding.Security.AttackerPosition.REMOTE_UNAUTHENTICATED,
+                    Finding.Security.PrivilegesRequired.NONE, Finding.Security.EvidenceLevel.TEST_REPRODUCED, null),
+                    Severity.BLOCKER);
+            // One unrelated red job of the plan: the test is a contract literal naming the failing test.
+            var unrelatedRedJob = List.of(new PlanBuildJob(JOB_ID, List.of("src/OtherTest.java:shouldPass")));
+            var matchingJob = reproducingJob();
+
+            var unrelated = SecurityCalibration.calibrate(reproduced, shippedCaps(), unrelatedRedJob);
+            var matched = SecurityCalibration.calibrate(reproduced, shippedCaps(), matchingJob);
+
+            assertAll(
+                    () -> assertEquals(Finding.Security.EvidenceLevel.REASONED,
+                            unrelated.security().evidenceLevel(), "an unrelated red job keeps reasoned"),
+                    () -> assertEquals(Severity.MAJOR, unrelated.severity(),
+                            "the reasoned cap lowers the unbound claim"),
+                    () -> assertNull(unrelated.security().reproducedTest(),
+                            "the unbound claim loses its reproducing test"),
+                    () -> assertEquals(Finding.Security.EvidenceLevel.TEST_REPRODUCED,
+                            matched.security().evidenceLevel(), "the matching job lifts the cap"),
+                    () -> assertEquals(FAILED_TEST, matched.security().reproducedTest(),
+                            "the matched job keeps the reproducing test"),
+                    () -> assertEquals(Severity.BLOCKER, matched.severity(),
+                            "the matched job leaves the severity uncapped"));
         }
 
         @Test

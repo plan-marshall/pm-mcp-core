@@ -33,8 +33,10 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-1[PM-IMPL-1]_
 |One finding as the findings ledger records it: a record with exactly the members of the ledger record, in schema
 order, with nested records for the object-valued members (`Security` with `Ingress`, `ProviderRef`, `Evidence`,
 `CiFailure`, `Screen`, `CarriedTo`, `IntroducedBy`) and the closed enumerations of the record. Its constructor enforces
-the record's member rules, including that `security` is present exactly for source `security_audit` and
-`submitted_severity` is set only there; the date-time shape and range are enforced by `FindingCodec` on read and
+the record's member rules, including that `security` is present exactly for source `security_audit`,
+`submitted_severity` is set only there, and `security.reproduced_test` is a non-blank test identity required exactly
+when `evidence_level` is `test_reproduced` (link:../adr/core-findings/010-the-reproduced-test-binding-and-the-held-seam-rules.adoc[ADR 010]);
+the date-time shape and range are enforced by `FindingCodec` on read and
 written output. `reading` is the `Reading` enumeration (wire values `1` and `2`). `evidence.class`
 is the one-valued `none` (ADR 003).
 
@@ -59,10 +61,13 @@ is one ending; a file without a final newline still has its last line). The adap
 |The disposition write seam over a stored `Finding` and a submitted disposition (Store Schemas § Server-Written
 Resolution, § Closed Suppression Reason, § A `FIX` Reply Follows the Fix, § Re-Disposition of a Transmitted Finding):
 refuses with `invalid_link_args` naming the finding a disposition that contradicts the recorded classification, a
-record holding a refuted claim or resolved `rejected` with any submission but `claim_refuted`, any disposition but
+record holding a refuted claim or resolved `rejected` with any submission but `claim_refuted` (also for a transmitted
+finding; the rules held at the head of `main` and are pinned by the tests named in ADR
+link:../adr/core-findings/010-the-reproduced-test-binding-and-the-held-seam-rules.adoc[010]), any disposition but
 `FIX` of a security finding (source `security_audit` or finding type `security_guard_removed`), a `SUPPRESS` without
 its reason or evidence, and a bare re-disposition of a transmitted finding (no new `reply_text` beside the stored
-`disposition_rationale`, which also re-derives the resolution and makes the reply transmittable again when the
+`disposition_rationale`; a reply that differs only in whitespace is no new reply, and a new reply re-derives the
+resolution and makes the reply transmittable again when the
 derivation allows it); derives the
 `resolution` by the specification's table; reports whether the reply is transmittable (a `FIX` reply only once the
 finding resolves `fixed`); and for `claim_refuted` with a job id refuses a job whose executed-at lies before the
@@ -79,7 +84,9 @@ holds the phase sub-workflows' values, the sanity-check phase (`phase-sanity-che
 reports its items as findings (link:../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#phase-sub-workflows[Store
 Schemas § Phases as Sub-Workflows]). `FindingType` is the closed `finding_type` member of the record: `surviving_mutant`
 and `not_mutated` of the opt-in mutation step (whose findings carry `source: mutation` and `blocking: false`) and
-`security_guard_removed` of the security audit; the member is nullable for a finding of another producer
+`security_guard_removed` of a `self_review` or `security_audit` source; a finding of any other source carries none, and the
+codec writes the member only when it is present (link:../adr/core-findings/009-the-finding-type-member-and-the-in-place-version-1-rollback.adoc[ADR 009]).
+The member is nullable for a finding of another producer
 (link:../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store
 Schemas § Findings Ledger Record]).
 
@@ -173,6 +180,10 @@ empty, which is not an outcome of an operation.
 * *The package stays declarations, serialization and validation.* No class here makes a network call, writes a file or
   depends on a `core.store` class; the exact rule is stated in
   link:core-analysis.adoc#boundary[`core.analysis` § The Boundary Rule], which covers both packages.
+* *A rollback of the finding record keeps the last readable line.* `finding_type` is an in-place version-1 member
+  (ADR 009, R13): a pre-upgrade reader of the finding record refuses a mutation record as an undeclared member, and
+  `FindingLedger.current` keeps the last readable line of the finding, so the refused mutation finding is invisible to
+  that reader rather than failing the ledger read.
 * *The wire vocabulary has one source.* A caller tells a value apart by its constant, never by a string it wrote
   itself; the schema parity test proves that the enums equal the schema's `enum` members.
 
@@ -217,8 +228,9 @@ finding without `file_path`, a source outside the model sources and the LF line-
 link:{test}/DispositionSeamTest.java[`DispositionSeamTest`]:: the disposition seam over EasyMock ports — the
 contradiction refusal and matched control, the security `security_audit` source and `security_guard_removed` type
 accepting only `FIX` with a finding of another type keeping its dispositions, the re-disposition of a transmitted
-finding with a new reply and the refusal of a bare one, the pinned contradictions of a refuted claim, a rejected
-record and a recorded suppress reason, `claim_refuted` with a job id checked against the finding's creation instant and
+finding with a new reply and the refusal of a bare one or one differing only in whitespace, the pinned contradictions
+of a refuted claim and a rejected record (also for a transmitted finding, with the held-at-main controls named), a
+recorded suppress reason, `claim_refuted` with a job id checked against the finding's creation instant and
 citing a result, a `file:line`, a URL and a malformed reference, the `FIX` transmission gate, `SUPPRESS` without a
 reason, the `duplicate` preconditions, `rule_exception` and `generated_code` (with and without a raised head) through
 their ports, `tool_limitation`, and `ACCEPT`'s resolution by scope class and by a standing decision.

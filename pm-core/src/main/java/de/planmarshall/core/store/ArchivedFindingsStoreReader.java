@@ -51,6 +51,7 @@ public final class ArchivedFindingsStoreReader implements ArchivedFindingsReader
     public static final String ARCHIVE_NAME = "archive";
 
     private static final String FINDINGS_LEDGER = FindingLedger.FILE_NAME;
+    static final long MAX_LEDGER_BYTES = 16L * 1024 * 1024;
 
     private final ProjectStore store;
 
@@ -74,24 +75,28 @@ public final class ArchivedFindingsStoreReader implements ArchivedFindingsReader
     }
 
     private Optional<Plan> readPlan(Path entry, List<String> unreadable) {
+        return readPlan(entry, unreadable, ArchivedFindingsStoreReader::attributesNoFollow);
+    }
+
+    Optional<Plan> readPlan(Path entry, List<String> unreadable, AttributeReader attributes) {
         var planId = entry.getFileName().toString();
         if (!LockKey.isIdentifier(planId) || EntryId.parse(planId).isPresent()) {
             return Optional.empty();
         }
-        BasicFileAttributes attributes;
+        BasicFileAttributes read;
         try {
-            attributes = Files.readAttributes(entry, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            read = attributes.read(entry);
         } catch (NoSuchFileException _) {
             return Optional.empty();
         } catch (IOException _) {
             unreadable.add(planId);
             return Optional.empty();
         }
-        if (attributes.isSymbolicLink()) {
+        if (read.isSymbolicLink()) {
             unreadable.add(planId);
             return Optional.empty();
         }
-        if (!attributes.isDirectory()) {
+        if (!read.isDirectory()) {
             return Optional.empty();
         }
         var findings = readFindings(planId, entry);
@@ -103,26 +108,27 @@ public final class ArchivedFindingsStoreReader implements ArchivedFindingsReader
     }
 
     private static List<Path> entries(Path archiveDirectory, List<String> unreadable) {
-        BasicFileAttributes attributes;
+        return entries(archiveDirectory, unreadable, ArchivedFindingsStoreReader::attributesNoFollow,
+                ArchivedFindingsStoreReader::listDirectory);
+    }
+
+    static List<Path> entries(Path archiveDirectory, List<String> unreadable, AttributeReader attributes,
+            DirectoryLister lister) {
+        BasicFileAttributes read;
         try {
-            attributes = Files.readAttributes(archiveDirectory, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            read = attributes.read(archiveDirectory);
         } catch (NoSuchFileException _) {
             return List.of();
         } catch (IOException _) {
             unreadable.add(ARCHIVE_NAME);
             return List.of();
         }
-        if (attributes.isSymbolicLink() || !attributes.isDirectory()) {
+        if (read.isSymbolicLink() || !read.isDirectory()) {
             unreadable.add(ARCHIVE_NAME);
             return List.of();
         }
-        try (var stream = Files.newDirectoryStream(archiveDirectory)) {
-            var entries = new ArrayList<Path>();
-            for (var entry : stream) {
-                entries.add(entry);
-            }
-            entries.sort(Comparator.comparing(entry -> entry.getFileName().toString()));
-            return entries;
+        try {
+            return lister.list(archiveDirectory);
         } catch (NoSuchFileException _) {
             return List.of();
         } catch (IOException | DirectoryIteratorException _) {
@@ -131,15 +137,41 @@ public final class ArchivedFindingsStoreReader implements ArchivedFindingsReader
         }
     }
 
+    private static BasicFileAttributes attributesNoFollow(Path path) throws IOException {
+        return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+    }
+
+    private static List<Path> listDirectory(Path directory) throws IOException {
+        try (var stream = Files.newDirectoryStream(directory)) {
+            var entries = new ArrayList<Path>();
+            for (var entry : stream) {
+                entries.add(entry);
+            }
+            entries.sort(Comparator.comparing(entry -> entry.getFileName().toString()));
+            return entries;
+        }
+    }
+
     private Optional<List<Finding>> readFindings(String planId, Path planDirectory) {
         var ledger = planDirectory.resolve(FINDINGS_LEDGER);
         var lockKey = LockKey.plan(store.base(), store.projectId(), planId);
         try {
-            var lines = new JsonlStoreFile(ledger, lockKey).snapshot();
+            var attributes = attributesNoFollow(ledger);
+            if (!attributes.isRegularFile() || attributes.size() > MAX_LEDGER_BYTES) {
+                return Optional.empty();
+            }
+            byte[] bytes;
+            try (var stream = Files.newInputStream(ledger, LinkOption.NOFOLLOW_LINKS)) {
+                bytes = stream.readNBytes((int) Math.min(MAX_LEDGER_BYTES + 1, Integer.MAX_VALUE));
+            }
+            if (bytes.length > MAX_LEDGER_BYTES) {
+                return Optional.empty();
+            }
+            var lines = new JsonlStoreFile(ledger, lockKey).parse(bytes);
             if (lines.tornTailOffset() != null) {
                 return Optional.empty();
             }
-            var entries = lines.decode(Finding.FORMAT_VERSION, bytes -> decode(ledger, bytes));
+            var entries = lines.decode(Finding.FORMAT_VERSION, content -> decode(ledger, content));
             var findings = new ArrayList<Finding>(entries.size());
             for (var entry : entries) {
                 if (entry instanceof JsonlStoreFile.Accepted<Finding> accepted) {
@@ -149,9 +181,21 @@ public final class ArchivedFindingsStoreReader implements ArchivedFindingsReader
                 }
             }
             return Optional.of(List.copyOf(findings));
-        } catch (UncheckedIOException _) {
+        } catch (NoSuchFileException _) {
+            return Optional.of(List.of());
+        } catch (IOException | UncheckedIOException _) {
             return Optional.empty();
         }
+    }
+
+    @FunctionalInterface
+    interface AttributeReader {
+        BasicFileAttributes read(Path path) throws IOException;
+    }
+
+    @FunctionalInterface
+    interface DirectoryLister {
+        List<Path> list(Path directory) throws IOException;
     }
 
     private static Finding decode(Path ledger, byte[] bytes) {

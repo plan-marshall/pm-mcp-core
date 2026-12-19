@@ -55,8 +55,9 @@ import de.planmarshall.core.role.corpus.MalformedJson;
  * stays inside the project root (a `.marshall/sanity` directory resolving outside it is refused) and only ever writes
  * a document its own reader accepts (its value types refuse a blank coordinate or marker).
  * <p>
- * Both are team files of consequence class {@code refuse_lifecycle}: an invalid file refuses the project's lifecycle
- * until it is repaired by a commit, like every team file of the configuration file kinds table.
+ * Both carry the label {@link ConfigConsequenceClass#REFUSE_LIFECYCLE}; the label is metadata of the kind alone: no
+ * lifecycle reader consumes a {@code Refused} reading to refuse a lifecycle step yet (the refusal consumer is owed to
+ * the assembly).
  *
  * @since 0.1
  */
@@ -178,7 +179,8 @@ public class SanityTeamFiles {
         }
 
         /**
-         * @return what an invalid file of this kind does: {@code refuse_lifecycle}, like every team file
+         * @return the consequence-class label of the kind, {@code refuse_lifecycle}; the label of the kind alone, not
+         *         consumed by a lifecycle reader yet
          */
         public ConfigConsequenceClass consequenceClass() {
             return ConfigConsequenceClass.REFUSE_LIFECYCLE;
@@ -481,25 +483,41 @@ public class SanityTeamFiles {
      */
     public static String serializeDependencies(Dependencies dependencies) {
         Objects.requireNonNull(dependencies, PARAM_DEPENDENCIES);
-        var modules = new LinkedHashMap<String, JsonValue>();
-        for (var entry : new TreeMap<>(dependencies.modules()).entrySet()) {
-            var coordinates = new ArrayList<JsonValue>();
-            entry.getValue().stream().sorted(COORDINATE_ORDER).forEach(coordinate -> {
+        var text = new StringBuilder();
+        text.append("{\n  \"").append(FORMAT_VERSION_MEMBER).append("\": ").append(FORMAT_VERSION)
+                .append(",\n  \"").append(MODULES).append("\": {");
+        var modules = new TreeMap<>(dependencies.modules());
+        var firstModule = true;
+        for (var entry : modules.entrySet()) {
+            if (!firstModule) {
+                text.append(",");
+            }
+            firstModule = false;
+            text.append("\n    ").append(new JsonString(entry.getKey()).toJson()).append(": {\n      \"")
+                    .append(COORDINATES).append("\": [");
+            var sorted = entry.getValue().stream().sorted(COORDINATE_ORDER).toList();
+            for (var index = 0; index < sorted.size(); index++) {
+                if (index > 0) {
+                    text.append(",");
+                }
+                var coordinate = sorted.get(index);
                 var object = new LinkedHashMap<String, JsonValue>();
                 object.put(GROUP, new JsonString(coordinate.group()));
                 object.put(ARTIFACT, new JsonString(coordinate.artifact()));
                 object.put(VERSION, new JsonString(coordinate.version()));
                 object.put(SCOPE, new JsonString(coordinate.scope()));
-                coordinates.add(new JsonObject(object));
-            });
-            var moduleObject = new LinkedHashMap<String, JsonValue>();
-            moduleObject.put(COORDINATES, new JsonList(coordinates));
-            modules.put(entry.getKey(), new JsonObject(moduleObject));
+                text.append("\n        ").append(new JsonObject(object).toJson());
+            }
+            if (!sorted.isEmpty()) {
+                text.append("\n      ");
+            }
+            text.append("]\n    }");
         }
-        var root = new LinkedHashMap<String, JsonValue>();
-        root.put(FORMAT_VERSION_MEMBER, new JsonNumber(BigDecimal.valueOf(FORMAT_VERSION), true));
-        root.put(MODULES, new JsonObject(modules));
-        return new JsonObject(root).toJson() + "\n";
+        if (!modules.isEmpty()) {
+            text.append("\n  ");
+        }
+        text.append("}\n}\n");
+        return text.toString();
     }
 
     /**
@@ -638,6 +656,10 @@ public class SanityTeamFiles {
                 return new Loaded.Refused(
                         new Refusal(relative, OUTSIDE_PROJECT_ROOT, "the file lies outside the project root"));
             }
+            if (hasSymbolicLink(projectRoot, relative) || Files.isSymbolicLink(file)) {
+                return new Loaded.Refused(
+                        new Refusal(relative, NOT_REGULAR_FILE, "the path is a symbolic link"));
+            }
             if (!Files.isRegularFile(canonical, LinkOption.NOFOLLOW_LINKS)) {
                 return new Loaded.Refused(new Refusal(relative, NOT_REGULAR_FILE, "the path is not a regular file"));
             }
@@ -663,12 +685,24 @@ public class SanityTeamFiles {
         }
     }
 
+    private static boolean hasSymbolicLink(Path projectRoot, String relative) {
+        var current = projectRoot;
+        for (var component : Path.of(relative)) {
+            current = current.resolve(component.toString());
+            if (Files.isSymbolicLink(current)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static DependenciesReading parseDependencies(String relative, byte[] bytes) {
         JsonValue document;
         try {
             document = JsonValue.parse(bytes);
-        } catch (MalformedJson e) {
-            return new DependenciesReading.Refused(new Refusal(relative, MALFORMED_DOCUMENT, e.getMessage()));
+        } catch (MalformedJson _) {
+            return new DependenciesReading.Refused(new Refusal(relative, MALFORMED_DOCUMENT,
+                    "the document is not well-formed JSON"));
         }
         if (!(document instanceof JsonObject(var members))) {
             return refusedDependencies(relative, WRONG_MEMBER_TYPE, "the document is not a JSON object");
@@ -793,8 +827,9 @@ public class SanityTeamFiles {
         JsonValue document;
         try {
             document = JsonValue.parse(bytes);
-        } catch (MalformedJson e) {
-            return new MarkersReading.Refused(new Refusal(relative, MALFORMED_DOCUMENT, e.getMessage()));
+        } catch (MalformedJson _) {
+            return new MarkersReading.Refused(new Refusal(relative, MALFORMED_DOCUMENT,
+                    "the document is not well-formed JSON"));
         }
         if (!(document instanceof JsonObject(var members))) {
             return refusedMarkers(relative, WRONG_MEMBER_TYPE, "the document is not a JSON object");
@@ -877,6 +912,11 @@ public class SanityTeamFiles {
         var marshall = projectRoot.resolve(".marshall");
         try {
             var canonicalRoot = projectRoot.toRealPath();
+            if (hasSymbolicLink(projectRoot, RELATIVE_DIRECTORY)
+                    || hasSymbolicLink(projectRoot, RELATIVE_DIRECTORY + "/" + fileName)) {
+                throw new IllegalArgumentException(
+                        "the sanity team-file path is a symbolic link: " + directory.resolve(fileName));
+            }
             if (Files.exists(marshall, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(marshall)) {
                 checkInside(canonicalRoot, marshall);
             }

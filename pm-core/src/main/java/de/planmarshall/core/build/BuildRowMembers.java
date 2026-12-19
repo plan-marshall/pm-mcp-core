@@ -176,7 +176,8 @@ public class BuildRowMembers {
         return failed;
     }
 
-    private static final Pattern QUALIFIED_TEST_FAILURE = Pattern.compile("(?:^|\\s)([\\w.$]+Test)\\.(\\w+):(\\d+)");
+    private static final Pattern QUALIFIED_TEST_FAILURE = Pattern.compile(
+            "(?:^|\\s)([\\w.]+Test)(?:\\$[\\w$]+)?\\.(\\w+):(\\d+)");
 
     private static String resolveTestPath(Diagnostic diagnostic, List<TestFile> testFiles) {
         var file = Objects.requireNonNull(diagnostic.file(), "file");

@@ -28,6 +28,7 @@ import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.spi.ArchivedFindingsReader;
 import de.planmarshall.core.spi.ArchivedFindingsReader.Plan;
+import de.planmarshall.core.spi.ArchivedFindingsReader.RoundRecord;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -40,9 +41,9 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The history reads the archive through {@link ArchivedFindingsReader}: the archived plans with their findings and
  * {@code PLAN-CL-41}'s per-round records, plus the names of the archives that could not be read. The fix commit is not
- * a member of a resolved finding, so it is derived from the per-round record of the round that carried the finding; a
- * finding whose round record names no fix commit (or that has no round record) is listed with the commit stated as
- * {@link #UNKNOWN_COMMIT}. An archive that cannot be read is named in the facts and never rendered as no history; an
+ * a member of a resolved finding, so it is derived from the per-round record of the round that fixed the finding (the
+ * highest-numbered round that carried it); a finding whose round record names no fix commit (or that has no round
+ * record) is listed with the commit stated as {@link #UNKNOWN_COMMIT}. An archive that cannot be read is named in the facts and never rendered as no history; an
  * empty history states {@code security_history: empty}.
  * <p>
  * The order is newest first by the finding's creation instant ({@link Finding#createdAt()}), with the plan id and the
@@ -87,7 +88,7 @@ public class SecurityHistory {
      * @param filePath  the file the finding names
      * @param line      the line the finding names; {@code null} when the finding carries none
      * @param planId    the plan the finding was filed in
-     * @param fixCommit the fix commit of the round that carried the finding, 40 lower-case hexadecimal digits;
+     * @param fixCommit the fix commit of the round that fixed the finding, 40 lower-case hexadecimal digits;
      *                  {@code null} when the round record names none
      * @since 0.1
      */
@@ -247,12 +248,15 @@ public class SecurityHistory {
     }
 
     private static Map<String, Optional<String>> fixCommits(Plan plan) {
-        var fixes = new HashMap<String, Optional<String>>();
+        var latestRounds = new HashMap<String, RoundRecord>();
         for (var round : plan.roundRecords()) {
             for (var findingId : round.findingIds()) {
-                fixes.putIfAbsent(findingId, Optional.ofNullable(round.fixCommit()));
+                latestRounds.merge(findingId, round,
+                        (first, second) -> second.round() > first.round() ? second : first);
             }
         }
+        var fixes = new HashMap<String, Optional<String>>();
+        latestRounds.forEach((findingId, round) -> fixes.put(findingId, Optional.ofNullable(round.fixCommit())));
         return fixes;
     }
 

@@ -474,10 +474,46 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`remediation-units`
 
 |The prune and the step order
-|staged `PLAN-CL-52` (finalize-prune-and-step-order)
+|PLAN-CL-52 (finalize-prune-and-step-order, deliverable 3)
 |The canonical PIT template of the Java build extension, the step's unit text and the `review-code` unit text; the mapping of a request's arguments into the verified job's target by the assembly's `PrimitiveJobs`; the descriptor of `default:land-files` in the default roster and the unit text of `finalize.land-files`, on which the index row of `finalize-prune-and-land-files` ends `blocked`.
 |`plan-marshall-mcp` (`default-units-and-drift-tests`)
 |`finalize-prune-and-land-files`
+
+|The mutation step's changed-member derivation
+|PLAN-CL-96 (deliverable 3), wiring of PLAN-CL-52 deliverable 3
+|The derivation of the changed members (`ChangedMember` of `MutationStep`) from the document symbols of `pm_lsp` and the plan's diff against `base_ref`; the framework-free value types exist in `pm-workflow`, the derivation is built nowhere.
+|`plan-marshall-mcp`
+|`phase-sub-workflows`
+
+|The mutation step's result parser
+|PLAN-CL-96 (deliverable 3), wiring of PLAN-CL-52 deliverable 3
+|The parser of the mutation tool's output into `MutationRun` (`survivingMutants`, `timedOutMutants`, `methodRuns`, `exclusions`, `changedMembers`, `killedMutants`); the parser must report `killedMutants` as the tool's killed figure including every timed-out mutant the tool counts as killed (the PIT convention), because `MutationStep` subtracts the timed-out list from it.
+|`plan-marshall-mcp`
+|`phase-sub-workflows`
+
+|The mutation step's findings binding
+|PLAN-CL-96 (deliverable 3), wiring of PLAN-CL-52 deliverable 3
+|The binding of `MutationStep.FindingFiler` to `FindingLedger.append(ScopeTransaction, Finding, Instant)` of `core.store`, allocating finding ids through the scope's counter inside the caller's transaction.
+|`plan-marshall-mcp`
+|`phase-sub-workflows`
+
+|The undo of the sanity check's team-file read
+|PLAN-CL-96 (deliverable 5), naming what PLAN-CL-57 left as a label
+|The lifecycle-refusing consumer of a `Refused` reading of `SanityTeamFiles` (the label `refuse_lifecycle` is metadata of the kind alone) and the configuration-file-kind population of the two sanity kinds; the readers, schemas and writers are in `pm-core`.
+|`plan-marshall-mcp`
+|`phase-sub-workflows`
+
+|The fix-proof task of the sanity check
+|PLAN-CL-96 (deliverable 5), naming what PLAN-CL-57 left as constants
+|The assembly's `sanity.fix` task creation for the `fix_red_missing` items: a task of the writer role that runs first and commits nothing; the two constants `TASK_ORDER` and `COMMITS_NOTHING` were removed from `FixProofStep` until the task consumes them.
+|`plan-marshall-mcp` (`default-units-and-drift-tests`)
+|`phase-sub-workflows`
+
+|The mutation step's caller
+|PLAN-CL-96 (deliverable 3), wiring of PLAN-CL-52 deliverable 3
+|The workflow unit that calls `MutationStep.decide`, `MutationStep.start` and `MutationStep.complete` in the Phase 6 sweep and passes the findings to the ledger binding; the unit text and its route are `plan-marshall-mcp`'s.
+|`plan-marshall-mcp` (`default-units-and-drift-tests`)
+|`phase-sub-workflows`
 
 |The commit boundary's site
 |staged `PLAN-CL-53` (commit-boundary-protected-paths)
@@ -1139,6 +1175,24 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |PLAN-CL-54 deliverable 6
 |The assembly populates `EffectiveConfiguration.catalogues` beside its served `catalogues[]`, so the published view names every effective catalogue and its findings.
 |`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The filing caller of `SecurityCalibration.calibrate`
+|PLAN-CL-58 deliverable 1 and PLAN-CL-96 deliverable 6(a)
+|The assembly's filing route calls `SecurityCalibration.calibrate` with the finding's security facts (including `reproduced_test` and the cited job's failed tests) and the build jobs of the plan's run, so the calibrated severity and evidence level are written at filing; nothing in this repository calls it.
+|`plan-marshall-mcp` (the findings filing route)
+|none
+
+|The round-record writer that feeds `SecurityGuardRemoved` and `SecurityHistory`
+|staged `PLAN-CL-41` (deliverable 5), read by PLAN-CL-58 deliverable 3/4 and PLAN-CL-96 deliverable 6(b), (c)
+|The per-round record of the archived plan's machine store: each round's carried finding ids and the fix commit of the round that fixed them. `SecurityHistory.fixCommits` takes the highest round that carried a finding and `SecurityGuardRemoved` matches its fix commit; until the writer lands, no round record reaches `ArchivedFindingsStoreReader`, the removed-guard check files nothing and the history states the commit unknown.
+|`plan-marshall-mcp` (`remediation-units`)
+|`remediation-units`
+
+|The blame adapter that maps `BINARY_FILE`
+|PLAN-CL-58 deliverable 4 and PLAN-CL-96 deliverable 6(b)
+|The `BlamePort` adapter over `PLAN-PV-01` D4's `git.blame` in the assembly; it maps a binary-file answer to `BlameRead.Unreadable`, never to an empty `BlameRead.Lines`, because an empty or partial blame leaves the removed-guard candidate reported unreadable instead of unchanged.
+|`plan-marshall-mcp` (the git-blame adapter)
 |none
 |===
 

@@ -35,12 +35,14 @@ class SecurityGuardRemovedRecordsTest {
     @DisplayName("the builder builds the candidate the canonical constructor builds")
     void candidateBuilderEqualsConstructor() {
         var file = "src/" + Generators.letterStrings(3, 12).next() + ".java";
+        var baseFile = "src/" + Generators.letterStrings(3, 12).next() + ".java";
         var base = "%040x".formatted(Generators.longs().next());
         var head = "%040x".formatted(Generators.longs().next());
         var lines = List.of(new RemovedLine(Generators.integers(1, 500).next(),
                 Generators.letterStrings(3, 20).next()));
-        var constructed = new Candidate(file, base, head, lines);
-        var built = Candidate.builder().filePath(file).baseCommit(base).headCommit(head).removedLines(lines).build();
+        var constructed = new Candidate(file, baseFile, base, head, lines);
+        var built = Candidate.builder().filePath(file).baseFilePath(baseFile).baseCommit(base).headCommit(head)
+                .removedLines(lines).build();
 
         assertEquals(constructed, built, "the builder builds the same removed guard candidate");
     }

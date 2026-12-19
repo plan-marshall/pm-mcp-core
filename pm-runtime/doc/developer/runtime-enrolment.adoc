@@ -339,8 +339,9 @@ operator's explicit act and the one write that creates the key over existing enr
 refusal after a key-source switch. The other enrolments, written under the old key, then fail their own check with
 `HMAC differs from the sidecar record`, naming `accept-edit` for their project, and are re-baselined one by one.
 
-A sink that refuses a record (`UncheckedIOException`, the declared failure of `AuditSink.append`) does not fail the
-write: the record stays owed in `enrolments/<project_id>.json.audit-intent` and is logged `PM_CORE-100`. The owed form
+A sink that refuses a record with `UncheckedIOException` does not fail the
+write: the record stays owed in `enrolments/<project_id>.json.audit-intent` and is logged `PM_CORE-100`; another
+runtime fault of the sink propagates from `OwedAuditEvents.deliver`. The owed form
 is `AuditEvent.notConfirmed()`: the same event, category, `project_id` and `transaction_id`, outcome `failed`, reason
 `not_confirmed`. The mutation of an operator write is not redone by a recovery, so the record may claim `succeeded`
 only after the mutation completed. The mutation and the confirmation are not atomic: a mutation that fails, or a stop
