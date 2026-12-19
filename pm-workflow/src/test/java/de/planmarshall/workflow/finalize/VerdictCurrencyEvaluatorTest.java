@@ -19,7 +19,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+
+
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -49,7 +52,7 @@ class VerdictCurrencyEvaluatorTest {
     }
 
     private static String path() {
-        return Generators.letterStrings(4, 12).next().toLowerCase(java.util.Locale.ROOT);
+        return Generators.letterStrings(4, 12).next().toLowerCase(Locale.ROOT);
     }
 
     private static VerdictCurrencyEvaluator evaluator(boolean buildNeutral) {
@@ -377,7 +380,7 @@ class VerdictCurrencyEvaluatorTest {
                     () -> assertInstanceOf(AnchorRefused.class, wrongResult,
                             "a wrong-length derived head is refused"),
                     () -> assertEquals(longHead, assertInstanceOf(Anchored.class, longResult,
-                            "a 64-digit derived head is admitted").headAtCompletion(),
+                                    "a 64-digit derived head is admitted").headAtCompletion(),
                             "the 64-digit derived head is carried unchanged"));
         }
 
