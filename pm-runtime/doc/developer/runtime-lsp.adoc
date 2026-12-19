@@ -87,7 +87,10 @@ The language-server catalogue is the closed `language-server-v1` record (`Langua
 schema's), validated whole by `LanguageServerRecordValidator` against
 `pm-runtime/src/main/resources/de/planmarshall/runtime/lsp/language-server-v1.schema.json`.
 `LanguageServerRecords.compiled()` reads the shipped `classpath:/catalogues/language-servers.json`, whose records are
-the one declaration of the shipped languages and executables. A record names an executable and starts nothing; the
+the one declaration of the shipped languages and executables. The catalogue and its schema
+`language-server-v1.schema.json` are named in `pm-runtime`'s native-image resource configuration; `CatalogueNativeImageTest`
+of `pm-runtime` guards the registration with a matched control, and the native build of `pm-mcpd` in
+`plan-marshall-mcp` is the verification owed outside. A record names an executable and starts nothing; the
 proposal of an executable from the login `PATH` and the enrolment binding belong to `runtime.enrolment`
 (link:runtime-enrolment.adoc#_the_language_server_proposal[`LanguageServerProposal`]) and to
 link:../adr/runtime-lsp/003-the-language-server-is-a-record-and-its-executable-is-proposed-not-resolved.adoc[ADR 003].

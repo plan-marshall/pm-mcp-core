@@ -6105,8 +6105,9 @@ its closed schema and validator, the shipped `catalogues/build-systems.json`, th
 `BuildLogParsers` and `CoverageParsers` registries, and the consumers reading the records; the language-server
 record, its closed schema and validator, the shipped `catalogues/language-servers.json` and the pure PATH proposal;
 the shipped-labels check; the registration with the catalogue mechanism, the levels, merge, switch-off, provenance,
-sidecar and digest are owed to PLAN-CL-93, and the native-image registration and `pm-e2e` load to
-`plan-marshall/plan-marshall-mcp`):
+sidecar and digest are owed to PLAN-CL-93, the native-image registration of the build-system and language-server
+catalogues and their schemas travels with its module (PLAN-AR-22 deliverable 1), and the `pm-e2e` load and the native
+build of `pm-mcpd` to `plan-marshall/plan-marshall-mcp`):
 link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecord.java[BuildSystemRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecordValidator.java[BuildSystemRecordValidator],
 link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecords.java[BuildSystemRecords],
@@ -6133,6 +6134,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueries
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesFileNeighboursTest.java[ArchitectureQueriesFileNeighboursTest],
 link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueLoaderTest.java[CatalogueLoaderTest],
 link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueNativeImageTest.java[CatalogueNativeImageTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/catalogue/CatalogueNativeImageTest.java[pm-runtime CatalogueNativeImageTest],
 link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewBotCatalogueTest.java[ReviewBotCatalogueTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/ShippedProfilesTest.java[ShippedProfilesTest],
 link:../pm-core/src/test/java/de/planmarshall/core/config/UpstreamMcpRemovalTest.java[UpstreamMcpRemovalTest],
