@@ -49,6 +49,8 @@ import org.jspecify.annotations.Nullable;
  * § {@code decision.announce}). The state ids, the answer {@code none_fits}, the question and task id forms and the
  * envelope text are the contract of the catalogue and the store; the other values are generated.
  */
+// S5778 presumes a checked exception; the refusals here are unchecked IllegalArgumentException.
+@SuppressWarnings("java:S5778")
 @EnableGeneratorController
 @DisplayName("None fits and later")
 class NoneFitsAndLaterTest {

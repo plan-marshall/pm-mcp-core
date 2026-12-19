@@ -674,14 +674,14 @@ class DecisionAnswerEndpointTest {
             var transaction = ScopeTransaction.open(lock, plan, event -> {
             }, DecisionStore.CLOCK);
             var id = decisionLog().allocateDecisionId(transaction);
-            var record = DecisionRecord.builder().event(DecisionRecord.Event.DECIDED).decisionId(id)
+            var decision = DecisionRecord.builder().event(DecisionRecord.Event.DECIDED).decisionId(id)
                     .decisionPoint("question.adjudicate").stateId("decision.open")
                     .subject(new Subject(SubjectKind.QUESTION, SET)).decisionKind(DecisionKind.APPROACH)
                     .decider(Decider.builder().kind(DeciderKind.SERVER_RULE).rule("adjudicate.check").build())
                     .evidence(new Evidence(null, List.of())).options(null).confidence(null).measurements(List.of())
                     .choice("light").reason(null).rationale(null).headSha(null).follows(null).at(DecisionStore.AT)
                     .build();
-            assertEquals(Optional.empty(), decisionLog().append(transaction, record),
+            assertEquals(Optional.empty(), decisionLog().append(transaction, decision),
                     "the adjudication record should append");
             transaction.commit();
             return id;
@@ -711,7 +711,7 @@ class DecisionAnswerEndpointTest {
             var transaction = ScopeTransaction.open(lock, plan, event -> {
             }, DecisionStore.CLOCK);
             var id = decisionLog().allocateDecisionId(transaction);
-            var record = DecisionRecord.builder().event(DecisionRecord.Event.DECIDED).decisionId(id)
+            var decision = DecisionRecord.builder().event(DecisionRecord.Event.DECIDED).decisionId(id)
                     .decisionPoint("question.answer").stateId("decision.record")
                     .subject(new Subject(SubjectKind.QUESTION, "Q-009")).decisionKind(DecisionKind.APPROACH)
                     .decider(Decider.builder().kind(DeciderKind.OPERATOR).channel(DecisionRecord.Channel.CLI)
@@ -719,7 +719,7 @@ class DecisionAnswerEndpointTest {
                     .evidence(new Evidence(null, List.of())).options(null).confidence(null).measurements(List.of())
                     .choice(choice).reason(null).rationale(null).headSha(null).follows(null).at(DecisionStore.AT)
                     .build();
-            assertEquals(Optional.empty(), decisionLog().append(transaction, record),
+            assertEquals(Optional.empty(), decisionLog().append(transaction, decision),
                     "the standing decision should append");
             transaction.commit();
             return id;

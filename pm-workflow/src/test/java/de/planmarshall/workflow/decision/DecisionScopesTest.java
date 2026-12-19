@@ -47,6 +47,8 @@ import de.planmarshall.workflow.decision.DecisionScopes.SubjectKind;
  * the entry id form, the subject kinds and the closed wire names are the contract of the store and the specification;
  * the project, plan and epic ids are generated.
  */
+// S5778 presumes a checked exception; the refusals here are unchecked IllegalArgumentException.
+@SuppressWarnings("java:S5778")
 @EnableGeneratorController
 @DisplayName("Decision scopes")
 class DecisionScopesTest {

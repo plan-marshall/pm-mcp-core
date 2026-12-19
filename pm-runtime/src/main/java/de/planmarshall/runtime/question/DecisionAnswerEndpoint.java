@@ -193,6 +193,9 @@ public final class DecisionAnswerEndpoint {
      * {@code question.answer} line and no amendment. Every refusal is decided before anything is staged in the
      * transaction.
      */
+    // java:S3776 does not apply: the method is one sequential validation-then-write flow of the answer transaction;
+    // splitting it would hide the order in which each refusal is decided before staging.
+    @SuppressWarnings({"java:S3776", "java:S107"}) // the eight values are the answer transaction's inputs, not collaborators
     private AnswerOutcome recordAccepted(QuestionScope scope, ScopeTransaction transaction, QuestionLog log,
             List<QuestionRecord> records, Map<String, DecisionPart> parts, AnswerRequest request,
             Map<String, PartAnswer> answers, List<QuestionRecord> trailingLines) {
@@ -252,7 +255,7 @@ public final class DecisionAnswerEndpoint {
             }
             decisionId = decisionLog.allocateDecisionId(transaction);
             var decisions = new ArrayList<DecisionRecord>();
-            decisions.add(decidedLine(request, part, decisionKind, firstAnswer.getValue(), choice, rationale,
+            decisions.add(decidedLine(request, decisionKind, firstAnswer.getValue(), choice, rationale,
                     follows, decisionId));
             if (needsCorrection) {
                 decisions.add(DecisionRecord.builder().event(DecisionRecord.Event.CORRECTED)
@@ -291,8 +294,9 @@ public final class DecisionAnswerEndpoint {
 
     /** The phase of the intent amendment: the asking phase, or the plan status's phase when the line carries none. */
     private static String amendmentPhase(QuestionScope scope, ScopeTransaction transaction, QuestionRecord first) {
-        if (first.phase() != null) {
-            return first.phase();
+        var phase = first.phase();
+        if (phase != null) {
+            return phase;
         }
         return new WorkflowStatusStore(scope.scope()).read(transaction).map(WorkflowStatus::phase)
                 .orElseThrow(() -> new IllegalStateException(
@@ -348,8 +352,8 @@ public final class DecisionAnswerEndpoint {
         return "operator answer to " + request.questionId() + ": " + String.join(", ", summary);
     }
 
-    private DecisionRecord decidedLine(AnswerRequest request, DecisionPart part, DecisionKind kind,
-            PartAnswer answer, String choice, @Nullable String rationale, @Nullable String follows, String decisionId) {
+    private DecisionRecord decidedLine(AnswerRequest request, DecisionKind kind, PartAnswer answer, String choice,
+            @Nullable String rationale, @Nullable String follows, String decisionId) {
         var decider = Decider.builder().kind(DeciderKind.OPERATOR)
                 .channel(request.channel() == QuestionChannel.WEB ? DecisionRecord.Channel.WEB
                         : DecisionRecord.Channel.CLI)

@@ -236,7 +236,7 @@ public class OwnWordsInterpretation {
     public static final class Checked {
 
         private final Result result;
-        private @Nullable final String refusal;
+        private final @Nullable String refusal;
         private final List<Measurement> measurements;
 
         private Checked(Result result, @Nullable String refusal, List<Measurement> measurements) {

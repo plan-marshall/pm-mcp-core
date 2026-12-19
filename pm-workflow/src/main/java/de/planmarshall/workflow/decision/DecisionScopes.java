@@ -68,6 +68,8 @@ public class DecisionScopes {
     /** The planning role of a plan's start entry. */
     public static final String ENTRY_PLANNING_ROLE = ChatRouting.REFINE;
 
+    private static final String PROJECT_ID = "projectId";
+
     private static final Set<String> INTENT_PHASES = Set.of("phase-3-outline", "phase-4-plan", "phase-5-execute",
             "phase-sanity-check", "phase-6-finalize");
 
@@ -207,7 +209,7 @@ public class DecisionScopes {
          */
         public Scope {
             Objects.requireNonNull(scope, "scope");
-            Objects.requireNonNull(projectId, "projectId");
+            Objects.requireNonNull(projectId, PROJECT_ID);
             if (projectId.isBlank()) {
                 throw new IllegalArgumentException("The project id is not blank");
             }
@@ -342,7 +344,7 @@ public class DecisionScopes {
      * @return the plan scope
      */
     public static Scope plan(Path base, String projectId, String planId) {
-        Objects.requireNonNull(projectId, "projectId");
+        Objects.requireNonNull(projectId, PROJECT_ID);
         return new Scope(JournalScope.plan(base, projectId, planId), null, projectId);
     }
 
@@ -353,7 +355,7 @@ public class DecisionScopes {
      * @return the epic scope
      */
     public static Scope epic(Path base, String projectId, String epicId) {
-        Objects.requireNonNull(projectId, "projectId");
+        Objects.requireNonNull(projectId, PROJECT_ID);
         return new Scope(JournalScope.epic(base, projectId, epicId), null, projectId);
     }
 
@@ -363,7 +365,7 @@ public class DecisionScopes {
      * @return the workspace scope of the project's setup
      */
     public static Scope setup(Path base, String projectId) {
-        Objects.requireNonNull(projectId, "projectId");
+        Objects.requireNonNull(projectId, PROJECT_ID);
         return new Scope(JournalScope.workspace(base, projectId), null, projectId);
     }
 
@@ -374,7 +376,7 @@ public class DecisionScopes {
      * @return the entry scope
      */
     public static Scope entry(Path base, String projectId, EntryId entryId) {
-        Objects.requireNonNull(projectId, "projectId");
+        Objects.requireNonNull(projectId, PROJECT_ID);
         Objects.requireNonNull(entryId, "entryId");
         return new Scope(JournalScope.workspace(base, projectId), entryId, projectId);
     }
@@ -391,7 +393,7 @@ public class DecisionScopes {
     public static Scope of(Path base, String projectId, JournalScope scope, @Nullable EntryId entryId) {
         Objects.requireNonNull(base, "base");
         Objects.requireNonNull(scope, "scope");
-        Objects.requireNonNull(projectId, "projectId");
+        Objects.requireNonNull(projectId, PROJECT_ID);
         return new Scope(scope, entryId, projectId);
     }
 }

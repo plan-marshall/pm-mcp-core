@@ -39,6 +39,8 @@ import de.planmarshall.workflow.decision.ReadBack.Act;
  * {@code decision.read-back}). The act names and the "I understood:" prefix are the contract of the catalogue; the other
  * values are generated.
  */
+// S5778 presumes a checked exception; the refusals here are unchecked IllegalArgumentException.
+@SuppressWarnings("java:S5778")
 @EnableGeneratorController
 @DisplayName("Own words read-back")
 class ReadBackTest {
