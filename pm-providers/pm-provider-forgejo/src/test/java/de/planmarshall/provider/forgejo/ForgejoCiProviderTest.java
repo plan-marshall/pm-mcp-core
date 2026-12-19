@@ -55,6 +55,7 @@ import de.planmarshall.provider.ci.IssueRef;
 import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.PullRequest;
 import de.planmarshall.provider.ci.PullRequestCreation;
+import de.planmarshall.provider.ci.PullRequestLookup;
 import de.planmarshall.provider.ci.PullRequestObservation;
 import de.planmarshall.provider.ci.PullRequestRef;
 import de.planmarshall.provider.ci.RepositoryRef;
@@ -708,7 +709,7 @@ class ForgejoCiProviderTest {
                 + "\"head\":{\"ref\":\"feature\",\"repo\":{\"full_name\":\"" + owner + "/" + name + "\"}}}";
         on("GET", "/api/v1/repos/" + owner + "/" + name + "/pulls?state=all&limit=50&page=1", json(200, "[" + row + "]"));
 
-        Result<de.planmarshall.provider.ci.PullRequestLookup> result = provider.findPullRequests(repository, "feature",
+        Result<PullRequestLookup> result = provider.findPullRequests(repository, "feature",
                 null);
 
         assertAll("the find read",

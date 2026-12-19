@@ -1020,7 +1020,7 @@ class GitLabCiProviderTest {
     @DisplayName("the row-decided refusal statuses the client answers are the table's statuses")
     void refusalSetMatchesTheTable() {
         var statuses = new TreeSet<>(GitLabClient.refusalStatuses());
-        // 409 is head_moved and 422 is classified by the follow-up read alone
+        // 409 is head_moved on the merge call and 422 is classified by the follow-up read alone
         statuses.remove(409);
         statuses.remove(422);
 

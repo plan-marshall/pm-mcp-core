@@ -26,14 +26,17 @@ import lombok.Builder;
  * A refusal is classified by a status-and-text table per forge plus one follow-up read on an ambiguous refusal: a
  * {@code 405} or {@code 422} body alone cannot tell {@code behind}, {@code queue_required}, {@code closed},
  * {@code merged}, {@code checks_pending} or {@code draft} apart, so the adapter re-reads the pull request once before
- * it classifies. A refusal neither the table nor the follow-up read recognises is {@link #UNKNOWN}.
+ * it classifies; a {@code 409} whose text no row classifies takes one follow-up head read on a forge whose {@code 409}
+ * may name another cause (Forgejo's merge, GitLab's merge-train add), never {@code head_moved} by status alone. A
+ * refusal neither the table nor the follow-up read recognises is {@link #UNKNOWN}.
  * <p>
  * The table is data ({@link #rows()}), so a test walks it row by row: a refusal status a provider can answer without a
- * row of its forge — other than a status the one follow-up read alone classifies (GitLab's {@code 422}) and the
- * {@code 409} moved head — fails the walk, and a row no provider answers fails it too. A row's {@code status} is the
- * HTTP status the refusal carries; a refusal a forge answers without an HTTP status (GitHub's GraphQL enqueue error)
- * carries no row and is classified by the one follow-up read. The recorded rows are the contract's reading of each
- * forge; where no recorded response shows a body, the ADR of the closed class names the row an assumption.
+ * row of its forge — other than a status the one follow-up read alone classifies (GitLab's {@code 422} and merge-train
+ * {@code 409}) or the documented {@code 409} moved head of a call that equals the moved-head outcome — fails the walk,
+ * and a row no provider answers fails it too. A row's {@code status} is the HTTP status the refusal carries; a refusal
+ * a forge answers without an HTTP status (GitHub's GraphQL enqueue error) carries no row and is classified by the one
+ * follow-up read. The recorded rows are the contract's reading of each forge; where no recorded response shows a body,
+ * the ADR of the closed class names the row an assumption.
  *
  * @since 0.1
  */

@@ -712,7 +712,9 @@ class ForgejoOperationsTest {
     }
 
     private static String pullBody(int index, String state, boolean merged) {
-        return pullBodyWithHead(index, state, commit()).replace(",\"merged\":false", ",\"merged\":" + merged + "}");
+        return "{\"number\":" + index + ",\"title\":\"t\",\"body\":\"\",\"state\":\"" + state
+                + "\",\"user\":{\"login\":\"a\"},\"base\":{\"ref\":\"main\",\"sha\":\"" + commit()
+                + "\"},\"head\":{\"ref\":\"f\",\"sha\":\"" + commit() + "\"},\"merged\":" + merged + "}";
     }
 
     private static String pullBodyWithHead(int index, String state, String headSha) {
