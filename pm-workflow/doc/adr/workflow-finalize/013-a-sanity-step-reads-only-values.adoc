@@ -32,7 +32,8 @@ stage 4), which `pm-workflow` may not depend on.
 * An item's key is the step id plus the item's identity (`<step>:<identity>`); marker, hidden-character and
   credential identities use the SHA-256 digest of the file's path and, for markers/hidden characters, of the line's
   text, while the credential key uses the path, the line's number and the digest of its redacted text (never a commit
-  id and never a digest of the credential-bearing text), so it is stable across a rebase and changes when the redacted
+  id and never a digest of the credential-bearing text), so it is stable across a rebase that keeps the line position
+  and changes when the redacted
   line changes; displayed paths replace redaction values and provider-shaped tokens with `[redacted]`. An item never carries a
   credential's value. A transitive dependency item carries the direct dependency that brings it in its `group`.
 * The `added-lines` step applies the `HiddenCharacters` table with the sanity check's own exceptions (an emoji

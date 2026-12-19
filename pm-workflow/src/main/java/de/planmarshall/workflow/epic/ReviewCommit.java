@@ -500,7 +500,8 @@ public final class ReviewCommit {
             case PROMOTE -> registers.promote(item.itemId(), desired.promotedTo(), now, auditSink);
         };
         if (result instanceof EpicRegisters.Refused(var code, var reason, var characterClass)) {
-            throw new IllegalStateException("The disposition is refused: " + code + "/" + reason + "/" + characterClass);
+            throw new IllegalStateException("The disposition is refused: " + code + "/" + reason
+                    + (characterClass == null ? "" : "/" + characterClass));
         }
         after(Step.REGISTER_RECORD);
     }

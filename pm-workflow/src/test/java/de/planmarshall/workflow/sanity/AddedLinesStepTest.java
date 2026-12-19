@@ -264,18 +264,21 @@ class AddedLinesStepTest {
     @Test
     @DisplayName("a credential item key is stable across a rebased commit and holds no line digest")
     void credentialKeyStableAcrossRebase() {
+        var path = "src/" + de.planmarshall.workflow.testing.generators.WorkflowGenerators.identifiers(3, 10).next()
+                + ".env";
+        var line = Generators.integers(1, 500).next();
         var token = "ghp_" + "B".repeat(36);
         var first = new AddedLinesStep().run(input(new GitInput(List.of(), List.of(new CommitAdditions(
-                "7777777777777777777777777777777777777777", List.of(new FileAdditions("app/.env",
-                        List.of(new AddedLine(1, "TOKEN=" + token)))), "add")), null),
+                "7777777777777777777777777777777777777777", List.of(new FileAdditions(path,
+                        List.of(new AddedLine(line, "TOKEN=" + token)))), "add")), null),
                 false, null, List.of()));
         var rebased = new AddedLinesStep().run(input(new GitInput(List.of(), List.of(new CommitAdditions(
-                "8888888888888888888888888888888888888888", List.of(new FileAdditions("app/.env",
-                        List.of(new AddedLine(1, "TOKEN=" + token)))), "add rebased")), null),
+                "8888888888888888888888888888888888888888", List.of(new FileAdditions(path,
+                        List.of(new AddedLine(line, "TOKEN=" + token)))), "add rebased")), null),
                 false, null, List.of()));
         var changed = new AddedLinesStep().run(input(new GitInput(List.of(), List.of(new CommitAdditions(
-                "9999999999999999999999999999999999999999", List.of(new FileAdditions("app/.env",
-                        List.of(new AddedLine(1, "API_KEY=" + token)))), "add changed")), null),
+                "9999999999999999999999999999999999999999", List.of(new FileAdditions(path,
+                        List.of(new AddedLine(line, "API_KEY=" + token)))), "add changed")), null),
                 false, null, List.of()));
         var generatedDigest = SanityRun.digest("TOKEN=" + token);
 

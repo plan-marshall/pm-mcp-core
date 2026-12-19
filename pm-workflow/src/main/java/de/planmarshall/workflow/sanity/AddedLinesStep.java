@@ -212,7 +212,8 @@ public final class AddedLinesStep implements SanityStep {
                 var pathDigest = SanityRun.digest(file.path());
                 for (var line : file.lines()) {
                     // the key holds no commit id and no digest of the credential-bearing text: it hashes the redacted
-                    // line text, so a changed redacted line changes the key while a rebase keeps it
+                    // line text and its position, so a rebase keeping the line position and redacted text keeps the
+                    // key while a changed redacted line changes it
                     var redacted = redactedDisplayPath(line.text(), input);
                     var identity = distinguish(occurrences,
                             "line:" + pathDigest + ":" + line.line() + ":" + SanityRun.digest(redacted));
