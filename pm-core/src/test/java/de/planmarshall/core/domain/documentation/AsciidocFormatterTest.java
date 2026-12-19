@@ -557,6 +557,44 @@ class AsciidocFormatterTest {
         }
 
         @Test
+        @DisplayName("models a repeated cell as one column per copy")
+        void cellRepeatConsumesColumnsOnePerCopy() {
+            var source = "[cols=\"d,a\"]\n|===\n|one 2*|two\n|next\nparagraph\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "cell-repeat.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The repeated cell",
+                    () -> assertEquals(1, blanks.size(), "The next row's second column is AsciiDoc"),
+                    () -> assertTrue(result.text().contains("paragraph\n\n* item"),
+                            "The blank line is inserted in the AsciiDoc column"));
+        }
+
+        @Test
+        @DisplayName("skips a fully occupied rowspan row in bulk")
+        void fullyOccupiedRowspanRowIsSkippedInBulk() {
+            var source = "[cols=\"1*d\"]\n|===\n.1000000+|x\n|y\n|===\n";
+
+            var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                    () -> AsciidocFormatter.format(source, "occupied-rowspan.adoc"),
+                    "The fully occupied rowspan finishes within the bound");
+
+            assertTrue(result.text().contains(".1000000+|x\n"), "The first spanned cell is kept");
+        }
+
+        @Test
+        @DisplayName("scans many active rowspans in linear time")
+        void manyActiveRowspansAreLinear() {
+            var source = "[cols=\"50001*d\"]\n|===\n" + ".50000+|x\n".repeat(50_000)
+                    + "|y\n".repeat(49_999) + "|===\n";
+
+            var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                    () -> AsciidocFormatter.format(source, "many-rowspans.adoc"),
+                    "The many active rowspans finish within the bound");
+
+            assertTrue(result.text().contains("|y\n"), "The free-column rows are kept");
+        }
+
+        @Test
         @DisplayName("scans repeated huge column spans in linear time")
         void hugeColumnSpanIsLinear() {
             var source = "[cols=\"1000000*d\"]\n|===\n" + "1000000+|x\n".repeat(50_000) + "|===\n";

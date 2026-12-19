@@ -48,15 +48,16 @@ final class BlockTracker {
     private record ColumnStyle(char style, int repeat) {
     }
 
-    private record CellSpec(int colspan, int rowspan, char explicitStyle) {
+    private record CellSpec(int colspan, int rowspan, int repeat, char explicitStyle) {
     }
 
-    private record RowSpan(long end, int remainingRows) {
+    private record RowSpan(long end, long expireRow) {
     }
 
     /**
      * The compact column layout of one table: compressed column runs are located by binary search over their
-     * cumulative ends, spans move the position in bulk, and rowspans occupy intervals rather than individual slots.
+     * cumulative ends, spans move the position in bulk, and rowspans occupy intervals with an absolute expiry row
+     * rather than individual slots. Adjacent intervals with one expiry are merged.
      */
     private static final class TableLayout {
 
@@ -65,6 +66,7 @@ final class BlockTracker {
         private final long totalColumns;
         private final NavigableMap<Long, RowSpan> occupied = new TreeMap<>();
         private final NavigableMap<Long, RowSpan> pendingSpans = new TreeMap<>();
+        private long currentRow;
         private long position;
 
         private TableLayout(List<ColumnStyle> columns) {
@@ -83,7 +85,7 @@ final class BlockTracker {
             var style = spec.explicitStyle() == '\0' ? currentStyle() : spec.explicitStyle();
             var colspan = Math.clamp(spec.colspan(), 1L, Math.max(1L, totalColumns - position));
             if (spec.rowspan() > 1) {
-                pendingSpans.put(position, new RowSpan(position + colspan, spec.rowspan() - 1));
+                addSpan(pendingSpans, position, position + colspan, currentRow + spec.rowspan());
             }
             position += colspan;
             if (position >= totalColumns) {
@@ -95,6 +97,11 @@ final class BlockTracker {
 
         private void skipOccupied() {
             while (true) {
+                purgeExpired();
+                if (position == 0 && coversWholeRow()) {
+                    currentRow = minExpiryRow();
+                    continue;
+                }
                 var covering = occupied.floorEntry(position);
                 if (covering == null || covering.getValue().end() <= position) {
                     return;
@@ -105,6 +112,34 @@ final class BlockTracker {
                     finishRow();
                 }
             }
+        }
+
+        private void purgeExpired() {
+            occupied.entrySet().removeIf(entry -> entry.getValue().expireRow() <= currentRow);
+        }
+
+        private boolean coversWholeRow() {
+            var covered = 0L;
+            for (var entry : occupied.entrySet()) {
+                if (entry.getKey() > covered) {
+                    return false;
+                }
+                if (entry.getValue().end() > covered) {
+                    covered = entry.getValue().end();
+                }
+                if (covered >= totalColumns) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private long minExpiryRow() {
+            var minimum = Long.MAX_VALUE;
+            for (var span : occupied.values()) {
+                minimum = Math.min(minimum, span.expireRow());
+            }
+            return minimum;
         }
 
         private char currentStyle() {
@@ -125,18 +160,28 @@ final class BlockTracker {
         }
 
         private void finishRow() {
-            var iterator = occupied.entrySet().iterator();
-            while (iterator.hasNext()) {
-                var entry = iterator.next();
-                var remaining = entry.getValue().remainingRows();
-                if (remaining <= 1) {
-                    iterator.remove();
-                } else {
-                    entry.setValue(new RowSpan(entry.getValue().end(), remaining - 1));
-                }
+            for (var entry : pendingSpans.entrySet()) {
+                addSpan(occupied, entry.getKey(), entry.getValue().end(), entry.getValue().expireRow());
             }
-            occupied.putAll(pendingSpans);
             pendingSpans.clear();
+            currentRow++;
+            position = 0;
+        }
+
+        private static void addSpan(NavigableMap<Long, RowSpan> spans, long start, long end, long expireRow) {
+            var previous = spans.floorEntry(start);
+            if (previous != null && previous.getValue().end() == start
+                    && previous.getValue().expireRow() == expireRow) {
+                spans.remove(previous.getKey());
+                start = previous.getKey();
+            }
+            var next = spans.ceilingEntry(start);
+            while (next != null && next.getKey() == end && next.getValue().expireRow() == expireRow) {
+                spans.remove(next.getKey());
+                end = next.getValue().end();
+                next = spans.ceilingEntry(end);
+            }
+            spans.put(start, new RowSpan(end, expireRow));
         }
     }
 
@@ -508,8 +553,12 @@ final class BlockTracker {
                     tokenStart--;
                 }
                 var spec = cellSpec(stripped.substring(tokenStart, separatorIndex));
+                var asciiDoc = false;
+                for (int copy = 0; copy < spec.repeat(); copy++) {
+                    asciiDoc = layout.asciiDocCell(spec);
+                }
                 tableCellAsciiDoc.pop();
-                tableCellAsciiDoc.push(layout.asciiDocCell(spec));
+                tableCellAsciiDoc.push(asciiDoc);
             }
             start = separatorIndex + separator.value().length();
             separatorIndex = separator.indexOf(stripped, start);
@@ -527,9 +576,10 @@ final class BlockTracker {
     private static CellSpec cellSpec(String token) {
         var colspan = 1;
         var rowspan = 1;
+        var repeat = 1;
         var star = token.indexOf('*');
         if (star > 0) {
-            colspan = positiveInt(token.substring(0, star), 1);
+            repeat = positiveInt(token.substring(0, star), 1);
         } else {
             var plus = token.indexOf('+');
             if (plus > 0) {
@@ -543,7 +593,7 @@ final class BlockTracker {
                 }
             }
         }
-        return new CellSpec(colspan, rowspan, explicitCellStyle(token));
+        return new CellSpec(colspan, rowspan, repeat, explicitCellStyle(token));
     }
 
     private static int positiveInt(String text, int fallback) {
