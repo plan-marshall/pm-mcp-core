@@ -33,9 +33,9 @@ The stranded-change guard reads the primary checkout through the two ports decla
 status `EpicWorktreeUncommittedPort` and the unpushed log `EpicWorktreeUnpushedPort`. When either reports a path under
 `.marshall/epics/**`, the guard refuses with `ledger_changes_stranded` naming the sorted paths; a clean primary
 checkout is permitted. The adapters read `GitOperations.status`, the path-limited `GitOperations.logRange`, and the
-path-limited `GitOperations.diff` of HEAD against `refs/remotes/origin/<default branch>` (the cutover base the shared
-branch is created from), so a local merge whose history simplification drops its path still reports the divergent
-engine ledger path. The guard is
+path-limited `GitOperations.diff` of HEAD against the merge base of HEAD and `refs/remotes/origin/<default branch>` (the
+cutover base the shared branch is created from), so a local merge whose history simplification drops its path still
+reports the divergent engine ledger path while a remote-only advance does not. The guard is
 available as a verdict; the assembly must call it before routing the first ledger write (owed outside), as are
 `adopt`, `teardown` and their operator routes to `plan-marshall-mcp`.
 

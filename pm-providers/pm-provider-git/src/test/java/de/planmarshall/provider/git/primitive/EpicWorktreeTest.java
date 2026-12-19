@@ -412,5 +412,26 @@ class EpicWorktreeTest {
 
             assertTrue(found.contains(ledger), "the merge divergence names the ledger path");
         }
+
+        @Test
+        @DisplayName("the unpushed adapter reports nothing for a clean checkout only behind the remote default")
+        void unpushedAdapterCleanBehindRemote() throws Exception {
+            var ledger = EPICS + names.next() + "/epic.json";
+            var headA = git.open(repo).value().head();
+            try (var jgit = Git.open(repo.toFile())) {
+                jgit.checkout().setName("remote-advance").setCreateBranch(true).setStartPoint(headA).call();
+            }
+            write(repo, ledger, Generators.letterStrings(1, 40).next());
+            commit(repo, List.of(ledger));
+            var headB = git.open(repo).value().head();
+            assertTrue(markOrigin(defaultBranch, headB), "the origin base advances to the child commit");
+            try (var jgit = Git.open(repo.toFile())) {
+                jgit.checkout().setName(defaultBranch).call();
+            }
+
+            var found = EpicWorktree.unpushedPort(git, defaultBranch).unpushedPaths(repo);
+
+            assertTrue(found.isEmpty(), "a remote-only ledger advance is not stranded");
+        }
     }
 }

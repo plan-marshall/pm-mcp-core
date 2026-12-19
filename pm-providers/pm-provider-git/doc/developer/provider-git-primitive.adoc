@@ -222,9 +222,10 @@ worktree path.
 under `.marshall/epics/**` exists, or `Stranded` with the sorted paths and the refusal `ledger_changes_stranded`. A
 failed port read propagates and is never a clean verdict. `uncommittedPort(GitOperations)` and
 `unpushedPort(GitOperations, String)` are the adapters: the changed, deleted, untracked and conflicting paths of
-`git.status`, the path-limited `git.logRange` and the path-limited `git.diff` of `HEAD` against
-`refs/remotes/origin/<default branch>` under the epic-ledger prefix, so a local merge whose history simplification drops
-its path still reports the ledger divergence. The guard returns a verdict; the assembly must call it before routing the
+`git.status`, the path-limited `git.logRange`, and the path-limited `git.diff` of `HEAD` against the merge base of
+`HEAD` and `refs/remotes/origin/<default branch>` under the epic-ledger prefix, so a local merge whose history
+simplification drops its path still reports the ledger divergence while a remote-only advance does not. The guard
+returns a verdict; the assembly must call it before routing the
 first ledger write (owed outside), as are the operator's `adopt` and `teardown` verbs and their routes to
 `plan-marshall-mcp`.
 

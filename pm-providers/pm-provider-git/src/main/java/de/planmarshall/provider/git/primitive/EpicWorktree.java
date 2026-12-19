@@ -26,6 +26,7 @@ import de.planmarshall.core.store.ProjectResolution;
 import de.planmarshall.provider.git.GitOperations;
 import de.planmarshall.provider.git.GitOperations.DiffInput;
 import de.planmarshall.provider.git.GitOperations.LogRangeInput;
+import de.planmarshall.provider.git.GitOperations.MergeBaseInput;
 import de.planmarshall.provider.git.GitOperations.StatusInput;
 import de.planmarshall.provider.git.GitOperations.WorktreeAddInput;
 
@@ -199,8 +200,9 @@ public final class EpicWorktree {
     /**
      * The adapter of the unpushed read over the git contract: the path-limited log of the commits reachable from
      * {@code HEAD} and not from {@code refs/remotes/origin/<default branch>}, supplemented by the path-limited diff of
-     * {@code HEAD} against that remote default-branch ref so a local merge whose history simplification drops its path
-     * still reports the divergent ledger path; both restricted to {@code .marshall/epics/**}.
+     * {@code HEAD} against the merge base of {@code HEAD} and that ref so local ledger changes that history
+     * simplification omits (including a local merge retaining divergent content) are reported while remote-only
+     * advances are not; both restricted to {@code .marshall/epics/**}.
      *
      * @param git           the git contract
      * @param defaultBranch the project's default branch
@@ -225,9 +227,13 @@ public final class EpicWorktree {
             for (var commit : result.value()) {
                 paths.addAll(commit.changedPaths());
             }
+            var mergeBase = git.mergeBase(new MergeBaseInput(primaryCheckout, HEAD, base));
+            if (!mergeBase.isOk()) {
+                throw new IllegalStateException("The ledger merge base cannot be read: " + mergeBase.outcome());
+            }
             var diff = git.diff(DiffInput.builder()
                     .root(primaryCheckout)
-                    .oldRevision(base)
+                    .oldRevision(mergeBase.value())
                     .newRevision(HEAD)
                     .paths(List.of(LedgerPaths.ACTIVE_DIRECTORY))
                     .build());
