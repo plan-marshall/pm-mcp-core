@@ -18,38 +18,49 @@ It does not define the term "production source" and the rule language of `Compos
 the condition `CompositionRule.Disjoint` accepted a positive list of globs only, so a rule could say "no path matching
 these globs", not "no path matching a source glob unless it is a test source".
 
-The mutation step tests the production classes a plan changed; a test source and a build file are not a production
-class whose mutants the step runs, and a document is not either. The rule had to distinguish known non-production paths
-from production source while keeping the fail-closed direction: a footprint that cannot be read (absent), an empty
-footprint and any path not recognized as known non-production (including an unknown source suffix) keep the step.
+The mutation step tests the production classes a plan changed; a test source is not a production class whose mutants the
+step runs, and a document is not either. A build file is kept as production source because a change to it can change
+production behaviour and the rule fails closed. The rule had to distinguish known non-production paths from production
+source while keeping the fail-closed direction: a footprint that cannot be read (absent), an empty footprint and any
+path not recognized as known non-production (including an unknown source suffix) keep the step.
 
 == Decision
 
 1. *Known non-production paths are what the rule classifies.* A realized path is known non-production when it lies under
-   a test tree (`src/test/**`, `**/src/test/**`, `test/**`, `**/test/**`, `tests/**`, `**/tests/**`, `__tests__/**`,
-   `**/__tests__/**`), carries a test suffix at the root as well as behind `**/` (`*Test.java`, `**/*Test.java`,
-   `*Tests.java`, `**/*Tests.java`, `*IT.java`, `**/*IT.java`, `*Test.kt`, `**/*Test.kt`, `*.test.js`, `**/*.test.js`,
-   `*.test.mjs`, `**/*.test.mjs`, `*.test.ts`, `**/*.test.ts`, `*.spec.js`, `**/*.spec.js`, `*.spec.ts`,
-   `**/*.spec.ts`, `test_*.py`, `**/test_*.py`, `*_test.py`, `**/*_test.py`), is one of the build files the
-   specification names (`pom.xml`, `package.json`, `pyproject.toml`, `Dockerfile`, `Containerfile`), is an
-   AsciiDoc, Markdown, text or reStructuredText document (`**.adoc`, `**.md`, `**.txt`, `**.rst`), or is a YAML, JSON,
-   TOML, XML or properties configuration or data file (`**.yml`, `**.yaml`, `**.json`, `**.toml`, `**.xml`,
-   `**.properties`). Every other path — a production source of a supported
-   language, a Gradle or Kotlin build script (`.gradle`, `.kts`) and any unknown suffix such as `.rs` — is not known
+   a test tree (`src/test/**`, `**/src/test/**`, `__tests__/**`, `**/__tests__/**`), carries a test suffix convention
+   that does not collide with production source layouts (`*.test.js`, `**/*.test.js`, `*.test.mjs`, `**/*.test.mjs`,
+   `*.test.ts`, `**/*.test.ts`, `*.spec.js`, `**/*.spec.js`, `*.spec.ts`, `**/*.spec.ts`, `test_*.py`, `**/test_*.py`,
+   `*_test.py`, `**/*_test.py`), is an AsciiDoc, Markdown, text or reStructuredText document (`**.adoc`, `**.md`,
+   `**.txt`, `**.rst`), or is a YAML or properties configuration or data file (`**.yml`, `**.yaml`, `**.properties`).
+   *A build file is not known non-production:* `pom.xml`, `package.json`, `pyproject.toml`, `Dockerfile` and
+   `Containerfile` keep the mutation step, because a change to a
+   build file can change production behaviour and the rule fails closed (this plan's decision on the rule's own
+   fail-closed principle; the specification requires no build-file prune). The broad configuration globs `**.json`,
+   `**.toml` and `**.xml` were removed with the build-file entries: they matched `package.json`, `pyproject.toml` and
+   `pom.xml` and the glob grammar has no exception inside an exception list, so keeping them would have left the build
+   files pruned; a JSON, TOML or XML file that is not exempted keeps the step (fail closed). *The test-tree and Java suffix globs are
+   anchored to `src/test`-style trees:* `test/**`, `**/test/**`, `tests/**`, `**/tests/**`, `*Test.java`,
+   `**/*Test.java`, `*Tests.java`, `**/*Tests.java`, `*IT.java`, `**/*IT.java`, `*Test.kt` and `**/*Test.kt` were
+   removed, because a production path can carry a `test` segment or a `*Test`/`*IT` file name
+   (`src/main/java/x/test/Foo.java`, `src/main/java/x/FooTest.java`); Java test files are recognised only below
+   `src/test` trees. Every other path — a production source of a supported language, a build file, a Gradle or Kotlin
+   build script (`.gradle`, `.kts`) and any unknown suffix such as `.rs` — is not known
    non-production and keeps the mutation step: failing closed on a change whose role is uncertain.
-2. *`CompositionRule.Disjoint` gains an exception list.* The record carries the third component `exceptGlobs`; in the
-   rule file the `disjoint` operator accepts either the existing list of globs or an object with the required list
-   `globs` and the optional list `except`. A path matching an `except` glob is exempt from the disjointness; a known
-   non-empty list with no path that matches `globs` while not exempted holds. An absent or empty list remains
-   indeterminate and never holds. The extension stays inside the closed shape of `CompositionRules`: one more
-   member of the existing `disjoint` condition, not a new operator, fact or prune reason. `CompositionRules` refuses
-   a `disjoint` object with no `globs` or an undeclared member as `MALFORMED`.
-3. *The shipped rule file, revision `6`, carries `no-production-delta`.* It reads `realized_footprint` with
+2. *`CompositionRule.Disjoint` gains an exception list and matches line terminators.* The record carries the third
+   component `exceptGlobs`; in the rule file the `disjoint` operator accepts either the existing list of globs or an
+   object with the required list `globs` and the optional list `except`. A path matching an `except` glob is exempt
+   from the disjointness; a known non-empty list with no path that matches `globs` while not exempted holds. An absent
+   or empty list remains indeterminate and never holds. `Disjoint.compile` compiles with `Pattern.DOTALL`, so `**`
+   matches a path that contains a line terminator (`\n`, `\r`, `U+0085`, `U+2028`, `U+2029`); such a path therefore
+   matches the positive glob and blocks the prune instead of escaping it. The extension stays inside the closed shape
+   of `CompositionRules`: one more member of the existing `disjoint` condition, not a new operator, fact or prune
+   reason. `CompositionRules` refuses a `disjoint` object with no `globs` or an undeclared member as `MALFORMED`.
+3. *The shipped rule file, revision `7`, carries `no-production-delta`.* It reads `realized_footprint` with
    `globs` `["**"]` and the known non-production `except` list and prunes the step `default:mutation` with reason
    `no_production_delta`. Every path matches `**`, so the condition holds only when every realized path is exempted as
-   known non-production; a source file, a Gradle or Kotlin build script or an unknown suffix keeps the step. The step
-   is an element of a composed instance under the Phase 6 step id `default:mutation`; the roster entry itself is owed
-   to the assembly.
+   known non-production; a source file, a build file, a Gradle or Kotlin build script or an unknown suffix keeps the
+   step. The step is an element of a composed instance under the Phase 6 step id `default:mutation`; the roster entry
+   itself is owed to the assembly.
 
 == Alternatives Considered
 
@@ -73,6 +84,11 @@ footprint and any path not recognized as known non-production (including an unkn
 * `CompositionRulesTest`, `CompositionRuleEvaluatorTest` and `NoProductionDeltaPruneTest` cover the rule, the
   exception semantics, the refusals, the unknown-suffix keep and the pruned, kept, unreadable and re-composed realized
   version.
+* A build file (`pom.xml`, `package.json`, `pyproject.toml`, `Dockerfile`, `Containerfile`) keeps the mutation step
+  because a change to it can change production behaviour; a production path with a `test` segment or a `*Test`/`*IT`
+  suffix (`src/main/java/x/test/Foo.java`) is not exempted; a realized path with a line terminator matches `**` and
+  blocks the prune. Each is shown by a test that fails on the previous revision (`realizedFootprintWithBuildFileControl`
+  replaced by `realizedFootprintWithBuildFileKeepsMutation` and `keepsWithBuildFile`).
 * A future prune that needs "a path of this kind that is not of that kind" expresses it with `except` rather than a
   new operator; the closed shape of the rule file keeps its five operators.
 * A test source of a supported language still makes `no-code-delta` false (it is code), so a test-only change keeps
@@ -88,3 +104,5 @@ footprint and any path not recognized as known non-production (including an unkn
 * link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#mutation-step[Phase Workflows § Mutation Step]
 * link:../../../../doc/specification/workflow-dsl/09-plan-instance.adoc#composition-rules[Workflow DSL § Composition Rules]
 * The plan `PLAN-CL-52` (`cl-52-finalize-prune-and-step-order`), deliverable 1
+* The plan `PLAN-CL-96` (`cl-96-finalize-prune-and-mutation-completion`), deliverable 4 (revision 7: build files keep
+  the step, test-tree globs anchored to `src/test`, `**` matches line terminators)

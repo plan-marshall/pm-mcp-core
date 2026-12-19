@@ -202,11 +202,12 @@ public final class IsolationStage {
 
     /**
      * The preparation with a test hook run after the launches and before the resource is returned; production runs
-     * nothing there.
+     * nothing there. The hook stays as a package-private overload for the cleanup-fault test of ADR
+     * runtime-worker/040.
      *
      * @return the resource that removes the decoy placement and the stage's files when the stage ends
      */
-    @SuppressWarnings("java:S112") // last-resort cleanup recorded in ADR 035 class (c); Harness Profiles § Profile Verification, row isolation is context only
+    @SuppressWarnings({"java:S112", "java:S1181"}) // last-resort cleanup recorded in ADR 035 class (c); Harness Profiles § Profile Verification, row isolation is context only
     static StageResource prepare(Setup setup, ProbeWorkspace workspace, AtomicReference<String> canary,
             AtomicReference<List<Path>> jobRoots, Runnable afterLaunches) throws IOException {
         // The manifest is derived from the home alone, so a placement a dead run left is swept here before this run
@@ -257,7 +258,7 @@ public final class IsolationStage {
                 }
             };
             // cui-rewrite:disable InvalidExceptionUsageRecipe
-        } catch (IOException | RuntimeException failure) {
+        } catch (IOException | RuntimeException | Error failure) {
             // last-resort cleanup recorded in ADR 035 class (c): the placement closes before the failure is rethrown
             // (Harness Profiles § Profile Verification, row isolation)
             placement.close();
