@@ -58,7 +58,8 @@ disarmed; file-level import facts and module-level edges risk being conflated.
 Guard:: The in-repository part is covered: `ArchitectureQueriesGraphTest.answersIndeterminateOverAnEmptyGraph` and
 `ArchitectureQueriesImpactDriftTest.answersIndeterminateOverAnEmptyGraph` assert the `indeterminate` answer with the
 resolver status reports over two or more modules and zero merged edges, `ArchitectureQueriesGraphTest` asserts the
-single-module zero-edge case is the only empty edge set, and
+single-module zero-edge case is the only empty edge set and that `graph()` and `neighbours()` answer
+`graph_edges_unknown` when a resolver failed (with a clean matched control), and
 `ArchitectureQueriesFileNeighboursTest.makesAdjacencyIndeterminate` asserts the file-level neighbours of a file over an
 empty multi-module graph are `indeterminate`, never an empty set, and
 `ArchitectureQueriesFileNeighboursTest.makesAdjacencyIndeterminateForUnknownEdges` asserts the same when the owning
@@ -504,11 +505,11 @@ and the architecture enrichment `enriched.json` had neither schema nor consequen
 unless the table and the code are held together.
 Guard:: The module that writes a team file kind ships its closed schema file and a refusing fixture per rule; a
 population test asserts that every reader of a file under `.marshall/` and every operator file reader is one of the
-kinds of the table, with its consequence class, so a reader without a row fails. For `enriched.json` the closed schema
-is `pm-core/src/main/resources/de/planmarshall/core/architecture/enriched.schema.json` (class path
-`de/planmarshall/core/architecture/enriched.schema.json`), read by `core.architecture.EnrichmentFile`; its refusing
-fixture per rule is `EnrichmentFileTest`, and `ArchitectureQueriesOverviewTest` proves the degraded module answer names
-the refused file and the rule, including a `module_path` mismatch refused as `subject_mismatch`. The sanity-check team
+kinds of the table, with its consequence class, so a reader without a row fails. `EnrichmentFileTest`, `EnrichmentFileSecureReadTest`, `EnrichmentFileSchemaParityTest` and
+`EnrichmentFileReaderArchTest` cover the closed rules (the refusals, the secure no-follow read with a symlink inside and
+outside the root, the unreadable document and the no-`SecureDirectoryStream` refusal, the schema-derived validation
+agreement and the single-reader architecture guard). `ArchitectureQueriesOverviewTest` proves the degraded module answer
+names the refused file and the rule, including a `module_path` mismatch refused as `subject_mismatch`. The sanity-check team
 files `.marshall/sanity/dependencies.json` and `.marshall/sanity/markers.json` now carry their closed schemas in
 `pm-core/src/main/resources/de/planmarshall/core/store/` (`SanityTeamFiles`, consequence class `refuse_lifecycle`), with
 a refusing fixture per rule in `SanityTeamFilesTest` and both kinds listed in the population test
@@ -637,14 +638,16 @@ and a git-ignored directory with a descriptor into modules: they get discovery j
 plan that adds a fixture shows an added module in its change map. A test-root check that reads only the test roots of
 the descriptor's own build system misses a Maven fixture below a `pyproject` test root; an ignored-path read that
 fails and is taken as "nothing ignored" without a diagnostic hides the cause.
-Guard:: A fixture project with a `pyproject.toml` root whose declared test root holds Maven, Gradle and npm fixture
-reactors with members, and a git-ignored `.opencode/package.json`, yields the root module alone and one diagnostic per
-excluded descriptor; matched control: the same fixture reactor named by a reactor of its build system is a module, a
-tracked descriptor a `.gitignore` matches is a module, and an untracked descriptor git does not ignore is a module.
-`ModuleDiscoveryReactorOnlyTest` covers the in-repository part (the reactor-only trees, the ignored-path seam and the
-unreadable-paths diagnostic). The assembly's call of `git.status` with ignored paths once per crawl, the CLI variant's
-`git status --porcelain --ignored`, and the real-repository check of an ignored descriptor are owed outside to
-`plan-marshall/plan-marshall-mcp` (R24).
+Guard:: A fixture project with a `pyproject.toml` root whose declared test root holds Maven, Gradle, npm and pyproject
+fixture reactors with members, and a git-ignored `.opencode/package.json`, yields the root module alone and one
+diagnostic per excluded descriptor (a member of a reactor that lies in a reactor-only tree is excluded with it);
+matched control: the same fixture reactor named by a reactor of its build system outside the tree is a module, a
+tracked descriptor a `.gitignore` matches is a module, and an untracked descriptor git does not ignore is a module. The
+source lists repository-relative paths and the crawl rebases them to a nested project root; an I/O failure, unchecked
+exception or null result yields the unreadable diagnostic. `ModuleDiscoveryReactorOnlyTest` covers the in-repository part
+(the reactor-only trees with members, the ignored-path seam and the unreadable-paths diagnostic). The assembly's call of
+`git.status` with ignored paths once per crawl, the CLI variant's `git status --porcelain --ignored`, and the
+real-repository check of an ignored descriptor are owed outside to `plan-marshall/plan-marshall-mcp` (R24).
 Fixture:: `plan-marshall` tracks 25 fixture descriptors below `test/` (its `pyproject.toml` declares
 `testpaths = ["test"]`; Maven, Gradle and npm fixture reactors among them) and ignores `.opencode/package.json`;
 `ModuleDiscovery.SKIPPED_DIRECTORIES` and `BUILD_OUTPUT_DIRECTORIES` held neither as of `f1b26ec95`.
@@ -660,7 +663,13 @@ the one the checker derives from the literal title with the default settings, so
 `asciidoc.anchor`.
 Guard:: Named as outside the verb's scope in ADR core-domain/006; no test covers the attribute-dependent ids because
 reading the document attributes is not built. The false anchor error for such a document remains until a later plan
-reads the attributes. PLAN-AR-20 fixed the recorded pure-title differences (the fixture's entity reference, inline
-macro, replacement, empty title and combining marks) and records them in `section-ids.tsv`; only the
-attribute-dependent scope and named entities or macro schemes outside those recorded forms remain.
-Source:: PLAN-AR-17 deliverable 2(b); PLAN-AR-20 deliverable 2.
+reads the attributes. An inline footnote macro is outside the scope too: Asciidoctor numbers footnotes in document
+order (`foo footnote:[note] bar` → `_foo_1_bar`) while the checker leaves the macro text, so a heading carrying one
+gets a different id and a false `asciidoc.anchor` error; no test covers it. PLAN-AR-20 fixed the recorded pure-title
+differences (the fixture's entity reference, inline macro, replacement, empty title and combining marks) and PLAN-AR-21
+fixed the numeric character references with two or more digits (a single-digit one stays literal), the named entity
+references (letters-only names dropped, digit-bearing names such as `&abc123;` literal), the `(C)`, `(R)` and
+`(TM)` replacements, the image macro, the unstripped angle-bracket tag name and the
+repeated empty title's `_2` suffix, recording the 2026-12-17 and 2026-12-18 runs in `section-ids.tsv`; only the
+attribute-dependent scope and the footnote macro counter remain.
+Source:: PLAN-AR-17 deliverable 2(b); PLAN-AR-20 deliverable 2; PLAN-AR-21 deliverable 3.

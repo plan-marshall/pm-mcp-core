@@ -14,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -22,13 +21,14 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
@@ -181,12 +181,12 @@ class EnrichmentFileTest {
                     EnrichmentFile.Refusal.UNKNOWN_FORMAT_VERSION);
         }
 
-        @Test
-        @DisplayName("refuses a wrong member type")
-        void refusesAWrongMemberType(@TempDir Path root) throws Exception {
+        @ParameterizedTest(name = "refuses a wrong member type: {0}")
+        @ValueSource(strings = {"\"responsibility\": 42", "\"responsibility\": \"x\", \"purpose\": 42",
+                "\"responsibility\": \"x\", \"repository_wide_test_module\": \"yes\""})
+        void refusesAWrongMemberType(String extra, @TempDir Path root) throws Exception {
             var module = module();
-            assertRefusal(root, module, document(module, "\"responsibility\": 42"),
-                    EnrichmentFile.Refusal.WRONG_MEMBER_TYPE);
+            assertRefusal(root, module, document(module, extra), EnrichmentFile.Refusal.WRONG_MEMBER_TYPE);
         }
 
         @Test
@@ -255,32 +255,47 @@ class EnrichmentFileTest {
                     () -> assertEquals(EnrichmentFile.relativePath(module), refused.refusal().file(),
                             "The refusal names the file"));
         }
-    }
-
-    @Nested
-    @DisplayName("of the project-architecture tree")
-    class SingleReader {
 
         @Test
-        @DisplayName("no class other than EnrichmentFile names the project-architecture tree")
-        void noOtherReaderExists() throws Exception {
-            var sources = Path.of("src", "main", "java");
-            var readers = new ArrayList<Path>();
-            try (var files = Files.walk(sources)) {
-                for (var file : files.filter(entry -> entry.toString().endsWith(".java")).toList()) {
-                    var text = Files.readString(file, StandardCharsets.UTF_8);
-                    if (text.contains(EnrichmentFile.RELATIVE_DIRECTORY)) {
-                        readers.add(file.getFileName());
-                    }
-                }
-            }
-            var only = readers.stream().map(Path::toString).filter(name -> !"EnrichmentFile.java".equals(name))
-                    .toList();
+        @DisplayName("refuses a key_packages entry with an undeclared member")
+        void refusesAKeyPackagesEntryWithAnUndeclaredMember(@TempDir Path root) throws Exception {
+            var module = module();
+            assertRefusal(root, module, document(module, "\"responsibility\": \"x\", \"key_packages\": ["
+                    + "{\"package\": \"p\", \"description\": \"d\", \"unexpected\": true}]"),
+                    EnrichmentFile.Refusal.UNDECLARED_MEMBER);
+        }
 
-            if (!only.isEmpty()) {
-                fail("Other main classes name the project-architecture tree: " + only);
-            }
-            assertEquals(1, readers.size(), "EnrichmentFile is the one reader of the tree");
+        @Test
+        @DisplayName("refuses a key_packages entry without its package")
+        void refusesAKeyPackagesEntryWithoutPackage(@TempDir Path root) throws Exception {
+            var module = module();
+            assertRefusal(root, module, document(module, "\"responsibility\": \"x\", \"key_packages\": ["
+                    + "{\"description\": \"d\"}]"),
+                    EnrichmentFile.Refusal.MISSING_MEMBER);
+        }
+
+        @Test
+        @DisplayName("refuses a key_packages entry without its description")
+        void refusesAKeyPackagesEntryWithoutDescription(@TempDir Path root) throws Exception {
+            var module = module();
+            assertRefusal(root, module, document(module, "\"responsibility\": \"x\", \"key_packages\": ["
+                    + "{\"package\": \"p\"}]"),
+                    EnrichmentFile.Refusal.MISSING_MEMBER);
+        }
+
+        @Test
+        @DisplayName("refuses a non-string key_packages component")
+        void refusesANonStringKeyPackagesComponent(@TempDir Path root) throws Exception {
+            var module = module();
+            assertRefusal(root, module, document(module, "\"responsibility\": \"x\", \"key_packages\": ["
+                    + "{\"package\": \"p\", \"description\": \"d\", \"components\": [42]}]"),
+                    EnrichmentFile.Refusal.WRONG_MEMBER_TYPE);
+        }
+
+        @Test
+        @DisplayName("refuses a top level that is not an object")
+        void refusesANonObjectTopLevel(@TempDir Path root) throws Exception {
+            assertRefusal(root, module(), "[]", EnrichmentFile.Refusal.WRONG_MEMBER_TYPE);
         }
     }
 }

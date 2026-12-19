@@ -25,15 +25,25 @@ import de.planmarshall.core.store.JobRecord;
  * is looked up in {@link BuildLogParsers} by that id and never selected by a switch over the build system enum. An
  * unknown build system of a budget key and a job of a kind other than {@code build} yield
  * {@link JobEvidence.ParseResult#NOTHING}; an unknown parser id is refused with its name. The parsers themselves
- * carry the parse semantics (Domain Extensions § Catalogues as Data, Build Systems).
+ * carry the parse semantics and the cut-log population rules (Domain Extensions § Catalogues as Data, Build Systems).
  *
  * @since 0.1
  */
 public final class BuildOutputParser implements SubprocessJobRunner.OutputParser {
 
-    private static final BuildSystemRecords RECORDS = BuildSystemRecords.compiled();
-
     private static final BuildLogParsers PARSERS = BuildLogParsers.compiled();
+
+    private final BuildSystemRecords records;
+
+    /** Uses the shipped build-system catalogue. */
+    public BuildOutputParser() {
+        this(BuildSystemRecords.compiled());
+    }
+
+    /** @param records the build-system records the parser reads the job's build system from */
+    BuildOutputParser(BuildSystemRecords records) {
+        this.records = java.util.Objects.requireNonNull(records, "records");
+    }
 
     /**
      * Parses the log of an ended job whose read may have cut it.
@@ -60,9 +70,9 @@ public final class BuildOutputParser implements SubprocessJobRunner.OutputParser
                 .orElse(JobEvidence.ParseResult.NOTHING);
     }
 
-    private static Optional<BuildSystemRecord> buildSystemRecord(JobRecord job) {
+    private Optional<BuildSystemRecord> buildSystemRecord(JobRecord job) {
         var key = job.budgetKey();
-        return RECORDS.find(key.substring(0, key.indexOf(':')));
+        return records.find(key.substring(0, key.indexOf(':')));
     }
 
     private static Optional<BuildLogParsers.Parser> parse(BuildSystemRecord buildSystem) {

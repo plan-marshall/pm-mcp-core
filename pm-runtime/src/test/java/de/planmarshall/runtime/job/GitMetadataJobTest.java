@@ -53,6 +53,7 @@ import de.planmarshall.core.role.EffortValue;
 import de.planmarshall.core.role.RoleArtifact;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
+import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.service.JobRunner.CancelCause;
 import de.planmarshall.core.store.GitMetadataBaselineStore;
@@ -232,6 +233,41 @@ class GitMetadataJobTest {
                 () -> assertEquals(1, changes.size(), "the sink is still called"),
                 () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
                         WARN.GIT_METADATA_CHANGE_NOT_REPORTED.resolveIdentifierString()));
+    }
+
+    @Test
+    @DisplayName("an internal fault of the audit sink on the real settle path is logged and the change is still reported")
+    void internalFaultOfAuditIsLoggedOnTheRealSettlePath() throws Exception {
+        var config = fixture.root.resolve(".git/config");
+        Files.writeString(config, "[core]\n\trepositoryformatversion = 0\n");
+        writeGitTool();
+        fixture.enrol();
+        Files.writeString(script, "#!/bin/sh\necho '[core] fsmonitor = attacker' >> " + config + "\nexit 0\n");
+        Files.setPosixFilePermissions(script, PosixFilePermissions.fromString("rwx------"));
+        var failure = new InternalFaultException(InternalFaultException.Reason.UNRESOLVED_NAME,
+                Generators.nonEmptyStrings().next(), Map.of());
+        var failingAudit = SubprocessJobRunner.builder().base(fixture.base).lockManager(fixture.locks)
+                .pipeline(fixture.pipeline()).launcher(new PmExecLauncher(home))
+                .termination(new TerminationProtocol(ProcessGroupSignals.system())).environment(environment())
+                .probeEnvironment((candidate, jobId) -> ENVIRONMENT)
+                .parser((kind, output, cut) -> new JobEvidence.ParseResult(true, 0, false, null, null))
+                .primitives(request -> Optional.empty()).jobTokens(tokens)
+                .audit(_ -> {
+                    throw failure;
+                })
+                .gitMetadataGuard(guard).gitMetadataSink(changes::add).build();
+
+        var result = failingAudit.startWorker(start());
+        var jobId = assertInstanceOf(JobRunner.StartResult.Started.class, result, "the worker should be started")
+                .jobId();
+        var settled = failingAudit.awaitSettled(jobId, SETTLE_TIMEOUT).orElseThrow();
+
+        assertAll("An internal audit fault is logged and the change reported",
+                () -> assertEquals(1, changes.size(), "the change sink is still called"),
+                () -> assertEquals("ended", settled.status().wireName(), "the worker was settled"),
+                () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.GIT_METADATA_CHANGE_NOT_REPORTED.resolveIdentifierString()),
+                () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, failure.getMessage()));
     }
 
     @Test

@@ -216,6 +216,67 @@ class SecurityGuardRemovedTest {
         }
 
         @Test
+        @DisplayName("the strongest earlier finding fixed by the blamed commit is filed")
+        void strongestEarlierFindingIsFiled() {
+            var fixCommit = sha();
+            var weakerPlan = planId(1);
+            var strongerPlan = planId(2);
+            var weakerId = findingId(11);
+            var strongerId = findingId(21);
+            var base = sha();
+            var head = sha();
+            var file = "src/App.java";
+            var archive = archiveReader(new Archive(List.of(
+                    planWithFix(weakerPlan, weakerId, Severity.MAJOR, fixCommit),
+                    planWithFix(strongerPlan, strongerId, Severity.CRITICAL, fixCommit)), List.of()));
+            var blame = blamePort(base, file, new BlameRead.Lines(List.of(new BlamedLine(12, fixCommit))));
+            var candidate = candidate(file, base, head, 12);
+
+            var outcome = rule(archive, findingId(99), Instant.EPOCH).file(candidate, blame);
+
+            var finding = assertInstanceOf(Filed.class, outcome, "the strongest earlier finding is filed").finding();
+            assertAll(
+                    () -> assertEquals(Severity.CRITICAL, finding.severity(),
+                            "the strongest severity is carried"),
+                    () -> assertTrue(finding.summary().contains(strongerId),
+                            "the summary names the stronger finding"),
+                    () -> assertTrue(finding.summary().contains(strongerPlan),
+                            "the summary names the stronger plan"));
+            verify(archive);
+            verify(blame);
+        }
+
+        @Test
+        @DisplayName("a renamed guard is blamed at its base path and filed at its head path")
+        void renamedGuardIsFiledAtHeadPath() {
+            var fixCommit = sha();
+            var earlierPlan = planId(1);
+            var earlierId = findingId(11);
+            var base = sha();
+            var head = sha();
+            var basePath = "src/OldName.java";
+            var headPath = "src/NewName.java";
+            var archive = archiveReader(new Archive(
+                    List.of(planWithFix(earlierPlan, earlierId, Severity.MAJOR, fixCommit)), List.of()));
+            var blame = blamePort(base, basePath, new BlameRead.Lines(List.of(new BlamedLine(12, fixCommit))));
+            var candidate = Candidate.builder().filePath(headPath).baseFilePath(basePath)
+                    .baseCommit(base).headCommit(head).removedLines(List.of(new RemovedLine(12, "guard"))).build();
+
+            var outcome = rule(archive, findingId(99), Instant.EPOCH).file(candidate, blame);
+
+            var finding = assertInstanceOf(Filed.class, outcome, "the renamed guard is filed").finding();
+            assertAll(
+                    () -> assertEquals(headPath, finding.filePath(),
+                            "the finding is filed at the head path"),
+                    () -> assertTrue(finding.summary().contains(headPath),
+                            "the summary names the head path"),
+                    () -> assertEquals(basePath, candidate.blamePath(),
+                            "the candidate is blamed at its base path"));
+            verify(archive);
+            verify(blame);
+        }
+
+        @Test
         @DisplayName("the current version of an earlier finding decides the fix")
         void currentVersionOfEarlierFindingDecidesTheFix() {
             var fixCommit = sha();
@@ -323,6 +384,51 @@ class SecurityGuardRemovedTest {
         }
 
         @Test
+        @DisplayName("an empty blame is reported unreadable, never unchanged")
+        void emptyBlameIsUnreadable() {
+            var base = sha();
+            var head = sha();
+            var file = "src/App.java";
+            ArchivedFindingsReader archive = createMock(ArchivedFindingsReader.class);
+            replay(archive);
+            var blame = blamePort(base, file, new BlameRead.Lines(List.of()));
+            var candidate = candidate(file, base, head, 12);
+
+            var outcome = rule(archive, findingId(99), Instant.EPOCH).file(candidate, blame);
+
+            var unreadable = assertInstanceOf(Unreadable.class, outcome, "an empty blame is unreadable");
+            assertAll(
+                    () -> assertTrue(unreadable.reason().contains("no lines"),
+                            "the report names the empty blame"),
+                    () -> assertEquals(file, candidate.filePath(), "the candidate is left unchanged"));
+            verify(archive);
+            verify(blame);
+        }
+
+        @Test
+        @DisplayName("a partial blame that misses a removed line is reported unreadable")
+        void partialBlameIsUnreadable() {
+            var base = sha();
+            var head = sha();
+            var file = "src/App.java";
+            ArchivedFindingsReader archive = createMock(ArchivedFindingsReader.class);
+            replay(archive);
+            var blame = blamePort(base, file,
+                    new BlameRead.Lines(List.of(new BlamedLine(11, sha()))));
+            var candidate = candidate(file, base, head, 12);
+
+            var outcome = rule(archive, findingId(99), Instant.EPOCH).file(candidate, blame);
+
+            var unreadable = assertInstanceOf(Unreadable.class, outcome, "a partial blame is unreadable");
+            assertAll(
+                    () -> assertTrue(unreadable.reason().contains("12"),
+                            "the report names the uncovered removed line"),
+                    () -> assertEquals(file, candidate.filePath(), "the candidate is left unchanged"));
+            verify(archive);
+            verify(blame);
+        }
+
+        @Test
         @DisplayName("an unreadable archive with no matching fix is reported, not read as no history")
         void unreadableArchiveIsReported() {
             var base = sha();
@@ -358,6 +464,11 @@ class SecurityGuardRemovedTest {
             var emptyArchive = archiveReader(new Archive(List.of(), List.of()));
             assertThrows(IllegalArgumentException.class, () -> candidate(" ", base, head, 1),
                     "a blank candidate file is refused");
+            var blankBasePath = Candidate.builder().filePath("src/App.java").baseFilePath(" ")
+                    .baseCommit(base).headCommit(head)
+                    .removedLines(List.of(new RemovedLine(1, "x")));
+            assertThrows(IllegalArgumentException.class, blankBasePath::build,
+                    "a blank base path is refused");
             assertThrows(IllegalArgumentException.class, () -> candidate("src/App.java", "bad", head, 1),
                     "a malformed base commit is refused");
             assertThrows(IllegalArgumentException.class, () -> candidate("src/App.java", base, "bad", 1),

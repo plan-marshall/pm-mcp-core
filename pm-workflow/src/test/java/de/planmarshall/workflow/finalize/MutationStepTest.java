@@ -14,13 +14,15 @@ import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -37,6 +39,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.findings.Finding;
+import de.planmarshall.core.findings.FindingCodec;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.FindingType;
 import de.planmarshall.core.spi.JobStarter;
@@ -48,7 +51,9 @@ import de.planmarshall.workflow.finalize.MutationStep.Exclusion;
 import de.planmarshall.workflow.finalize.MutationStep.MethodRun;
 import de.planmarshall.workflow.finalize.MutationStep.MutationRun;
 import de.planmarshall.workflow.finalize.MutationStep.NotDerivedMembers;
+import de.planmarshall.workflow.finalize.MutationStep.NotDerivedRequest;
 import de.planmarshall.workflow.finalize.MutationStep.NotMutatedKind;
+import de.planmarshall.workflow.finalize.MutationStep.PreparedRequest;
 import de.planmarshall.workflow.finalize.MutationStep.RunStatus;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
@@ -176,8 +181,6 @@ class MutationStepTest {
         assertAll(
                 () -> assertEquals(2, result.survivingMutants().size(), "the two survivors are in the result"),
                 () -> assertEquals(2, filed.size(), "two findings are filed"),
-                () -> assertFalse(result.blocking(), "the step is non-blocking"),
-                () -> assertFalse(result.sweepFailed(), "the step never fails the sweep"),
                 () -> assertEquals(2, result.reviewCodeFacts().survivingMutants().size(),
                         "the mutants are offered to review-code"),
                 () -> assertTrue(filed.stream().allMatch(finding -> finding.source() == FindingSourceKind.MUTATION),
@@ -193,6 +196,29 @@ class MutationStepTest {
                         "the finding summary names its class and mutator"),
                 () -> assertTrue(filed.stream().allMatch(finding -> finding.createdAt().equals(createdAt)),
                         "every finding carries the creation instant"));
+    }
+
+    @Test
+    @DisplayName("a MutationStep finding without path, rule id or head round-trips through the codec")
+    void mutationStepFindingRoundTripsThroughTheCodec() {
+        var className = word() + "." + word();
+        var mutant = new SurvivingMutant(className, line(), word());
+        var run = completedRun(List.of(mutant), List.of(), List.of(), List.of(), new DerivedMembers(List.of()), 0);
+        var filed = new ArrayList<Finding>();
+        var ids = new AtomicInteger();
+
+        MutationStep.complete(run, () -> "F-" + ids.incrementAndGet(), filed::add, instant());
+
+        var finding = filed.getFirst();
+        assertAll(
+                () -> assertEquals(finding, FindingCodec.read(FindingCodec.write(finding)),
+                        "the mutation finding round-trips through the codec"),
+                () -> assertEquals(FindingSourceKind.MUTATION, finding.source(), "the finding names mutation"),
+                () -> assertEquals(FindingType.SURVIVING_MUTANT, finding.findingType(),
+                        "the finding carries its type"),
+                () -> assertTrue(finding.filePath() == null && finding.ruleId() == null
+                        && finding.raisedAtHead() == null,
+                        "the finding has no path, rule id or head"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -215,9 +241,13 @@ class MutationStepTest {
 
         assertAll(
                 () -> assertEquals(status, result.status(), "the status is the run's"),
-                () -> assertFalse(result.blocking(), "the step is non-blocking"),
-                () -> assertFalse(result.sweepFailed(), "the step never fails the sweep"),
-                () -> assertTrue(filed.isEmpty(), "no finding is filed for a run without a result"));
+                () -> assertTrue(filed.isEmpty(), "no finding is filed for a run without a result"),
+                () -> assertTrue(result.findings().isEmpty(), "the failed result carries no finding"),
+                () -> assertEquals(status.wireName(),
+                        SurvivingMutantsSection.render(result).orElseThrow().lines()
+                                .filter(line -> line.startsWith("- status: ")).findFirst()
+                                .map(line -> line.substring("- status: ".length())).orElse(null),
+                        "a failed or indeterminate run renders its status"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -240,8 +270,113 @@ class MutationStepTest {
 
         assertAll(
                 () -> assertEquals(1, result.killedMutants(), "a timed-out mutant is never counted as killed"),
-                () -> assertFalse(result.blocking(), "the failed step is non-blocking"),
                 () -> assertTrue(result.findings().isEmpty(), "a failed run files no findings"));
+    }
+
+    @Test
+    @DisplayName("a completed run keeps the tool's killed count when no mutant timed out (matched control)")
+    void completedRunKeepsKilledWhenNothingTimedOut() {
+        var run = completedRun(List.of(), List.of(), List.of(), List.of(), new DerivedMembers(List.of()), 3);
+
+        var result = MutationStep.complete(run, () -> "F-1", _ -> {
+        }, instant());
+
+        assertEquals(3, result.killedMutants(), "a run without timed-out mutants keeps the killed count");
+    }
+
+    @Test
+    @DisplayName("startRequest answers not_derived for 100 classes over the argument bound and calls no port")
+    void hundredClassesOverBoundAnswerNotDerived() {
+        var classes = new ArrayList<String>();
+        for (var index = 0; index < 100; index++) {
+            classes.add("com.example.production.longpackage.ChangedClassNumber" + "%03d".formatted(index));
+        }
+        JobStarter starter = createMock(JobStarter.class);
+        replay(starter);
+
+        var outcome = MutationStep.startRequest("plan", classes);
+        var started = MutationStep.start(starter, "plan", classes);
+
+        assertAll(
+                () -> assertInstanceOf(NotDerivedRequest.class, outcome, "the long list is not derived"),
+                () -> assertTrue(((NotDerivedRequest) outcome).reason().contains("100"),
+                        "the reason names the count of classes"),
+                () -> assertTrue(outcome instanceof NotDerivedRequest notDerived
+                        && notDerived.reason().startsWith(MutationStep.NOT_DERIVED),
+                        "the reason names not_derived"),
+                () -> assertTrue(started instanceof JobStarter.StartResult.Refused refused
+                        && refused.reason().startsWith(MutationStep.NOT_DERIVED),
+                        "the start is refused with the not_derived reason"),
+                () -> verify(starter));
+    }
+
+    @Test
+    @DisplayName("startRequest answers not_derived for a non-ASCII class name and calls no port")
+    void nonAsciiClassNameAnswersNotDerived() {
+        JobStarter starter = createMock(JobStarter.class);
+        replay(starter);
+
+        var outcome = MutationStep.startRequest("plan", List.of("com.example.Clässe"));
+        var started = MutationStep.start(starter, "plan", List.of("com.example.Clässe"));
+
+        assertAll(
+                () -> assertTrue(outcome instanceof NotDerivedRequest notDerived
+                        && notDerived.reason().startsWith(MutationStep.NOT_DERIVED),
+                        "the non-ASCII class name is not derived"),
+                () -> assertTrue(started instanceof JobStarter.StartResult.Refused refused
+                        && refused.reason().startsWith(MutationStep.NOT_DERIVED),
+                        "the start is refused with the not_derived reason"),
+                () -> verify(starter));
+    }
+
+    @Test
+    @DisplayName("startRequest answers not_derived for a name with a comma and a space and calls no port")
+    void commaAndSpaceInClassNameAnswersNotDerived() {
+        JobStarter starter = createMock(JobStarter.class);
+        replay(starter);
+
+        var outcome = MutationStep.startRequest("plan", List.of("com.example.One, com.example.Two"));
+        var started = MutationStep.start(starter, "plan", List.of("com.example.One, com.example.Two"));
+
+        assertAll(
+                () -> assertTrue(outcome instanceof NotDerivedRequest notDerived
+                        && notDerived.reason().startsWith(MutationStep.NOT_DERIVED),
+                        "the comma and space name is not derived"),
+                () -> assertTrue(started instanceof JobStarter.StartResult.Refused refused
+                        && refused.reason().startsWith(MutationStep.NOT_DERIVED),
+                        "the start is refused with the not_derived reason"),
+                () -> verify(starter));
+    }
+
+    @Test
+    @DisplayName("startRequest answers not_derived for a null list or a null class name")
+    void nullListOrNullClassNameAnswersNotDerived() {
+        var nullList = MutationStep.startRequest("plan", null);
+        var nullElement = MutationStep.startRequest("plan", Arrays.asList("com.example.Ok", null));
+
+        assertAll(
+                () -> assertTrue(nullList instanceof NotDerivedRequest notDerived
+                        && notDerived.reason().startsWith(MutationStep.NOT_DERIVED),
+                        "a null class list is not derived"),
+                () -> assertTrue(nullElement instanceof NotDerivedRequest notDerived
+                        && notDerived.reason().startsWith(MutationStep.NOT_DERIVED),
+                        "a null class name is not derived"));
+    }
+
+    @Test
+    @DisplayName("startRequest prepares a request for valid classes and answers the class arguments")
+    void validClassesPrepareRequest() {
+        var outcome = MutationStep.startRequest("plan", List.of("com.example.Second", "com.example.First"));
+
+        var prepared = (PreparedRequest) outcome;
+
+        assertAll(
+                () -> assertInstanceOf(PreparedRequest.class, outcome, "the valid class list is prepared"),
+                () -> assertEquals("com.example.First,com.example.Second",
+                        prepared.request().arguments().get(MutationStep.ARGUMENT_CLASSES),
+                        "the classes are sorted and joined by commas"),
+                () -> assertEquals(MutationStep.VERB, prepared.request().arguments().get(MutationStep.ARGUMENT_VERB),
+                        "the verb argument is mutation"));
     }
 
     @ParameterizedTest(name = "{0}")

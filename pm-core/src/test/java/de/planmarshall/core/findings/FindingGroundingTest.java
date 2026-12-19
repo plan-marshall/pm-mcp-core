@@ -40,6 +40,7 @@ class FindingGroundingTest {
     private static Finding qgate(String head, String path, Integer line) {
         return CoreGenerators.findings().next().toBuilder()
                 .source(FindingSourceKind.QGATE)
+                .findingType(null)
                 .phase(FindingPhase.PHASE_5_EXECUTE)
                 .security(null)
                 .submittedSeverity(null)
@@ -62,7 +63,7 @@ class FindingGroundingTest {
     private static final class GeneratorsSecurity {
         static Security security(Security.Ingress ingress) {
             return new Security(ingress, Security.AttackerPosition.REMOTE_UNAUTHENTICATED,
-                    Security.PrivilegesRequired.NONE, Security.EvidenceLevel.REASONED, null);
+                    Security.PrivilegesRequired.NONE, Security.EvidenceLevel.REASONED, null, null);
         }
     }
 
@@ -208,6 +209,7 @@ class FindingGroundingTest {
     void nonModelSourceIsNotChecked() {
         var finding = CoreGenerators.findings().next().toBuilder()
                 .source(FindingSourceKind.ANALYSIS)
+                .findingType(null)
                 .provider("sonar")
                 .security(null)
                 .submittedSeverity(null)

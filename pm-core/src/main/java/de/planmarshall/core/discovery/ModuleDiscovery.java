@@ -24,6 +24,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -39,6 +40,7 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.build.IgnoredPathSource;
+import de.planmarshall.core.buildsystem.BuildSystemRecord;
 import de.planmarshall.core.buildsystem.BuildSystemRecords;
 import de.planmarshall.core.discovery.DocumentationScan.DocumentedModule;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
@@ -99,21 +101,52 @@ public final class ModuleDiscovery {
     private static final String DOCUMENTATION = "documentation";
     private static final String MARSHALL_PLUGIN = "marshall-plugin";
 
-    /** The build-system records of the shipped catalogue. */
-    private static final BuildSystemRecords RECORDS =
-            BuildSystemRecords.compiled();
+    /** The build-system records of the shipped catalogue and the descriptor names they attribute. */
+    private static final Catalog COMPILED_CATALOG = Catalog.of(BuildSystemRecords.compiled());
 
-    /** The descriptor file names the crawl reads, mapped to the build system each attributes, from the records. */
-    private static final Map<String, String> DESCRIPTORS = descriptorBuildSystems();
+    private record Catalog(BuildSystemRecords records, Map<String, String> descriptors) {
 
-    private static Map<String, String> descriptorBuildSystems() {
-        var descriptors = new LinkedHashMap<String, String>();
-        for (var buildSystem : RECORDS.records()) {
-            for (var classifyGlob : buildSystem.classifyGlobs()) {
-                descriptors.putIfAbsent(classifyGlob.glob(), buildSystem.buildSystemId());
+        private static Catalog of(BuildSystemRecords records) {
+            Objects.requireNonNull(records, "records");
+            var descriptors = new LinkedHashMap<String, String>();
+            for (var buildSystem : records.records()) {
+                if (!buildSystem.enabled()) {
+                    continue;
+                }
+                for (var classifyGlob : buildSystem.classifyGlobs()) {
+                    descriptors.putIfAbsent(classifyGlob.glob(), buildSystem.buildSystemId());
+                }
             }
+            return new Catalog(records, Map.copyOf(descriptors));
         }
-        return Map.copyOf(descriptors);
+
+        private boolean isDescriptor(String name) {
+            return descriptors.containsKey(name);
+        }
+
+        private String buildSystem(String descriptorName) {
+            return descriptors.getOrDefault(descriptorName, "none");
+        }
+
+        private List<String> descriptorNames(String buildSystem) {
+            return descriptors.entrySet().stream()
+                    .filter(entry -> entry.getValue().equals(buildSystem))
+                    .map(Map.Entry::getKey)
+                    .toList();
+        }
+
+        private String idForFamily(String family) {
+            return records.records().stream()
+                    .filter(buildSystem -> buildSystem.discovery().equals(family))
+                    .map(BuildSystemRecord::buildSystemId)
+                    .findFirst()
+                    .orElse(family);
+        }
+
+        private Optional<DiscoveryParsers.Parser> parserFor(String buildSystemId) {
+            return records.find(buildSystemId)
+                    .map(buildSystem -> COMPILED_PARSERS.require(buildSystem.discovery()));
+        }
     }
 
     /** The directories a crawl never descends into: version control and plan state. */
@@ -126,20 +159,10 @@ public final class ModuleDiscovery {
     private static final Set<String> FIXTURE_DIRECTORIES = Set.of("fixtures", "testdata");
 
     /**
-     * Discovers the modules of a project, with no ignored paths from a git source.
-     *
-     * @param roots       the workspace roots the project root must lie in
-     * @param projectRoot the project root as text, absolute or relative to the enrolled root
-     * @return the discovered snapshot, or the confinement refusal
-     */
-    public static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot) {
-        return discover(roots, projectRoot, List::of);
-    }
-
-    /**
-     * Discovers the modules of a project. The ignored paths are read once per crawl through the source; a path git
-     * ignores and does not track is not crawled, and where the paths cannot be read the crawl walks every path and
-     * records a diagnostic naming the cause.
+     * Discovers the modules of a project. The ignored paths are read once per crawl through the source, in
+     * repository-relative coordinates and rebased to the project root when that root is nested; a path git ignores and
+     * does not track is not crawled, and where the paths cannot be read — an I/O failure, an unchecked exception or a
+     * {@code null} result — the crawl walks every path and records a diagnostic naming the cause.
      *
      * @param roots        the workspace roots the project root must lie in
      * @param projectRoot  the project root as text, absolute or relative to the enrolled root
@@ -148,9 +171,21 @@ public final class ModuleDiscovery {
      */
     public static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot, IgnoredPathSource ignoredPaths) {
         Objects.requireNonNull(ignoredPaths, "ignoredPaths");
+        return discover(roots, projectRoot, ignoredPaths, COMPILED_CATALOG);
+    }
+
+    static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot, IgnoredPathSource ignoredPaths,
+            BuildSystemRecords records) {
+        Objects.requireNonNull(ignoredPaths, "ignoredPaths");
+        return discover(roots, projectRoot, ignoredPaths, Catalog.of(records));
+    }
+
+    private static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot, IgnoredPathSource ignoredPaths,
+            Catalog catalog) {
         var confinement = PathConfinement.confine(roots, projectRoot.toString());
         if (confinement instanceof ConfinementOutcome.Confined(var root)) {
-            return new DiscoveryOutcome.Discovered(crawl(root, ignoredPaths));
+            return new DiscoveryOutcome.Discovered(crawl(root, ignoredPaths, projectRelativePrefix(roots, root),
+                    catalog));
         }
         if (confinement instanceof ConfinementOutcome.Rejected rejected) {
             return new DiscoveryOutcome.Refused(projectRoot.toString(), rejected);
@@ -158,17 +193,40 @@ public final class ModuleDiscovery {
         throw new IllegalStateException("The confinement check answered neither outcome");
     }
 
-    private static ModuleDiscoverySnapshot crawl(Path root, IgnoredPathSource ignoredSource) {
+    private static String projectRelativePrefix(WorkspaceRoots roots, Path root) {
+        Path best = null;
+        var candidates = new ArrayList<Path>(roots.liveWorktrees());
+        candidates.add(roots.enrolledRoot());
+        for (var candidate : candidates) {
+            Path canonical;
+            try {
+                canonical = candidate.toRealPath();
+            } catch (IOException _) {
+                canonical = candidate.toAbsolutePath().normalize();
+            }
+            if (root.startsWith(canonical) && (best == null || canonical.getNameCount() > best.getNameCount())) {
+                best = canonical;
+            }
+        }
+        if (best == null) {
+            return "";
+        }
+        var relative = best.relativize(root).toString().replace('\\', '/');
+        return ".".equals(relative) ? "" : relative;
+    }
+
+    private static ModuleDiscoverySnapshot crawl(Path root, IgnoredPathSource ignoredSource, String projectPrefix,
+            Catalog catalog) {
         var diagnostics = new ArrayList<DiscoveryDiagnostic>();
         if (ThirdPartyTrees.contains(root, root)) {
             diagnostics.add(new DiscoveryDiagnostic(ROOT, "the project root is a third-party tree"));
             return new ModuleDiscoverySnapshot(digest(Map.of(), Set.of()), List.of(), diagnostics);
         }
-        var ignored = ignoredPaths(ignoredSource, diagnostics);
-        var descriptors = descriptors(root, ignored, diagnostics);
+        var ignored = ignoredPaths(ignoredSource, projectPrefix, diagnostics);
+        var descriptors = descriptors(root, ignored, diagnostics, catalog);
         var readable = readable(root, descriptors, diagnostics);
-        var reactor = reactorMembers(root, readable.contents(), descriptors, ignored, diagnostics);
-        var modulePaths = modulePaths(root, descriptors, readable, reactor, diagnostics);
+        var reactor = reactorMembers(root, readable.contents(), descriptors, ignored, diagnostics, catalog);
+        var modulePaths = modulePaths(root, descriptors, readable, reactor, diagnostics, catalog);
         var modules = new LinkedHashMap<String, Facts>();
         var treeDescriptors = new TreeMap<String, byte[]>();
         var refusedDescriptors = new TreeSet<String>();
@@ -178,8 +236,10 @@ public final class ModuleDiscovery {
             }
             var descriptor = descriptors.get(entry.getKey());
             treeDescriptors.put(entry.getKey(), entry.getValue());
-            parse(root, descriptor.file(), descriptor.path(), entry.getValue(), ignored, modules, diagnostics);
+            parse(root, descriptor.file(), descriptor.path(), entry.getValue(), ignored, modules, diagnostics,
+                    catalog);
         }
+        removeExcludedModuleEntries(root, descriptors, modulePaths, reactor, readable, modules, catalog);
         for (var descriptor : descriptors.values()) {
             if (!modulePaths.contains(descriptor.path()) || readable.contents().containsKey(descriptor.path())) {
                 continue;
@@ -188,28 +248,56 @@ public final class ModuleDiscovery {
             diagnostics.add(new DiscoveryDiagnostic(descriptor.path(),
                     "the descriptor is not a readable regular file inside the project root, or is larger than %d bytes"
                             .formatted(MAX_DESCRIPTOR_BYTES)));
-            fallback(root, descriptor.file().getParent(), modules, buildSystem(descriptor.name()), null, null);
+            fallback(root, descriptor.file().getParent(), modules, catalog.buildSystem(descriptor.name()), null, null);
         }
         documentation(root, ignored, modules, diagnostics);
         marshallPlugins(root, ignored, treeDescriptors, refusedDescriptors, modules, diagnostics);
         return new ModuleDiscoverySnapshot(digest(treeDescriptors, refusedDescriptors), values(modules), diagnostics);
     }
 
-    private static Set<String> ignoredPaths(IgnoredPathSource source, List<DiscoveryDiagnostic> diagnostics) {
+    @SuppressWarnings("java:S2583") // the external seam may return null; the diagnostic names it
+    private static Set<String> ignoredPaths(IgnoredPathSource source, String projectPrefix,
+            List<DiscoveryDiagnostic> diagnostics) {
         List<String> paths;
         try {
             paths = source.ignoredPaths();
-        } catch (IOException e) {
+            // An unchecked source failure becomes the unreadable diagnostic, as the seam documents.
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (IOException | RuntimeException e) {
             diagnostics.add(new DiscoveryDiagnostic(ROOT,
-                    "the ignored paths cannot be read: " + (e.getMessage() == null ? e.getClass().getSimpleName()
-                            : e.getMessage())));
+                    "the ignored paths cannot be read: " + failureText(e)));
+            return Set.of();
+        }
+        if (paths == null) {
+            diagnostics.add(new DiscoveryDiagnostic(ROOT,
+                    "the ignored paths cannot be read: the source returned null"));
             return Set.of();
         }
         var ignored = new LinkedHashSet<String>();
         for (var path : paths) {
-            normalizeIgnored(path).ifPresent(ignored::add);
+            normalizeIgnored(path).flatMap(normalized -> rebaseToProjectRoot(projectPrefix, normalized))
+                    .ifPresent(ignored::add);
         }
         return ignored;
+    }
+
+    private static String failureText(Throwable failure) {
+        return failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+    }
+
+    private static Optional<String> rebaseToProjectRoot(String projectPrefix, String path) {
+        if (projectPrefix.isEmpty()) {
+            return Optional.of(path);
+        }
+        if (path.equals(projectPrefix)) {
+            return Optional.empty();
+        }
+        var prefixWithSlash = projectPrefix + "/";
+        if (!path.startsWith(prefixWithSlash)) {
+            return Optional.empty();
+        }
+        var rebased = path.substring(prefixWithSlash.length());
+        return rebased.isEmpty() ? Optional.empty() : Optional.of(rebased);
     }
 
     private static Optional<String> normalizeIgnored(@Nullable String path) {
@@ -249,10 +337,10 @@ public final class ModuleDiscovery {
     }
 
     private static Map<String, Descriptor> descriptors(Path root, Set<String> ignored,
-            List<DiscoveryDiagnostic> diagnostics) {
+            List<DiscoveryDiagnostic> diagnostics, Catalog catalog) {
         List<Path> descriptorFiles;
         try {
-            descriptorFiles = descriptorFiles(root, ignored, diagnostics);
+            descriptorFiles = descriptorFiles(root, ignored, diagnostics, catalog);
         } catch (DescriptorParseException e) {
             diagnostics.add(new DiscoveryDiagnostic(ROOT, e.getMessage()));
             return Map.of();
@@ -289,14 +377,15 @@ public final class ModuleDiscovery {
     }
 
     private static Set<String> modulePaths(Path root, Map<String, Descriptor> descriptors, Readable readable,
-            Reactor reactor, List<DiscoveryDiagnostic> diagnostics) {
+            Reactor reactor, List<DiscoveryDiagnostic> diagnostics, Catalog catalog) {
         var paths = new TreeSet<String>();
         for (var descriptor : descriptors.values()) {
             if (readable.thirdParty().contains(descriptor.path())) {
                 continue;
             }
-            var buildSystem = buildSystem(descriptor.name());
-            var exclusion = exclusion(root, descriptor.file(), buildSystem, reactor, descriptors, readable);
+            var buildSystem = catalog.buildSystem(descriptor.name());
+            var exclusion = exclusion(root, descriptor.file(), buildSystem, reactor, descriptors, readable, catalog,
+                    new HashSet<>());
             if (exclusion.isEmpty()) {
                 paths.add(descriptor.path());
             } else {
@@ -315,6 +404,57 @@ public final class ModuleDiscovery {
         return paths;
     }
 
+    private static void removeExcludedModuleEntries(Path root, Map<String, Descriptor> descriptors,
+            Set<String> modulePaths, Reactor reactor, Readable readable, Map<String, Facts> modules, Catalog catalog) {
+        var eligibleDirectories = new HashSet<String>();
+        for (var path : modulePaths) {
+            eligibleDirectories.add(repositoryPath(root, descriptors.get(path).file().getParent()));
+        }
+        for (var descriptor : descriptors.values()) {
+            var directory = descriptor.file().getParent();
+            var directoryPath = repositoryPath(root, directory);
+            if (!modulePaths.contains(descriptor.path()) && !eligibleDirectories.contains(directoryPath)
+                    && !namedByEligibleReactor(root, directory, reactor, descriptors, readable, catalog)) {
+                modules.remove(directoryPath);
+            }
+        }
+        for (var modulePath : new ArrayList<>(modules.keySet())) {
+            if (eligibleDirectories.contains(modulePath)) {
+                continue;
+            }
+            var directory = ROOT.equals(modulePath) ? root : root.resolve(modulePath).normalize();
+            if (!namedByEligibleReactor(root, directory, reactor, descriptors, readable, catalog)) {
+                modules.remove(modulePath);
+            }
+        }
+    }
+
+    private static boolean namedByEligibleReactor(Path root, Path directory, Reactor reactor,
+            Map<String, Descriptor> descriptors, Readable readable, Catalog catalog) {
+        var directoryPath = repositoryPath(root, directory);
+        var reactorOnly = reactorOnlyTree(root, directory, descriptors, readable, reactor, catalog);
+        for (var entry : reactor.members().entrySet()) {
+            var namers = entry.getValue().getOrDefault(directoryPath, Set.of());
+            if (namers.isEmpty()) {
+                continue;
+            }
+            if (reactorOnly.isEmpty()) {
+                return true;
+            }
+            for (var reactorPath : namers) {
+                var namingReactor = descriptors.get(reactorPath);
+                if (namingReactor != null
+                        && reactorOnlyTree(root, namingReactor.file().getParent(), descriptors, readable, reactor,
+                                catalog).isEmpty()
+                        && isModuleDescriptor(root, namingReactor, entry.getKey(), reactor, descriptors, readable,
+                                catalog, new HashSet<>())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /**
      * The module set rule of the specification: a descriptor is a module when a reactor of its own build system names
      * it, or when no ancestor directory up to the project root holds a descriptor of the same build system. A
@@ -323,19 +463,36 @@ public final class ModuleDiscovery {
      *
      * @return the diagnostic message when the descriptor is excluded, empty when it is a module
      */
+    @SuppressWarnings("java:S107") // the exclusion recursion carries the crawl context and the visiting guard
     private static Optional<String> exclusion(Path root, Path descriptor, String buildSystem, Reactor reactor,
-            Map<String, Descriptor> descriptors, Readable readable) {
+            Map<String, Descriptor> descriptors, Readable readable, Catalog catalog, Set<String> visiting) {
         var directory = descriptor.getParent();
-        if (reactor.members().getOrDefault(buildSystem, Set.of()).contains(repositoryPath(root, directory))) {
+        var directoryPath = repositoryPath(root, directory);
+        var reactorOnly = reactorOnlyTree(root, directory, descriptors, readable, reactor, catalog);
+        var namers = reactor.namers(buildSystem, directoryPath);
+        if (!namers.isEmpty() && reactorOnly.isEmpty()) {
             return Optional.empty();
         }
-        var reactorOnly = reactorOnlyTree(root, directory, descriptors, readable, reactor);
+        if (!namers.isEmpty()) {
+            for (var reactorPath : namers) {
+                var namingReactor = descriptors.get(reactorPath);
+                if (namingReactor != null
+                        && reactorOnlyTree(root, namingReactor.file().getParent(), descriptors, readable, reactor,
+                                catalog).isEmpty()
+                        && isModuleDescriptor(root, namingReactor, buildSystem, reactor, descriptors, readable,
+                                catalog, visiting)) {
+                    return Optional.empty();
+                }
+            }
+            return Optional.of("the descriptor lies below %s and no reactor outside it names it"
+                    .formatted(reactorOnly.get()));
+        }
         if (reactorOnly.isPresent()) {
             return Optional.of("the descriptor lies below %s and no reactor names it".formatted(reactorOnly.get()));
         }
         for (var ancestor = directory.getParent(); ancestor != null && ancestor.startsWith(root);
              ancestor = ancestor.getParent()) {
-            if (holdsDescriptor(root, ancestor, buildSystem, reactor.unusable(), descriptors)) {
+            if (holdsDescriptor(root, ancestor, buildSystem, reactor.unusable(), descriptors, catalog)) {
                 return Optional.of("the descriptor is not a module: no reactor of its build system names it, and an "
                         + "ancestor directory holds a %s descriptor".formatted(buildSystem));
             }
@@ -343,32 +500,50 @@ public final class ModuleDiscovery {
         return Optional.empty();
     }
 
+    @SuppressWarnings("java:S107") // the descriptor recursion carries the crawl context and the visiting guard
+    private static boolean isModuleDescriptor(Path root, Descriptor descriptor, String buildSystem, Reactor reactor,
+            Map<String, Descriptor> descriptors, Readable readable, Catalog catalog, Set<String> visiting) {
+        if (!visiting.add(descriptor.path())) {
+            return false;
+        }
+        try {
+            return exclusion(root, descriptor.file(), buildSystem, reactor, descriptors, readable, catalog,
+                    visiting).isEmpty();
+        } finally {
+            visiting.remove(descriptor.path());
+        }
+    }
+
     private static Optional<String> reactorOnlyTree(Path root, Path directory,
-            Map<String, Descriptor> descriptors, Readable readable, Reactor reactor) {
+            Map<String, Descriptor> descriptors, Readable readable, Reactor reactor, Catalog catalog) {
         for (var segment : root.relativize(directory)) {
             var name = segment.toString();
-            if (BUILD_OUTPUT_DIRECTORIES.contains(name)) {
+            if (matchesIgnoreCase(BUILD_OUTPUT_DIRECTORIES, name)) {
                 return Optional.of("build output");
             }
-            if (FIXTURE_DIRECTORIES.contains(name)) {
+            if (matchesIgnoreCase(FIXTURE_DIRECTORIES, name)) {
                 return Optional.of("a fixture directory");
             }
         }
         for (var ancestor = directory.getParent(); ancestor != null && ancestor.startsWith(root);
              ancestor = ancestor.getParent()) {
-            if (isBelowPyprojectTestRoot(root, ancestor, directory, descriptors, readable, reactor)) {
+            if (isBelowPyprojectTestRoot(root, ancestor, directory, descriptors, readable, reactor, catalog)) {
                 return Optional.of("a test root");
             }
-            if (isBelowModuleTestRoot(root, ancestor, directory, reactor, descriptors)) {
+            if (isBelowModuleTestRoot(root, ancestor, directory, reactor, descriptors, catalog)) {
                 return Optional.of("a test root");
             }
         }
         return Optional.empty();
     }
 
+    private static boolean matchesIgnoreCase(Set<String> names, String candidate) {
+        return names.stream().anyMatch(name -> name.equalsIgnoreCase(candidate));
+    }
+
     private static boolean isBelowPyprojectTestRoot(Path root, Path moduleRoot, Path directory,
-            Map<String, Descriptor> descriptors, Readable readable, Reactor reactor) {
-        if (!isPyprojectModule(root, moduleRoot, descriptors, readable, reactor)) {
+            Map<String, Descriptor> descriptors, Readable readable, Reactor reactor, Catalog catalog) {
+        if (!isPyprojectModule(root, moduleRoot, descriptors, readable, reactor, catalog)) {
             return false;
         }
         var path = repositoryPath(root, moduleRoot.resolve(PYPROJECT));
@@ -387,8 +562,8 @@ public final class ModuleDiscovery {
     }
 
     private static boolean isPyprojectModule(Path root, Path moduleRoot, Map<String, Descriptor> descriptors,
-            Readable readable, Reactor reactor) {
-        if (reactor.members().getOrDefault("pyproject", Set.of()).contains(repositoryPath(root, moduleRoot))) {
+            Readable readable, Reactor reactor, Catalog catalog) {
+        if (reactor.names(catalog.idForFamily(PYPROJECT), repositoryPath(root, moduleRoot))) {
             return true;
         }
         var path = repositoryPath(root, moduleRoot.resolve(PYPROJECT));
@@ -423,28 +598,28 @@ public final class ModuleDiscovery {
     }
 
     private static boolean isBelowModuleTestRoot(Path root, Path moduleRoot, Path directory, Reactor reactor,
-            Map<String, Descriptor> descriptors) {
-        if (!isModuleRoot(root, moduleRoot, MAVEN, reactor, descriptors)
-                && !isModuleRoot(root, moduleRoot, GRADLE, reactor, descriptors)) {
+            Map<String, Descriptor> descriptors, Catalog catalog) {
+        if (!isModuleRoot(root, moduleRoot, catalog.idForFamily(MAVEN), reactor, descriptors, catalog)
+                && !isModuleRoot(root, moduleRoot, catalog.idForFamily(GRADLE), reactor, descriptors, catalog)) {
             return false;
         }
         var segments = moduleRoot.relativize(directory);
         return segments.getNameCount() >= 2
-                && "src".equals(segments.getName(0).toString())
-                && segments.getName(1).toString().startsWith("test");
+                && "src".equalsIgnoreCase(segments.getName(0).toString())
+                && segments.getName(1).toString().regionMatches(true, 0, "test", 0, 4);
     }
 
     private static boolean isModuleRoot(Path root, Path moduleRoot, String buildSystem, Reactor reactor,
-            Map<String, Descriptor> descriptors) {
-        if (reactor.members().getOrDefault(buildSystem, Set.of()).contains(repositoryPath(root, moduleRoot))) {
+            Map<String, Descriptor> descriptors, Catalog catalog) {
+        if (reactor.names(buildSystem, repositoryPath(root, moduleRoot))) {
             return true;
         }
-        if (!holdsDescriptor(root, moduleRoot, buildSystem, reactor.unusable(), descriptors)) {
+        if (!holdsDescriptor(root, moduleRoot, buildSystem, reactor.unusable(), descriptors, catalog)) {
             return false;
         }
         for (var ancestor = moduleRoot.getParent(); ancestor != null && ancestor.startsWith(root);
              ancestor = ancestor.getParent()) {
-            if (holdsDescriptor(root, ancestor, buildSystem, reactor.unusable(), descriptors)) {
+            if (holdsDescriptor(root, ancestor, buildSystem, reactor.unusable(), descriptors, catalog)) {
                 return false;
             }
         }
@@ -452,8 +627,8 @@ public final class ModuleDiscovery {
     }
 
     private static boolean holdsDescriptor(Path root, Path directory, String buildSystem, Set<String> unusable,
-            Map<String, Descriptor> descriptors) {
-        for (var name : descriptorNames(buildSystem)) {
+            Map<String, Descriptor> descriptors, Catalog catalog) {
+        for (var name : catalog.descriptorNames(buildSystem)) {
             var relative = repositoryPath(root, directory.resolve(name));
             if (descriptors.containsKey(relative) && !unusable.contains(relative)) {
                 return true;
@@ -462,25 +637,19 @@ public final class ModuleDiscovery {
         return false;
     }
 
-    private static List<String> descriptorNames(String buildSystem) {
-        return DESCRIPTORS.entrySet().stream()
-                .filter(entry -> entry.getValue().equals(buildSystem))
-                .map(Map.Entry::getKey)
-                .toList();
-    }
-
     private static Reactor reactorMembers(Path root, Map<String, byte[]> readable, Map<String, Descriptor> descriptors,
-            Set<String> ignored, List<DiscoveryDiagnostic> diagnostics) {
-        var members = new TreeMap<String, Set<String>>();
+            Set<String> ignored, List<DiscoveryDiagnostic> diagnostics, Catalog catalog) {
+        var members = new TreeMap<String, Map<String, Set<String>>>();
         var unusable = new TreeSet<String>(descriptors.keySet());
         unusable.removeAll(readable.keySet());
         var failures = new TreeMap<String, String>();
         for (var entry : readable.entrySet()) {
             var descriptor = descriptors.get(entry.getKey());
+            var buildSystemId = catalog.buildSystem(descriptor.name());
             try {
-                parserFor(buildSystem(descriptor.name()))
-                        .ifPresent(parser -> parser.reactorMembers(root, descriptor, entry.getValue(), members,
-                                descriptors.values(), diagnostics, ignored));
+                catalog.parserFor(buildSystemId)
+                        .ifPresent(parser -> parser.reactorMembers(buildSystemId, root, descriptor, entry.getValue(),
+                                members, descriptors.values(), diagnostics, ignored));
             } catch (DescriptorParseException e) {
                 // The parse failure is reported at the descriptor's own turn; a malformed reactor names no module,
                 // so its subtree is decided by the independent-roots leg and its modules are still discovered.
@@ -504,8 +673,10 @@ public final class ModuleDiscovery {
         return admissible;
     }
 
-    static void addMember(Path root, Map<String, Set<String>> members, String buildSystem, Path directory) {
-        members.computeIfAbsent(buildSystem, key -> new TreeSet<>()).add(repositoryPath(root, directory));
+    static void addMember(Path root, Map<String, Map<String, Set<String>>> members, String buildSystem,
+            Path directory, String reactorPath) {
+        members.computeIfAbsent(buildSystem, key -> new TreeMap<>())
+                .computeIfAbsent(repositoryPath(root, directory), key -> new TreeSet<>()).add(reactorPath);
     }
 
     /**
@@ -581,23 +752,22 @@ public final class ModuleDiscovery {
         return patternIndex == pattern.length();
     }
 
+    @SuppressWarnings("java:S107") // the per-descriptor parse carries the crawl's shared read accumulators
     private static void parse(Path root, Path descriptor, String path, byte[] content, Set<String> ignored,
-            Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics) {
+            Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics, Catalog catalog) {
         var name = descriptor.getFileName().toString();
-        var parser = parserFor(buildSystem(name));
+        var buildSystemId = catalog.buildSystem(name);
+        var parser = catalog.parserFor(buildSystemId);
         if (parser.isEmpty()) {
+            fallback(root, descriptor.getParent(), modules, buildSystemId, path, content);
             return;
         }
         try {
-            parser.get().parseModule(root, descriptor, path, content, modules, ignored);
+            parser.get().parseModule(buildSystemId, root, descriptor, path, content, modules, ignored);
         } catch (DescriptorParseException e) {
             diagnostics.add(new DiscoveryDiagnostic(path, e.getMessage()));
-            fallback(root, descriptor.getParent(), modules, buildSystem(name), path, content);
+            fallback(root, descriptor.getParent(), modules, buildSystemId, path, content);
         }
-    }
-
-    private static Optional<DiscoveryParsers.Parser> parserFor(String buildSystemId) {
-        return RECORDS.find(buildSystemId).map(buildSystem -> COMPILED_PARSERS.require(buildSystem.discovery()));
     }
 
     private static void documentation(Path root, Set<String> ignored, Map<String, Facts> modules,
@@ -688,7 +858,8 @@ public final class ModuleDiscovery {
                 .build());
     }
 
-    private static List<Path> descriptorFiles(Path root, Set<String> ignored, List<DiscoveryDiagnostic> diagnostics) {
+    private static List<Path> descriptorFiles(Path root, Set<String> ignored, List<DiscoveryDiagnostic> diagnostics,
+            Catalog catalog) {
         var files = new ArrayList<Path>();
         try {
             Files.walkFileTree(root, new SimpleFileVisitor<>() {
@@ -700,8 +871,9 @@ public final class ModuleDiscovery {
 
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
-                    if (!ignored.contains(repositoryPath(root, file))
-                            && (attributes.isRegularFile() || Files.isSymbolicLink(file)) && isDescriptor(file)) {
+                    if ((attributes.isRegularFile() || Files.isSymbolicLink(file))
+                            && catalog.isDescriptor(file.getFileName().toString())
+                            && !ignored.contains(repositoryPath(root, file))) {
                         files.add(file);
                     }
                     return FileVisitResult.CONTINUE;
@@ -743,14 +915,6 @@ public final class ModuleDiscovery {
         var name = directory.getFileName();
         return name == null || SKIPPED_DIRECTORIES.contains(name.toString())
                 || ThirdPartyTrees.contains(root, directory);
-    }
-
-    private static boolean isDescriptor(Path path) {
-        return DESCRIPTORS.containsKey(path.getFileName().toString());
-    }
-
-    private static String buildSystem(String descriptorName) {
-        return DESCRIPTORS.getOrDefault(descriptorName, "none");
     }
 
     private static void fallback(Path root, Path directory, Map<String, Facts> modules, String buildSystem,
@@ -980,7 +1144,16 @@ public final class ModuleDiscovery {
     }
 
     /** The reactor membership of a crawl, the descriptors whose reactor role could not be read, and their messages. */
-    private record Reactor(Map<String, Set<String>> members, Set<String> unusable, Map<String, String> failures) {
+    private record Reactor(Map<String, Map<String, Set<String>>> members, Set<String> unusable,
+    Map<String, String> failures) {
+
+        boolean names(String buildSystem, String memberPath) {
+            return members.getOrDefault(buildSystem, Map.of()).containsKey(memberPath);
+        }
+
+        Set<String> namers(String buildSystem, String memberPath) {
+            return members.getOrDefault(buildSystem, Map.of()).getOrDefault(memberPath, Set.of());
+        }
     }
 
     /** The descriptors a confined read accepted, and those refused as third-party content by their target. */

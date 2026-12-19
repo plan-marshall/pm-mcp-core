@@ -16,6 +16,7 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -40,6 +41,7 @@ import de.planmarshall.workflow.sanity.SanityRun.FileAdditions;
 import de.planmarshall.workflow.sanity.SanityRun.GitInput;
 import de.planmarshall.workflow.sanity.SanityRun.Input;
 import de.planmarshall.workflow.sanity.SanityRun.LedgerInput;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -102,7 +104,8 @@ class AddedLinesStepTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"smile \uD83D\uDE00\uFE0F", "family \uD83D\uDC68\u200D\uD83D\uDC69",
-            "heart \u2764\uFE0F\u200D\uD83D\uDD25", "String s = \"\\u200B\";", "ordinary text with tab\tkept",
+            "heart \u2764\uFE0F\u200D\uD83D\uDD25", "copyright \u00A9\uFE0F", "registered \u00AE\uFE0F",
+            "keycap 1\uFE0F\u20E3", "String s = \"\\u200B\";", "ordinary text with tab\tkept",
             "text with \u00E4\u00F6\u00FC"})
     @DisplayName("matched hidden-character negative controls are no item")
     void hiddenCharacterNegativeControls(String line) {
@@ -152,6 +155,19 @@ class AddedLinesStepTest {
                         "the byte-order mark at offset zero is exempt"),
                 () -> assertEquals(SanityStepResult.State.ITEMS, laterLine.state(),
                         "the byte-order mark on a later line is an item"));
+    }
+
+    @Test
+    @DisplayName("the lone zero-width joiner between two digits is not an emoji sequence and is an item")
+    void joinerBetweenDigitsIsAnItem() {
+        var path = "src/" + WorkflowGenerators.identifiers(3, 10).next()
+                + ".java";
+        var result = new AddedLinesStep().run(input(files(path, "1\u200D2"), false, null, List.of()));
+
+        assertAll("A digit is no emoji base",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(),
+                        "the joiner between digits is an item"),
+                () -> assertEquals(1, result.items().size(), "the joiner gives one hidden item"));
     }
 
     @Test
@@ -245,6 +261,38 @@ class AddedLinesStepTest {
                         "the item key never carries the value"),
                 () -> assertFalse(result.items().getFirst().evidence().contains(token),
                         "the item evidence never carries the value"));
+    }
+
+    @Test
+    @DisplayName("a credential item key is stable across a rebased commit and holds no line digest")
+    void credentialKeyStableAcrossRebase() {
+        var path = "src/" + WorkflowGenerators.identifiers(3, 10).next()
+                + ".env";
+        var line = Generators.integers(1, 500).next();
+        var token = "ghp_" + "B".repeat(36);
+        var first = new AddedLinesStep().run(input(new GitInput(List.of(), List.of(new CommitAdditions(
+                        "7777777777777777777777777777777777777777", List.of(new FileAdditions(path,
+                                List.of(new AddedLine(line, "TOKEN=" + token)))), "add")), null),
+                false, null, List.of()));
+        var rebased = new AddedLinesStep().run(input(new GitInput(List.of(), List.of(new CommitAdditions(
+                        "8888888888888888888888888888888888888888", List.of(new FileAdditions(path,
+                                List.of(new AddedLine(line, "TOKEN=" + token)))), "add rebased")), null),
+                false, null, List.of()));
+        var changed = new AddedLinesStep().run(input(new GitInput(List.of(), List.of(new CommitAdditions(
+                        "9999999999999999999999999999999999999999", List.of(new FileAdditions(path,
+                                List.of(new AddedLine(line, "API_KEY=" + token)))), "add changed")), null),
+                false, null, List.of()));
+        var generatedDigest = SanityRun.digest("TOKEN=" + token);
+
+        assertAll("The credential key is rebase-stable and carries no line digest",
+                () -> assertEquals(first.items().getFirst().key(), rebased.items().getFirst().key(),
+                        "the key is equal across a rebase that changes the commit id"),
+                () -> assertNotEquals(first.items().getFirst().key(), changed.items().getFirst().key(),
+                        "a changed line gives a changed key"),
+                () -> assertFalse(first.items().getFirst().key().contains("7777777777777777777777777777777777777777"),
+                        "the key carries no commit id"),
+                () -> assertFalse(first.items().getFirst().key().contains(generatedDigest),
+                        "the key carries no digest of the credential-bearing line"));
     }
 
     @Test

@@ -35,6 +35,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-e2e`)
 |none
 
+|The server-template catalogue in the assembly
+|PLAN-KIT-01 (Standing Constraints; ADR `core-catalogue/004`)
+|The shipped server-template records' content of the assembly's build test and the native-image registration of `catalogues/server-templates.json` in `pm-mcpd`; the registration of the catalogue's digest in `config_hash` and its entry in `EffectiveConfiguration.catalogues` have no production caller for any catalogue (closure Open Defect M2) and this plan adds no caller.
+|`plan-marshall-mcp` (`pm-mcp-server`, `pm-e2e`)
+|none
+
 |The local-config integrations membership check
 |PLAN-CL-93 (deliverable 3, review finding)
 |Wiring `ProviderCatalogue.checkIntegrations` into the local-config read path: `pm-core`'s `ConfigFileReader` cannot depend on `pm-runtime`, so the assembly's local-config read must reject an `integrations` key naming no effective provider record with `unknown_catalogue_record` (the helper is in `pm-runtime`).
@@ -474,10 +480,46 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`remediation-units`
 
 |The prune and the step order
-|staged `PLAN-CL-52` (finalize-prune-and-step-order)
+|PLAN-CL-52 (finalize-prune-and-step-order, deliverable 3)
 |The canonical PIT template of the Java build extension, the step's unit text and the `review-code` unit text; the mapping of a request's arguments into the verified job's target by the assembly's `PrimitiveJobs`; the descriptor of `default:land-files` in the default roster and the unit text of `finalize.land-files`, on which the index row of `finalize-prune-and-land-files` ends `blocked`.
 |`plan-marshall-mcp` (`default-units-and-drift-tests`)
 |`finalize-prune-and-land-files`
+
+|The mutation step's changed-member derivation
+|PLAN-CL-96 (deliverable 3), wiring of PLAN-CL-52 deliverable 3
+|The derivation of the changed members (`ChangedMember` of `MutationStep`) from the document symbols of `pm_lsp` and the plan's diff against `base_ref`; the framework-free value types exist in `pm-workflow`, the derivation is built nowhere.
+|`plan-marshall-mcp`
+|`phase-sub-workflows`
+
+|The mutation step's result parser
+|PLAN-CL-96 (deliverable 3), wiring of PLAN-CL-52 deliverable 3
+|The parser of the mutation tool's output into `MutationRun` (`survivingMutants`, `timedOutMutants`, `methodRuns`, `exclusions`, `changedMembers`, `killedMutants`); the parser must report `killedMutants` as the tool's killed figure including every timed-out mutant the tool counts as killed (the PIT convention), because `MutationStep` subtracts the timed-out list from it.
+|`plan-marshall-mcp`
+|`phase-sub-workflows`
+
+|The mutation step's findings binding
+|PLAN-CL-96 (deliverable 3), wiring of PLAN-CL-52 deliverable 3
+|The binding of `MutationStep.FindingFiler` to `FindingLedger.append(ScopeTransaction, Finding, Instant)` of `core.store`, allocating finding ids through the scope's counter inside the caller's transaction.
+|`plan-marshall-mcp`
+|`phase-sub-workflows`
+
+|The undo of the sanity check's team-file read
+|PLAN-CL-96 (deliverable 5), naming what PLAN-CL-57 left as a label
+|The lifecycle-refusing consumer of a `Refused` reading of `SanityTeamFiles` (the label `refuse_lifecycle` is metadata of the kind alone) and the configuration-file-kind population of the two sanity kinds; the readers, schemas and writers are in `pm-core`.
+|`plan-marshall-mcp`
+|`phase-sub-workflows`
+
+|The fix-proof task of the sanity check
+|PLAN-CL-96 (deliverable 5), naming what PLAN-CL-57 left as constants
+|The assembly's `sanity.fix` task creation for the `fix_red_missing` items: a task of the writer role that runs first and commits nothing; the two constants `TASK_ORDER` and `COMMITS_NOTHING` were removed from `FixProofStep` until the task consumes them.
+|`plan-marshall-mcp` (`default-units-and-drift-tests`)
+|`phase-sub-workflows`
+
+|The mutation step's caller
+|PLAN-CL-96 (deliverable 3), wiring of PLAN-CL-52 deliverable 3
+|The workflow unit that calls `MutationStep.decide`, `MutationStep.start` and `MutationStep.complete` in the Phase 6 sweep and passes the findings to the ledger binding; the unit text and its route are `plan-marshall-mcp`'s.
+|`plan-marshall-mcp` (`default-units-and-drift-tests`)
+|`phase-sub-workflows`
 
 |The commit boundary's site
 |staged `PLAN-CL-53` (commit-boundary-protected-paths)
@@ -777,7 +819,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The confinement outcome recompile
 |landed `PLAN-AR-20` (documentation-verbs-third-leftovers)
-|The recompile of `plan-marshall-mcp` against `ConfinementOutcome.Reason.PROBE_DENIED` appended last (ordinals are not part of the contract) and the updated documentation-verb behavior.
+|The recompile of `plan-marshall-mcp` against `ConfinementOutcome.Reason.PROBE_DENIED` and the updated documentation-verb behavior; nothing in this repository relies on the enum ordinal (no `.ordinal()` or `switch` over the reasons), so the recompile is a courtesy as far as this repository can establish (the assembly's own switch, if any, is outside this tree).
 |`plan-marshall-mcp`
 |none
 
@@ -1111,15 +1153,27 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |none
 
-|The native-image registration and `pm-e2e` load of the build-system and language-server catalogues, and the discovery job wiring
+|The `pm-e2e` load of the build-system and language-server catalogues, and the discovery job wiring
 |PLAN-AR-15 deliverables 2, 5 and 6 (package `catalogue-records`; `PM-WATCH-EXT-49`)
-|The native-image registration of `catalogues/build-systems.json` and `catalogues/language-servers.json`, the `pm-e2e` load of both, and the assembly discovery job wiring that calls the module discovery crawl and writes its facts; the registration of `catalogues/review-bots.json` is already in `pm-core`.
+|The `pm-e2e` load of both catalogues, and the assembly discovery job wiring that calls the module discovery crawl and writes its facts; the registration of `catalogues/review-bots.json` is already in `pm-core`. The native-image registration of `catalogues/build-systems.json` and `catalogues/language-servers.json` travels with its module (PLAN-AR-22 deliverable 1(d)); the native build of `pm-mcpd` in `plan-marshall-mcp` against the deployed `SNAPSHOT` is the verification owed outside.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
 |The ignored-path source, CLI variant and real-repository discovery check
 |PLAN-AR-15 deliverable 6 (package `catalogue-records`; `PM-WATCH-EXT-49`)
 |The assembly's `IgnoredPathSource` over `git.status` with ignored paths once per crawl (rebased to the project root for a nested project), the CLI variant's `git status --porcelain --ignored`, and the real-repository ignored-descriptor check.
+|`plan-marshall-mcp`
+|none
+
+|The repository-wide test-module override writer
+|PLAN-AR-18 deliverable 2(b) (package `domain-extensions-and-architecture`; ADR `core-discovery/011`)
+|The writer of the enrichment file (`enrich` role) must be able to write the optional boolean `repository_wide_test_module` member beside `module_path` and `responsibility`; the Java reader validates it and applies it in either direction.
+|`plan-marshall-mcp`
+|none
+
+|The `IgnoredPathSource` adapter and its compile-level `IOException`
+|PLAN-AR-18 deliverable 6(b), 6(d) (package `domain-extensions-and-architecture`; `PM-WATCH-EXT-49`)
+|The assembly's `IgnoredPathSource` over `git.status` lists repository-relative ignored paths (the discovery crawl now rebases them to a nested project root and drops paths outside it), and `ignoredPaths()` declares `IOException`, a compile-level change for the adapter; the production `of`/`unreadable` factories are removed.
 |`plan-marshall-mcp`
 |none
 
@@ -1146,6 +1200,30 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The assembly wires `OwnWordsInterpretation`, `ReadBack`, `DecisionConfirmation`, `NoneFitsAndLater`, `WaiverRequestAnswer` and `DecisionScopes` from the states the state catalogue names; they are pure engine logic with no production caller in this repository.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |`decision-engine`
+
+|The filing caller of `SecurityCalibration.calibrate`
+|PLAN-CL-58 deliverable 1 and PLAN-CL-96 deliverable 6(a)
+|The assembly's filing route calls `SecurityCalibration.calibrate` with the finding's security facts (including `reproduced_test` and the cited job's failed tests) and the build jobs of the plan's run, so the calibrated severity and evidence level are written at filing; nothing in this repository calls it.
+|`plan-marshall-mcp` (the findings filing route)
+|none
+
+|The round-record writer that feeds `SecurityGuardRemoved` and `SecurityHistory`
+|staged `PLAN-CL-41` (deliverable 5), read by PLAN-CL-58 deliverable 3/4 and PLAN-CL-96 deliverable 6(b), (c)
+|The per-round record of the archived plan's machine store: each round's carried finding ids and the fix commit of the round that fixed them. `SecurityHistory.fixCommits` takes the highest round that carried a finding and `SecurityGuardRemoved` matches its fix commit; until the writer lands, no round record reaches `ArchivedFindingsStoreReader`, the removed-guard check files nothing and the history states the commit unknown.
+|`plan-marshall-mcp` (`remediation-units`)
+|`remediation-units`
+
+|The blame adapter that maps `BINARY_FILE`
+|PLAN-CL-58 deliverable 4 and PLAN-CL-96 deliverable 6(b)
+|The `BlamePort` adapter over `PLAN-PV-01` D4's `git.blame` in the assembly; it maps a binary-file answer to `BlameRead.Unreadable`, never to an empty `BlameRead.Lines`, because an empty or partial blame leaves the removed-guard candidate reported unreadable instead of unchanged.
+|`plan-marshall-mcp` (the git-blame adapter)
+|none
+
+|The `DefaultTemplates` port change
+|PLAN-AR-22 deliverable 4(a)
+|The assembly's `VerifyNotResolvePipeline` construction over the changed `DefaultTemplates` port, which now returns `Optional<DefaultTemplates.DefaultTemplate>` carrying the template and its `release` or `machine` level; `RecordDefaultTemplates` takes the level for a machine-level record set.
+|`plan-marshall-mcp` (the assembly, job start)
+|none
 |===
 
 == To `pm-mcp-clients`

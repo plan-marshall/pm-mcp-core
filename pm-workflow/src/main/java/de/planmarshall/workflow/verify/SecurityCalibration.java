@@ -271,7 +271,8 @@ public class SecurityCalibration {
         }
         var ref = evidence.ref();
         var reproduced = planBuildJobs.stream()
-                .anyMatch(job -> job.jobId().equals(ref) && !job.failedTests().isEmpty());
+                .anyMatch(job -> job.jobId().equals(ref)
+                        && job.failedTests().contains(finding.security().reproducedTest()));
         return reproduced ? Finding.Security.EvidenceLevel.TEST_REPRODUCED : Finding.Security.EvidenceLevel.REASONED;
     }
 
@@ -282,6 +283,8 @@ public class SecurityCalibration {
                 .attackerPosition(security.attackerPosition())
                 .privilegesRequired(security.privilegesRequired())
                 .evidenceLevel(level)
+                .reproducedTest(level == Finding.Security.EvidenceLevel.TEST_REPRODUCED
+                        ? security.reproducedTest() : null)
                 .capRule(capRule)
                 .build();
     }

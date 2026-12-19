@@ -11,6 +11,7 @@ package de.planmarshall.workflow.finalize;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -18,6 +19,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -46,8 +49,13 @@ class SurvivingMutantsSectionTest {
 
     private static Result result(List<SurvivingMutant> survivors, List<NotMutated> notMutated,
             String notDerivedReason) {
+        return result(RunStatus.COMPLETED, survivors, notMutated, notDerivedReason);
+    }
+
+    private static Result result(RunStatus status, List<SurvivingMutant> survivors, List<NotMutated> notMutated,
+            String notDerivedReason) {
         return Result.builder()
-                .status(RunStatus.COMPLETED)
+                .status(status)
                 .survivingMutants(survivors)
                 .notMutated(notMutated)
                 .killedMutants(0)
@@ -78,10 +86,26 @@ class SurvivingMutantsSectionTest {
     }
 
     @Test
-    @DisplayName("omits the section when there is no surviving mutant and no not-mutated entry")
+    @DisplayName("omits the section when a completed run has no surviving mutant and no not-mutated entry")
     void omittedWhenNone() {
         assertTrue(SurvivingMutantsSection.render(result(List.of(), List.of(), null)).isEmpty(),
                 "the section is omitted when there is nothing to state");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = RunStatus.class, names = {"FAILED", "INDETERMINATE"})
+    @DisplayName("a failed or indeterminate run renders its status and never a clean empty section")
+    void failedOrIndeterminateRendersStatus(RunStatus status) {
+        var section = SurvivingMutantsSection.render(result(status, List.of(), List.of(), null));
+
+        assertAll(
+                () -> assertTrue(section.isPresent(), "a failed or indeterminate run is rendered"),
+                () -> assertTrue(section.orElseThrow().startsWith(SurvivingMutantsSection.HEADING),
+                        "the section starts with its heading"),
+                () -> assertTrue(section.orElseThrow().contains("- status: " + status.wireName()),
+                        "the section names the run's status"),
+                () -> assertFalse(section.orElseThrow().contains("- surviving:"),
+                        "a failed run is never shown as surviving mutants"));
     }
 
     @Test

@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -32,11 +33,12 @@ import de.planmarshall.workflow.sanity.SanityRun.FileAdditions;
 import de.planmarshall.workflow.sanity.SanityRun.GitInput;
 import de.planmarshall.workflow.sanity.SanityRun.Input;
 import de.planmarshall.workflow.sanity.SanityRun.LedgerInput;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The {@code markers} step (Phase Workflows § Sanity Check, Steps, {@code markers}): every marker literal of the
- * specification is found on an added line, an accepted marker kind is no item, and the four call markers refuse the
- * negative controls {@code exit(} and {@code benefit(}.
+ * specification is found on an added line, an accepted marker kind is no item, and the call and skip markers refuse the
+ * negative controls {@code exit(}, {@code benefit(} and overlapping dotted skip calls.
  */
 @EnableGeneratorController
 @DisplayName("The markers sanity-check step")
@@ -183,6 +185,19 @@ class MarkersStepTest {
 
         assertEquals(first.items().getFirst().key(), shifted.items().getFirst().key(),
                 "the marker key is stable across a line shift");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"pytest.skip()", "unittest.skip('x')"})
+    @DisplayName("a dotted skip call raises one item and no overlapping test.skip item")
+    void dottedSkipCallRaisesOneItem(String call) {
+        var path = "src/"
+                + WorkflowGenerators.identifiers(3, 10).next() + ".java";
+        var result = new MarkersStep().run(input(path, "    " + call, SanityTeamFiles.Markers.empty()));
+
+        assertAll("A dotted skip call gives one item",
+                () -> assertEquals(SanityStepResult.State.ITEMS, result.state(), "the skip call is an item"),
+                () -> assertEquals(1, result.items().size(), "exactly one item per occurrence"));
     }
 
     @Test

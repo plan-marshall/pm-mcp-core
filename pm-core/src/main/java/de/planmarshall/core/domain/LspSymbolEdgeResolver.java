@@ -32,6 +32,11 @@ public final class LspSymbolEdgeResolver implements EdgeDerivationAxis {
     }
 
     @Override
+    public boolean mayDeriveEdgesFor(DiscoveredModuleFacts module) {
+        return false;
+    }
+
+    @Override
     public ResolverExecutionResult deriveEdges(WorkspaceDiscoveryContext context) {
         Objects.requireNonNull(context, "context");
         return ResolverSupport.notRun(RESOLVER_ID, NonRunReason.ABSENT, NOT_IMPLEMENTED_REASON);

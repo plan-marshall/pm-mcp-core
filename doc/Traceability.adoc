@@ -1174,7 +1174,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/SanityTeamFilesTest.jav
 Documentation: link:../pm-workflow/doc/developer/workflow-sanity.adoc[Sanity Check Developer Guide],
 link:../pm-workflow/doc/developer/workflow-finalize.adoc[Finalize Pipeline Developer Guide],
 link:../pm-core/doc/developer/core-store.adoc#_the_sanity_team_files[Scope Stores Developer Guide § The Sanity Team Files],
-link:../pm-workflow/doc/adr/workflow-finalize/006-a-sanity-step-reads-only-values.adoc[ADR workflow-finalize/006],
+link:../pm-workflow/doc/adr/workflow-finalize/013-a-sanity-step-reads-only-values.adoc[ADR workflow-finalize/013],
 link:../pm-core/doc/adr/core-store/125-the-sanity-team-files.adoc[ADR core-store/125]
 
 Implementation (PLAN-CL-54's share of PM-WF-13: the deterministic verdict-currency algorithm over a build-neutrality
@@ -2403,12 +2403,15 @@ to the shipped default with no landing call stays unpinned until the merge has a
 variant the composition bound from a recorded signal; the tripwire of PLAN-V2-288 fails when a production caller appears
 in this module (`PlanInstanceComposer`, ADR workflow-plan/021 as amended 2026-12-10); the realized footprint the event `realized` reads and the later carrying
 events carry, absent where it could not be read and masked at `start`, `outline`, `plan` and `replan`, with the request
-refusing a carrying event that supplies none or another one; the rule `no-production-delta` of revision 6, which prunes `default:mutation` with reason `no_production_delta` for a
-realized footprint made only of known non-production paths (paths under test trees and with the listed test suffixes,
-the build files `pom.xml`, `package.json`, `pyproject.toml`, `Dockerfile` and `Containerfile`, document files and
-YAML/JSON/TOML/XML/properties configuration files), while a supported source file, a Gradle or Kotlin build script or
+refusing a carrying event that supplies none or another one; the rule `no-production-delta` of revision 7, which prunes `default:mutation` with reason `no_production_delta` for a
+realized footprint made only of known non-production paths (paths under `src/test`-style test trees and `__tests__`,
+with the listed JS/TS/Python test-suffix conventions, document files and YAML/properties configuration files), while a
+supported source file, a build file (`pom.xml`, `package.json`, `pyproject.toml`, `Dockerfile`, `Containerfile`), a
+JSON/TOML/XML file, a Gradle or Kotlin build script, a production test-named path or
 an unknown suffix keeps the
-step, expressed by the `**` glob and the `except` list of `CompositionRule.Disjoint` (ADR workflow-plan/034);
+step, expressed by the `**` glob (compiled with `Pattern.DOTALL`, so a non-exempt path with a line terminator matches
+and blocks the prune) and the `except` list of `CompositionRule.Disjoint` (ADR workflow-plan/034; build files and
+line-terminator paths keep the step only when no exception matches them);
 the reading and writing of the plan's own values,
 `overrides.json`, under the
 plan's transaction and revision rule. Not implemented yet: the writing of the project's and the machine's other axis-level documents and the operator's acts that set them, the `phase-6-finalize` and landing-variant units of the assembly (the composition is delivered as an algorithm, proved over the fixtures), and the qualification of an override): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanFacts.java[PlanFacts],
@@ -3802,11 +3805,23 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/PathConfinementTest.jav
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_project_resolution[Scope Stores Developer Guide § The Project Resolution],
 link:../pm-core/doc/adr/core-store/037-project-resolution-file-based-from-the-pointer-files.adoc[ADR core-store/037]
 
-Implementation (PLAN-AR-20: the denied-probe seam and refusal location of `PathConfinement`, the appended
+Implementation (PLAN-AR-20: the denied-probe seam and refusal location of `PathConfinement`, the
 `ConfinementOutcome.Reason.PROBE_DENIED` constant and the `PathConfinement.Detailed` record that carries the refused
-path; the consumers outside this repository in `plan-marshall/plan-marshall-mcp` are owed a recompile):
+path; the consumers outside this repository in `plan-marshall/plan-marshall-mcp` are owed a recompile only as a
+courtesy — nothing here relies on a `Reason` ordinal):
 link:../pm-core/src/main/java/de/planmarshall/core/store/PathConfinement.java[PathConfinement],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ConfinementOutcome.java[ConfinementOutcome]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/PathConfinementTest.java[PathConfinementTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocLinkCheckerTest.java[AsciidocLinkCheckerTest]
+
+Implementation (PLAN-AR-21: `PathConfinement.Detailed` classifies a refused path — the canonical deepest resolvable
+ancestor and whether it lies under the roots — itself by binary search over its probe's attribute reads and the
+platform real-path resolution, without normalising the path before the roots test; the checker's ancestor walk is
+gone, an unlocated refusal is the error `asciidoc.target`
+saying so, and the real-filesystem EACCES chain has a test again):
+link:../pm-core/src/main/java/de/planmarshall/core/store/PathConfinement.java[PathConfinement],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocLinkChecker.java[AsciidocLinkChecker]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/PathConfinementTest.java[PathConfinementTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocLinkCheckerTest.java[AsciidocLinkCheckerTest]
@@ -5673,6 +5688,30 @@ link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/Asciidoc
 link:../pm-core/src/test/resources/asciidoc/section-ids.tsv[section-ids.tsv],
 link:../pm-core/src/test/resources/asciidoc/asciidoctor-block-cases.tsv[asciidoctor-block-cases.tsv]
 
+Implementation (PLAN-AR-21: the formatter keeps the list context across a `+` line, keeps pending table metadata
+across a blank line and an attribute entry, takes the last repeated attribute key, reads `,===` and `:===` tables as
+CSV/DSV, resolves a cell's `cols` column style and the last active cell of a multi-cell row, keeps a default table
+cell free of blank lines and scans a multi-character separator linearly; the section id
+drops named entity references whose name is letters only and numeric character references of two or more digits,
+keeps a single-digit reference and a digit-bearing reference literal, reduces the `(C)`, `(R)`
+and `(TM)` replacements and the image macro, keeps tag names, and suffixes a repeated empty
+title; inline footnote macros stay outside the scope in PM-WATCH-EXT-50; the checker's nullable helpers return
+`Optional`, internal record nullability is derived from `@Nullable` annotations, `ConfinementOutcome.Reason` states
+no ordinal contract, the block title and metadata grammar is one definition in `BlockTracker`, and
+`asciidoctor-block-cases.tsv` asserts its recorded Asciidoctor class):
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocFormatter.java[AsciidocFormatter],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/BlockTracker.java[BlockTracker],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocLinkChecker.java[AsciidocLinkChecker]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocFormatterTest.java[AsciidocFormatterTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocLinkCheckerTest.java[AsciidocLinkCheckerTest],
+link:../pm-core/src/test/resources/asciidoc/section-ids.tsv[section-ids.tsv],
+link:../pm-core/src/test/resources/asciidoc/format/clean.adoc[clean.adoc]
+
+Documentation: link:../pm-core/doc/developer/core-domain.adoc#_documentation_domain_verbs[Core Domain Developer Guide §
+Documentation Domain Verbs], link:../pm-core/doc/adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006],
+link:../doc/implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-50[Implementation Watch § PM-WATCH-EXT-50]
+
 [#PM-EXT-2]
 === PM-EXT-2: Provenance-Preserving Edge Derivation & Path Attribution Merges
 
@@ -5800,7 +5839,14 @@ link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueries
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesGraphTest.java[ArchitectureQueriesGraphTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesFileNeighboursTest.java[ArchitectureQueriesFileNeighboursTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesImpactDriftTest.java[ArchitectureQueriesImpactDriftTest],
-link:../pm-core/src/test/java/de/planmarshall/core/architecture/EnrichmentFileTest.java[EnrichmentFileTest]
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/ImpactClosureTest.java[ImpactClosureTest],
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/PathAttributionMergeTest.java[PathAttributionMergeTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DeclarativeBuildSystemAxisBTest.java[DeclarativeBuildSystemAxisBTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/EdgeDerivationAxisTest.java[EdgeDerivationAxisTest],
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/EnrichmentFileTest.java[EnrichmentFileTest],
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/EnrichmentFileSecureReadTest.java[EnrichmentFileSecureReadTest],
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/EnrichmentFileSchemaParityTest.java[EnrichmentFileSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/EnrichmentFileReaderArchTest.java[EnrichmentFileReaderArchTest]
 
 Documentation: link:../pm-core/doc/developer/core-discovery.adoc[Core Discovery Developer Guide],
 link:../pm-core/doc/developer/core-architecture.adoc[Core Architecture Developer Guide],
@@ -5810,6 +5856,7 @@ link:../pm-core/doc/adr/core-discovery/002-the-toml-reader-is-a-strict-subset-wi
 link:../pm-core/doc/adr/core-discovery/003-a-malformed-descriptor-is-a-diagnostic-not-an-abort.adoc[ADR core-discovery/003],
 link:../pm-core/doc/adr/core-discovery/004-the-snapshot-returns-the-schema-members-and-the-store-writes-it.adoc[ADR core-discovery/004],
 link:../pm-core/doc/adr/core-discovery/005-the-module-set-rule-and-the-digest-coverage.adoc[ADR core-discovery/005],
+link:../pm-core/doc/adr/core-discovery/011-the-repository-wide-test-module-is-a-suffix-convention-with-an-enrichment-override.adoc[ADR core-discovery/011],
 link:../pm-core/doc/adr/core-discovery/006-the-discovery-job-output-is-parsed-once-and-recorded-with-its-outcome.adoc[ADR core-discovery/006],
 link:../pm-core/doc/adr/core-discovery/007-the-build-map-is-read-fail-closed.adoc[ADR core-discovery/007],
 link:../pm-core/doc/adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008],
@@ -6072,7 +6119,7 @@ member provenance, owner classes, sealed HMAC sidecar, findings and canonical di
 `config_hash` and `catalogues[]` of the published view, the lock `locks/catalogues.lock`, the review-bot records and
 their reader, the provider records and their reader, the profile index of `ShippedProfiles`, and the removal of
 `upstream_mcp` from `local-config.json`; the served `catalogues[]`, the operator acts and the native-binary test are owed
-outside; the domain, build-system, language-server and server-template catalogues are other epics'):
+outside; the domain, build-system and language-server catalogues are other epics'):
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueLoader.java[CatalogueLoader],
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueDescriptor.java[CatalogueDescriptor],
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/Catalogue.java[Catalogue],
@@ -6092,8 +6139,9 @@ its closed schema and validator, the shipped `catalogues/build-systems.json`, th
 `BuildLogParsers` and `CoverageParsers` registries, and the consumers reading the records; the language-server
 record, its closed schema and validator, the shipped `catalogues/language-servers.json` and the pure PATH proposal;
 the shipped-labels check; the registration with the catalogue mechanism, the levels, merge, switch-off, provenance,
-sidecar and digest are owed to PLAN-CL-93, and the native-image registration and `pm-e2e` load to
-`plan-marshall/plan-marshall-mcp`):
+sidecar and digest are owed to PLAN-CL-93, the native-image registration of the build-system and language-server
+catalogues and their schemas travels with its module (PLAN-AR-22 deliverable 1), and the `pm-e2e` load and the native
+build of `pm-mcpd` to `plan-marshall/plan-marshall-mcp`):
 link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecord.java[BuildSystemRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecordValidator.java[BuildSystemRecordValidator],
 link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecords.java[BuildSystemRecords],
@@ -6114,12 +6162,15 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/BuildLogParsersTest
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/RecordDefaultTemplatesTest.java[RecordDefaultTemplatesTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/lsp/LanguageServerRecordValidatorTest.java[LanguageServerRecordValidatorTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/enrolment/LanguageServerProposalTest.java[LanguageServerProposalTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorValidatorTest.java[DomainDescriptorValidatorTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/ShippedLabelsCheckTest.java[ShippedLabelsCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryCatalogueTest.java[ModuleDiscoveryCatalogueTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryReactorOnlyTest.java[ModuleDiscoveryReactorOnlyTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesImpactDriftTest.java[ArchitectureQueriesImpactDriftTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesFileNeighboursTest.java[ArchitectureQueriesFileNeighboursTest],
 link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueLoaderTest.java[CatalogueLoaderTest],
 link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueNativeImageTest.java[CatalogueNativeImageTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/catalogue/CatalogueNativeImageTest.java[pm-runtime CatalogueNativeImageTest],
 link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewBotCatalogueTest.java[ReviewBotCatalogueTest],
 link:../pm-core/src/test/java/de/planmarshall/core/profile/ShippedProfilesTest.java[ShippedProfilesTest],
 link:../pm-core/src/test/java/de/planmarshall/core/config/UpstreamMcpRemovalTest.java[UpstreamMcpRemovalTest],
@@ -6147,6 +6198,12 @@ Verified by: link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewB
 link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewBotCatalogueTest.java[ReviewBotCatalogueTest]
 Documentation: link:../pm-core/doc/developer/core-findings.adoc[The Findings Contract Developer Guide],
 link:../pm-core/doc/adr/core-findings/008-the-full-verb-is-selected-only-as-the-no-new-commits-remedy.adoc[ADR core-findings/008]
+
+Implementation (PLAN-KIT-01's share of PM-EXT-9: the local MCP server template record family — the typed record, the closed schema `server-template-v1`, the validator with one refusing fixture per rule and their matched controls, the duplicate `template_id` refusal, the descriptor at release and machine levels only with every member sealed, the shipped empty `catalogues/server-templates.json` and its native-image registration, and the kit item reference `template_id@version` with its verdict against the effective record): link:../pm-core/src/main/java/de/planmarshall/core/catalogue/ServerTemplate.java[ServerTemplate], link:../pm-core/src/main/java/de/planmarshall/core/catalogue/ServerTemplateCatalogue.java[ServerTemplateCatalogue], link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueLoader.java[CatalogueLoader], link:../pm-core/src/main/java/de/planmarshall/core/catalogue/TemplateRef.java[TemplateRef], link:../pm-core/src/main/java/de/planmarshall/core/catalogue/TemplateVerdict.java[TemplateVerdict], link:../pm-core/src/main/resources/de/planmarshall/core/catalogue/server-template-v1.schema.json[server-template-v1.schema.json], link:../pm-core/src/main/resources/catalogues/server-templates.json[server-templates.json], link:../pm-core/src/main/resources/META-INF/native-image/de.planmarshall/pm-core-catalogues/resource-config.json[resource-config.json]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/catalogue/ServerTemplateCatalogueTest.java[ServerTemplateCatalogueTest], link:../pm-core/src/test/java/de/planmarshall/core/catalogue/TemplateRefTest.java[TemplateRefTest], link:../pm-core/src/test/java/de/planmarshall/core/catalogue/TemplateVerdictTest.java[TemplateVerdictTest], link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueNativeImageTest.java[CatalogueNativeImageTest]
+
+Documentation: link:../pm-core/doc/developer/core-catalogue.adoc[Catalogue Mechanism Developer Guide], link:../pm-core/doc/adr/core-catalogue/004-the-server-templates-live-in-pm-core.adoc[ADR core-catalogue/004]
 
 == link:../../plan-marshall-documentation/doc/requirements/16-model-work.adoc[Model Work]
 

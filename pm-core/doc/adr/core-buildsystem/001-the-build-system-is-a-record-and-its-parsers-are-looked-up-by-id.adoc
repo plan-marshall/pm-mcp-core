@@ -26,9 +26,11 @@ type. `DiscoveryParsers` (`core.discovery`), `BuildLogParsers` (`runtime.job`) a
 the compiled parsers by id, answer `ids()` and refuse an unknown id naming it, never a default parser. The consumers
 read the records: `ModuleDiscovery` its descriptor names and discovery parser, `DiscoveryTemplates` its discovery
 templates, `RecordDefaultTemplates` its canonical templates and `BuildOutputParser` its build-log parser. The shipped
-records keep the values compiled today, pinned by `BuildSystemRecordsParityTest`. `JobRecord.TemplateSource` carries
-the verified job's source `enrolled`, `release` or `machine` into the job record; `machine` is in the closed set and
-no code path sets it in this cut.
+records keep the values compiled today, tied to the compiled registries and the configuration by
+`BuildSystemRecordsParityTest` and `BuildSystemRecordValidatorTest` (extended by ADR `core-buildsystem/002`).
+`JobRecord.TemplateSource` carries the verified job's source `enrolled`, `release` or `machine` into the job record;
+`machine` is produced by `RecordDefaultTemplates` built for a machine-level record set, and the assembly wiring that
+passes `MACHINE` remains owed outside (ADR `runtime-job/034`).
 
 == Alternatives considered
 
@@ -43,8 +45,8 @@ no code path sets it in this cut.
 
 A record can select only a compiled parser or `project-script`; an unknown id is refused naming the member and id.
 The closed `ProjectEnrolment.BuildSystem` enum stays in this cut because replacing it needs the effective catalogue of
-the mechanism. Native-image registration of the catalogue and the `pm-e2e` load are owed to
-`plan-marshall/plan-marshall-mcp`.
+the mechanism. Native-image registration of the catalogue travels with its module (PLAN-AR-22 deliverable 1); the
+`pm-e2e` load and the native build of `pm-mcpd` are owed to `plan-marshall/plan-marshall-mcp`.
 
 == Source
 

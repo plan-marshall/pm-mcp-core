@@ -27,9 +27,16 @@ public final class GradleEdgeResolver implements EdgeDerivationAxis {
     /** The stable resolver id of this resolver. */
     public static final String RESOLVER_ID = "gradle";
 
+    private static final String BUILD_SYSTEM = "gradle";
+
     @Override
     public String resolverId() {
         return RESOLVER_ID;
+    }
+
+    @Override
+    public boolean mayDeriveEdgesFor(DiscoveredModuleFacts module) {
+        return module.hasBuildSystem(BUILD_SYSTEM);
     }
 
     @Override

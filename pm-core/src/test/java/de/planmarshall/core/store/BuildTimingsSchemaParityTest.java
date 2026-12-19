@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -75,6 +76,22 @@ class BuildTimingsSchemaParityTest {
                 () -> assertEquals(List.of(),
                         SchemaParity.memberDiffs(SchemaParity.members(writtenBaseline), baseline),
                         "the baseline members should equal the schema's"));
+    }
+
+    @Test
+    @DisplayName("the budget-key pattern and length are the job record's")
+    void budgetKeyGrammarIsTheJobRecords() {
+        var schema = SchemaParity.load(SCHEMA);
+        var keys = SchemaParity.object(SchemaParity.object(schema.get("properties")).get("keys"));
+        var propertyNames = SchemaParity.object(keys.get("propertyNames"));
+
+        assertAll(
+                () -> assertEquals("^" + JobRecord.BUDGET_KEY_PATTERN + "$", propertyNames.get("pattern"),
+                        "The schema's budget-key pattern is the record's"),
+                () -> assertEquals(JobRecord.MAX_BUDGET_KEY, propertyNames.get("maxLength"),
+                        "The schema's budget-key length is the record's"),
+                () -> assertTrue(BuildTimings.BUDGET_KEY.matcher("mvnd-tool:compile").matches(),
+                        "A hyphenated build-system key matches the timings grammar"));
     }
 
     @Test

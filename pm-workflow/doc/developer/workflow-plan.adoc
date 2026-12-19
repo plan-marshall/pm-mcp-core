@@ -436,7 +436,7 @@ Its shape is closed: `format_version` 1, a non-empty `revision` and the list `ru
 A registered fact is a name of one of the sets `CompositionRules` checks a `when` against: the plan facts `PlanFacts.PLAN_FACT_NAMES`, the axis facts `PlanFacts.AXIS_FACT_NAMES` (the bound variant of each axis and the declarations of the compiled schemas of its variants, derived from those schemas), and the configuration keys `CompositionRules.CONFIGURATION_FACTS` and those starting with `CompositionRules.PROVIDER_FACT_PREFIX`.
 A rule over any other name, the former `merge.auto_merge` and `recipe_id` among them, is refused as `MALFORMED`.
 
-The shipped rules, revision `6`, in file order:
+The shipped rules, revision `7`, in file order:
 
 [cols="2,3,3"]
 |===
@@ -451,7 +451,7 @@ The shipped rules, revision `6`, in file order:
 |`posture-default-off` |`posture` in `minimal`, `standard`, `full` |prune `default:adr-propose`, `default:plan-retrospective` (`posture`)
 |`analysis-provider-unconfigured` |`integrations.sonar` unset |prune `default:analysis-roundtrip` (`provider_unconfigured`)
 |`no-code-delta` |`realized_footprint` disjoint from the code and build globs |prune `default:finalize-step-simplify`, `default:adr-propose` (`no_code_delta`)
-|`no-production-delta` |`realized_footprint` fully matched by the known non-production globs: test trees and listed test suffixes, build files, document and configuration files |prune `default:mutation` (`no_production_delta`)
+|`no-production-delta` |`realized_footprint` fully matched by the known non-production globs: test trees, listed test-suffix conventions, document and configuration files |prune `default:mutation` (`no_production_delta`); a build file, a production test-named path and a path with a line terminator keep the step only when no exception glob matches them
 |`post-run-returned`, `post-run-handed-back`, `post-run-empty-harvest` |`post_run` = the form |prune `order<900` (the form's reason)
 |===
 
@@ -459,12 +459,17 @@ The targets of the provider and code-delta rules are derived from the step catal
 `no-production-delta` read the realized footprint, which only the event `realized` reads and the later carrying events
 carry (<<_the_realized_footprint>>, link:../adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR 029],
 which amends link:../adr/workflow-plan/008-rule-family-targets-derived.adoc[ADR 008] in its `no-code-delta` and
-`report-change-type` families). A realized path is known non-production when it lies under a test tree, carries one of
-the listed test suffixes, is one of the build files (`pom.xml`, `package.json`, `pyproject.toml`, `Dockerfile`,
-`Containerfile`), is a document (`.adoc`, `.md`, `.txt`, `.rst`) or is a configuration or data file (`.yml`, `.yaml`,
-`.json`, `.toml`, `.xml`, `.properties`); every other path — a production source of a supported
-language, a Gradle or Kotlin build script (`.gradle`, `.kts`) and an unknown suffix — keeps the mutation step
-(link:../adr/workflow-plan/034-production-source-is-what-the-mutation-prune-reads.adoc[ADR 034]).
+`report-change-type` families). A realized path is known non-production when it lies under a test tree (`src/test/**`,
+`**/src/test/**`, `__tests__/**`, `**/__tests__/**`), carries one of the listed test-suffix conventions (`.test.js`,
+`.test.mjs`, `.test.ts`, `.spec.js`, `.spec.ts`, `test_*.py`, `*_test.py`), is a document (`.adoc`, `.md`, `.txt`,
+`.rst`) or is a configuration or data file (`.yml`, `.yaml`, `.properties`); every other
+path — a production source of a supported language, a build file (`pom.xml`, `package.json`, `pyproject.toml`,
+`Dockerfile`, `Containerfile`), a JSON, TOML or XML file (the broad globs were removed with the build-file entries), a
+Gradle or Kotlin build script (`.gradle`, `.kts`) and an unknown suffix — keeps the
+mutation step (link:../adr/workflow-plan/034-production-source-is-what-the-mutation-prune-reads.adoc[ADR 034]). The
+Java test-suffix and `test`/`tests` segment globs are not in the list: a production path may carry a `test` package or
+a `*Test`/`*IT` file name, and Java test files are recognised below `src/test` trees. `**` is compiled with
+`Pattern.DOTALL`, so a path with a line terminator matches it and blocks the prune.
 No rule reads a change type: the rule `report-change-type` and the prune reasons `footprint_disjoint` and `change_type_exempt` are gone, and neither the facts nor the header's inputs carry `change_type`.
 The `plan_default` prunes of the axis variants and the `other_lane` prunes are not rules of the file: the composer derives them from the bound variants and the lane (<<_the_plan_behaviour_axes>>, <<_lane_pruning>>).
 
@@ -583,7 +588,7 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/12-
 
 * `PlanInstanceHeaderTest`: canonical JSON (sorted members, byte-identical re-serialisation and digest), round trip, reading refusals, wire names and value semantics; the enumerations derived from the types at run time and compared with the lists of the specification.
 * `HeaderSchemaCheckTest`: a valid header, one violation per constraint, the element `call` and the event `override`, the removed reasons refused, malformed text.
-* `CompositionRulesTest`: the shipped file (one rule per family, the `merge-by-operator` rule, revision `6`, no rule over `merge.auto_merge` or `recipe_id`, floor immunity), the rule shape and each refusal, a rule over an unregistered fact, a binding of every budget parameter `CompiledInvariants.remediationBudgetParameters()` names included.
+* `CompositionRulesTest`: the shipped file (one rule per family, the `merge-by-operator` rule, revision `7`, no rule over `merge.auto_merge` or `recipe_id`, floor immunity), the rule shape and each refusal, a rule over an unregistered fact, a binding of every budget parameter `CompiledInvariants.remediationBudgetParameters()` names included.
 * `CompositionRuleEvaluatorTest`: lanes, configuration, posture, the families with a matched negative control each, the axis facts and the declarations of a bound variant, `self_merge` `false` against `true`, the post-run forms, evaluation order and the plan facts.
 * `DiffSummaryTest`: added and removed prunes, a changed ceiling, a waived and an unwaived gate, an identical pair giving five empty arrays, and the JSON.
 * `InstancePrunerTest`: the pruner arms the composer tests leave open, calling `InstancePruner.prune` directly with explicit `RuleEffects`: the adopt rule's `default:create-pr` prune reaching the pruner and leaving the step out of the kept list while its siblings stay, a `link` selector leaving the link out of the kept question state and listed once, and the empty lane together with the `land` and `adopt` lanes pruning no state.
@@ -711,23 +716,153 @@ is entered and never left.
 
 `PlanProcessStates` derives the state of every node of the process from the stored lines and the version's composed
 files: `done`, `running`, `waiting_for_operator`, `failed` with its outcome, `planned`, `not_taken` once the plan
-reached a terminal state, and `not_in_plan` with the prune reason of a pruned call or pruned state. Nothing else is
-durable, so a runtime that restarts derives the same states.
+reached a terminal state, and `not_in_plan` with the prune reason of a pruned call or pruned state. A called unit is
+ended once its terminal state has been left; while a pause holds it at an entered terminal before the return, its
+unvisited states stay `planned`. Nothing else is durable, so a runtime that restarts derives the same states.
 
 link:../adr/workflow-plan/020-a-version-is-a-set-of-composed-files.adoc[ADR 020], link:../../../pm-core/doc/adr/core-store/051-the-plan-history-in-core-store.adoc[ADR core-store 051].
 
-== Specification Tracing
+== The Plan's Process Tree
+
+`PlanProcessTree` builds the plan's process as a tree from the instance version in force, the plan's history and the
+plan's records (Runtime &amp; Interaction Model § The Plan's Process as a Structure). The roots are the states of the
+plan unit in declaration order. A state that calls a phase sub-workflow has kind `phase`; a state that calls any other
+sub-workflow has kind `sub_workflow`; every other state has kind `state` and carries its state kind (`auto`, `job`,
+`composite_job`, `link`, `awaiting_user` or `terminal`). A call node's children are the states of the called
+unit that the instance version composes or binds by digest.
+
+A node's `node_id` is the path of state ids from the plan unit, built by `PlanProcessTree.nodeId`. A state of the plan
+unit carries its bare id (`phases.plan`); a state in a called unit is prefixed by the call-site state ids joined by `/`
+(`phases.plan/phase-plan.begin`). The path makes the id unique even when two call states name the same unit or a state
+id repeats across units; the positioned layout's `UnitLayoutGraph` adapter takes the same path function, and
+`PlanProcessLayout` uses the same path and state order without calling a layout class. The persisted history's
+`callPath` names sub-workflow ids, so two call sites of one unit share that path's history lines; the tree still gives
+them distinct node ids, but `ProcessEvents` and `PlanTimeline` resolve those shared lines under the first call-site
+prefix, because the history carries no call-site state path. The header's `pruned[]` entry names a pruned nested state
+by bare id without its owning unit, so a nested prune the tree cannot resolve to a kept unit is listed at the root
+with the plan unit as owner; `QueueTaskRecord` stores a bare state id, so a task link selects the leaf by state id
+when two units declare the same one. These are schema limits of the persisted records, not derivable from the stores
+(ADR `workflow-plan/036`).
+
+Each node carries the state `PlanProcessStates.derive` derives (`done`, `running`, `waiting_for_operator`, `failed`,
+`planned`, `not_taken` or `not_in_plan` with its prune reason), the number of times the history entered it, the 1-based
+run in which the plan stands when the node lies on the current path, and its first and last entry and exit instants.
+It also names `unit`, the workflow unit whose state it is, and `unitLevel`, the level that unit came from in the
+instance header: `project`, `machine` or `compiled` (`ProcessNode.UnitLevel`). A project-level override of a unit names
+`project`, while the same unit without an override names `compiled`.
+A leaf job state carries the bound job id; a leaf task state carries its queue tasks, each with the activity URI the
+caller's link function answers. The tree also carries the `node_id` path to the current position and the context: the
+project with its display name, the epic with its title, the activity derived from the operator's pause record, the
+tokens from `PlanTokens`, and the instance version. It keeps no store and carries no DSL text.
+
+`PlanProcessTree.build` also accepts the resolved digest-bound sub-units by unit id, so a called unit whose definition
+is bound by digest rather than composed derives from its own version without changing the plan's instance version.
+`PlanProcessTreeTest` proves the states, path, context, uniqueness, the same tree after reloading history and
+metric rows, a supplied version 1 sub-unit under a version 2 plan, and a called unit held at its entered terminal.
+`PlanProcessStatesUnitLevelTest` proves that tree nodes name their units and that project, machine and
+compiled levels are derived from the unit references, and checks that every node of the fixture tree carries both.
+
+== Events of the Process
+
+`ProcessEvents` derives the events of the plan's process from the history lines after a caller cursor and from changes
+of the plan's status (Runtime &amp; Interaction Model § Events of the Process). The event names are the closed
+`ProcessEvents.Name` type: `state.entered`, `state.left`, `subworkflow.called`, `subworkflow.returned`,
+`step.opened`, `step.closed`, `instance.changed`, `activity.changed` and `tokens.changed`; a value outside the set is
+refused by `Name.ofWireName`. Every event carries the node's `node_id` (the same path `PlanProcessTree` builds) and
+the derived new state where a state applies; a `state.left` or `subworkflow.returned` carries its outcome. A
+`step.opened` event reports the `running` state and carries no outcome; `step.closed` reports the settled state and
+its outcome.
+
+`activity.changed` is derived once from the change of `WorkflowStatus.activity()`, so the engine's `pausing` to
+`paused` step is covered even though it is no operator act; this package is the single producer of that event. A
+`tokens.changed` event is emitted at most once per `MetricsEventInterval.INTERVAL` (one second) per scope and carries
+the latest `PlanTokens` figures when the interval has elapsed. `step.opened` and `step.closed` read the firing records
+of `WorkflowStatus.steps()`. The caller keeps the returned `ProcessEvents.Cursor` (the last history sequence, activity,
+tokens and step firings) and passes it to the next read; the class keeps no store.
+
+`ProcessEventsTest` proves the ordered history events with their node ids, the single activity change including the
+pausing to paused step, the opened and closed step states, the resolved digest-bound sub-unit passed by the caller,
+the coalesced token burst and the closed-name refusal.
+
+== The Plan's Timeline
+
+`PlanTimeline` merges the plan's sources into one ordered list, paged by a stable cursor (Runtime &amp; Interaction
+Model § The Plan's Timeline). It derives on read, keeps no store and never reads the audit log. Each `Entry` carries
+its stable sequence, instant, kind, `node_id` where it has one and the correlation ids (`transaction_id`, `job_id`,
+`queue_task_id`, `generation_id`) where the source carries them:
+
+* the entries of `PlanHistoryLine` (`history.entered`, `history.left`, `history.called`, `history.returned`,
+  `history.instance`), with the duration from a state's entry to its left line;
+* the step firings read through the plan-declared `StepFirings` port (`step.firing`), which the assembly wires from
+  PLAN-CL-54's step records;
+* the `JobRecord`s (`job`) with outcome, elapsed time and `budget_seconds`;
+* the attempts of the plan's `QueueTaskRecord`s (`queue_attempt`) with end, elapsed time and re-offer count;
+* the `WaitRow`s (`wait`) with their reason and duration;
+* the opened and closed intervals read through the `pm-core` `core.spi` `HoldIntervals` port (`hold.opened`,
+  `hold.closed`, `condition.opened`, `condition.closed`), which the assembly wires from the records of PLAN-CL-17 and
+  PLAN-CL-19.
+
+`PlanTimeline.page(cursor, limit)` returns the entries after the cursor and whether the page reaches the end. The
+cursor is the stable sequence of the derived list: pages on one derived timeline are stable and complete, while a
+re-derivation after a source record changed recalculates the sequence from the current timestamps, as the timeline
+keeps no snapshot and stores nothing. `PlanTimeline.of` also accepts the resolved digest-bound sub-units by unit id,
+like the tree and the events.
+The `HoldIntervals` and `StepFirings` ports are declared and tested with EasyMock doubles; their production wiring is
+owed to the assembly (`plan-marshall-mcp`) and is listed as not built here. `PlanTimelineTest` proves the merged
+order, each source's fields, stable and complete pages, the same list after reloading history from the store, and
+that no timeline file is written and an existing audit log stays untouched.
+
+== Counters and Job Progress
+
+`PlanCounters` lists every counter of the plan with its value and cap derived on read (Runtime &amp; Interaction Model
+§ Local API; State Catalogue § Running Work): the retry counters (`retry.<rule>`), the remediation policy counters
+(`policy.<class>.retry_used` and `.fix_used`), `watch_restarts`, the re-offers of a running task
+(`re_offers.<queue_task_id>`), `outline_loop_backs` and `replan_budget`. A cap comes from the plan instance's policy
+call for a remediation class, from the compiled owner constants (`CompositeWaitEvaluator.WATCH_RESTART_BUDGET`,
+`LoopBackBudget.OUTLINE_LOOP_BACK_BUDGET`, the server-rule retry budget and the condition budget), or from the
+`replan_budget` declaration the caller supplies. When several calls of one policy class bind different values, the
+reported cap is the active call's binding from the status call stack; when no call is active or the active call binds
+none, the counter is reported uncapped with its reason. A counter with no resolvable cap names its `uncappedReason` and
+carries no cap — never a zero cap. The re-planning count is read from the `replans` member of the status's retained
+JSON and counts the records charged by a task or a queue task.
+
+`JobProgress` derives a job's elapsed time against `budget_seconds` — for a running job to the read instant, for an
+ended job from its spawn to its end (or its creation when no spawn is recorded) — and an open CI wait's elapsed
+time against its expected duration from the `CiWaitRecord` of PLAN-CL-18. `PlanCountersTest` proves every counter's
+value and cap or uncapped reason, the running and ended job progress and the open CI wait against its expected
+duration.
+
+== Plan Process Layout
+
+`PlanProcessLayout` is the engine side of `GET /api/v1/plans/{plan_id}/process/layout?node={node_id}` and aligns with
+the unit adapter and positioned layout of PLAN-CL-25 (PLAN-V2-292 already landed `UnitLayoutGraph` and
+`WorkflowDiagramGenerator.renderLayout`; this class changes none of them and uses the same ordered-state and
+depth-first back-edge rules). `PlanProcessLayout.of(instance, history,
+nodeId)` answers the edges of the plan unit when `nodeId` is `null` or blank, or of the sub-workflow a tree node calls
+(`phases.plan` answers the `phase-plan` unit), with the edges' endpoints carrying the tree's `node_id` values. Only
+the selected unit's own states are laid out: a prune record of the header is not matched against another unit's state
+with the same id, and a pruned state is already absent from its unit's composed definition.
+
+Each edge carries its outcome as `kind` and `label`, is marked `back` by the depth-first search from the unit's
+ordered states as the positioned layout marks a loop, and carries `run_count` and `not_taken` from the plan's
+history: the number of `left` lines of the source state with that outcome whose following `entered` line in the same
+call path names the edge's target (falling back to the sole transition of that outcome when the history ends at the
+left line), zero marking a branch the plan did not take. The wire names are `node_id`, `unit`, `instance_version` and
+`edges`; each edge carries `from`, `to`, `kind`, `label`, `back`, `run_count` and `not_taken`.
+`PlanProcessLayoutTest` pins a plan that looped twice and skipped one branch, a phase sub-workflow laid out under its
+call-site path, a same-id prune of another unit, and two transitions of one outcome counting only the selected target.
 
 * Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-1[PM-WF-1], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-25[PM-WF-25], link:../../../../plan-marshall-documentation/doc/requirements/15-extensions-and-recipes.adoc#PM-EXT-7[PM-EXT-7], link:../../../../plan-marshall-documentation/doc/requirements/16-model-work.adoc#PM-WORK-1[PM-WORK-1], link:../../../../plan-marshall-documentation/doc/requirements/03-skills.adoc#PM-SKILL-5[PM-SKILL-5]
 * Specification: link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#plan-instance[Workflow DSL § Plan Instance], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#_versions_composition_events[§ Versions & Composition Events], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#composition-rules[§ Composition Rules], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#plan-axes[§ Plan Behaviour Axes], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#_display[§ Display]; link:../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#static-verification-rules[Workflow DSL § Static AST Verification Rules]; link:../../../doc/specification/model-work/01-roles-and-configuration.adoc#role-sets[Model Work § Role Sets & Precedence], link:../../../doc/specification/model-work/10-decision-quorum.adoc#model-identity[§ Model Identity]; link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#plan-instance[Store Schemas § Plan Instance]; link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#composition-rules[Store Schemas § Composition Rules]; link:../../../doc/specification/identifiers/02-registry-stores-to-web.adoc#id-prune-reason[Identifier Registry § Prune reason]
-* Decisions: `pm-workflow/doc/adr/workflow-plan/` ADRs 001 to 028; ADR 007 is superseded by
+* Decisions: `pm-workflow/doc/adr/workflow-plan/` ADRs 001 to 036; ADR 007 is superseded by
   link:../adr/workflow-model/003-the-model-identity-of-a-quorum.adoc[workflow-model ADR 003] and the
   composer's `CompositionChecks`; ADR 011 is superseded by ADR 012; ADR 019 places the
   phase set's composition, and the lane pruning over it, outside this package; ADR 020 delivers it as the set of composed files;
   ADRs 024 to 027 record the per-unit position, the composed-set guards, the nested policy calls and the history read whole;
   ADR 028 records the store's provenance guard;
   link:../adr/workflow-plan/030-a-lane-prunes-the-phases-it-does-not-call.adoc[ADR 030] makes a lane its choice of phases and admits the zero budget binding of the `land` lane;
-  link:../adr/workflow-plan/031-the-plan-change-type-is-derived-from-the-deliverables.adoc[ADR 031] derives the plan's `change_type` from its deliverables and declares the recorder port
+  link:../adr/workflow-plan/031-the-plan-change-type-is-derived-from-the-deliverables.adoc[ADR 031] derives the plan's `change_type` from its deliverables and declares the recorder port;
+  link:../adr/workflow-plan/036-the-node-id-is-the-path-of-state-ids.adoc[ADR 036] makes the process tree's `node_id` the path of state ids from the plan unit
 
 == A Plan's Settings
 

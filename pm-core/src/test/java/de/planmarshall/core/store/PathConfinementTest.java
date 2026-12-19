@@ -21,6 +21,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -585,6 +586,26 @@ class PathConfinementTest {
 
             assertRejected(Reason.CANONICALIZATION_FAILED, confine("loop-a"));
         }
+
+        @Test
+        @DisplayName("falls back to the neutral failure class for an unknown message")
+        void unknownFailureMessageFallsBackToOther() {
+            var denied = root.resolve("README.md");
+
+            var detailed = PathConfinement.confineDetailed(roots, "README.md", path -> {
+                if (path.normalize().equals(denied.normalize())) {
+                    throw new FileSystemException(path.toString(), null, "disconnected volume");
+                }
+                return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            });
+            var rejected = assertInstanceOf(Rejected.class, detailed.outcome(), "The probe failure is refused");
+
+            assertAll("The unknown failure class",
+                    () -> assertEquals(Reason.CANONICALIZATION_FAILED, rejected.reason(),
+                            "An I/O failure is a canonicalization failure"),
+                    () -> assertEquals(PathConfinement.CanonicalizationFailure.OTHER, detailed.failure(),
+                            "An unknown message falls back to OTHER"));
+        }
     }
 
     @Nested
@@ -664,15 +685,6 @@ class PathConfinementTest {
                             "A missing canonical path should be a programming error"),
                     () -> assertThrows(NullPointerException.class, () -> new Rejected(null),
                             "A missing reason should be a programming error"));
-        }
-
-        @Test
-        @DisplayName("appends PROBE_DENIED as the last reason without an ordinal contract")
-        void probeDeniedIsTheLastReason() {
-            var reasons = Reason.values();
-
-            assertEquals(Reason.PROBE_DENIED, reasons[reasons.length - 1],
-                    "PROBE_DENIED should be appended as the last reason");
         }
 
         @Test

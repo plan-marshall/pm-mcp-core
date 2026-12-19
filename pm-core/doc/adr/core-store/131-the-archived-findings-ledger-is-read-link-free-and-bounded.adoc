@@ -1,0 +1,48 @@
+= ADR core-store 131: The Archived Findings Ledger Is Read Link-Free and Bounded
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+`ArchivedFindingsStoreReader` read `archive/<plan_id>/findings.jsonl` through `JsonlStoreFile.snapshot`, whose
+`Files.readAllBytes` follows a symbolic link at the ledger and reads the file whole. The archive root and plan
+directories were already inspected no-follow, but the ledger itself was not, and a `DirectoryIteratorException` or an
+attribute-read `IOException` of the archive had no test.
+
+== Decision
+
+1. *The archive and plan attributes are read no-follow.* The archive root and each plan entry use
+   `Files.readAttributes(..., NOFOLLOW_LINKS)`. A linked root, a root that is no directory or cannot be inspected,
+   and an `IOException` or `DirectoryIteratorException` while listing the root name `archive` unreadable; an
+   attribute-read failure of a plan entry names that plan unreadable. The reading seams `AttributeReader` and
+   `DirectoryLister` are package-private functional interfaces so `ArchivedFindingsStoreReaderTest` can drive the
+   fault branches.
+2. *The findings ledger is inspected and opened no-follow.* `readFindings` reads the ledger's attributes with no-follow,
+   rejects a non-regular file (including a symbolic link) and a size above `MAX_LEDGER_BYTES` (16 MiB) before
+   reading, opens the stream with `NOFOLLOW_LINKS`, and reads at most `MAX_LEDGER_BYTES + 1` bytes so a raced
+   replacement remains bounded. A missing ledger is an empty finding list; a refused, answered fault, oversized or
+   torn ledger names the plan unreadable and contributes no findings.
+
+== Alternatives Considered
+
+1. *Adding the bound and no-follow flag to `StoreSnapshot.read`.* _Rejected_: every store shares that helper and its
+   callers decide their own integrity rules; the archive ledger's bound and no-follow rule belongs to this adapter.
+
+== Consequences
+
+* A symbolic link at `findings.jsonl` and a ledger larger than 16 MiB each name the plan unreadable without reading
+  its content.
+* The `DirectoryIteratorException` and attribute-read branches are tested over the package-private seams.
+
+== Source
+
+* The plan `PLAN-CL-96` (`cl-96-finalize-prune-and-mutation-completion`), deliverable 6(e)
+* The landing `PLAN-CL-58`, review finding on `ArchivedFindingsStoreReader`
+* link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#security-audit-calibration[Phase Workflows § Security Audit Calibration]

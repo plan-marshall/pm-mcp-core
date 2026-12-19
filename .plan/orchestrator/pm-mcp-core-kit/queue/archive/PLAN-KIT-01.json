@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-KIT-01",
+  "slug": "server-template-catalogue",
+  "workstream": "WS-01",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-kit-01-server-template-catalogue",
+  "pr": "1105",
+  "landing": "landings/PLAN-KIT-01.md",
+  "seq": 1
+}

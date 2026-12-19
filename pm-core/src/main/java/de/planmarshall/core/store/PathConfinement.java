@@ -23,6 +23,7 @@ import java.util.ArrayDeque;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -77,7 +78,11 @@ public final class PathConfinement {
     /** A pointer file holds one path; a larger file is none. */
     private static final long POINTER_FILE_LIMIT = 8192;
 
-    /** How a canonicalization failure is classified for a diagnostic. */
+    /**
+     * How a canonicalization failure is classified for a diagnostic. The classification derived from the JDK or
+     * operating-system message is best effort; a message that matches no known class falls back to
+     * {@link #OTHER}, whose checker phrase is the neutral "the path cannot be resolved".
+     */
     public enum CanonicalizationFailure {
 
         /** A path component exceeds the platform's name limit. */
@@ -91,16 +96,35 @@ public final class PathConfinement {
     }
 
     /**
-     * The detailed outcome of one confinement: the outcome, the path at which a probe was refused when known
-     * and the canonicalization failure class when canonicalization failed.
+     * Where a refused path lies: the canonical path of its deepest resolvable prefix and whether that path lies
+     * under the enrolled root or a live linked worktree.
      *
-     * @param outcome    the confinement outcome, never {@code null}
-     * @param refusedAt  the path where a denied probe or canonicalization failure occurred, or {@code null}
-     * @param failure    the canonicalization failure class, or {@code null}
+     * @param canonicalAncestor the canonical path of the deepest resolvable ancestor, never {@code null}
+     * @param insideRoots       whether that canonical path lies under the workspace roots
      * @since 0.1
      */
+    public record Classification(Path canonicalAncestor, boolean insideRoots) {
+
+        /** @param canonicalAncestor the canonical ancestor */
+        public Classification {
+            Objects.requireNonNull(canonicalAncestor, "canonicalAncestor");
+        }
+    }
+
+    /**
+     * The detailed outcome of one confinement: the outcome, the path at which a probe was refused when known,
+     * the canonicalization failure class when canonicalization failed and the roots classification of a refused
+     * path when it could be located.
+     *
+     * @param outcome        the confinement outcome, never {@code null}
+     * @param refusedAt      the path where a denied probe or canonicalization failure occurred, or {@code null}
+     * @param failure        the canonicalization failure class, or {@code null}
+     * @param classification the canonical ancestor and roots classification, or {@code null} when unlocated
+     * @since 0.1
+     */
+    @Builder
     public record Detailed(ConfinementOutcome outcome, @Nullable Path refusedAt,
-    @Nullable CanonicalizationFailure failure) {
+    @Nullable CanonicalizationFailure failure, @Nullable Classification classification) {
 
         /** @param outcome the confinement outcome */
         public Detailed {
@@ -160,35 +184,93 @@ public final class PathConfinement {
                 return rejected(Reason.PARENT_NAME_AFTER_MISSING_PART);
             }
             if (canonical.get().startsWith(root) || insideLinkedWorktree(canonical.get(), roots, root)) {
-                return new Detailed(new Confined(canonical.get()), null, null);
+                return new Detailed(new Confined(canonical.get()), null, null, null);
             }
             return rejected(Reason.OUTSIDE_WORKSPACE);
         } catch (InvalidPathException _) {
             return rejected(Reason.UNPARSEABLE_PATH);
         } catch (AccessDeniedException denied) {
-            return new Detailed(new Rejected(Reason.PROBE_DENIED), refusedPath(denied, root), null);
+            var refused = refusedPath(denied, root);
+            return new Detailed(new Rejected(Reason.PROBE_DENIED), refused.orElse(null), null,
+                    classify(refused.orElse(null), roots, root, probe).orElse(null));
         } catch (IOException failure) {
-            return new Detailed(new Rejected(Reason.CANONICALIZATION_FAILED), refusedPath(failure, root),
-                    canonicalizationFailure(failure));
+            var refused = refusedPath(failure, root);
+            return new Detailed(new Rejected(Reason.CANONICALIZATION_FAILED), refused.orElse(null),
+                    canonicalizationFailure(failure), classify(refused.orElse(null), roots, root, probe).orElse(null));
         }
     }
 
     private static Detailed rejected(Reason reason) {
-        return new Detailed(new Rejected(reason), null, null);
+        return new Detailed(new Rejected(reason), null, null, null);
     }
 
-    private static @Nullable Path refusedPath(IOException exception, @Nullable Path root) {
+    /**
+     * Locates a refused path with the confinement's own probes: the canonical path of the deepest prefix whose
+     * attribute read succeeds through {@code ProbeAccess} and which the platform resolves with
+     * {@link Path#toRealPath()}, found by binary search over the path's components, and whether that canonical path
+     * lies under the workspace roots. The search assumes prefix resolvability is monotonic (a prefix that cannot be
+     * read or canonicalized makes every longer prefix unresolvable), which holds for the platform filesystem and for
+     * a seam that refuses a path and everything below it; it makes O(log N) probes rather than one per ancestor.
+     *
+     * @return the classification, or empty when no location can be established
+     */
+    private static Optional<Classification> classify(@Nullable Path refused, WorkspaceRoots roots,
+            @Nullable Path root, ProbeAccess probe) {
+        if (refused == null || root == null) {
+            return Optional.empty();
+        }
+        try {
+            var absolute = refused.isAbsolute() ? refused : root.resolve(refused);
+            var filesystemRoot = absolute.getRoot();
+            if (filesystemRoot == null) {
+                return Optional.empty();
+            }
+            var low = 0;
+            var high = absolute.getNameCount();
+            Path deepest = null;
+            while (low <= high) {
+                var middle = (low + high) >>> 1;
+                var prefix = middle == 0 ? filesystemRoot : filesystemRoot.resolve(absolute.subpath(0, middle));
+                var canonical = resolvePrefix(prefix, probe);
+                if (canonical.isPresent()) {
+                    deepest = canonical.get();
+                    low = middle + 1;
+                } else {
+                    high = middle - 1;
+                }
+            }
+            if (deepest == null) {
+                return Optional.empty();
+            }
+            return Optional.of(new Classification(deepest,
+                    deepest.startsWith(root) || insideLinkedWorktree(deepest, roots, root)));
+        } catch (InvalidPathException _) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<Path> resolvePrefix(Path prefix, ProbeAccess probe) {
+        try {
+            probe.readAttributes(prefix);
+            return Optional.of(prefix.toRealPath());
+        } catch (IOException | InvalidPathException _) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<Path> refusedPath(IOException exception, @Nullable Path root) {
         if (exception instanceof FileSystemException fileException && fileException.getFile() != null) {
             try {
                 var path = Path.of(fileException.getFile());
-                return path.isAbsolute() || root == null ? path : root.resolve(path);
+                return Optional.of(path.isAbsolute() || root == null ? path : root.resolve(path));
             } catch (InvalidPathException _) {
-                return null;
+                return Optional.empty();
             }
         }
-        return null;
+        return Optional.empty();
     }
 
+    /** Classifies an I/O failure best effort from its JDK or operating-system message; unknown falls to OTHER. */
     private static CanonicalizationFailure canonicalizationFailure(IOException exception) {
         if (exception instanceof FileSystemLoopException) {
             return CanonicalizationFailure.SYMLINK_LOOP;

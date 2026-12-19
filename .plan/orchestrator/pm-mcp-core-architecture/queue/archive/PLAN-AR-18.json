@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-AR-18",
+  "slug": "architecture-queries-leftovers",
+  "workstream": "WS-01",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "ar-18-architecture-queries-leftovers",
+  "pr": "1100",
+  "landing": "landings/PLAN-AR-18.md",
+  "seq": 18
+}

@@ -372,6 +372,28 @@ class IsolationStageTest {
         }
 
         @Test
+        @DisplayName("is closed when the preparation body fails with an error")
+        void closedWhenPreparationBodyThrowsError() throws Exception {
+            var failure = new StackOverflowError(words().next());
+            try (var decoys = DecoyServers.start(); var workspace = ProbeWorkspace.create(workspaceParent)) {
+                var setup = new IsolationStage.Setup(home, decoys, IsolationStage.PROJECT_INSTRUCTION, false, false);
+                var canary = new AtomicReference<String>();
+                var roots = new AtomicReference<List<Path>>();
+                Runnable hook = () -> {
+                    throw failure;
+                };
+
+                var thrown = assertThrows(StackOverflowError.class,
+                        () -> IsolationStage.prepare(setup, workspace, canary, roots, hook),
+                        "the error of the preparation body reaches the caller");
+
+                assertAll(
+                        () -> assertEquals(failure, thrown, "the preparation body's own error is thrown"),
+                        () -> assertTrue(decoyFiles().isEmpty(), "the decoy below the home is removed"));
+            }
+        }
+
+        @Test
         @DisplayName("is closed when the stage throws")
         void closedWhenTheStageThrows() throws Exception {
             try (var decoys = DecoyServers.start()) {

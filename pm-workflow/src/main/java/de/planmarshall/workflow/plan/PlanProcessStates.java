@@ -52,15 +52,57 @@ public final class PlanProcessStates {
     public static List<NodeState> derive(PlanInstance instance, List<PlanHistoryLine> history) {
         Objects.requireNonNull(instance, "instance");
         Objects.requireNonNull(history, "history");
+        var last = lastLines(history);
+        var ended = instance.unit().states().values().stream()
+                .anyMatch(state -> state.terminalOutcome() != null && last.containsKey(state.id())
+                        && last.get(state.id()).event() == PlanHistoryLine.Event.ENTERED);
+        var current = currentState(history);
+        var nodes = new ArrayList<NodeState>();
+        append(nodes, instance.unit(), last, ended, current);
+        instance.units().forEach(unit -> append(nodes, unit.definition(), last, ended, current));
+        for (var pruned : prunedNodeStates(instance)) {
+            if (nodes.stream().noneMatch(node -> node.node().equals(pruned.node()))) {
+                nodes.add(pruned);
+            }
+        }
+        return List.copyOf(nodes);
+    }
+
+    /**
+     * Derives the states of one unit from the history lines of its call path. A root unit is ended when its terminal
+     * state was entered; a called unit only when its terminal state was left, so a pause holding it at the terminal
+     * before the return does not mark its unvisited states {@code not_taken}.
+     *
+     * @param unit    the unit whose states are derived
+     * @param history the history lines of the unit's call path
+     * @param root    whether the unit is the plan unit
+     * @return one node state per state of the unit, in declaration order
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    static List<NodeState> deriveUnit(WorkflowDefinition unit, List<PlanHistoryLine> history, boolean root) {
+        Objects.requireNonNull(unit, "unit");
+        Objects.requireNonNull(history, "history");
+        var last = lastLines(history);
+        var ended = unit.states().values().stream()
+                .anyMatch(state -> state.terminalOutcome() != null && last.containsKey(state.id())
+                        && (root ? last.get(state.id()).event() == PlanHistoryLine.Event.ENTERED
+                        : last.get(state.id()).event() == PlanHistoryLine.Event.LEFT));
+        var nodes = new ArrayList<NodeState>();
+        append(nodes, unit, last, ended, currentState(history));
+        return List.copyOf(nodes);
+    }
+
+    private static Map<String, PlanHistoryLine> lastLines(List<PlanHistoryLine> history) {
         var last = new LinkedHashMap<String, PlanHistoryLine>();
         for (var line : history) {
             if (line.event() == PlanHistoryLine.Event.ENTERED || line.event() == PlanHistoryLine.Event.LEFT) {
                 last.put(line.node(), line);
             }
         }
-        var ended = instance.unit().states().values().stream()
-                .anyMatch(state -> state.terminalOutcome() != null && last.containsKey(state.id())
-                        && last.get(state.id()).event() == PlanHistoryLine.Event.ENTERED);
+        return last;
+    }
+
+    private static @Nullable String currentState(List<PlanHistoryLine> history) {
         // the state the plan is in, read from the history alone: the node of the last entered line that no later left
         // line of that node follows; null when there is none
         @Nullable String resting = null;
@@ -71,16 +113,7 @@ public final class PlanProcessStates {
                 resting = null;
             }
         }
-        var current = resting;
-        var nodes = new ArrayList<NodeState>();
-        append(nodes, instance.unit(), last, ended, current);
-        instance.units().forEach(unit -> append(nodes, unit.definition(), last, ended, current));
-        for (var pruned : prunedNodeStates(instance)) {
-            if (nodes.stream().noneMatch(node -> node.node().equals(pruned.node()))) {
-                nodes.add(pruned);
-            }
-        }
-        return List.copyOf(nodes);
+        return resting;
     }
 
     private static void append(List<NodeState> nodes, WorkflowDefinition unit,

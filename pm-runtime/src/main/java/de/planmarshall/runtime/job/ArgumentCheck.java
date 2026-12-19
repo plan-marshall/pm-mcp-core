@@ -41,9 +41,10 @@ import de.planmarshall.runtime.job.JobRequest.WrapperBuild;
  * executable is not verified. It answers the arguments that follow the verified executable.
  * <ul>
  * <li>A build job takes the template enrolled for its build system and verb
- * ({@code build.canonical_templates.<build_system>.<verb>}, source {@code enrolled}), else the template the caller's
- * {@link DefaultTemplates} supplies (source {@code release}); without either the job is refused as
- * {@code verb_not_supported}. A module-scoped job renders the module-argument group with {@code {module}} substituted,
+ * ({@code build.canonical_templates.<build_system>.<verb>}, source {@code enrolled}), else the template and the level
+ * the caller's {@link DefaultTemplates} supplies ({@code release} or {@code machine}); without either the job is
+ * refused as {@code verb_not_supported}. A module-scoped job renders the module-argument group with {@code {module}}
+ * substituted,
  * the module must be one of the caller's discovered modules ({@code argument_rejected} otherwise), and a template
  * without a group refuses it as {@code verb_not_supported}; a whole-tree job omits the group.</li>
  * <li>A host tool call that names an enrolled interpreter is refused as {@code argument_rejected}, whatever its
@@ -81,12 +82,6 @@ class ArgumentCheck {
 
     /** The placeholder of the module-argument group. */
     static final String MODULE_PLACEHOLDER = "{module}";
-
-    /** The forbidden short flags of a build job, refused alone and with an attached value. */
-    static final List<String> FORBIDDEN_SHORT_FLAGS = List.of("-D", "-f", "-s");
-
-    /** The forbidden long flags of a build job, refused alone and with {@code =value}. */
-    static final List<String> FORBIDDEN_LONG_FLAGS = List.of("--file", "--settings", "--init-script");
 
     /** The shell metacharacters, refused anywhere in an argument of every job kind. */
     static final String SHELL_METACHARACTERS = "|;&$`><";
@@ -168,8 +163,8 @@ class ArgumentCheck {
                 return refused(Reason.VERB_NOT_SUPPORTED, "the verb %s of %s has neither an enrolled nor a default template"
                         .formatted(verb, buildSystem.wireName()));
             }
-            source = TemplateSource.RELEASE;
-            template = fallback.get();
+            source = fallback.get().source();
+            template = fallback.get().template();
         }
         if (module != null) {
             var rejected = rejectedBuildArgument(module);
@@ -294,12 +289,12 @@ class ArgumentCheck {
         if (metacharacter.isPresent()) {
             return metacharacter;
         }
-        for (var flag : FORBIDDEN_SHORT_FLAGS) {
+        for (var flag : de.planmarshall.core.buildsystem.BuildSystemRecordValidator.FORBIDDEN_SHORT_FLAGS) {
             if (argument.startsWith(flag)) {
                 return Optional.of("is the forbidden flag " + flag);
             }
         }
-        for (var flag : FORBIDDEN_LONG_FLAGS) {
+        for (var flag : de.planmarshall.core.buildsystem.BuildSystemRecordValidator.FORBIDDEN_LONG_FLAGS) {
             if (argument.equals(flag) || argument.startsWith(flag + "=")) {
                 return Optional.of("is the forbidden flag " + flag);
             }

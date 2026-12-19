@@ -55,7 +55,7 @@ public final class PathAttributionMerge {
     private static final Set<String> ROOT_LEVEL_PREFIXES = Set.of("", ".", "..");
 
     /** The drive-letter form of an absolute prefix; dot-all, so an embedded line terminator cannot hide it. */
-    private static final Pattern DRIVE_LETTER = Pattern.compile("^[A-Za-z]:(/.*)?$", Pattern.DOTALL);
+    private static final Pattern DRIVE_LETTER = Pattern.compile("^[A-Za-z]:.*$", Pattern.DOTALL);
 
     /** The lookup order of the surviving claims: the longest prefix first, ties by prefix. */
     private static final Comparator<ActivePathClaim> CLAIM_ORDER =
@@ -217,8 +217,9 @@ public final class PathAttributionMerge {
 
     /**
      * The segment-boundary test of a claim: a path lies below a prefix when it equals the prefix or continues it after a
-     * {@code /}, so {@code .marshalls/x} never resolves through {@code .marshall}. The one statement of the rule, shared
-     * by the table's lookup and by the owning-module lookup of {@code core.discovery}.
+     * {@code /}, so {@code .marshalls/x} never resolves through {@code .marshall}. The one statement of the rule, applied
+     * by the table's lookup; the owning-module lookup of {@code core.discovery} applies the same segment-boundary rule
+     * through its prefix map.
      *
      * @param normalizedPrefix the spelling-normalized prefix of a claim or a module root
      * @param normalizedPath   the spelling-normalized path
@@ -246,21 +247,23 @@ public final class PathAttributionMerge {
 
     /**
      * @param raw the path or prefix as the caller spells it
-     * @return the spelling-normalized form: trimmed, backslashes folded to {@code /}, leading {@code ./} runs and trailing
-     *         slashes removed, with the leading slash of an absolute spelling kept; no filesystem access, no {@code ..}
-     *         collapse, no {@code //} collapse
+     * @return the spelling-normalized form: backslashes folded to {@code /}, leading {@code ./} runs and trailing
+     *         slashes removed, with the leading slash of an absolute spelling kept and significant whitespace preserved;
+     *         no filesystem access, no {@code ..} collapse, no {@code //} collapse
      */
     public static String normalizeSpelling(String raw) {
-        var spelling = Objects.requireNonNull(raw, "raw").strip().replace('\\', '/');
-        while (spelling.startsWith("./")) {
-            spelling = spelling.substring(2);
+        var spelling = Objects.requireNonNull(raw, "raw").replace('\\', '/');
+        var start = 0;
+        while (spelling.startsWith("./", start)) {
+            start += 2;
         }
-        var leadingSlash = spelling.startsWith("/");
+        var leadingSlash = spelling.startsWith("/", start);
         var end = spelling.length();
-        while (end > (leadingSlash ? 1 : 0) && spelling.charAt(end - 1) == '/') {
+        var minimumEnd = start + (leadingSlash ? 1 : 0);
+        while (end > minimumEnd && spelling.charAt(end - 1) == '/') {
             end--;
         }
-        return spelling.substring(0, end);
+        return spelling.substring(start, end);
     }
 
     /**

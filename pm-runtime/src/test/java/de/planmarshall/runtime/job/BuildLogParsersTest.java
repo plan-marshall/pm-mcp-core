@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import de.planmarshall.core.build.Category;
 import de.planmarshall.core.build.Diagnostic;
 import de.planmarshall.core.build.Severity;
+import de.planmarshall.core.buildsystem.BuildSystemRecords;
 
 /**
  * The build-log parser registry holds the four compiled parsers by id and refuses an unknown id without a default.
@@ -31,6 +32,13 @@ import de.planmarshall.core.build.Severity;
 class BuildLogParsersTest {
 
     private static final BuildLogParsers PARSERS = BuildLogParsers.compiled();
+
+    @Test
+    @DisplayName("the compiled log parser ids are the build-system catalogue's set")
+    void compiledLogParserIdsAreTheCatalogueSet() {
+        assertEquals(BuildSystemRecords.COMPILED_LOG_PARSERS, BuildLogParsers.compiled().ids(),
+                "The log parser ids are the build-system catalogue's set");
+    }
 
     @Test
     @DisplayName("each parser recognises its own test-count summary diagnostic")

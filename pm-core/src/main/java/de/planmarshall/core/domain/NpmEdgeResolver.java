@@ -30,9 +30,16 @@ public final class NpmEdgeResolver implements EdgeDerivationAxis {
     /** The stable resolver id of this resolver. */
     public static final String RESOLVER_ID = "npm";
 
+    private static final String BUILD_SYSTEM = "npm";
+
     @Override
     public String resolverId() {
         return RESOLVER_ID;
+    }
+
+    @Override
+    public boolean mayDeriveEdgesFor(DiscoveredModuleFacts module) {
+        return module.hasBuildSystem(BUILD_SYSTEM);
     }
 
     @Override
