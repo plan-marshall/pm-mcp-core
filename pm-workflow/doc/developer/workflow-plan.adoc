@@ -782,6 +782,23 @@ its stable sequence, instant, kind, `node_id` where it has one and the correlati
 to the assembly (`plan-marshall-mcp`) and is listed as not built here. `PlanTimelineTest` proves the merged order,
 each source's fields, stable and complete pages, the same list after a reload and that no file is written.
 
+== Counters and Job Progress
+
+`PlanCounters` lists every counter of the plan with its value and cap derived on read (Runtime &amp; Interaction Model
+§ Local API; State Catalogue § Running Work): the retry counters (`retry.<rule>`), the remediation policy counters
+(`policy.<class>.retry_used` and `.fix_used`), `watch_restarts`, the re-offers of a running task
+(`re_offers.<queue_task_id>`), `outline_loop_backs` and `replan_budget`. A cap comes from the plan instance's policy
+call for a remediation class, from the compiled owner constants (`CompositeWaitEvaluator.WATCH_RESTART_BUDGET`,
+`LoopBackBudget.OUTLINE_LOOP_BACK_BUDGET`, the server-rule retry budget and the condition budget), or from the
+`replan_budget` declaration the caller supplies. A counter with no resolvable cap names its `uncappedReason` and
+carries no cap — never a zero cap. The re-planning count is read from the `replans` member of the status's retained
+JSON and counts the records charged by a task or a queue task.
+
+`JobProgress` derives a job's elapsed time against `budget_seconds` — for a running job to the read instant, for an
+ended job from its creation to its end — and an open CI wait's elapsed time against its expected duration from the
+`CiWaitRecord` of PLAN-CL-18. `PlanCountersTest` proves every counter's value and cap or uncapped reason, the running
+and ended job progress and the open CI wait against its expected duration.
+
 * Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-1[PM-WF-1], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-25[PM-WF-25], link:../../../../plan-marshall-documentation/doc/requirements/15-extensions-and-recipes.adoc#PM-EXT-7[PM-EXT-7], link:../../../../plan-marshall-documentation/doc/requirements/16-model-work.adoc#PM-WORK-1[PM-WORK-1], link:../../../../plan-marshall-documentation/doc/requirements/03-skills.adoc#PM-SKILL-5[PM-SKILL-5]
 * Specification: link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#plan-instance[Workflow DSL § Plan Instance], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#_versions_composition_events[§ Versions & Composition Events], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#composition-rules[§ Composition Rules], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#plan-axes[§ Plan Behaviour Axes], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#_display[§ Display]; link:../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#static-verification-rules[Workflow DSL § Static AST Verification Rules]; link:../../../doc/specification/model-work/01-roles-and-configuration.adoc#role-sets[Model Work § Role Sets & Precedence], link:../../../doc/specification/model-work/10-decision-quorum.adoc#model-identity[§ Model Identity]; link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#plan-instance[Store Schemas § Plan Instance]; link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#composition-rules[Store Schemas § Composition Rules]; link:../../../doc/specification/identifiers/02-registry-stores-to-web.adoc#id-prune-reason[Identifier Registry § Prune reason]
 * Decisions: `pm-workflow/doc/adr/workflow-plan/` ADRs 001 to 036; ADR 007 is superseded by
