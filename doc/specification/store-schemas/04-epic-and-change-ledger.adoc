@@ -136,6 +136,13 @@ When `emit-landing` cannot deliver the landing envelope (`landing_delivery: pend
 The keep, delivery and reconciliation rules are documented in
 link:../../../pm-core/doc/developer/core-store.adoc#_the_kept_landing_envelope_and_the_delivery_rules[`core.store` § The Kept Landing Envelope and the Delivery Rules].
 
+[#epic-identity]
+=== Epic Identity (`epics/<epic_id>/identity.json`)
+
+The epic's machine-side record of its identity mark. It is the file `epics/<epic_id>/identity.json` of the per-project machine store, never a member of the git-tracked epic ledger or of the committed project configuration (link:../filesystem-layout/03-project-store.adoc#machine-store[Filesystem Layout Specification, Per-Project Machine Store]; Provenance item 3). The file carries `format_version` `1` and its schema is closed: `letters` and `colour` are optional and both present or both absent; `letters` is two characters, an upper-case letter followed by an upper-case letter or a digit (`[A-Z][A-Z0-9]`); `colour` is `tone:<n>` for `n` from 1 to 6 (a tone of the project's hue; the default proposal) or one of the ten identity hue names of link:../store-schemas/11-enrolment-store.adoc#enrolment-field-semantics[Store Schemas Specification, Enrolment Field Semantics]. A record written before the mark existed carries no mark member and reads as carrying no mark. The record is written through the epic scope transaction and covered by its digest sidecar (`EpicIdentity`, `EpicIdentityCodec`, `EpicIdentityStore` in `pm-core`; the store and the record are documented in link:../../../pm-core/doc/developer/core-store.adoc#_the_identity_marks[`core.store` Developer Guide § The Identity Marks]).
+
+The epic's mark is proposed as a read before the operator confirms or changes it: the letters by the proposal rule over the epic's title and the active epics of the project, and the first of six tones no active epic of the project uses, repeating from the seventh active epic. The act `set_identity_mark` sets the mark at `start-epic.ready` and in the epic's settings; a letters pair in use among the active epics of the project is refused `identity_mark_in_use` with the free alternatives, and an accepted change announces `epic.mark_changed` with the old and the new pair. An ended epic keeps its stored pair and its pair is free again.
+
 [#epic-drafts]
 == Epic Drafts (`epics/<epic_id>/decomposition.json`, `epics/<epic_id>/review.json`)
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-15: Epic Creation, Server-Started Plans & Cross-Plan Merge Mutex]_

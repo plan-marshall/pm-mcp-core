@@ -13,6 +13,7 @@ import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -54,12 +55,17 @@ import de.planmarshall.runtime.question.AnswerOutcome.Reason;
  * <p>
  * The endpoint writes into the caller's {@link ScopeTransaction}, which holds the lock of the scope: the read of the log
  * and the append of the answered lines happen under that lock, so the first valid answer of either channel wins, also when
- * two answers arrive at once. The caller commits the transaction — it appends the decision-log record of the answer to
- * the same transaction, so the record of the decision taken and the answered lines are one write.
+ * two answers arrive at once. In the same append it closes every dependent part the answer did not take as
+ * {@code withdrawn} with the reason {@code dependency_not_taken}, so no part stays open and unanswerable. The caller
+ * commits the transaction — it appends the decision-log record of the answer to the same transaction, so the record of
+ * the decision taken and the answered lines are one write.
  *
  * @since 0.1
  */
 public final class DecisionAnswerEndpoint {
+
+    /** The reason a dependent part an answer did not take is closed with. */
+    public static final String DEPENDENCY_NOT_TAKEN = "dependency_not_taken";
 
     private final Path base;
     private final String projectId;
@@ -86,7 +92,8 @@ public final class DecisionAnswerEndpoint {
     }
 
     /**
-     * Validates one answer and adds its answered lines to the transaction of the decision's scope.
+     * Validates one answer and adds its answered lines, and the withdrawn lines of the dependent parts it did not take,
+     * to the transaction of the decision's scope.
      *
      * @param scope       the scope or entry the decision belongs to
      * @param transaction an open transaction of that scope, opened by the caller's lock transaction
@@ -142,14 +149,33 @@ public final class DecisionAnswerEndpoint {
             return refusal2;
         }
         var accepted = new ArrayList<>(((PartsAnswered.Answered) answered).lines());
+        accepted.addAll(withdrawnNotTaken(parts, keys, lines, clock.instant()));
         return append(transaction, log, accepted);
+    }
+
+    /**
+     * Closes the open dependent parts an answer did not take, so no part stays open and unanswerable. A part already
+     * closed, for example by an earlier withdrawal, is left alone: appending a second closing line would make the
+     * whole answer fail the store's one-closing-line invariant.
+     */
+    private static List<QuestionRecord> withdrawnNotTaken(Map<String, DecisionPart> parts, Set<String> offeredKeys,
+            QuestionLog.Lines lines, Instant at) {
+        var withdrawn = new ArrayList<QuestionRecord>();
+        for (var entry : parts.entrySet()) {
+            if (!offeredKeys.contains(entry.getKey()) && entry.getValue().dependsOn() != null
+                    && !lines.isClosed(entry.getKey())) {
+                withdrawn.add(QuestionRecord.builder().event(QuestionEvent.WITHDRAWN).questionId(entry.getKey())
+                        .reason(DEPENDENCY_NOT_TAKEN).at(at).build());
+            }
+        }
+        return withdrawn;
     }
 
     /** Adds the accepted lines to the caller's transaction, or refuses when the store cannot write them. */
     private static AnswerOutcome append(ScopeTransaction transaction, QuestionLog log,
             List<QuestionRecord> accepted) {
         try {
-            var storeRefusal = log.answer(transaction, accepted);
+            var storeRefusal = log.append(transaction, accepted);
             if (storeRefusal.isPresent()) {
                 return fromStore(storeRefusal.get());
             }
