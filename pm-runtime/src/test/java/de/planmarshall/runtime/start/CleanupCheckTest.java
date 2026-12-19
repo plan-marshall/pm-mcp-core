@@ -42,6 +42,7 @@ import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.NeedsOperatorSource;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.store.CleanupDecisions;
+import de.planmarshall.core.store.CleanupEvent;
 import de.planmarshall.core.store.CleanupEvent.Channel;
 import de.planmarshall.core.store.CleanupEvent.DurationSource;
 import de.planmarshall.core.store.CleanupEvent.Kind;
@@ -496,7 +497,7 @@ class CleanupCheckTest {
         check.run(project, NOW);
 
         var job = onlyJob();
-        var refs = job.items().stream().map(item -> item.ref()).toList();
+        var refs = job.items().stream().map(CleanupEvent.Item::ref).toList();
         assertAll("the reports and logs",
                 () -> assertEquals(2, job.items().size(), "the read report and the job log are due"),
                 () -> assertTrue(refs.stream().anyMatch(ref -> ref.kind() == Kind.REPORT

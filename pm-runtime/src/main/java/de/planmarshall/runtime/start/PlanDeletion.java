@@ -53,6 +53,7 @@ public final class PlanDeletion {
 
     private static final String TOMBSTONE = "deleted.json";
     private static final String METRICS = "metrics.json";
+    private static final String STORE_REFUSAL = "store_refusal";
 
     private final Path base;
     private final LockManager locks;
@@ -86,6 +87,8 @@ public final class PlanDeletion {
      * @param at          the instant of the deletion attempt
      * @return what happened to the plan
      */
+    // java:S3776 does not apply: the deletion is the specification's sequence of preconditions and one result each.
+    @SuppressWarnings("java:S3776")
     DeletionResult delete(LockTransaction transaction, CleanupJournal.Job job,
             CleanupEvent.Item item, Instant at) {
         var projectId = item.ref().projectId();
@@ -113,7 +116,7 @@ public final class PlanDeletion {
         }
         var status = readStatus(archive.resolve("mcp").resolve("status.json"));
         if (status.state() == StatusState.UNREADABLE) {
-            return new DeletionResult.Failed("store_refusal");
+            return new DeletionResult.Failed(STORE_REFUSAL);
         }
         if (status.status() != null) {
             var present = status.status();
@@ -144,13 +147,13 @@ public final class PlanDeletion {
                     ArchiveTombstone.write(tombstone));
         } catch (IOException e) {
             return new DeletionResult.Failed(ArchiveDeletion.reasonOf(e));
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return new DeletionResult.Failed("unexpected_failure");
         }
         return new DeletionResult.Deleted(size);
     }
 
-    private static DeletionResult alreadyDeleted(Path archive, CleanupJournal.Job job) throws IOException {
+    private static DeletionResult alreadyDeleted(Path archive, CleanupJournal.Job job) {
         var tombstoneFile = archive.resolve(TOMBSTONE);
         var content = StoreSnapshot.read(tombstoneFile).content();
         if (content.isEmpty()) {
@@ -161,7 +164,7 @@ public final class PlanDeletion {
             return tombstone.jobId().equals(job.jobId().value()) ? new DeletionResult.Deleted(0)
                     : new DeletionResult.NoLongerDue();
         } catch (StoreRefusal _) {
-            return new DeletionResult.Failed("store_refusal");
+            return new DeletionResult.Failed(STORE_REFUSAL);
         }
     }
 
@@ -175,7 +178,7 @@ public final class PlanDeletion {
         try {
             document = MetricsCodec.read(metricsFile, content.get());
         } catch (StoreRefusal _) {
-            return new DeletionResult.Failed("store_refusal");
+            return new DeletionResult.Failed(STORE_REFUSAL);
         }
         var rows = UsageAggregateRow.fromMetrics(document.taskRows(), projectId, planId,
                 null, clock.instant());
@@ -190,7 +193,7 @@ public final class PlanDeletion {
                 usage.append(inner, auditSink, rows);
             }
             // cui-rewrite:disable InvalidExceptionUsageRecipe
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException _) {
             return new DeletionResult.Failed("usage_aggregate_failed");
         }
         return null;

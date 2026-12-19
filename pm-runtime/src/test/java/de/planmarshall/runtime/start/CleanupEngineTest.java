@@ -316,7 +316,8 @@ class CleanupEngineTest {
         }).anyTimes();
         replay(stopping);
 
-        assertThrows(AssertionError.class, () -> engine(stopping).run(NOW), "the stop interrupts the first item");
+        var failingEngine = engine(stopping);
+        assertThrows(AssertionError.class, () -> failingEngine.run(NOW), "the stop interrupts the first item");
         var afterStop = journal.fold().job(opened.jobId()).orElseThrow();
         engine().run(NOW);
         var afterResume = journal.fold().job(opened.jobId()).orElseThrow();

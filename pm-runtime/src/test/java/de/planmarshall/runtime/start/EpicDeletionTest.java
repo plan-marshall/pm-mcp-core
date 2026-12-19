@@ -263,7 +263,7 @@ class EpicDeletionTest {
 
     private static List<Path> directories(Path root) {
         try (var paths = Files.walk(root)) {
-            return paths.filter(path -> Files.isDirectory(path)).sorted(Comparator.reverseOrder()).toList();
+            return paths.filter(Files::isDirectory).sorted(Comparator.reverseOrder()).toList();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

@@ -72,6 +72,10 @@ public final class ReportJournal {
     /** The name of the report identity in a refusal, and the reason of every null check of it. */
     private static final String REPORT_ID = "reportId";
 
+    private static final String REPORT_IDS = "reportIds";
+
+    private static final String TRANSACTION = "transaction";
+
     /** The suffix of the new journal written beside the journal during a rewrite. */
     static final String REWRITE_SUFFIX = ".rewrite";
 
@@ -93,7 +97,7 @@ public final class ReportJournal {
 
         /** @throws NullPointerException if the report id list is {@code null} */
         public Removed {
-            reportIds = List.copyOf(Objects.requireNonNull(reportIds, "reportIds"));
+            reportIds = List.copyOf(Objects.requireNonNull(reportIds, REPORT_IDS));
         }
     }
 
@@ -209,7 +213,7 @@ public final class ReportJournal {
      * @throws UncheckedIOException if the rewrite cannot be completed or rolled back
      */
     public void recoverRewrite(LockTransaction transaction) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, TRANSACTION);
         StoreLockGuard.requireHeld(transaction, store.store(), store.lockKey());
         var target = rewriteFile(store.store());
         var marker = rewriteJournal(store.store());
@@ -250,12 +254,15 @@ public final class ReportJournal {
      * @throws IllegalArgumentException if a report id is {@code null}
      * @throws IllegalStateException    if the journal holds a line it cannot read
      */
+    // java:S3776 and java:S6916 do not apply: the single pass filters the three event kinds in the journal's order,
+    // and a `when` guard on a constant switch label is not expressible.
+    @SuppressWarnings({"java:S3776", "java:S6916"})
     public Removed removeRead(LockTransaction transaction, AuditSink auditSink, CleanupJobId job,
             List<ReportId> reportIds) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, TRANSACTION);
         Objects.requireNonNull(auditSink, "auditSink");
         Objects.requireNonNull(job, "job");
-        Objects.requireNonNull(reportIds, "reportIds");
+        Objects.requireNonNull(reportIds, REPORT_IDS);
         recoverRewrite(transaction);
         var content = store.read(transaction);
         var fold = fold(content);
@@ -355,7 +362,7 @@ public final class ReportJournal {
      */
     public ReportEvent append(LockTransaction transaction, AuditSink auditSink, ReportKind kind, ReportFrom from,
             Map<String, String> subjectArgs, Map<String, String> bodyArgs, @Nullable String detailPath) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, TRANSACTION);
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(from, "from");
         recoverRewrite(transaction);
@@ -424,8 +431,8 @@ public final class ReportJournal {
      */
     public Optional<ReportEvent> markRead(LockTransaction transaction, AuditSink auditSink, List<ReportId> reportIds,
             ReportChannel channel, @Nullable String deviceId) {
-        Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(reportIds, "reportIds");
+        Objects.requireNonNull(transaction, TRANSACTION);
+        Objects.requireNonNull(reportIds, REPORT_IDS);
         Objects.requireNonNull(channel, "channel");
         recoverRewrite(transaction);
         recoverOwed(transaction, auditSink);

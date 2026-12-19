@@ -144,6 +144,8 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
      * @param reports    the report journal whose read reports are candidates
      * @param settings   the settings the durations and their sources are read from
      */
+    // java:S107 does not apply: the constructor takes the runtime seams one by one, as the sweep steps do.
+    @SuppressWarnings("java:S107")
     CleanupCheck(Path base, LockManager locks, AuditSink auditSink, Clock clock, ReportSink reportSink,
             CleanupJournal journal, ReportJournal reports, Settings settings) {
         this.base = Objects.requireNonNull(base, "base").toAbsolutePath().normalize();
@@ -272,6 +274,9 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
         }
     }
 
+    // java:S135 does not apply: one flat scan over the archive; a tombstone, an unreadable status or a not-ended plan
+    // skips its entry.
+    @SuppressWarnings("java:S135")
     private void addArchivedPlans(List<Due> out, ProjectStore project, CleanupSettings projectSettings) {
         var archive = project.directory(ProjectStore.Directory.ARCHIVE);
         for (var directory : projectDirectories(archive)) {
@@ -289,6 +294,9 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
         }
     }
 
+    // java:S135 does not apply: one flat scan over the epics; a tombstone, an unreadable status or a live epic skips
+    // its entry.
+    @SuppressWarnings("java:S135")
     private void addArchivedEpics(List<Due> out, ProjectStore project, CleanupSettings projectSettings) {
         var epics = project.directory(ProjectStore.Directory.EPICS);
         for (var directory : projectDirectories(epics)) {
@@ -306,6 +314,9 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
         }
     }
 
+    // java:S135 does not apply: one flat scan over the project's job records; an unreadable, unsettled or log-less
+    // record skips its entry.
+    @SuppressWarnings("java:S135")
     private void addJobLogs(List<Due> out, ProjectStore project, CleanupSettings projectSettings) {
         var store = JobRecordStore.ofProject(base, project.projectId());
         for (var id : store.jobIds()) {
@@ -331,6 +342,9 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
         }
     }
 
+    // java:S135 does not apply: one flat scan over the machine's job records; an unreadable, unsettled or log-less
+    // record skips its entry.
+    @SuppressWarnings("java:S135")
     private void addMachineJobLogs(List<Due> out, CleanupSettings machine) {
         var store = JobRecordStore.ofMachine(base);
         List<JobId> ids;
@@ -561,48 +575,48 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
         public CleanupSettings machine() {
             return CleanupSettings.resolve(readCleanup(base.resolve(MACHINE_CONFIG)), Map.of(), Map.of(), Map.of());
         }
-    }
 
-    /**
-     * Reads the {@code cleanup} object of a configuration document into the raw map {@link CleanupSettings#resolve}
-     * takes; an absent file or a document without a {@code cleanup} object is empty.
-     */
-    private static Map<String, Object> readCleanup(Path file) {
-        var content = StoreSnapshot.read(file).content();
-        if (content.isEmpty()) {
-            return Map.of();
-        }
-        try (JsonParser parser = JSON.createParser(content.get())) {
-            if (parser.nextToken() != JsonToken.START_OBJECT) {
-                throw new IllegalStateException("The configuration root is not an object: " + file);
+        /**
+         * Reads the {@code cleanup} object of a configuration document into the raw map {@link CleanupSettings#resolve}
+         * takes; an absent file or a document without a {@code cleanup} object is empty.
+         */
+        private static Map<String, Object> readCleanup(Path file) {
+            var content = StoreSnapshot.read(file).content();
+            if (content.isEmpty()) {
+                return Map.of();
             }
-            while (parser.nextToken() == JsonToken.FIELD_NAME) {
-                var name = parser.currentName();
-                var token = parser.nextToken();
-                if (!CLEANUP.equals(name)) {
-                    parser.skipChildren();
-                    continue;
+            try (JsonParser parser = JSON.createParser(content.get())) {
+                if (parser.nextToken() != JsonToken.START_OBJECT) {
+                    throw new IllegalStateException("The configuration root is not an object: " + file);
                 }
-                if (token != JsonToken.START_OBJECT) {
-                    return Map.of();
-                }
-                var values = new LinkedHashMap<String, Object>();
                 while (parser.nextToken() == JsonToken.FIELD_NAME) {
-                    var key = parser.currentName();
-                    var valueToken = parser.nextToken();
-                    switch (valueToken) {
-                        case VALUE_NUMBER_INT -> values.put(key, parser.getLongValue());
-                        case VALUE_STRING -> values.put(key, parser.getText());
-                        case VALUE_TRUE -> values.put(key, Boolean.TRUE);
-                        case VALUE_FALSE -> values.put(key, Boolean.FALSE);
-                        default -> parser.skipChildren();
+                    var name = parser.currentName();
+                    var token = parser.nextToken();
+                    if (!CLEANUP.equals(name)) {
+                        parser.skipChildren();
+                        continue;
                     }
+                    if (token != JsonToken.START_OBJECT) {
+                        return Map.of();
+                    }
+                    var values = new LinkedHashMap<String, Object>();
+                    while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                        var key = parser.currentName();
+                        var valueToken = parser.nextToken();
+                        switch (valueToken) {
+                            case VALUE_NUMBER_INT -> values.put(key, parser.getLongValue());
+                            case VALUE_STRING -> values.put(key, parser.getText());
+                            case VALUE_TRUE -> values.put(key, Boolean.TRUE);
+                            case VALUE_FALSE -> values.put(key, Boolean.FALSE);
+                            default -> parser.skipChildren();
+                        }
+                    }
+                    return values;
                 }
-                return values;
+                return Map.of();
+            } catch (IOException e) {
+                throw new UncheckedIOException("The configuration cannot be read: " + file, e);
             }
-            return Map.of();
-        } catch (IOException e) {
-            throw new UncheckedIOException("The configuration cannot be read: " + file, e);
         }
     }
 }

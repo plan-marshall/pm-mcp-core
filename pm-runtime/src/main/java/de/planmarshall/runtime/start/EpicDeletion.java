@@ -51,6 +51,7 @@ public final class EpicDeletion {
 
     private static final String TOMBSTONE = "deleted.json";
     private static final String METRICS = "metrics.json";
+    private static final String STORE_REFUSAL = "store_refusal";
 
     private final Path base;
     private final LockManager locks;
@@ -83,6 +84,8 @@ public final class EpicDeletion {
      * @param at          the instant of the deletion attempt
      * @return what happened to the epic's store
      */
+    // java:S3776 does not apply: the deletion is the specification's sequence of preconditions and one result each.
+    @SuppressWarnings("java:S3776")
     DeletionResult delete(LockTransaction transaction, CleanupJournal.Job job,
             CleanupEvent.Item item, Instant at) {
         var projectId = item.ref().projectId();
@@ -112,7 +115,7 @@ public final class EpicDeletion {
         }
         var statusRead = readStatus(directory.resolve("status.json"));
         if (statusRead.state() == StatusState.UNREADABLE) {
-            return new DeletionResult.Failed("store_refusal");
+            return new DeletionResult.Failed(STORE_REFUSAL);
         }
         var status = statusRead.status();
         if (status != null && status.terminalReason() == null) {
@@ -140,7 +143,7 @@ public final class EpicDeletion {
                     ArchiveTombstone.write(tombstone));
         } catch (IOException e) {
             return new DeletionResult.Failed(ArchiveDeletion.reasonOf(e));
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return new DeletionResult.Failed("unexpected_failure");
         }
         return new DeletionResult.Deleted(size);
@@ -157,7 +160,7 @@ public final class EpicDeletion {
             return tombstone.jobId().equals(job.jobId().value()) ? new DeletionResult.Deleted(0)
                     : new DeletionResult.NoLongerDue();
         } catch (StoreRefusal _) {
-            return new DeletionResult.Failed("store_refusal");
+            return new DeletionResult.Failed(STORE_REFUSAL);
         }
     }
 
@@ -172,7 +175,7 @@ public final class EpicDeletion {
         try {
             document = MetricsCodec.read(metricsFile, content.get());
         } catch (StoreRefusal _) {
-            return new DeletionResult.Failed("store_refusal");
+            return new DeletionResult.Failed(STORE_REFUSAL);
         }
         var rows = UsageAggregateRow.fromMetrics(document.taskRows(), projectId, null,
                 epicId, clock.instant());
@@ -187,7 +190,7 @@ public final class EpicDeletion {
                 usage.append(inner, auditSink, rows);
             }
             // cui-rewrite:disable InvalidExceptionUsageRecipe
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException _) {
             return new DeletionResult.Failed("usage_aggregate_failed");
         }
         return null;

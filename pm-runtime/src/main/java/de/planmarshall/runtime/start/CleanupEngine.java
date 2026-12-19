@@ -224,14 +224,14 @@ public final class CleanupEngine {
         }
         var store = projectId == null ? JobRecordStore.ofMachine(base)
                 : JobRecordStore.ofProject(base, projectId);
-        Optional<JobRecord> record;
+        Optional<JobRecord> found;
         try {
-            record = store.read(jobId);
+            found = store.read(jobId);
         } catch (StoreRefusal | UncheckedIOException e) {
             recordFailed(transaction, job, item, reasonOf(e));
             return;
         }
-        if (record.isEmpty() || !record.get().status().isSettled() || record.get().endedAt() == null) {
+        if (found.isEmpty() || !found.get().status().isSettled() || found.get().endedAt() == null) {
             recordDeleted(transaction, job, item, NO_LONGER_DUE, 0);
             return;
         }

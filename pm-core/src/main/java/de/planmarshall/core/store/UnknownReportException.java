@@ -24,7 +24,7 @@ public final class UnknownReportException extends RuntimeException {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    private final ReportId reportId;
+    private final transient ReportId reportId;
 
     /**
      * @param reportId the report id the journal does not hold

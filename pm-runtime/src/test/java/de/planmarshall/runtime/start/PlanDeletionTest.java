@@ -124,7 +124,7 @@ class PlanDeletionTest {
         var model = CoreGenerators.lowerCaseWords(3, 8).next();
         var harness = "harness-" + CoreGenerators.lowerCaseWords(3, 6).next();
         var jobId = "l-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
-        var usage = new HarnessUsage(Measurement.measured(100), Measurement.measured(200),
+        var harnessUsage = new HarnessUsage(Measurement.measured(100), Measurement.measured(200),
                 Measurement.notApplicable(), Measurement.notApplicable(), Measurement.notApplicable(),
                 Measurement.measured(1), null, null);
         return List.of(MetricsRow.builder()
@@ -133,7 +133,7 @@ class PlanDeletionTest {
                 .effort("high").servedModels(ServedModels.unmeasured()).form(MetricsRow.Form.FRESH)
                 .phase(MetricsRow.Phase.PHASE_5_EXECUTE).outcome(MetricsRow.Outcome.SUBMITTED)
                 .causeClass(MetricsRow.CauseClass.BENIGN).spendClass(MetricsRow.SpendClass.SUBMITTED)
-                .population(MetricsRow.Population.MODEL_JOB).usage(usage).durationMs(1000L)
+                .population(MetricsRow.Population.MODEL_JOB).usage(harnessUsage).durationMs(1000L)
                 .durationBasis(MetricsRow.DurationBasis.PROCESS).recordedAt(ENDED).build());
     }
 
@@ -189,6 +189,8 @@ class PlanDeletionTest {
         return events().stream().filter(event -> event.jobId().equals(opened.jobId())).toList();
     }
 
+    // java:S5961 does not apply: the one deletion test asserts the five properties of the tombstone and aggregate.
+    @SuppressWarnings("java:S5961")
     @Test
     @DisplayName("the archive directory is replaced by the tombstone and the usage aggregate keeps the figures")
     void planReplacedByTombstoneWithAggregateRow() {
@@ -318,7 +320,7 @@ class PlanDeletionTest {
 
     private static List<Path> directories(Path root) {
         try (var paths = Files.walk(root)) {
-            return paths.filter(path -> Files.isDirectory(path)).sorted(Comparator.reverseOrder()).toList();
+            return paths.filter(Files::isDirectory).sorted(Comparator.reverseOrder()).toList();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

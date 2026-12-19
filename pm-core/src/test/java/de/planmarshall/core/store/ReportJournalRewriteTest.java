@@ -220,7 +220,7 @@ class ReportJournalRewriteTest {
         try (var held = locks.openTransaction()) {
             held.acquire(journal.lockKey());
             try (var executor = Executors.newFixedThreadPool(2)) {
-                var appendFuture = executor.submit(ReportJournalRewriteTest.this::append);
+                var appendFuture = executor.submit(this::append);
                 var rewriteFuture = executor.submit(() -> removeRead(CleanupJobId.of(1), first.reportId()));
                 assertThrows(TimeoutException.class, () -> appendFuture.get(100, TimeUnit.MILLISECONDS),
                         "the append waits while the journal lock is held");

@@ -67,7 +67,7 @@ String jobId) {
     public static final int FORMAT_VERSION = 1;
 
     private static final Pattern IDENTIFIER = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
-    private static final Pattern JOB_ID = Pattern.compile("^cln-[0-9]{4,}$");
+    private static final Pattern JOB_ID = Pattern.compile("^cln-\\d{4,}$");
     private static final int MAX_TITLE = 200;
     private static final String RECORD = "archive tombstone";
     private static final String REFUSED_VALUE = "%s: %s";
