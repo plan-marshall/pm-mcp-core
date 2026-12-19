@@ -336,8 +336,8 @@ public final class CompiledInvariants {
      * Tells whether a violation only re-reports a finding of another check: a violation of the static verifier
      * ({@link InvariantId#INV_GEN_1}, {@link InvariantId#INV_FIN_3}), of the finalize pipeline validator
      * ({@link InvariantId#INV_FIN_2}) or of the declaration bounds ({@link InvariantId#INV_ADJ_1},
-     * {@link InvariantId#INV_REPLAN_1}). A caller that lists the findings of those checks itself drops these
-     * violations, so no finding is listed twice.
+     * {@link InvariantId#INV_REPLAN_1}, {@link InvariantId#INV_AXIS_1}). A caller that lists the findings of those
+     * checks itself drops these violations, so no finding is listed twice.
      *
      * @param violation a violation {@link #check} returned for the unit
      * @param unit      the unit
@@ -355,8 +355,8 @@ public final class CompiledInvariants {
     }
 
     /**
-     * Maps the findings of {@link DeclarationBounds} to violations of {@link InvariantId#INV_ADJ_1} or
-     * {@link InvariantId#INV_REPLAN_1}, each at the line of its declaration.
+     * Maps the findings of {@link DeclarationBounds} to violations of {@link InvariantId#INV_ADJ_1},
+     * {@link InvariantId#INV_REPLAN_1} or {@link InvariantId#INV_AXIS_1}, each at the line of its declaration.
      *
      * @param id   the invariant the findings are reported under
      * @param unit the unit

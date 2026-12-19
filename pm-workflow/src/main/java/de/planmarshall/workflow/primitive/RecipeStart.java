@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -429,8 +430,8 @@ public class RecipeStart {
         Objects.requireNonNull(registry, "registry");
         Objects.requireNonNull(port, "port");
         var titleRefusal = titleRefusal(input.title());
-        if (titleRefusal != null) {
-            return titleRefusal;
+        if (titleRefusal.isPresent()) {
+            return titleRefusal.get();
         }
         var entry = registry.offered(input.activeDomains()).stream()
                 .filter(candidate -> candidate.recipeKey().equals(input.recipeKey())).findFirst();
@@ -469,21 +470,21 @@ public class RecipeStart {
      * {@value #MAX_TITLE_LENGTH} characters.
      *
      * @param title the operator's title
-     * @return the refusal when the title is no such line; {@code null} when it is valid
+     * @return the refusal when the title is no such line; empty when it is valid
      */
-    private static @Nullable CreationRefused titleRefusal(String title) {
+    private static Optional<CreationRefused> titleRefusal(String title) {
         var length = title.codePointCount(0, title.length());
         if (length == 0 || title.isBlank()) {
-            return new CreationRefused(INVALID_TITLE, "the plan title is empty");
+            return Optional.of(new CreationRefused(INVALID_TITLE, "the plan title is empty"));
         }
         if (title.indexOf('\n') >= 0 || title.indexOf('\r') >= 0) {
-            return new CreationRefused(INVALID_TITLE, "the plan title must be one line");
+            return Optional.of(new CreationRefused(INVALID_TITLE, "the plan title must be one line"));
         }
         if (length > MAX_TITLE_LENGTH) {
-            return new CreationRefused(INVALID_TITLE,
-                    "the plan title holds %d characters, at most %d".formatted(length, MAX_TITLE_LENGTH));
+            return Optional.of(new CreationRefused(INVALID_TITLE,
+                    "the plan title holds %d characters, at most %d".formatted(length, MAX_TITLE_LENGTH)));
         }
-        return null;
+        return Optional.empty();
     }
 
     private static @Nullable CreationRefused gateRefusal(StartGate.Decision gate) {

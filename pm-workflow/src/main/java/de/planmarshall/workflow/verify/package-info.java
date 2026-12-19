@@ -30,13 +30,14 @@
  * <li><b>Compiled invariants</b>: {@link de.planmarshall.workflow.verify.CompiledInvariants} checks a project-owned
  * unit against the closed list {@link de.planmarshall.workflow.verify.InvariantId} ({@code INV-GEN-*} for every unit,
  * the phase invariants {@code INV-INIT-*} to {@code INV-FIN-*} and {@code INV-REM-5} for the plan unit over the
- * call-resolved graph of its calls and for the phase unit whose states they judge, and
- * {@code INV-ADJ-1}, {@code INV-REPLAN-1}, {@code INV-GIT-1} and {@code INV-REM-*} for their sub-workflows). The default
- * unit of the same identifier is the reference: the unit may tighten what the default unit guarantees but never open
- * a path the default unit does not have. One package-private checker class per phase or unit kind holds the checks
- * ({@code GeneralInvariants}, {@code InitInvariants}, {@code RefineInvariants}, {@code OutlineInvariants},
- * {@code PlanInvariants}, {@code ExecuteInvariants}, {@code FinalizeInvariants}, {@code SubWorkflowInvariants},
- * {@code RemediationInvariants}), each a path or dominator check over the transition graph. Every finding is an
+ * call-resolved graph of its calls and for the phase unit whose states they judge, {@code INV-AXIS-1} for the axis
+ * variants, and {@code INV-ADJ-1}, {@code INV-REPLAN-1}, {@code INV-GIT-1} and {@code INV-REM-*} for their
+ * sub-workflows). The default unit of the same identifier is the reference: the unit may tighten what the default unit
+ * guarantees but never open a path the default unit does not have. One package-private checker class per phase or unit
+ * kind holds the checks ({@code GeneralInvariants}, {@code InitInvariants}, {@code RefineInvariants},
+ * {@code OutlineInvariants}, {@code PlanInvariants}, {@code ExecuteInvariants}, {@code FinalizeInvariants},
+ * {@code SubWorkflowInvariants}, {@code AxisInvariants}, {@code RemediationInvariants}), each a path, dominator,
+ * interface or declaration check over the transition graph. Every finding is an
  * {@link de.planmarshall.workflow.verify.InvariantViolation} with the file and the line of the offending node, and no
  * configuration switches a check off.</li>
  * <li><b>Named hooks</b>: the part of an invariant that cannot be decided on the syntax tree carries its reason as a

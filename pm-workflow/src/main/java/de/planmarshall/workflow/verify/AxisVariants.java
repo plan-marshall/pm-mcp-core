@@ -36,10 +36,12 @@ public final class AxisVariants {
     public static final List<String> LANDING_VARIANTS = List.of("landing.pull-request", "landing.main", "landing.files");
 
     /** The closed variants of the method axis. */
-    public static final List<String> METHOD_VARIANTS = List.of("method.test-first", "method.tests-after");
+    public static final List<String> METHOD_VARIANTS = List.of(DeclarationBounds.METHOD_TEST_FIRST,
+            DeclarationBounds.METHOD_TESTS_AFTER);
 
     /** The closed variants of the asking axis. */
-    public static final List<String> ASKING_VARIANTS = List.of("ask.every-phase", "ask.key-points", "ask.questions-only");
+    public static final List<String> ASKING_VARIANTS = List.of(DeclarationBounds.ASK_EVERY_PHASE,
+            DeclarationBounds.ASK_KEY_POINTS, DeclarationBounds.ASK_QUESTIONS_ONLY);
 
     private static final Map<String, List<String>> BY_AXIS = Map.of(LANDING, LANDING_VARIANTS, METHOD, METHOD_VARIANTS,
             ASKING, ASKING_VARIANTS);

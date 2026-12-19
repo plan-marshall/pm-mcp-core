@@ -29,11 +29,11 @@ import lombok.experimental.UtilityClass;
  * runs after every check and review of the finalize phase (no step of the finalize roster below order 11 is
  * completed), and never runs a commit or push primitive itself;</li>
  * <li>a method variant declares its order within its bounds and only orders the plan's implementing and testing tasks:
- * every non-terminal state of the default variant remains, it adds no job, call or question state and no step
+ * every non-terminal state of the default variant remains, it adds no job, question-wait or call state and no step
  * completion, and never runs a commit or push primitive;</li>
  * <li>an asking variant declares its wait, review and merge choices within their bounds, keeps every operator wait of
- * the default variant an operator wait, adds no job, call or question-wait state and no step completion, and never
- * runs a commit or push primitive.</li>
+ * the default variant an operator wait, adds no job, call or step-completion state (operator waits at the named points
+ * are its purpose), and never runs a commit or push primitive.</li>
  * </ul>
  * The variant name must be a member of the axis's closed list ({@link AxisVariants}); an axis's variants are a closed
  * list, a variant is changed, never added. Every variant also satisfies its axis's declaration schema
