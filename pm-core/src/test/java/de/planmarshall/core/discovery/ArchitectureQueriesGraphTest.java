@@ -22,6 +22,8 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -105,6 +107,27 @@ class ArchitectureQueriesGraphTest {
                 .snapshotValue(new JsonValue.JsonObject(Map.of()))
                 .enrolment(() -> true)
                 .build());
+    }
+
+    @Test
+    @DisplayName("answers a query over many modules without constructing resolvers again")
+    void answersManyModuleQueryWithTheBuiltResolverList(@TempDir Path root) {
+        var modules = new ArrayList<DiscoveredModuleFacts>();
+        for (var index = 0; index < 12; index++) {
+            modules.add(module(moduleId()));
+        }
+        var constructions = Collections.newSetFromMap(new IdentityHashMap<EdgeDerivationAxis, Boolean>());
+        constructions.addAll(EdgeDerivationAxis.all());
+
+        var result = queries(root, modules, List.of()).graph();
+
+        constructions.addAll(EdgeDerivationAxis.all());
+        var observed = constructions.size();
+        assertAll("A many-module query builds no resolver again",
+                () -> assertInstanceOf(QueryResult.Indeterminate.class, result,
+                        "The empty many-module graph query answers indeterminate"),
+                () -> assertEquals(EdgeDerivationAxis.all().size(), observed,
+                        "No resolver is constructed again by the query"));
     }
 
     @SuppressWarnings("unchecked") // JUnit keeps the payload generic after the runtime sealed-class check
