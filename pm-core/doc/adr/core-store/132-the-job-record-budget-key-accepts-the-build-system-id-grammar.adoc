@@ -1,0 +1,38 @@
+= 132: The job record's budget key accepts the build-system record id grammar
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+The build-system id grammar of `BuildSystemRecordValidator` is `^[a-z][a-z0-9_-]{0,31}$`, while `JobRecord`'s
+budget-key grammar allowed only `[a-z][a-z0-9_]{0,31}` as its prefix. A build-system record with a hyphen in its id
+validated but could not name a job, so the two grammars disagreed.
+
+== Decision
+
+The prefix of `JobRecord.BUDGET_KEY_PATTERN` is the build-system id grammar; the schema changes in place under
+`format_version: 1` per standing rule R13, and `JobRecordSchemaParityTest` pins the pattern. The decision is recorded
+with the record-side decisions in ADR `core-buildsystem/002`.
+
+== Alternatives considered
+
+* Removing the hyphen from the build-system id grammar: rejected, because it would reject existing operator ids and
+  they name launchers whose ids conventionally carry a hyphen.
+
+== Consequences
+
+A record that validates can be recorded as a job; the schema digest changes and is pinned by `ConfigFileKindPinTest`
+with this ADR.
+
+== Source
+
+* Spec: `.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-22-catalogue-records-leftovers.md`, deliverable 3(c).
+* Related: ADR `core-buildsystem/002`.

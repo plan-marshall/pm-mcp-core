@@ -25,7 +25,7 @@ import de.planmarshall.core.store.JobRecord;
  * is looked up in {@link BuildLogParsers} by that id and never selected by a switch over the build system enum. An
  * unknown build system of a budget key and a job of a kind other than {@code build} yield
  * {@link JobEvidence.ParseResult#NOTHING}; an unknown parser id is refused with its name. The parsers themselves
- * carry the parse semantics (Domain Extensions § Catalogues as Data, Build Systems).
+ * carry the parse semantics and the cut-log population rules (Domain Extensions § Catalogues as Data, Build Systems).
  *
  * @since 0.1
  */

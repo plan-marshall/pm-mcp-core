@@ -66,6 +66,15 @@ class JobRecordCodecTest {
 
     private static final Path FILE = Path.of("/pm-base/projects/sample/jobs/b-0123456789abcdef.json");
 
+    @Test
+    @DisplayName("a hyphenated build-system id is a valid budget key prefix")
+    void hyphenatedBuildSystemIdIsAValidBudgetKey() {
+        var job = base(BUILD_ID, PLAN_SCOPE).budgetKey("mvnd-tool:compile").build();
+
+        assertEquals("mvnd-tool:compile", job.budgetKey(),
+                "A record id with a hyphen forms a valid budget key");
+    }
+
     /** The builder of the record of a process job that waits for a slot. */
     static JobRecord.JobRecordBuilder base(JobId jobId, Scope scope) {
         var build = jobId.kind() == JobId.Kind.BUILD || jobId.kind() == JobId.Kind.PROJECT_SCRIPT;

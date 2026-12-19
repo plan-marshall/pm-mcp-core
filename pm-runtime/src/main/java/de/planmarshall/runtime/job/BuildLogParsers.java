@@ -44,6 +44,32 @@ import de.planmarshall.core.build.TypeScriptOutputParser;
  * and {@code pyproject}. The npm parser is the marker-dispatched family of npm, TypeScript, ESLint, Jest and TAP. An
  * id that is not registered is answered as empty, and a caller refuses it naming the id; there is no default parser.
  * The {@code project-script} id names the operator's enrolled script and is no compiled parser of this registry.
+ * <p>
+ * A cut Maven log reports {@link TestCounts.Unmeasured} instead of a tail-only count, because the cut fact reaches
+ * the Maven count scan alone: ADR {@code core-build/011} passes the flag to that scan and to no other parser — the
+ * other parsers read the text alone — and a parser whose figure a cut can falsify takes it in the same way when a
+ * plan touches it. The other parsers read their count lines from the tail too — Gradle, pyproject, Jest and TAP each
+ * build a {@link TestCounts} — and the population they derive from the tail is the one carried: measured, or
+ * unmeasured by the rule of the parser that derived it. One rule is shared: every parser passes the counts of its
+ * measured path to {@link TestCounts#from}, which reports a negative count, a count outside the {@code int} range, a
+ * total outside it or a negative per-runner executed count as {@link TestCounts.Unmeasured}. Maven's cut arm returns
+ * {@link TestCounts.Unmeasured} before that call, because a cut log's tail is no count of the whole run. Each parser
+ * adds rules of its own before that call: Gradle a count figure outside the {@code long} range (read as {@code -1}),
+ * a skipped count above its block total or a running sum past {@code Integer.MAX_VALUE}
+ * ({@link GradleOutputParser}, {@code extractTestCounts}); Jest a count figure outside the {@code long} range (read as
+ * {@code -1}), exact addition, a block whose parts do not add up to its total or a {@code Tests:} summary it cannot
+ * read ({@link JestOutputParser}, {@code extractTestCounts}); Maven a count outside the {@code int} range, a skipped
+ * count above its total, an ambiguous count line or per-class counts with no summary ({@link MavenOutputParser},
+ * {@code CountScan}); pyproject a count figure outside the {@code long} range (read as {@code -1}) or a running sum
+ * past {@code Integer.MAX_VALUE} ({@link PyprojectOutputParser}, {@code pytestTestCounts}); and TAP a total present in
+ * the log that overflows the {@code long} range, or a total that is not the sum of its parts
+ * ({@link TapOutputParser}, {@code SummarySum}). The carried population is deliberate: no production code branches on
+ * the result's {@code testCounts()} yet, and ADR {@code core-build/011} rejected a tail-only figure no consumer
+ * branches on, so the fact is stated rather than added as a field (ADR {@code runtime-job/015}).
+ * <p>
+ * The population travels beside the contradiction: the result carries the parser's {@link TestCounts} in its three
+ * states, so a consumer tells a log with no count line ({@code null}) from one the parser could not aggregate
+ * ({@code Unmeasured}) and from a measured figure (ADR {@code runtime-job/015}).
  *
  * @since 0.1
  */

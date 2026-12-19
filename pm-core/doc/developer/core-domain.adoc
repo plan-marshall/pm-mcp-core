@@ -393,8 +393,10 @@ its technology is detected on a module or introduced by a deliverable is Phase 3
   unknown profile key, neither-listed-nor-minimal profile, empty profile, duplicate skill, foreign skill URI, missing
   required member, foreign format version, foreign arch gate, diverging technique, unknown parent and cycle.
 * `DomainDescriptorSchemaParityTest` — the validator's member set, required members, profile keys, `when` members, closed
-  enumerations, format version and string grammars are the schema's; each fixture descriptor validates against the
-  schema, and a shape violation is refused by both.
+  enumerations, format version, string grammars and the `kit.skills` short-name grammar are the schema's; the closed
+  build-system set is tied to `BuildSystemRecords.ids()` plus the file-tree systems and the resolver set to
+  `DiscoveryParsers.ids()` plus the compiled extras; each fixture descriptor validates against the schema, and a shape
+  violation is refused by both.
 * `DiscoveredModuleFactsTest` — the predicate accessors, `none` for an empty build-system set, the module record's
   `build_systems` array, and the carried coordinate, reactor parent, component references and descriptor hash.
 * `MavenDiscoveryOutputParserTest` and `GradleDiscoveryOutputParserTest` — the recorded job outputs of the two build

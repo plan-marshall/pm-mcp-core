@@ -110,12 +110,21 @@ public final class BuildSystemRecords {
             throw BuildSystemRecordRefusal.invalid(fileName, "/records", "'records' is a JSON array");
         }
         var byId = new LinkedHashMap<String, BuildSystemRecord>();
+        var globOwners = new LinkedHashMap<String, String>();
         for (var index = 0; index < recordsNode.elements().size(); index++) {
             var buildSystem = BuildSystemRecordValidator.validate(recordsNode.elements().get(index),
                     fileName + "[records/" + index + "]", registries);
             if (byId.putIfAbsent(buildSystem.buildSystemId(), buildSystem) != null) {
                 throw BuildSystemRecordRefusal.invalid(fileName, "/records/" + index,
                         "the build system id '%s' occurs twice".formatted(buildSystem.buildSystemId()));
+            }
+            for (var classifyGlob : buildSystem.classifyGlobs()) {
+                var owner = globOwners.putIfAbsent(classifyGlob.glob(), buildSystem.buildSystemId());
+                if (owner != null) {
+                    throw BuildSystemRecordRefusal.invalid(fileName, "/records/" + index,
+                            "the glob '%s' is already claimed by the build system '%s'"
+                                    .formatted(classifyGlob.glob(), owner));
+                }
             }
         }
         return new BuildSystemRecords(byId);

@@ -9,7 +9,6 @@
  */
 package de.planmarshall.core.build;
 
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -55,32 +54,12 @@ public final class CoverageParsers {
     /** @return the registry of the four compiled coverage parsers */
     public static CoverageParsers compiled() {
         return new CoverageParsers(Arrays.stream(CoverageFormat.values())
-                .map(format -> switch (format) {
-                    case JACOCO -> parser(format, JacocoReportParser::parse, JacocoReportParser::parse);
-                    case COBERTURA -> parser(format, CoberturaReportParser::parse, CoberturaReportParser::parse);
-                    case LCOV -> parser(format, LcovReportParser::parse, LcovReportParser::parse);
-                    case ISTANBUL -> parser(format, IstanbulSummaryParser::parse, IstanbulSummaryParser::parse);
-                })
+                .map(CoverageParsers::parser)
                 .toList());
     }
 
-    private static Parser parser(CoverageFormat format, TextParse text, FileParse file) {
-        return new Parser() {
-            @Override
-            public String id() {
-                return format.id();
-            }
-
-            @Override
-            public CoverageParseResult parse(String report) {
-                return text.parse(report);
-            }
-
-            @Override
-            public CoverageParseResult parse(Path reportFile) {
-                return file.parse(reportFile);
-            }
-        };
+    private static Parser parser(CoverageFormat format) {
+        return () -> format.id();
     }
 
     /**
@@ -112,31 +91,10 @@ public final class CoverageParsers {
     }
 
     /** A compiled coverage parser by its id. */
+    @FunctionalInterface
     public interface Parser {
 
         /** @return the id of the parser, the format's id */
         String id();
-
-        /**
-         * @param report the report text
-         * @return the parsed report or the refusal
-         */
-        CoverageParseResult parse(String report);
-
-        /**
-         * @param reportFile the report file
-         * @return the parsed report or the refusal
-         */
-        CoverageParseResult parse(Path reportFile);
-    }
-
-    @FunctionalInterface
-    private interface TextParse {
-        CoverageParseResult parse(String report);
-    }
-
-    @FunctionalInterface
-    private interface FileParse {
-        CoverageParseResult parse(Path reportFile);
     }
 }

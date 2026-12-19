@@ -251,7 +251,9 @@ class JobRecordSchemaParityTest {
                 () -> assertEquals(JobRecord.LAST_OUTCOME_ROW, number(outcomeRow.get("maximum")),
                         "the last outcome row is the schema's maximum"),
                 () -> assertEquals(JobRecord.MAX_BUDGET_KEY, number(member("budget_key").get("maxLength")),
-                        "the budget key bound is the schema's"));
+                        "the budget key bound is the schema's"),
+                () -> assertEquals("^" + JobRecord.BUDGET_KEY_PATTERN + "$", member("budget_key").get("pattern"),
+                        "the budget key pattern is the schema's"));
     }
 
     @Test

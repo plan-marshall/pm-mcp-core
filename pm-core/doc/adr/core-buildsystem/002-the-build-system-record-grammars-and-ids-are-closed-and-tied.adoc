@@ -1,0 +1,51 @@
+= ADR 002: The build-system record grammars and closed ids are tied to their definitions
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+The build-system record validator copied closed id sets beside their definitions, accepted the reserved file-tree
+system ids (`none`, `documentation`, `marshall-plugin`) as record ids, accepted two globs claiming one file name and a
+glob with a path separator, and accepted a canonical template carrying a forbidden free flag. The budget-key grammar
+of `JobRecord` allowed no hyphen, so a record id such as `mvnd-tool` validated but could not name a job; the template
+maps were copied through `Map.copyOf`, which has no stable order; and `DiscoveryParsers` attributed every module it
+read to its compiled parser id, not the record id the crawl looks the module up under.
+
+== Decision
+
+`BuildSystemRecordValidator` refuses the reserved file-tree system ids, a glob that is not a bare file name, two
+globs claiming one file name in a record or across records, and a canonical template argument carrying a forbidden
+free flag (`-D`, `-f`, `-s`, `--file`, `--settings`, `--init-script`). Its canonical verb set is the effective
+configuration's build-verb set (`EffectiveConfigKeys.buildVerbs()`), the build-system id grammar
+`^[a-z][a-z0-9_-]{0,31}$` is the prefix of `JobRecord`'s budget-key grammar, and the template maps keep `TreeMap`
+order behind an unmodifiable view. `DiscoveryParsers` receives the record id the crawl looks up and attributes the
+module facts and reactor members to it, so an operator record (`{id: mvnd, discovery: maven, glob: pom.xml}`) files
+its modules under `mvnd`. The dead `parseOutput` and `CoverageParsers.Parser.parse` bodies are removed.
+
+== Alternatives considered
+
+* Disallowing the hyphen in the build-system id grammar instead: rejected, because a record id names an operator's
+  launcher (`mvnd-tool`) and the budget key already permits the wider verb grammar.
+* Leaving the forbidden flags to `ArgumentCheck` only: rejected, because the specification says the compiled checks
+  apply to every level's template alike (Domain Extensions § Build Systems).
+* Following `Map.copyOf`: rejected, because it has no iteration order.
+
+== Consequences
+
+A record that validates can name a job's budget key; a forbidden flag in a canonical template is refused before any
+job runs; the record ids and globs are a closed set with a real tie to the discovery and configuration definitions;
+the operator launcher's modules carry the record id.
+
+== Source
+
+* Spec: `.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-22-catalogue-records-leftovers.md`, deliverable 3.
+* Specification: `doc/specification/domain-extensions/07-catalogues.adoc#catalogue-build-systems`,
+  `doc/specification/domain-extensions/06-configuration.adoc#enrolled-argument-templates`.

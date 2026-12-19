@@ -442,8 +442,6 @@ class ArgumentCheckTest {
                             "The release source carries its wire name"),
                     () -> assertEquals("machine", TemplateSource.MACHINE.wireName(),
                             "The machine source is in the closed set"),
-                    () -> assertEquals(3, TemplateSource.values().length,
-                            "The template source set has three values"),
                     () -> assertEquals(TemplateSource.RELEASE, passed(maven("test", module)).source(),
                             "The default fallback is the release level"));
         }

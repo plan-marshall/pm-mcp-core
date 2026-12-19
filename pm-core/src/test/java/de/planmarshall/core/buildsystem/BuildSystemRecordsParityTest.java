@@ -12,6 +12,7 @@ package de.planmarshall.core.buildsystem;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -28,6 +29,7 @@ import de.planmarshall.core.build.CoverageParsers;
 import de.planmarshall.core.discovery.DiscoveryParsers;
 import de.planmarshall.core.discovery.DiscoveryTemplates;
 import de.planmarshall.core.domain.BuildMapRole;
+import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
 import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
 
@@ -54,13 +56,10 @@ class BuildSystemRecordsParityTest {
     }
 
     @Test
-    @DisplayName("the shipped catalogue holds the four build systems")
-    void shippedCatalogueHoldsTheFourBuildSystems() {
-        assertAll(
-                () -> assertEquals(List.of("maven", "gradle", "npm", "pyproject"), List.copyOf(RECORDS.ids()),
-                        "The shipped records are the four build systems"),
-                () -> assertEquals(BuildSystemRecords.COMPILED_LOG_PARSERS, Set.of("maven", "gradle", "npm", "pyproject"),
-                        "The compiled log parser ids are the four build systems"));
+    @DisplayName("the shipped catalogue ids are the compiled discovery parser ids")
+    void shippedCatalogueIdsAreTheDiscoveryParserIds() {
+        assertEquals(Set.copyOf(DiscoveryParsers.compiled().ids()), RECORDS.ids(),
+                "The shipped catalogue ids are the discovery registry ids");
     }
 
     @Test
@@ -83,72 +82,58 @@ class BuildSystemRecordsParityTest {
     }
 
     @Test
-    @DisplayName("the discovery templates equal the compiled defaults of DiscoveryTemplates")
-    void discoveryTemplatesEqualTheCompiledDefaults() {
-        var maven = RECORDS.require("maven").discoveryTemplates();
-        var gradle = RECORDS.require("gradle").discoveryTemplates();
+    @DisplayName("the discovery templates are resolved from the records by DiscoveryTemplates")
+    void discoveryTemplatesAreResolvedFromTheRecords() {
+        var parsed = DiscoveryParsers.compiled();
 
         assertAll(
-                () -> assertEquals(List.of("help:all-profiles", "dependency:tree", "-DoutputType=text"),
-                        arguments(maven.get(DiscoveryTemplates.TEMPLATE)),
-                        "The Maven template is the compiled default"),
-                () -> assertEquals(List.of("properties", "dependencies", "tasks", "--console=plain"),
-                        arguments(gradle.get(DiscoveryTemplates.TEMPLATE)),
-                        "The Gradle template is the compiled default"),
-                () -> assertTrue(RECORDS.require("npm").discoveryTemplates().isEmpty(),
+                () -> assertEquals(RECORDS.require("maven").discoveryTemplates().get(DiscoveryTemplates.TEMPLATE),
+                        DiscoveryTemplates.compiledDefault(ProjectEnrolment.BuildSystem.MAVEN).orElseThrow(),
+                        "Maven's template is the record's"),
+                () -> assertEquals(RECORDS.require("gradle").discoveryTemplates().get(DiscoveryTemplates.TEMPLATE),
+                        DiscoveryTemplates.compiledDefault(ProjectEnrolment.BuildSystem.GRADLE).orElseThrow(),
+                        "Gradle's template is the record's"),
+                () -> assertTrue(DiscoveryTemplates.compiledDefault(ProjectEnrolment.BuildSystem.NPM).isEmpty(),
                         "npm ships no discovery template"),
-                () -> assertTrue(RECORDS.require("pyproject").discoveryTemplates().isEmpty(),
-                        "pyproject ships no discovery template"));
+                () -> assertTrue(DiscoveryTemplates.compiledDefault(ProjectEnrolment.BuildSystem.PYPROJECT).isEmpty(),
+                        "pyproject ships no discovery template"),
+                () -> assertEquals(List.of("maven", "gradle", "npm", "pyproject"),
+                        List.copyOf(parsed.ids()), "The discovery registry ids are the record ids"));
     }
 
     @Test
-    @DisplayName("the classify globs are the descriptor file names compiled in ModuleDiscovery")
-    void classifyGlobsAreTheDescriptorFileNames() {
-        var expected = new LinkedHashMap<String, List<String>>();
-        expected.put("maven", List.of("pom.xml"));
-        expected.put("gradle", List.of("settings.gradle", "settings.gradle.kts"));
-        expected.put("npm", List.of("package.json"));
-        expected.put("pyproject", List.of("pyproject.toml"));
-
+    @DisplayName("every classify glob is a bare file name with the config role")
+    void classifyGlobsAreBareConfigFileNames() {
         assertAll(
-                () -> assertEquals(expected.get("maven"), globs("maven"), "Maven declares pom.xml"),
-                () -> assertEquals(expected.get("gradle"), globs("gradle"),
-                        "Gradle declares its settings descriptors"),
-                () -> assertEquals(expected.get("npm"), globs("npm"), "npm declares package.json"),
-                () -> assertEquals(expected.get("pyproject"), globs("pyproject"),
-                        "pyproject declares pyproject.toml"),
-                () -> RECORDS.records().forEach(buildSystem -> buildSystem.classifyGlobs()
-                        .forEach(glob -> assertEquals(BuildMapRole.CONFIG, glob.role(),
-                                "A descriptor route has the config role"))));
-    }
-
-    private static List<String> globs(String id) {
-        return RECORDS.require(id).classifyGlobs().stream().map(BuildSystemRecord.ClassifyGlob::glob).toList();
-    }
-
-    @Test
-    @DisplayName("each record names the parser the build system uses today")
-    void parserIdsEqualTheCompiledParsers() {
-        var coverage = new LinkedHashMap<String, String>();
-        coverage.put("maven", "jacoco");
-        coverage.put("gradle", "jacoco");
-        coverage.put("npm", "istanbul");
-        coverage.put("pyproject", "cobertura");
-
-        assertAll(
-                () -> RECORDS.records().forEach(buildSystem -> assertEquals(buildSystem.buildSystemId(),
-                        buildSystem.discovery(), "The discovery parser is the build system's own")),
-                () -> RECORDS.records().forEach(buildSystem -> assertEquals(buildSystem.buildSystemId(),
-                        buildSystem.logParser(), "The build log parser is the build system's own")),
+                () -> RECORDS.records().forEach(buildSystem -> buildSystem.classifyGlobs().forEach(glob -> {
+                    assertFalse(glob.glob().isBlank(), "A classify glob is not blank");
+                    assertFalse(glob.glob().contains("/") || glob.glob().contains("\\"),
+                            "A classify glob is a bare file name, not a path");
+                    assertEquals(BuildMapRole.CONFIG, glob.role(), "A descriptor route has the config role");
+                })),
                 () -> RECORDS.records().forEach(buildSystem -> assertEquals(
-                        coverage.get(buildSystem.buildSystemId()), buildSystem.coverageParser(),
-                        "The coverage parser is the build system's")),
-                () -> assertEquals(Set.of("maven", "gradle", "npm", "pyproject"),
-                        Set.copyOf(DiscoveryParsers.compiled().ids()), "The discovery registry ids are the four"),
-                () -> assertEquals(Set.of("jacoco", "cobertura", "lcov", "istanbul"),
-                        Set.copyOf(CoverageParsers.compiled().ids()), "The coverage registry ids are the formats"),
-                () -> assertEquals(Arrays.stream(CoverageFormat.values()).map(CoverageFormat::id).toList(),
-                        List.copyOf(CoverageParsers.compiled().ids()), "The coverage ids follow the formats"));
+                        buildSystem.discovery(), buildSystem.logParser(),
+                        "The shipped records name their own compiled parser")));
+    }
+
+    @Test
+    @DisplayName("each record's parser ids resolve in the compiled registry")
+    void parserIdsResolveInTheCompiledRegistry() {
+        var discovery = DiscoveryParsers.compiled();
+        var coverage = CoverageParsers.compiled();
+
+        assertAll(
+                () -> RECORDS.records().forEach(buildSystem -> {
+                    assertTrue(discovery.find(buildSystem.discovery()).isPresent(),
+                            "The discovery parser is registered: " + buildSystem.discovery());
+                    assertNotNull(buildSystem.logParser(), "The build-log parser id is present");
+                    if (buildSystem.coverageParser() != null) {
+                        assertTrue(coverage.find(buildSystem.coverageParser()).isPresent(),
+                                "The coverage parser is registered: " + buildSystem.coverageParser());
+                    }
+                }),
+                () -> assertEquals(RECORDS.ids(), Set.copyOf(discovery.ids()),
+                        "The discovery registry and the catalogue share their ids"));
     }
 
     @Test

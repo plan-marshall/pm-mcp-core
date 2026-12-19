@@ -72,6 +72,10 @@ import org.junit.jupiter.api.io.TempDir;
  * — decided by ADR
  * {@code pm-core/doc/adr/core-domain/009-the-optional-skill-technology-follows-the-placement-and-the-label-rules-are-typed.adoc},
  * for PLAN-AR-22 deliverable 2.</li>
+ * <li>{@code de/planmarshall/core/store/job-record.schema.json}: aligns the budget-key prefix with the build-system
+ * id grammar (a hyphen is admitted) in place under {@code format_version: 1} per R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/132-the-job-record-budget-key-accepts-the-build-system-id-grammar.adoc}, for
+ * PLAN-AR-22 deliverable 3(c).</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -209,8 +213,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/intent.schema.json",
                 p("2ee188725d4423b4cc7342faa20d13ae6a6a5c32db8014a8863f6556c0447b56"));
         pins.put("de/planmarshall/core/store/job-record.schema.json",
-                a("pm-core/doc/adr/core-store/072-the-job-record-egress-is-a-nullable-enumeration.adoc",
-                        "24e999edcec2be11dc734de60a0746a60142b24ce0bd5fe30594f1e29835e2f1"));
+                a("pm-core/doc/adr/core-store/132-the-job-record-budget-key-accepts-the-build-system-id-grammar.adoc",
+                        "c7e67ade3764c81b507d73c9f9458a6f48358522637a3e7cb13043045c06cc74"));
         pins.put("de/planmarshall/core/store/landing-envelope.schema.json",
                 n("a landing envelope is a type plus codec, not a versioned file kind",
                         "7b12bc4c1491827304e32bf49fdcf153aefcebd463a2ed8b7d0880dc08ef1ba5"));

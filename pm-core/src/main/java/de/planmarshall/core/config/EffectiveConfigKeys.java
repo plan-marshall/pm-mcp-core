@@ -173,6 +173,13 @@ public final class EffectiveConfigKeys {
     }
 
     /**
+     * @return the canonical build verbs the configuration admits, in declaration order, immutable
+     */
+    public static Set<String> buildVerbs() {
+        return Set.copyOf(((ConfigValueDomain.Enumeration) BUILD_VERB).values());
+    }
+
+    /**
      * @return the stems a configuration key names, immutable
      */
     public static Set<String> stems() {

@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.buildsystem;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -53,9 +54,9 @@ String discovery, String logParser, @Nullable String coverageParser, boolean ena
         Objects.requireNonNull(servedDomain, "servedDomain");
         classifyGlobs = List.copyOf(Objects.requireNonNull(classifyGlobs, "classifyGlobs"));
         wrappers = List.copyOf(Objects.requireNonNull(wrappers, "wrappers"));
-        canonicalTemplates = Map.copyOf(new TreeMap<>(Objects.requireNonNull(canonicalTemplates,
+        canonicalTemplates = Collections.unmodifiableMap(new TreeMap<>(Objects.requireNonNull(canonicalTemplates,
                 "canonicalTemplates")));
-        discoveryTemplates = Map.copyOf(new TreeMap<>(Objects.requireNonNull(discoveryTemplates,
+        discoveryTemplates = Collections.unmodifiableMap(new TreeMap<>(Objects.requireNonNull(discoveryTemplates,
                 "discoveryTemplates")));
         Objects.requireNonNull(discovery, "discovery");
         Objects.requireNonNull(logParser, "logParser");
