@@ -11,7 +11,6 @@ package de.planmarshall.core.catalogue;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -111,7 +110,7 @@ class ServerTemplateCatalogueTest {
                 () -> assertEquals(TEMPLATE_ID, template.templateId(), "the typed template keeps the key"),
                 () -> assertEquals("1.0.0", template.version(), "the typed template keeps the version"),
                 () -> assertEquals(new PackagePin("package", "sample-mcp-server", "1.0.0",
-                        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
+                                "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
                         template.packagePin(), "the package pin is projected whole"),
                 () -> assertEquals(List.of("--stdio", "--telemetry=off"), template.argv(),
                         "the launch arguments are projected in order"),
@@ -121,7 +120,7 @@ class ServerTemplateCatalogueTest {
                         "the egress hosts are projected"),
                 () -> assertEquals(State.PER_WORKER, template.state(), "the state is per_worker"),
                 () -> assertEquals(Map.of(RoleClass.WRITER, List.of("search"), RoleClass.READ_ONLY, List.of("search"),
-                        RoleClass.ZERO_TOOL, List.of()), template.toolsByRoleClass(),
+                                RoleClass.ZERO_TOOL, List.of()), template.toolsByRoleClass(),
                         "the tools by role class are projected"),
                 () -> assertTrue(template.enabled(), "the template is enabled by default"));
     }
@@ -136,7 +135,7 @@ class ServerTemplateCatalogueTest {
         assertAll("The executable fixture is a typed template",
                 () -> assertEquals("2.0.0", template.version(), "the executable template keeps its version"),
                 () -> assertEquals(new PackagePin("executable", "sample-server", null,
-                        "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"),
+                                "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"),
                         template.packagePin(), "the executable pin carries no version"),
                 () -> assertNull(template.packagePin().version(), "the executable pin version is absent"),
                 () -> assertEquals(State.SHARED, template.state(), "the executable state is shared"),
@@ -205,7 +204,7 @@ class ServerTemplateCatalogueTest {
                         record.members().get("argv").elements().stream().map(node -> node.text().orElseThrow())
                                 .toList(), "the machine argv replaces the release"),
                 () -> assertTrue(record.memberLevels().values().stream()
-                        .allMatch(level -> level == CatalogueLevel.MACHINE),
+                                .allMatch(level -> level == CatalogueLevel.MACHINE),
                         "every member comes from the machine level"));
     }
 
@@ -221,7 +220,7 @@ class ServerTemplateCatalogueTest {
 
         assertAll("The machine file without its sidecar is refused",
                 () -> assertTrue(catalogue.refused().stream().anyMatch(finding ->
-                        finding.code() == Code.CATALOGUE_TAMPERED),
+                                finding.code() == Code.CATALOGUE_TAMPERED),
                         "the missing sidecar is reported as catalogue_tampered"),
                 () -> assertTrue(catalogue.record(TEMPLATE_ID).isEmpty(), "the tampered file is not applied"),
                 () -> assertEquals(1, audit.size(), "one security audit record is reported"));
@@ -239,10 +238,10 @@ class ServerTemplateCatalogueTest {
 
         assertAll("The project level file is refused",
                 () -> assertTrue(catalogue.refused().stream().anyMatch(finding ->
-                        finding.level() == CatalogueLevel.PROJECT),
+                                finding.level() == CatalogueLevel.PROJECT),
                         "the project level file is refused with its level"),
                 () -> assertTrue(catalogue.refused().stream().anyMatch(finding ->
-                        finding.reason().contains("no project level")),
+                                finding.reason().contains("no project level")),
                         "the finding names the absent project level"),
                 () -> assertEquals("1.0.0",
                         catalogue.record(TEMPLATE_ID).orElseThrow().members().get("version").text().orElseThrow(),
@@ -271,7 +270,7 @@ class ServerTemplateCatalogueTest {
 
         assertAll("The other level format_version is refused",
                 () -> assertTrue(catalogue.refused().stream().anyMatch(finding ->
-                        finding.code() == Code.CATALOGUE_RECORD_INVALID),
+                                finding.code() == Code.CATALOGUE_RECORD_INVALID),
                         "the wrong level format version is refused"),
                 () -> assertEquals("1.0.0",
                         catalogue.record(TEMPLATE_ID).orElseThrow().members().get("version").text().orElseThrow(),

@@ -256,7 +256,7 @@ public final class CatalogueLoader {
         if (lower != null && lower.changedLevels().contains(level)) {
             refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName,
                     pointer + "/" + descriptor.keyMember(), "the member " + descriptor.keyMember()
-                            + " repeats the key " + key.get() + " at level " + level.wireName()));
+                    + " repeats the key " + key.get() + " at level " + level.wireName()));
             return;
         }
         var candidate = new LinkedHashMap<String, JsonNode>();
