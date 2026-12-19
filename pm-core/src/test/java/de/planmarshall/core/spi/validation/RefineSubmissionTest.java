@@ -16,6 +16,9 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -24,6 +27,9 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -38,6 +44,10 @@ import de.planmarshall.core.store.DecisionPart;
 import de.planmarshall.core.store.DecisionPart.AnswerType;
 import de.planmarshall.core.store.DecisionPart.DecisionKind;
 import de.planmarshall.core.store.DecisionPart.PartOption;
+import de.planmarshall.core.store.IntentAcceptance;
+import de.planmarshall.core.store.IntentAcceptance.AnswerChannel;
+import de.planmarshall.core.store.IntentAcceptance.AnsweredPart;
+import de.planmarshall.core.store.IntentAcceptance.EvidenceClass;
 
 @EnableGeneratorController
 @DisplayName("The refine submission and its clarification routing")
@@ -265,6 +275,88 @@ class RefineSubmissionTest {
                     () -> assertThrows(NullPointerException.class,
                             () -> new Refused(null),
                             "a refusal needs a detail"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Evidence class")
+    class Evidence {
+
+        @Test
+        @DisplayName("All six dimensions at 100 with an unanswered round derive self_assessment")
+        void unansweredRoundDerivesSelfAssessment() {
+            var submission = submission(100, 0);
+
+            var evidenceClass = IntentAcceptance.evidenceClass(PLAN_ID, List.of());
+
+            assertAll(
+                    () -> assertEquals(EvidenceClass.SELF_ASSESSMENT, evidenceClass,
+                            "an unanswered round should derive self-assessment"),
+                    () -> assertEquals(submission.scores().confidence(), 100,
+                            "the submission's scores are still all 100"),
+                    () -> assertEquals(Map.of(IntentAcceptance.EVIDENCE_CLASS_FACT, "self_assessment"),
+                            IntentAcceptance.evidenceClassFact(PLAN_ID, List.of()),
+                            "the facts should show the derived class"));
+        }
+
+        @ParameterizedTest
+        @EnumSource(AnswerChannel.class)
+        @DisplayName("An answer in web or cli derives operator_answered and a quorum answer never counts")
+        void answerChannelDerivesTheClass(AnswerChannel channel) {
+            var answers = List.of(new AnsweredPart(PLAN_ID, channel));
+
+            var expected = channel == AnswerChannel.WEB || channel == AnswerChannel.CLI
+                    ? EvidenceClass.OPERATOR_ANSWERED : EvidenceClass.SELF_ASSESSMENT;
+
+            assertAll(
+                    () -> assertEquals(expected, IntentAcceptance.evidenceClass(PLAN_ID, answers),
+                            "the channel should decide the derived class"),
+                    () -> assertEquals(Map.of(IntentAcceptance.EVIDENCE_CLASS_FACT, expected.wireName()),
+                            IntentAcceptance.evidenceClassFact(PLAN_ID, answers),
+                            "the facts should write the class by its wire name"));
+        }
+
+        @Test
+        @DisplayName("An answer of another plan never counts for this plan")
+        void answerOfAnotherPlanNeverCounts() {
+            var answers = List.of(new AnsweredPart("other-plan", AnswerChannel.WEB));
+
+            assertEquals(EvidenceClass.SELF_ASSESSMENT, IntentAcceptance.evidenceClass(PLAN_ID, answers),
+                    "another plan's answer should not derive operator-answered");
+        }
+
+        @Test
+        @DisplayName("The class read twice over the same records is the same and no store is written")
+        void classReadTwiceIsStableAndWritesNothing(@TempDir Path tempDir) throws IOException {
+            var answers = List.of(new AnsweredPart(PLAN_ID, AnswerChannel.WEB), new AnsweredPart(PLAN_ID,
+                    AnswerChannel.QUORUM));
+
+            var first = IntentAcceptance.evidenceClass(PLAN_ID, answers);
+            var second = IntentAcceptance.evidenceClass(PLAN_ID, answers);
+
+            try (var files = Files.list(tempDir)) {
+                assertAll(
+                        () -> assertEquals(first, second, "reading the same records should be stable"),
+                        () -> assertEquals(EvidenceClass.OPERATOR_ANSWERED, first,
+                                "the operator answer should decide the class"),
+                        () -> assertEquals(0, files.count(), "reading the class should write no store"));
+            }
+        }
+
+        @Test
+        @DisplayName("The derivation refuses a null plan, list or answer")
+        void derivationRefusesNulls() {
+            assertAll(
+                    () -> assertThrows(NullPointerException.class,
+                            () -> IntentAcceptance.evidenceClass(null, List.of()),
+                            "a derivation without a plan is refused"),
+                    () -> assertThrows(NullPointerException.class,
+                            () -> IntentAcceptance.evidenceClass(PLAN_ID, null),
+                            "a derivation without answers is refused"),
+                    () -> assertThrows(NullPointerException.class,
+                            () -> IntentAcceptance.evidenceClass(PLAN_ID,
+                                    java.util.Arrays.asList((AnsweredPart) null)),
+                            "a derivation with a null answer is refused"));
         }
     }
 
