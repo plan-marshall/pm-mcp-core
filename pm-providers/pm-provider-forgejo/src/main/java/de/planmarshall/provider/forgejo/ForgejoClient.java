@@ -536,6 +536,7 @@ public final class ForgejoClient {
      * @param status          the refusal's HTTP status; {@code 0} when accepted
      * @param reason          the refusal's text; empty when accepted
      */
+    @Builder
     public record MergeAnswer(boolean accepted, @Nullable String mergeCommitSha, int status, String reason) {
 
         /**
@@ -677,6 +678,7 @@ public final class ForgejoClient {
      * @param headRef         the head branch ({@code head.ref})
      * @param headRepository  the head repository's full name ({@code head.repo.full_name}); {@code null} when absent
      */
+    @Builder
     public record PullRequestRow(int number, PullRequest.State state, String headRef,
     @Nullable String headRepository) {
     }
@@ -691,16 +693,21 @@ public final class ForgejoClient {
     }
 
     /**
-     * Lists the pull requests of the repository in every state ({@code GET /repos/{owner}/{repo}/pulls?state=all}).
+     * Lists the pull requests of the repository in the given state ({@code GET
+     * /repos/{owner}/{repo}/pulls?state=...}). The read is paged by {@value #LIST_PAGE_SIZE} entries up to
+     * {@value #MAX_LIST_PAGES} pages: a read still open at the page cap without the forge's total confirming it is
+     * reported incomplete, so a repository with more than 2,500 open pull requests ends an {@code open} read
+     * incomplete and {@code ci.pr-create} refuses with {@code FAILED}.
      *
+     * @param state Forgejo's state filter ({@code open} or {@code all})
      * @return the rows; {@code FAILED} when a page is no JSON array or an entry lacks a required member
      */
-    public Result<PullRequestRowsRead> pullRequests() {
+    public Result<PullRequestRowsRead> pullRequests(String state) {
         var rows = new ArrayList<PullRequestRow>();
         Integer total = null;
         boolean complete = false;
         for (int page = 1; page <= MAX_LIST_PAGES; page++) {
-            Result<ListPage> read = listPage(repositoryOrFail() + "/pulls?state=all", page);
+            Result<ListPage> read = listPage(repositoryOrFail() + "/pulls?state=" + state, page);
             if (!read.isOk()) {
                 return read.asFailure();
             }

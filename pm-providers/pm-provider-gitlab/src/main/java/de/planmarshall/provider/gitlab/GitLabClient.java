@@ -281,8 +281,9 @@ public final class GitLabClient {
     }
 
     /**
-     * @return the statuses with which GitLab refuses a merge or a merge-train add; the moved head ({@code 409}) is an
-     *         outcome, not a refusal of the closed class
+     * @return the statuses with which GitLab refuses a merge or a merge-train add; the merge call's moved head
+     *         ({@code 409}) is an outcome, not a refusal of the closed class, and the merge-train add's {@code 409}
+     *         is classified by its follow-up head read (or as a moved head on a marker text)
      */
     static Set<Integer> refusalStatuses() {
         return REFUSAL_STATUSES;

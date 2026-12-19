@@ -73,7 +73,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  * The Forgejo finalize operations and the four granted reads against a mock Forgejo API.
  * <p>
  * Contract literals, kept by design: the Forgejo provider id, origin, API paths and JSON member names, the
- * {@code 409} head-moved status, the closed refusal members and the {@code 50}-entry page bound. The owner,
+ * {@code 409} status (classified by text or follow-up head read, never by status alone), the closed refusal members
+ * and the {@code 50}-entry page bound. The owner,
  * repository, numbers, commits and texts are generated.
  */
 @EnableMockWebServer
@@ -238,6 +239,76 @@ class ForgejoOperationsTest {
                 () -> assertEquals(MergeOutcome.Kind.HEAD_MOVED, result.value().kind(),
                         "the head-moved outcome is returned"),
                 () -> assertEquals(1, received(), "no follow-up read is sent"));
+    }
+
+    @Test
+    @DisplayName("a 409 with conflict text is CONFLICT and sends no follow-up read")
+    void merge409ConflictText() {
+        enqueue(json(409, "{\"message\":\"merge conflict\"}"));
+
+        Result<MergeOutcome> result = provider.merge(new PullRequestRef(repository, number()), commit(),
+                MergeMethod.MERGE);
+
+        assertAll("the conflict text",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "the merge is refused"),
+                () -> assertEquals(MergeRefusal.CONFLICT, result.value().refusal(),
+                        "the conflict text decides the refusal"),
+                () -> assertEquals(1, received(), "the table row needs no follow-up read"));
+    }
+
+    @Test
+    @DisplayName("a 409 without classifying text re-reads once and a moved head is HEAD_MOVED")
+    void merge409RereadShowsMovedHead() {
+        int index = number();
+        String expected = commit();
+        enqueue(json(409, "{}"));
+        enqueue(json(200, pullBodyWithHead(index, "open", commit())));
+
+        Result<MergeOutcome> result = provider.merge(new PullRequestRef(repository, index), expected,
+                MergeMethod.MERGE);
+
+        assertAll("the moved head read",
+                () -> assertEquals(MergeOutcome.Kind.HEAD_MOVED, result.value().kind(),
+                        "another head is head moved"),
+                () -> assertEquals(2, received(), "exactly one follow-up read is sent"));
+    }
+
+    @Test
+    @DisplayName("a 409 without classifying text re-reads once and an unchanged head is CONFLICT")
+    void merge409RereadShowsUnchangedHead() {
+        int index = number();
+        String expected = commit();
+        enqueue(json(409, "{}"));
+        enqueue(json(200, pullBodyWithHead(index, "open", expected)));
+
+        Result<MergeOutcome> result = provider.merge(new PullRequestRef(repository, index), expected,
+                MergeMethod.MERGE);
+
+        assertAll("the unchanged head read",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "the merge is refused"),
+                () -> assertEquals(MergeRefusal.CONFLICT, result.value().refusal(),
+                        "an unchanged head is a conflict"),
+                () -> assertEquals(2, received(), "exactly one follow-up read is sent"));
+    }
+
+    @Test
+    @DisplayName("a 409 without classifying text re-reads once and a failed re-read is UNKNOWN")
+    void merge409RereadFails() {
+        int index = number();
+        enqueue(json(409, "{}"));
+        enqueue(json(500, "{}"));
+
+        Result<MergeOutcome> result = provider.merge(new PullRequestRef(repository, index), commit(),
+                MergeMethod.MERGE);
+
+        assertAll("the failed re-read",
+                () -> assertEquals(MergeOutcome.Kind.NOT_MERGEABLE, result.value().kind(),
+                        "the merge is refused"),
+                () -> assertEquals(MergeRefusal.UNKNOWN, result.value().refusal(),
+                        "a failed follow-up read is unknown"),
+                () -> assertEquals(2, received(), "exactly one follow-up read is sent"));
     }
 
     static Stream<Arguments> refusalRows() {
@@ -430,9 +501,13 @@ class ForgejoOperationsTest {
                 "feature", "main", "a title", "a body", false));
 
         List<RecordedRequest> requests = recorded();
+        RecordedRequest lookup = requests.get(0);
         RecordedRequest create = requests.get(1);
         Map<?, ?> body = (Map<?, ?>) Json.parse(create.getBody().utf8()).orElseThrow();
         assertAll("the created pull request",
+                () -> assertEquals(repoPath() + "/pulls?state=open&limit=50&page=1", lookup.getTarget(),
+                        "the duplicate rule reads only open pull requests"),
+                () -> assertEquals(2, requests.size(), "one lookup and one creation are sent"),
                 () -> assertEquals(created, result.value().reference().number(), "the new number is returned"),
                 () -> assertEquals(url, result.value().url(), "the created URL is returned"),
                 () -> assertEquals("POST", create.getMethod(), "the creation is a POST"),
@@ -641,6 +716,12 @@ class ForgejoOperationsTest {
         return "{\"number\":" + index + ",\"title\":\"t\",\"body\":\"\",\"state\":\"" + state
                 + "\",\"user\":{\"login\":\"a\"},\"base\":{\"ref\":\"main\",\"sha\":\"" + commit()
                 + "\"},\"head\":{\"ref\":\"f\",\"sha\":\"" + commit() + "\"},\"merged\":" + merged + "}";
+    }
+
+    private static String pullBodyWithHead(int index, String state, String headSha) {
+        return "{\"number\":" + index + ",\"title\":\"t\",\"body\":\"\",\"state\":\"" + state
+                + "\",\"user\":{\"login\":\"a\"},\"base\":{\"ref\":\"main\",\"sha\":\"" + commit()
+                + "\"},\"head\":{\"ref\":\"f\",\"sha\":\"" + headSha + "\"},\"merged\":false}";
     }
 
     @Test
