@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -115,7 +116,7 @@ class PlanProcessLayoutTest {
                 () -> assertTrue(unknown.getMessage().contains("missing"), "the refusal names the node"),
                 () -> assertTrue(nonCall.getMessage().contains("init.ready"), "the refusal names the state"),
                 () -> assertEquals("plan", blank.unit(), "a blank node selects the plan unit"),
-                () -> assertTrue(blank.nodeId() == null, "a blank node carries no node id"));
+                () -> assertNull(blank.nodeId(), "a blank node carries no node id"));
     }
 
     @Test

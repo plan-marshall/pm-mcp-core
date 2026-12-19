@@ -46,6 +46,7 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsStore;
+import de.planmarshall.core.store.PauseSlices;
 import de.planmarshall.core.store.PlanHistory;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SleepSpan;
@@ -271,11 +272,11 @@ class WaitSlicesTest {
     @DisplayName("the hand-over append writes one review-bot row and skips a zero slice")
     void appendWritesOneRowAndSkipsZeroSlice() {
         var waits = waits(SleepSpans.NONE);
-        var slice = new de.planmarshall.core.store.PauseSlices.WaitSlice(WaitReason.REVIEW_BOT_WINDOW, true, 1_500L, T0);
+        var slice = new PauseSlices.WaitSlice(WaitReason.REVIEW_BOT_WINDOW, true, 1_500L, T0);
 
         commit(transaction -> waits.append(transaction, MetricsRow.Phase.PHASE_6_FINALIZE, slice));
         withoutCommit(transaction -> waits.append(transaction, MetricsRow.Phase.PHASE_6_FINALIZE,
-                new de.planmarshall.core.store.PauseSlices.WaitSlice(WaitReason.BUILD, false, 0L, T0)));
+                new PauseSlices.WaitSlice(WaitReason.BUILD, false, 0L, T0)));
 
         var rows = store.snapshot().waitRows();
         assertAll(
