@@ -29,6 +29,7 @@ import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
+import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -164,8 +165,13 @@ public record PlanProcessTree(List<ProcessNode> nodes, List<String> path, Proces
         units.put(instance.unit().id(), instance.unit());
         instance.units().forEach(composed -> units.put(composed.unit(), composed.definition()));
         units.putAll(subUnits);
+        var origins = new LinkedHashMap<String, UnitOrigin>();
+        instance.header().inputs().templates()
+                .forEach(reference -> origins.putIfAbsent(reference.unit(), reference.origin()));
+        instance.header().inputs().subUnits()
+                .forEach(reference -> origins.putIfAbsent(reference.unit(), reference.origin()));
         var currentPath = currentPath(status);
-        var treeBuilder = new TreeBuilder(instance, history, records, currentPath, units, activityLink);
+        var treeBuilder = new TreeBuilder(instance, history, records, currentPath, units, origins, activityLink);
         var nodes = treeBuilder.roots();
         var version = status.instanceVersionInForce().orElse(instance.version());
         var context = ProcessContext.builder()
@@ -193,18 +199,48 @@ public record PlanProcessTree(List<ProcessNode> nodes, List<String> path, Proces
         private final Records records;
         private final List<String> currentPath;
         private final Map<String, WorkflowDefinition> units;
+        private final Map<String, UnitOrigin> origins;
         private final Function<String, String> activityLink;
         private final Set<String> nodeIds = new LinkedHashSet<>();
 
         private TreeBuilder(PlanInstance instance, List<PlanHistoryLine> history, Records records,
-                List<String> currentPath, Map<String, WorkflowDefinition> units,
+                List<String> currentPath, Map<String, WorkflowDefinition> units, Map<String, UnitOrigin> origins,
                 Function<String, String> activityLink) {
             this.instance = instance;
             this.history = history;
             this.records = records;
             this.currentPath = currentPath;
             this.units = units;
+            this.origins = origins;
             this.activityLink = activityLink;
+        }
+
+        private ProcessNode.UnitLevel levelOf(String unitId) {
+            var origin = origins.get(unitId);
+            if (origin == null) {
+                var definition = units.get(unitId);
+                origin = definition != null ? definition.origin() : UnitOrigin.DEFAULT;
+            }
+            return ProcessNode.UnitLevel.ofOrigin(origin);
+        }
+
+        private WorkflowDefinition prunedUnit(PrunedElement pruned) {
+            var candidate = switch (pruned.element()) {
+                case STATE -> pruned.id();
+                case CALL -> {
+                    var slash = pruned.id().indexOf('/');
+                    yield slash > 0 ? pruned.id().substring(0, slash) : pruned.id();
+                }
+                default -> null;
+            };
+            if (candidate != null) {
+                for (var unit : units.values()) {
+                    if (unit.states().containsKey(candidate)) {
+                        return unit;
+                    }
+                }
+            }
+            return instance.unit();
         }
 
         private List<ProcessNode> roots() {
@@ -278,6 +314,8 @@ public record PlanProcessTree(List<ProcessNode> nodes, List<String> path, Proces
                 nodes.add(ProcessNode.builder()
                         .nodeId(nodeId)
                         .kind(kind)
+                        .unit(unit.id())
+                        .unitLevel(levelOf(unit.id()))
                         .stateKind(stateKind)
                         .state(nodeState.state())
                         .outcome(nodeState.outcome())
@@ -297,10 +335,13 @@ public record PlanProcessTree(List<ProcessNode> nodes, List<String> path, Proces
         }
 
         private @Nullable ProcessNode prunedNode(PrunedElement pruned) {
+            var owner = prunedUnit(pruned);
             return switch (pruned.element()) {
                 case STATE -> ProcessNode.builder()
                         .nodeId(pruned.id())
                         .kind(ProcessNode.Kind.STATE)
+                        .unit(owner.id())
+                        .unitLevel(levelOf(owner.id()))
                         .stateKind(null)
                         .state(PlanProcessStates.State.NOT_IN_PLAN)
                         .outcome(null)
@@ -318,6 +359,8 @@ public record PlanProcessTree(List<ProcessNode> nodes, List<String> path, Proces
                             .nodeId(pruned.id())
                             .kind(Phase.ofUnit(subWorkflow).isPresent() ? ProcessNode.Kind.PHASE
                                     : ProcessNode.Kind.SUB_WORKFLOW)
+                            .unit(owner.id())
+                            .unitLevel(levelOf(owner.id()))
                             .stateKind(null)
                             .state(PlanProcessStates.State.NOT_IN_PLAN)
                             .outcome(null)

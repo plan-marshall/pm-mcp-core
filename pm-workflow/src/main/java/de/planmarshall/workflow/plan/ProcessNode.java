@@ -18,6 +18,8 @@ import java.util.Optional;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.workflow.ast.UnitOrigin;
+
 /**
  * One node of a plan's process tree (Runtime &amp; Interaction Model § The Plan's Process as a Structure): a state of
  * the plan unit, a phase sub-workflow, a called sub-workflow, or a state inside one of them, with its path-derived
@@ -25,6 +27,8 @@ import org.jspecify.annotations.Nullable;
  *
  * @param nodeId            the path of state ids from the plan unit
  * @param kind              whether the node is a phase, a sub-workflow or a state
+ * @param unit              the workflow unit whose state this node is
+ * @param unitLevel         the level the unit came from in the instance header
  * @param stateKind         the kind of the state when {@link #kind()} is {@link Kind#STATE}; {@code null} otherwise
  * @param state             the derived state
  * @param outcome           the outcome the node settled or failed with; {@code null} when it has none
@@ -41,14 +45,15 @@ import org.jspecify.annotations.Nullable;
  * @since 0.1
  */
 @Builder
-public record ProcessNode(String nodeId, Kind kind, @Nullable String stateKind, PlanProcessStates.State state,
-        @Nullable String outcome, @Nullable String reason, int runCount, int currentRun,
-        @Nullable Instant firstEnteredAt, @Nullable Instant lastEnteredAt, @Nullable Instant firstExitedAt,
-        @Nullable Instant lastExitedAt, @Nullable String jobId, List<ActivityLink> tasks, List<ProcessNode> children) {
+public record ProcessNode(String nodeId, Kind kind, String unit, UnitLevel unitLevel, @Nullable String stateKind,
+        PlanProcessStates.State state, @Nullable String outcome, @Nullable String reason, int runCount,
+        int currentRun, @Nullable Instant firstEnteredAt, @Nullable Instant lastEnteredAt,
+        @Nullable Instant firstExitedAt, @Nullable Instant lastExitedAt, @Nullable String jobId,
+        List<ActivityLink> tasks, List<ProcessNode> children) {
 
     /**
      * @throws NullPointerException     if a required component is {@code null}
-     * @throws IllegalArgumentException if the node id is blank or the run counts are negative
+     * @throws IllegalArgumentException if the node id or unit is blank or the run counts are negative
      */
     public ProcessNode {
         Objects.requireNonNull(nodeId, "nodeId");
@@ -56,6 +61,11 @@ public record ProcessNode(String nodeId, Kind kind, @Nullable String stateKind, 
             throw new IllegalArgumentException("a node id must not be blank");
         }
         Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(unit, "unit");
+        if (unit.isBlank()) {
+            throw new IllegalArgumentException("a node unit must not be blank");
+        }
+        Objects.requireNonNull(unitLevel, "unitLevel");
         Objects.requireNonNull(state, "state");
         if (runCount < 0 || currentRun < 0) {
             throw new IllegalArgumentException("run counts must not be negative");
@@ -93,6 +103,55 @@ public record ProcessNode(String nodeId, Kind kind, @Nullable String stateKind, 
          */
         public static Optional<Kind> fromWireName(String wireName) {
             return Arrays.stream(values()).filter(kind -> kind.wireName.equals(wireName)).findFirst();
+        }
+    }
+
+    /**
+     * The level a workflow unit came from in the instance header (PM-IMPL-5; {@link UnitOrigin}): the project's copy,
+     * the machine's copy or the compiled default.
+     *
+     * @since 0.1
+     */
+    public enum UnitLevel {
+
+        /** The project's copy. */
+        PROJECT("project"),
+
+        /** The machine's copy. */
+        MACHINE("machine"),
+
+        /** The compiled default. */
+        COMPILED("compiled");
+
+        private final String wireName;
+
+        UnitLevel(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the value of the level in a representation */
+        public String wireName() {
+            return wireName;
+        }
+
+        /**
+         * @param origin the origin the instance header records for the unit
+         * @return the level of that origin
+         */
+        public static UnitLevel ofOrigin(UnitOrigin origin) {
+            return switch (Objects.requireNonNull(origin, "origin")) {
+                case PROJECT -> PROJECT;
+                case MACHINE -> MACHINE;
+                case DEFAULT -> COMPILED;
+            };
+        }
+
+        /**
+         * @param wireName a value of the closed set
+         * @return the level of that value; empty if no level has it
+         */
+        public static Optional<UnitLevel> fromWireName(String wireName) {
+            return Arrays.stream(values()).filter(level -> level.wireName.equals(wireName)).findFirst();
         }
     }
 

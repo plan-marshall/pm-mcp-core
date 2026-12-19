@@ -733,12 +733,17 @@ id repeats across units; the adapter of the positioned layout passes the same pa
 Each node carries the state `PlanProcessStates.derive` derives (`done`, `running`, `waiting_for_operator`, `failed`,
 `planned`, `not_taken` or `not_in_plan` with its prune reason), the number of times the history entered it, the 1-based
 run in which the plan stands when the node lies on the current path, and its first and last entry and exit instants.
+It also names `unit`, the workflow unit whose state it is, and `unitLevel`, the level that unit came from in the
+instance header: `project`, `machine` or `compiled` (`ProcessNode.UnitLevel`). A project-level override of a unit names
+`project`, while the same unit without an override names `compiled`.
 A leaf job state carries the bound job id; a leaf task state carries its queue tasks, each with the activity URI the
 caller's link function answers. The tree also carries the `node_id` path to the current position and the context: the
 project with its display name, the epic with its title, the activity derived from the operator's pause record, the
 tokens from `PlanTokens`, and the instance version. It keeps no store and carries no DSL text.
 
 `PlanProcessTreeTest` proves the states, path, context, uniqueness and the same tree after reloading the stores.
+`PlanProcessStatesUnitLevelTest` proves every node names its unit and the project, machine or compiled level of its
+unit reference.
 
 == Events of the Process
 
