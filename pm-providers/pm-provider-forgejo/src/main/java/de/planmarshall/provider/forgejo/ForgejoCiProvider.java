@@ -248,28 +248,39 @@ public final class ForgejoCiProvider implements CiProvider {
             return MergeOutcome.notMergeable(row.get());
         }
         if (answer.status() == 409) {
-            Result<ForgejoClient.PullRequestPayload> reread = client.pullRequest(pullRequest.number());
-            if (!reread.isOk()) {
-                return MergeOutcome.notMergeable(MergeRefusal.UNKNOWN);
-            }
-            ForgejoClient.PullRequestPayload payload = Objects.requireNonNull(reread.value());
-            return payload.headSha().equals(expectedHeadSha)
-                    ? MergeOutcome.notMergeable(MergeRefusal.CONFLICT)
-                    : MergeOutcome.headMoved();
+            return refusalOfHead(client, pullRequest.number(), expectedHeadSha);
         }
         if (AMBIGUOUS_REFUSAL_STATUSES.contains(answer.status())) {
-            Result<ForgejoClient.PullRequestPayload> reread = client.pullRequest(pullRequest.number());
-            if (reread.isOk()) {
-                PullRequest.State state = Objects.requireNonNull(reread.value()).state();
-                if (state == PullRequest.State.CLOSED) {
-                    return MergeOutcome.notMergeable(MergeRefusal.CLOSED);
-                }
-                if (state == PullRequest.State.MERGED) {
-                    return MergeOutcome.notMergeable(MergeRefusal.MERGED);
-                }
-            }
+            return refusalOfState(client, pullRequest.number());
         }
         return MergeOutcome.notMergeable(MergeRefusal.UNKNOWN);
+    }
+
+    private static MergeOutcome refusalOfHead(ForgejoClient client, int number, String expectedHeadSha) {
+        Optional<ForgejoClient.PullRequestPayload> payload = reread(client, number);
+        if (payload.isEmpty()) {
+            return MergeOutcome.notMergeable(MergeRefusal.UNKNOWN);
+        }
+        return payload.get().headSha().equals(expectedHeadSha)
+                ? MergeOutcome.notMergeable(MergeRefusal.CONFLICT)
+                : MergeOutcome.headMoved();
+    }
+
+    private static MergeOutcome refusalOfState(ForgejoClient client, int number) {
+        Optional<ForgejoClient.PullRequestPayload> payload = reread(client, number);
+        if (payload.isEmpty()) {
+            return MergeOutcome.notMergeable(MergeRefusal.UNKNOWN);
+        }
+        return switch (payload.get().state()) {
+            case CLOSED -> MergeOutcome.notMergeable(MergeRefusal.CLOSED);
+            case MERGED -> MergeOutcome.notMergeable(MergeRefusal.MERGED);
+            case OPEN -> MergeOutcome.notMergeable(MergeRefusal.UNKNOWN);
+        };
+    }
+
+    private static Optional<ForgejoClient.PullRequestPayload> reread(ForgejoClient client, int number) {
+        Result<ForgejoClient.PullRequestPayload> read = client.pullRequest(number);
+        return read.isOk() ? Optional.of(Objects.requireNonNull(read.value())) : Optional.empty();
     }
 
     private static boolean movedHeadText(String reason) {
