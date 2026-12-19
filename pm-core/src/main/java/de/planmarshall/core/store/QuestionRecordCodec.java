@@ -103,6 +103,7 @@ public class QuestionRecordCodec {
     private static final String FIELD_DESCRIPTION = "description";
     private static final String FIELD_EVIDENCE = "evidence";
     private static final String FIELD_REVERSIBILITY = "reversibility";
+    private static final String FIELD_REVISITS = "revisits";
     private static final String FIELD_KIND = "kind";
     private static final String FIELD_REF = "ref";
     private static final String FIELD_LABEL = "label";
@@ -222,6 +223,9 @@ public class QuestionRecordCodec {
         }
         generator.writeEndArray();
         generator.writeStringField(FIELD_REVERSIBILITY, decision.reversibility().wireName());
+        if (decision.revisits() != null) {
+            generator.writeStringField(FIELD_REVISITS, decision.revisits());
+        }
         generator.writeEndObject();
     }
 
@@ -353,6 +357,7 @@ public class QuestionRecordCodec {
         @Nullable String description = null;
         @Nullable List<Evidence> evidence = null;
         @Nullable Reversibility reversibility = null;
+        @Nullable String revisits = null;
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
@@ -362,13 +367,14 @@ public class QuestionRecordCodec {
                 case FIELD_DESCRIPTION -> description = string(parser, field);
                 case FIELD_EVIDENCE -> evidence = StrictJson.array(parser, field, QuestionRecordCodec::readEvidence);
                 case FIELD_REVERSIBILITY -> reversibility = closed(parser, field, Reversibility.class);
+                case FIELD_REVISITS -> revisits = nullableString(parser, field).orElse(null);
                 default -> throw undeclared(field);
             }
         }
         requireFields(seen, FIELD_DECISION, FIELD_TITLE, FIELD_HEADER, FIELD_DESCRIPTION, FIELD_EVIDENCE,
                 FIELD_REVERSIBILITY);
         try {
-            return new Decision(title, header, description, evidence, reversibility);
+            return new Decision(title, header, description, evidence, reversibility, revisits);
         } catch (IllegalArgumentException e) {
             throw unreadable(REFUSED_VALUE.formatted(FIELD_DECISION, e.getMessage()), e);
         }

@@ -10,9 +10,11 @@
 package de.planmarshall.workflow.decision;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -47,6 +49,8 @@ import org.jspecify.annotations.Nullable;
  * § {@code decision.announce}). The state ids, the answer {@code none_fits}, the question and task id forms and the
  * envelope text are the contract of the catalogue and the store; the other values are generated.
  */
+// S5778 presumes a checked exception; the refusals here are unchecked IllegalArgumentException.
+@SuppressWarnings("java:S5778")
 @EnableGeneratorController
 @DisplayName("None fits and later")
 class NoneFitsAndLaterTest {
@@ -82,7 +86,7 @@ class NoneFitsAndLaterTest {
         bound.count(entry, planTask);
         bound.count(entry, planTask);
 
-        var withinBound = NoneFitsAndLater.workerContinues("Q-001", "TASK-001", questionText, note,
+        var withinBound = NoneFitsAndLater.workerContinues("Q-001", "TASK-001", questionText, note, true,
                 NoneFitsAndLater.askOfferedAgain(bound, entry, planTask));
         var stateOnly = NoneFitsAndLater.askOfferedAgain(bound, entry, null);
         bound.count(entry, planTask);
@@ -123,7 +127,8 @@ class NoneFitsAndLaterTest {
             log.ask(write, List.of(first, second));
             write.commit();
         }
-        var revision = NoneFitsAndLater.quorumRevision(List.of(first, second), 1, decision, AT.plusSeconds(1));
+        var revision = NoneFitsAndLater.quorumRevision(List.of(first, second), 1, decision, true, false,
+                AT.plusSeconds(1));
 
         try (var lock = LockDoubles.holdingEverything()) {
             lock.acquire(scope.lockKey());
@@ -150,14 +155,56 @@ class NoneFitsAndLaterTest {
     }
 
     @Test
-    @DisplayName("later answers nothing and leaves the decision open and announced")
-    void laterChangesNoRecord() {
+    @DisplayName("later answers nothing and leaves the record on disk unchanged")
+    void laterChangesNoRecord() throws Exception {
+        var project = CoreGenerators.lowerCaseWords(3, 10).next();
+        var plan = CoreGenerators.lowerCaseWords(3, 10).next();
+        var scope = JournalScope.plan(root.toRealPath(), project, plan);
+        Files.createDirectories(scope.pathBase());
+        Files.createDirectories(scope.journalFile().getParent());
+        var decision = new QuestionRecord.Decision(Generators.letterStrings(5, 20).next(),
+                Generators.letterStrings(5, 20).next(), Generators.letterStrings(10, 30).next(), List.of(),
+                QuestionRecord.Reversibility.COSTLY);
+        var log = new QuestionLog(scope);
+        try (var lock = LockDoubles.holdingEverything()) {
+            lock.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(lock, scope, event -> {
+            }, CLOCK);
+            log.ask(write, List.of(asked("Q-001", "Q-001", "{}", decision)));
+            write.commit();
+        }
+        var before = Files.readAllBytes(log.store());
+
         var later = NoneFitsAndLater.later();
 
         assertAll("Later changes no record",
                 () -> assertEquals("decision.announce", later.stateId(), "later returns to announce"),
                 () -> assertTrue(later.decisionOpen(), "the decision stays open"),
-                () -> assertTrue(later.lines().isEmpty(), "later writes no log line"));
+                () -> assertTrue(later.lines().isEmpty(), "later reports no line"),
+                () -> assertArrayEquals(before, Files.readAllBytes(log.store()),
+                        "the question record on disk does not change"),
+                () -> assertEquals(QuestionEvent.ASKED, log.read().current("Q-001").orElseThrow().event(),
+                        "the question stays asked"));
+    }
+
+    @Test
+    @DisplayName("none fits is refused where no role can ask anew or the quorum cannot vote again")
+    void noneFitsConditionsEnforcedWhereProduced() {
+        var decision = new QuestionRecord.Decision(Generators.letterStrings(5, 20).next(),
+                Generators.letterStrings(5, 20).next(), Generators.letterStrings(10, 30).next(), List.of(),
+                QuestionRecord.Reversibility.COSTLY);
+        var asked = asked("Q-001", "Q-001", "{}", decision);
+
+        assertAll("The none-fits conditions hold where the acts are produced",
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> NoneFitsAndLater.workerContinues("Q-001", null, "a question", null, false, true),
+                        "a worker without a role that asks anew gets no none fits"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> NoneFitsAndLater.quorumRevision(List.of(asked), 1, decision, false, false, AT),
+                        "no quorum declared offers no quorum revision"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> NoneFitsAndLater.quorumRevision(List.of(asked), 1, decision, true, true, AT),
+                        "a quorum that voted again already offers no second revision"));
     }
 
     private static QuestionRecord asked(String questionId, String questionSet, String envelope,

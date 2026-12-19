@@ -25,10 +25,21 @@ import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.store.AmendmentAppender;
+import de.planmarshall.core.store.DeciderKind;
+import de.planmarshall.core.store.DecisionLog;
 import de.planmarshall.core.store.DecisionPart;
 import de.planmarshall.core.store.DecisionPart.AnswerType;
 import de.planmarshall.core.store.DecisionPart.ValueSchema;
 import de.planmarshall.core.store.DecisionPartReader;
+import de.planmarshall.core.store.DecisionRecord;
+import de.planmarshall.core.store.DecisionRecord.Cause;
+import de.planmarshall.core.store.DecisionRecord.Decider;
+import de.planmarshall.core.store.DecisionRecord.DecisionKind;
+import de.planmarshall.core.store.DecisionRecord.Evidence;
+import de.planmarshall.core.store.DecisionRecord.Subject;
+import de.planmarshall.core.store.DecisionRecord.SubjectKind;
+import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.QuestionChannel;
 import de.planmarshall.core.store.QuestionEvent;
 import de.planmarshall.core.store.QuestionLog;
@@ -38,6 +49,9 @@ import de.planmarshall.core.store.QuestionRecord.AnswerKind;
 import de.planmarshall.core.store.QuestionRecord.AnswerValue;
 import de.planmarshall.core.store.QuestionRefusal;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.runtime.question.AnswerOutcome.Accepted;
 import de.planmarshall.runtime.question.AnswerOutcome.Reason;
 
@@ -56,9 +70,12 @@ import de.planmarshall.runtime.question.AnswerOutcome.Reason;
  * The endpoint writes into the caller's {@link ScopeTransaction}, which holds the lock of the scope: the read of the log
  * and the append of the answered lines happen under that lock, so the first valid answer of either channel wins, also when
  * two answers arrive at once. In the same append it closes every dependent part the answer did not take as
- * {@code withdrawn} with the reason {@code dependency_not_taken}, so no part stays open and unanswerable. The caller
- * commits the transaction — it appends the decision-log record of the answer to the same transaction, so the record of
- * the decision taken and the answered lines are one write.
+ * {@code withdrawn} with the reason {@code dependency_not_taken}, so no part stays open and unanswerable. The same
+ * transaction appends the decision-log record of an operator's answer — one {@code decided} line of the decision point
+ * {@code question.answer} with the identifier the scope's decision log allocates, a {@code corrected} line of cause
+ * {@code answered_differently} when the decision revisits a standing decision and picks another option, and an
+ * intent amendment of source {@code operator} where the answer changes the plan's intent — so the record of the
+ * decision taken, the amendment and the answered lines are one write. The caller commits the transaction.
  *
  * @since 0.1
  */
@@ -66,6 +83,17 @@ public final class DecisionAnswerEndpoint {
 
     /** The reason a dependent part an answer did not take is closed with. */
     public static final String DEPENDENCY_NOT_TAKEN = "dependency_not_taken";
+
+    /** The decision point of the decision-log record of an operator's answer. */
+    public static final String DECISION_POINT = "question.answer";
+
+    /** The state id the catalogue gives the state that records an answer. */
+    public static final String DECISION_STATE = "decision.record";
+
+    private static final int MAX_CHOICE = 64;
+    private static final int MAX_RATIONALE = 2000;
+    private static final Set<String> INTENT_PHASES = Set.of("phase-3-outline", "phase-4-plan", "phase-5-execute",
+            "phase-sanity-check", "phase-6-finalize");
 
     private final Path base;
     private final String projectId;
@@ -136,7 +164,12 @@ public final class DecisionAnswerEndpoint {
                 return AnswerOutcome.refused(Reason.INVALID_ANSWER,
                         "none fits answers every part of the decision, not a subset of them");
             }
-            return noneFitsDecision(parts, request, transaction, log);
+            var noneFitsAnswers = noneFitsAnswers(parts, request);
+            if (noneFitsAnswers instanceof PartsAnswered.Unanswered(var refusal2)) {
+                return refusal2;
+            }
+            return recordAccepted(scope, transaction, log, records, parts, request,
+                    ((PartsAnswered.Answered) noneFitsAnswers).answers(), List.of());
         }
         var offered = offer(parts, request);
         if (offered instanceof OfferRead.NotOffered(var reason, var detail)) {
@@ -148,9 +181,231 @@ public final class DecisionAnswerEndpoint {
         if (answered instanceof PartsAnswered.Unanswered(var refusal2)) {
             return refusal2;
         }
-        var accepted = new ArrayList<>(((PartsAnswered.Answered) answered).lines());
-        accepted.addAll(withdrawnNotTaken(parts, keys, lines, clock.instant()));
+        return recordAccepted(scope, transaction, log, records, parts, request,
+                ((PartsAnswered.Answered) answered).answers(),
+                withdrawnNotTaken(parts, keys, lines, clock.instant()));
+    }
+
+    /**
+     * Records the accepted answer in the caller's transaction: the decision-log line (and correction) of an operator's
+     * answer, the intent amendment of an operator's answer that changes the plan's intent, and the answered lines and
+     * the withdrawn dependent parts. A quorum's answer names each part's own adjudication record and writes no
+     * {@code question.answer} line and no amendment. Every refusal is decided before anything is staged in the
+     * transaction.
+     */
+    // java:S3776 does not apply: the method is one sequential validation-then-write flow of the answer transaction;
+    // splitting it would hide the order in which each refusal is decided before staging.
+    @SuppressWarnings({"java:S3776", "java:S107"}) // the eight values are the answer transaction's inputs, not collaborators
+    private AnswerOutcome recordAccepted(QuestionScope scope, ScopeTransaction transaction, QuestionLog log,
+            List<QuestionRecord> records, Map<String, DecisionPart> parts, AnswerRequest request,
+            Map<String, PartAnswer> answers, List<QuestionRecord> trailingLines) {
+        var decisionLog = decisionLog(scope);
+        if (request.channel() == QuestionChannel.QUORUM) {
+            var decisionIds = new LinkedHashMap<String, String>();
+            for (var questionId : answers.keySet()) {
+                var adjudicated = adjudicatedDecisionId(records, questionId);
+                if (adjudicated.isEmpty()) {
+                    return AnswerOutcome.refused(Reason.INVALID_ANSWER,
+                            "the part %s holds no adjudication record for its quorum answer".formatted(questionId));
+                }
+                decisionIds.put(questionId, adjudicated.get());
+            }
+            return appendAccepted(transaction, log, request, answers, trailingLines, decisionIds, null);
+        }
+        String decisionId;
+        String amendmentId = null;
+        try {
+            var first = firstAsked(records, request.questionId());
+            var firstAnswer = firstAnswer(parts, answers);
+            var part = parts.get(firstAnswer.getKey());
+            var decisionKind = decisionKind(part);
+            var choice = choice(firstAnswer.getValue(), part);
+            var rationale = rationale(firstAnswer.getValue());
+            var follows = adjudicatedDecisionId(records, request.questionId()).orElse(null);
+            var lines = decisionLog.read();
+            if (!lines.refused().isEmpty()) {
+                return AnswerOutcome.refused(Reason.UNREADABLE, "the decision log holds a refused line");
+            }
+            var existing = lines.records();
+            if (follows != null && !holdsDecision(existing, follows)) {
+                return AnswerOutcome.refused(Reason.UNREADABLE,
+                        "the followed decision '%s' is not held by the decision log".formatted(follows));
+            }
+            var revisitedId = first.decision() == null ? null : first.decision().revisits();
+            var needsCorrection = false;
+            if (revisitedId != null) {
+                var revisited = existing.stream()
+                        .filter(line -> line.event() == DecisionRecord.Event.DECIDED
+                                && line.decisionId().equals(revisitedId))
+                        .findFirst();
+                if (revisited.isEmpty()) {
+                    return AnswerOutcome.refused(Reason.INVALID_ANSWER,
+                            "the revisited decision '%s' is not held by the decision log".formatted(revisitedId));
+                }
+                needsCorrection = !Objects.equals(choice, revisited.get().choice());
+            }
+            var changesIntent = changesPlanIntent(scope, first);
+            var phase = changesIntent ? amendmentPhase(scope, transaction, first) : null;
+            if (changesIntent) {
+                var amendment = AmendmentAppender.append(transaction, AmendmentAppender.Draft.builder()
+                        .at(clock.instant()).phase(Objects.requireNonNull(phase, "phase")).source(DeciderKind.OPERATOR)
+                        .questionId(request.questionId()).text(amendmentText(request, answers)).supersedes(null)
+                        .changes(null).build());
+                amendmentId = amendment.amendmentId();
+            }
+            decisionId = decisionLog.allocateDecisionId(transaction);
+            var decisions = new ArrayList<DecisionRecord>();
+            decisions.add(decidedLine(request, decisionKind, firstAnswer.getValue(), choice, rationale,
+                    follows, decisionId));
+            if (needsCorrection) {
+                decisions.add(DecisionRecord.builder().event(DecisionRecord.Event.CORRECTED)
+                        .decisionId(revisitedId)
+                        .decider(Decider.builder().kind(DeciderKind.OPERATOR).build())
+                        .choice(choice).ref(decisionId).rationale(rationale)
+                        .cause(Cause.ANSWERED_DIFFERENTLY).at(clock.instant()).build());
+            }
+            var decisionRefusal = decisionLog.append(transaction, decisions);
+            if (decisionRefusal.isPresent()) {
+                return AnswerOutcome.refused(Reason.UNREADABLE, decisionRefusal.get().detail());
+            }
+        } catch (UncheckedIOException | StoreRefusal e) {
+            return AnswerOutcome.refused(Reason.UNREADABLE,
+                    e.getMessage() == null ? "the decision log cannot be read or written" : e.getMessage());
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            return AnswerOutcome.refused(Reason.UNREADABLE,
+                    e.getMessage() == null ? "the decision log cannot be written" : e.getMessage());
+        }
+        var decisionIds = new LinkedHashMap<String, String>();
+        answers.keySet().forEach(questionId -> decisionIds.put(questionId, decisionId));
+        return appendAccepted(transaction, log, request, answers, trailingLines, decisionIds, amendmentId);
+    }
+
+    private AnswerOutcome appendAccepted(ScopeTransaction transaction, QuestionLog log, AnswerRequest request,
+            Map<String, PartAnswer> answers, List<QuestionRecord> trailingLines, Map<String, String> decisionIds,
+            @Nullable String amendmentId) {
+        var accepted = new ArrayList<QuestionRecord>(answers.size() + trailingLines.size());
+        for (var entry : answers.entrySet()) {
+            accepted.add(answeredLine(request, entry.getKey(), entry.getValue(), decisionIds.get(entry.getKey()),
+                    amendmentId));
+        }
+        accepted.addAll(trailingLines);
         return append(transaction, log, accepted);
+    }
+
+    /** The phase of the intent amendment: the asking phase, or the plan status's phase when the line carries none. */
+    private static String amendmentPhase(QuestionScope scope, ScopeTransaction transaction, QuestionRecord first) {
+        var phase = first.phase();
+        if (phase != null) {
+            return phase;
+        }
+        return new WorkflowStatusStore(scope.scope()).read(transaction).map(WorkflowStatus::phase)
+                .orElseThrow(() -> new IllegalStateException(
+                        "the scope has no status document for the intent amendment"));
+    }
+
+    private static boolean holdsDecision(List<DecisionRecord> records, String decisionId) {
+        return records.stream().anyMatch(line -> line.event() == DecisionRecord.Event.DECIDED
+                && line.decisionId().equals(decisionId));
+    }
+
+    private static DecisionLog decisionLog(QuestionScope scope) {
+        return scope.entryId() == null ? new DecisionLog(scope.scope())
+                : DecisionLog.ofEntry(scope.scope(), scope.entryId());
+    }
+
+    private static QuestionRecord firstAsked(List<QuestionRecord> records, String questionId) {
+        return records.stream().filter(line -> line.event() == QuestionEvent.ASKED
+                && questionId.equals(line.questionId())).findFirst().orElseThrow();
+    }
+
+    private static Optional<String> adjudicatedDecisionId(List<QuestionRecord> records, String questionId) {
+        return records.stream().filter(line -> line.event() == QuestionEvent.ADJUDICATED
+                && questionId.equals(line.questionId()) && line.decisionId() != null)
+                .map(QuestionRecord::decisionId).reduce((first, second) -> second);
+    }
+
+    /** The first answered part in the decision's order of parts. */
+    private static Map.Entry<String, PartAnswer> firstAnswer(Map<String, DecisionPart> parts,
+            Map<String, PartAnswer> answers) {
+        return parts.keySet().stream().filter(answers::containsKey).findFirst()
+                .map(id -> Map.entry(id, answers.get(id))).orElseThrow();
+    }
+
+    private static DecisionKind decisionKind(DecisionPart part) {
+        return DecisionKind.fromWireName(part.decisionKind().wireName())
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "not a decision kind: " + part.decisionKind().wireName()));
+    }
+
+    private static boolean changesPlanIntent(QuestionScope scope, QuestionRecord first) {
+        if (scope.entryId() != null || scope.scope().type() != JournalScopeType.PLAN) {
+            return false;
+        }
+        // mirrors DecisionScopes.INTENT_PHASES; pm-runtime cannot depend on pm-workflow
+        return first.questionClass() == QuestionRecord.QuestionClass.TASK
+                || (first.phase() != null && INTENT_PHASES.contains(first.phase()));
+    }
+
+    private static String amendmentText(AnswerRequest request, Map<String, PartAnswer> answers) {
+        var summary = answers.entrySet().stream()
+                .map(entry -> entry.getKey() + "=" + choice(entry.getValue(), null)).toList();
+        return "operator answer to " + request.questionId() + ": " + String.join(", ", summary);
+    }
+
+    private DecisionRecord decidedLine(AnswerRequest request, DecisionKind kind, PartAnswer answer, String choice,
+            @Nullable String rationale, @Nullable String follows, String decisionId) {
+        var decider = Decider.builder().kind(DeciderKind.OPERATOR)
+                .channel(request.channel() == QuestionChannel.WEB ? DecisionRecord.Channel.WEB
+                        : DecisionRecord.Channel.CLI)
+                .answer(DecisionRecord.AnswerKind.fromWireName(answer.kind().wireName())
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "not an answer kind: " + answer.kind().wireName())))
+                .afterChat(request.afterChat());
+        if (request.channel() == QuestionChannel.WEB) {
+            decider.deviceId(request.deviceId());
+        }
+        return DecisionRecord.builder().event(DecisionRecord.Event.DECIDED).decisionId(decisionId)
+                .decisionPoint(DECISION_POINT).stateId(DECISION_STATE)
+                .subject(new Subject(SubjectKind.QUESTION, request.questionId()))
+                .decisionKind(kind).decider(decider.build())
+                .evidence(new Evidence(null, List.of())).options(null).confidence(null)
+                .measurements(List.of())
+                .choice(choice)
+                .reason(null).rationale(rationale)
+                .headSha(null).follows(follows)
+                .at(clock.instant()).build();
+    }
+
+    private static String choice(PartAnswer answer, @Nullable DecisionPart part) {
+        var value = switch (answer.kind()) {
+            case CHOSEN -> answer.value() != null ? valueText(answer.value())
+                    : String.join(",", answer.branchKeys());
+            case INTERPRETED -> answer.branchKeys().getFirst();
+            case OWN_OPTION -> Objects.requireNonNull(answer.ownWords(), "ownWords");
+            case DELEGATED -> part != null && part.recommendation() != null
+                    ? part.recommendation().branchKey() : "delegated";
+            case NONE_FITS -> "none_fits";
+        };
+        return truncate(value, MAX_CHOICE);
+    }
+
+    private static String valueText(AnswerValue value) {
+        return switch (value) {
+            case AnswerValue.Text(var text) -> text;
+            case AnswerValue.Numeric(var number) -> number.toString();
+        };
+    }
+
+    private static @Nullable String rationale(PartAnswer answer) {
+        var text = answer.ownWords() != null ? answer.ownWords() : answer.note();
+        return text == null ? null : truncate(text, MAX_RATIONALE);
+    }
+
+    private static String truncate(String value, int maxCodePoints) {
+        if (value.codePointCount(0, value.length()) <= maxCodePoints) {
+            return value;
+        }
+        return value.substring(0, value.offsetByCodePoints(0, maxCodePoints));
     }
 
     /**
@@ -228,10 +483,10 @@ public final class DecisionAnswerEndpoint {
         return Optional.empty();
     }
 
-    /** The answered lines of the offered parts, or the refusal of the first part that does not fit. */
+    /** The validated answers of the offered parts, or the refusal of the first part that does not fit. */
     private PartsAnswered answerOfferedParts(Map<String, DecisionPart> parts, Set<String> keys,
             AnswerRequest request, boolean noneFitsOffered) {
-        var answered = new ArrayList<QuestionRecord>();
+        var answered = new LinkedHashMap<String, PartAnswer>();
         for (var entry : parts.entrySet()) {
             if (keys.contains(entry.getKey())) {
                 var partAnswer = request.parts().get(entry.getKey());
@@ -240,7 +495,7 @@ public final class DecisionAnswerEndpoint {
                     return new PartsAnswered.Unanswered(
                             AnswerOutcome.refused(Reason.INVALID_ANSWER, violation.get()));
                 }
-                answered.add(answeredLine(request, entry.getKey(), partAnswer));
+                answered.put(entry.getKey(), partAnswer);
             }
         }
         return new PartsAnswered.Answered(answered);
@@ -275,18 +530,17 @@ public final class DecisionAnswerEndpoint {
      * A decision answered none fits as a whole needs no dependency and no offered part: every part of it is answered
      * with the one action.
      */
-    private AnswerOutcome noneFitsDecision(Map<String, DecisionPart> parts, AnswerRequest request,
-            ScopeTransaction transaction, QuestionLog log) {
-        var answered = new ArrayList<QuestionRecord>();
+    private static PartsAnswered noneFitsAnswers(Map<String, DecisionPart> parts, AnswerRequest request) {
+        var answered = new LinkedHashMap<String, PartAnswer>();
         for (var entry : parts.entrySet()) {
             var partAnswer = request.parts().get(entry.getKey());
             var violation = validate(entry.getValue(), partAnswer, true);
             if (violation.isPresent()) {
-                return AnswerOutcome.refused(Reason.INVALID_ANSWER, violation.get());
+                return new PartsAnswered.Unanswered(AnswerOutcome.refused(Reason.INVALID_ANSWER, violation.get()));
             }
-            answered.add(answeredLine(request, entry.getKey(), partAnswer));
+            answered.put(entry.getKey(), partAnswer);
         }
-        return append(transaction, log, answered);
+        return new PartsAnswered.Answered(answered);
     }
 
     private static List<String> questionsOf(List<QuestionRecord> records, String questionSet) {
@@ -524,17 +778,21 @@ public final class DecisionAnswerEndpoint {
         return Optional.of("the answer of %s breaks the part: %s".formatted(name, expected));
     }
 
-    private QuestionRecord answeredLine(AnswerRequest request, String questionId, PartAnswer partAnswer) {
+    private QuestionRecord answeredLine(AnswerRequest request, String questionId, PartAnswer partAnswer,
+            String decisionId, @Nullable String amendmentId) {
         var answer = new Answer(partAnswer.kind(), partAnswer.branchKeys(), partAnswer.value(), partAnswer.ownWords(),
                 partAnswer.note(), partAnswer.interpretation(), request.afterChat(), request.chat());
         var builder = QuestionRecord.builder()
                 .event(QuestionEvent.ANSWERED)
                 .questionId(questionId)
                 .revision(request.revision())
-                .decisionId(request.decisionId())
+                .decisionId(decisionId)
                 .answer(answer)
                 .channel(request.channel())
                 .at(clock.instant());
+        if (amendmentId != null) {
+            builder.amendmentId(amendmentId);
+        }
         if (request.channel() == QuestionChannel.WEB) {
             builder.deviceId(request.deviceId());
         }
@@ -587,13 +845,13 @@ public final class DecisionAnswerEndpoint {
         }
     }
 
-    /** The answered lines of the offered parts, or the refusal of the first part that does not fit. */
+    /** The validated answers of the offered parts, or the refusal of the first part that does not fit. */
     private sealed interface PartsAnswered {
 
-        record Answered(List<QuestionRecord> lines) implements PartsAnswered {
+        record Answered(Map<String, PartAnswer> answers) implements PartsAnswered {
 
             public Answered {
-                lines = List.copyOf(lines);
+                answers = Collections.unmodifiableMap(new LinkedHashMap<>(answers));
             }
         }
 

@@ -142,19 +142,30 @@ store; empty when the id names no scope or names a plan and an epic.
 
 `answer(scope, transaction, request)` validates the answer and adds its answered lines to the caller's
 `ScopeTransaction`, which holds the lock of the decision's scope. The check and the append happen under that one lock,
-so the first valid answer of either channel wins, also when two answers arrive at once; the caller commits the
-transaction together with the decision-log record of the answer, so the record of the decision taken and the answered
-lines are one write.
+so the first valid answer of either channel wins, also when two answers arrive at once. The same transaction carries the
+decision-log write of an operator's answer: the endpoint allocates the scope's next `D-<n>` identifier, appends one
+`decided` line of the decision point `question.answer` (state `decision.record`, subject `question` with the question
+id, decision kind the question's kind, decider `operator` with the channel and its device, the answer kind, the chat
+flag, the choice and the rationale of the operator's words or note, and `follows` the question's adjudication record
+where one exists), appends a `corrected` line of cause `answered_differently` against a revisited decision when the
+answer picks another option, and appends one intent amendment of source `operator` through `AmendmentAppender` when a
+plan answer in phases 3 to 6 or a task answer changes the plan's intent; the answered lines name the allocated
+identifier and the amendment. A quorum answer names each part's own adjudication record from its `adjudicated` line
+and writes no `question.answer` line and no amendment. A rolled-back transaction leaves none of these; the caller
+commits. Every deterministic refusal (the missing follow target, the absent revisited decision, a refused decision-log
+line) is decided before anything is staged.
 
 [horizontal]
 `AnswerRequest`:: The decision (`scopeId`, the first question id, the revision answered), the answer per question id
 (`PartAnswer`), the channel the runtime recorded from the transport (`web` with the paired `deviceId`, `cli`, or
-`quorum`), the decision-log record the answered lines name, whether the answer followed a chat and the chat it took, and
-whether the decision offers _none fits_ — raised by the runtime from the declaration, never sent by a client.
+`quorum`), whether the answer followed a chat and the chat it took, and whether the decision offers _none fits_ — raised
+by the runtime from the declaration, never sent by a client. It carries no decision id; the answer transaction
+allocates it.
 `PartAnswer`:: The chosen options or the value, the operator's own words, a note, and the confirmed interpretation.
 `AnswerOutcome`:: `Accepted(lines)`, or `Refused(reason, currentRevision, detail)` with the code the clients receive:
 `conflict`, `already_answered`, `invalid_answer`, `dependency_unanswered` or `unreadable`. A refusal adds nothing to the
-transaction, so the record does not change.
+transaction, so the record does not change. The lines of an accepted answer are one `ANSWERED` line per answered part
+and one `WITHDRAWN` closing line for every dependent part the answer did not take.
 
 The validation reads the current revision of every part each supplied answer names and each part's persisted envelope
 (`DecisionPartReader`): an answer to an older revision is `conflict` with the current revision, a closed part
@@ -201,10 +212,19 @@ link:{test}/DecisionAnswerEndpointTest.java[`DecisionAnswerEndpointTest`]:: one 
 the recorded channel; the `conflict` with the current revision; the second answer as `already_answered`; an unknown
 option, a value outside the schema, own words where they are not allowed and an interpretation of an unoffered option as
 `invalid_answer`; a part whose dependency is unanswered or names another option as `dependency_unanswered`; none fits
-offered on the asking role's word and on the runtime's declaration; a quorum answer; a web answer with its device; an
-answer that followed a chat with the chat it took; a part the answer does not open being closed withdrawn with
-`dependency_not_taken` (and an already-closed part left alone); two answers that arrive at once, of which exactly one
-wins. Every refusal is asserted not to stage anything in the transaction.
+offered on the asking role's word and on the runtime's declaration; a quorum answer naming its adjudication record; a
+web answer with its device; an answer that followed a chat with the chat it took; a part the answer does not open being
+closed withdrawn with `dependency_not_taken` (and an already-closed part left alone); two answers that arrive at once,
+of which exactly one wins; one `question.answer` line per answer kind and operator channel with the allocated id; the
+`follows` of the adjudication record; the `answered_differently` correction for a revisiting answer that picks another
+option and none when it picks the same; the rollback leaving no line, counter or answered line; the operator amendment
+of an intent-changing plan answer; a workspace setup answer recorded in the workspace's question and decision logs and
+blocking the setup; an entry answer recorded in both entry stores and blocking only the entry. Every refusal is
+asserted not to stage anything in the transaction.
+link:{test}/EntryDecisionCopyTest.java[`EntryDecisionCopyTest`]:: an entry's decision answered through the endpoint,
+then the scope created through `PendingEntryCreation`; the new plan's question and decision logs hold its lines and
+identifiers, the plan's decision counter continues after the highest copied identifier, and the entry directory is
+deleted.
 link:{test}/OpenDecisionsTest.java[`OpenDecisionsTest`]:: the plans, the epic, the entry and the workspace listed, the
 earliest first; an undelivered and a closed decision not listed; what a decision blocks derived from the scope's work
 and from a declared value.

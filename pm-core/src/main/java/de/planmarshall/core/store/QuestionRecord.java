@@ -268,15 +268,32 @@ public record QuestionRecord(QuestionEvent event, String questionId, @Nullable Q
      * @param description   the description, at most 8000 characters
      * @param evidence      the evidence, at most 50 pieces
      * @param reversibility how reversible it is
+     * @param revisits      the standing decision the decision reopens, {@code D-} and 4 to 7 digits; {@code null}
+     *                      when it reopens none
      * @since 0.1
      */
     @Builder
     public record Decision(String title, String header, String description, List<Evidence> evidence,
-    Reversibility reversibility) {
+    Reversibility reversibility, @Nullable String revisits) {
+
+        /**
+         * A decision that reopens no standing decision.
+         *
+         * @param title         the title, 1 to 120 characters
+         * @param header        the header, 1 to 300 characters
+         * @param description   the description, at most 8000 characters
+         * @param evidence      the evidence, at most 50 pieces
+         * @param reversibility how reversible it is
+         */
+        public Decision(String title, String header, String description, List<Evidence> evidence,
+                Reversibility reversibility) {
+            this(title, header, description, evidence, reversibility, null);
+        }
 
         /**
          * @throws NullPointerException     if a component is {@code null}
-         * @throws IllegalArgumentException if a text breaks its length, or there are more than 50 pieces of evidence
+         * @throws IllegalArgumentException if a text breaks its length, there are more than 50 pieces of evidence, or
+         *                                  {@code revisits} is no decision id
          */
         public Decision {
             requireLength(Objects.requireNonNull(title, "title"), "title", 1, 120);
@@ -288,6 +305,9 @@ public record QuestionRecord(QuestionEvent event, String questionId, @Nullable Q
                         + evidence.size());
             }
             Objects.requireNonNull(reversibility, "reversibility");
+            if (revisits != null) {
+                requireMatch(DECISION_ID, revisits, "revisits (D- and 4 to 7 digits)");
+            }
         }
     }
 

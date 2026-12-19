@@ -22,6 +22,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -36,7 +37,11 @@ import de.planmarshall.core.store.QuestionRecord.Decision;
 import de.planmarshall.core.store.QuestionRecord.Origin;
 import de.planmarshall.core.store.QuestionRecord.QuestionClass;
 import de.planmarshall.core.store.QuestionRecord.Reversibility;
+import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusCodec;
+import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.runtime.lock.FileLockManager;
 
 /**
@@ -87,19 +92,45 @@ final class DecisionStore {
             + "\"recommendation\":{\"branch_key\":\"light\",\"confidence\":70,\"rationale\":\"the work is bounded\"},"
             + "\"own_words\":true,\"note\":false,\"delegation\":false}";
 
+    static final String DELEGATE_PART = "{\"part_key\":\"lane\",\"question_text\":\"Which planning lane does this "
+            + "work take?\",\"decision_kind\":\"approach\",\"answer_type\":\"one\",\"options\":[{\"branch_key\":"
+            + "\"light\",\"label\":\"Light\",\"description\":\"The light lane\",\"consequences\":\"A short outline\"},"
+            + "{\"branch_key\":\"deep\",\"label\":\"Deep\",\"description\":\"The deep lane\",\"consequences\":\"A "
+            + "narrowed domain set\"}],\"recommendation\":{\"branch_key\":\"light\",\"confidence\":80,\"rationale\":"
+            + "\"few files are touched\"},\"own_words\":true,\"note\":true,\"delegation\":true}";
+
     static void create(JournalScope scope) {
         try {
             Files.createDirectories(scope.pathBase());
             Files.createDirectories(scope.journalFile().getParent());
-            if (scope.type() == JournalScopeType.PLAN) {
-                var state = scope.pathBase().resolve("mcp").resolve("status.json");
-                if (!Files.exists(state)) {
-                    Files.createFile(state);
-                }
+            if (scope.type() != JournalScopeType.LESSONS && scope.type() != JournalScopeType.MACHINE) {
+                writeStatus(scope);
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    private static void writeStatus(JournalScope scope) throws IOException {
+        var status = WorkflowStatus.builder().scopeType(scope.type()).scopeId(scope.scopeId())
+                .phase(switch (scope.type()) {
+                    case PLAN -> "phase-5-execute";
+                    case EPIC -> "epic";
+                    case WORKSPACE -> "workspace";
+                    default -> "machine";
+                })
+                .state(switch (scope.type()) {
+                    case PLAN -> "execute.run";
+                    case EPIC -> "epic.next-work";
+                    case WORKSPACE -> "workspace.resting";
+                    default -> "machine.run";
+                })
+                .callStack(List.of()).policyCounters(Map.of()).waiverRequests(List.of())
+                .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of())
+                .createdAt(AT).phaseEnteredAt(AT).updatedAt(AT).retained(Map.of()).build();
+        var store = new WorkflowStatusStore(scope);
+        Files.createDirectories(store.store().getParent());
+        Files.write(store.store(), WorkflowStatusCodec.write(status));
     }
 
     static void createEntry(Path base, String entryId) {
@@ -121,14 +152,20 @@ final class DecisionStore {
      * @param serverRaised whether a server primitive raised the question (no asking role) rather than a task
      */
     static QuestionRecord asked(String questionId, String questionSet, String envelope, boolean serverRaised) {
+        return asked(questionId, questionSet, envelope, QuestionClass.CLARIFICATION, null, null, serverRaised);
+    }
+
+    static QuestionRecord asked(String questionId, String questionSet, String envelope, QuestionClass questionClass,
+            @Nullable String phase, @Nullable String revisits, boolean serverRaised) {
         var builder = QuestionRecord.builder().event(QuestionEvent.ASKED).questionId(questionId)
-                .questionClass(QuestionClass.CLARIFICATION).origin(serverRaised ? Origin.SERVER : Origin.MODEL)
+                .questionClass(questionClass).origin(serverRaised ? Origin.SERVER : Origin.MODEL)
                 .sourceEntity("decision-store-test")
-                .askingRole(serverRaised ? null : "implement").questionSet(questionSet).revision(1).envelope(envelope)
+                .askingRole(serverRaised ? null : "implement").phase(phase)
+                .questionSet(questionSet).revision(1).envelope(envelope)
                 .at(AT);
         if (questionId.equals(questionSet)) {
             builder.decision(new Decision("Which lane", "The lane of the plan", "The work is bounded", List.of(),
-                    Reversibility.COSTLY));
+                    Reversibility.COSTLY, revisits));
         }
         return builder.build();
     }
@@ -136,6 +173,11 @@ final class DecisionStore {
     static QuestionRecord revised(String questionId, int revision, String envelope) {
         return QuestionRecord.builder().event(QuestionEvent.REVISED).questionId(questionId).revision(revision)
                 .envelope(envelope).at(AT).build();
+    }
+
+    static QuestionRecord adjudicated(String questionId, int revision, String decisionId) {
+        return QuestionRecord.builder().event(QuestionEvent.ADJUDICATED).questionId(questionId).revision(revision)
+                .decisionId(decisionId).at(AT).build();
     }
 
     static QuestionRecord delivered(String questionId, int revision) {

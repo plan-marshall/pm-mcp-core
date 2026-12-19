@@ -100,7 +100,10 @@ public sealed interface AnswerOutcome permits AnswerOutcome.Accepted, AnswerOutc
         }
     }
 
-    /** @return the lines the answer added to the transaction, when the answer was accepted */
+    /**
+     * @return the lines the answer added to the transaction, when the answer was accepted: one {@code ANSWERED} line
+     *         per answered part and one {@code WITHDRAWN} closing line for every dependent part the answer did not take
+     */
     default Optional<List<QuestionRecord>> answeredLines() {
         return this instanceof Accepted(List<QuestionRecord> lines) ? Optional.of(lines) : Optional.empty();
     }

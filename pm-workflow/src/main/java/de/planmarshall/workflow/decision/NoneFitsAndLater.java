@@ -131,17 +131,22 @@ public class NoneFitsAndLater {
     }
 
     /**
-     * Answers a worker's question <em>none fits</em>.
+     * Answers a worker's question <em>none fits</em>, offered only where the decision names a role that can ask anew.
      *
-     * @param questionId   the question id of the part
-     * @param planTaskId   the plan task of a question of class {@code task}; {@code null} otherwise
-     * @param questionText the question asked
-     * @param note         the operator's note; {@code null} where none was given
+     * @param questionId      the question id of the part
+     * @param planTaskId      the plan task of a question of class {@code task}; {@code null} otherwise
+     * @param questionText    the question asked
+     * @param note            the operator's note; {@code null} where none was given
+     * @param roleCanAskAnew  whether the decision names a role that can ask anew
      * @param askOfferedAgain whether the question bound offers the {@code ask} link again
      * @return the answer result
+     * @throws IllegalArgumentException if no role can ask anew
      */
     public static WorkerContinues workerContinues(String questionId, @Nullable String planTaskId, String questionText,
-            @Nullable String note, boolean askOfferedAgain) {
+            @Nullable String note, boolean roleCanAskAnew, boolean askOfferedAgain) {
+        if (!roleCanAskAnew) {
+            throw new IllegalArgumentException("none fits is not offered where no role can ask anew");
+        }
         var fact = AnswerFact.builder()
                 .questionId(questionId)
                 .planTaskId(planTaskId)
@@ -173,19 +178,29 @@ public class NoneFitsAndLater {
      * Answers a quorum's decision <em>none fits</em>: prepares the new revision the quorum votes on from the open parts
      * of the current revision.
      *
-     * @param openParts       the current lines of the decision's open parts, the first question first, each carrying its
-     *                        envelope
-     * @param currentRevision the revision in force
-     * @param decision        the decision the first part's line carries
-     * @param at              when the revision is written
+     * @param openParts        the current lines of the decision's open parts, the first question first, each carrying
+     *                         its envelope
+     * @param currentRevision  the revision in force
+     * @param decision         the decision the first part's line carries
+     * @param quorumDeclared   whether a quorum is declared for the decision
+     * @param quorumVotedAgain whether the quorum already voted again on a new revision
+     * @param at               when the revision is written
      * @return the new revision with its lines
-     * @throws IllegalArgumentException if there is no part, a part carries no envelope, or the revision counts below 1
+     * @throws IllegalArgumentException if there is no part, a part carries no envelope, the revision counts below 1,
+     *                                  or none fits is not offered to the decision because no quorum is declared or it
+     *                                  already voted again
      */
     public static QuorumRevision quorumRevision(List<QuestionRecord> openParts, int currentRevision,
-            QuestionRecord.Decision decision, Instant at) {
+            QuestionRecord.Decision decision, boolean quorumDeclared, boolean quorumVotedAgain, Instant at) {
         Objects.requireNonNull(openParts, "openParts");
         Objects.requireNonNull(decision, "decision");
         Objects.requireNonNull(at, "at");
+        if (!quorumDeclared) {
+            throw new IllegalArgumentException("none fits is not offered without a declared quorum");
+        }
+        if (quorumVotedAgain) {
+            throw new IllegalArgumentException("a quorum votes again at most once per decision");
+        }
         if (openParts.isEmpty()) {
             throw new IllegalArgumentException("A quorum revision revises at least one open part");
         }

@@ -873,8 +873,12 @@ transcript itself stays in the chat store, and a decision closed as withdrawn ke
 operator meets it derived from the log on every read — its address `<scope_id>/<question_id>`, its current revision, what it blocks and the parts' option keys — with the
 one answer endpoint of `pm-runtime` validating an answer against the current revision and the parts' envelopes and
 recording it in the transaction of the decision's scope (`conflict`, `already_answered`, `invalid_answer`,
-`dependency_unanswered`). The adjudication by quorum, the engine's wiring of the envelope reader into a submit, and the
-representation of the open decisions in the clients are not traced here):
+`dependency_unanswered`), the decision-log `question.answer` line written in that transaction with the identifier the
+scope's decision log allocates (also for the workspace setup and a pending entry, into their question and decision
+logs), the `corrected` line of cause `answered_differently` for a revisiting answer that picks another option, and the
+intent amendment of source `operator` of a plan answer in phases 3 to 6 or a task answer. The adjudication by quorum,
+the engine's wiring of the envelope reader into a submit, and the representation of the open decisions in the clients
+are not traced here):
 link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionRecord.java[QuestionRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionRecordCodec.java[QuestionRecordCodec],
 link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionLog.java[QuestionLog],
@@ -886,15 +890,21 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionAddress.java[De
 link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionBlocks.java[DecisionBlocks],
 link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionPart.java[DecisionPart],
 link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionPartReader.java[DecisionPartReader],
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionLog.java[DecisionLog],
+link:../pm-core/src/main/java/de/planmarshall/core/store/Amendment.java[Amendment],
+link:../pm-core/src/main/java/de/planmarshall/core/store/AmendmentAppender.java[AmendmentAppender],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/DecisionAnswerEndpoint.java[DecisionAnswerEndpoint],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/AnswerRequest.java[AnswerRequest],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/AnswerOutcome.java[AnswerOutcome]
 
 Implementation (the decision unit's engine logic in `pm-workflow`, pinned to the catalogue's state ids: own words with
-its check and clarification bound, the read-back, the confirmation, _none fits_ and _later_, and the waiver request
-answer): link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/OwnWordsInterpretation.java[OwnWordsInterpretation],
+its check and clarification bound, the read-back, the confirmation, _none fits_ and _later_, the waiver request
+answer, and the scopes of a decision — the plan, the epic, the workspace setup and the start's pending entry sharing one
+path, with their own subject, stores, block and chat offer):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/OwnWordsInterpretation.java[OwnWordsInterpretation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/ReadBack.java[ReadBack],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/DecisionConfirmation.java[DecisionConfirmation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/DecisionScopes.java[DecisionScopes],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/NoneFitsAndLater.java[NoneFitsAndLater],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/WaiverRequestAnswer.java[WaiverRequestAnswer],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/question/DecisionEnvelopeReader.java[DecisionEnvelopeReader]
@@ -910,7 +920,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionStructureTest.j
 link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionAddressTest.java[DecisionAddressTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionBlocksTest.java[DecisionBlocksTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionPartReaderTest.java[DecisionPartReaderTest],
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/DecisionAnswerEndpointTest.java[DecisionAnswerEndpointTest] (one answer wins, a test per refusal, none changing the record),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/DecisionAnswerEndpointTest.java[DecisionAnswerEndpointTest] (one answer wins, a test per refusal, none changing the record, the `question.answer` line per answer kind and channel, the `follows` and the revisiting correction, the rollback, the operator amendment, the setup and entry scopes),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/EntryDecisionCopyTest.java[EntryDecisionCopyTest] (an entry's decision answered, the scope created, the plan's stores keep the lines and identifiers),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/QuestionContinuationTest.java[QuestionContinuationTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/ResumeGateTest.java[ResumeGateTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/QuestionBoundTest.java[QuestionBoundTest]
@@ -919,6 +930,7 @@ Verified by (the decision unit's engine logic): link:../pm-workflow/src/test/jav
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/ReadBackTest.java[ReadBackTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/DecisionConfirmationTest.java[DecisionConfirmationTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/NoneFitsAndLaterTest.java[NoneFitsAndLaterTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/DecisionScopesTest.java[DecisionScopesTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/WaiverRequestAnswerTest.java[WaiverRequestAnswerTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/DecisionEnvelopeReaderTest.java[DecisionEnvelopeReaderTest]
 
@@ -938,9 +950,11 @@ link:../pm-core/doc/adr/core-store/040-a-question-set-is-asked-whole.adoc[ADR co
 link:../pm-core/doc/adr/core-store/097-the-decision-is-derivable-from-the-log-on-every-read.adoc[ADR core-store/097],
 link:../pm-runtime/doc/adr/runtime-question/005-one-answer-endpoint-validates-and-records-under-the-scope-lock.adoc[ADR runtime-question/005],
 link:../pm-runtime/doc/adr/runtime-question/006-the-open-decisions-are-delivered-only-live-plans-only.adoc[ADR runtime-question/006],
+link:../pm-runtime/doc/adr/runtime-question/007-the-answer-line-is-written-in-the-answer-transaction.adoc[ADR runtime-question/007],
 link:../pm-workflow/doc/developer/workflow-decision.adoc[The Decision Engine Developer Guide],
 link:../pm-workflow/doc/adr/workflow-decision/001-the-engine-logic-is-pinned-to-the-catalogue-state-ids.adoc[ADR workflow-decision/001],
-link:../pm-workflow/doc/adr/workflow-decision/002-the-unit-text-and-wiring-are-the-assemblies.adoc[ADR workflow-decision/002]
+link:../pm-workflow/doc/adr/workflow-decision/002-the-unit-text-and-wiring-are-the-assemblies.adoc[ADR workflow-decision/002],
+link:../pm-workflow/doc/adr/workflow-decision/003-the-setup-and-the-entry-share-the-plan-path.adoc[ADR workflow-decision/003]
 
 [#PM-WF-13]
 === PM-WF-13: Finalize Step Ordering Bands, Verdict Currency & Pre-Merge Barrier
@@ -1967,9 +1981,21 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/StatusAmendmentSourceTe
 link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusSchemaParityTest.java[WorkflowStatusSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PendingEntryCreationTest.java[PendingEntryCreationTest]
 
+Implementation (the decision-log line of an operator's answer written in the answer transaction, `PLAN-CL-34` D1 to
+D3: one `decided` line of the decision point `question.answer` with the identifier the scope's decision log allocates —
+also into the workspace's and the pending entry's decision log —, a `corrected` line of cause `answered_differently`
+against a revisited decision when another option is picked, and the operator intent amendment appended through the one
+appender in the same transaction; the decision log appends a decided line and its correction as one block):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/DecisionAnswerEndpoint.java[DecisionAnswerEndpoint],
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionLog.java[DecisionLog]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/DecisionAnswerEndpointTest.java[DecisionAnswerEndpointTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/EntryDecisionCopyTest.java[EntryDecisionCopyTest]
+
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_decision_log_and_its_decider_kinds[Scope Stores Developer Guide § The Decision Log and Its Decider Kinds],
 link:../pm-core/doc/adr/core-store/126-one-decider-kind-type-with-subsets-per-record.adoc[ADR core-store/126],
-link:../pm-core/doc/adr/core-store/127-the-decision-log-appends-in-the-deciding-transaction.adoc[ADR core-store/127]
+link:../pm-core/doc/adr/core-store/127-the-decision-log-appends-in-the-deciding-transaction.adoc[ADR core-store/127],
+link:../pm-runtime/doc/adr/runtime-question/007-the-answer-line-is-written-in-the-answer-transaction.adoc[ADR runtime-question/007]
 
 [#PM-WF-20]
 === PM-WF-20: Waiting for the Operator
