@@ -59,10 +59,11 @@ import de.planmarshall.core.role.corpus.MalformedJson;
  * <p>
  * The document rules are read from the schema resource at class-load time — the declared properties, their JSON
  * types, {@code const}, {@code enum}, {@code required}, {@code additionalProperties} and nested {@code items} — so a
- * property the schema adds is validated without a code change for those keywords, and the differential test in
- * {@code EnrichmentFileSchemaParityTest} holds the two validators to agreement on them. The reader adds only what a
- * JSON Schema cannot state here: the stable {@code module_path} subject binding, the file-level refusals, the
- * module-id grammar check and the missing-versus-unknown {@code format_version} distinction.
+ * property the schema adds is validated without a code change for those keywords and their supported types, and the
+ * differential test in {@code EnrichmentFileSchemaParityTest} holds the two validators to agreement on them; a keyword
+ * outside a supported combination (for example {@code const} on a boolean-typed node) is not enforced. The reader adds
+ * only what a JSON Schema cannot state here: the stable {@code module_path} subject binding, the file-level refusals,
+ * the module-id grammar check and the missing-versus-unknown {@code format_version} distinction.
  * <p>
  * The read is confined: the requested path is resolved to its real path and refused when the real path leaves the real
  * project root, and a symbolic link that already exists when the path is resolved is followed by that resolution and

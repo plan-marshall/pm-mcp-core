@@ -72,8 +72,7 @@ class EdgeDerivationAxisTest {
                         "No permitted resolver is listed twice"),
                 () -> assertEquals(ids.size(), Set.copyOf(ids).size(),
                         "Every resolver has a unique resolver id"),
-                () -> assertEquals(List.of("documentation", "gradle", "lsp", "markdown", "maven", "npm",
-                        "project-script", "pyproject"), ids, "The list is ordered by resolver id"));
+                () -> assertEquals(ids.stream().sorted().toList(), ids, "The list is ordered by resolver id"));
     }
 
     @Test

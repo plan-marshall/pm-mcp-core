@@ -57,9 +57,10 @@ schema resource at class-load time and validates against its declared properties
 1), `enum` (the purpose values), `required`, `additionalProperties` and nested `items`; it adds only the stable
 `module_path` subject binding, the file-level refusals, the module-id grammar check and the missing-versus-unknown
 `format_version` distinction. `EnrichmentFileSchemaParityTest` derives its documents from the schema and requires
-`EnrichmentFile` and the JSON Schema to agree on accept and refuse for the keywords the reader derives; a property a
-schema change adds is known to the reader through `properties`, while a keyword it ignores (`minLength`, `pattern`,
-`minItems`) is not exercised and would not be enforced.
+`EnrichmentFile` and the JSON Schema to agree on accept and refuse for the keywords the reader derives on their
+supported type combinations; a property a schema change adds is known to the reader through `properties`, while a
+keyword it ignores (`minLength`, `pattern`, `minItems`) or a keyword/type combination it does not support (for example
+`const` on a boolean-typed node) is not exercised and would not be enforced.
 
 **The refusal is a typed member of the module answer.** `ArchitectureQueries.module(moduleId)` carries
 `enrichmentRefusal` on its `ModuleAnswer` when the file is refused and answers the module without its enrichment; the

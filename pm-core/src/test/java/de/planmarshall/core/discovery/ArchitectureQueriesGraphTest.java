@@ -116,16 +116,18 @@ class ArchitectureQueriesGraphTest {
         for (var index = 0; index < 12; index++) {
             modules.add(module(moduleId()));
         }
+        var results = List.of(ResolverExecutionResult.ran("maven",
+                List.of(new RawEdge(modules.get(1).moduleId(), modules.get(0).moduleId(), null))));
         var constructions = Collections.newSetFromMap(new IdentityHashMap<EdgeDerivationAxis, Boolean>());
         constructions.addAll(EdgeDerivationAxis.all());
 
-        var result = queries(root, modules, List.of()).graph();
+        var result = queries(root, modules, results).graph();
 
         constructions.addAll(EdgeDerivationAxis.all());
         var observed = constructions.size();
         assertAll("A many-module query builds no resolver again",
-                () -> assertInstanceOf(QueryResult.Indeterminate.class, result,
-                        "The empty many-module graph query answers indeterminate"),
+                () -> assertInstanceOf(QueryResult.Answered.class, result,
+                        "The many-module graph query answers"),
                 () -> assertEquals(EdgeDerivationAxis.all().size(), observed,
                         "No resolver is constructed again by the query"));
     }

@@ -261,9 +261,10 @@ The Java validator adds only what the JSON Schema cannot state here — the stab
 file-level refusals (empty, oversized, malformed, not regular, unreadable, outside the root), the module-id grammar
 check and the missing-versus-unknown `format_version` distinction. `EnrichmentFileSchemaParityTest` derives its
 documents from the schema and holds `EnrichmentFile` and the JSON Schema to agreement on accept and refuse for the
-keywords the reader derives (`type`, `const`, `enum`, `required`, `additionalProperties`, `properties` and `items`); a
-property a schema change adds is known to the reader through `properties`, while a keyword it ignores (`minLength`,
-`pattern`, `minItems`) is not exercised and would not be enforced. The closed rules are
+keywords the reader derives (`type`, `const`, `enum`, `required`, `additionalProperties`, `properties` and `items`) on
+their supported type combinations; a property a schema change adds is known to the reader through `properties`, while a
+keyword it ignores (`minLength`, `pattern`, `minItems`) or a keyword/type combination it does not support (for example
+`const` on a boolean-typed node) is not exercised and would not be enforced. The closed rules are
 `undeclared_member`, `missing_format_version`, `unknown_format_version`, `wrong_member_type`, `missing_member`,
 `invalid_value`, `empty_document`, `oversized_document`, `not_regular_file`, `malformed_document`,
 `unreadable_document`, `outside_project_root`, `subject_mismatch`, `invalid_module_id` and `invalid_path`. The

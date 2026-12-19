@@ -79,6 +79,13 @@ class EnrichmentFileReaderArchTest {
                             .filter(call -> !ALLOWED_CALLERS.get(call.getTarget().getName())
                                     .contains(javaClass.getName()))
                             .forEach(call -> events.add(SimpleConditionEvent.violated(call, call.getDescription())));
+                    javaClass.getMethodReferencesFromSelf().stream()
+                            .filter(reference -> ENRICHMENT_FILE.equals(reference.getTarget().getOwner().getName()))
+                            .filter(reference -> ALLOWED_CALLERS.containsKey(reference.getTarget().getName()))
+                            .filter(reference -> !ALLOWED_CALLERS.get(reference.getTarget().getName())
+                                    .contains(javaClass.getName()))
+                            .forEach(reference -> events.add(SimpleConditionEvent.violated(reference,
+                                    reference.toString())));
                 }
             };
 
@@ -141,6 +148,18 @@ class EnrichmentFileReaderArchTest {
                 () -> assertTrue(result.getFailureReport().getDetails().stream()
                                 .anyMatch(detail -> detail.contains("repositoryWideTestModuleOverride")),
                         "The failure report names the override call"));
+    }
+
+    @Test
+    @DisplayName("fails on a method reference to the override outside the closed caller list")
+    void failsOnAnOverrideMethodReferenceOutsideTheClosedList() {
+        var result = evaluate(EnrichmentOverrideReferenceFixture.class);
+
+        assertAll("The override method-reference negative control fails the guard",
+                () -> assertTrue(result.hasViolation(), "The override method reference is refused"),
+                () -> assertTrue(result.getFailureReport().getDetails().stream()
+                                .anyMatch(detail -> detail.contains("repositoryWideTestModuleOverride")),
+                        "The failure report names the override reference"));
     }
 
     @Test
