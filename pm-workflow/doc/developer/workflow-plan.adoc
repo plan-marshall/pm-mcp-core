@@ -740,6 +740,25 @@ tokens from `PlanTokens`, and the instance version. It keeps no store and carrie
 
 `PlanProcessTreeTest` proves the states, path, context, uniqueness and the same tree after reloading the stores.
 
+== Events of the Process
+
+`ProcessEvents` derives the events of the plan's process from the history lines after a caller cursor and from changes
+of the plan's status (Runtime &amp; Interaction Model § Events of the Process). The event names are the closed
+`ProcessEvents.Name` type: `state.entered`, `state.left`, `subworkflow.called`, `subworkflow.returned`,
+`step.opened`, `step.closed`, `instance.changed`, `activity.changed` and `tokens.changed`; a value outside the set is
+refused by `Name.ofWireName`. Every event carries the node's `node_id` (the same path `PlanProcessTree` builds) and
+the derived new state where a state applies; a `state.left` or `subworkflow.returned` carries its outcome.
+
+`activity.changed` is derived once from the change of `WorkflowStatus.activity()`, so the engine's `pausing` to
+`paused` step is covered even though it is no operator act; this package is the single producer of that event. A
+`tokens.changed` event is emitted at most once per `MetricsEventInterval.INTERVAL` (one second) per scope and carries
+the latest `PlanTokens` figures when the interval has elapsed. `step.opened` and `step.closed` read the firing records
+of `WorkflowStatus.steps()`. The caller keeps the returned `ProcessEvents.Cursor` (the last history sequence, activity,
+tokens and step firings) and passes it to the next read; the class keeps no store.
+
+`ProcessEventsTest` proves the ordered history events with their node ids, the single activity change including the
+pausing to paused step, the coalesced token burst and the closed-name refusal.
+
 * Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-1[PM-WF-1], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-25[PM-WF-25], link:../../../../plan-marshall-documentation/doc/requirements/15-extensions-and-recipes.adoc#PM-EXT-7[PM-EXT-7], link:../../../../plan-marshall-documentation/doc/requirements/16-model-work.adoc#PM-WORK-1[PM-WORK-1], link:../../../../plan-marshall-documentation/doc/requirements/03-skills.adoc#PM-SKILL-5[PM-SKILL-5]
 * Specification: link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#plan-instance[Workflow DSL § Plan Instance], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#_versions_composition_events[§ Versions & Composition Events], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#composition-rules[§ Composition Rules], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#plan-axes[§ Plan Behaviour Axes], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#_display[§ Display]; link:../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#static-verification-rules[Workflow DSL § Static AST Verification Rules]; link:../../../doc/specification/model-work/01-roles-and-configuration.adoc#role-sets[Model Work § Role Sets & Precedence], link:../../../doc/specification/model-work/10-decision-quorum.adoc#model-identity[§ Model Identity]; link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#plan-instance[Store Schemas § Plan Instance]; link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#composition-rules[Store Schemas § Composition Rules]; link:../../../doc/specification/identifiers/02-registry-stores-to-web.adoc#id-prune-reason[Identifier Registry § Prune reason]
 * Decisions: `pm-workflow/doc/adr/workflow-plan/` ADRs 001 to 036; ADR 007 is superseded by
