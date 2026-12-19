@@ -477,6 +477,10 @@ class ServerTemplateCatalogueTest {
                     () -> assertEquals(ServerTemplateCatalogue.NON_BLANK.pattern(),
                             SchemaResource.object(packageProperties.get("name")).get("pattern"),
                             "the package name pattern equals the schema pattern"),
+                    () -> assertEquals(1L,
+                            ((Number) SchemaResource.object(packageProperties.get("name")).get("minLength"))
+                                    .longValue(),
+                            "the package name minimum equals the validator bound"),
                     () -> assertEquals(ServerTemplateCatalogue.MAX_NAME_LENGTH,
                             ((Number) SchemaResource.object(packageProperties.get("name")).get("maxLength"))
                                     .intValue(),
@@ -515,7 +519,19 @@ class ServerTemplateCatalogueTest {
                     () -> assertEquals(ServerTemplateCatalogue.NON_BLANK.pattern(),
                             SchemaResource.object(SchemaResource.object(SchemaResource.object(schema.get("$defs"))
                                     .get("tools")).get("items")).get("pattern"),
-                            "the tool name pattern equals the schema pattern"));
+                            "the tool name pattern equals the schema pattern"),
+                    () -> assertEquals(Boolean.TRUE,
+                            SchemaResource.object(SchemaResource.object(schema.get("$defs")).get("tools"))
+                                    .get("uniqueItems"),
+                            "the allowed tools are unique"),
+                    () -> assertEquals(1L,
+                            ((Number) SchemaResource.object(SchemaResource.object(SchemaResource.object(
+                                    schema.get("$defs")).get("tools")).get("items")).get("minLength")).longValue(),
+                            "the tool name minimum equals the validator bound"),
+                    () -> assertEquals(ServerTemplateCatalogue.MAX_TOOL_LENGTH,
+                            ((Number) SchemaResource.object(SchemaResource.object(SchemaResource.object(
+                                    schema.get("$defs")).get("tools")).get("items")).get("maxLength")).intValue(),
+                            "the tool name bound equals the validator bound"));
         }
 
         private static Set<String> strings(List<?> values) {

@@ -61,8 +61,9 @@ public final class ServerTemplateCatalogue {
     static final Pattern VERSION = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$");
     static final Pattern SHA256 = Pattern.compile("^[0-9a-f]{64}$");
     static final Pattern ENV_NAME = Pattern.compile("^[A-Za-z_][A-Za-z0-9_]{0,127}$");
-    static final Pattern HOST = Pattern
-            .compile("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+:[1-9][0-9]{0,4}$");
+    static final Pattern HOST = Pattern.compile("^[a-z0-9]([a-z0-9-]*[a-z0-9])?"
+            + "(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+:(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}"
+            + "|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$");
     static final Pattern NON_BLANK = Pattern.compile("\\S");
 
     static final Set<String> MEMBERS = Set.of(KEY_MEMBER, "version", "package", "argv", "env", "egress_hosts", "state",
@@ -333,11 +334,6 @@ public final class ServerTemplateCatalogue {
             if (host.isEmpty() || host.get().length() > MAX_HOST_LENGTH || !HOST.matcher(host.get()).matches()) {
                 return Optional.of(CatalogueValidator.Violation.at("/egress_hosts",
                         "egress_hosts entry is not a host:port"));
-            }
-            var port = Integer.parseInt(host.get().substring(host.get().lastIndexOf(':') + 1));
-            if (port > 65535) {
-                return Optional.of(CatalogueValidator.Violation.at("/egress_hosts",
-                        "egress_hosts entry port is outside 1 to 65535"));
             }
             if (!seenHosts.add(host.get())) {
                 return Optional.of(CatalogueValidator.Violation.at("/egress_hosts", "egress_hosts entry is repeated"));
