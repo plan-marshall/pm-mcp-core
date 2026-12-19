@@ -3776,11 +3776,23 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/PathConfinementTest.jav
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_project_resolution[Scope Stores Developer Guide § The Project Resolution],
 link:../pm-core/doc/adr/core-store/037-project-resolution-file-based-from-the-pointer-files.adoc[ADR core-store/037]
 
-Implementation (PLAN-AR-20: the denied-probe seam and refusal location of `PathConfinement`, the appended
+Implementation (PLAN-AR-20: the denied-probe seam and refusal location of `PathConfinement`, the
 `ConfinementOutcome.Reason.PROBE_DENIED` constant and the `PathConfinement.Detailed` record that carries the refused
-path; the consumers outside this repository in `plan-marshall/plan-marshall-mcp` are owed a recompile):
+path; the consumers outside this repository in `plan-marshall/plan-marshall-mcp` are owed a recompile only as a
+courtesy — nothing here relies on a `Reason` ordinal):
 link:../pm-core/src/main/java/de/planmarshall/core/store/PathConfinement.java[PathConfinement],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ConfinementOutcome.java[ConfinementOutcome]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/PathConfinementTest.java[PathConfinementTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocLinkCheckerTest.java[AsciidocLinkCheckerTest]
+
+Implementation (PLAN-AR-21: `PathConfinement.Detailed` classifies a refused path — the canonical deepest resolvable
+ancestor and whether it lies under the roots — itself by binary search over its probe's attribute reads and the
+platform real-path resolution, without normalising the path before the roots test; the checker's ancestor walk is
+gone, an unlocated refusal is the error `asciidoc.target`
+saying so, and the real-filesystem EACCES chain has a test again):
+link:../pm-core/src/main/java/de/planmarshall/core/store/PathConfinement.java[PathConfinement],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocLinkChecker.java[AsciidocLinkChecker]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/PathConfinementTest.java[PathConfinementTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocLinkCheckerTest.java[AsciidocLinkCheckerTest]
@@ -5646,6 +5658,30 @@ Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/documenta
 link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocFormatterTest.java[AsciidocFormatterTest],
 link:../pm-core/src/test/resources/asciidoc/section-ids.tsv[section-ids.tsv],
 link:../pm-core/src/test/resources/asciidoc/asciidoctor-block-cases.tsv[asciidoctor-block-cases.tsv]
+
+Implementation (PLAN-AR-21: the formatter keeps the list context across a `+` line, keeps pending table metadata
+across a blank line and an attribute entry, takes the last repeated attribute key, reads `,===` and `:===` tables as
+CSV/DSV, resolves a cell's `cols` column style and the last active cell of a multi-cell row, keeps a default table
+cell free of blank lines and scans a multi-character separator linearly; the section id
+drops named entity references whose name is letters only and numeric character references of two or more digits,
+keeps a single-digit reference and a digit-bearing reference literal, reduces the `(C)`, `(R)`
+and `(TM)` replacements and the image macro, keeps tag names, and suffixes a repeated empty
+title; inline footnote macros stay outside the scope in PM-WATCH-EXT-50; the checker's nullable helpers return
+`Optional`, internal record nullability is derived from `@Nullable` annotations, `ConfinementOutcome.Reason` states
+no ordinal contract, the block title and metadata grammar is one definition in `BlockTracker`, and
+`asciidoctor-block-cases.tsv` asserts its recorded Asciidoctor class):
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocFormatter.java[AsciidocFormatter],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/BlockTracker.java[BlockTracker],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocLinkChecker.java[AsciidocLinkChecker]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocFormatterTest.java[AsciidocFormatterTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocLinkCheckerTest.java[AsciidocLinkCheckerTest],
+link:../pm-core/src/test/resources/asciidoc/section-ids.tsv[section-ids.tsv],
+link:../pm-core/src/test/resources/asciidoc/format/clean.adoc[clean.adoc]
+
+Documentation: link:../pm-core/doc/developer/core-domain.adoc#_documentation_domain_verbs[Core Domain Developer Guide §
+Documentation Domain Verbs], link:../pm-core/doc/adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006],
+link:../doc/implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-50[Implementation Watch § PM-WATCH-EXT-50]
 
 [#PM-EXT-2]
 === PM-EXT-2: Provenance-Preserving Edge Derivation & Path Attribution Merges
