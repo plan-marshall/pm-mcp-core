@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.TreeMap;
+import lombok.Builder;
 
 /**
  * Tracks the delimited blocks of one AsciiDoc document — the listing ({@code ----}), literal ({@code ....}),
@@ -48,6 +49,7 @@ final class BlockTracker {
     private record ColumnStyle(char style, int repeat) {
     }
 
+    @Builder
     private record CellSpec(int colspan, int rowspan, int repeat, char explicitStyle) {
     }
 
