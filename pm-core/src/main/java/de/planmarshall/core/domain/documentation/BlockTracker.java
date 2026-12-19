@@ -73,7 +73,7 @@ final class BlockTracker {
      */
     private static final class TableLayout {
 
-        private static final long WORK_BUDGET = 1_000_000L;
+        private static final long WORK_BUDGET = 100_000L;
 
         private final List<ColumnStyle> columns;
         private final long[] columnEnds;
