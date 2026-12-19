@@ -267,7 +267,9 @@ completes the open firing exactly once; an outcome in `UNSETTLED_OUTCOMES` (`fix
 public `complete` overloads apply the server-derived anchor obligation and carry the waiver id of a `waived`
 completion. A re-fire, a new open firing and a non-waived completion clear or move the step-level head with the last
 firing; a head-dependent `skipped` completion records the server-derived head when it is a valid full commit id,
-so the positional currency check can evaluate it and a missing anchor keeps it missing. One shared instance,
+so the positional currency check can evaluate it and a missing anchor keeps it missing. Reopening normalizes a
+step-only historical anchor onto the last firing before clearing the step's running head, so a later `waived`
+completion restores that stale anchor even after a restart. One shared instance,
 `StepCompletion.shared()`, is the Phase-Exit Completeness evaluator: `evaluatePosition(targetOrder, steps, records,
 currencyContext)` requires every lower-order step to be satisfied - `done` or `skipped` with a preserving currency
 verdict at the current head (or the current settled firing when the step is not head-dependent), or `waived` with its

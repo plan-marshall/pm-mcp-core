@@ -95,9 +95,10 @@ public final class StepCompletion {
         if (current == null) {
             return StepRecord.builder().outcome(StepRecord.Outcome.RUNNING).firings(List.of(firing)).build();
         }
-        var firings = new ArrayList<>(current.firings());
+        var normalized = normalizeHistoricalAnchor(current);
+        var firings = new ArrayList<>(normalized.firings());
         firings.add(firing);
-        return current.toBuilder().outcome(StepRecord.Outcome.RUNNING).waiverRef(null).headAtCompletion(null)
+        return normalized.toBuilder().outcome(StepRecord.Outcome.RUNNING).waiverRef(null).headAtCompletion(null)
                 .firings(List.copyOf(firings)).build();
     }
 
@@ -110,8 +111,22 @@ public final class StepCompletion {
      */
     public static StepRecord refire(StepRecord stepRecord) {
         Objects.requireNonNull(stepRecord, STEP_RECORD);
-        return stepRecord.toBuilder().outcome(StepRecord.Outcome.UNVERIFIED).waiverRef(null).headAtCompletion(null)
-                .build();
+        return normalizeHistoricalAnchor(stepRecord).toBuilder().outcome(StepRecord.Outcome.UNVERIFIED)
+                .waiverRef(null).headAtCompletion(null).build();
+    }
+
+    private static StepRecord normalizeHistoricalAnchor(StepRecord stepRecord) {
+        var stepHead = stepRecord.headAtCompletion();
+        if (stepHead == null || stepRecord.firings().isEmpty()) {
+            return stepRecord;
+        }
+        var firings = new ArrayList<>(stepRecord.firings());
+        var last = firings.remove(firings.size() - 1);
+        if (stepHead.equals(last.headAtCompletion())) {
+            return stepRecord;
+        }
+        firings.add(last.withHeadAtCompletion(stepHead));
+        return stepRecord.toBuilder().firings(List.copyOf(firings)).build();
     }
 
     /**
@@ -415,8 +430,15 @@ public final class StepCompletion {
      *         and for every unsettled or failed one
      */
     public static boolean satisfiesBarrierPredicate(@Nullable StepRecord stepRecord) {
-        return stepRecord != null && (stepRecord.outcome() == StepRecord.Outcome.DONE
-                || stepRecord.outcome() == StepRecord.Outcome.SKIPPED);
+        if (stepRecord == null || stepRecord.openFiring()) {
+            return false;
+        }
+        var firingOutcome = stepRecord.currentFiring().map(Firing::outcome);
+        return switch (stepRecord.outcome()) {
+            case DONE -> firingOutcome.filter(Firing.Outcome.DONE::equals).isPresent();
+            case SKIPPED -> firingOutcome.filter(Firing.Outcome.SKIPPED::equals).isPresent();
+            default -> false;
+        };
     }
 
     private static boolean satisfied(FinalizeStepDescriptor step, @Nullable StepRecord stepRecord,

@@ -29,7 +29,9 @@ One singleton instance (`StepCompletion.shared()`) is the Phase-Exit Completenes
 `done` or `skipped` with a preserving currency verdict against the diff from the step's own recorded head (or the
 current settled firing when the step is not head-dependent), or `waived` with its waiver id kept and its historical
 stale anchor restored; an open firing or a stale lower-order `done` is missing. A missing per-anchor diff map entry
-fails closed as missing. `satisfiesBarrierPredicate` is false for a waived record.
+fails closed as missing. Reopening normalizes a step-only anchor onto the last firing before clearing the step head,
+so a later waived completion recovers it across restarts. `satisfiesBarrierPredicate` is true only for a settled
+`done` or `skipped` whose last firing carries the matching settled outcome; it is false for a waived record.
 
 == Alternatives Considered
 

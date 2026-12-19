@@ -371,10 +371,9 @@ public final class VerdictCurrencyEvaluator {
             var current = glob.charAt(index);
             if (current == '\\') {
                 index += 2;
+            } else if (current == '[') {
+                index = bracketClose(glob, index) + 1;
             } else {
-                if (current == '[') {
-                    bracketClose(glob, index);
-                }
                 index++;
             }
         }

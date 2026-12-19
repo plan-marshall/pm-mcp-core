@@ -242,6 +242,32 @@ class StepCompletionTest {
         }
 
         @Test
+        @DisplayName("a waived completion restores a legacy step-only anchor after reopening")
+        void waivedCompletionRestoresLegacyStepOnlyAnchor() {
+            var step = remoteState("default:ci-verify", 22);
+            var firstHead = head();
+            var legacy = StepRecord.builder().outcome(StepRecord.Outcome.DONE).headAtCompletion(firstHead)
+                    .firings(List.of(Firing.builder().firedAt(instant()).cause(Firing.Cause.FIRST)
+                            .loopBackIteration(0).queueTaskIds(List.of()).outcome(Firing.Outcome.DONE)
+                            .proposals(List.of()).build()))
+                    .build();
+            var reFired = StepCompletion.refire(legacy);
+            var opened = StepCompletion.openFiring(reFired, instant(), Firing.Cause.INPUT_CHANGED, 1, null,
+                    List.of());
+            var waived = assertInstanceOf(Completed.class,
+                    StepCompletion.complete(opened, step, Firing.Outcome.WAIVED, "W-12", () -> null),
+                    "a waived completion with its id is admitted").stepRecord();
+
+            assertAll("Legacy step-only anchor",
+                    () -> assertNull(reFired.headAtCompletion(), "the re-fired record clears the step anchor"),
+                    () -> assertNull(opened.headAtCompletion(), "the new firing runs without a head"),
+                    () -> assertEquals(firstHead, waived.headAtCompletion(),
+                            "the waived record restores the legacy step anchor"),
+                    () -> assertEquals(firstHead, waived.currentFiring().orElseThrow().headAtCompletion(),
+                            "the waived firing carries the legacy anchor"));
+        }
+
+        @Test
         @DisplayName("a waived completion keeps its waiver id")
         void waivedCompletionKeepsWaiver() {
             var opened = StepCompletion.openFiring(null, instant(), Firing.Cause.FIRST, 0, null, List.of());
@@ -423,6 +449,22 @@ class StepCompletionTest {
                     () -> assertTrue(current.complete(), "a current skipped completion satisfies the position"),
                     () -> assertNull(withoutHead.headAtCompletion(), "a skipped step without a head keeps none"),
                     () -> assertFalse(blocked.complete(), "a skipped step without an anchor blocks the entry"));
+        }
+
+        @Test
+        @DisplayName("a settled outcome needs a matching last firing for the barrier predicate")
+        void barrierPredicateRequiresMatchingSettledFiring() {
+            var running = Firing.builder().firedAt(instant()).cause(Firing.Cause.FIRST).loopBackIteration(0)
+                    .queueTaskIds(List.of()).outcome(Firing.Outcome.RUNNING).proposals(List.of()).build();
+            var mismatched = StepRecord.builder().outcome(StepRecord.Outcome.DONE)
+                    .firings(List.of(running)).build();
+            var skipped = StepRecord.builder().outcome(StepRecord.Outcome.SKIPPED).firings(List.of(running)).build();
+
+            assertAll("Barrier predicate",
+                    () -> assertFalse(StepCompletion.satisfiesBarrierPredicate(mismatched),
+                            "a done with a running last firing satisfies no barrier"),
+                    () -> assertFalse(StepCompletion.satisfiesBarrierPredicate(skipped),
+                            "a skipped with a running last firing satisfies no barrier"));
         }
 
         @Test

@@ -439,7 +439,9 @@ class VerdictCurrencyEvaluatorTest {
                     () -> assertTrue(VerdictCurrencyEvaluator.fnmatch("src/a.java", "src/[!]]*.java"),
                             "a negated bracket class matches another character"),
                     () -> assertFalse(VerdictCurrencyEvaluator.fnmatch("src/]a.java", "src/[!]]*.java"),
-                            "a negated bracket class rejects its literal bracket"));
+                            "a negated bracket class rejects its literal bracket"),
+                    () -> assertTrue(VerdictCurrencyEvaluator.fnmatch("src/[file.java", "src/[[]file.java"),
+                            "a bracket class containing a literal bracket validates"));
         }
 
         @Test
