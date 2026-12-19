@@ -390,19 +390,19 @@ class LaneRouterTest {
                     .compatibility(Compatibility.SMART_AND_ASK).minimumLane(Lane.LIGHT);
 
             assertAll(
-                    () -> assertThrows(NullPointerException.class, () -> withoutSources.build(),
+                    () -> assertThrows(NullPointerException.class, withoutSources::build,
                             "an input without sources is refused"),
-                    () -> assertThrows(NullPointerException.class, () -> withoutTexts.build(),
+                    () -> assertThrows(NullPointerException.class, withoutTexts::build,
                             "an input without texts is refused"),
-                    () -> assertThrows(IllegalArgumentException.class, () -> blankRecipe.build(),
+                    () -> assertThrows(IllegalArgumentException.class, blankRecipe::build,
                             "a blank recipe key is refused"),
-                    () -> assertThrows(NullPointerException.class, () -> withoutCompatibility.build(),
+                    () -> assertThrows(NullPointerException.class, withoutCompatibility::build,
                             "an input without compatibility is refused"),
-                    () -> assertThrows(NullPointerException.class, () -> withoutMinimumLane.build(),
+                    () -> assertThrows(NullPointerException.class, withoutMinimumLane::build,
                             "an input without a minimum lane is refused"),
-                    () -> assertThrows(NullPointerException.class, () -> nullSource.build(),
+                    () -> assertThrows(NullPointerException.class, nullSource::build,
                             "a null source kind is refused"),
-                    () -> assertThrows(NullPointerException.class, () -> nullText.build(),
+                    () -> assertThrows(NullPointerException.class, nullText::build,
                             "a null request text is refused"));
         }
     }
