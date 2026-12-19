@@ -501,6 +501,7 @@ class DecisionLogTest {
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(plan.lockKey());
             var write = ScopeTransaction.open(transaction, plan, audit, CLOCK);
+            assertEquals("D-0002", log.allocateDecisionId(write), "the refused batch takes the next id");
             refused = log.append(write, List.of(decided("D-0002", null), corrected("D-0009")));
         }
         var batchId = "D-0002";
@@ -515,6 +516,8 @@ class DecisionLogTest {
 
         assertAll("The batch writes both lines in one commit",
                 () -> assertTrue(refused.isPresent(), "the unknown correction is refused"),
+                () -> assertTrue(refused.orElseThrow().detail().contains("D-0009"),
+                        "the refusal names the unknown correction"),
                 () -> assertEquals(refusedBefore, log.read().records().size() - 2,
                         "the refused batch appended nothing"),
                 () -> assertEquals(3, log.read().records().size(), "the log holds the earlier and the batch lines"),

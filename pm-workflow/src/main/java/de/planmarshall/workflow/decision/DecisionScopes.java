@@ -42,7 +42,8 @@ import org.jspecify.annotations.Nullable;
  * <li>an answer changes the plan's intent, and records an intent amendment, only in a plan scope and only in phases 3
  * to 6 or for a task question.</li>
  * </ul>
- * The logic is pure: the caller supplies the scope, the asking role and whether the routed role qualifies.
+ * The logic is pure: the caller supplies the scope, the asking role, the kind of a pending entry and the routed role's
+ * {@link RoleState}.
  *
  * @since 0.1
  */

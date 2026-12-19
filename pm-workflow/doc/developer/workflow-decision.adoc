@@ -46,8 +46,10 @@ start's pending entry. `Scope` names the journal scope, the optional entry and t
 subject (the project for the setup, the entry for an entry, the plan or epic id); `questionLog()` and `decisionLog()`
 answer the scope's stores (the workspace's, the entry's `pending/<entry_id>/` or the plan's/epic's); `blocks(...)`
 derives what the decision blocks on every read and refuses a setup or entry declaration that would hold a plan or an
-epic; `chat(askingRole, qualified)` offers the chat with the asking role or the subject's planning role and disables it
-with `no_planning_role` for a setup question the workflow raised itself; `changesPlanIntent(asked)` is true only for a
+epic; `chat(askingRole, entryKind, routedRole)` offers the chat with the asking role or the subject's planning role
+(`replan` for a plan, `decompose` for an epic, and an entry's kind: `refine` for a plan's entry, `decompose` for an
+epic's), and disables it with `no_planning_role` for a setup question the workflow raised itself, `role_unqualified`
+for an unqualified routed role or `role_undefined` for an undefined one; `changesPlanIntent(asked)` is true only for a
 plan answer in phases 3 to 6 or a task question. The setup and the entry share the plan path through the same states,
 records and answer endpoint.
 `DecisionConfirmation`:: The states `decision.confirm`, `decision.answer` and `decision.record`.
@@ -118,8 +120,8 @@ a model request; the caller supplies the instants, the ids and the facts digest.
   and `ask` link within the question bound (both axes), the new revision written through `QuestionLog`, and `later`
   leaving the record on disk unchanged.
 * `DecisionScopesTest` — the stores of each scope, the announcement naming its subject, the block of each scope (never
-  a plan for setup or entry), the chat offer and its disabled reasons (`no_planning_role`, `role_unqualified`), and the
-  plan-only intent rule.
+  a plan for setup or entry), the chat offer and its disabled reasons (`no_planning_role`, `role_unqualified`,
+  `role_undefined`), the planning roles of plan, epic and the two entry kinds, and the plan-only intent rule.
 * `WaiverRequestAnswerTest` — `waive` and `decline` with their outcomes, own words and chat refused, `offeredLinks()`
   and an outcome that produces no decision-log line.
 

@@ -150,8 +150,10 @@ flag, the choice and the rationale of the operator's words or note, and `follows
 where one exists), appends a `corrected` line of cause `answered_differently` against a revisited decision when the
 answer picks another option, and appends one intent amendment of source `operator` through `AmendmentAppender` when a
 plan answer in phases 3 to 6 or a task answer changes the plan's intent; the answered lines name the allocated
-identifier and the amendment. A quorum answer names the record of the question's `adjudicated` line and writes no
-`question.answer` line and no amendment. A rolled-back transaction leaves none of these; the caller commits.
+identifier and the amendment. A quorum answer names each part's own adjudication record from its `adjudicated` line
+and writes no `question.answer` line and no amendment. A rolled-back transaction leaves none of these; the caller
+commits. Every deterministic refusal (the missing follow target, the absent revisited decision, a refused decision-log
+line) is decided before anything is staged.
 
 [horizontal]
 `AnswerRequest`:: The decision (`scopeId`, the first question id, the revision answered), the answer per question id

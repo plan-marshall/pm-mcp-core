@@ -31,9 +31,10 @@ journal scope, the optional pending entry and the project:
   entry, and the plan or epic id for those scopes;
 * `blocks(...)` derives what the decision blocks on every read through `DecisionBlocks.derive` and refuses a setup or
   entry declaration that would hold a plan or an epic;
-* `chat(askingRole, qualified)` offers the chat with the asking role (or the subject's planning role: `replan` for a
-  plan, `decompose` for an epic, `refine` for an entry) and disables it with `no_planning_role` for a setup question
-  the workflow raised itself, or `role_unqualified` where the routed role does not qualify;
+* `chat(askingRole, entryKind, routedRole)` offers the chat with the asking role or the subject's planning role
+  (`replan` for a plan, `decompose` for an epic, and an entry's kind: `refine` for a plan's entry, `decompose` for an
+  epic's) and disables it with `no_planning_role` for a setup question the workflow raised itself,
+  `role_unqualified` where the routed role does not qualify, or `role_undefined` where it does not exist;
 * `changesPlanIntent(asked)` is true only in a plan scope, for an answer in phases 3 to 6 or a task question.
 
 The setup and the entry otherwise take the plan path unchanged: the same question record, the same answer endpoint
