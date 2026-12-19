@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-PV-19",
+  "slug": "responder-outcome",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-pv-19-findings-responder-outcome",
+  "pr": "1088",
+  "landing": "landings/PLAN-PV-19.md",
+  "seq": 19
+}
