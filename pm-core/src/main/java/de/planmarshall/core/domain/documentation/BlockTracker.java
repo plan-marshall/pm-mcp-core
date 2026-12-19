@@ -72,7 +72,7 @@ final class BlockTracker {
         private boolean asciiDocCell(CellSpec spec) {
             skipOccupied();
             var style = spec.explicitStyle() == '\0' ? currentStyle() : spec.explicitStyle();
-            var colspan = Math.min(totalColumns, Math.max(1L, spec.colspan()));
+            var colspan = Math.clamp(spec.colspan(), 1L, totalColumns);
             if (spec.rowspan() > 1) {
                 for (long offset = 0; offset < colspan; offset++) {
                     var slot = (position + offset) % totalColumns;
@@ -539,7 +539,7 @@ final class BlockTracker {
 
     private static int positiveInt(String text, int fallback) {
         try {
-            return Math.max(1, Math.min(1_000_000, Integer.parseInt(text.strip())));
+            return Math.clamp(Integer.parseInt(text.strip()), 1, 1_000_000);
         } catch (NumberFormatException _) {
             return fallback;
         }
