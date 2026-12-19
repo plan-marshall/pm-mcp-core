@@ -156,9 +156,9 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-7[PM-IMPL-7]_
 
 `AuditSink.append(event)` takes an `AuditEvent`: one record with an event name, a category, an outcome and its detail
 keys. `AuditSink.append` declares `UncheckedIOException` and may fail with any runtime exception
-(`LockManager.openTransaction` allows any runtime exception); `AuditLogSink.append` maps the lock transaction's
-`UncheckedIOException` faults, while a caller catching `RuntimeException` (as `SubprocessJobRunner` does at the audit
-sites) keeps the breach reported. The factories of `AuditEvent` are the one source of an event's name and detail keys; an enrolment write, a lock
+(`LockManager.openTransaction` allows any runtime exception); `AuditLogSink.append` catches none of them and lets
+every fault propagate, while `SubprocessJobRunner` catches `RuntimeException` at its two audit sites to keep the
+breach reported. The factories of `AuditEvent` are the one source of an event's name and detail keys; an enrolment write, a lock
 order violation, a store mutation and a roll-forward each have their factory, and a caller never builds a record by
 hand. The stall record's factory `planStalled` takes the scope, the stall and the scope's position — the call path it
 walks and its instance version — with the correlation ids `job_id`, `queue_task_id` and `generation_id` that the scope's

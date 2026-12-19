@@ -187,11 +187,12 @@ public final class EpicRegisters implements NeedsOperatorSource {
     /**
      * The submitted value or the move was refused, and nothing was written.
      *
-     * @param code   the refusal code
-     * @param reason the detail code or the joined detail
+     * @param code           the refusal code
+     * @param reason         the detail code or the joined detail
+     * @param characterClass the hidden-character class, or {@code null} for other refusals
      * @since 0.1
      */
-    public record Refused(String code, String reason) implements Result {
+    public record Refused(String code, String reason, @Nullable String characterClass) implements Result {
 
         /** @throws NullPointerException if the code or reason is {@code null} */
         public Refused {
@@ -652,10 +653,15 @@ public final class EpicRegisters implements NeedsOperatorSource {
         if (value == null) {
             return Optional.empty();
         }
-        return LedgerTextCheck.check("text", value).map(refusal -> refused(HIDDEN_CHARACTERS));
+        return LedgerTextCheck.check("text", value)
+                .map(refusal -> refused(HIDDEN_CHARACTERS, refusal.characterClass()));
     }
 
     private static Refused refused(String reason) {
-        return new Refused(INVALID_LINK_ARGS, reason);
+        return refused(reason, null);
+    }
+
+    private static Refused refused(String reason, @Nullable String characterClass) {
+        return new Refused(INVALID_LINK_ARGS, reason, characterClass);
     }
 }

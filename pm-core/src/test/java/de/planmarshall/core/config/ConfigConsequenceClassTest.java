@@ -48,8 +48,8 @@ class ConfigConsequenceClassTest {
 
         assertAll(
                 () -> assertTrue(Arrays.stream(SanityTeamFiles.Kind.values())
-                                .allMatch(kind -> kind.consequenceClass() != null),
-                        "every sanity kind carries its label"),
+                                .allMatch(kind -> "refuse_lifecycle".equals(kind.consequenceClass().wireName())),
+                        "every sanity kind carries the refuse_lifecycle label"),
                 () -> assertEquals(SanityTeamFiles.Kind.values().length, Set.copyOf(fileNames).size(),
                         "every sanity kind carries a distinct file name"),
                 () -> assertTrue(fileNames.stream().allMatch(name -> name.endsWith(".json")),

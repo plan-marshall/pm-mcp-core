@@ -38,8 +38,8 @@ import de.planmarshall.workflow.sanity.SanityRun.LedgerInput;
 
 /**
  * The {@code markers} step (Phase Workflows § Sanity Check, Steps, {@code markers}): every marker literal of the
- * specification is found on an added line, an accepted marker kind is no item, and the four call markers refuse the
- * negative controls {@code exit(} and {@code benefit(}.
+ * specification is found on an added line, an accepted marker kind is no item, and the call and skip markers refuse the
+ * negative controls {@code exit(}, {@code benefit(} and overlapping dotted skip calls.
  */
 @EnableGeneratorController
 @DisplayName("The markers sanity-check step")
