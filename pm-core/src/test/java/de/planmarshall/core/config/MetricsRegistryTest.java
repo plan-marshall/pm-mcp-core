@@ -113,6 +113,20 @@ class MetricsRegistryTest {
         }
 
         @Test
+        @DisplayName("records a zero increment as a measured zero, not unavailable")
+        void zeroIncrementIsMeasured() {
+            var tags = List.of(new MetricTag(KIND, WAITS_REASON));
+
+            registry.increment(WAITS, tags, 0);
+
+            var figure = registry.figure(WAITS, tags);
+            assertAll(
+                    () -> assertTrue(figure.isMeasured(), "a zero increment should be measured"),
+                    () -> assertEquals(0D, figure.measuredValue().getAsDouble(),
+                            "the counter should read zero"));
+        }
+
+        @Test
         @DisplayName("lists the figure of the catalogue that was never recorded")
         void listedInTheDefinitions() {
             var names = registry.definitions().stream().map(MetricDefinition::name).toList();

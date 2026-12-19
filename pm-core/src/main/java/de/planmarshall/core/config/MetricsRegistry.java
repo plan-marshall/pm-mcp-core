@@ -38,9 +38,9 @@ public interface MetricsRegistry {
      *
      * @param name   the figure's name, one of {@link #definitions()}
      * @param tags   the labels of the instance
-     * @param amount the amount to add, at least {@code 1}
+     * @param amount the amount to add, not negative; {@code 0} records a measured zero
      * @throws IllegalArgumentException if the figure is no counter, is outside the catalogue, a label is outside its
-     *                                  closed set, a required label is missing, or the amount is not positive
+     *                                  closed set, a required label is missing, or the amount is negative
      */
     void increment(String name, List<MetricTag> tags, long amount);
 

@@ -165,6 +165,9 @@ public final class ModelWindows {
     }
 
     private void addAggregate(Map<ModelRole, Windows> totals, UsageRow row, Instant now) {
+        if (!row.day().equals(today(now)) && !inTheWeek(row.day(), now)) {
+            return;
+        }
         var key = new ModelRole(row.model(), row.role());
         var windows = totals.computeIfAbsent(key, ignored -> new Windows());
         windows.markAggregate();
@@ -217,7 +220,8 @@ public final class ModelWindows {
             for (var window : Window.values()) {
                 var start = startOf(window, now);
                 var buckets = new ArrayList<>(value.buckets(window));
-                var hourlyOfADeletedPlan = window == Window.HOUR && value.hasAggregate();
+                var hourlyOfADeletedPlan = window == Window.HOUR && value.hasAggregate()
+                        && !value.hasLiveRows();
                 if (!hourlyOfADeletedPlan && buckets.stream().noneMatch(bucket -> bucket.start().equals(start))) {
                     buckets.add(new Bucket(start, 0, 0L, 0L, 0L));
                 }
@@ -257,6 +261,7 @@ public final class ModelWindows {
 
         private final Map<Window, Map<Instant, Sums>> buckets = new LinkedHashMap<>();
         private boolean aggregate;
+        private boolean liveRows;
 
         private void markAggregate() {
             aggregate = true;
@@ -267,8 +272,14 @@ public final class ModelWindows {
             return aggregate;
         }
 
+        /** @return whether a stored task row of a live plan contributes to this model and role */
+        private boolean hasLiveRows() {
+            return liveRows;
+        }
+
         private void addRow(Window window, Instant start, @Nullable Long total, @Nullable Long tokensIn,
                 @Nullable Long tokensOut) {
+            liveRows = true;
             var sums = bucket(window, start);
             sums.calls++;
             sums.add(total, tokensIn, tokensOut);
