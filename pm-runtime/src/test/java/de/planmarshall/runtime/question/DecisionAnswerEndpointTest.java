@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -575,20 +576,23 @@ class DecisionAnswerEndpointTest {
         return new DecisionLog(plan);
     }
 
+    private static final String OWN_WORDS = Generators.letterStrings(10, 30).next();
+    private static final String PASSAGE = Generators.letterStrings(5, 20).next();
+
     private static PartAnswer partAnswer(AnswerKind kind) {
         return switch (kind) {
             case CHOSEN -> PartAnswer.builder().kind(AnswerKind.CHOSEN).branchKeys(List.of("light")).build();
             case INTERPRETED -> PartAnswer.builder().kind(AnswerKind.INTERPRETED).branchKeys(List.of("light"))
-                    .ownWords("the light lane fits").interpretation(new QuestionRecord.Interpretation(
-                    QuestionRecord.InterpretationResult.OPTION, null, List.of("the light lane fits"),
+                    .ownWords(OWN_WORDS).interpretation(new QuestionRecord.Interpretation(
+                    QuestionRecord.InterpretationResult.OPTION, null, List.of(PASSAGE),
                     "qt-0123456789abcdef")).build();
             case OWN_OPTION -> PartAnswer.builder().kind(AnswerKind.OWN_OPTION).branchKeys(List.of())
-                    .ownWords("the light lane fits").interpretation(new QuestionRecord.Interpretation(
-                    QuestionRecord.InterpretationResult.OWN_OPTION, null, List.of("the light lane fits"),
+                    .ownWords(OWN_WORDS).interpretation(new QuestionRecord.Interpretation(
+                    QuestionRecord.InterpretationResult.OWN_OPTION, null, List.of(PASSAGE),
                     "qt-0123456789abcdef")).build();
             case DELEGATED -> PartAnswer.builder().kind(AnswerKind.DELEGATED).branchKeys(List.of())
                     .interpretation(new QuestionRecord.Interpretation(
-                            QuestionRecord.InterpretationResult.DELEGATION, null, List.of("you choose"),
+                            QuestionRecord.InterpretationResult.DELEGATION, null, List.of(PASSAGE),
                             "qt-0123456789abcdef")).build();
             case NONE_FITS -> PartAnswer.builder().kind(AnswerKind.NONE_FITS).branchKeys(List.of()).build();
         };
@@ -605,7 +609,7 @@ class DecisionAnswerEndpointTest {
     private static String expectedChoice(AnswerKind kind) {
         return switch (kind) {
             case CHOSEN, INTERPRETED, DELEGATED -> "light";
-            case OWN_OPTION -> "the light lane fits";
+            case OWN_OPTION -> OWN_WORDS;
             case NONE_FITS -> "none_fits";
         };
     }

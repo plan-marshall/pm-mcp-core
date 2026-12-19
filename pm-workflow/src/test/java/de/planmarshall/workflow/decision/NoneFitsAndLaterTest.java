@@ -194,10 +194,11 @@ class NoneFitsAndLaterTest {
                 Generators.letterStrings(5, 20).next(), Generators.letterStrings(10, 30).next(), List.of(),
                 QuestionRecord.Reversibility.COSTLY);
         var asked = asked("Q-001", "Q-001", "{}", decision);
+        var questionText = Generators.letterStrings(10, 30).next();
 
         assertAll("The none-fits conditions hold where the acts are produced",
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> NoneFitsAndLater.workerContinues("Q-001", null, "a question", null, false, true),
+                        () -> NoneFitsAndLater.workerContinues("Q-001", null, questionText, null, false, true),
                         "a worker without a role that asks anew gets no none fits"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> NoneFitsAndLater.quorumRevision(List.of(asked), 1, decision, false, false, AT),

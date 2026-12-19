@@ -56,6 +56,7 @@ public final class DecisionLog {
     private static final String WORKSPACE_PARAMETER = WORKSPACE_DIRECTORY;
     private static final Pattern DECISION_ID = Pattern.compile("D-(\\d+)");
     private static final String DECISION_ID_FORMAT = "D-%04d";
+    private static final long MAX_DECISION_NUMBER = 9_999_999L;
 
     private final JournalScope scope;
     private final String storePath;
@@ -226,15 +227,25 @@ public final class DecisionLog {
                     .formatted(scope.pathBase(), lines.refused().getFirst().line()));
         }
         if (entry) {
-            return DECISION_ID_FORMAT.formatted(lines.highestDecisionNumber() + 1);
+            var next = lines.highestDecisionNumber() + 1;
+            if (next > MAX_DECISION_NUMBER) {
+                throw new IllegalStateException(
+                        "The decision log of %s has no decision id left".formatted(scope.pathBase()));
+            }
+            return DECISION_ID_FORMAT.formatted(next);
         }
         var highest = lines.highestDecisionNumber();
         var store = new WorkflowStatusStore(transaction.scope());
         var status = store.read(transaction).orElseThrow(() -> new IllegalStateException(
                 "The scope %s has no status document to allocate a decision id in"
                         .formatted(scope.pathBase())));
-        if (highest > status.counters().counter(IdentifierCounters.Kind.DECISION_ID)) {
-            store.update(transaction, current -> current.withCounters(current.counters()
+        var current = status.counters().counter(IdentifierCounters.Kind.DECISION_ID);
+        if (Math.max(highest, current) + 1 > MAX_DECISION_NUMBER) {
+            throw new IllegalStateException(
+                    "The scope %s has no decision id left".formatted(scope.pathBase()));
+        }
+        if (highest > current) {
+            store.update(transaction, currentStatus -> currentStatus.withCounters(currentStatus.counters()
                     .with(IdentifierCounters.Kind.DECISION_ID, highest)));
         }
         long next = IdentifierCounters.allocate(IdentifierCounters.Kind.DECISION_ID, transaction);
@@ -289,6 +300,7 @@ public final class DecisionLog {
                             .formatted(scope.pathBase(), lines.refused().getFirst().line())));
         }
         var records = lines.records();
+        var decidedIds = new java.util.HashSet<String>();
         for (var decision : toAppend) {
             if (decision.event() == DecisionRecord.Event.CORRECTED
                     && !holdsDecision(records, decision.decisionId())) {
@@ -302,6 +314,10 @@ public final class DecisionLog {
                                 .formatted(decision.follows())));
             }
             if (decision.event() == DecisionRecord.Event.DECIDED) {
+                if (!decidedIds.add(decision.decisionId())) {
+                    return Optional.of(new Refusal(
+                            "The decision id '%s' occurs twice in the batch".formatted(decision.decisionId())));
+                }
                 var refusal = decidedIdRefusal(transaction, lines, decision.decisionId());
                 if (refusal.isPresent()) {
                     return refusal;

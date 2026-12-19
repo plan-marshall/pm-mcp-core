@@ -135,7 +135,7 @@ class ReadBackTest {
 
         assertAll("The read-back checks its prompt against the result",
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> ReadBack.act(part, new ReadBack.Prompt(words, "other reading", null), ownResult,
+                        () -> ReadBack.act(part, new ReadBack.Prompt(words, reading + "x", words), ownResult,
                                 Act.CONFIRM, null, null),
                         "a prompt with another reading is refused"),
                 () -> assertThrows(IllegalArgumentException.class,

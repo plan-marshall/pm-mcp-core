@@ -203,7 +203,7 @@ public final class DecisionAnswerEndpoint {
         if (request.channel() == QuestionChannel.QUORUM) {
             var decisionIds = new LinkedHashMap<String, String>();
             for (var questionId : answers.keySet()) {
-                var adjudicated = adjudicatedDecisionId(records, questionId);
+                var adjudicated = adjudicatedDecisionId(records, questionId, request.revision());
                 if (adjudicated.isEmpty()) {
                     return AnswerOutcome.refused(Reason.INVALID_ANSWER,
                             "the part %s holds no adjudication record for its quorum answer".formatted(questionId));
@@ -220,8 +220,8 @@ public final class DecisionAnswerEndpoint {
             var part = parts.get(firstAnswer.getKey());
             var decisionKind = decisionKind(part);
             var choice = choice(firstAnswer.getValue(), part);
-            var rationale = rationale(firstAnswer.getValue());
-            var follows = adjudicatedDecisionId(records, request.questionId()).orElse(null);
+            var rationale = rationale(firstAnswer.getValue()).orElse(null);
+            var follows = adjudicatedDecisionId(records, request.questionId(), request.revision()).orElse(null);
             var lines = decisionLog.read();
             if (!lines.refused().isEmpty()) {
                 return AnswerOutcome.refused(Reason.UNREADABLE, "the decision log holds a refused line");
@@ -231,7 +231,8 @@ public final class DecisionAnswerEndpoint {
                 return AnswerOutcome.refused(Reason.UNREADABLE,
                         "the followed decision '%s' is not held by the decision log".formatted(follows));
             }
-            var revisitedId = first.decision() == null ? null : first.decision().revisits();
+            var currentDecision = currentDecision(records, request.questionId()).orElse(null);
+            var revisitedId = currentDecision == null ? null : currentDecision.revisits();
             var needsCorrection = false;
             if (revisitedId != null) {
                 var revisited = existing.stream()
@@ -246,6 +247,7 @@ public final class DecisionAnswerEndpoint {
             }
             var changesIntent = changesPlanIntent(scope, first);
             var phase = changesIntent ? amendmentPhase(scope, transaction, first) : null;
+            decisionId = decisionLog.allocateDecisionId(transaction);
             if (changesIntent) {
                 var amendment = AmendmentAppender.append(transaction, AmendmentAppender.Draft.builder()
                         .at(clock.instant()).phase(Objects.requireNonNull(phase, "phase")).source(DeciderKind.OPERATOR)
@@ -253,7 +255,6 @@ public final class DecisionAnswerEndpoint {
                         .changes(null).build());
                 amendmentId = amendment.amendmentId();
             }
-            decisionId = decisionLog.allocateDecisionId(transaction);
             var decisions = new ArrayList<DecisionRecord>();
             decisions.add(decidedLine(request, decisionKind, firstAnswer.getValue(), choice, rationale,
                     follows, decisionId));
@@ -294,13 +295,10 @@ public final class DecisionAnswerEndpoint {
 
     /** The phase of the intent amendment: the asking phase, or the plan status's phase when the line carries none. */
     private static String amendmentPhase(QuestionScope scope, ScopeTransaction transaction, QuestionRecord first) {
-        var phase = first.phase();
-        if (phase != null) {
-            return phase;
-        }
-        return new WorkflowStatusStore(scope.scope()).read(transaction).map(WorkflowStatus::phase)
+        var status = new WorkflowStatusStore(scope.scope()).read(transaction)
                 .orElseThrow(() -> new IllegalStateException(
                         "the scope has no status document for the intent amendment"));
+        return first.phase() != null ? first.phase() : status.phase();
     }
 
     private static boolean holdsDecision(List<DecisionRecord> records, String decisionId) {
@@ -318,10 +316,19 @@ public final class DecisionAnswerEndpoint {
                 && questionId.equals(line.questionId())).findFirst().orElseThrow();
     }
 
-    private static Optional<String> adjudicatedDecisionId(List<QuestionRecord> records, String questionId) {
+    private static Optional<String> adjudicatedDecisionId(List<QuestionRecord> records, String questionId,
+            int revision) {
         return records.stream().filter(line -> line.event() == QuestionEvent.ADJUDICATED
-                && questionId.equals(line.questionId()) && line.decisionId() != null)
+                && questionId.equals(line.questionId()) && line.decisionId() != null
+                && line.revision() != null && line.revision() == revision)
                 .map(QuestionRecord::decisionId).reduce((first, second) -> second);
+    }
+
+    /** The decision carried by the latest asked or revised line of the decision's first question. */
+    private static Optional<QuestionRecord.Decision> currentDecision(List<QuestionRecord> records, String questionId) {
+        return records.stream().filter(line -> questionId.equals(line.questionId())
+                && (line.event() == QuestionEvent.ASKED || line.event() == QuestionEvent.REVISED)
+                && line.decision() != null).map(QuestionRecord::decision).reduce((first, second) -> second);
     }
 
     /** The first answered part in the decision's order of parts. */
@@ -386,6 +393,7 @@ public final class DecisionAnswerEndpoint {
                     ? part.recommendation().branchKey() : "delegated";
             case NONE_FITS -> "none_fits";
         };
+        // the decision-log schema bounds choice to 64 code points; the question record owns the full answer
         return truncate(value, MAX_CHOICE);
     }
 
@@ -396,9 +404,9 @@ public final class DecisionAnswerEndpoint {
         };
     }
 
-    private static @Nullable String rationale(PartAnswer answer) {
+    private static Optional<String> rationale(PartAnswer answer) {
         var text = answer.ownWords() != null ? answer.ownWords() : answer.note();
-        return text == null ? null : truncate(text, MAX_RATIONALE);
+        return Optional.ofNullable(text).map(value -> truncate(value, MAX_RATIONALE));
     }
 
     private static String truncate(String value, int maxCodePoints) {

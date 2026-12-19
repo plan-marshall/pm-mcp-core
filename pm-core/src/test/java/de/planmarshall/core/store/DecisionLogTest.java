@@ -503,6 +503,7 @@ class DecisionLogTest {
             var write = ScopeTransaction.open(transaction, plan, audit, CLOCK);
             assertEquals("D-0002", log.allocateDecisionId(write), "the refused batch takes the next id");
             refused = log.append(write, List.of(decided("D-0002", null), corrected("D-0009")));
+            assertFalse(write.isTarget(log.store()), "a refused batch adds no log target");
         }
         var batchId = "D-0002";
         try (var transaction = locks.openTransaction()) {
@@ -540,6 +541,43 @@ class DecisionLogTest {
                     () -> assertThrows(NullPointerException.class,
                             () -> log.append(write, Arrays.asList(decided("D-0001", null), null)),
                             "a null decision is refused"));
+        }
+    }
+
+    @Test
+    @DisplayName("a duplicate decided identifier inside one batch is refused without adding a target")
+    void duplicateDecidedIdInBatchRefused() {
+        writeStatus(plan, statusFor(plan));
+        var log = new DecisionLog(plan);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.lockKey());
+            var write = ScopeTransaction.open(transaction, plan, audit, CLOCK);
+            assertEquals("D-0001", log.allocateDecisionId(write), "the batch allocates one decision id");
+            var refusal = log.append(write, List.of(decided("D-0001", null), decided("D-0001", null)));
+
+            assertAll("The duplicate decided id is refused before staging",
+                    () -> assertTrue(refusal.isPresent(), "the duplicate decided id is refused"),
+                    () -> assertTrue(refusal.orElseThrow().detail().contains("twice"),
+                            "the refusal names the duplicate occurrence"),
+                    () -> assertFalse(write.isTarget(log.store()), "the refused batch adds no log target"));
+        }
+    }
+
+    @Test
+    @DisplayName("an exhausted decision identifier capacity is refused before staging a status target")
+    void exhaustedCapacityRefused() {
+        writeStatus(plan, statusFor(plan).withCounters(IdentifierCounters.empty()
+                .with(IdentifierCounters.Kind.DECISION_ID, 9_999_999L)));
+        var log = new DecisionLog(plan);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.lockKey());
+            var write = ScopeTransaction.open(transaction, plan, audit, CLOCK);
+
+            assertAll("No decision id exists past seven digits",
+                    () -> assertThrows(IllegalStateException.class, () -> log.allocateDecisionId(write),
+                            "allocation refuses an id beyond seven digits"),
+                    () -> assertFalse(write.isTarget(new WorkflowStatusStore(plan).store()),
+                            "the exhausted allocation stages no status target"));
         }
     }
 

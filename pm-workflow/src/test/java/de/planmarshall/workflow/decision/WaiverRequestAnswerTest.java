@@ -125,13 +125,12 @@ class WaiverRequestAnswerTest {
     @Test
     @DisplayName("a waiver request is never a decision and its outcome produces no decision-log line")
     void outcomeProducesNoDecisionLogLine() {
-        assertAll("No outcome of a waiver request produces a decision-log line",
-                () -> assertFalse(producesDecisionLogLine(WaiverRequestAnswer.Outcome.class),
-                        "the outcome has no decision-log line method"),
-                () -> assertFalse(producesDecisionLogLine(Answered.class),
-                        "an answered outcome has no decision-log line method"),
-                () -> assertFalse(producesDecisionLogLine(Refused.class),
-                        "a refused outcome has no decision-log line method"));
+        var types = java.util.stream.Stream.concat(java.util.stream.Stream.of(WaiverRequestAnswer.Outcome.class),
+                java.util.Arrays.stream(WaiverRequestAnswer.Outcome.class.getPermittedSubclasses())).toList();
+        for (var type : types) {
+            assertFalse(producesDecisionLogLine(type),
+                    "the %s outcome has no decision-log line method".formatted(type.getSimpleName()));
+        }
     }
 
     private static boolean producesDecisionLogLine(Class<?> type) {
