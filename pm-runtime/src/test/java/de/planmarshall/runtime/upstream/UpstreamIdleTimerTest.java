@@ -18,7 +18,6 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -43,6 +42,7 @@ import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.catalogue.ServerTemplate.State;
+import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.runtime.job.ProcessGroupSignals;
 import de.planmarshall.runtime.job.ProcessGroupSignals.Signal;
 import de.planmarshall.runtime.job.TerminationProtocol;
@@ -105,14 +105,16 @@ class UpstreamIdleTimerTest {
     @DisplayName("the idle timeout is the fixed compiled 900 seconds and no configuration could change it")
     void idleTimeoutIsFixed900() throws Exception {
         var schema = Path.of("src/main/resources/de/planmarshall/runtime/config/machine-config.schema.json");
+        var properties = JsonDocument.parse(Files.readAllBytes(schema), "machine-config.schema.json")
+                .member("properties").orElseThrow().members().keySet();
 
         assertAll("The compiled idle timeout",
                 () -> assertEquals(900L, UpstreamIdleTimer.IDLE_TIMEOUT_SECONDS,
                         "the timeout is the compiled 900 seconds"),
                 () -> assertEquals(UpstreamIdleTimer.IDLE_TIMEOUT, Duration.ofSeconds(900),
                         "the duration is derived from the compiled constant"),
-                () -> assertFalse(Files.readString(schema).contains("upstream_idle"),
-                        "the machine configuration carries no upstream idle key"));
+                () -> assertTrue(properties.stream().noneMatch(name -> name.contains("upstream")),
+                        "no machine configuration key names an upstream timeout"));
     }
 
     @Test

@@ -38,8 +38,8 @@ import de.planmarshall.runtime.worker.WorkerTimers;
  * catalogue's {@link TemplateVerdict}, and refuses a template the catalogue does not hold or one whose effective record
  * is not the referenced version before any process is spawned.
  * <p>
- * The process is started through {@link PmExecLauncher} with the record's argument vector and its own session, an
- * environment built from the record's {@code env} allowlist only, the confinement of a job of the project
+ * The process is started through {@link PmExecLauncher} with the record's argument vector and its own process group,
+ * an environment built from the record's {@code env} allowlist only, the confinement of a job of the project
  * ({@link JobConfinementComposer#forUpstreamServer}), and its network through a {@link WorkerEgressProxy} that admits
  * exactly the record's {@code egress_hosts} as a build job's proxy does. It is no job: the launcher writes no job
  * record, takes no build or model slot and allocates no {@code job_id}; the instance it returns carries its own id.

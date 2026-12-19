@@ -72,7 +72,7 @@ to the job base environment of `JobEnvironmentComposer.forUpstreamServer`, the c
 `JobConfinementComposer.forUpstreamServer` (the project root, its `write_paths`, the system temporary directory and the
 device nodes writable; the enumerated read set without the runtime base, the session bus and, without the opt-in, the
 container-engine sockets), the record's working directory (the worktree of a `shared` instance, the project root of a
-`per_worker` instance) and the launcher's new session and process group. The proxy is a `WorkerEgressProxy` started
+`per_worker` instance) and the launcher's own process group. The proxy is a `WorkerEgressProxy` started
 for the instance with the record's `egress_hosts` and no record mode; its URL is available to the environment when the
 record's `env` allowlist names `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`. The process is no job: no job record, no job
 log, no slot and no `job_id` are written; the instance id has the form `u-` and 16 lower-case hex digits, outside the
@@ -147,8 +147,8 @@ template and fixture server on Linux and macOS (`@EnabledOnOs`): the launch argu
 process group and job confinement; the egress host through the proxy and another host refused; no listening TCP socket;
 no job record or slot; a `per_worker` instance ending with its worker; a `shared` instance ending on worktree removal
 and after the idle time on the fixture clock; every instance ending on drain and stop; the simulated crash on `stdin`
-close; and the matched controls of an unknown template refused before spawn and a remote upstream address starting no
-pool process.
+close; and the matched controls of an unknown template refused before spawn and a remote upstream server called over
+HTTP without a pool process.
 
 == Related Documents
 

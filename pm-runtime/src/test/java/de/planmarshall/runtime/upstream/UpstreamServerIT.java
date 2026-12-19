@@ -31,6 +31,9 @@ import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -50,9 +53,11 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.catalogue.ServerTemplate.State;
 import de.planmarshall.core.catalogue.TemplateRef;
 import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.runtime.job.WorkerEgressProxy;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
+import de.planmarshall.runtime.worker.DecoyServers;
 
 /**
  * The integration guard of {@code PM-WATCH-JOB-52}: a local upstream MCP server starts only from its template, reaches
@@ -119,7 +124,9 @@ class UpstreamServerIT {
         var initialize = UpstreamFixture.request(instance, "initialize");
         var arguments = UpstreamFixture.resultText(UpstreamFixture.request(instance, "fixture/argv"), "argv");
         var environment = UpstreamFixture.environment(UpstreamFixture.request(instance, "fixture/env"));
-        var expectedLaunch = new ArrayList<>(pool.confinement.forUpstreamServer(pool.enrolment).launcherArguments());
+        var jobConfinement = pool.confinement.forJob(pool.enrolment, JobId.random(JobId.Kind.CI), List.of(), null,
+                null, false);
+        var expectedLaunch = new ArrayList<>(jobConfinement.launcherArguments());
         expectedLaunch.add("--");
         expectedLaunch.addAll(spec.argv());
 
@@ -208,14 +215,23 @@ class UpstreamServerIT {
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
         var projectJobs = JobRecordStore.ofProject(pool.base, pool.enrolment.projectId());
         var machineJobs = JobRecordStore.ofMachine(pool.base);
+        var projectBefore = projectJobs.records().size();
+        var machineBefore = machineJobs.records().size();
+        assertAll("No slot store exists before the launch",
+                () -> assertEquals(0, projectBefore, "the project starts with no job record"),
+                () -> assertEquals(0, machineBefore, "the machine starts with no job record"),
+                () -> assertFalse(Files.exists(pool.base.resolve("state/model-slots.json")),
+                        "no model slot store exists before the launch"),
+                () -> assertFalse(Files.exists(pool.base.resolve("state/build-slots.json")),
+                        "no build slot store exists before the launch"));
 
         var instance = pool.start(UpstreamFixture.catalogue(pool.base, spec), spec, owner);
 
         assertAll("The pool process is no job",
                 () -> assertFalse(UpstreamFixture.listensOnTcp(instance.pid()),
                         "the child opens no listening TCP socket"),
-                () -> assertTrue(projectJobs.records().isEmpty(), "the project holds no job record"),
-                () -> assertTrue(machineJobs.records().isEmpty(), "the machine holds no job record"),
+                () -> assertEquals(projectBefore, projectJobs.records().size(), "the project gains no job record"),
+                () -> assertEquals(machineBefore, machineJobs.records().size(), "the machine gains no job record"),
                 () -> assertFalse(Files.exists(pool.base.resolve("state/model-slots.json")),
                         "no model slot store is written"),
                 () -> assertFalse(Files.exists(pool.base.resolve("state/build-slots.json")),
@@ -340,14 +356,23 @@ class UpstreamServerIT {
     }
 
     @Test
-    @DisplayName("matched control: a remote upstream server address starts no pool process")
-    void matchedControlRemoteUpstreamStartsNoPoolProcess() {
+    @DisplayName("matched control: a remote upstream server is called without a pool process")
+    void matchedControlRemoteUpstreamCalledWithoutPoolProcess() throws Exception {
         var remoteAddress = "https://" + RuntimeGenerators.shortWords().next() + ".example/mcp";
+        assertThrows(IllegalArgumentException.class, () -> TemplateRef.parse(remoteAddress),
+                "a remote URL is no local template reference");
+        try (var decoys = DecoyServers.start()) {
+            var request = HttpRequest.newBuilder(decoys.mcp().uri().resolve("mcp"))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\"}")).build();
 
-        assertAll("The remote-server matched control",
-                () -> assertThrows(IllegalArgumentException.class, () -> TemplateRef.parse(remoteAddress),
-                        "a remote URL is no local template reference"),
-                () -> assertTrue(UpstreamFixture.launches(pool.argsLog).isEmpty(),
-                        "no pool process was started for the remote address"));
+            var response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+
+            assertAll("The remote-server matched control",
+                    () -> assertEquals(200, response.statusCode(), "the remote upstream server answers over HTTP"),
+                    () -> assertTrue(decoys.mcp().touched(), "the remote server received the remote call"),
+                    () -> assertTrue(UpstreamFixture.launches(pool.argsLog).isEmpty(),
+                            "no pool process was started for the remote call"));
+        }
     }
 }

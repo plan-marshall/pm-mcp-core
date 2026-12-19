@@ -9,8 +9,8 @@
  */
 /**
  * Local upstream MCP servers as pool processes (Job Runtime § Local Upstream MCP Servers; Timeouts § Local MCP Server
- * Idle Timeout): a server started from a record of the local server-template catalogue through {@code pm-exec} and the
- * launcher's new session, with the record's argument vector, environment allowlist and {@code egress_hosts}, under the
+ * Idle Timeout): a server started from a record of the local server-template catalogue through {@code pm-exec} in its
+ * own process group, with the record's argument vector, environment allowlist and {@code egress_hosts}, under the
  * confinement of a job of its project, speaking MCP over {@code stdio} only. It is no job: no job record, no job id,
  * no build or model slot. Its single owner is a worker for a {@code per_worker} template or a worktree for a
  * {@code shared} template, and it ends with that owner, on the idle timeout of a shared instance, on the runtime's

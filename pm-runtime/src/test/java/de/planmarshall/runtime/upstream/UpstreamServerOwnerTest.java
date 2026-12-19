@@ -54,11 +54,14 @@ class UpstreamServerOwnerTest {
     @DisplayName("a worktree owner normalizes the absolute path and names worktree")
     void worktreeOwner(@TempDir Path worktree) {
         var owner = UpstreamServerOwner.worktree(worktree.resolve("..").resolve(worktree.getFileName()));
+        var direct = new UpstreamServerOwner(UpstreamServerOwner.Type.WORKTREE,
+                worktree.resolve("sub").resolve("..").toString());
 
         assertAll("The worktree owner",
                 () -> assertEquals(UpstreamServerOwner.Type.WORKTREE, owner.type(), "the type is worktree"),
                 () -> assertEquals(worktree.toAbsolutePath().normalize().toString(), owner.id(),
                         "the worktree id is the normalized absolute path"),
+                () -> assertEquals(owner, direct, "a directly constructed worktree owner normalizes its id"),
                 () -> assertEquals("worktree", owner.type().wireName(), "the wire name is worktree"),
                 () -> assertEquals(Optional.empty(), UpstreamServerOwner.Type.fromWireName("owner"),
                         "an unknown wire name has no owner type"));

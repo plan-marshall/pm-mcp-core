@@ -69,8 +69,12 @@ public record UpstreamServerOwner(Type type, String id) {
         if (id.isBlank()) {
             throw new IllegalArgumentException("An owner id is not blank");
         }
-        if (type == Type.WORKTREE && !Path.of(id).isAbsolute()) {
-            throw new IllegalArgumentException("A worktree owner names an absolute path: " + id);
+        if (type == Type.WORKTREE) {
+            var path = Path.of(id);
+            if (!path.isAbsolute()) {
+                throw new IllegalArgumentException("A worktree owner names an absolute path: " + id);
+            }
+            id = path.toAbsolutePath().normalize().toString();
         }
     }
 

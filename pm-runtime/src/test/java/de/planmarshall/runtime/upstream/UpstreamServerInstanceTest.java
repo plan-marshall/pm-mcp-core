@@ -14,10 +14,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -34,6 +36,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.catalogue.ServerTemplate.State;
 import de.planmarshall.core.store.JobId;
+import de.planmarshall.runtime.log.RuntimeLogMessages;
 
 /**
  * The handle of a local upstream server instance (Job Runtime § Local Upstream MCP Servers): the instance id, the
@@ -45,6 +48,7 @@ import de.planmarshall.core.store.JobId;
  * template ids, versions, digests and worker ids.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @Timeout(value = 60, unit = TimeUnit.SECONDS)
 @EnabledOnOs({OS.LINUX, OS.MAC})
 @DisplayName("Upstream server instance")
@@ -165,8 +169,10 @@ class UpstreamServerInstanceTest {
                 () -> assertEquals(UpstreamServerInstance.State.RUNNING, before, "the instance runs while alive"),
                 () -> assertEquals(UpstreamServerInstance.State.ENDED, instance.state(),
                         "the instance is ended after its owner ended"),
-                () -> assertNull(instance.state().equals(UpstreamServerInstance.State.STARTING) ? "starting" : null,
+                () -> assertFalse(instance.state() == UpstreamServerInstance.State.STARTING,
                         "the live handle is past the starting state"));
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
+                RuntimeLogMessages.INFO.UPSTREAM_SERVER_ENDED.resolveIdentifierString());
     }
 
     @Test

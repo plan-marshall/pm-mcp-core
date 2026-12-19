@@ -218,6 +218,9 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     @Override
     public synchronized void stopAdmitting() throws IOException {
         admitting = false;
+        for (var reservation : reservations) {
+            reservation.ended = true;
+        }
     }
 
     @Override

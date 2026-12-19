@@ -203,7 +203,9 @@ class UpstreamServerLauncherTest {
         var initialize = UpstreamFixture.request(instance, "initialize");
         var arguments = UpstreamFixture.resultText(UpstreamFixture.request(instance, "fixture/argv"), "argv");
         var environment = UpstreamFixture.environment(UpstreamFixture.request(instance, "fixture/env"));
-        var expectedLaunch = new ArrayList<>(pool.confinement.forUpstreamServer(pool.enrolment).launcherArguments());
+        var jobConfinement = pool.confinement.forJob(pool.enrolment, JobId.random(JobId.Kind.CI), List.of(), null,
+                null, false);
+        var expectedLaunch = new ArrayList<>(jobConfinement.launcherArguments());
         expectedLaunch.add("--");
         expectedLaunch.addAll(spec.argv());
 
@@ -314,14 +316,21 @@ class UpstreamServerLauncherTest {
         var modelSlots = pool.base.resolve("state/model-slots.json");
         var buildSlots = pool.base.resolve("state/build-slots.json");
         var launcher = pool.launcher(UpstreamFixture.catalogue(pool.base, spec));
+        var projectBefore = projectJobs.records().size();
+        var machineBefore = machineJobs.records().size();
+        assertAll("No job state exists before the launch",
+                () -> assertEquals(0, projectBefore, "the project starts with no job record"),
+                () -> assertEquals(0, machineBefore, "the machine starts with no job record"),
+                () -> assertFalse(Files.exists(modelSlots), "no model slot store exists before the launch"),
+                () -> assertFalse(Files.exists(buildSlots), "no build slot store exists before the launch"));
 
         var instance = launcher.start(spec.reference(), pool.enrolment, owner);
         pool.started.add(instance);
         UpstreamFixture.request(instance, "fixture/ping");
 
         assertAll("No job state is written by the pool process",
-                () -> assertTrue(projectJobs.records().isEmpty(), "the project holds no job record"),
-                () -> assertTrue(machineJobs.records().isEmpty(), "the machine holds no job record"),
+                () -> assertEquals(projectBefore, projectJobs.records().size(), "the project gains no job record"),
+                () -> assertEquals(machineBefore, machineJobs.records().size(), "the machine gains no job record"),
                 () -> assertFalse(Files.exists(modelSlots), "no model slot store is written"),
                 () -> assertFalse(Files.exists(buildSlots), "no build slot store is written"),
                 () -> assertTrue(JobId.parse(instance.id()).isEmpty(), "the instance id is no job id"),
