@@ -33,8 +33,9 @@ value.
 
 == The Live Crawl
 
-`ModuleDiscovery.discover(WorkspaceRoots, Path)` and `discover(WorkspaceRoots, Path, IgnoredPathSource)` confine the
-project root through `core.store`'s `PathConfinement` (R09) and return a `DiscoveryOutcome`:
+`ModuleDiscovery.discover(WorkspaceRoots, Path, IgnoredPathSource)` confines the project root through
+`core.store`'s `PathConfinement` (R09) and returns a `DiscoveryOutcome`: the public two-argument overload is removed,
+so every crawl reads the ignored paths through the source.
 
 * `DiscoveryOutcome.Discovered(ModuleDiscoverySnapshot)` when the root lies inside the enrolled repository root or a
   live linked worktree of it;
@@ -256,9 +257,11 @@ The build map is the team file `.marshall/config/build-map.json`: a domain-keyed
   build system; this package never copies it. A path no route claims is unclaimed, and the outline gate then classifies
   it `unknown` (ADR core-discovery/008).
 * `OwningModule.of(moduleRoots, attribution).owner(path)` is one longest-prefix lookup over the union of the module roots
-  the crawl found and the surviving claims of `PathAttributionMerge`, a module root winning a tie of equal prefixes and
-  the shared `PathAttributionMerge.bounds` segment test applying; a root module of the project (path `.`) carries the
-  empty prefix and owns every path no deeper source claims. It answers an owner or nothing, never a guess.
+  the crawl found and the surviving claims of `PathAttributionMerge`: it builds one prefix map from the sorted sources
+  and looks up the path and each ancestor prefix longest first, applying the same segment-boundary rule as
+  `PathAttributionMerge.bounds`, with a module root winning a tie of equal prefixes. A root module of the project
+  (path `.`) carries the empty prefix and owns every path no deeper source claims. It answers an owner or nothing,
+  never a guess.
 * `DeriveVerification.derive(reading, owningModule, paths, widenedDomains, validatingVerbs)` turns a list of worktree
   paths — a task's declared paths plus its `target_files`, as one list — into a `VerificationPlan`: the canonical build
   verbs of the claiming entry's build class (`compile`; `test-compile` and `module-tests`; `verify`), and for a `none`

@@ -21,6 +21,7 @@ import java.nio.file.Path;
 import java.nio.file.SecureDirectoryStream;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -428,7 +429,8 @@ public final class EnrichmentFile {
             }
             var items = members.get(SCHEMA_ITEMS) instanceof JsonValue itemValue
                     ? parse(itemValue, name + "[]") : null;
-            return new SchemaNode(type, constValue, enumValues, additional, required, Map.copyOf(properties), items);
+            return new SchemaNode(type, constValue, enumValues, additional, required,
+                    Collections.unmodifiableMap(new LinkedHashMap<>(properties)), items);
         }
     }
 

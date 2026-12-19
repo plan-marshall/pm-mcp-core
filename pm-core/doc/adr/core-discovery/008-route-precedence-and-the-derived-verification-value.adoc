@@ -30,10 +30,10 @@ key's order — a total order, so no iteration order decides anything, not even 
 contradictory routes under one glob.
 
 **The owning module is one lookup over two sources.** `OwningModule` merges the module roots and the surviving claims of
-`PathAttributionMerge` into one list ordered by prefix length, a module root winning a tie of equal prefixes, and answers
-the owner of a path by the segment-boundary test `PathAttributionMerge.bounds`, the one statement of that test. A root
-module of the project (path `.`) carries the empty prefix and therefore bounds every path; a claim the merge dropped owns
-nothing.
+`PathAttributionMerge` into one prefix map ordered by prefix length, a module root winning a tie of equal prefixes, and
+answers the owner of a path by looking up the path and its ancestor prefixes longest first under the same
+segment-boundary rule as `PathAttributionMerge.bounds`. A root module of the project (path `.`) carries the empty prefix
+and therefore bounds every path; a claim the merge dropped owns nothing.
 
 **A path that leaves the repository is owned by no module.** `PathAttributionMerge.isRepositoryRelative` is the one
 policy shared by the claim admission (`normalizePrefix`), the attribution lookup (`attributePath`) and the owning-module

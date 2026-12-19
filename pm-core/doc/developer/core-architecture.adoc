@@ -190,9 +190,10 @@ from a `ResolverCall` to a result.
 attributors)` answers an `AttributionTable(claimsByDescendingLength, collisions, attributorReports)`, whose
 `attributePath(rawFilePath)` is the lookup of a file path.
 
-`bounds(normalizedPrefix, normalizedPath)` is the one segment-boundary test of the package — a path lies below a prefix
-when it equals it or continues it after a `/` — and both lookups call it: `attributePath` here and `OwningModule.owner`
-of `core.discovery`.
+`bounds(normalizedPrefix, normalizedPath)` is the segment-boundary rule of the package — a path lies below a prefix
+when it equals it or continues it after a `/` — and the attribution lookup `attributePath` calls it; `OwningModule` of
+`core.discovery` applies the same segment-boundary rule through its prefix map (a path and its ancestor prefixes are
+looked up longest first), so the two lookups agree by construction.
 
 * `normalizeSpelling(raw)` is the one normalizer of the claim side and the lookup side, and it is spelling-only: it
   trims, folds backslashes to `/`, strips leading `./` runs in one index scan (linear in the length of the run) and

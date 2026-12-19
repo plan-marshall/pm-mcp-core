@@ -217,8 +217,9 @@ public final class PathAttributionMerge {
 
     /**
      * The segment-boundary test of a claim: a path lies below a prefix when it equals the prefix or continues it after a
-     * {@code /}, so {@code .marshalls/x} never resolves through {@code .marshall}. The one statement of the rule, shared
-     * by the table's lookup and by the owning-module lookup of {@code core.discovery}.
+     * {@code /}, so {@code .marshalls/x} never resolves through {@code .marshall}. The one statement of the rule, applied
+     * by the table's lookup; the owning-module lookup of {@code core.discovery} applies the same segment-boundary rule
+     * through its prefix map.
      *
      * @param normalizedPrefix the spelling-normalized prefix of a claim or a module root
      * @param normalizedPath   the spelling-normalized path

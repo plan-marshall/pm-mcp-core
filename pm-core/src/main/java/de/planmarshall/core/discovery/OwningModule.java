@@ -24,12 +24,13 @@ import de.planmarshall.core.architecture.PathAttributionMerge;
  * of the path attribution merge (Domain Extensions § Build Map &amp; Deterministic {@code derive-verification}; the
  * owning-module rule of 2026-12-11).
  * <p>
- * The owning module combines both sources: a path is owned by the source whose prefix bounds it longest, the comparison
- * being the segment-boundary test {@link PathAttributionMerge#bounds(String, String)} ({@code .marshalls/x} never
- * resolves through {@code .marshall}), and a module root winning a tie of equal prefixes — the rule the specification now
- * states (Domain Extensions § Build Map, *The Owning Module*). A root module of the project (path {@code .}) carries the
- * empty prefix and therefore bounds every path. Two sources of one prefix are never decided by insertion order, and a
- * claim the merge dropped owns nothing.
+ * The owning module combines both sources: a path is owned by the source whose prefix bounds it longest, compared on
+ * the segment boundary ({@code .marshalls/x} never resolves through {@code .marshall}), and a module root winning a tie
+ * of equal prefixes — the rule the specification now states (Domain Extensions § Build Map, *The Owning Module*). The
+ * lookup is one prefix map built from the sorted sources, with the path and its ancestor prefixes looked up longest
+ * first, applying the same segment-boundary rule as {@link PathAttributionMerge#bounds(String, String)}. A root module
+ * of the project (path {@code .}) carries the empty prefix and therefore bounds every path. Two sources of one prefix
+ * are never decided by insertion order, and a claim the merge dropped owns nothing.
  * <p>
  * A path that leaves the repository is owned by no module: a path with a {@code ..} segment or an absolute spelling (a
  * leading {@code /} or a drive letter, a bare slash or backslash included) is refused before the lookup, by the one

@@ -38,8 +38,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
-
 /**
  * The secure read of the architecture enrichment file (Domain Extensions § Configuration File Kinds, Architecture
  * enrichment; ADR core-architecture/007): the canonical path is confined to the project root, the read is bound to
@@ -67,31 +65,27 @@ class EnrichmentFileSecureReadTest {
 
     @Test
     @DisplayName("a symlink to a file inside the root reads like the same file unlinked")
-    void readsASymlinkInsideTheRoot(@TempDir Path root) throws Exception {
+    void readsASymlinkInsideTheRoot(@TempDir Path root, @TempDir Path controlRoot) throws Exception {
         var realModule = module();
         var linkedModule = module();
-        var controlModule = module();
         var real = write(root, realModule);
         Files.writeString(real, document(linkedModule), StandardCharsets.UTF_8);
         var linked = root.resolve(EnrichmentFile.relativePath(linkedModule));
         Files.createDirectories(linked.getParent());
         Files.createSymbolicLink(linked, linked.getParent().relativize(real));
-        write(root, controlModule);
+        write(controlRoot, linkedModule);
 
         var linkedReading = EnrichmentFile.read(root, linkedModule, linkedModule);
-        var controlReading = EnrichmentFile.read(root, controlModule, controlModule);
+        var controlReading = EnrichmentFile.read(controlRoot, linkedModule, linkedModule);
 
         assertAll("A link inside the root reads like the unlinked file",
                 () -> assertInstanceOf(EnrichmentFile.Reading.Present.class, linkedReading,
                         "The link inside the root is read: " + linkedReading),
                 () -> assertInstanceOf(EnrichmentFile.Reading.Present.class, controlReading,
                         "The unlinked control file is read"),
-                () -> assertInstanceOf(JsonObject.class,
+                () -> assertEquals(((EnrichmentFile.Reading.Present) controlReading).enrichment(),
                         ((EnrichmentFile.Reading.Present) linkedReading).enrichment(),
-                        "The linked file yields the enrichment"),
-                () -> assertInstanceOf(JsonObject.class,
-                        ((EnrichmentFile.Reading.Present) controlReading).enrichment(),
-                        "The unlinked control yields the enrichment"));
+                        "The linked file yields the same enrichment as the unlinked control"));
     }
 
     @Test
