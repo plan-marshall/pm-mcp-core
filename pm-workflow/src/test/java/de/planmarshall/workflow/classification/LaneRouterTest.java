@@ -20,9 +20,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -242,7 +244,7 @@ class LaneRouterTest {
         void scanStopsAfterTheCharacterBound() {
             // Boundary literals: 50,000 characters is the specification's scan bound and 2,000 its line bound.
             var line = "a".repeat(MAX_LINE);
-            var filler = String.join("\n", java.util.Collections.nCopies(25, line));
+            var filler = String.join("\n", Collections.nCopies(25, line));
             var beyond = LaneRouter.route(input(SourceKind.DESCRIPTION, filler + "\n" + PATH_REFERENCE,
                     Compatibility.SMART_AND_ASK, Lane.LIGHT)).orElseThrow();
             var before = LaneRouter.route(input(SourceKind.DESCRIPTION, PATH_REFERENCE + "\n" + filler,
@@ -303,13 +305,13 @@ class LaneRouterTest {
                     () -> assertEquals(route, expected, "the routed value matches the pure route"),
                     () -> assertEquals(3, route.signals().size(), "the route carries all three signals"),
                     () -> assertEquals(List.of(SignalName.S1_SOURCE, SignalName.S4_COMPATIBILITY,
-                            SignalName.S5_CONCRETENESS), route.signals().stream().map(Signal::name).toList(),
+                                    SignalName.S5_CONCRETENESS), route.signals().stream().map(Signal::name).toList(),
                             "the signals keep specification order"),
                     () -> assertEquals(Map.ofEntries(
-                            Map.entry("S1", LaneRouter.NOT_PRE_SPECIFIED), Map.entry("S1_fired", false),
-                            Map.entry("S4", "breaking"), Map.entry("S4_fired", true),
-                            Map.entry("S5", LaneRouter.CONCRETE), Map.entry("S5_fired", false),
-                            Map.entry("minimum_lane", "deep"), Map.entry("lane", "deep")),
+                                    Map.entry("S1", LaneRouter.NOT_PRE_SPECIFIED), Map.entry("S1_fired", false),
+                                    Map.entry("S4", "breaking"), Map.entry("S4_fired", true),
+                                    Map.entry("S5", LaneRouter.CONCRETE), Map.entry("S5_fired", false),
+                                    Map.entry("minimum_lane", "deep"), Map.entry("lane", "deep")),
                             event.details(), "the record carries every signal and both lanes"),
                     () -> verify(audit));
         }
