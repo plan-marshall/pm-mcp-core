@@ -33,6 +33,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -57,7 +58,11 @@ import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.JsonlStoreFile;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ProjectStoreIdentity;
+import de.planmarshall.core.store.ReportChannel;
+import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportId;
 import de.planmarshall.core.store.ReportJournal;
+import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.UsageAggregateRowStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
@@ -167,6 +172,24 @@ class CleanupEngineTest {
                 .durationSource(DurationSource.MACHINE).build();
     }
 
+    private Item item(Kind kind, String id, String projectId, int durationDays, Instant endedAt) {
+        return Item.builder().ref(new ItemRef(kind, id, projectId)).title(null).outcome(null).endedAt(endedAt)
+                .sizeBytes(40).durationDays(durationDays).durationSource(DurationSource.MACHINE).build();
+    }
+
+    private ReportId writeReport(boolean read) {
+        var reports = new ReportJournal(base, clock);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(reports.lockKey());
+            var written = reports.append(transaction, audit::add, ReportKind.PLAN_STARTED,
+                    ReportFrom.plan(project(), "plan-a"), Map.of("plan_id", "plan-a"), Map.of(), null);
+            if (read) {
+                reports.markRead(transaction, audit::add, List.of(written.reportId()), ReportChannel.CLI, null);
+            }
+            return written.reportId();
+        }
+    }
+
     private CleanupEvent formAndDelete(List<Item> items) {
         CleanupEvent opened;
         try (var transaction = locks.openTransaction()) {
@@ -187,6 +210,10 @@ class CleanupEngineTest {
                 .decode(CleanupEvent.FORMAT_VERSION, line -> CleanupEventCodec.read(journal.file(), line));
         return entries.stream().filter(entry -> entry instanceof JsonlStoreFile.Accepted<CleanupEvent>)
                 .map(entry -> ((JsonlStoreFile.Accepted<CleanupEvent>) entry).value()).toList();
+    }
+
+    private List<CleanupEvent> jobEvents(CleanupEvent opened) {
+        return events().stream().filter(event -> event.jobId().equals(opened.jobId())).toList();
     }
 
     private long deletedEvents(ItemRef ref) {
@@ -254,6 +281,146 @@ class CleanupEngineTest {
                 () -> assertEquals(1, deletedEvents(item.ref()), "the journal holds one deleted event"),
                 () -> assertEquals(1, newAudit.size(), "one audit record is written"),
                 () -> assertEquals("cleanup_deleted", newAudit.getFirst().event(), "the record is cleanup_deleted"));
+    }
+
+    @Test
+    @DisplayName("a read report is removed by the journaled rewrite while an unread one is skipped")
+    void readReportRemovedAndUnreadReportSkipped() {
+        var read = writeReport(true);
+        var unread = writeReport(false);
+        var readItem = item(Kind.REPORT, read.value(), null, 30, NOW.minusSeconds(86400));
+        var unreadItem = item(Kind.REPORT, unread.value(), null, 30, NOW.minusSeconds(86400));
+        var readJob = formAndDelete(List.of(readItem));
+        engine().run(NOW);
+        var unreadJob = formAndDelete(List.of(unreadItem));
+        engine().run(NOW);
+
+        var stored = new ReportJournal(base, clock).fold();
+        assertAll("the report deletion",
+                () -> assertEquals(JobState.DONE, journal.fold().job(readJob.jobId()).orElseThrow().state(),
+                        "the read report job reaches the done state"),
+                () -> assertTrue(stored.report(read).isEmpty(), "the read report is gone"),
+                () -> assertTrue(stored.report(unread).isPresent(), "the unread report stays"),
+                () -> assertEquals("no_longer_due", jobEvents(unreadJob).stream()
+                                .filter(event -> event.event() == Event.DELETED).findFirst().orElseThrow().reason(),
+                        "the unread report is skipped as no_longer_due"));
+    }
+
+    @Test
+    @DisplayName("a report with an invalid id is skipped as no_longer_due")
+    void invalidReportIdIsSkipped() {
+        var invalid = item(Kind.REPORT, "not-a-report-id", null, 30, NOW.minusSeconds(86400));
+        var opened = formAndDelete(List.of(invalid));
+
+        engine().run(NOW);
+
+        assertAll("the invalid report id",
+                () -> assertEquals(JobState.DONE, journal.fold().job(opened.jobId()).orElseThrow().state(),
+                        "the job reaches the done state"),
+                () -> assertEquals("no_longer_due", jobEvents(opened).stream()
+                                .filter(event -> event.event() == Event.DELETED).findFirst().orElseThrow().reason(),
+                        "the invalid id is skipped as no_longer_due"));
+    }
+
+    @Test
+    @DisplayName("a log with an invalid id, a missing record or a missing file is skipped as no_longer_due")
+    void jobLogWithoutEvidenceIsSkipped() {
+        var invalid = item(Kind.JOB_LOG, "not-a-job-id", null, 30, NOW.minusSeconds(86400));
+        var missingRecord = item(Kind.JOB_LOG,
+                new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next()).value(), project(), 30,
+                NOW.minusSeconds(86400));
+        var project = project();
+        var jobId = writeEndedJob(project, NOW.minusSeconds(86400));
+        try {
+            Files.delete(JobRecordStore.ofProject(base, project).logPath(jobId));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        var missingLog = item(Kind.JOB_LOG, jobId.value(), project, 30, NOW.minusSeconds(86400));
+        var opened = formAndDelete(List.of(invalid, missingRecord, missingLog));
+
+        engine().run(NOW);
+
+        var skipped = jobEvents(opened).stream().filter(event -> event.event() == Event.DELETED).toList();
+        assertAll("the job logs without evidence",
+                () -> assertEquals(3, skipped.size(), "one deleted event is recorded per skipped log"),
+                () -> assertTrue(skipped.stream().allMatch(event -> "no_longer_due".equals(event.reason())),
+                        "every skipped log carries no_longer_due"));
+    }
+
+    @Test
+    @DisplayName("unenrolled project items without a due store are skipped and a failed deletion records delete_failed")
+    void unenrolledProjectEdges() {
+        var store = new ProjectStore(base, project());
+        var identity = ProjectStoreIdentity.builder().projectId(store.projectId())
+                .projectRoot(base.resolve("checkout").toAbsolutePath().toString()).displayName("Project")
+                .createdAt(NOW.minusSeconds(86400)).build();
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(store.lockKey());
+            store.create(transaction, identity);
+        }
+        var missingProjectId = item(Kind.UNENROLLED_PROJECT, project(), null, 30, NOW.minusSeconds(86400));
+        var absentStore = item(Kind.UNENROLLED_PROJECT, "proj-absent", "proj-absent", 30,
+                NOW.minusSeconds(86400));
+        var notUnenrolled = item(Kind.UNENROLLED_PROJECT, store.projectId(), store.projectId(), 30,
+                NOW.minusSeconds(86400));
+        var youngStore = new ProjectStore(base, project());
+        var youngIdentity = ProjectStoreIdentity.builder().projectId(youngStore.projectId())
+                .projectRoot(base.resolve("checkout").toAbsolutePath().toString()).displayName("Young")
+                .createdAt(NOW.minusSeconds(86400)).build();
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(youngStore.lockKey());
+            youngStore.create(transaction, youngIdentity);
+            youngStore.writeUnenrolledAt(transaction, NOW.minusSeconds(3600));
+        }
+        var young = youngStore.projectId();
+        var youngItem = item(Kind.UNENROLLED_PROJECT, young, young, 30, NOW.minusSeconds(3600));
+        var skippedJob = formAndDelete(List.of(missingProjectId, absentStore, notUnenrolled, youngItem));
+        engine().run(NOW);
+
+        var failingProject = project();
+        var failingStore = new ProjectStore(base, failingProject);
+        var failingIdentity = ProjectStoreIdentity.builder().projectId(failingProject)
+                .projectRoot(base.resolve("checkout").toAbsolutePath().toString()).displayName("Project")
+                .createdAt(NOW.minusSeconds(86400)).build();
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(failingStore.lockKey());
+            failingStore.create(transaction, failingIdentity);
+            failingStore.writeUnenrolledAt(transaction, NOW.minusSeconds(40 * 86400L));
+        }
+        try {
+            Files.writeString(failingStore.root().resolve("file.txt"), "content");
+            Files.setPosixFilePermissions(failingStore.root(), PosixFilePermissions.fromString("r-x------"));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        try {
+            var failingItem = item(Kind.UNENROLLED_PROJECT, failingProject, failingProject, 30,
+                    NOW.minusSeconds(86400));
+            var failingJob = formAndDelete(List.of(failingItem));
+            engine().run(NOW);
+            assertAll("the unenrolled project edges",
+                    () -> assertEquals(4, jobEvents(skippedJob).stream()
+                                    .filter(event -> event.event() == Event.DELETED).count(),
+                            "every not-due unenrolled item is skipped"),
+                    () -> assertEquals("access_denied", jobEvents(failingJob).stream()
+                                    .filter(event -> event.event() == Event.DELETE_FAILED).findFirst().orElseThrow().reason(),
+                            "the failed deletion names access_denied"));
+        } finally {
+            try {
+                Files.setPosixFilePermissions(failingStore.root(), PosixFilePermissions.fromString("rwx------"));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("the public constructor builds an engine with the default stores")
+    void publicConstructorBuildsEngine() {
+        var engine = new CleanupEngine(base, locks, audit::add, clock);
+        assertAll("the default engine",
+                () -> assertEquals(0, engine.run(NOW), "an empty journal processes no item"));
     }
 
     @Test

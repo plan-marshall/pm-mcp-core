@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -146,6 +147,48 @@ class ReportJournalRewriteTest {
                     assertTrue(events.stream().anyMatch(event -> event.event() == Event.DELETED
                             && ReportId.of(3).equals(event.lastReportId())), "the deleted event names the highest id");
                 });
+    }
+
+    @Test
+    @DisplayName("an unread report leaves no rewrite and nothing removed")
+    void unreadReportLeavesNoRewrite() {
+        var first = append();
+        var before = readEvents();
+
+        var removed = removeRead(CleanupJobId.of(1), first.reportId());
+
+        assertAll("the unread removal",
+                () -> assertTrue(removed.reportIds().isEmpty(), "no unread report is removed"),
+                () -> assertNull(removed.lastReportId(), "no last id is returned without a removal"),
+                () -> assertEquals(before, readEvents(), "the journal content is unchanged"),
+                () -> assertFalse(Files.exists(ReportJournal.rewriteFile(journal.file())),
+                        "no new journal file is left behind"));
+    }
+
+    @Test
+    @DisplayName("a subsequent rewrite keeps an earlier read event and an earlier deleted event")
+    void survivingReadAndEarlierDeletedEventsStay() {
+        var first = append();
+        var second = append();
+        var third = append();
+        markRead(first.reportId(), second.reportId());
+        var firstRemoval = removeRead(CleanupJobId.of(1), first.reportId());
+        markRead(third.reportId());
+        var secondRemoval = removeRead(CleanupJobId.of(2), third.reportId());
+        var events = readEvents();
+
+        assertAll("the kept events",
+                () -> assertEquals(List.of(first.reportId()), firstRemoval.reportIds(),
+                        "the first removal removes the first report"),
+                () -> assertEquals(List.of(third.reportId()), secondRemoval.reportIds(),
+                        "the second removal removes the third report"),
+                () -> assertTrue(events.stream().anyMatch(event -> event.event() == Event.READ
+                                && event.reportIds().contains(second.reportId())),
+                        "the surviving read event keeps the second report"),
+                () -> assertEquals(2, events.stream().filter(event -> event.event() == Event.DELETED).count(),
+                        "both deleted events are kept in the journal"),
+                () -> assertTrue(journal.fold().report(second.reportId()).isPresent(),
+                        "the second report stays in the fold"));
     }
 
     @Test

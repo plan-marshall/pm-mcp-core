@@ -261,6 +261,123 @@ class EpicDeletionTest {
         }
     }
 
+    @Test
+    @DisplayName("missing, invalid and young epic items are skipped as no_longer_due")
+    void missingInvalidAndYoungItemsAreNoLongerDue() {
+        writeArchive();
+        var nullProject = Item.builder().ref(new ItemRef(Kind.EPIC, epicId, null)).title("Epic " + epicId)
+                .outcome("completed").endedAt(ENDED).sizeBytes(999).durationDays(30)
+                .durationSource(DurationSource.MACHINE).build();
+        var invalidProject = Item.builder().ref(new ItemRef(Kind.EPIC, "Bad", project)).title("Bad")
+                .outcome("completed").endedAt(ENDED).sizeBytes(1).durationDays(30)
+                .durationSource(DurationSource.MACHINE).build();
+        var absent = Item.builder().ref(new ItemRef(Kind.EPIC, "epic-absent", project)).title("Absent")
+                .outcome("completed").endedAt(ENDED).sizeBytes(1).durationDays(30)
+                .durationSource(DurationSource.MACHINE).build();
+        var young = Item.builder().ref(new ItemRef(Kind.EPIC, epicId, project)).title("Epic " + epicId)
+                .outcome("completed").endedAt(NOW).sizeBytes(999).durationDays(30)
+                .durationSource(DurationSource.MACHINE).build();
+        var opened = formAndDeleteItems(List.of(nullProject, invalidProject, absent, young));
+
+        engine().run(NOW);
+
+        var skipped = jobEvents(opened).stream().filter(event -> event.event() == Event.DELETED).toList();
+        assertAll("the skipped epic items",
+                () -> assertEquals(4, skipped.size(), "one deleted event is recorded per skipped item"),
+                () -> assertTrue(skipped.stream().allMatch(event -> "no_longer_due".equals(event.reason())),
+                        "every skipped item carries no_longer_due"),
+                () -> assertTrue(Files.exists(directory().resolve("status.json")),
+                        "the epic store remains after the skips"));
+    }
+
+    @Test
+    @DisplayName("an already tombstoned epic is skipped for a later job and a status-less store uses item fields")
+    void alreadyTombstonedAndStatusLessEpicDeletion() {
+        writeArchive();
+        formAndDelete();
+        engine().run(NOW);
+        var second = formAndDelete();
+        engine().run(NOW);
+
+        epicId = "epic-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        try {
+            Files.createDirectories(directory());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        var statusLess = formAndDelete();
+        engine().run(NOW);
+
+        var tombstoneFile = directory().resolve("deleted.json");
+        var tombstone = ArchiveTombstone.read(tombstoneFile, readBytes(tombstoneFile));
+        var skipped = jobEvents(second).stream().filter(event -> event.event() == Event.DELETED).toList();
+        assertAll("the already tombstoned and status-less epic",
+                () -> assertEquals(1, skipped.size(), "one deleted event records the skip"),
+                () -> assertEquals("no_longer_due", skipped.getFirst().reason(), "the reason is no_longer_due"),
+                () -> assertEquals("Epic " + epicId, tombstone.title(), "the title falls back to the item"),
+                () -> assertEquals("completed", tombstone.terminalReason(), "the reason falls back to the item"),
+                () -> assertEquals(JobState.DONE, journal.fold().job(statusLess.jobId()).orElseThrow().state(),
+                        "the status-less epic reaches the done state"));
+    }
+
+    @Test
+    @DisplayName("an unreadable status, metrics file or tombstone fails the epic deletion")
+    void unreadableStatusMetricsAndTombstoneFailDeletion() {
+        writeArchive();
+        try {
+            Files.writeString(directory().resolve("status.json"), "{bad");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        var statusJob = formAndDelete();
+        engine().run(NOW);
+
+        epicId = "epic-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        writeArchive();
+        try {
+            Files.writeString(directory().resolve("metrics.json"), "{bad");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        var metricsJob = formAndDelete();
+        engine().run(NOW);
+
+        epicId = "epic-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        try {
+            Files.createDirectories(directory());
+            Files.writeString(directory().resolve("deleted.json"), "{bad");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        var tombstoneJob = formAndDelete();
+        engine().run(NOW);
+
+        assertAll("the unreadable epic inputs",
+                () -> assertEquals("store_refusal", jobEvents(statusJob).stream()
+                                .filter(event -> event.event() == Event.DELETE_FAILED).findFirst().orElseThrow().reason(),
+                        "the unreadable status records store_refusal"),
+                () -> assertEquals("store_refusal", jobEvents(metricsJob).stream()
+                                .filter(event -> event.event() == Event.DELETE_FAILED).findFirst().orElseThrow().reason(),
+                        "unreadable metrics record store_refusal"),
+                () -> assertEquals("store_refusal", jobEvents(tombstoneJob).stream()
+                                .filter(event -> event.event() == Event.DELETE_FAILED).findFirst().orElseThrow().reason(),
+                        "the malformed tombstone records store_refusal"));
+    }
+
+    private CleanupEvent formAndDeleteItems(List<Item> items) {
+        CleanupEvent opened;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(journal.lockKey());
+            opened = journal.openJob(transaction, audit::add, items);
+        }
+        var decisions = new CleanupDecisions(journal, clock);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(journal.lockKey());
+            decisions.delete(transaction, audit::add, opened.jobId(), List.of(), Channel.CLI, null);
+        }
+        return opened;
+    }
+
     private static List<Path> directories(Path root) {
         try (var paths = Files.walk(root)) {
             return paths.filter(Files::isDirectory).sorted(Comparator.reverseOrder()).toList();

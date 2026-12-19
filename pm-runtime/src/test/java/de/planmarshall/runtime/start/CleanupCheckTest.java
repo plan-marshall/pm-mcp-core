@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -546,6 +547,133 @@ class CleanupCheckTest {
                         "the item is the unenrolled project"),
                 () -> assertEquals(project, job.items().getFirst().ref().id(), "the item names the project"),
                 () -> assertEquals("Project " + project, job.items().getFirst().title(), "the title is the name"));
+    }
+
+    @Test
+    @DisplayName("an empty store forms no job and writes no report")
+    void emptyStoreFormsNoJob() {
+        var outcome = check(30, 30).run(project, NOW);
+
+        assertAll("the empty store",
+                () -> assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the check step is done"),
+                () -> assertTrue(jobs().isEmpty(), "no job is formed in an empty store"),
+                () -> assertTrue(reports.fold().reports().isEmpty(), "no report is written in an empty store"));
+    }
+
+    @Test
+    @DisplayName("a tombstoned, status-less or unreadable archive entry is never due")
+    void tombstonedAndUnreadableArchivesStayOut() {
+        var tombstoned = base.resolve("projects").resolve(project).resolve("archive").resolve("plan-old");
+        var statusless = base.resolve("projects").resolve(project).resolve("epics").resolve("epic-old");
+        var unreadable = base.resolve("projects").resolve(project).resolve("archive").resolve("plan-bad");
+        try {
+            Files.createDirectories(tombstoned);
+            Files.writeString(tombstoned.resolve("deleted.json"), "{}");
+            Files.createDirectories(statusless);
+            Files.createDirectories(unreadable.resolve("mcp"));
+            Files.writeString(unreadable.resolve("mcp").resolve("status.json"), "{bad");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+
+        check(30, 30).run(project, NOW);
+
+        assertTrue(jobs().isEmpty(), "none of the invalid archive entries is due");
+    }
+
+    @Test
+    @DisplayName("an unreadable, unsettled or log-less job record is skipped")
+    void unreadableUnsettledAndLoglessJobsAreSkipped() {
+        var store = JobRecordStore.ofProject(base, project);
+        var unreadableId = new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next());
+        var loglessId = new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next());
+        writeJobLog(loglessId, OLD);
+        try {
+            Files.delete(store.logPath(loglessId));
+            Files.writeString(store.recordPath(unreadableId), "{bad");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        var machine = JobRecordStore.ofMachine(base);
+        var machineBad = new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next());
+        writeMachineJobLog(machineBad, OLD);
+        try {
+            Files.delete(machine.logPath(machineBad));
+            Files.writeString(machine.recordPath(machineBad), "{bad");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+
+        check(30, 30).run(project, NOW);
+
+        assertTrue(jobs().isEmpty(), "no due job log is formed from invalid records");
+    }
+
+    @Test
+    @DisplayName("an unreadable report journal is a fault of the check")
+    void unreadableReportJournalIsAFault() {
+        try {
+            Files.createDirectories(reports.file().getParent());
+            Files.writeString(reports.file(), "{bad\n");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+
+        assertThrows(IllegalStateException.class, () -> check(30, 30).run(project, NOW),
+                "an unreadable report journal fails the check");
+    }
+
+    @Test
+    @DisplayName("absent settings report the compiled default duration source")
+    void defaultSettingsSource() {
+        var planId = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        writeArchivedPlan(planId, OLD, false);
+
+        new CleanupCheck(base, locks, audit::add, clock, reportSink).run(project, NOW);
+
+        var job = onlyJob();
+        assertAll("the default settings",
+                () -> assertEquals(30, job.items().getFirst().durationDays(), "the compiled default duration applies"),
+                () -> assertEquals(DurationSource.COMPILED_DEFAULT, job.items().getFirst().durationSource(),
+                        "the source is the compiled default"));
+    }
+
+    @Test
+    @DisplayName("unknown cleanup members are ignored while the known duration is read")
+    void unknownCleanupMembersAreIgnored() {
+        var planId = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        writeArchivedPlan(planId, OLD, false);
+        var machine = base.resolve("machine-config.json");
+        try {
+            Files.writeString(machine, "{\"format_version\":1,\"revision\":1,\"cleanup\":{"
+                    + "\"plans_after_days\":30,\"flag\":true,\"other\":false,\"nested\":{\"x\":1}}}");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+
+        new CleanupCheck(base, locks, audit::add, clock, reportSink).run(project, NOW);
+
+        var job = onlyJob();
+        assertAll("the configured duration",
+                () -> assertEquals(30, job.items().getFirst().durationDays(), "the configured duration is read"),
+                () -> assertEquals(DurationSource.MACHINE, job.items().getFirst().durationSource(),
+                        "the source is the machine configuration"));
+    }
+
+    @Test
+    @DisplayName("a configuration root that is no object fails the check")
+    void unreadableConfigurationRootFails() {
+        try {
+            Files.writeString(base.resolve("machine-config.json"), "[]");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+
+        assertThrows(IllegalStateException.class,
+                () -> new CleanupCheck(base, locks, audit::add, clock,
+                        (kind, from, subject, body, detail) -> null)
+                        .run(project, NOW),
+                "a non-object configuration root is refused");
     }
 
     @Test

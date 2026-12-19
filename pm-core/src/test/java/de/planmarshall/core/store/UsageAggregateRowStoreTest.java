@@ -11,12 +11,17 @@ package de.planmarshall.core.store;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -159,17 +164,182 @@ class UsageAggregateRowStoreTest {
     }
 
     private MetricsRow metricsRow(String role, String model, Instant recordedAt, long input, long output) {
-        var jobId = "l-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
-        var harness = "harness-" + CoreGenerators.lowerCaseWords(3, 6).next();
         var usage = new HarnessUsage(Measurement.measured(input), Measurement.measured(output),
                 Measurement.notApplicable(), Measurement.notApplicable(), Measurement.notApplicable(),
                 Measurement.measured(1), null, null);
+        return metricsRow(role, model, recordedAt, usage);
+    }
+
+    private MetricsRow metricsRow(String role, String model, Instant recordedAt, HarnessUsage usage) {
+        var jobId = "l-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+        var harness = "harness-" + CoreGenerators.lowerCaseWords(3, 6).next();
         return MetricsRow.builder().queueTaskId("qt-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next()))
                 .attempt(1).role(role).jobId(jobId).generationId(jobId).harness(harness).harnessVersion("1.0")
                 .model(model).effort("high").servedModels(ServedModels.unmeasured()).form(Form.FRESH)
                 .phase(MetricsRow.Phase.PHASE_5_EXECUTE).outcome(Outcome.SUBMITTED).causeClass(CauseClass.BENIGN)
                 .spendClass(SpendClass.SUBMITTED).population(Population.MODEL_JOB).usage(usage).durationMs(1000L)
                 .durationBasis(DurationBasis.PROCESS).recordedAt(recordedAt).build();
+    }
+
+    private static UsageAggregateRow.UsageAggregateRowBuilder baseBuilder(UsageAggregateRow row) {
+        return UsageAggregateRow.builder().formatVersion(row.formatVersion()).day(row.day())
+                .projectId(row.projectId()).model(row.model()).role(row.role()).calls(row.calls())
+                .tokensIn(row.tokensIn()).tokensOut(row.tokensOut()).totalTokens(row.totalTokens())
+                .tasks(row.tasks()).tasksUnmeasured(row.tasksUnmeasured()).totalIsFloor(row.totalIsFloor())
+                .planId(row.planId()).epicId(row.epicId()).addedAt(row.addedAt());
+    }
+
+    private static String json(UsageAggregateRow row) {
+        return new String(UsageAggregateRowCodec.write(row), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    @DisplayName("a row refuses a bad version, task relation, floor marker, label and count")
+    void rowRefusesInvalidValues() {
+        var valid = row("plan-" + CoreGenerators.lowerCaseWords(3, 8).next(), null);
+        var longModel = "m".repeat(UsageAggregateRow.MAX_MODEL_LENGTH + 1);
+        var longRole = "r".repeat(UsageAggregateRow.MAX_ROLE_LENGTH + 1);
+
+        assertAll("the row refusals",
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> baseBuilder(valid).formatVersion(2).build(), "another format version is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> baseBuilder(valid).tasks(1).tasksUnmeasured(2).totalIsFloor(true).build(),
+                        "unmeasured above tasks is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> baseBuilder(valid).tasksUnmeasured(1).totalIsFloor(false).build(),
+                        "a wrong floor marker is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> baseBuilder(valid).model("   ").build(), "a blank model is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> baseBuilder(valid).model(longModel).build(), "a model over 128 chars is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> baseBuilder(valid).role(longRole).build(), "a role over 64 chars is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> baseBuilder(valid).calls(-1).build(), "negative calls are refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> baseBuilder(valid).tokensIn(-1L).build(), "negative tokens_in is refused"));
+    }
+
+    @Test
+    @DisplayName("fromMetrics refuses a missing project or exactly one id and skips unlabelled or unmeasured rows")
+    void fromMetricsValidatesAndSkips() {
+        var planId = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        var role = CoreGenerators.lowerCaseWords(3, 8).next();
+        var model = CoreGenerators.lowerCaseWords(3, 8).next();
+        var day = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
+        var unlabelled = metricsRow(role, "   ", day, 10, 20);
+        var unmeasured = metricsRow(role, model, day,
+                new HarnessUsage(Measurement.measured(10), Measurement.measured(20),
+                        Measurement.notApplicable(), Measurement.notApplicable(),
+                        Measurement.unmeasured(),
+                        Measurement.measured(1), null, HarnessUsage.UnmeasuredReason.TERMINATED));
+        var rows = UsageAggregateRow.fromMetrics(List.of(unlabelled, unmeasured), project, planId, null, now);
+        var emptyMetrics = List.<MetricsRow>of();
+
+        assertAll("the aggregation edges",
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> UsageAggregateRow.fromMetrics(emptyMetrics, null, planId, null, now),
+                        "a missing project is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> UsageAggregateRow.fromMetrics(emptyMetrics, project, planId, "epic-1", now),
+                        "both ids are refused"),
+                () -> assertEquals(1, rows.size(), "only the labelled row is aggregated"),
+                () -> assertNull(rows.getFirst().totalTokens(), "the unmeasured total stays absent"),
+                () -> assertEquals(1, rows.getFirst().tasksUnmeasured(), "the unmeasured task count is kept"),
+                () -> assertTrue(rows.getFirst().totalIsFloor(), "an unmeasured total marks the floor"));
+    }
+
+    @Test
+    @DisplayName("the codec refuses malformed dates, tokens, unknown members, overflow and invalid rows")
+    void codecRefusesMalformedDocuments() {
+        var planId = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        var valid = baseBuilder(row(planId, null))
+                .day(LocalDate.ofEpochDay(Generators.longs(20_000, 21_000).next())).build();
+        var text = json(valid);
+        var file = base.resolve("usage-aggregate.jsonl");
+        var invalidDate = text.replace("\"day\":\"" + valid.day() + "\"", "\"day\":\"2026-13-40\"")
+                .getBytes(StandardCharsets.UTF_8);
+        var nonCanonicalDate = text.replace("\"day\":\"" + valid.day() + "\"", "\"day\":\"+" + valid.day() + "\"")
+                .getBytes(StandardCharsets.UTF_8);
+        var badTokenString = text.replace("\"tokens_in\":" + valid.tokensIn(), "\"tokens_in\":\"bad\"")
+                .getBytes(StandardCharsets.UTF_8);
+        var badTokenType = text.replace("\"tokens_out\":" + valid.tokensOut(), "\"tokens_out\":true")
+                .getBytes(StandardCharsets.UTF_8);
+        var unknownMember = text.replace("\"format_version\":1,", "\"format_version\":1,\"unknown\":1,")
+                .getBytes(StandardCharsets.UTF_8);
+        var overflowed = text.replace("\"format_version\":1", "\"format_version\":9999999999999")
+                .getBytes(StandardCharsets.UTF_8);
+        var brokenRow = text.replace("\"tasks\":2,\"tasks_unmeasured\":0,\"total_is_floor\":false",
+                "\"tasks\":1,\"tasks_unmeasured\":2,\"total_is_floor\":true").getBytes(StandardCharsets.UTF_8);
+
+        assertAll("the codec refusals",
+                () -> assertThrows(StoreRefusal.class, () -> UsageAggregateRowCodec.read(file, invalidDate),
+                        "an invalid date is refused"),
+                () -> assertThrows(StoreRefusal.class,
+                        () -> UsageAggregateRowCodec.read(file, nonCanonicalDate),
+                        "a non-canonical date is refused"),
+                () -> assertThrows(StoreRefusal.class,
+                        () -> UsageAggregateRowCodec.read(file, badTokenString),
+                        "a non-integer token string is refused"),
+                () -> assertThrows(StoreRefusal.class, () -> UsageAggregateRowCodec.read(file, badTokenType),
+                        "a boolean token value is refused"),
+                () -> assertThrows(StoreRefusal.class, () -> UsageAggregateRowCodec.read(file, unknownMember),
+                        "an undeclared member is refused"),
+                () -> assertThrows(StoreRefusal.class, () -> UsageAggregateRowCodec.read(file, overflowed),
+                        "an overflowed format version is refused"),
+                () -> assertThrows(StoreRefusal.class, () -> UsageAggregateRowCodec.read(file, brokenRow),
+                        "a row breaking its constructor is refused"));
+    }
+
+    @Test
+    @DisplayName("the store exposes its file and clock, appends one row, refuses an empty block and a bad line")
+    void storeEdgesAndRefusedLine() {
+        var planId = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        var single = new UsageAggregateRowStore(base);
+        var stored = row(planId, null);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(store.lockKey());
+            store.append(transaction, audit::add, stored);
+        }
+        var beforeCorruption = store.storedRows();
+        var emptyBlock = List.<UsageAggregateRow>of();
+        try {
+            Files.writeString(store.file(), "{bad\n");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+
+        assertAll("the store edges",
+                () -> assertTrue(single.file().endsWith(Path.of("state", "usage-aggregate.jsonl")),
+                        "the store names its journal file"),
+                () -> assertNotNull(single.clock(), "the default store carries a clock"),
+                () -> assertEquals(List.of(stored), beforeCorruption, "the single append stores the row"),
+                () -> assertThrows(IllegalArgumentException.class, () -> append(store, emptyBlock),
+                        "an empty block is refused"),
+                () -> assertThrows(StoreRefusal.class, single::storedRows, "a bad line is refused"));
+    }
+
+    private void append(UsageAggregateRowStore target, List<UsageAggregateRow> rows) {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(target.lockKey());
+            target.append(transaction, audit::add, rows);
+        }
+    }
+
+    @Test
+    @DisplayName("a usage aggregate store refuses a base whose state member is a regular file")
+    void storeRefusesUncreatableDirectory() {
+        var root = base.resolve("blocked");
+        try {
+            Files.createDirectories(root);
+            Files.writeString(root.resolve("state"), "not a directory");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+
+        assertThrows(UncheckedIOException.class, () -> new UsageAggregateRowStore(root),
+                "a state file in place of the directory is refused");
     }
 
     @Test
