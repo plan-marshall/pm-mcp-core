@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -404,7 +405,7 @@ class EpicWorktreeTest {
                 var update = repository.updateRef("refs/heads/" + defaultBranch);
                 update.setNewObjectId(mergeId);
                 update.setForceUpdate(true);
-                assertTrue(update.update() == RefUpdate.Result.FORCED, "the local branch points at the merge");
+                assertSame(update.update(), RefUpdate.Result.FORCED, "the local branch points at the merge");
             }
 
             var found = EpicWorktree.unpushedPort(git, defaultBranch).unpushedPaths(repo);

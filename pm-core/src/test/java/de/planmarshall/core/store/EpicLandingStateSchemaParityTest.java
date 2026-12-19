@@ -188,16 +188,16 @@ class EpicLandingStateSchemaParityTest {
 
         assertAll("the canonical instants",
                 () -> assertEquals(millis, EpicLandingStateCodec.read(FILE,
-                        EpicLandingStateCodec.write(stateAt(millis))).updatedAt(),
+                                EpicLandingStateCodec.write(stateAt(millis))).updatedAt(),
                         "the millisecond instant round-trips"),
                 () -> assertEquals(nanos, EpicLandingStateCodec.read(FILE,
-                        EpicLandingStateCodec.write(stateAt(nanos))).updatedAt(),
+                                EpicLandingStateCodec.write(stateAt(nanos))).updatedAt(),
                         "the nanosecond instant round-trips"),
                 () -> assertEquals(List.of(), SchemaValidation.validate(validator,
-                        new String(EpicLandingStateCodec.write(stateAt(millis)), UTF_8)),
+                                new String(EpicLandingStateCodec.write(stateAt(millis)), UTF_8)),
                         "the millisecond instant validates"),
                 () -> assertEquals(List.of(), SchemaValidation.validate(validator,
-                        new String(EpicLandingStateCodec.write(stateAt(nanos)), UTF_8)),
+                                new String(EpicLandingStateCodec.write(stateAt(nanos)), UTF_8)),
                         "the nanosecond instant validates"));
     }
 
