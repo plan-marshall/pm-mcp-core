@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -47,7 +48,7 @@ class FindingRegistryTest {
     }
 
     private static FixtureResponder responder(FindingSourceKey key) {
-        return new FixtureResponder(key, new ArrayList<>());
+        return new FixtureResponder(key, new ArrayList<>(), FindingsContractTest.transmission());
     }
 
     @Nested
@@ -109,6 +110,27 @@ class FindingRegistryTest {
                             .map(FindingSourceKey::of)
                             .allMatch(key -> registry.source(key).isEmpty() && registry.responder(key).isEmpty()),
                     "empty registry answers empty for all source kinds");
+        }
+
+        @Test
+        @DisplayName("a responder reached through the registry returns its transmission unchanged")
+        void responderTransmissionRoundTrip() {
+            var transmission = new Transmission(TransmitOutcome.NOT_SENT, TransmitReason.PROVIDER_REJECTED);
+            var answered = new ArrayList<String>();
+            var analysisResponder = new FixtureResponder(ANALYSIS, answered, transmission);
+            var registry = new FindingRegistry(List.of(), List.of(analysisResponder));
+            var finding = FindingsContractTest.finding("F-" + Generators.integers(1, 9_999).next(),
+                    Generators.letterStrings(3, 12).next());
+
+            var registered = registry.responder(ANALYSIS);
+            var result = registered.orElseThrow(() -> new AssertionError("responder not registered"))
+                    .respond(finding, Disposition.SUPPRESS, Generators.letterStrings(3, 20).next());
+
+            assertAll("the registry round trip",
+                    () -> assertEquals(Optional.of(analysisResponder), registered,
+                            "the responder is found under its analysis key"),
+                    () -> assertEquals(transmission, result, "the registry returns the responder's transmission"),
+                    () -> assertEquals(1, answered.size(), "the responder was asked exactly once"));
         }
 
         @Test

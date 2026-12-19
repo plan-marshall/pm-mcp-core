@@ -66,13 +66,22 @@ class FindingsContractTest {
         }
     }
 
-    /** A responder that records every answer it is asked to give. */
-    record FixtureResponder(FindingSourceKey key, List<String> answered) implements FindingResponder {
+    /** A responder that records every answer it is asked to give and returns the configured transmission. */
+    record FixtureResponder(FindingSourceKey key, List<String> answered, Transmission transmission)
+            implements FindingResponder {
 
         @Override
-        public void respond(Finding finding, Disposition disposition, String reason) {
+        public Transmission respond(Finding finding, Disposition disposition, String reason) {
             answered.add(finding.findingId() + " " + disposition + " " + reason);
+            return transmission;
         }
+    }
+
+    static Transmission transmission() {
+        var outcome = Generators.enumValues(TransmitOutcome.class).next();
+        return new Transmission(outcome,
+                outcome == TransmitOutcome.SENT || outcome == TransmitOutcome.PENDING ? null
+                        : Generators.enumValues(TransmitReason.class).next());
     }
 
     @Test
@@ -106,16 +115,18 @@ class FindingsContractTest {
     @DisplayName("a responder receives the finding, its disposition and the reason")
     void responder() {
         var answered = new ArrayList<String>();
-        FindingResponder responder = new FixtureResponder(KEY, answered);
+        var transmission = transmission();
+        FindingResponder responder = new FixtureResponder(KEY, answered, transmission);
         var id = "F-" + Generators.integers(1, 9_999).next();
         var summary = Generators.letterStrings(3, 12).next();
         var reason = Generators.letterStrings(3, 20).next();
 
-        responder.respond(finding(id, summary), Disposition.SUPPRESS, reason);
+        var result = responder.respond(finding(id, summary), Disposition.SUPPRESS, reason);
 
         assertAll(
                 () -> assertEquals(KEY, responder.key(), "responder answers its own key"),
                 () -> assertEquals(List.of(id + " SUPPRESS " + reason), answered,
-                        "responder records the finding, disposition, reason"));
+                        "responder records the finding, disposition, reason"),
+                () -> assertEquals(transmission, result, "responder returns its transmission unchanged"));
     }
 }
