@@ -27,8 +27,10 @@ Metrics]).
   `UsageRows` port of `core.spi`.
 * `MetricsSnapshot` — every figure of the catalogue at one instant; `MetricsChanges` — the figures that changed, at most
   once per `MetricsEventInterval` of `core.config` (one second).
-* `MachineStoreSize` — the port of the `runtime.disk.machine_store` figure, implemented by the periodic sweep of the
-  cleanup (PLAN-CL-29); until it lands the figure is `unavailable`.
+* `MachineStoreSize` — the port of the `runtime.disk.machine_store` figure, implemented by `DiskUse` of `runtime.start`;
+  `measure()` walks the machine store and records the size with its instant and `last()` answers that last measurement
+  without walking again. The periodic sweep calls `measure()` on every pass (PLAN-CL-31), and the operator's
+  `sweep --apply` measures the store as well; a store that cannot be read reads `unavailable`, never `0`.
 
 **No production owner calls any of this yet.** The runtime's start sequence, its job runner, its supervisor, its queue and
 the transport are the specification's owners, and none of them is wired to `MetricsRecorder`, `ModelWindows` or
@@ -145,8 +147,9 @@ the instances a previous fill recorded unavailable before it sets them.
 * *A restore is idempotent and an empty store is zero*: `restore()` adds only the difference between the stores' rows
   and the registry's measured count and sets every reason to a measured zero when the stores are empty.
 * *A gauge without a source stays unavailable*: `restoreGauges()` reads only the plans' stored task rows and the
-  machine's usage aggregate; the held and paused states of a scope and `runtime.disk.machine_store` stay
-  `unavailable` until their owners implement a durable source.
+  machine's usage aggregate; the held and paused states of a scope stay `unavailable` until their owners implement a
+  durable source; `runtime.disk.machine_store` is measured on every periodic sweep pass and by `sweep --apply` through
+  `MachineStoreSize` (PLAN-CL-31).
 * *No production owner records yet*: every figure reads `unavailable` until the runtime's start sequence, its owners and
   the assembly call the recording API; the landing message lists the figures without a recording call as not built.
 

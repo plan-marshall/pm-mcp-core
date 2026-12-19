@@ -62,6 +62,9 @@ import org.junit.jupiter.api.io.TempDir;
  * <li>{@code de/planmarshall/core/store/change-ledger-record.schema.json}: adds {@code baseline_debt_only} to the closed
  * proof-source enumeration in place under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc} and PLAN-AR-19.</li>
+ * <li>{@code de/planmarshall/core/store/report-event.schema.json}: clarifies the {@code created_at} description as the
+ * sink-call instant in place under {@code format_version: 1} — decided by ADR
+ * {@code pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc} and PLAN-CL-31.</li>
  * <li>{@code de/planmarshall/core/findings/finding-record.schema.json}: ties {@code finding_type} to {@code source} and
  * adds {@code security.reproduced_test}, in place under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-findings/009-the-finding-type-member-and-the-in-place-version-1-rollback.adoc} and
@@ -167,6 +170,8 @@ class ConfigFileKindPinTest {
     }
 
     private static void pinStore(Map<String, Pin> pins) {
+        pins.put("de/planmarshall/core/store/archive-tombstone.schema.json",
+                p("dbfe131db76b3c6de616f774405e2d0a194f3c90e257adfb543aa41f2a571ae3"));
         pins.put("de/planmarshall/core/store/audit-head.schema.json",
                 p("4db029b3e168214c78f522d7944cc88a6e74571b1640f630da15c4a7c7fab6b9"));
         pins.put("de/planmarshall/core/store/audit-index-entry.schema.json",
@@ -269,7 +274,8 @@ class ConfigFileKindPinTest {
                 n("a replan record is a type plus codec, not a versioned file kind",
                         "5de8df9a54a1e4cbb8356f4f51ccbabc5ba1439256211e715aae5292abbce591"));
         pins.put("de/planmarshall/core/store/report-event.schema.json",
-                p("597ff99bf663e08653b6816b2b6be3e8fdebb2336ef413814f989cc5a2dd4490"));
+                a("pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc",
+                        "1925b84f408c3551793ddafda929d679d8bb56e5dd29a3a062d19075c65bd4af"));
         pins.put("de/planmarshall/core/store/review-draft.schema.json",
                 a("pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc",
                         "5913c40da5c72c8dc5f3215de52702340f381af3689fb294f572cd8e2e0f5300"));
@@ -283,6 +289,8 @@ class ConfigFileKindPinTest {
                 p("f2dc1434a3690db710b5188a866c48638597baeac06dbe8e93b59186c066b7bb"));
         pins.put("de/planmarshall/core/store/task-record.schema.json",
                 p("1b0f59b838f3d6f18f605428969ba2d0d41b3c7c3423661826baf0ed8cc2f529"));
+        pins.put("de/planmarshall/core/store/usage-aggregate.schema.json",
+                p("26316435549d186abbf9d840edd6b0382a049fba66263103745b2b17b4e94f3d"));
         pins.put("de/planmarshall/core/store/waiver-request.schema.json",
                 n("a waiver request is a type plus codec, not a versioned file kind",
                         "8fba9fd385fc57c3357441941a9954ff8c91b7aa874b51a3dfb38b33e5bcb277"));

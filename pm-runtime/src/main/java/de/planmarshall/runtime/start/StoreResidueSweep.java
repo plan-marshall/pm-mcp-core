@@ -639,8 +639,11 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             try (var lock = lockManager.openTransaction()) {
                 lock.acquire(store.lockKey(candidate.job().scope()));
                 var skippedBefore = skipped.size();
+                // A candidate of the selection whose evidence changed before its turn is counted as kept: evidence
+                // changed; the reasons of the re-judge are not repeated here.
+                var rejudged = new ArrayList<String>();
                 var current = readJob(store, jobId, skipped)
-                        .flatMap(job -> jobCandidate(store, job, cutoff, skipped));
+                        .flatMap(job -> jobCandidate(store, job, cutoff, rejudged));
                 if (current.isEmpty()) {
                     if (skipped.size() == skippedBefore) {
                         skipped.add(jobId.value() + " (kept: evidence changed)");

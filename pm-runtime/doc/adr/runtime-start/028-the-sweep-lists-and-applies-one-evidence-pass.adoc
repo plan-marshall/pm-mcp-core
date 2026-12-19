@@ -29,9 +29,10 @@ through the same selection; `FilesystemResidueSweep` builds the candidates and t
 treating an unreadable job-record store as skipped evidence so it does not discard removals selected from other stores.
 `SweepRun` lists by asking those steps and applies by running the same steps; it calls the `QuietWindowRetirement` port
 once on `--apply` and never on a listing, and it measures the machine store through the `MachineStoreSize` port on
-`--apply`, recording the size with the instant it was measured. The port's `last()` answers that last measurement
-without walking the store again; `DiskUse` measures `0` only for an absent store and answers `unavailable` for an
-unreadable parent or a symlinked machine directory.
+`--apply`, recording the size with the instant it was measured. The periodic pass (`PeriodicSweep`) calls the same
+port's `measure()` once on every pass. The port's `last()` answers that last measurement without walking the store
+again; `DiskUse` measures `0` only for an absent store and answers `unavailable` for an unreadable parent or a symlinked
+machine directory.
 
 The removal selects again from current evidence: a `StoreResidueSweep` candidate whose evidence changed between the
 listing and the removal is re-judged by the shared selection and counted in the run's report as kept; a
@@ -50,10 +51,11 @@ listing is a measurement of what the pass would do, not a reservation.
 
 * Every residue step has one selection used twice, so a new kind is added once; `SweepRun.list` includes the
   pending-entry step now that it implements `ResidueLister`.
-* The listing can be stale by the time `--apply` runs; the re-judgement under the store's lock is the guard, and the
-  kept candidate is counted in the run's report. `SweepRunTest` fills the stores and the filesystem, including a job
-  record whose private directory exists and a pending-entry directory, and pins that `--apply` removes exactly the ids
-  the listing names.
+* The listing can be stale by the time `--apply` runs; the re-judgement under the store's lock is the guard, and a
+  `StoreResidueSweep` candidate kept by the re-judgement is counted in the run's report as `(kept: evidence changed)`,
+  while a changed pending-entry or filesystem candidate is dropped silently as stated above. `SweepRunTest` fills the
+  stores and the filesystem, including a job record whose private directory exists and a pending-entry directory, and
+  pins that `--apply` removes exactly the ids the listing names.
 
 == Source
 

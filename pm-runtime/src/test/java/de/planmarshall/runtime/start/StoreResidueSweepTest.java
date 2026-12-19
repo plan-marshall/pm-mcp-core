@@ -12,6 +12,7 @@ package de.planmarshall.runtime.start;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -721,6 +722,68 @@ class StoreResidueSweepTest {
                             .filter(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED.equals(event.event())
                                     && job.jobId().value().equals(event.details().get(AuditEvent.DETAIL_ID)))
                             .count(), "exactly one removal record names the job"));
+        }
+
+        @Test
+        @DisplayName("a candidate whose evidence changed between listing and run is kept and counted")
+        void changedEvidenceKeptAndCounted() throws Exception {
+            var queue = QueueStore.ofProject(base, projectId, locks);
+            Files.createDirectories(queue.directory());
+            var firstId = RuntimeGenerators.queueTaskIds().next();
+            var secondId = RuntimeGenerators.queueTaskIds().next();
+            while (secondId.equals(firstId)) {
+                secondId = RuntimeGenerators.queueTaskIds().next();
+            }
+            var sentinelId = firstId.compareTo(secondId) < 0 ? firstId : secondId;
+            var targetId = sentinelId.equals(firstId) ? secondId : firstId;
+            queue.create(queueTask(sentinelId, Instant.parse(old())));
+            queue.create(queueTask(targetId, Instant.parse(old())));
+            var store = JobRecordStore.ofProject(base, projectId);
+            var job = job(jobId(), new JobRecord.Scope(JobRecord.Scope.Type.WORKSPACE, null), Instant.parse(old()));
+            writeJob(store, job);
+            var jobDirectory = base.resolve("run/jobs").resolve(job.jobId().value());
+            var changed = new boolean[1];
+            AuditSink sink = createMock(AuditSink.class);
+            sink.append(anyObject(AuditEvent.class));
+            expectLastCall().andAnswer(() -> {
+                var event = (AuditEvent) getCurrentArguments()[0];
+                events.add(event);
+                if (!changed[0] && AuditEvent.TECHNICAL_RESIDUE_REMOVED.equals(event.event())
+                        && sentinelId.equals(event.details().get(AuditEvent.DETAIL_ID))) {
+                    changed[0] = true;
+                    queue.updateAll(records -> records.stream().map(task -> task.queueTaskId().equals(targetId)
+                            ? task.toBuilder().status(QueueTaskRecord.Status.QUEUED).outcome(null)
+                            .closedAt(null).build()
+                            : task).toList());
+                    try {
+                        Files.createDirectories(jobDirectory);
+                    } catch (IOException e) {
+                        throw new UncheckedIOException("the job-private directory cannot be created", e);
+                    }
+                }
+                return null;
+            }).anyTimes();
+            replay(sink);
+            var step = new StoreResidueSweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS, base, locks, sink,
+                    Clock.fixed(NOW, ZoneOffset.UTC), retention);
+
+            var listed = step.list(projectId, NOW);
+            var outcome = assertInstanceOf(RecoveryStep.Outcome.Done.class, step.run(projectId, NOW),
+                    "the step should be done");
+
+            assertAll("the changed evidence",
+                    () -> assertTrue(listed.stream().anyMatch(candidate -> targetId.equals(candidate.id())),
+                            "the queue task is listed before the change"),
+                    () -> assertTrue(listed.stream().anyMatch(candidate -> job.jobId().value().equals(candidate.id())),
+                            "the job record is listed before the change"),
+                    () -> assertTrue(queue.read(sentinelId).isEmpty(), "the unchanged sentinel is removed"),
+                    () -> assertTrue(queue.read(targetId).isPresent(), "the reopened queue task survives"),
+                    () -> assertTrue(Files.exists(store.recordPath(job.jobId())), "the job record survives its directory"),
+                    () -> assertTrue(Files.exists(jobDirectory), "the job-private directory remains"),
+                    () -> assertTrue(outcome.report().contains(targetId + " (kept: evidence changed)"),
+                            "the report counts the reopened queue task as kept"),
+                    () -> assertTrue(outcome.report().contains(job.jobId().value() + " (kept: evidence changed)"),
+                            "the report counts the job record as kept"));
         }
 
         @Test
