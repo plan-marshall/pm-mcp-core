@@ -126,20 +126,30 @@ public class UnitNames {
             return false;
         }
         for (var segment : name.split("\\.", -1)) {
-            if (segment.isEmpty() || segment.length() > MAX_SEGMENT_LENGTH) {
+            if (!isStateIdSegment(segment)) {
                 return false;
-            }
-            if (segment.charAt(0) < 'a' || segment.charAt(0) > 'z') {
-                return false;
-            }
-            for (var index = 1; index < segment.length(); index++) {
-                var ch = segment.charAt(index);
-                if (!(ch >= 'a' && ch <= 'z' || ch >= '0' && ch <= '9' || ch == '_' || ch == '-')) {
-                    return false;
-                }
             }
         }
         return true;
+    }
+
+    private static boolean isStateIdSegment(String segment) {
+        if (segment.isEmpty() || segment.length() > MAX_SEGMENT_LENGTH) {
+            return false;
+        }
+        if (segment.charAt(0) < 'a' || segment.charAt(0) > 'z') {
+            return false;
+        }
+        for (var index = 1; index < segment.length(); index++) {
+            if (!isStateIdPart(segment.charAt(index))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isStateIdPart(int ch) {
+        return ch >= 'a' && ch <= 'z' || ch >= '0' && ch <= '9' || ch == '_' || ch == '-';
     }
 
     /**
@@ -219,10 +229,9 @@ public class UnitNames {
             Path projectRoot, Collection<String> compiledRecipeKeys) {
         Objects.requireNonNull(text, "text");
         var confined = confine(level, kind, name, machineBase, projectRoot, compiledRecipeKeys);
-        if (!(confined instanceof Accepted accepted)) {
+        if (!(confined instanceof Accepted(var file))) {
             return confined;
         }
-        var file = accepted.file();
         try {
             var parent = file.getParent();
             if (parent != null) {
@@ -251,10 +260,9 @@ public class UnitNames {
     public static Outcome remove(UnitResolver.Level level, Kind kind, String name, Path machineBase, Path projectRoot,
             Collection<String> compiledRecipeKeys) {
         var confined = confine(level, kind, name, machineBase, projectRoot, compiledRecipeKeys);
-        if (!(confined instanceof Accepted accepted)) {
+        if (!(confined instanceof Accepted(var file))) {
             return confined;
         }
-        var file = accepted.file();
         try {
             Files.deleteIfExists(file);
             return confined;
