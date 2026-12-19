@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -179,12 +180,12 @@ public final class BuildSystemRecords {
 
     /** @return the enabled build system ids, in the catalogue's order */
     public Set<String> ids() {
-        var ids = new java.util.LinkedHashSet<String>();
+        var ids = new LinkedHashSet<String>();
         for (var record : records.values()) {
             if (record.enabled()) {
                 ids.add(record.buildSystemId());
             }
         }
-        return java.util.Collections.unmodifiableSet(ids);
+        return Collections.unmodifiableSet(ids);
     }
 }

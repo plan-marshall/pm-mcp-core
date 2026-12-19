@@ -34,7 +34,6 @@ import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
 import de.planmarshall.core.buildsystem.BuildSystemRecords;
 import de.planmarshall.core.discovery.DiscoveryParsers;
-import de.planmarshall.core.profile.JsonNode;
 
 /**
  * {@link DomainDescriptorValidator} keeps parity with the descriptor schema (Domain Extensions § Declarative Domain
@@ -186,11 +185,11 @@ class DomainDescriptorSchemaParityTest {
                 () -> assertEquals(expectedBuildSystems, new TreeSet<>(DomainDescriptorValidator.BUILD_SYSTEMS),
                         "The build-system set is the catalogue plus file-tree systems"),
                 () -> assertEquals(expectedResolvers, new TreeSet<>(DomainDescriptorValidator.EDGE_RESOLVERS),
-                        "The resolver set is the discovery registry plus compiled extras"),
+                        "The resolver set is discovery plus compiled extras"),
                 () -> assertEquals(expectedBuildSystems, new TreeSet<>(registry.buildSystems()),
-                        "The handed build-system registry is the catalogue only"),
+                        "The handed build-system registry is the closed set"),
                 () -> assertEquals(expectedResolvers, new TreeSet<>(registry.edgeResolvers()),
-                        "The handed resolver registry is the discovery registry only"));
+                        "The handed resolver registry is the closed set"));
     }
 
     private static List<String> skillUris(String document) {

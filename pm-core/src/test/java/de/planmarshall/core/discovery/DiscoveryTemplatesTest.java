@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -92,7 +93,7 @@ class DiscoveryTemplatesTest {
             var disabled = SchemaResource.text("buildsystem/build-system.json")
                     .replace("\"enabled\": true", "\"enabled\": false");
             var catalogue = "{\"format_version\":1,\"records\":[" + disabled + "],\"retired\":[]}";
-            var records = BuildSystemRecords.parse(catalogue.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+            var records = BuildSystemRecords.parse(catalogue.getBytes(StandardCharsets.UTF_8),
                     "build-systems.json", BuildSystemRecords.compiledRegistries());
 
             assertFalse(DiscoveryTemplates.compiledDefault(records, MAVEN).isPresent(),

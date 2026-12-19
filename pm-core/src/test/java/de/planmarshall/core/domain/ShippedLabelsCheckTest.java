@@ -176,7 +176,7 @@ class ShippedLabelsCheckTest {
         var violations = check(directory);
 
         assertTrue(violations.stream().anyMatch(violation -> ShippedLabelsCheck.RULE_TECHNOLOGY_ECOSYSTEM
-                        .equals(violation.rule()) && violation.descriptor().equals("clean.json")
+                        .equals(violation.rule()) && "clean.json".equals(violation.descriptor())
                         && violation.detail().contains("narrower")),
                 "The skill technology outside the descriptor is reported: " + violations);
     }
@@ -232,8 +232,8 @@ class ShippedLabelsCheckTest {
         var withRegistries = check(directory);
 
         assertAll(
-                () -> assertTrue(withoutRegistries.stream().anyMatch(violation -> violation.descriptor()
-                        .equals("clean.json") && violation.detail().contains("unknown implementation")),
+                () -> assertTrue(withoutRegistries.stream().anyMatch(violation -> "clean.json"
+                                .equals(violation.descriptor()) && violation.detail().contains("unknown implementation")),
                         "An absent skill registry reports the unknown skill: " + withoutRegistries),
                 () -> assertTrue(withRegistries.isEmpty(),
                         "The caller's registries validate the descriptor: " + withRegistries));

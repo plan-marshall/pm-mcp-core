@@ -27,13 +27,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import de.planmarshall.core.config.ConfigValueDomain;
-import de.planmarshall.core.config.EffectiveConfigKeys;
-
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
 import de.planmarshall.core.buildsystem.BuildSystemRecordRefusal.Outcome;
 import de.planmarshall.core.buildsystem.BuildSystemRecordValidator.Registries;
+import de.planmarshall.core.config.ConfigValueDomain;
+import de.planmarshall.core.config.EffectiveConfigKeys;
 import de.planmarshall.core.domain.BuildClass;
 import de.planmarshall.core.domain.BuildMapRole;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
@@ -158,7 +157,7 @@ class BuildSystemRecordValidatorTest {
             var list = (ConfigValueDomain.ListOf) key.domain();
             var verbs = Set.copyOf(((ConfigValueDomain.Enumeration) list.element()).values());
 
-            assertEquals(verbs, BuildSystemRecordValidator.CANONICAL_VERBS,
+            assertEquals(BuildSystemRecordValidator.CANONICAL_VERBS, verbs,
                     "The canonical verbs are the configuration's build verbs");
         }
     }
