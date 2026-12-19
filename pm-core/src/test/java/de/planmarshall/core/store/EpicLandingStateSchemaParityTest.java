@@ -178,6 +178,18 @@ class EpicLandingStateSchemaParityTest {
                         "\"updated_at\":\"2026-12-18T12:00:00.000Z\"")),
                 () -> assertBothRefuse(document.replace("\"updated_at\":\"" + AT + "\"",
                         "\"updated_at\":\"2026-12-18T12:00:00.123000Z\"")),
+                () -> assertBothRefuse(document.replace("\"updated_at\":\"" + AT + "\"",
+                        "\"updated_at\":\"2026-12-18T24:00:00Z\"")),
+                () -> assertBothRefuse(document.replace("\"updated_at\":\"" + AT + "\"",
+                        "\"updated_at\":\"2026-12-18T12:60:00Z\"")),
+                () -> assertBothRefuse(document.replace("\"updated_at\":\"" + AT + "\"",
+                        "\"updated_at\":\"2026-13-01T00:00:00Z\"")),
+                () -> assertBothRefuse(document.replace("\"updated_at\":\"" + AT + "\"",
+                        "\"updated_at\":\"2026-12-32T00:00:00Z\"")),
+                () -> assertBothRefuse(document.replace("\"updated_at\":\"" + AT + "\"",
+                        "\"updated_at\":\"+2026-12-18T12:00:00Z\"")),
+                () -> assertBothRefuse(document.replace("\"updated_at\":\"" + AT + "\"",
+                        "\"updated_at\":\"+10000000000-12-18T12:00:00Z\"")),
                 () -> assertBothRefuse(document.replace("\"format_version\":1", "\"format_version\":2")));
     }
 

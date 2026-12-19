@@ -28,6 +28,6 @@
       "description": "The open pull request of the epic branch, or null when none is known."
     },
     "retried": { "type": "boolean", "description": "Whether the operator asked a retry for this head; a failed landing blocks the same head until a new head or this retry." },
-    "updated_at": { "type": "string", "format": "date-time", "pattern": "^[-+]?\\d{4,10}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.(?!000)\\d{3}|\\.\\d{3}(?!000)\\d{3}|\\.\\d{6}(?!000)\\d{3})?Z$", "description": "When the state was last written, in the canonical UTC instant spelling." }
+    "updated_at": { "type": "string", "format": "date-time", "pattern": "^(?:\\d{4}|\\+(?:[1-9]\\d{4,8}|1000000000)|-(?!0000)\\d{4}|-(?:[1-9]\\d{4,8}|1000000000))-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.(?!000)\\d{3}|\\.\\d{3}(?!000)\\d{3}|\\.\\d{6}(?!000)\\d{3})?Z$", "description": "When the state was last written, in the canonical UTC instant spelling." }
   }
 }

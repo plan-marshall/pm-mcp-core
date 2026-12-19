@@ -129,9 +129,20 @@ public final class EpicWorktree {
             return new EnsureOutcome(EnsureState.REUSED, path);
         }
         if (existing.isPresent()) {
-            var removed = git.worktreeRemove(projectRoot, path);
-            if (!removed.isOk()) {
-                throw new IllegalStateException("The stale epic worktree cannot be cleared: " + removed.outcome());
+            var refreshed = git.worktreeList(projectRoot);
+            if (!refreshed.isOk()) {
+                throw new IllegalStateException("The worktrees cannot be listed: " + refreshed.outcome());
+            }
+            var current = refreshed.value().stream().filter(worktree -> samePath(worktree.path(), path)).findFirst();
+            if (current.isPresent() && !current.get().prunable() && Files.exists(path)) {
+                throw new IllegalStateException("The epic worktree was restored while clearing a stale entry: " + path);
+            }
+            if (current.isPresent()) {
+                var removed = git.worktreeRemove(projectRoot, path);
+                if (!removed.isOk()) {
+                    throw new IllegalStateException(
+                            "The stale epic worktree cannot be cleared: " + removed.outcome());
+                }
             }
         }
         var branchRef = REFS_HEADS + BRANCH;
