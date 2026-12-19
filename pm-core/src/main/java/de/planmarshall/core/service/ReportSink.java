@@ -43,14 +43,21 @@ import de.planmarshall.core.store.ReportKind;
 public interface ReportSink {
 
     /**
+     * Hands one report over. The journal writes the complete event into its intent beside the journal before it appends
+     * the report: a stop between that intent write and the append leaves the report owed in the intent, and the next
+     * append or a start hook calling {@code ReportJournal.recoverOwed} writes it once. A stop before this call is not
+     * covered here (the caller-side durable record and the start hook are owed outside to {@code plan-marshall-mcp}).
+     * A caller that calls again after a failed append gets a second report: the retry first recovers the intent's
+     * report under its id and then appends its own new report.
+     *
      * @param kind        the kind of the report
      * @param from        where the report came from
      * @param subjectArgs the arguments of the subject text, by name
      * @param bodyArgs    the arguments of the body text, by name
      * @param detail      the local-API path of the record the report is about; {@code null} where there is none
      * @return the report as the journal wrote it, with its identity and both instants
-     * @throws UncheckedIOException if the report cannot be written; the caller keeps its own intent then and hands the
-     *                              report over again later
+     * @throws UncheckedIOException if the report cannot be written; the journal's intent stays owed and the next
+     *                              append writes it under its id, while a retry appends a second report of its own
      */
     ReportEvent report(ReportKind kind, ReportFrom from, Map<String, String> subjectArgs,
             Map<String, String> bodyArgs, @Nullable String detail);

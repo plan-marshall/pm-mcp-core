@@ -49,7 +49,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * The report journal (PM-WF-21, Store Schemas § Report Journal): the fold of the three events, the identity above the
  * highest id the journal has ever carried — including the {@code last_report_id} of a {@code deleted} event — one
  * append path that repairs a torn tail, the ids two concurrent appends allocate, and the report a stopped writer leaves
- * owed in the intent beside the journal and the next start writes once.
+ * owed in the intent beside the journal, which the next recovery writes once.
  */
 @EnableGeneratorController
 @SuppressWarnings("java:S5778")
@@ -274,8 +274,8 @@ class ReportJournalTest {
     @DisplayName("Owed report")
     class Owed {
         @Test
-        @DisplayName("a report a stopped writer left owed is written once at the next start")
-        void owedReportIsWrittenOnceAtTheNextStart() {
+        @DisplayName("a report a stopped writer left owed is written once by the next recovery")
+        void owedReportIsWrittenOnceByTheNextRecovery() {
             var owed = owedReport();
             var intent = ReportIntentFile.beside(journal.file(), journal.lockKey()).file();
             writeIntent(intent, owed);
@@ -290,7 +290,7 @@ class ReportJournalTest {
             }
 
             assertAll("the owed report",
-                    () -> assertEquals(1, recovered.size(), "the next start writes the owed report"),
+                    () -> assertEquals(1, recovered.size(), "the recovery writes the owed report once"),
                     () -> assertEquals(owed.reportId(), recovered.getFirst().reportId(),
                             "the recovered report keeps its identity"),
                     () -> assertEquals(AT, recovered.getFirst().createdAt(),

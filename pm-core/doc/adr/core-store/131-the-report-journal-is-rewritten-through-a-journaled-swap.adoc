@@ -27,8 +27,8 @@ rename, forces the directory and removes the marker. An unread report is never r
 
 `ReportJournal.recoverRewrite` runs under the same leaf lock: a marker with the new file completes the rename and removes
 the marker; a marker whose new file is gone only removes the marker; a new file without a marker is an incomplete write
-and is discarded. `append`, `markRead` and `removeRead` run the recovery first, and the runtime's start hook calls it on
-its own.
+and is discarded. `append`, `markRead` and `removeRead` run the recovery first; the start hook that calls `recoverRewrite`
+and `recoverOwed` is owed outside to `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`).
 
 == Alternatives Considered
 
@@ -43,8 +43,8 @@ its own.
 
 * The journal stays one file; its only rewrite is the journaled swap of the cleanup, and the new file and marker are
   beside it in `state/` while a rewrite runs.
-* A stop at any step of the rewrite leaves the old journal or the new one, never a partial file, and the next start
-  completes or rolls it back with no report lost and no id reused.
+* A stop at any step of the rewrite leaves the old journal or the new one, never a partial file, and the next recovery
+  (by the start hook or the next report-journal act) completes or rolls it back with no report lost and no id reused.
 * `ReportJournalRewriteTest` pins the removal, the id after `last_report_id`, the three crash states and the waiting
   append.
 

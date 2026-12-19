@@ -897,7 +897,8 @@ the journal by one atomic rename, forces the directory and removes the marker. A
 requested id that is absent or still unread is skipped, and no rewrite happens when nothing remains to remove.
 `ReportJournal.recoverRewrite` completes a marked rewrite whose new file is still there, removes a marker whose new
 file has already been moved into place, and discards a new file that has no marker; `append`, `markRead` and
-`removeRead` run it first, and the assembly's start hook calls it on its own.
+`removeRead` run it first, and the start hook that also calls `recoverOwed` is owed outside to `plan-marshall-mcp`
+(`doc/plans/owed-outside.adoc`).
 
 === Invariants
 
@@ -956,7 +957,7 @@ subject keys, the detail kinds), `ReportJournalTest` (the fold, the reload, the 
 concurrent appends, a torn tail, the owed report and its idempotence, the read acts, the unknown report's own refusal),
 `ReportJournalRewriteTest` (the removal of read reports, the id after `last_report_id`, the three crash states of the
 rewrite and the waiting append) and `HoldReleasedReportTest` (the one source, its origin, the clock of `created_at`,
-the argument maps and the owed report written once at the next start).
+the argument maps and the owed report written once by the next report act).
 
 [#_the_cleanup_journal]
 == The Cleanup Journal

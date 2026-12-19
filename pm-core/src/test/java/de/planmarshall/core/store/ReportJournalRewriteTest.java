@@ -45,8 +45,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 /**
  * The cleanup's journaled rewrite of read reports (Store Schemas § Report Journal): read reports are removed and unread
  * ones stay with their ids, the id after the rewrite follows the {@code deleted} event's {@code last_report_id}, a stop
- * at each step of the rewrite leaves a journal that the next start completes or rolls back with no report lost, and a
- * concurrent append waits on the journal's lock.
+ * at each step of the rewrite leaves a journal that the next recovery completes or rolls back with no report lost, and
+ * a concurrent append waits on the journal's lock.
  */
 @EnableGeneratorController
 @DisplayName("Report journal rewrite")

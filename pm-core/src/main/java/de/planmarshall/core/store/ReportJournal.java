@@ -45,7 +45,8 @@ import de.planmarshall.core.store.JsonlStoreFile.Refused;
  * malformed complete line stays in place, reported with its line number while the other lines stay readable. The one
  * rewrite of the journal is the cleanup's journaled removal of read reports: {@link #removeRead} writes the surviving
  * events and the one {@code deleted} event to a new file, records the rewrite in a journal beside the journal, replaces
- * the journal atomically and removes the journal, and {@link #recoverRewrite} completes or rolls the rewrite back.
+ * the journal atomically and removes the rewrite journal, and {@link #recoverRewrite} completes or rolls the rewrite
+ * back.
  * <p>
  * <b>The identity.</b> The journal allocates {@code rep-NNNN} as the number above the highest id it has ever seen: the
  * highest id of a {@code report} event and the {@code last_report_id} of a {@code deleted} event, which keeps the id of
@@ -55,10 +56,10 @@ import de.planmarshall.core.store.JsonlStoreFile.Refused;
  * <b>The owed report.</b> The durable window this class covers is a stop between the intent write and the journal
  * append. The writer writes the complete {@code report} event into the intent file beside the journal
  * ({@link ReportIntentFile}) before it appends the journal and removes the intent only after the append. A stop leaves
- * the intent, and {@link #recoverOwed(LockTransaction, AuditSink)} — which every append runs first — writes the owed
- * reports once. A stop between the committed transition and the sink call writes no intent and is not covered here;
- * the caller-side durable record and the start hook that calls {@code recoverOwed} are owed outside to
- * {@code plan-marshall-mcp}. {@code created_at} is the sink-call instant (the journal's clock at the append);
+ * the intent, and {@link #recoverOwed(LockTransaction, AuditSink)} — which append and markRead run first — writes the
+ * owed reports once. A stop between the committed transition and the sink call writes no intent and is not covered
+ * here; the caller-side durable record and the start hook that calls {@code recoverOwed} and {@code recoverRewrite}
+ * are owed outside to {@code plan-marshall-mcp}. {@code created_at} is the sink-call instant (the journal's clock at the append);
  * {@code sent_at} is the instant the journal appended the report, so a report recovered after a stop carries the later
  * {@code sent_at}. A caller that retries after a failed append gets two reports: the retry first recovers the report
  * the intent still holds and then appends its own new report.
@@ -167,7 +168,7 @@ public final class ReportJournal {
 
     /**
      * Writes the reports whose transitions committed while the journal could not be appended, and removes the intent.
-     * An append runs this first, so a report a stopped writer left owed lands before the next one.
+     * Append and markRead run this first, so a report a stopped writer left owed lands before the next report act.
      *
      * @param transaction a transaction that holds the lock of the journal
      * @param auditSink   where the record of a tail repair is handed over
@@ -237,7 +238,7 @@ public final class ReportJournal {
      * — every report not named and every read event filtered to the surviving ids — are written to a new file, one
      * {@code deleted} event carrying the cleanup job and {@code last_report_id} is appended to the new content, the
      * rewrite journal marks the operation, the journal is replaced atomically and the rewrite journal is removed. An
-     * unread report is never removed: a requested id that is absend or still unread is skipped and no rewrite happens
+     * unread report is never removed: a requested id that is absent or still unread is skipped and no rewrite happens
      * when no report remains to remove.
      *
      * @param transaction a transaction that holds the lock of the journal
@@ -339,6 +340,7 @@ public final class ReportJournal {
      * Appends one report and answers it as it was written: the id the journal allocated, {@code created_at} the
      * sink-call instant (the journal's clock) and {@code sent_at} the instant the journal appended it. A retry after a
      * failed append writes two reports — the one the intent still holds, recovered first, and the retry's own.
+     * The recovery runs {@code recoverRewrite} and {@code recoverOwed} first.
      *
      * @param transaction  a transaction that holds the lock of the journal
      * @param auditSink    where the record of a tail repair is handed over

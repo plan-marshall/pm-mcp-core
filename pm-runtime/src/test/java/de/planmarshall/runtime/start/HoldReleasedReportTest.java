@@ -61,8 +61,9 @@ import de.planmarshall.runtime.start.StalledScopeDetector.StalledHold;
 /**
  * The one source of the reports to the operator that exists at this head (PM-WF-21): a hold that ended by itself writes
  * exactly one {@code plan.hold_released} report, of the plan or of the epic the hold belongs to, with the project it
- * came from, the subject key of its kind, the instant it happened and the detail its kind carries; a hold that never
- * ends writes none; and a report a stopped writer left owed in the journal's intent is written once at the next start.
+ * came from, the subject key of its kind, the sink-call instant and the detail its kind carries; a hold that never ends
+ * writes none; and a report a stopped writer left owed in the journal's intent is written once by the next report-journal
+ * act.
  * <p>
  * The report is read back from the journal, so the test proves the whole seam — the adapter, the port and the journal —
  * rather than a recorded call.
@@ -207,8 +208,8 @@ class HoldReleasedReportTest {
     }
 
     @Test
-    @DisplayName("a report a stopped writer left owed is written once at the next start")
-    void owedReportIsWrittenOnceAtTheNextStart() {
+    @DisplayName("a report a stopped writer left owed is written once by the next report act")
+    void owedReportIsWrittenOnceByTheNextReportAct() {
         var owed = owedReport();
         var intent = journal.file().resolveSibling(journal.file().getFileName() + ".report-intent");
         writeIntent(intent, owed);
@@ -225,7 +226,7 @@ class HoldReleasedReportTest {
                 () -> assertEquals(owed.createdAt(), recovered.createdAt(),
                         "the owed report keeps the instant it happened"),
                 () -> assertTrue(recovered.sentAt().isAfter(recovered.createdAt()),
-                        "the report written at the next start carries a later sent_at"),
+                        "the report written by the next act carries a later sent_at"),
                 () -> assertTrue(Files.notExists(intent), "the intent is removed once the report is written"));
     }
 
