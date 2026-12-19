@@ -44,6 +44,8 @@ public class EpicBranchResync {
     /** The command the operator runs on the primary checkout when it is behind. */
     public static final String PRIMARY_CHECKOUT_COMMAND = "git pull";
 
+    private static final String DEFAULT_BRANCH = "defaultBranch";
+
     /**
      * The inputs of one post-merge resync.
      *
@@ -61,7 +63,7 @@ public class EpicBranchResync {
          * @throws NullPointerException if a component is {@code null}
          */
         public Request {
-            Objects.requireNonNull(defaultBranch, "defaultBranch");
+            Objects.requireNonNull(defaultBranch, DEFAULT_BRANCH);
             Objects.requireNonNull(epicBranch, "epicBranch");
             Objects.requireNonNull(landedHead, "landedHead");
             Objects.requireNonNull(epicBranchHead, "epicBranchHead");
@@ -130,7 +132,7 @@ public class EpicBranchResync {
         public ResyncPlan {
             steps = List.copyOf(Objects.requireNonNull(steps, "steps"));
             postSnapshotPaths = List.copyOf(Objects.requireNonNull(postSnapshotPaths, "postSnapshotPaths"));
-            Objects.requireNonNull(defaultBranch, "defaultBranch");
+            Objects.requireNonNull(defaultBranch, DEFAULT_BRANCH);
             Objects.requireNonNull(epicBranch, "epicBranch");
             Objects.requireNonNull(mergeFirstParent, "mergeFirstParent");
             Objects.requireNonNull(mergeSecondParent, "mergeSecondParent");
@@ -154,7 +156,7 @@ public class EpicBranchResync {
          * @throws NullPointerException if a non-nullable component is {@code null}
          */
         public PrimaryCheckoutObservation {
-            Objects.requireNonNull(defaultBranch, "defaultBranch");
+            Objects.requireNonNull(defaultBranch, DEFAULT_BRANCH);
             Objects.requireNonNull(localHead, "localHead");
             Objects.requireNonNull(landedHead, "landedHead");
         }

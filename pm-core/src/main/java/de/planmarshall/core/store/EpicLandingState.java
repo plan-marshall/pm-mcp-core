@@ -51,7 +51,7 @@ public record EpicLandingState(int formatVersion, String head, Outcome outcome, 
     /** The grammar of a commit head, the schema file's pattern. */
     public static final String HEAD_PATTERN = "^[0-9a-f]{40}$";
 
-    private static final Pattern HEAD = Pattern.compile(HEAD_PATTERN);
+    private static final Pattern HEAD_PATTERN_MATCHER = Pattern.compile(HEAD_PATTERN);
 
     /** The greatest length of a failure cause. */
     public static final int CAUSE_MAX_LENGTH = 500;
@@ -69,7 +69,7 @@ public record EpicLandingState(int formatVersion, String head, Outcome outcome, 
                     "'format_version' is %d: %d".formatted(FORMAT_VERSION, formatVersion));
         }
         Objects.requireNonNull(head, "head");
-        if (!HEAD.matcher(head).matches()) {
+        if (!HEAD_PATTERN_MATCHER.matcher(head).matches()) {
             throw new IllegalArgumentException("'head' is not a commit head: " + head);
         }
         Objects.requireNonNull(outcome, "outcome");
@@ -156,7 +156,7 @@ public record EpicLandingState(int formatVersion, String head, Outcome outcome, 
                 throw new IllegalArgumentException("A pull request number is at least 1: " + number);
             }
             Objects.requireNonNull(head, "head");
-            if (!HEAD.matcher(head).matches()) {
+            if (!HEAD_PATTERN_MATCHER.matcher(head).matches()) {
                 throw new IllegalArgumentException("'head' is not a commit head: " + head);
             }
             Objects.requireNonNull(branch, "branch");

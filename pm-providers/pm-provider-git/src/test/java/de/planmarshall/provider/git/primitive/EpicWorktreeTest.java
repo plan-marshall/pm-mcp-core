@@ -156,7 +156,7 @@ class EpicWorktreeTest {
 
         @Test
         @DisplayName("creates the worktree once on the fixed branch off origin/<default branch>")
-        void firstCreation() throws Exception {
+        void firstCreation() {
             var worktree = worktree(untouchedUncommitted(), untouchedUnpushed());
 
             var first = worktree.ensure();
@@ -310,8 +310,8 @@ class EpicWorktreeTest {
             expect(uncommitted.uncommittedPaths(repo)).andThrow(new IllegalStateException("status unreadable"));
 
             replay(uncommitted, unpushed);
-            var failure = assertThrows(IllegalStateException.class,
-                    () -> worktree(uncommitted, unpushed).guardStrandedChanges(),
+            var worktree = worktree(uncommitted, unpushed);
+            var failure = assertThrows(IllegalStateException.class, worktree::guardStrandedChanges,
                     "the failed read is not a clean verdict");
             verify(uncommitted);
 

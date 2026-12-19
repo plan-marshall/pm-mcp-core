@@ -41,28 +41,23 @@ import de.planmarshall.core.spi.EpicLedgerResolverPort;
  * A git operation on the shared epic worktree runs under the project-wide epics-worktree lock taken after the epic
  * lock ({@link #acquireGitLocks}).
  *
+ * @param worktreeRoot the root of the shared epic worktree
  * @since 0.1
  */
-public final class EpicLedgerResolver implements EpicLedgerResolverPort {
+public record EpicLedgerResolver(Path worktreeRoot) implements EpicLedgerResolverPort {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT)
             .withZone(ZoneOffset.UTC);
 
     private static final String PARENT = "..";
 
-    private final Path worktreeRoot;
+    private static final String EPIC_ID = "epicId";
 
     /**
-     * @param worktreeRoot the root of the shared epic worktree
      * @throws NullPointerException if the root is {@code null}
      */
-    public EpicLedgerResolver(Path worktreeRoot) {
-        this.worktreeRoot = Objects.requireNonNull(worktreeRoot, "worktreeRoot").toAbsolutePath().normalize();
-    }
-
-    /** @return the shared epic worktree root this resolver answers inside */
-    public Path worktreeRoot() {
-        return worktreeRoot;
+    public EpicLedgerResolver {
+        worktreeRoot = Objects.requireNonNull(worktreeRoot, "worktreeRoot").toAbsolutePath().normalize();
     }
 
     /** @return the active epic ledger root {@code .marshall/epics/} inside the worktree */
@@ -95,12 +90,11 @@ public final class EpicLedgerResolver implements EpicLedgerResolverPort {
             throw new IllegalArgumentException("The ledger path leaves the worktree: " + relativePath);
         }
         var outcome = PathConfinement.confine(new WorkspaceRoots(worktreeRoot, Set.of()), relativePath);
-        if (outcome instanceof ConfinementOutcome.Confined confined) {
-            return confined.path();
-        }
-        var rejected = (ConfinementOutcome.Rejected) outcome;
-        throw new IllegalArgumentException("The ledger path leaves the worktree (" + rejected.reason() + "): "
-                + relativePath);
+        return switch (outcome) {
+            case ConfinementOutcome.Confined(Path confinedPath) -> confinedPath;
+            case ConfinementOutcome.Rejected(var reason) -> throw new IllegalArgumentException(
+                    "The ledger path leaves the worktree (" + reason + "): " + relativePath);
+        };
     }
 
     private static boolean parentSegment(Path candidate) {
@@ -123,7 +117,7 @@ public final class EpicLedgerResolver implements EpicLedgerResolverPort {
      */
     @Override
     public Path ledgerDirectory(String epicId) {
-        var id = LockKey.identifier(epicId, "epicId");
+        var id = LockKey.identifier(epicId, EPIC_ID);
         var directory = confine(LedgerPaths.ACTIVE_DIRECTORY + "/" + id);
         try {
             Files.createDirectories(directory);
@@ -144,7 +138,7 @@ public final class EpicLedgerResolver implements EpicLedgerResolverPort {
      */
     @Override
     public Path archivedDirectory(String epicId, Instant at) {
-        var id = LockKey.identifier(epicId, "epicId");
+        var id = LockKey.identifier(epicId, EPIC_ID);
         Objects.requireNonNull(at, "at");
         return confine(LedgerPaths.ARCHIVED_DIRECTORY + "/" + id + "-" + DATE.format(at));
     }
@@ -159,7 +153,7 @@ public final class EpicLedgerResolver implements EpicLedgerResolverPort {
      */
     @Override
     public Optional<Path> existingArchivedDirectory(String epicId) {
-        var id = LockKey.identifier(epicId, "epicId");
+        var id = LockKey.identifier(epicId, EPIC_ID);
         for (var directory : EpicLinkage.directories(archivedRoot())) {
             var headerFile = directory.resolve(EpicHeaderStore.FILE_NAME);
             try {

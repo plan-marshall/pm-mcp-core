@@ -190,7 +190,7 @@ class EpicLedgerResolverTest {
 
     @Test
     @DisplayName("the epics-worktree lock is taken after the epic lock and the inverse is a lock_order_violation")
-    void lockOrderAcceptedAndInverseRefused() throws Exception {
+    void lockOrderAcceptedAndInverseRefused() {
         var epicKey = LockKey.epic(base, projectId, epicId);
         var worktreeKey = LockKey.epicsWorktree(base, projectId);
         var accepted = LockOrder.check(Set.of(epicKey), worktreeKey);
