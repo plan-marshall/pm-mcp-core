@@ -82,12 +82,17 @@ Five deliverables, one commit per concern, in this order. Each re-reads its poin
 Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820d9a5c`.
 
 - OBSERVED: the waiver records and their logs exist and nothing evaluates them: `WaiverRecord.java:46`, `WaiverLog.java:43`, `WaiverConsumptionRecord.java:34`, `WaiverConsumptionLog.java:37`; `waiver.lookup` appears in the sources only as the named sole writer (`WaiverConsumptionLog.java:30`) and in `InvariantId.java:45`.
+  - verdict: corroborated | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read by the re-grounding leaf at 2c640a065 (read-only); unchanged by the four merges
 - OBSERVED: no review-participation type, barrier predicate or `adr_renumbered` code exists in `pm-*/src/main` (`grep` finds none); the schemas `review-participation.schema.json` and `review-bot-registry.schema.json` exist.
-- OBSERVED: the specification's barrier sections are `06-finalize-re-entry-and-merge.adoc:155-228` (predicates `:161`, gates `:176`, lookup `:209`, ADR number `:218`).
+  - verdict: corroborated | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read by the re-grounding leaf at 2c640a065 (read-only); unchanged by the four merges
+- OBSERVED: the specification's barrier sections are `06-finalize-re-entry-and-merge.adoc:155-228` (predicates `:161`, gates `:176`, lookup `:209`, ADR number `:218`). Re-grounded 2026-12-19 at `2c640a065`: The predicates heading is at `:162`; predicate 1 (`:167`) now also requires `transmit_outcome == "sent"` for a finding with a provider reference, which D1(b) does not state.
+  - verdict: contradicted | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: re-read by the re-grounding leaf at 2c640a065 after the PLAN-CL-33/-54/-84/-97 merges; the claim bullet corrected in place
 - OBSERVED: `RetryCounters` holds `merge_barrier_indeterminate` (`RetryCounters.java:54`).
+  - verdict: corroborated | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read by the re-grounding leaf at 2c640a065 (read-only); unchanged by the four merges
 - HYPOTHESIS: the ADR author step's numbers are recorded in the plan's records or derivable from the changed files; verify first, and if neither, the input to `AdrLandingNumbers` is the changed-file list alone.
 - HYPOTHESIS: `BarrierEvaluator` joins its three predicates over ports for the findings, the participation records and the check runs, so none needs the store of `PLAN-CL-51`; verify first which of them has landed.
-- OBSERVED (2026-12-11 at `5e1cef34e`): no `BaseResultSource` exists in `pm-*`; `PLAN-AR-11` deliverable 2 declares it in `pm-core` (`core/build/BaseResultSource.java`), its implementation being `PLAN-PV-04`'s `ci.checks`.
+- OBSERVED (2026-12-11 at `5e1cef34e`): no `BaseResultSource` exists in `pm-*`; `PLAN-AR-11` deliverable 2 declares it in `pm-core` (`core/build/BaseResultSource.java`), its implementation being `PLAN-PV-04`'s `ci.checks`. Re-grounded 2026-12-19 at `2c640a065`: `BaseResultSource` exists (`pm-core/.../core/build/BaseResultSource.java:30`, `read(String check, String commit)` at `:39`, `Result` at `:51-52`) and already takes the commit; only its implementation (`ci.checks`, PV-04) is not built here.
+  - verdict: contradicted | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: re-read by the re-grounding leaf at 2c640a065 after the PLAN-CL-33/-54/-84/-97 merges; the claim bullet corrected in place
 
 ## Expected Surface
 

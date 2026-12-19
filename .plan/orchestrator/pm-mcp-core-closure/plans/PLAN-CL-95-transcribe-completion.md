@@ -83,8 +83,11 @@ Done when: Added 2026-12-17 from the PLAN-CL-02 landing (landings/PLAN-CL-02.md;
 Read from the `PLAN-CL-74` landing and re-read by the orchestrator at merge `f63dc7576` (2026-12-17); the plan re-grounds each claim at its emit.
 
 - OBSERVED: `SpeechTranscription` builds `SpeechStart` with `List.of()` arguments and passes the WAV as `new String(wav, UTF_8)`; `PmExecLauncher` re-encodes it with `getBytes(UTF_8)` and merges stderr with `redirectErrorStream(true)` (landing findings 1, 4, 5).
+  - verdict: corroborated | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read by the re-grounding leaf at 2c640a065 (read-only); unchanged by the four merges
 - OBSERVED: `JobConfinementComposer.forSpeech` returns an empty socket list and `JobConfinement.launcherArguments` has no network option (finding 2).
+  - verdict: corroborated | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read by the re-grounding leaf at 2c640a065 (read-only); unchanged by the four merges
 - OBSERVED: `SpeechModelCheck.evaluate` takes a caller-supplied millisecond figure and no class of `pm-*/src/main` calls `SpeechModelCheck`, `SpeechTranscription`, `SpeechProviderClient` or `SshAgentResolver` (findings 3, 10, 17).
+  - verdict: corroborated | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read by the re-grounding leaf at 2c640a065 (read-only); unchanged by the four merges
 - OBSERVED: `MachineConfigurationCodec.copyProviders` writes `providers` from `read.providers()`, which excludes the skipped unknown keys (finding 16).
 - OBSERVED: `doc/implementation-watch/credentials-and-enrolment.adoc` no longer holds `PM-WATCH-CLI-32` and the `transcribe` row of `doc/plans/README.adoc` is `done` (finding 11).
 - HYPOTHESIS: a small wrapper over `pm-exec` can keep the contract without a launcher option (verify first, D1(a)); the no-network refusal cannot be made by the engine alone.
