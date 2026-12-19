@@ -76,9 +76,9 @@ class VerifyNotResolveAdversarialTest {
     private static final DefaultTemplates DEFAULTS = (buildSystem, verb) -> switch (buildSystem) {
         case MAVEN -> "verify".equals(verb)
                 ? Optional.of(new DefaultTemplates.DefaultTemplate(
-                        new Argv(List.of(new Argv.Literal("verify"),
-                                new Argv.ModuleGroup(List.of("-pl", "{module}")))),
-                        TemplateSource.RELEASE))
+                new Argv(List.of(new Argv.Literal("verify"),
+                        new Argv.ModuleGroup(List.of("-pl", "{module}")))),
+                TemplateSource.RELEASE))
                 : Optional.empty();
         default -> Optional.empty();
     };
