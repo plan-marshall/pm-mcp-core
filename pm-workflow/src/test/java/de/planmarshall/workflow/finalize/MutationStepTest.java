@@ -17,10 +17,12 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -215,7 +217,7 @@ class MutationStepTest {
                 () -> assertEquals(FindingType.SURVIVING_MUTANT, finding.findingType(),
                         "the finding carries its type"),
                 () -> assertTrue(finding.filePath() == null && finding.ruleId() == null
-                                && finding.raisedAtHead() == null,
+                        && finding.raisedAtHead() == null,
                         "the finding has no path, rule id or head"));
     }
 
@@ -296,14 +298,14 @@ class MutationStepTest {
         var started = MutationStep.start(starter, "plan", classes);
 
         assertAll(
-                () -> assertTrue(outcome instanceof NotDerivedRequest, "the long list is not derived"),
+                () -> assertInstanceOf(NotDerivedRequest.class, outcome, "the long list is not derived"),
                 () -> assertTrue(((NotDerivedRequest) outcome).reason().contains("100"),
                         "the reason names the count of classes"),
                 () -> assertTrue(outcome instanceof NotDerivedRequest notDerived
-                                && notDerived.reason().startsWith(MutationStep.NOT_DERIVED),
+                        && notDerived.reason().startsWith(MutationStep.NOT_DERIVED),
                         "the reason names not_derived"),
                 () -> assertTrue(started instanceof JobStarter.StartResult.Refused refused
-                                && refused.reason().startsWith(MutationStep.NOT_DERIVED),
+                        && refused.reason().startsWith(MutationStep.NOT_DERIVED),
                         "the start is refused with the not_derived reason"),
                 () -> verify(starter));
     }
@@ -319,10 +321,10 @@ class MutationStepTest {
 
         assertAll(
                 () -> assertTrue(outcome instanceof NotDerivedRequest notDerived
-                                && notDerived.reason().startsWith(MutationStep.NOT_DERIVED),
+                        && notDerived.reason().startsWith(MutationStep.NOT_DERIVED),
                         "the non-ASCII class name is not derived"),
                 () -> assertTrue(started instanceof JobStarter.StartResult.Refused refused
-                                && refused.reason().startsWith(MutationStep.NOT_DERIVED),
+                        && refused.reason().startsWith(MutationStep.NOT_DERIVED),
                         "the start is refused with the not_derived reason"),
                 () -> verify(starter));
     }
@@ -338,10 +340,10 @@ class MutationStepTest {
 
         assertAll(
                 () -> assertTrue(outcome instanceof NotDerivedRequest notDerived
-                                && notDerived.reason().startsWith(MutationStep.NOT_DERIVED),
+                        && notDerived.reason().startsWith(MutationStep.NOT_DERIVED),
                         "the comma and space name is not derived"),
                 () -> assertTrue(started instanceof JobStarter.StartResult.Refused refused
-                                && refused.reason().startsWith(MutationStep.NOT_DERIVED),
+                        && refused.reason().startsWith(MutationStep.NOT_DERIVED),
                         "the start is refused with the not_derived reason"),
                 () -> verify(starter));
     }
@@ -350,14 +352,14 @@ class MutationStepTest {
     @DisplayName("startRequest answers not_derived for a null list or a null class name")
     void nullListOrNullClassNameAnswersNotDerived() {
         var nullList = MutationStep.startRequest("plan", null);
-        var nullElement = MutationStep.startRequest("plan", java.util.Arrays.asList("com.example.Ok", null));
+        var nullElement = MutationStep.startRequest("plan", Arrays.asList("com.example.Ok", null));
 
         assertAll(
                 () -> assertTrue(nullList instanceof NotDerivedRequest notDerived
-                                && notDerived.reason().startsWith(MutationStep.NOT_DERIVED),
+                        && notDerived.reason().startsWith(MutationStep.NOT_DERIVED),
                         "a null class list is not derived"),
                 () -> assertTrue(nullElement instanceof NotDerivedRequest notDerived
-                                && notDerived.reason().startsWith(MutationStep.NOT_DERIVED),
+                        && notDerived.reason().startsWith(MutationStep.NOT_DERIVED),
                         "a null class name is not derived"));
     }
 
@@ -369,7 +371,7 @@ class MutationStepTest {
         var prepared = (PreparedRequest) outcome;
 
         assertAll(
-                () -> assertTrue(outcome instanceof PreparedRequest, "the valid class list is prepared"),
+                () -> assertInstanceOf(PreparedRequest.class, outcome, "the valid class list is prepared"),
                 () -> assertEquals("com.example.First,com.example.Second",
                         prepared.request().arguments().get(MutationStep.ARGUMENT_CLASSES),
                         "the classes are sorted and joined by commas"),
