@@ -177,15 +177,27 @@ class UnitNamesTest {
         var placed = assertInstanceOf(Accepted.class,
                 place(UnitResolver.Level.MACHINE, Kind.RECIPE, "project-recipe", "recipe workflow"),
                 "a new machine recipe key is designable");
+        var projectPlaced = assertInstanceOf(Accepted.class,
+                place(UnitResolver.Level.PROJECT, Kind.RECIPE, "project-recipe", "project recipe workflow"),
+                "a new project recipe key is designable");
         assertAll(
                 () -> assertTrue(placed.file().endsWith(Path.of("recipes", "project-recipe.pmwf")),
                         "the machine recipe is placed under recipes"),
                 () -> assertEquals("recipe workflow", Files.readString(placed.file(), StandardCharsets.UTF_8),
                         "the recipe workflow text is written"),
+                () -> assertEquals(projectRoot.toRealPath().resolve(".marshall/recipes/project-recipe.pmwf"),
+                        projectPlaced.file(), "the project recipe is placed under its directory"),
+                () -> assertEquals("project recipe workflow",
+                        Files.readString(projectPlaced.file(), StandardCharsets.UTF_8),
+                        "the project recipe workflow text is written"),
                 () -> assertInstanceOf(Accepted.class,
                         remove(UnitResolver.Level.MACHINE, Kind.RECIPE, "project-recipe"),
                         "the machine recipe is removed"),
-                () -> assertFalse(Files.exists(placed.file()), "the removed recipe file is gone"));
+                () -> assertInstanceOf(Accepted.class,
+                        remove(UnitResolver.Level.PROJECT, Kind.RECIPE, "project-recipe"),
+                        "the project recipe is removed"),
+                () -> assertFalse(Files.exists(placed.file()), "the removed recipe file is gone"),
+                () -> assertFalse(Files.exists(projectPlaced.file()), "the removed project recipe file is gone"));
     }
 
     @Test
@@ -258,19 +270,24 @@ class UnitNamesTest {
     }
 
     @Test
-    @DisplayName("a designable workflow name passes at both levels for placing and removing")
+    @DisplayName("a designable workflow name passes and maps to its canonical file at both levels")
     void designableWorkflowPasses() throws Exception {
         var machine = assertInstanceOf(Accepted.class,
                 place(UnitResolver.Level.MACHINE, Kind.WORKFLOW, "replan", "machine replan"),
                 "the machine placement succeeds");
+        var dotted = assertInstanceOf(Accepted.class,
+                place(UnitResolver.Level.MACHINE, Kind.WORKFLOW, "git.commit_and_push", "machine commit"),
+                "a dotted machine identifier is accepted");
         var project = assertInstanceOf(Accepted.class,
-                place(UnitResolver.Level.PROJECT, Kind.WORKFLOW, "landing.main", "project landing"),
+                place(UnitResolver.Level.PROJECT, Kind.WORKFLOW, "landing.pull-request", "project landing"),
                 "the project placement succeeds");
 
         assertAll(
                 () -> assertEquals(machineBase.toRealPath().resolve("workflows/replan.pmwf"), machine.file(),
                         "the machine unit lands under workflows"),
-                () -> assertEquals(projectRoot.toRealPath().resolve(".marshall/config/landing.main.pmwf"),
+                () -> assertEquals(machineBase.toRealPath().resolve("workflows/git-commit-and-push.pmwf"),
+                        dotted.file(), "the dotted unit id maps to its hyphenated file name"),
+                () -> assertEquals(projectRoot.toRealPath().resolve(".marshall/config/landing-pull-request.pmwf"),
                         project.file(), "the project unit lands under .marshall/config"),
                 () -> assertEquals("machine replan", Files.readString(machine.file(), StandardCharsets.UTF_8),
                         "the machine text is written"),
@@ -280,9 +297,13 @@ class UnitNamesTest {
                         remove(UnitResolver.Level.MACHINE, Kind.WORKFLOW, "replan"),
                         "the machine unit is removed"),
                 () -> assertInstanceOf(Accepted.class,
-                        remove(UnitResolver.Level.PROJECT, Kind.WORKFLOW, "landing.main"),
+                        remove(UnitResolver.Level.MACHINE, Kind.WORKFLOW, "git.commit_and_push"),
+                        "the dotted machine unit is removed"),
+                () -> assertInstanceOf(Accepted.class,
+                        remove(UnitResolver.Level.PROJECT, Kind.WORKFLOW, "landing.pull-request"),
                         "the project unit is removed"),
                 () -> assertFalse(Files.exists(machine.file()), "the machine file is gone"),
+                () -> assertFalse(Files.exists(dotted.file()), "the dotted machine file is gone"),
                 () -> assertFalse(Files.exists(project.file()), "the project file is gone"));
     }
 }

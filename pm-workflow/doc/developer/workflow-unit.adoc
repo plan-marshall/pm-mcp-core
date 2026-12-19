@@ -29,8 +29,8 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 `MachineUnitStore`:: The `pm-core` store of the machine level, `<PM_MCP_BASE>/workflows/`; it confines a unit name to the directory, bounds the file bytes and reads strict UTF-8, answering absent, present or refused. `pm-workflow` opens no machine path itself.
 `MachineUnitLoader`:: Reads the present machine units through `MachineUnitStore`, parses them as `UnitOrigin.MACHINE` and verifies them against the same compiled defaults and invariants; an absent machine unit is no finding. It logs INFO `MACHINE_UNITS_VERIFIED` and WARN `MACHINE_UNIT_REFUSED` and maps the store's refusal kinds to `UnitFinding.Kind` (`CONFINEMENT`, `NOT_REGULAR`, `TOO_LARGE`, `UNREADABLE`).
 `UnitResolver`:: The one precedence rule for the loader and the composition: the project copy, then the machine copy, then the compiled default, only an absent copy deferring. It publishes the level in force as `ConfigUnit` rows, yields the `UnitReference` with the level's origin (`default`, `machine`, `project`), resolves within a scope (`resolve(id, scope)`) and exposes each level's map (`resolvedAt(level)`); `of(compiled, machine, project)` returns the typed `UnitResolver.Resolution`, `Accepted` or `Refused` (link:../adr/workflow-unit/016-a-refused-level-is-a-typed-value.adoc[ADR 016]).
-`DesignableUnits`:: The one closed registry of the designable unit names and the verdict `designable` or `compiled_only` per name, the recipe verdict by the compiled recipe keys, and the axis variants' closed lists from `AxisVariants` (link:../adr/workflow-unit/013-the-designable-units-are-one-closed-registry.adoc[ADR 013]).
-`InstalledUnits`:: The installed-units read model: for the project scope the designable units with their project, machine and compiled copies (text and digest) and the level in force; for the machine scope the machine and compiled copies only. It reads the `UnitResolver` and holds no precedence of its own (link:../adr/workflow-unit/014-the-installed-units-read-the-resolver.adoc[ADR 014]).
+`DesignableUnits`:: The one closed registry of the designable unit names — unit ids and their canonical unit-file names — and the verdict `designable` or `compiled_only` per name, the recipe verdict by the compiled recipe keys, the canonical file name (`<stem>.pmwf`, dots and underscores mapped to hyphens) and the axis variants' closed lists from `AxisVariants` (link:../adr/workflow-unit/013-the-designable-units-are-one-closed-registry.adoc[ADR 013]).
+`InstalledUnits`:: The installed-units read model: for the project scope the designable units with their project, machine and compiled copies (text and digest) and the level in force; for the machine scope the machine and compiled copies only. It reads the `UnitResolver` and holds no precedence of its own; designable recipe workflow keys from the `RecipeRegistry` are supplied to the recipe-aware overloads (link:../adr/workflow-unit/014-the-installed-units-read-the-resolver.adoc[ADR 014]).
 `UnitNames`:: The canonical unit-name grammar (`state_id` for workflow units, the recipe key for recipe workflows), the designable-set refusal and the path confinement of placing and removing at machine and project level, all returned as `Accepted` or `Refused` values before anything is touched (link:../adr/workflow-unit/015-unit-names-are-confined-and-refused-before-any-write.adoc[ADR 015]).
 `VerificationContext`:: The inputs of the static verifier the assembly supplies once: the `PrimitiveRegistry`, the entity kinds, the question classes, the parameter schemas and the units compiled into the release that no project owns, such as the entity units. Each verification builds its `WorkflowCatalog` from these units plus the units being loaded.
 `UnitFinding`:: One finding: its `Kind`, a code, the file, the line and a message. A finding is a value, never an exception (link:../adr/workflow-unit/003-findings-refuse-the-lifecycle-never-a-default.adoc[ADR 003]).
@@ -182,8 +182,11 @@ level (Workflow DSL § Designable Workflow Units, Levels & Compiled Invariants, 
 
 Every other unit identifier is `compiled_only` — the plan unit, `chat`, onboarding, bootstrap, entity, task-protocol,
 decision and short-landing units, axis variants outside their closed list and compiled recipe keys. `verdict` accepts
-the unit id with or without `.pmwf`. `ChatUnitContract.isDesignable`, `InstalledUnits` and `UnitNames` read this
-registry; `DesignableUnitsTest` pins it to the specification's item 1, the compiled-only controls and the recipe
+the unit id with or without `.pmwf` and the canonical unit-file name with `.pmwf` (`verdict("git-commit-and-push.pmwf")`
+and `verdict("git.commit_and_push")` both answer `designable`); `fileName(unitId)` maps an identifier to the canonical
+file name (`git-commit-and-push.pmwf`, `landing-pull-request.pmwf`), replacing dots and underscores with hyphens.
+`ChatUnitContract.isDesignable`, `InstalledUnits` and `UnitNames` read this registry; `DesignableUnitsTest` pins it to
+the specification's item 1 (unit ids and canonical file names), the compiled-only controls, the order and the recipe
 verdict.
 
 == The Installed Units
@@ -194,8 +197,11 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-
 level of the scope holds (whether a copy exists, its printed text and its digest) and the level in force. The project
 scope (`InstalledUnits.project(resolver)`) covers the project, machine and compiled levels; the machine scope
 (`InstalledUnits.machine(resolver)`) covers the machine and compiled levels only, so a machine-level unit is designed
-with no project chosen. The rows and the level in force come from `UnitResolver.resolve(id, scope)` and
-`resolvedAt(level)`; the model holds no precedence of its own (ADR `workflow-unit/014`). A compiled-only unit is never
+with no project chosen. The recipe-aware overloads (`InstalledUnits.project(resolver, designableRecipeKeys)` and
+`InstalledUnits.machine(resolver, designableRecipeKeys)`) also list the workflow units of the machine's and the
+project's recipes whose keys the caller supplies from the `RecipeRegistry`; a compiled recipe key is never listed.
+The rows and the level in force come from `UnitResolver.resolve(id, scope)` and `resolvedAt(level)`; the model holds no
+precedence of its own (ADR `workflow-unit/014`). A compiled-only unit is never
 listed, and a unit absent from the scope is not a row. A copy's digest is the resolver's digest of its printed text, the
 value the composition reference records: the instance header's template or bound sub-unit reference names the same
 digest (`RecipeCompositionTest`). `InstalledUnitsTest` covers a fixture with a copy at one, two and three levels, the
@@ -212,9 +218,12 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-
   separator, no `..` and no absolute path; a recipe workflow name must be a valid `RecipeDescriptor` key.
 * A well-formed workflow name must be designable (`DesignableUnits.isDesignable`); a recipe key must not belong to a
   built-in or domain recipe (`DesignableUnits.recipeVerdict`).
-* The target path is confined with `PathConfinement` after normalisation and link resolution to its level root and
-  directory: `<PM_MCP_BASE>/workflows/`, `<PM_MCP_BASE>/recipes/`, `.marshall/config/` or `.marshall/recipes/`. A
-  symbolic link that leaves the root or the directory is refused.
+* The target file of a workflow unit is its canonical unit-file name (`DesignableUnits.fileName(name)`:
+  `<stem>.pmwf`, dots and underscores replaced by hyphens, for example `git-commit-and-push.pmwf` and
+  `landing-pull-request.pmwf`); a recipe workflow uses `<recipeKey>.pmwf`. The target path is confined with
+  `PathConfinement` after normalisation and link resolution to its level root and directory:
+  `<PM_MCP_BASE>/workflows/`, `<PM_MCP_BASE>/recipes/`, `.marshall/config/` or `.marshall/recipes/`. A symbolic link
+  that leaves the root or the directory is refused.
 
 The outcome is a value: `Accepted(file)` with the canonical confined path, or `Refused(code, detail)` with
 `unit_name_invalid` (malformed name or escaping path), `unit_not_designable` (non-designable well-formed name) or
@@ -222,7 +231,8 @@ The outcome is a value: `Accepted(file)` with the canonical confined path, or `R
 directory, writes no file and removes nothing. `place` writes the text to the confined file and `remove` deletes it;
 `confine` checks the name and path without touching the filesystem. `UnitNamesTest` covers separators, `..`, absolute
 paths, over-long names, malformed recipe keys, `chat`, the plan unit, a new axis variant, a built-in recipe key,
-symlinked files and directories leaving the root, and the designable workflow and recipe controls at both levels.
+symlinked files and directories leaving the root, the designable workflow controls at both levels (including the
+dotted-id to hyphenated-file mapping) and the designable recipe controls at both levels.
 
 === Project Step Binding
 

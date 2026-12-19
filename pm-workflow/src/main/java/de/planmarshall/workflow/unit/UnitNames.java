@@ -95,7 +95,7 @@ public class UnitNames {
     /**
      * The name was refused before anything was read, written or removed.
      *
-     * @param code   {@value #UNIT_NAME_INVALID} or {@value #UNIT_NOT_DESIGNABLE}
+     * @param code   {@value #UNIT_NAME_INVALID}, {@value #UNIT_NOT_DESIGNABLE} or {@value #UNIT_STORE_IO_FAILED}
      * @param detail what was refused
      * @since 0.1
      */
@@ -256,7 +256,8 @@ public class UnitNames {
 
     private static String relativeFile(UnitResolver.Level level, Kind kind, String name) {
         var directory = relativeDirectory(level, kind);
-        return directory + "/" + name + DesignableUnits.FILE_SUFFIX;
+        var file = kind == Kind.WORKFLOW ? DesignableUnits.fileName(name) : name + DesignableUnits.FILE_SUFFIX;
+        return directory + "/" + file;
     }
 
     private static String stripTrailingSeparator(String directory) {
