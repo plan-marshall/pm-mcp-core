@@ -380,7 +380,7 @@ final class BlockTracker {
             tableCsv.push(csv);
             tableCellSeparators.push(separators.computeIfAbsent(cellSeparator, Separator::of));
             tableColumns.push(columns);
-            tableCellPositions.push(new int[] {0});
+            tableCellPositions.push(new int[]{0});
         }
     }
 
