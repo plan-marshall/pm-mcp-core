@@ -5848,7 +5848,14 @@ link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueries
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesGraphTest.java[ArchitectureQueriesGraphTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesFileNeighboursTest.java[ArchitectureQueriesFileNeighboursTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesImpactDriftTest.java[ArchitectureQueriesImpactDriftTest],
-link:../pm-core/src/test/java/de/planmarshall/core/architecture/EnrichmentFileTest.java[EnrichmentFileTest]
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/ImpactClosureTest.java[ImpactClosureTest],
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/PathAttributionMergeTest.java[PathAttributionMergeTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/DeclarativeBuildSystemAxisBTest.java[DeclarativeBuildSystemAxisBTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/EdgeDerivationAxisTest.java[EdgeDerivationAxisTest],
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/EnrichmentFileTest.java[EnrichmentFileTest],
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/EnrichmentFileSecureReadTest.java[EnrichmentFileSecureReadTest],
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/EnrichmentFileSchemaParityTest.java[EnrichmentFileSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/EnrichmentFileReaderArchTest.java[EnrichmentFileReaderArchTest]
 
 Documentation: link:../pm-core/doc/developer/core-discovery.adoc[Core Discovery Developer Guide],
 link:../pm-core/doc/developer/core-architecture.adoc[Core Architecture Developer Guide],
@@ -5858,6 +5865,7 @@ link:../pm-core/doc/adr/core-discovery/002-the-toml-reader-is-a-strict-subset-wi
 link:../pm-core/doc/adr/core-discovery/003-a-malformed-descriptor-is-a-diagnostic-not-an-abort.adoc[ADR core-discovery/003],
 link:../pm-core/doc/adr/core-discovery/004-the-snapshot-returns-the-schema-members-and-the-store-writes-it.adoc[ADR core-discovery/004],
 link:../pm-core/doc/adr/core-discovery/005-the-module-set-rule-and-the-digest-coverage.adoc[ADR core-discovery/005],
+link:../pm-core/doc/adr/core-discovery/011-the-repository-wide-test-module-is-a-suffix-convention-with-an-enrichment-override.adoc[ADR core-discovery/011],
 link:../pm-core/doc/adr/core-discovery/006-the-discovery-job-output-is-parsed-once-and-recorded-with-its-outcome.adoc[ADR core-discovery/006],
 link:../pm-core/doc/adr/core-discovery/007-the-build-map-is-read-fail-closed.adoc[ADR core-discovery/007],
 link:../pm-core/doc/adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008],

@@ -16,7 +16,8 @@ link:../adr/core-discovery/005-the-module-set-rule-and-the-digest-coverage.adoc[
 link:../adr/core-discovery/007-the-build-map-is-read-fail-closed.adoc[ADR core-discovery/007],
 link:../adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008],
 link:../adr/core-discovery/009-the-queries-answer-a-closed-result-type.adoc[ADR core-discovery/009],
-link:../adr/core-discovery/010-the-file-inventory-arrives-through-a-seam.adoc[ADR core-discovery/010]
+link:../adr/core-discovery/010-the-file-inventory-arrives-through-a-seam.adoc[ADR core-discovery/010],
+link:../adr/core-discovery/011-the-repository-wide-test-module-is-a-suffix-convention-with-an-enrichment-override.adoc[ADR core-discovery/011]
 |===
 
 == Purpose
@@ -32,8 +33,8 @@ value.
 
 == The Live Crawl
 
-`ModuleDiscovery.discover(WorkspaceRoots, Path)` and `discover(WorkspaceRoots, Path, IgnoredPathSource)` confine the
-project root through `core.store`'s `PathConfinement` (R09) and return a `DiscoveryOutcome`:
+`ModuleDiscovery.discover(WorkspaceRoots, Path, IgnoredPathSource)` confines the project root through
+`core.store`'s `PathConfinement` (R09) and returns a `DiscoveryOutcome`:
 
 * `DiscoveryOutcome.Discovered(ModuleDiscoverySnapshot)` when the root lies inside the enrolled repository root or a
   live linked worktree of it;
@@ -46,30 +47,36 @@ directory and any directory that holds a `pyvenv.cfg`. Build output (`build`, `o
 directories are walked, so a descriptor there can be reported as a diagnostic.
 
 Ignored paths are read once per crawl through `IgnoredPathSource` (the existing seam of `core.build`, whose
-implementation in the assembly is the git contract's `git.status` with ignored paths). The two-argument
-`discover(WorkspaceRoots, Path)` overload supplies an empty source and therefore performs no ignored-path filtering;
-callers that need the filtering described here use `discover(WorkspaceRoots, Path, IgnoredPathSource)`. The source
-paths are compared with the project-root-relative path of each visited entry; a source bound to the repository root
-must therefore rebase its paths to the project root when that root is nested (the crawl does not rebase them itself),
-and the assembly hand-off supplies them in that coordinate system. The crawl does not descend into an ignored path: an
-ignored `.opencode/package.json` is no descriptor. A tracked path a `.gitignore` matches and an untracked path git
-does not ignore are still crawled, because the source lists only the ignored untracked paths. Where the ignored paths
-cannot be read, the crawl walks every path and records a diagnostic naming the cause; it never returns an empty
-module set for that cause. The assembly's call of `git.status` with ignored paths once per crawl, the CLI variant's
-`git status --porcelain --ignored`, and the real-repository check of an ignored descriptor are owed outside to
-`plan-marshall/plan-marshall-mcp` (R24).
+implementation in the assembly is the git contract's `git.status` with ignored paths). The public two-argument
+`discover` overload is removed: every crawl reads through the source. The source lists **repository-relative** paths
+(the seam's Javadoc and `IgnoredPathSource.ignoredPaths() throws IOException`, which is a compile-level change for the
+assembly's adapter, R24); the crawl rebases them to a nested project root and drops a path outside that root, so a
+repository-relative `sub/.opencode/` ignores `.opencode/` under a project root `sub`, while a root-level `build/` does
+not skip `sub/build`. The crawl does not descend into an ignored path: an ignored `.opencode/package.json` is no
+descriptor. A tracked path a `.gitignore` matches and an untracked path git does not ignore are still crawled, because
+the source lists only the ignored untracked paths. Where the ignored paths cannot be read — an `IOException`, an
+unchecked `RuntimeException` or a `null` result — the crawl walks every path and records a diagnostic naming the cause;
+it never returns an empty module set for that cause. `DocumentationScan` does not walk an ignored tree;
+`MarshallPluginScan.scan(root)` reads the marketplace manifests and package directories regardless of the ignored set,
+and the crawl discards every ignored bundle before merging it. The assembly's call of `git.status` with ignored paths
+once per crawl, the CLI variant's `git status --porcelain --ignored`, and the real-repository check of an ignored
+descriptor are owed outside to `plan-marshall/plan-marshall-mcp` (R24).
 
 The module set is decided by the rule of ADR core-discovery/005 (Domain Extensions § The Module Set Rule): a descriptor
 is a module when a reactor of its own build system names it, or when no ancestor directory up to the project root holds
-a descriptor of the same build system; a descriptor below a reactor-only tree needs a reactor; every descriptor the
-rule excludes is a diagnostic for its path naming the tree kind. The reactor-only trees are build output (`build`, `out`,
-`target`), a test root of a module whose root is an ancestor (the test roots a pyproject declares, and `src/test/` and
-every other `src/test*/` directory of a Maven or Gradle module), and a directory named `fixtures` or `testdata`. A
-Maven fixture below a `pyproject` test root is therefore excluded by the pyproject module's declared test root, not only
-by a Maven ancestor. The path from the reactor to the descriptor is read from the same descriptor
-parsers: `PomDescriptorParser.modules()` for Maven, `GradleDescriptorParser.includedProjects()` for Gradle,
-`PackageJsonParser.workspaces()` for npm and `PyprojectParser.members()` for the pyproject workspace. An npm workspace
-glob matches with `*` as one path segment and `**` as any number of them (`ModuleDiscovery.matchesGlob`).
+a descriptor of the same build system; a descriptor below a reactor-only tree needs a reactor. A descriptor below a
+reactor-only tree is a module only when a reactor of its own build system that lies outside a reactor-only tree and is
+itself a module names it: a member of a reactor that lies in a reactor-only tree is excluded with it, so the fixture
+reactors of a test root (with or without members) yield the root alone (PM-WATCH-EXT-49). The reactor-only tree kinds
+are build output (`build`, `out`, `target`), a test root of a module whose root is an ancestor (the test roots a
+pyproject declares, and `src/test/` and every other `src/test*/` directory of a Maven or Gradle module), and a directory
+named `fixtures` or `testdata`; the segment names match case-insensitively (`Fixtures`, `Target`, `Out` included). Every
+descriptor the rule excludes is a diagnostic for its path naming the tree kind. A Maven fixture below a `pyproject` test
+root is therefore excluded by the pyproject module's declared test root, not only by a Maven ancestor. The path from
+the reactor to the descriptor is read from the same descriptor parsers: `PomDescriptorParser.modules()` for Maven,
+`GradleDescriptorParser.includedProjects()` for Gradle, `PackageJsonParser.workspaces()` for npm and
+`PyprojectParser.members()` for the pyproject workspace. An npm workspace glob matches with `*` as one path segment and
+`**` as any number of them (`ModuleDiscovery.matchesGlob`).
 
 The descriptor tree hash is the SHA-256 over the repository-relative path and the live content of every descriptor the
 module set read — the Maven, Gradle, npm and `pyproject` descriptors and the marketplace manifests — in path order. It
@@ -249,9 +256,11 @@ The build map is the team file `.marshall/config/build-map.json`: a domain-keyed
   build system; this package never copies it. A path no route claims is unclaimed, and the outline gate then classifies
   it `unknown` (ADR core-discovery/008).
 * `OwningModule.of(moduleRoots, attribution).owner(path)` is one longest-prefix lookup over the union of the module roots
-  the crawl found and the surviving claims of `PathAttributionMerge`, a module root winning a tie of equal prefixes and
-  the shared `PathAttributionMerge.bounds` segment test applying; a root module of the project (path `.`) carries the
-  empty prefix and owns every path no deeper source claims. It answers an owner or nothing, never a guess.
+  the crawl found and the surviving claims of `PathAttributionMerge`: it builds one prefix map from the sorted sources
+  and looks up the path and each ancestor prefix longest first, applying the same segment-boundary rule as
+  `PathAttributionMerge.bounds`, with a module root winning a tie of equal prefixes. A root module of the project
+  (path `.`) carries the empty prefix and owns every path no deeper source claims. It answers an owner or nothing,
+  never a guess.
 * `DeriveVerification.derive(reading, owningModule, paths, widenedDomains, validatingVerbs)` turns a list of worktree
   paths — a task's declared paths plus its `target_files`, as one list — into a `VerificationPlan`: the canonical build
   verbs of the claiming entry's build class (`compile`; `test-compile` and `module-tests`; `verify`), and for a `none`
@@ -268,6 +277,28 @@ over the union of the paths, ordered by domain, scope (whole tree before module)
 (alphabetical: `compile`, `module-tests`, `test-compile`, `verify`) and kind, and an empty list is no error. The
 reading's refusal is returned unchanged, so an unseeded or invalid map refuses the derivation instead of returning an
 empty verification set.
+
+[[derived-command-order]]
+.The derived command order (from `DeriveVerification.COMMAND_ORDER`)
+
+[cols="2,2,1,2,1"]
+|===
+|Domain |Scope |Module |Verb |Kind
+
+|documentation |WHOLE_TREE | |asciidoc.validate |DOMAIN
+|documentation |WHOLE_TREE | |asciidoc.verify-links |DOMAIN
+|maven |WHOLE_TREE | |compile |BUILD
+|maven |MODULE |mod |compile |BUILD
+|maven |MODULE |mod |module-tests |BUILD
+|maven |MODULE |mod |test-compile |BUILD
+|===
+
+`DeriveVerificationTest.guideOrderTableMatchesComparator` reads this table and requires it to be sorted by
+`DeriveVerification.COMMAND_ORDER`, so a comparator change fails the build until the guide follows. The whole-tree-first
+scope order changed against the pre-PLAN-AR-08 comparator (`MODULE` before `WHOLE_TREE`) when PLAN-AR-08's lane flipped
+it; at the PLAN-AR-18 base (`3521338fc`) the comparator already returns that order, so this plan keeps it and changes no
+returned value. The direction was settled by the orchestrator on 2026-12-19 at confidence 80 (PLAN-AR-18 deliverable
+2(c); ADR core-discovery/008).
 
 == The Architecture Queries
 
@@ -286,13 +317,23 @@ closed code of the refusal: `project_not_enrolled` for any read of a project tha
 `build_map_unseeded` or `build_map_invalid` when `impact`/`impactFootprint` reach a build-map reading that
 `derive-verification` refuses. A read of a project that is not enrolled answers `Refused` and never an empty payload.
 The capability vocabularies (`derivable`/`not_derivable` and `available`/`unavailable`) are never mixed in one answer.
-The queries that read source files take them from the tracked listing of the `FileInventorySource` seam and name
-`file_listing` as their source; the ones that need only module facts (the module roots and descriptor probe names)
-name `module_discovery`.
+The provenance vocabulary is one rule: a fact read from the tracked listing of the `FileInventorySource` seam names its
+fact and has the source `file_listing` (the incomplete-listing answer carries `fact=file_listing, source=file_listing`
+and the reason `file_listing_incomplete: the tracked file listing is incomplete or unavailable`); a fact read from the
+discovery facts names `module_discovery`, a persisted enrichment override names `enrichment_files`, and the build-map
+routes name `build_map`. The listing-sourced queries are
+`files`, `fileNeighbours`, `impact` and `impactFootprint`; `fileNeighbours` and `impactFootprint` answer the whole
+`Indeterminate` on an incomplete listing because their paired-file answer and their repository-wide test modules and
+verification paths are listing-sourced, so a partial answer could not certify them. The outcome codes of
+`QueryResult.NotFound` and `QueryResult.Unattributed` are closed (`module_not_found` and `path_unattributed`): a
+constructor refuses any other string. The repository-wide test selection of `ImpactClosure` uses the one
+`OwningModule` lookup, path claims included, so an ownership rule is stated once.
 
 * `overview()` — the project-wide module inventory (id, path, build systems), the active domains (always-on or
   applicable to a discovered module), the resolver status reports and the enrichment completion status. A resolver that
-  did not run reports its `NOT_RUN` reason here, for example the `lsp` resolver's reason.
+  did not run reports its `NOT_RUN` reason here, for example the `lsp` resolver's reason. The module build systems and
+  the refused enrichment files are ordered collections, so two runs over the same modules in any input order render the
+  same bytes.
 * `module(moduleId)` — the discovered facts of one module with its activated profiles per applicable domain, its
   resolved `skill://` URIs (the union of the core and activated-profile skills of the applicable domains) and its
   persisted enrichment read as an opaque `JsonValue`; an unknown module id answers `NotFound`.
@@ -306,13 +347,20 @@ name `module_discovery`.
   `0`.
 * `whichModule(path)` — the owning module through `OwningModule` (the longest prefix over the module roots and the
   surviving claims of `PathAttributionMerge`, a module root winning a tie) and the matching `RoutePrecedence.Claim` of
-  the build map; a path no root and no claim bounds answers `Unattributed`.
+  the build map; a path no root and no claim bounds answers `Unattributed`. A refused build map carries its refusal
+  object (`buildMapRefusal`) beside the `build_map_unavailable` provenance and a `build_map_refusal` provenance entry
+  naming the reason. `whichModule` never refuses a refused build map: it answers the owning module with a null claim and
+  the unavailable provenance (the unsatisfiable clause of PLAN-AR-15 deliverable 8(b) is stated as such here).
 * `graph()` — the merged Axis-C graph (`MergedDependencyEdge[]` with their `resolverIds`) and its topological layers
-  (`ModuleGraph.Layer`, dependencies first, each layer sorted). With at least two modules and zero edges it answers
+  (`ModuleGraph.Layer`, dependencies first, each layer sorted; the layers are computed in one Kahn pass over the nodes
+  and the edges, with the edges indexed by their source module and ordered ready and remaining sets). With at least two modules and zero edges it answers
   `Indeterminate` with the resolver status reports; a single-module project with zero edges answers an empty edge set
-  (PM-WATCH-EXT-5).
+  (PM-WATCH-EXT-5). A non-empty graph with any resolver that may cover a module lacking a clean report answers
+  `Indeterminate` with `graph_edges_unknown` and the resolver status reports, the same rule as `impact`.
 * `neighbours(moduleId)` — the direct upstream dependencies and direct downstream consumers with their resolver ids,
-  the `Indeterminate` answer of an empty multi-module graph, or `NotFound` for an unknown module id.
+  the `Indeterminate` answer of an empty multi-module graph, `Indeterminate` with `graph_edges_unknown` when a resolver
+  that may cover the queried module lacks a clean report (the same rule as the file-level adjacency), or `NotFound`
+  for an unknown module id.
 * `fileNeighbours(path)` — the file-level neighbours: the paired test or production file by the owning build system's
   source-set convention (Maven `src/main/java` with `src/test/java`; Gradle `src/main/<language>` with
   `src/test/<language>` or `src/integrationTest/<language>`, the integration-test direction Gradle-only; `none` when
@@ -320,19 +368,28 @@ name `module_discovery`.
   owning module, and the `AdjacentModule` entries of the module graph (adjacent modules indeterminate where the graph
   is indeterminate or the owning module's edges are unknown: an Axis-C resolver whose own `mayDeriveEdgesFor` scope
   covers the module has no clean report — a build-system resolver for the module's build system, the markdown resolver
-  over every module, or the project-script resolver, whose absent script is clean but whose failure is unknown). No
+  over every module, or the project-script resolver, whose absent script is clean but whose failure is unknown). An
+  edge whose far end is no discovered module makes the adjacent-modules part `Indeterminate` with
+  `adjacent_module_unknown` and the unknown module id, never a silent drop. No
   import scanner runs and no content search. Its paired file reads the tracked listing (`file_listing`), its owning
   module the discovery facts (`module_discovery`); a listing the source marks incomplete answers `Indeterminate` with
   `file_listing_incomplete`.
 * `impact(moduleIds)` and `impactFootprint(paths)` — the impact closure: the given modules (or the owning modules of
-  the plan footprint), their transitive reverse dependents, every repository-wide test module (a module carrying a
-  test source whose name ends with `ArchTest.java`, `ArchitectureTest.java`, `NamingTest.java`, `WholeTreeTest.java`
-  or `RepositoryTest.java`, matched in the tracked listing) and the `VerificationPlan` `derive-verification` derives.
+  the plan footprint), their transitive reverse dependents, every repository-wide test module and the `VerificationPlan`
+  `derive-verification` derives. A repository-wide test module is a module carrying a test source whose class name ends
+  with `ArchTest.java`, `ArchitectureTest.java`, `NamingTest.java`, `WholeTreeTest.java` or `RepositoryTest.java`
+  under `src/test/` or `test/` in the tracked listing, unless the module's persisted enrichment declares the boolean
+  `repository_wide_test_module` — `true` selects the module without such a test and `false` excludes a module that
+  carries one (ADR core-discovery/011). An impact request that names no module is refused with `empty_impact_request`,
+  never answered with a closure made of the repository-wide test modules.
   For `impact(moduleIds)` the verification paths are the closure modules' discovered `files()` (`module_discovery`)
   plus the tracked paths owned by the closure (`file_listing`); for `impactFootprint(paths)` they are the supplied
-  footprint paths. The repository-wide tests and tracked paths read the listing (`file_listing`), the kinds, module
-  roots, closure and discovered `files()` the discovery facts (`module_discovery`), and the build-map routes the
-  `build_map`; a listing the source marks incomplete answers `Indeterminate` with `file_listing_incomplete`, never an
+  footprint paths. The repository-wide selection groups the tracked paths by their owning module prefix once and reads
+  the listing once, linear in the modules and the tracked paths. The repository-wide tests and tracked paths read the
+  listing (`file_listing`), the kinds, module
+  roots, closure and discovered `files()` the discovery facts (`module_discovery`), the persisted enrichment override
+  `enrichment_files`, and the build-map routes the `build_map`; a listing the source marks incomplete answers
+  `Indeterminate` with `file_listing_incomplete`, never an
   empty plan that reads as a successful derivation. An empty graph over two or more modules, or a nonempty graph with
   any resolver that may cover a module lacking a clean report, makes the answer `Indeterminate` with the resolver
   status reports (`empty_graph_is_not_clean` or `graph_edges_unknown`).
@@ -358,6 +415,8 @@ name `module_discovery`.
 * A path outside the enrolled root is a `ConfinementOutcome` refusal, never an empty discovery.
 * The crawl starts no child process; the guard `DiscoveryProcessGuardTest` fails when a class of this package depends on
   `ProcessBuilder`, `Process` or `ProcessHandle`.
+* `IgnoredPathSource` is a functional seam with no production factory: the tests satisfy it with EasyMock, and the
+  crawl treats a throwing (checked or unchecked) or null-returning source as the unreadable diagnostic.
 * A descriptor the crawl cannot read (an unreadable tree, an oversized JSON document) surfaces as a diagnostic or a
   refusal; it is never silently skipped.
 * A module entry of a reactor that resolves to the filesystem root (`/`, `/..`) is a diagnostic of the reactor descriptor
@@ -374,10 +433,12 @@ name `module_discovery`.
   `derive-verification`, never as passed and never verified on a module guessed from the spelling;
   `PathAttributionMerge.isRepositoryRelative` is the one policy for the claim side, the lookup and the owning module,
   and `..` is never collapsed. The lookup normalizes only the spelling `PathAttributionMerge.normalizeSpelling`
-  normalizes: a leading slash of an absolute spelling is kept while trailing slashes are removed, so an absolute root
-  spelling never becomes the empty relative spelling; an interior `//` and a case variant of a module root are kept as
-  distinct spellings. A `//` inside the root's spelling, or a case variant of the root, matches no such root; a `//`
-  after the complete root spelling still matches, because the segment test accepts the `/` after the root. The
+  normalizes: a leading slash of an absolute spelling is kept while trailing slashes are removed, significant
+  whitespace is preserved, so an absolute root spelling never becomes the empty relative spelling; a drive-relative
+  spelling such as `C:x` is refused as an absolute spelling and a blank path is owned by no module (never by the root
+  module); an interior `//` and a case variant of a module root are kept as distinct spellings. A `//` inside the root's
+  spelling, or a case variant of the root, matches no such root; a `//` after the complete root spelling still matches,
+  because the segment test accepts the `/` after the root. The
   `unverified` list holds the normalized spelling, so `./x` and `x` yield one entry; a `null` path element raises
   `NullPointerException` and a blank domain key or validating verb raises `IllegalArgumentException`.
 

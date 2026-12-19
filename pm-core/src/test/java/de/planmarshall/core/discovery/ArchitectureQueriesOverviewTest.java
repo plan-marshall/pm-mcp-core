@@ -20,20 +20,26 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.architecture.DerivationMerge;
 import de.planmarshall.core.architecture.EnrichmentFile;
@@ -198,9 +204,17 @@ class ArchitectureQueriesOverviewTest {
         };
     }
 
+    static Stream<String> publicQueryNames() {
+        return Arrays.stream(ArchitectureQueries.class.getDeclaredMethods())
+                .filter(method -> Modifier.isPublic(method.getModifiers()))
+                .filter(method -> !Modifier.isStatic(method.getModifiers()))
+                .filter(method -> QueryResult.class.isAssignableFrom(method.getReturnType()))
+                .map(Method::getName)
+                .sorted();
+    }
+
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"overview", "module", "files", "whichModule", "neighbours", "graph",
-            "fileNeighbours", "impact", "impactFootprint", "drift"})
+    @MethodSource("publicQueryNames")
     @DisplayName("every query refuses a project that is not enrolled with the closed code")
     void everyQueryRefusesAnUnenrolledProject(String name, @TempDir Path root) {
         var id = moduleId();
@@ -212,6 +226,30 @@ class ArchitectureQueriesOverviewTest {
 
         assertEquals(QueryResult.Refused.PROJECT_NOT_ENROLLED, refused.code(),
                 "The query carries the project-not-enrolled code");
+    }
+
+    @Test
+    @DisplayName("refuses an arbitrary outcome code in NotFound and Unattributed")
+    void refusesAnArbitraryOutcomeCode() {
+        var fact = Generators.letterStrings(4, 8).next();
+        var source = Generators.letterStrings(4, 8).next();
+        var subject = Generators.letterStrings(4, 8).next();
+        var path = Generators.letterStrings(4, 8).next();
+        var provenance = List.of(new QueryResult.Provenance(fact, source));
+
+        assertAll("The closed outcome codes are enforced",
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new QueryResult.NotFound<>(subject, provenance, "arbitrary"),
+                        "NotFound refuses an arbitrary code"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new QueryResult.Unattributed<>(path, provenance, "arbitrary"),
+                        "Unattributed refuses an arbitrary code"),
+                () -> assertEquals("module_not_found",
+                        new QueryResult.NotFound<>(subject, provenance).code(),
+                        "NotFound answers its closed code"),
+                () -> assertEquals("path_unattributed",
+                        new QueryResult.Unattributed<>(path, provenance).code(),
+                        "Unattributed answers its closed code"));
     }
 
     @Nested
@@ -248,6 +286,22 @@ class ArchitectureQueriesOverviewTest {
         }
 
         @Test
+        @DisplayName("answers none for a pair that exists only in the module's discovered files")
+        void answersNoneForAPairOnlyInDiscoveredFiles(@TempDir Path root) {
+            var id = moduleId();
+            var path = "services/" + id;
+            var modules = List.of(module(id, path, Set.of("maven"),
+                    Set.of("pom.xml", "src/main/java/X.java", "src/test/java/XTest.java")));
+            var source = FileInventorySource.of(Set.of(path + "/src/main/java/X.java"), Set.of());
+
+            var neighbours = answered(queries(root, modules, source, () -> true)
+                    .fileNeighbours(path + "/src/main/java/X.java")).value();
+
+            assertEquals("none", neighbours.pairedFileAnswer(),
+                    "The paired file reads the tracked listing only");
+        }
+
+        @Test
         @DisplayName("refuses a read of a project that is not enrolled")
         void refusesAnUnenrolledProject(@TempDir Path root) {
             var id = moduleId();
@@ -260,6 +314,57 @@ class ArchitectureQueriesOverviewTest {
                             "The refusal carries the closed code"),
                     () -> assertTrue(refused.reason().contains("not enrolled"),
                             "The refusal states the project is not enrolled"));
+        }
+
+        @Test
+        @DisplayName("serialises the overview of two differently ordered inputs to equal bytes")
+        void serialisesTheOverviewByteIdentically(@TempDir Path root) throws Exception {
+            var firstId = moduleId();
+            var secondId = moduleId();
+            var responsibility = Generators.letterStrings(4, 10).next();
+            for (var id : List.of(firstId, secondId)) {
+                var file = root.resolve(".marshall/project-architecture").resolve(id).resolve("enriched.json");
+                Files.createDirectories(file.getParent());
+                Files.writeString(file, "{\"format_version\": 1, \"module_path\": \"" + id
+                        + "\", \"responsibility\": \"" + responsibility + "\", \"unexpected\": true}");
+            }
+            var firstSystems = new LinkedHashSet<String>();
+            firstSystems.add("npm");
+            firstSystems.add("maven");
+            firstSystems.add("gradle");
+            var secondSystems = new LinkedHashSet<String>();
+            secondSystems.add("gradle");
+            secondSystems.add("npm");
+            secondSystems.add("maven");
+            var first = module(firstId, firstId, firstSystems, Set.of());
+            var second = module(secondId, secondId, secondSystems, Set.of());
+            var firstQueries = queries(root, List.of(first, second), FileInventorySource.of(Set.of(), Set.of()),
+                    () -> true);
+            var secondQueries = queries(root, List.of(second, first), FileInventorySource.of(Set.of(), Set.of()),
+                    () -> true);
+
+            var firstOverview = answered(firstQueries.overview()).value();
+            var secondOverview = answered(secondQueries.overview()).value();
+
+            var expectedRefused = Stream.of(EnrichmentFile.relativePath(firstId),
+                    EnrichmentFile.relativePath(secondId)).sorted().collect(Collectors.joining(","));
+
+            assertAll("The overview is byte-stable over input order",
+                    () -> assertEquals(render(firstOverview), render(secondOverview),
+                            "Both input orders serialise to equal bytes"),
+                    () -> assertTrue(render(firstOverview).contains("gradle,maven,npm"),
+                            "The build systems are rendered in sorted order"),
+                    () -> assertTrue(render(firstOverview).contains(expectedRefused),
+                            "The refused files are rendered in sorted order"));
+        }
+
+        private static String render(ArchitectureQueries.Overview overview) {
+            var modules = new ArrayList<String>();
+            for (var module : overview.modules()) {
+                modules.add(module.moduleId() + "|" + module.path() + "|"
+                        + String.join(",", module.buildSystems()));
+            }
+            return String.join(";", modules) + "||" + String.join(",", overview.enrichment().refusedFiles());
         }
     }
 
@@ -545,11 +650,17 @@ class ArchitectureQueriesOverviewTest {
             var which = assertInstanceOf(ArchitectureQueries.WhichModule.class, answered.value(),
                     "The answer carries owner and claim");
 
-            assertAll("A refused build map supplies no claim",
+            assertAll("A refused build map supplies no claim and names its refusal",
                     () -> assertNull(which.buildMapClaim(), "A refused build map claims no route"),
+                    () -> assertEquals(refusal, which.buildMapRefusal(),
+                            "The answer carries the build map refusal"),
                     () -> assertTrue(answered.provenance().contains(
                                     new QueryResult.Provenance("build_map_route", "build_map_unavailable")),
-                            "The provenance names the unavailable build map"));
+                            "The provenance names the unavailable build map"),
+                    () -> assertTrue(answered.provenance().stream()
+                                    .anyMatch(entry -> "build_map_refusal".equals(entry.fact())
+                                            && entry.source().contains("the build map is absent")),
+                            "The provenance carries the refusal reason"));
         }
 
         @Test

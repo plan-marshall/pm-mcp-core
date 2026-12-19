@@ -165,13 +165,17 @@ public final class ModelWindows {
     }
 
     private void addAggregate(Map<ModelRole, Windows> totals, UsageRow row, Instant now) {
+        if (!row.day().equals(today(now)) && !inTheWeek(row.day(), now)) {
+            return;
+        }
         var key = new ModelRole(row.model(), row.role());
+        var isToday = row.day().equals(today(now));
         var windows = totals.computeIfAbsent(key, ignored -> new Windows());
-        windows.markAggregate();
+        windows.markAggregate(isToday);
         var dayStart = row.day().atStartOfDay(ZoneOffset.UTC).toInstant();
         // A floor total is no measured figure: the window reads unavailable rather than an exact lower bound.
         var total = row.totalIsFloor() ? null : row.totalTokens();
-        if (row.day().equals(today(now))) {
+        if (isToday) {
             windows.addCalls(Window.TODAY, dayStart, row.calls());
             windows.addAggregate(Window.TODAY, dayStart, total, row.tokensIn(), row.tokensOut());
         }
@@ -215,9 +219,13 @@ public final class ModelWindows {
         var windows = new ArrayList<ModelWindow>();
         totals.forEach((key, value) -> {
             for (var window : Window.values()) {
+                if (window == Window.HOUR && value.hasAggregateToday()) {
+                    continue;
+                }
                 var start = startOf(window, now);
                 var buckets = new ArrayList<>(value.buckets(window));
-                var hourlyOfADeletedPlan = window == Window.HOUR && value.hasAggregate();
+                var hourlyOfADeletedPlan = window == Window.HOUR && value.hasAggregate()
+                        && !value.hasLiveRows();
                 if (!hourlyOfADeletedPlan && buckets.stream().noneMatch(bucket -> bucket.start().equals(start))) {
                     buckets.add(new Bucket(start, 0, 0L, 0L, 0L));
                 }
@@ -257,9 +265,12 @@ public final class ModelWindows {
 
         private final Map<Window, Map<Instant, Sums>> buckets = new LinkedHashMap<>();
         private boolean aggregate;
+        private boolean aggregateToday;
+        private boolean liveRows;
 
-        private void markAggregate() {
+        private void markAggregate(boolean today) {
             aggregate = true;
+            aggregateToday |= today;
         }
 
         /** @return whether a usage-aggregate row contributes to this model and role, so its hourly split is unknown */
@@ -267,8 +278,19 @@ public final class ModelWindows {
             return aggregate;
         }
 
+        /** @return whether an aggregate row can overlap the current day and therefore its current hour */
+        private boolean hasAggregateToday() {
+            return aggregateToday;
+        }
+
+        /** @return whether a stored task row of a live plan contributes to this model and role */
+        private boolean hasLiveRows() {
+            return liveRows;
+        }
+
         private void addRow(Window window, Instant start, @Nullable Long total, @Nullable Long tokensIn,
                 @Nullable Long tokensOut) {
+            liveRows = true;
             var sums = bucket(window, start);
             sums.calls++;
             sums.add(total, tokensIn, tokensOut);

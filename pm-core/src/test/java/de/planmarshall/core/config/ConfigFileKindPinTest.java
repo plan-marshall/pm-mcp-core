@@ -83,7 +83,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/analysis/analysis-result.schema.json",
                 p("49e5cd75ced06572b0800d65c40c4d65c8f2da2a078feb561e7f8fa68c280d25"));
         pins.put("de/planmarshall/core/architecture/enriched.schema.json",
-                p("76a93875f4446837d0de9deba0d986a19d83fa3f7ffe103cf23d9b1341a6fe85"));
+                a("pm-core/doc/adr/core-architecture/007-the-enrichment-file-is-closed-by-a-schema-and-degrades-by-a-typed-refusal.adoc",
+                        "18c0b966cb5eab06a3d52623c5f2683d24329949de8212d75263363c4887e6bc"));
         pins.put("de/planmarshall/core/buildsystem/build-system-v1.schema.json",
                 n("a build-system record is a type plus codec, not a versioned file kind",
                         "102cef75d40f6c9728f38a8cb95ba79a7b8c519182f5a11ec4a32d4e5bcc1b38"));

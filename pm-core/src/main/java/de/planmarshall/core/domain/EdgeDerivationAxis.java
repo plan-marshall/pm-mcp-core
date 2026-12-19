@@ -9,6 +9,8 @@
  */
 package de.planmarshall.core.domain;
 
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -49,15 +51,14 @@ public sealed interface EdgeDerivationAxis
 
     /**
      * States the scope of the resolver, derived from the resolver's own applicability: whether it can contribute an edge
-     * incident to the given module. The default applies to resolvers that filter the workspace modules by the build
-     * system whose name is their resolver id; a resolver over a wider corpus overrides it.
+     * incident to the given module. Each resolver states the scope itself — a build-system resolver by its build
+     * system, the markdown and project-script resolvers over every module, a resolver with no corpus yet over none —
+     * never from the resolver id equalling a build-system name.
      *
      * @param module the discovered module facts
      * @return whether the resolver can contribute an edge incident to the module
      */
-    default boolean mayDeriveEdgesFor(DiscoveredModuleFacts module) {
-        return module.hasBuildSystem(resolverId());
-    }
+    boolean mayDeriveEdgesFor(DiscoveredModuleFacts module);
 
     /**
      * @return whether a {@link ResolverStatus#NOT_RUN} report with {@link NonRunReason#ABSENT} proves that the resolver
@@ -69,11 +70,21 @@ public sealed interface EdgeDerivationAxis
     }
 
     /**
-     * @return the eight Axis-C resolvers, one instance per permitted type
+     * @return the eight Axis-C resolvers, one instance per sealed permit, derived from the permits and ordered by
+     *         resolver id
      */
     static List<EdgeDerivationAxis> all() {
-        return List.of(new DocumentationCrossRefResolver(), new GradleEdgeResolver(), new LspSymbolEdgeResolver(),
-                new MarkdownCrossRefResolver(), new MavenEdgeResolver(), new NpmEdgeResolver(),
-                new ProjectScriptEdgeResolver(), new PyprojectEdgeResolver());
+        return Arrays.stream(EdgeDerivationAxis.class.getPermittedSubclasses())
+                .map(EdgeDerivationAxis::instantiate)
+                .sorted(Comparator.comparing(EdgeDerivationAxis::resolverId))
+                .toList();
+    }
+
+    private static EdgeDerivationAxis instantiate(Class<?> type) {
+        try {
+            return (EdgeDerivationAxis) type.getDeclaredConstructor().newInstance();
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("the permitted resolver " + type.getName() + " cannot be instantiated", e);
+        }
     }
 }
