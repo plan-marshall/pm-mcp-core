@@ -405,7 +405,8 @@ after its idle timeout (link:../timeouts/02-runtime-leases-operator-web.adoc#run
 
 The levels are the release and the machine; every member is operator-only and the machine file carries the HMAC
 sidecar. A duplicate `template_id` inside one level's `records[]` is refused with `catalogue_record_invalid` at the
-pointer of the key member, and the level's first entry stays in force. A kit item names `template_id@version` (link:../kits/01-items-and-registry.adoc#kit-registry[Kits Specification, The Machine Registry]).
+pointer of the key member, and only the first entry of that key is considered; the record of the level below stays in
+force when that entry fails validation. A kit item names `template_id@version` (link:../kits/01-items-and-registry.adoc#kit-registry[Kits Specification, The Machine Registry]).
 When the effective record of that `template_id` carries another `version` or another pin, the item is
 `update_available` and is not started until `kit update` has run the intake on the effective record, whose screening of
 the server's tool descriptions applies to a shipped and to a machine record alike

@@ -90,8 +90,9 @@ closed schema `server-template-v1.schema.json`, its validator and its shipped `c
   the release and machine levels only, every member operator-only and sealed; the reader is `ServerTemplateCatalogue`.
   The shipped release holds no record because the specification names none. Its descriptor declares
   `refuseDuplicateKeys`, so a duplicate `template_id` inside one level's `records[]` is refused
-  `catalogue_record_invalid` at the pointer of the key member and the level's first entry stays in force; the loader
-  tracks the keys encountered per level, independently of whether the first entry validated. Its `egress_hosts`
+  `catalogue_record_invalid` at the pointer of the key member, and only the first entry of that key is considered (the
+  lower-level record stays in force when that entry fails validation); the loader tracks the keys encountered per level,
+  independently of whether the first entry validated. Its `egress_hosts`
   entries are the `host:port` destinations the server is intended to reach; the pool-process egress proxy that enforces
   them remains owed to PLAN-KIT-02 (watch `PM-WATCH-JOB-52`). The kit item reference `template_id@version` parses through
   `TemplateRef`, and `TemplateVerdict.evaluate` compares the effective record's version and record pin with the item's

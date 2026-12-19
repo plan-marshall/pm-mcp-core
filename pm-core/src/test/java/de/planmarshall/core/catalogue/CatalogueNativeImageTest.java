@@ -81,8 +81,8 @@ class CatalogueNativeImageTest {
             entries.filter(path -> path.toString().endsWith(".json")).sorted()
                     .forEach(path -> resources.add("catalogues/" + path.getFileName()));
         }
-        var stale = includes().stream()
-                .filter(pattern -> resources.stream().noneMatch(Pattern.compile(pattern).asPredicate())).toList();
+        var stale = includes().stream().filter(pattern -> resources.stream()
+                .noneMatch(Pattern.compile(pattern).asMatchPredicate())).toList();
 
         assertTrue(stale.isEmpty(), "Every resource include matches a shipped catalogue: " + stale);
     }
