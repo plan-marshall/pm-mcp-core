@@ -402,21 +402,36 @@ class CompiledInvariantsTest {
         @DisplayName("a plan replacement that omits the shared execute phase is refused by INV-EXEC-2")
         void planWithoutExecuteRefused() {
             var mutations = List.of(
-                    new Mutation("the start call of execute becomes an auto state", PLAN_FILE,
-                            "    call phase-5-execute entry start\n        done -> phases.sanity-check\n"
-                                    + "        rework -> phases.rework-gate\n        returned -> plan.return\n"
-                                    + "        stepped_out -> plan.return",
-                            "    auto test.proceed\n        done -> phases.sanity-check"),
-                    new Mutation("the land call of execute becomes an auto state", PLAN_FILE,
-                            "    call phase-5-execute entry land\n        done -> phases.sanity-check\n"
-                                    + "        rework -> phases.rework-gate\n        returned -> plan.return\n"
-                                    + "        stepped_out -> plan.return",
-                            "    auto test.proceed\n        done -> phases.sanity-check"),
-                    new Mutation("the reentry call of execute becomes an auto state", PLAN_FILE,
-                            "    call phase-5-execute entry reentry\n        done -> phases.sanity-check\n"
-                                    + "        rework -> phases.rework-gate\n        returned -> plan.return\n"
-                                    + "        stepped_out -> plan.return",
-                            "    auto test.proceed\n        done -> phases.sanity-check"));
+                    new Mutation("the start call of execute becomes an auto state", PLAN_FILE, """
+                                call phase-5-execute entry start
+                                    done -> phases.sanity-check
+                                    rework -> phases.rework-gate
+                                    returned -> plan.return
+                                    stepped_out -> plan.return\
+                            """, """
+                                auto test.proceed
+                                    done -> phases.sanity-check\
+                            """),
+                    new Mutation("the land call of execute becomes an auto state", PLAN_FILE, """
+                                call phase-5-execute entry land
+                                    done -> phases.sanity-check
+                                    rework -> phases.rework-gate
+                                    returned -> plan.return
+                                    stepped_out -> plan.return\
+                            """, """
+                                auto test.proceed
+                                    done -> phases.sanity-check\
+                            """),
+                    new Mutation("the reentry call of execute becomes an auto state", PLAN_FILE, """
+                                call phase-5-execute entry reentry
+                                    done -> phases.sanity-check
+                                    rework -> phases.rework-gate
+                                    returned -> plan.return
+                                    stepped_out -> plan.return\
+                            """, """
+                                auto test.proceed
+                                    done -> phases.sanity-check\
+                            """));
             var found = violationsOf(InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, mutations));
 
             assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_EXEC_2
@@ -428,21 +443,39 @@ class CompiledInvariantsTest {
         @DisplayName("a plan replacement that omits the shared finalize phase is refused by INV-FIN-4")
         void planWithoutFinalizeRefused() {
             var mutations = List.of(
-                    new Mutation("the start call of finalize becomes an auto state", PLAN_FILE,
-                            "    call phase-6-finalize entry start\n        completed -> completed\n"
-                                    + "        handed_back -> handed_back\n        returned -> returned\n"
-                                    + "        reentry -> phases.reentry-gate\n        stepped_out -> plan.return",
-                            "    auto test.proceed\n        done -> completed"),
-                    new Mutation("the hand-back call of finalize becomes an auto state", PLAN_FILE,
-                            "    call phase-6-finalize entry hand_back\n        completed -> completed\n"
-                                    + "        handed_back -> handed_back\n        returned -> returned\n"
-                                    + "        reentry -> handed_back\n        stepped_out -> plan.return",
-                            "    auto test.proceed\n        done -> completed"),
-                    new Mutation("the adopt call of finalize becomes an auto state", PLAN_FILE,
-                            "    call phase-6-finalize entry adopt\n        completed -> completed\n"
-                                    + "        handed_back -> handed_back\n        returned -> returned\n"
-                                    + "        reentry -> handed_back\n        stepped_out -> plan.return",
-                            "    auto test.proceed\n        done -> completed"));
+                    new Mutation("the start call of finalize becomes an auto state", PLAN_FILE, """
+                                call phase-6-finalize entry start
+                                    completed -> completed
+                                    handed_back -> handed_back
+                                    returned -> returned
+                                    reentry -> phases.reentry-gate
+                                    stepped_out -> plan.return\
+                            """, """
+                                auto test.proceed
+                                    done -> completed\
+                            """),
+                    new Mutation("the hand-back call of finalize becomes an auto state", PLAN_FILE, """
+                                call phase-6-finalize entry hand_back
+                                    completed -> completed
+                                    handed_back -> handed_back
+                                    returned -> returned
+                                    reentry -> handed_back
+                                    stepped_out -> plan.return\
+                            """, """
+                                auto test.proceed
+                                    done -> completed\
+                            """),
+                    new Mutation("the adopt call of finalize becomes an auto state", PLAN_FILE, """
+                                call phase-6-finalize entry adopt
+                                    completed -> completed
+                                    handed_back -> handed_back
+                                    returned -> returned
+                                    reentry -> handed_back
+                                    stepped_out -> plan.return\
+                            """, """
+                                auto test.proceed
+                                    done -> completed\
+                            """));
             var found = violationsOf(InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, mutations));
 
             assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_FIN_4
@@ -467,10 +500,14 @@ class CompiledInvariantsTest {
         @Test
         @DisplayName("a landing variant that lands without git.commit_and_push violates INV-AXIS-1")
         void landingWithoutGitCallViolatesAxisInvariant() {
-            var mutation = new Mutation("a landing variant without git.commit_and_push", LANDING_FILE,
-                    "    call git.commit_and_push(message_mode = auto_deliverable, push_mode = push)\n"
-                            + "        done -> finalize.push-ready\n        stepped_out -> finalize.hand-back",
-                    "    auto test.proceed\n        done -> finalize.push-ready");
+            var mutation = new Mutation("a landing variant without git.commit_and_push", LANDING_FILE, """
+                        call git.commit_and_push(message_mode = auto_deliverable, push_mode = push)
+                            done -> finalize.push-ready
+                            stepped_out -> finalize.hand-back\
+                    """, """
+                        auto test.proceed
+                            done -> finalize.push-ready\
+                    """);
             var found = violationsOf(InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(mutation)));
 
             assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_AXIS_1
@@ -482,9 +519,12 @@ class CompiledInvariantsTest {
         @DisplayName("a method variant that drops a task state violates INV-AXIS-1")
         void methodDroppingTaskViolatesAxisInvariant() {
             var dropTask = List.of(
-                    new Mutation("a method variant drops its test task", METHOD_FILE,
-                            "state method-test-first.test-task\n    auto test.proceed\n"
-                                    + "        done -> method-test-first.implement-task\n\n", ""),
+                    new Mutation("a method variant drops its test task", METHOD_FILE, """
+                            state method-test-first.test-task
+                                auto test.proceed
+                                    done -> method-test-first.implement-task
+
+                            """, ""),
                     new Mutation("the order state bypasses the dropped test task", METHOD_FILE,
                             "        done -> method-test-first.test-task", "        done -> method-test-first.done"));
             var found = violationsOf(InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, dropTask));
@@ -1197,10 +1237,14 @@ class CompiledInvariantsTest {
                         "declare vote_wait_seconds = 30"),
                 change(InvariantId.INV_REPLAN_1, "the re-planning task asks the user", REPLAN_FILE,
                         "job llm change role planner", "job llm change role planner ask", "state replan.assess"),
-                change(InvariantId.INV_AXIS_1, "a landing variant lands without git.commit_and_push", LANDING_FILE,
-                        "    call git.commit_and_push(message_mode = auto_deliverable, push_mode = push)\n"
-                                + "        done -> finalize.push-ready\n        stepped_out -> finalize.hand-back",
-                        "    auto test.proceed\n        done -> finalize.push-ready", "state finalize.push-barrier"),
+                change(InvariantId.INV_AXIS_1, "a landing variant lands without git.commit_and_push", LANDING_FILE, """
+                            call git.commit_and_push(message_mode = auto_deliverable, push_mode = push)
+                                done -> finalize.push-ready
+                                stepped_out -> finalize.hand-back\
+                        """, """
+                            auto test.proceed
+                                done -> finalize.push-ready\
+                        """, "state finalize.push-barrier"),
                 change(InvariantId.INV_GIT_1, "an unknown push state continues to the verification", GIT_FILE,
                         "        push_state_unknown -> git.stepped-out\n\nstate git.lease-push",
                         "        push_state_unknown -> git.verify\n\nstate git.lease-push",
