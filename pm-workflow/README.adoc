@@ -24,6 +24,7 @@ All packages lie below `de.planmarshall.workflow`. Each line is the first senten
 * `finalize`: the finalize steps: the descriptor of a step, the checks over the pipeline of steps, and the currency of a recorded verdict.
 * `hypermedia`: the hypermedia state engine: the representation of the current state, its link forms and link grammar, and the composite wait.
 * `input`: the value-level validation of a value against the closed type of a unit input: length in code points, the Conventional Commit and trailer refusal, and the path rules.
+* `land`: the landing outcome stamped from the provider's observed pull-request state, never from a merge command's return value.
 * `log`: the log messages of the module, `WorkflowLogMessages` with the prefix `PM_WORKFLOW`.
 * `model`: the one model caller: it reads the artifact of the role a model state names and turns the step into queue tasks.
 * `onboarding`: the engine half of the machine's automatic onboarding and of its aspects.
@@ -74,6 +75,7 @@ artifact.
 * link:doc/developer/workflow-finalize.adoc[Finalize Steps (`workflow.finalize`)]
 * link:doc/developer/workflow-hypermedia.adoc[Hypermedia Representation Forms (`workflow.hypermedia`)]
 * link:doc/developer/workflow-input.adoc[Workflow Inputs, Slots and Path Rules (`workflow.input`)]
+* link:doc/developer/workflow-land.adoc[The Landing Package (`workflow.land`)]
 * link:doc/developer/workflow-log.adoc[Log Messages (`workflow.log`)]
 * link:doc/developer/workflow-model.adoc[The One Model Caller (`workflow.model`)]
 * link:doc/developer/workflow-onboarding.adoc[Machine Onboarding (`workflow.onboarding`)]
@@ -99,6 +101,7 @@ artifact.
 * link:doc/adr/workflow-finalize/[`doc/adr/workflow-finalize/`]: the finalize step descriptor and the pipeline checks.
 * link:doc/adr/workflow-hypermedia/[`doc/adr/workflow-hypermedia/`]: the typed values of the representation forms.
 * link:doc/adr/workflow-input/[`doc/adr/workflow-input/`]: the input types, the path rules and the slot key.
+* link:doc/adr/workflow-land/[`doc/adr/workflow-land/`]: a landing is stamped from the observed pull-request state.
 * link:doc/adr/workflow-model/[`doc/adr/workflow-model/`]: the one model caller, the grading run and the model identity
   of a quorum.
 * link:doc/adr/workflow-onboarding/[`doc/adr/workflow-onboarding/`]: the automatic run's vocabulary and its router.

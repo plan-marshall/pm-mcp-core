@@ -49,7 +49,7 @@ refused with an `IllegalArgumentException`, so the resolver never answers a path
 
 * The first write of a new epic lands in the shared epic worktree and never in the primary checkout's
   `.marshall/epics/`; `EpicLedgerWriteLocationTest` writes through header, queue, inbox, register and landing stores
-  and pins the location (`PM-WATCH-FS-4`).
+  and pins the location against the pre-switch layout.
 * `LedgerPaths` and `StagingSets` cannot drift apart; `StagingSetsTest` compares them on the path table.
 * A path that leaves the worktree is a refusal, never a value; the resolver confines every answer.
 * The primary checkout is still the operator's checkout: the resolver never writes there, and the server never moves
@@ -60,7 +60,7 @@ refused with an `IllegalArgumentException`, so the resolver never answers a path
 * PLAN-CL-84 deliverable 2
 * link:../../../../doc/specification/filesystem-layout/01-repository-workspace.adoc#shared-epic-worktree[Filesystem Layout § Shared Epic Worktree]
 * link:../../../../doc/specification/model-work/08-epic-coordination.adoc#git-distributed-epic-ledger[Model Work § Git-Distributed Epic Ledger]
-* link:../../../../doc/implementation-watch/filesystem-layout.adoc#PM-WATCH-STORE-30[PM-WATCH-STORE-30]
+* link:../../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-30[PM-WATCH-STORE-30]
 * `pm-core/src/main/java/de/planmarshall/core/store/EpicLedgerResolver.java`, `LedgerPaths.java`,
   `pm-core/src/test/java/de/planmarshall/core/store/EpicLedgerResolverTest.java`, `LedgerPathsTest.java`,
   `EpicLedgerWriteLocationTest.java`

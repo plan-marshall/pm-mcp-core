@@ -25,7 +25,9 @@ sweeps must recognise `_epics` as not an orphaned plan worktree.
 existing live worktree on the fixed branch, clears a prunable administration entry of a directory that is already
 gone, checks the branch out again from its branch when `.marshall/local/` was deleted, and otherwise creates the branch
 off `origin/<default branch>`. It never removes a live worktree; `ensure()` answers whether the worktree was created
-or reused. `isSharedEpicWorktree` recognises the path below `.marshall/local/worktrees/_epics`.
+or reused. The key `_epics` lies outside the plan-id grammar and `ProjectResolver` recognises it as
+`ProjectResolution.EPICS_WORKTREE`, so plan-worktree enumeration and orphan sweeps never take it for an orphaned plan
+worktree.
 
 The stranded-change guard reads the primary checkout through the two ports declared in `pm-core`: the uncommitted
 status `EpicWorktreeUncommittedPort` and the unpushed log `EpicWorktreeUnpushedPort`. When either reports a path under

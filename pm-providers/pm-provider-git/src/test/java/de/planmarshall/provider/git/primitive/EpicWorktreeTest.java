@@ -272,7 +272,7 @@ class EpicWorktreeTest {
         }
 
         @Test
-        @DisplayName("the same change is refused before adoption and allowed once after it")
+        @DisplayName("the same change is refused before the operator adopts it and allowed once after adoption")
         void adoptedChange() throws Exception {
             var stranded = EPICS + names.next() + "/epic.json";
             EpicWorktreeUncommittedPort uncommitted = createMock(EpicWorktreeUncommittedPort.class);
@@ -286,6 +286,8 @@ class EpicWorktreeTest {
             var after = worktree.guardStrandedChanges();
             verify(uncommitted, unpushed);
 
+            // The operator's adopt verb is owed outside (plan-marshall-mcp); the fixture models its effect on the
+            // primary checkout and the ledger write that follows in the worktree.
             var created = worktree.ensure();
             var written = created.path().resolve(stranded);
             Files.createDirectories(written.getParent());
@@ -293,7 +295,7 @@ class EpicWorktreeTest {
             commit(created.path(), List.of(stranded));
 
             assertAll("the adopted change",
-                    () -> assertInstanceOf(GuardVerdict.Stranded.class, before, "the guard refuses before"),
+                    () -> assertInstanceOf(GuardVerdict.Stranded.class, before, "the guard refuses before adoption"),
                     () -> assertInstanceOf(GuardVerdict.Clear.class, after, "the guard allows after adoption"),
                     () -> assertTrue(Files.exists(written), "the adopted change is written in the tree"),
                     () -> assertEquals(EPIC_BRANCH, git.open(created.path()).value().branch(),
@@ -345,27 +347,6 @@ class EpicWorktreeTest {
             var found = EpicWorktree.unpushedPort(git, defaultBranch).unpushedPaths(repo);
 
             assertEquals(paths(ledger), found, "the adapter reports the unpushed path");
-        }
-    }
-
-    @Nested
-    @DisplayName("recognition")
-    class Recognition {
-
-        @Test
-        @DisplayName("the shared worktree path is recognised and no plan or baseline tree is")
-        void recognisesSharedWorktree() {
-            var worktrees = repo.resolve(".marshall/local/worktrees");
-
-            assertAll("the worktree recognition",
-                    () -> assertTrue(EpicWorktree.isSharedEpicWorktree(worktrees.resolve("_epics")),
-                            "the shared worktree is recognised"),
-                    () -> assertFalse(EpicWorktree.isSharedEpicWorktree(worktrees.resolve("plan-a")),
-                            "a plan worktree is not shared"),
-                    () -> assertFalse(EpicWorktree.isSharedEpicWorktree(worktrees.resolve("baseline-plan-a-0123456789ab")),
-                            "a baseline tree is not shared"),
-                    () -> assertFalse(EpicWorktree.isSharedEpicWorktree(temp.resolve("_epics")),
-                            "a directory outside is not shared"));
         }
     }
 }

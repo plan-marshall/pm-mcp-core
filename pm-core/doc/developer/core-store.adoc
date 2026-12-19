@@ -2674,9 +2674,9 @@ project-wide epics-worktree lock for a git operation on the worktree.
 
 `LedgerPaths` is the one rule of a ledger path: below `.marshall/epics/`, and below `.marshall/archived-epics/` only
 while the epic archives. The landing's diff refusal and the epic staging set of `StagingSets` both call it. Tests:
-`EpicLedgerResolverTest`, `LedgerPathsTest`, `EpicLedgerWriteLocationTest` (the write-location guard of
-`PM-WATCH-FS-4`: every ledger store writes inside the worktree and none in the primary checkout's `.marshall/epics/`)
-and the path table of `StagingSetsTest`; the design decision is
+`EpicLedgerResolverTest`, `LedgerPathsTest`, `EpicLedgerWriteLocationTest` (the write-location guard: every ledger
+store writes inside the worktree and none in the primary checkout's `.marshall/epics/`, with the pre-switch layout as
+matched control) and the path table of `StagingSetsTest`; the design decision is
 link:../adr/core-store/128-the-epic-ledger-resolver-confines-every-path-and-creates-the-ledger-directory.adoc[ADR
 core-store/128].
 

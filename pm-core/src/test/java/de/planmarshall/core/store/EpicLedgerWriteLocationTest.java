@@ -34,9 +34,10 @@ import de.planmarshall.core.store.EpicRegisterItem.Register;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
- * The write-location guard of PM-WATCH-FS-4: after the switch to the shared epic worktree a write through every
- * in-repository epic-ledger store lands inside the worktree and none in the primary checkout's
- * {@code .marshall/epics/}.
+ * The write-location guard of the shared epic worktree: after the switch to the worktree resolution seam a write
+ * through every in-repository epic-ledger store lands inside the worktree and none in the primary checkout's
+ * {@code .marshall/epics/}. The matched control hands the stores the primary checkout's ledger directory directly
+ * (the pre-switch layout) and shows they write there.
  */
 @EnableGeneratorController
 @DisplayName("Epic ledger write location")
@@ -86,27 +87,32 @@ class EpicLedgerWriteLocationTest {
                 .build();
     }
 
+    private String writeEveryLedgerStore(Path target) {
+        new EpicHeaderStore(target, epicLock, locks).create(header(epicId, now));
+        var queueRow = new EpicQueueStore(target, epicLock, locks)
+                .create(position -> CoreGenerators.epicQueueRows().next().withPosition(position, now));
+        new EpicInbox(target, epicLock, locks).appendMessage(auditSink, now,
+                new MessageEvent.Sender(MessageEvent.Scope.EPIC, epicId), MessageEvent.Kind.PROCESS_FINDING,
+                Generators.letterStrings(5, 30).next(), Generators.letterStrings(5, 60).next(), null);
+        new EpicRegisterStore(target, epicLock, locks).open(Register.FINDINGS,
+                Generators.letterStrings(10, 40).next(), List.of(Generators.letterStrings(4, 20).next()),
+                new Origin(OriginKind.OBSERVATION, null), null, now, auditSink);
+        new LandingStore(target, epicLock, locks).append(auditSink,
+                new LandingRecord(LandingRecord.FORMAT_VERSION, planId,
+                        CoreGenerators.landingEnvelopes(planId).next()));
+        return queueRow.planId();
+    }
+
     @Test
     @DisplayName("every in-repository ledger store writes inside the worktree and none in the primary checkout")
     void everyLedgerStoreWritesInsideTheWorktree() throws Exception {
-        new EpicHeaderStore(ledger, epicLock, locks).create(header(epicId, now));
-        var queueRow = new EpicQueueStore(ledger, epicLock, locks)
-                .create(position -> CoreGenerators.epicQueueRows().next().withPosition(position, now));
-        new EpicInbox(ledger, epicLock, locks).appendMessage(auditSink, now,
-                new MessageEvent.Sender(MessageEvent.Scope.EPIC, epicId), MessageEvent.Kind.PROCESS_FINDING,
-                Generators.letterStrings(5, 30).next(), Generators.letterStrings(5, 60).next(), null);
-        new EpicRegisterStore(ledger, epicLock, locks).open(Register.FINDINGS,
-                Generators.letterStrings(10, 40).next(), List.of(Generators.letterStrings(4, 20).next()),
-                new Origin(OriginKind.OBSERVATION, null), null, now, auditSink);
-        new LandingStore(ledger, epicLock, locks).append(auditSink,
-                new LandingRecord(LandingRecord.FORMAT_VERSION, planId,
-                        CoreGenerators.landingEnvelopes(planId).next()));
+        var writtenPlanId = writeEveryLedgerStore(ledger);
 
         var expected = worktree.toRealPath().resolve(".marshall/epics").resolve(epicId);
         var primaryEpics = primary.resolve(".marshall/epics");
         assertAll("the ledger write locations",
                 () -> assertTrue(Files.exists(expected.resolve("epic.json")), "the header lands in the worktree"),
-                () -> assertTrue(Files.exists(expected.resolve("queue").resolve(queueRow.planId() + ".json")),
+                () -> assertTrue(Files.exists(expected.resolve("queue").resolve(writtenPlanId + ".json")),
                         "the queue row lands in the worktree"),
                 () -> assertTrue(Files.exists(expected.resolve("inbox.jsonl")), "the inbox lands in the worktree"),
                 () -> assertTrue(Files.exists(expected.resolve("register.jsonl")),
@@ -114,5 +120,29 @@ class EpicLedgerWriteLocationTest {
                 () -> assertTrue(Files.exists(expected.resolve("landings.jsonl")),
                         "the landing store lands in the worktree"),
                 () -> assertFalse(Files.exists(primaryEpics), "the primary checkout holds no ledger write"));
+    }
+
+    @Test
+    @DisplayName("the pre-switch layout handed the primary ledger directory writes there")
+    void preSwitchLayoutWritesInPrimaryCheckout() throws Exception {
+        var primaryLedger = primary.resolve(".marshall/epics").resolve(epicId);
+        Files.createDirectories(primaryLedger);
+        var writtenPlanId = writeEveryLedgerStore(primaryLedger);
+
+        var primaryEpics = primary.resolve(".marshall/epics").resolve(epicId);
+        var worktreeEpics = worktree.resolve(".marshall/epics").resolve(epicId);
+        assertAll("the pre-switch control",
+                () -> assertTrue(Files.exists(primaryEpics.resolve("epic.json")),
+                        "the header control writes in the primary checkout"),
+                () -> assertTrue(Files.exists(primaryEpics.resolve("queue").resolve(writtenPlanId + ".json")),
+                        "the queue row control writes in the primary checkout"),
+                () -> assertTrue(Files.exists(primaryEpics.resolve("inbox.jsonl")),
+                        "the inbox control writes in the primary checkout"),
+                () -> assertTrue(Files.exists(primaryEpics.resolve("register.jsonl")),
+                        "the register control writes in the primary checkout"),
+                () -> assertTrue(Files.exists(primaryEpics.resolve("landings.jsonl")),
+                        "the landing control writes in the primary checkout"),
+                () -> assertFalse(Files.exists(worktreeEpics.resolve("epic.json")),
+                        "the pre-switch control writes no file in the worktree"));
     }
 }

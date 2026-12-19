@@ -88,8 +88,9 @@ exceptions: an embedded repository is listed by its directory (`newdir/`), which
 modified submodule is listed by its name alone (`sub`), without a trailing slash. A rename is listed by both sides, the
 old path and the new one. The list is NUL-separated (`-z`), so a name
 outside ASCII, a name with a double quote, a backslash or a control character arrives verbatim and not as an escape;
-`core.quotePath=false` alone is not enough, because git keeps escaping those characters. The git contract has no `status`
-operation, so the site answers it.
+`core.quotePath=false` alone is not enough, because git keeps escaping those characters. The site reads the list
+through the git contract's `git.status`, whose input sets `--untracked-files=all` and whose result keeps the four
+path sets separate.
 `localTrailer`, `machineTrailer`:: The stored `commit_trailer` of the project and of the machine, each a
 `CommitTrailer.Stored` whose halves may be absent or invalid; empty when the level stores none.
 `commitIdentity`, `agentIdentity`:: The operator's `commit_identity`, the author, and the agent identity resolved from the
@@ -210,9 +211,10 @@ knows nothing of confinement (link:{adr}/012-the-main-checkout-check-holds-only-
 `pm-mcp/epics` (Filesystem Layout § Shared Epic Worktree). `ensure()` lists the worktrees and reuses a live worktree as
 it is; when `.marshall/local/` was deleted it clears only a prunable administration entry whose directory is gone and
 checks the branch out again from its branch; without a branch it creates the branch and the worktree off
-`origin/<default branch>`. It never removes a live worktree — `teardown` is the operator's act alone — and
-`isSharedEpicWorktree` recognises the path, so plan-worktree enumeration and orphan sweeps never take it for an
-orphaned plan worktree. The outcome is `CREATED` or `REUSED` with the worktree path.
+`origin/<default branch>`. It never removes a live worktree — `teardown` is the operator's act alone. The key `_epics`
+lies outside the plan-id grammar and `ProjectResolver` recognises it as `ProjectResolution.EPICS_WORKTREE`, so
+plan-worktree enumeration and orphan sweeps never take it for an orphaned plan worktree. The outcome is `CREATED` or
+`REUSED` with the worktree path.
 
 `guardStrandedChanges()` reads the primary checkout through the two ports declared in `pm-core`
 (`EpicWorktreeUncommittedPort`, `EpicWorktreeUnpushedPort`) and returns `Clear` when no uncommitted or unpushed path

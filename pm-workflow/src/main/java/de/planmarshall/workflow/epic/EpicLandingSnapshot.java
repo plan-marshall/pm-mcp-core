@@ -134,8 +134,9 @@ List<String> landingsAdded, List<String> inboxRecordsAdded) {
 
     /**
      * Whether the epic branch holds unlanded ledger changes: the snapshot is non-empty and the last landing did not
-     * fail on the same head. A failed landing on the same head lands that head again only on {@code retry}, a new head
-     * or an advance of the default branch.
+     * fail on the same head. A failed landing on the same head lands that head again only on {@code retry}; a new head
+     * is always allowed. The landing state records no base-branch head, so an advance of the default branch resumes
+     * the landing job through the assembly's trigger and does not by itself release the same-head block.
      *
      * @param lastAttempt the last landing attempt, or {@code null} when none is recorded
      * @return whether the epic branch holds unlanded ledger changes

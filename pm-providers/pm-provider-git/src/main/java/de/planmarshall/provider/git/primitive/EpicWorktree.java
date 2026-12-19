@@ -18,10 +18,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.SortedSet;
 import java.util.TreeSet;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.spi.EpicWorktreeUncommittedPort;
 import de.planmarshall.core.spi.EpicWorktreeUnpushedPort;
+import de.planmarshall.core.store.LedgerPaths;
 import de.planmarshall.core.store.ProjectResolution;
 import de.planmarshall.provider.git.GitOperations;
 import de.planmarshall.provider.git.GitOperations.LogRangeInput;
@@ -36,14 +36,15 @@ import de.planmarshall.provider.git.GitOperations.WorktreeAddInput;
  * {@code .marshall/local/} was deleted. No ordinary operation removes the worktree: the only administration removed
  * here belongs to a directory that is already gone (a prunable entry), so the branch can be checked out again; the live
  * worktree and its branch are never removed and {@code teardown} is the operator's act alone. The key {@code _epics}
- * lies outside the plan-id grammar, so no plan worktree can collide with it and an orphan sweep never takes it for one
- * ({@link #isSharedEpicWorktree(Path)}).
+ * lies outside the plan-id grammar, so no plan worktree can collide with it; {@code ProjectResolver} recognises it as
+ * {@code ProjectResolution.EPICS_WORKTREE} and an orphan sweep never takes it for one.
  * <p>
- * The guard reads the primary checkout through two ports of {@code pm-core} — the uncommitted changes
+ * The guard reads the primary checkout through the two ports of {@code pm-core} — the uncommitted changes
  * ({@link EpicWorktreeUncommittedPort}) and the unpushed commits touching {@code .marshall/epics/**}
  * ({@link EpicWorktreeUnpushedPort}) — and refuses with {@value #STRANDED_REFUSAL}, naming every stranded path, while
- * either read finds one. {@code adopt} carries the changes into the worktree and the next guard read is clean, so the
- * write proceeds once; two diverging copies are never left behind silently.
+ * either read finds one. {@code adopt} carries the changes into the worktree as the operator's verb owed outside,
+ * after which the next guard read is clean and the write proceeds once; two diverging copies are never left behind
+ * silently.
  *
  * @since 0.1
  */
@@ -56,7 +57,7 @@ public final class EpicWorktree {
     public static final String STRANDED_REFUSAL = "ledger_changes_stranded";
 
     /** The contract prefix of the epic ledger paths in the primary checkout. */
-    private static final String EPICS_PREFIX = ".marshall/epics/";
+    private static final String EPICS_PREFIX = LedgerPaths.ACTIVE_DIRECTORY + "/";
 
     private static final String WORKTREES_RELATIVE = ".marshall/local/worktrees";
 
@@ -67,12 +68,6 @@ public final class EpicWorktree {
     private static final String REFS_REMOTES_ORIGIN = "refs/remotes/origin/";
 
     private static final List<String> EPIC_PATH_PREFIXES = List.of(EPICS_PREFIX);
-
-    private static final String WORKTREES_SEGMENT = "worktrees";
-
-    private static final String LOCAL_SEGMENT = "local";
-
-    private static final String MARSHALL_SEGMENT = ".marshall";
 
     private static final String HEAD = "HEAD";
 
@@ -96,28 +91,6 @@ public final class EpicWorktree {
         this.git = Objects.requireNonNull(git, "git");
         this.uncommitted = Objects.requireNonNull(uncommitted, "uncommitted");
         this.unpushed = Objects.requireNonNull(unpushed, "unpushed");
-    }
-
-    /**
-     * @param candidate a candidate directory
-     * @return whether the directory is the shared epic worktree below {@code .marshall/local/worktrees/}
-     */
-    public static boolean isSharedEpicWorktree(@Nullable Path candidate) {
-        if (candidate == null) {
-            return false;
-        }
-        var name = candidate.getFileName();
-        var worktrees = candidate.getParent();
-        var local = worktrees == null ? null : worktrees.getParent();
-        var marshall = local == null ? null : local.getParent();
-        return name != null && ProjectResolution.EPICS_WORKTREE.equals(name.toString())
-                && segmentEquals(worktrees, WORKTREES_SEGMENT)
-                && segmentEquals(local, LOCAL_SEGMENT)
-                && segmentEquals(marshall, MARSHALL_SEGMENT);
-    }
-
-    private static boolean segmentEquals(@Nullable Path path, String expected) {
-        return path != null && path.getFileName() != null && expected.equals(path.getFileName().toString());
     }
 
     /**

@@ -79,7 +79,7 @@ class EpicLandingStateStoreTest {
     }
 
     @Test
-    @DisplayName("a written state round-trips across a restarted store instance")
+    @DisplayName("a written state round-trips across a restarted store and still blocks its head")
     void writtenStateRoundTripsAcrossRestart() {
         var state = state(head(), Outcome.FAILED, "timed_out", false);
 
@@ -87,13 +87,17 @@ class EpicLandingStateStoreTest {
         var restarted = new EpicLandingStateStore(new AtomicStoreFile(
                         projectStore.resolve(EpicLandingStateStore.FILE_NAME), LockKey.epicsWorktree(base, projectId)),
                 new RecordingLockManager());
-        var read = restarted.read();
+        var read = restarted.read().orElseThrow();
 
         assertAll("the round-tripped state",
                 () -> assertEquals(state, written, "the write returns the state it wrote"),
                 () -> assertTrue(Files.exists(projectStore.resolve(EpicLandingStateStore.FILE_NAME)),
                         "the state lies in the project machine store"),
-                () -> assertEquals(state, read.orElseThrow(), "the state survives a restarted store"));
+                () -> assertEquals(state, read, "the state survives a restarted store"),
+                () -> assertFalse(read.allowsLandingOn(state.head()),
+                        "the restarted failed state blocks its head"),
+                () -> assertEquals(new LandingAttempt(state.head(), true), read.attempt(),
+                        "the restarted state maps to a failed attempt"));
     }
 
     @Test

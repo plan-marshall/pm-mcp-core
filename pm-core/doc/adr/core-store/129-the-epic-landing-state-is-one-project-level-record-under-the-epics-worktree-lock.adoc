@@ -56,7 +56,7 @@ state with `retried` set (the operator's `retry`) is allowed. The outcome and ca
 
 * PLAN-CL-84 deliverable 4
 * link:../../../../doc/specification/model-work/08-epic-coordination.adoc#epic-landing[Model Work § Epic Landing]
-* link:../../../../doc/specification/filesystem-layout/03-project-store.adoc#project-store[Filesystem Layout § Per-Project Machine Store]
+* link:../../../../doc/specification/filesystem-layout/03-project-store.adoc#machine-store[Filesystem Layout § Per-Project Machine Store]
 * `pm-core/src/main/java/de/planmarshall/core/store/EpicLandingState.java`, `EpicLandingStateCodec.java`,
   `EpicLandingStateStore.java`, `pm-core/src/main/resources/de/planmarshall/core/store/epic-landing-state.schema.json`
 * `pm-core/src/test/java/de/planmarshall/core/store/EpicLandingStateStoreTest.java`,

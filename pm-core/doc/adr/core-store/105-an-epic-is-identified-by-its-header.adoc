@@ -68,7 +68,7 @@ must not hide the readable epics; the unreadable directory is named instead.
 
 == Source
 
-* Work package link:../../../../doc/plans/epic-ledger-records.adoc[`epic-ledger-records`], "Left out" paragraph
+* Work package link:https://github.com/plan-marshall/pm-mcp-core/blob/d78007655/doc/plans/epic-ledger-records.adoc[`epic-ledger-records`], "Left out" paragraph
 * link:../../../../doc/specification/store-schemas/02-workflow-state-store.adoc#epic-linkage[Store Schemas § Origin and Epic Linkage]
 * link:../../../../doc/specification/filesystem-layout/03-project-store.adoc#archives[Filesystem Layout § Plan & Epic Archives]
 * link:../../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-30[PM-WATCH-STORE-30]
