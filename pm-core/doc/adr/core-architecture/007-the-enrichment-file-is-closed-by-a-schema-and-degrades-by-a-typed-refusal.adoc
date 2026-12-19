@@ -26,7 +26,8 @@ and a file without the stable `module_path` cannot carry the subject binding.
 
 **A closed schema file in `pm-core`.** `pm-core/src/main/resources/de/planmarshall/core/architecture/enriched.schema.json`
 is closed (`additionalProperties: false` at the document level and at every `key_packages` entry), requires
-`format_version` (the integer 1; R13), the stable `module_path` of the described module and `responsibility`, and admits
+`format_version` (the numeric constant 1; R13, with the JSON Schema's numeric equality admitting the spellings
+`1.0` and `1e0`), the stable `module_path` of the described module and `responsibility`, and admits
 `responsibility_reasoning`, `purpose` (the closed eight-value enumeration), `purpose_reasoning`, `reasoning`,
 `repository_wide_test_module` (the optional boolean that overrides the repository-wide test-module suffix convention
 in either direction; ADR core-discovery/011) and `key_packages` (`{package, description, components}`). The stable

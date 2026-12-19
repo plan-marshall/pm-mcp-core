@@ -372,6 +372,15 @@ public final class ModuleDiscovery {
                 modules.remove(directoryPath);
             }
         }
+        for (var modulePath : new ArrayList<>(modules.keySet())) {
+            if (eligibleDirectories.contains(modulePath)) {
+                continue;
+            }
+            var directory = ROOT.equals(modulePath) ? root : root.resolve(modulePath).normalize();
+            if (!namedByEligibleReactor(root, directory, reactor, descriptors, readable)) {
+                modules.remove(modulePath);
+            }
+        }
     }
 
     private static boolean namedByEligibleReactor(Path root, Path directory, Reactor reactor,

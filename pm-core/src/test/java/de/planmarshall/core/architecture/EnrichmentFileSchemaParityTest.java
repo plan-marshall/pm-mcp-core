@@ -158,6 +158,19 @@ class EnrichmentFileSchemaParityTest {
     }
 
     @Test
+    @DisplayName("agrees on numeric spellings of format_version 1")
+    void agreesOnNumericFormatVersionSpellings(@TempDir Path root) throws Exception {
+        var module = module();
+        var valid = json(validDocument(module));
+
+        assertAll("The schema and reader agree on numeric spellings",
+                () -> assertBothAgree(root, module, "format_version 1.0",
+                        valid.replace("\"format_version\": 1", "\"format_version\": 1.0")),
+                () -> assertBothAgree(root, module, "format_version 1e0",
+                        valid.replace("\"format_version\": 1", "\"format_version\": 1e0")));
+    }
+
+    @Test
     @DisplayName("agrees on a valid document and on every schema-derived refusal")
     void agreesOnDerivedDocuments(@TempDir Path root) throws Exception {
         var module = module();

@@ -500,10 +500,10 @@ public final class EnrichmentFile {
             return Optional.of(new Violation(Refusal.MISSING_FORMAT_VERSION,
                     "the document carries no " + FORMAT_VERSION_MEMBER));
         }
-        if (!(version instanceof JsonNumber(var formatValue, boolean integral)) || !integral
+        if (!(version instanceof JsonNumber(var formatValue, boolean _))
                 || formatValue.compareTo(SHAPE.formatVersion()) != 0) {
             return Optional.of(new Violation(Refusal.UNKNOWN_FORMAT_VERSION,
-                    "the " + FORMAT_VERSION_MEMBER + " is not the integer " + SHAPE.formatVersion()));
+                    "the " + FORMAT_VERSION_MEMBER + " is not " + SHAPE.formatVersion()));
         }
         return Optional.empty();
     }

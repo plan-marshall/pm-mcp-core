@@ -581,6 +581,22 @@ class ModuleDiscoveryReactorOnlyTest {
     }
 
     @Test
+    @DisplayName("a descriptorless included member of a fixture reactor stays out")
+    void descriptorlessIncludedMemberOfAFixtureReactorStaysOut(@TempDir Path root) throws Exception {
+        DiscoveryFixtures.file(root, "settings.gradle", "rootProject.name = 'root'\ninclude 'fixtures/r'\n");
+        DiscoveryFixtures.file(root, "fixtures/r/settings.gradle", "rootProject.name = 'r'\ninclude 'child'\n");
+        DiscoveryFixtures.directory(root, "fixtures/r/child");
+
+        var snapshot = discover(root, List.of());
+
+        assertAll("The descriptorless included child of a fixture reactor stays out",
+                () -> assertTrue(hasModuleAt(snapshot, "."), "The root module is discovered"),
+                () -> assertTrue(hasModuleAt(snapshot, "fixtures/r"), "The fixture reactor is named by the root"),
+                () -> assertFalse(hasModuleAt(snapshot, "fixtures/r/child"),
+                        "The descriptorless child is no module"));
+    }
+
+    @Test
     @DisplayName("a descriptorless Gradle include survives an excluded descriptor of another build system")
     void descriptorlessGradleIncludeSurvives(@TempDir Path root) throws Exception {
         DiscoveryFixtures.file(root, "settings.gradle", "rootProject.name = 'root'\ninclude 'service'\n");
