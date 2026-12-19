@@ -19,6 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -323,7 +325,7 @@ class CompositeWaitEvaluatorTest {
                     case PARTICIPATED, PARTICIPATED_BUT_EMPTY -> BotStatus.COMPLETED;
                     case IN_PROGRESS -> BotStatus.RUNNING;
                     case ABSENT, NOT_TRIGGERED, PARTICIPATED_STALE, REREVIEW_SILENT_FAILURE, RUN_STUCK, SILENT,
-                            UNREADABLE -> BotStatus.PENDING;
+                        UNREADABLE -> BotStatus.PENDING;
                     case DECLINED, NOT_WIRED, UNSATISFIABLE, UNREGISTERED_KIND, UNPROVEN -> BotStatus.UNPROVEN;
                     case REFUSED -> BotStatus.REFUSED_HARD;
                 };
