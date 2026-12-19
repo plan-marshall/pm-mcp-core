@@ -272,8 +272,8 @@ class PlanProcessTreeTest {
         var tree = build(instance, history, status, List.of(metricsRow(tokenCount)));
 
         assertAll(
-                () -> assertEquals(List.of("phases.plan", "phase-plan.begin"), tree.path(),
-                        "the path names the call state and the current state"),
+                () -> assertEquals(List.of("phases.plan", "phases.plan/phase-plan.begin"), tree.path(),
+                        "the path names cumulative node ids to the current state"),
                 () -> assertEquals(PROJECT_ID, tree.context().project().id(), "the project id is carried"),
                 () -> assertEquals(DISPLAY_NAME, tree.context().project().displayName(),
                         "the project display name is carried"),

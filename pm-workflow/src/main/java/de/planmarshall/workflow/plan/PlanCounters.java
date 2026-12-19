@@ -156,13 +156,15 @@ public record PlanCounters(List<Counter> counters) {
         return new PlanCounters(counters);
     }
 
+    private static final String RETRY_PREFIX = "retry.";
+
     private static Counter retryCounter(RetryCounters.RetryRule rule, long value) {
         return switch (rule) {
-            case RETRY_ONCE -> new Counter("retry." + rule.wireName(), value, 1L,
+            case RETRY_ONCE -> new Counter(RETRY_PREFIX + rule.wireName(), value, 1L,
                     "compiled retry-once budget", null);
-            case CONDITION_BUDGET -> new Counter("retry." + rule.wireName(), value, 3L,
+            case CONDITION_BUDGET -> new Counter(RETRY_PREFIX + rule.wireName(), value, 3L,
                     "compiled condition budget", null);
-            default -> new Counter("retry." + rule.wireName(), value, (long) SanityRun.SERVER_RULE_RETRY_BUDGET,
+            default -> new Counter(RETRY_PREFIX + rule.wireName(), value, (long) SanityRun.SERVER_RULE_RETRY_BUDGET,
                     "compiled server-rule retry budget", null);
         };
     }

@@ -135,16 +135,37 @@ public final class PlanTimeline {
     public static PlanTimeline of(PlanInstance instance, List<PlanHistoryLine> history, List<JobRecord> jobs,
             List<QueueTaskRecord> queueTasks, List<WaitRow> waitRows, @Nullable StepFirings stepFirings,
             @Nullable HoldIntervals holdIntervals) {
+        return of(instance, history, jobs, queueTasks, waitRows, stepFirings, holdIntervals, Map.of());
+    }
+
+    /**
+     * Merges the plan's sources into one timeline, expanding digest-bound sub-units the caller resolved.
+     *
+     * @param instance      the plan instance in force
+     * @param history       the plan's history, in log order
+     * @param jobs          the job records of the plan
+     * @param queueTasks    the queue task records of the plan
+     * @param waitRows      the plan's wait rows
+     * @param stepFirings   the step-firing port; {@code null} when not wired
+     * @param holdIntervals the hold-interval port; {@code null} when not wired
+     * @param subUnits      the resolved digest-bound sub-units by unit id
+     * @return the timeline
+     */
+    public static PlanTimeline of(PlanInstance instance, List<PlanHistoryLine> history, List<JobRecord> jobs,
+            List<QueueTaskRecord> queueTasks, List<WaitRow> waitRows, @Nullable StepFirings stepFirings,
+            @Nullable HoldIntervals holdIntervals, Map<String, WorkflowDefinition> subUnits) {
         Objects.requireNonNull(instance, "instance");
         Objects.requireNonNull(history, "history");
         Objects.requireNonNull(jobs, "jobs");
         Objects.requireNonNull(queueTasks, "queueTasks");
         Objects.requireNonNull(waitRows, "waitRows");
+        Objects.requireNonNull(subUnits, "subUnits");
         var drafts = new ArrayList<Draft>();
         var prefixes = new LinkedHashMap<List<String>, String>();
         var units = new LinkedHashMap<String, WorkflowDefinition>();
         units.put(instance.unit().id(), instance.unit());
         instance.units().forEach(composed -> units.put(composed.unit(), composed.definition()));
+        units.putAll(subUnits);
         indexUnits(instance.unit(), List.of(), "", prefixes, units);
         var opened = new LinkedHashMap<String, Instant>();
         var lastStateByUnitPath = new LinkedHashMap<List<String>, String>();
@@ -280,12 +301,12 @@ public final class PlanTimeline {
         var drafts = new ArrayList<Draft>();
         for (var interval : holdIntervals.read(new HoldIntervals.ReadRequest(instance.header().planId()))) {
             var prefix = "condition".equals(interval.kind()) ? "condition" : "hold";
-            drafts.add(new Draft(interval.openedAt(), 5, interval.id() + "#open", prefix + ".opened",
+            drafts.add(new Draft(interval.openedAt(), 5, interval.id() + "#0open", prefix + ".opened",
                     interval.nodeId(), null, null, null, null, null, interval.reason(), null, null, null, null,
                     interval.id()));
             if (interval.closedAt() != null) {
                 var duration = Duration.between(interval.openedAt(), interval.closedAt()).toMillis();
-                drafts.add(new Draft(interval.closedAt(), 5, interval.id() + "#closed", prefix + ".closed",
+                drafts.add(new Draft(interval.closedAt(), 5, interval.id() + "#1closed", prefix + ".closed",
                         interval.nodeId(), null, null, null, null, null, interval.reason(), duration, null, null,
                         null, interval.id()));
             }

@@ -234,17 +234,36 @@ public final class ProcessEvents {
      */
     public static Batch derive(PlanInstance instance, List<PlanHistoryLine> history, Cursor cursor,
             WorkflowStatus status, PlanTokens tokens, Instant now) {
+        return derive(instance, history, cursor, status, tokens, Map.of(), now);
+    }
+
+    /**
+     * Derives the process events after a cursor, expanding digest-bound sub-units the caller resolved.
+     *
+     * @param instance  the instance version in force
+     * @param history   the plan's history, in log order
+     * @param cursor    the cursor of the last read
+     * @param status    the current status of the plan
+     * @param tokens    the current token figures
+     * @param subUnits  the resolved digest-bound sub-units by unit id
+     * @param now       the instant of this read
+     * @return the events and the next cursor
+     */
+    public static Batch derive(PlanInstance instance, List<PlanHistoryLine> history, Cursor cursor,
+            WorkflowStatus status, PlanTokens tokens, Map<String, WorkflowDefinition> subUnits, Instant now) {
         Objects.requireNonNull(instance, "instance");
         Objects.requireNonNull(history, "history");
         Objects.requireNonNull(cursor, "cursor");
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(tokens, "tokens");
+        Objects.requireNonNull(subUnits, "subUnits");
         Objects.requireNonNull(now, "now");
         var unitPaths = new LinkedHashMap<List<String>, WorkflowDefinition>();
         var prefixes = new LinkedHashMap<List<String>, String>();
         var knownUnits = new LinkedHashMap<String, WorkflowDefinition>();
         knownUnits.put(instance.unit().id(), instance.unit());
         instance.units().forEach(composed -> knownUnits.put(composed.unit(), composed.definition()));
+        knownUnits.putAll(subUnits);
         indexUnits(instance.unit(), List.of(), "", unitPaths, prefixes, knownUnits);
         var events = new ArrayList<Event>();
         var historySeq = appendHistoryEvents(instance, history, cursor, prefixes, unitPaths, events);

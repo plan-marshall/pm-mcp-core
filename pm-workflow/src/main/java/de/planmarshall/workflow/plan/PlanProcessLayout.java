@@ -267,7 +267,7 @@ public record PlanProcessLayout(@Nullable String nodeId, String unit, int instan
             case StateBehavior.ModelJob job -> job.transitions();
             case StateBehavior.SubWorkflowCall(_, _, _, var transitions) -> transitions;
             case StateBehavior.QuestionWait(_, var transitions) -> transitions;
-            case StateBehavior.InteractiveLinks links -> links.links().stream()
+            case StateBehavior.InteractiveLinks(var links) -> links.stream()
                     .map(LinkSpec::transitions)
                     .flatMap(List::stream)
                     .toList();

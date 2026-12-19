@@ -187,8 +187,12 @@ int instanceVersion) {
 
     private static List<String> currentPath(WorkflowStatus status) {
         var path = new ArrayList<String>();
-        status.callStack().forEach(frame -> path.add(frame.callerStateId()));
-        path.add(status.state());
+        var prefix = "";
+        for (var frame : status.callStack()) {
+            prefix = PlanProcessTree.nodeId(prefix, frame.callerStateId());
+            path.add(prefix);
+        }
+        path.add(PlanProcessTree.nodeId(prefix, status.state()));
         return List.copyOf(path);
     }
 
@@ -288,7 +292,7 @@ int instanceVersion) {
             var children = childrenOf(state, call, callSitePath, unitCallPath);
             return ProcessNode.builder()
                     .nodeId(nodeId)
-                    .kind(kindOf(state, call))
+                    .kind(kindOf(call))
                     .unit(unit.id())
                     .unitLevel(levelOf(unit.id()))
                     .stateKind(call == null ? stateKind(state) : null)
@@ -344,7 +348,7 @@ int instanceVersion) {
             return state.behavior() instanceof SubWorkflowCall call ? call : null;
         }
 
-        private static ProcessNode.Kind kindOf(StateNode state, @Nullable SubWorkflowCall call) {
+        private static ProcessNode.Kind kindOf(@Nullable SubWorkflowCall call) {
             if (call == null) {
                 return ProcessNode.Kind.STATE;
             }
