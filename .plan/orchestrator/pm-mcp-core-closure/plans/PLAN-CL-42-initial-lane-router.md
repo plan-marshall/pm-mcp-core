@@ -90,7 +90,7 @@ Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820
 - HYPOTHESIS: the router belongs to `pm-workflow.plan` or `classification` with its inputs handed in as values, and the `lane_route` write goes through the `AuditSink` port; verify first (Deliverable 1(a)).
   - verdict: corroborated | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read by the re-grounding leaf at 2c640a065 (read-only); unchanged by the four merges
 - HYPOTHESIS: the clarification bound and the first-pass routing are checks of a submit primitive that the assembly registers; their pure logic lives here; verify first (Deliverable 2(a)).
-  - verdict: unverifiable | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no submit primitive or clarification-bound logic exists to read
+  - verdict: unverifiable | checked_at: 6ea9abe1f | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: not decidable by reading at 6ea9abe1f (the leaf's report)
 
 ## Expected Surface
 

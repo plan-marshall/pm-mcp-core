@@ -96,18 +96,18 @@ Five deliverables, one pull request, one commit per concern, in this order. Each
 Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820d9a5c`.
 
 - OBSERVED: no `TaskGraphValidator` and no plan-task graph validation exists in `pm-*/src/main` at `820d9a5c`; `PLAN-CL-87` builds it with the derivation dry-run in `OutlineValidator`; `PLAN-CL-46` builds the plan-task record with its statuses.
-  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no TaskGraphValidator and no PlanTask type in pm-*/src/main
+  - verdict: corroborated | checked_at: 6ea9abe1f | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read at the head 6ea9abe1f by the re-grounding leaf
 
 - OBSERVED: `replan-record.schema.json` exists under `pm-core/src/main/resources/de/planmarshall/core/store/`, `status.schema.json:307-308` declares `replan_pending` and `replans`, and `WorkflowStatusCodec.MEMBERS` names `replan_pending`, `replans` and `follow_ups` (`:170`) as retained members; no Java type models them (`git grep` of `ReplanRecord` and `follow_ups` finds only the codec, the schema and `RemovedSchemaMembersTest`).
-  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: replan-record.schema.json exists; status.schema.json:307-309; WorkflowStatusCodec.java:207; no ReplanRecord Java type
+  - verdict: contradicted | checked_at: 6ea9abe1f | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: re-read at the head 6ea9abe1f by the re-grounding leaf; claim bullet corrected in place
 - OBSERVED: `WorkflowStatus.Renewal` carries the re-planning id (`WorkflowStatus.java:519-531`); no trigger detection, no `prerequisite_cycle` and no `replan.apply` exists in `pm-*/src/main`.
-  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WorkflowStatus.java:713 record Renewal(retryUsed, fixUsed, replanId); no prerequisite_cycle or replan.apply
+  - verdict: contradicted | checked_at: 6ea9abe1f | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: re-read at the head 6ea9abe1f by the re-grounding leaf; claim bullet corrected in place
 - OBSERVED: the fixture `replan.pmwf` is the only copy of the unit (`pm-workflow/src/test/resources/unit-fixtures/defaults/replan.pmwf`); `PlanInstanceComposer` knows `replan` as a content-addressed sub-unit (`PlanInstanceComposer.java:290-300`).
-  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: unit-fixtures/defaults/replan.pmwf; PlanInstanceComposer.java:84,299,309
+  - verdict: contradicted | checked_at: 6ea9abe1f | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: re-read at the head 6ea9abe1f by the re-grounding leaf; claim bullet corrected in place
 - OBSERVED: the specification names three trigger kinds and the order `infeasible`, `ceiling`, `merge_conflict` (`08-dynamic-re-planning.adoc:38-70`); `PM-WATCH-PHASE-133` is at `implementation-watch/phase-workflows.adoc:539`.
-  - verdict: corroborated | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: 08-dynamic-re-planning.adoc:31,38-70; PM-WATCH-PHASE-133 at phase-workflows.adoc:528
+  - verdict: contradicted | checked_at: 6ea9abe1f | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: re-read at the head 6ea9abe1f by the re-grounding leaf; claim bullet corrected in place
 - HYPOTHESIS: Re-grounded 2026-12-18 at `a69fa7afc` (cleanup): refuted — `GitOperations` offers the trial merge: `git.merge-preview` (an in-memory trial merge answering a clean flag and the conflicted paths; ADRs `provider-git/012`, `/018`, `/020`; PLAN-PV-09 landed). Deliverable 2 takes its result as a value of its own, as before, and calls the existing operation instead of waiting for it.
-  - verdict: contradicted | checked_at: a69fa7afc | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: GitOperations git.merge-preview exists: in-memory trial merge with clean flag and conflicted paths (ADR provider-git/012,018,020 re-read); PLAN-PV-09 landed
+  - verdict: corroborated | checked_at: 6ea9abe1f | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read at the head 6ea9abe1f by the re-grounding leaf
 
 ## Expected Surface
 
