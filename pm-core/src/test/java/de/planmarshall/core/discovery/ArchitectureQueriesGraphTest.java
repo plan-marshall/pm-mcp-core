@@ -266,7 +266,7 @@ class ArchitectureQueriesGraphTest {
 
         @Test
         @DisplayName("reports an adjacent module whose facts are unknown instead of dropping it")
-        void reportsAnUnknownAdjacentModule(@TempDir Path root) {
+        void reportsAnUnknownAdjacentModule() {
             var ownerId = moduleId();
             var ghostId = moduleId();
             var owner = module(ownerId);

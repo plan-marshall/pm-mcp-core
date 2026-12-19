@@ -668,8 +668,9 @@ class ArchitectureQueriesImpactDriftTest {
                     excludedPath + "/src/test/java/NamingTest.java",
                     conventionPath + "/src/test/java/ArchTest.java"), Set.of());
 
-            var closure = answered(queries(root, modules, results,
-                    EMPTY_SNAPSHOT, () -> true, source).impact(List.of(seedId))).value();
+            var answer = answered(queries(root, modules, results,
+                    EMPTY_SNAPSHOT, () -> true, source).impact(List.of(seedId)));
+            var closure = answer.value();
 
             assertAll("The enrichment override decides the repository-wide test module",
                     () -> assertTrue(closure.repositoryWideTestModules().contains(forcedId),
@@ -677,12 +678,16 @@ class ArchitectureQueriesImpactDriftTest {
                     () -> assertFalse(closure.repositoryWideTestModules().contains(excludedId),
                             "The override false excludes a module with a suffix test"),
                     () -> assertTrue(closure.repositoryWideTestModules().contains(conventionId),
-                            "An absent override keeps the suffix convention"));
+                            "An absent override keeps the suffix convention"),
+                    () -> assertTrue(answer.provenance().stream()
+                                    .anyMatch(entry -> "repository_wide_override".equals(entry.fact())
+                                            && "enrichment_files".equals(entry.source())),
+                            "The impact answer names the enrichment source"));
         }
 
         @Test
         @DisplayName("selects the module carrying the test, not the module holding the standard (PM-WATCH-EXT-10)")
-        void selectsTheModuleCarryingTheTest(@TempDir Path root) {
+        void selectsTheModuleCarryingTheTest() {
             var standardId = moduleId();
             var checkerId = moduleId();
             var standardPath = "services/" + standardId;

@@ -157,7 +157,7 @@ public final class ModuleDiscovery {
             Path canonical;
             try {
                 canonical = candidate.toRealPath();
-            } catch (IOException e) {
+            } catch (IOException _) {
                 canonical = candidate.toAbsolutePath().normalize();
             }
             if (root.startsWith(canonical) && (best == null || canonical.getNameCount() > best.getNameCount())) {
@@ -193,6 +193,7 @@ public final class ModuleDiscovery {
             treeDescriptors.put(entry.getKey(), entry.getValue());
             parse(root, descriptor.file(), descriptor.path(), entry.getValue(), ignored, modules, diagnostics);
         }
+        removeExcludedModuleEntries(root, descriptors, modulePaths, modules);
         for (var descriptor : descriptors.values()) {
             if (!modulePaths.contains(descriptor.path()) || readable.contents().containsKey(descriptor.path())) {
                 continue;
@@ -208,6 +209,7 @@ public final class ModuleDiscovery {
         return new ModuleDiscoverySnapshot(digest(treeDescriptors, refusedDescriptors), values(modules), diagnostics);
     }
 
+    @SuppressWarnings("java:S2583") // the external seam may return null; the diagnostic names it
     private static Set<String> ignoredPaths(IgnoredPathSource source, String projectPrefix,
             List<DiscoveryDiagnostic> diagnostics) {
         List<String> paths;
@@ -215,11 +217,7 @@ public final class ModuleDiscovery {
             paths = source.ignoredPaths();
             // An unchecked source failure becomes the unreadable diagnostic, as the seam documents.
             // cui-rewrite:disable InvalidExceptionUsageRecipe
-        } catch (IOException e) {
-            diagnostics.add(new DiscoveryDiagnostic(ROOT,
-                    "the ignored paths cannot be read: " + failureText(e)));
-            return Set.of();
-        } catch (RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             diagnostics.add(new DiscoveryDiagnostic(ROOT,
                     "the ignored paths cannot be read: " + failureText(e)));
             return Set.of();
@@ -358,6 +356,20 @@ public final class ModuleDiscovery {
             }
         }
         return paths;
+    }
+
+    private static void removeExcludedModuleEntries(Path root, Map<String, Descriptor> descriptors,
+            Set<String> modulePaths, Map<String, Facts> modules) {
+        var eligibleDirectories = new HashSet<String>();
+        for (var path : modulePaths) {
+            eligibleDirectories.add(repositoryPath(root, descriptors.get(path).file().getParent()));
+        }
+        for (var descriptor : descriptors.values()) {
+            var directoryPath = repositoryPath(root, descriptor.file().getParent());
+            if (!modulePaths.contains(descriptor.path()) && !eligibleDirectories.contains(directoryPath)) {
+                modules.remove(directoryPath);
+            }
+        }
     }
 
     /**
@@ -507,8 +519,8 @@ public final class ModuleDiscovery {
         }
         var segments = moduleRoot.relativize(directory);
         return segments.getNameCount() >= 2
-                && "src".equals(segments.getName(0).toString())
-                && segments.getName(1).toString().startsWith("test");
+                && "src".equalsIgnoreCase(segments.getName(0).toString())
+                && segments.getName(1).toString().regionMatches(true, 0, "test", 0, 4);
     }
 
     private static boolean isModuleRoot(Path root, Path moduleRoot, String buildSystem, Reactor reactor,

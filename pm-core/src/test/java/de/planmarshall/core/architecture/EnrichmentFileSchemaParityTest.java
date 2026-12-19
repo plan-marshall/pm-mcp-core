@@ -252,7 +252,7 @@ class EnrichmentFileSchemaParityTest {
 
     @Test
     @DisplayName("the valid schema-derived document is accepted by both")
-    void validDocumentIsAccepted(@TempDir Path root) throws Exception {
+    void validDocumentIsAccepted(@TempDir Path root) {
         var module = module();
         var document = json(validDocument(module));
 

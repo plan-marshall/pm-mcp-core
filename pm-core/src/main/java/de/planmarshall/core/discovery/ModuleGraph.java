@@ -187,17 +187,7 @@ public final class ModuleGraph {
      */
     public List<Layer> layers() {
         var dependents = new HashMap<String, List<String>>();
-        var remainingDependencies = new HashMap<String, Integer>();
-        for (var moduleId : moduleIds) {
-            remainingDependencies.put(moduleId, 0);
-        }
-        for (var edge : edges) {
-            if (remainingDependencies.containsKey(edge.fromModule())
-                    && remainingDependencies.containsKey(edge.toModule())) {
-                remainingDependencies.merge(edge.fromModule(), 1, Integer::sum);
-                dependents.computeIfAbsent(edge.toModule(), ignored -> new ArrayList<>()).add(edge.fromModule());
-            }
-        }
+        var remainingDependencies = dependencyCounts(moduleIds, edges, dependents);
         var ready = new TreeSet<String>();
         for (var moduleId : moduleIds) {
             if (remainingDependencies.get(moduleId) == 0) {
@@ -210,19 +200,40 @@ public final class ModuleGraph {
             var layer = List.copyOf(ready);
             layers.add(new Layer(layer));
             ready.clear();
-            for (var moduleId : layer) {
-                remaining.remove(moduleId);
-                for (var dependent : dependents.getOrDefault(moduleId, List.of())) {
-                    if (remainingDependencies.merge(dependent, -1, Integer::sum) == 0) {
-                        ready.add(dependent);
-                    }
-                }
-            }
+            releaseLayer(layer, dependents, remainingDependencies, ready, remaining);
         }
         if (!remaining.isEmpty()) {
             layers.add(new Layer(List.copyOf(remaining)));
         }
         return List.copyOf(layers);
+    }
+
+    private static Map<String, Integer> dependencyCounts(List<String> moduleIds, List<MergedDependencyEdge> edges,
+            Map<String, List<String>> dependents) {
+        var remainingDependencies = new HashMap<String, Integer>();
+        for (var moduleId : moduleIds) {
+            remainingDependencies.put(moduleId, 0);
+        }
+        for (var edge : edges) {
+            if (remainingDependencies.containsKey(edge.fromModule())
+                    && remainingDependencies.containsKey(edge.toModule())) {
+                remainingDependencies.merge(edge.fromModule(), 1, Integer::sum);
+                dependents.computeIfAbsent(edge.toModule(), ignored -> new ArrayList<>()).add(edge.fromModule());
+            }
+        }
+        return remainingDependencies;
+    }
+
+    private static void releaseLayer(List<String> layer, Map<String, List<String>> dependents,
+            Map<String, Integer> remainingDependencies, Set<String> ready, Set<String> remaining) {
+        for (var moduleId : layer) {
+            remaining.remove(moduleId);
+            for (var dependent : dependents.getOrDefault(moduleId, List.of())) {
+                if (remainingDependencies.merge(dependent, -1, Integer::sum) == 0) {
+                    ready.add(dependent);
+                }
+            }
+        }
     }
 
     /**

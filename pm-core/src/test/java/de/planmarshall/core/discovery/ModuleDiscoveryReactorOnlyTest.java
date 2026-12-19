@@ -543,4 +543,40 @@ class ModuleDiscoveryReactorOnlyTest {
                 () -> assertFalse(hasModuleAt(snapshot, "Target"), "The Target directory is no module"),
                 () -> assertFalse(hasModuleAt(snapshot, "Out"), "The Out directory is no module"));
     }
+
+    @Test
+    @DisplayName("a case variant of the module test root is excluded")
+    void caseVariantTestRootIsExcluded(@TempDir Path root) throws Exception {
+        DiscoveryFixtures.file(root, "pom.xml",
+                "<project><groupId>g</groupId><artifactId>root</artifactId><version>1</version></project>");
+        DiscoveryFixtures.file(root, "Src/Test/web/package.json", "{ \"name\": \"web-fixture\" }");
+
+        var snapshot = discover(root, List.of());
+
+        assertAll("The test root matches case-insensitively",
+                () -> assertTrue(hasModuleAt(snapshot, "."), "The root module is discovered"),
+                () -> assertFalse(hasModuleAt(snapshot, "Src/Test/web"), "The case variant is no module"),
+                () -> assertTrue(snapshot.diagnostics().stream()
+                                .anyMatch(diagnostic -> "Src/Test/web/package.json".equals(diagnostic.path())
+                                        && diagnostic.message().contains("test root")),
+                        "The exclusion names the test root"));
+    }
+
+    @Test
+    @DisplayName("an included member of a fixture reactor stays out")
+    void includedMemberOfAFixtureReactorStaysOut(@TempDir Path root) throws Exception {
+        DiscoveryFixtures.file(root, "settings.gradle",
+                "rootProject.name = 'root'\ninclude 'fixtures/r'\n");
+        DiscoveryFixtures.file(root, "fixtures/r/settings.gradle",
+                "rootProject.name = 'r'\ninclude 'child'\n");
+        DiscoveryFixtures.file(root, "fixtures/r/child/settings.gradle", "rootProject.name = 'child'\n");
+
+        var snapshot = discover(root, List.of());
+
+        assertAll("The included child of a fixture reactor stays out",
+                () -> assertTrue(hasModuleAt(snapshot, "."), "The root module is discovered"),
+                () -> assertTrue(hasModuleAt(snapshot, "fixtures/r"), "The fixture reactor is named by the root"),
+                () -> assertFalse(hasModuleAt(snapshot, "fixtures/r/child"),
+                        "The included child is no module"));
+    }
 }

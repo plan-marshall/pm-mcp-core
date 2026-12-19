@@ -27,6 +27,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
@@ -179,12 +181,12 @@ class EnrichmentFileTest {
                     EnrichmentFile.Refusal.UNKNOWN_FORMAT_VERSION);
         }
 
-        @Test
-        @DisplayName("refuses a wrong member type")
-        void refusesAWrongMemberType(@TempDir Path root) throws Exception {
+        @ParameterizedTest(name = "refuses a wrong member type: {0}")
+        @ValueSource(strings = {"\"responsibility\": 42", "\"responsibility\": \"x\", \"purpose\": 42",
+                "\"responsibility\": \"x\", \"repository_wide_test_module\": \"yes\""})
+        void refusesAWrongMemberType(String extra, @TempDir Path root) throws Exception {
             var module = module();
-            assertRefusal(root, module, document(module, "\"responsibility\": 42"),
-                    EnrichmentFile.Refusal.WRONG_MEMBER_TYPE);
+            assertRefusal(root, module, document(module, extra), EnrichmentFile.Refusal.WRONG_MEMBER_TYPE);
         }
 
         @Test
@@ -287,23 +289,6 @@ class EnrichmentFileTest {
             var module = module();
             assertRefusal(root, module, document(module, "\"responsibility\": \"x\", \"key_packages\": ["
                     + "{\"package\": \"p\", \"description\": \"d\", \"components\": [42]}]"),
-                    EnrichmentFile.Refusal.WRONG_MEMBER_TYPE);
-        }
-
-        @Test
-        @DisplayName("refuses a purpose of the wrong type")
-        void refusesAPurposeOfTheWrongType(@TempDir Path root) throws Exception {
-            var module = module();
-            assertRefusal(root, module, document(module, "\"responsibility\": \"x\", \"purpose\": 42"),
-                    EnrichmentFile.Refusal.WRONG_MEMBER_TYPE);
-        }
-
-        @Test
-        @DisplayName("refuses a repository-wide test override of the wrong type")
-        void refusesARepositoryWideOverrideOfWrongType(@TempDir Path root) throws Exception {
-            var module = module();
-            assertRefusal(root, module, document(module,
-                    "\"responsibility\": \"x\", \"repository_wide_test_module\": \"yes\""),
                     EnrichmentFile.Refusal.WRONG_MEMBER_TYPE);
         }
 

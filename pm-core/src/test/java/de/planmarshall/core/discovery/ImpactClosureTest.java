@@ -86,6 +86,22 @@ class ImpactClosureTest {
     }
 
     @Test
+    @DisplayName("preserves significant whitespace in module path identities")
+    void preservesSignificantWhitespaceInModulePaths() {
+        var id = moduleId();
+        var module = module(id, " app");
+        var tracked = Set.of(" app/test/NamingTest.java");
+
+        var repositoryWide = ImpactClosure.repositoryWideTestModules(List.of(module), tracked);
+
+        assertAll("A module path with a leading space keeps its identity",
+                () -> assertTrue(repositoryWide.contains(id),
+                        "The module with the leading space is selected"),
+                () -> assertTrue(ImpactClosure.isRepositoryWideTestModule(module, List.of(module), tracked),
+                        "The predicate selects the module with the leading space"));
+    }
+
+    @Test
     @DisplayName("attributes a claimed test path to the claimed module, not the enclosing module")
     void attributesAClaimedTestPathToTheClaimedModule() {
         var rootId = moduleId();

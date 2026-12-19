@@ -254,6 +254,10 @@ public final class ArchitectureQueries {
 
     private static final String OWNER_FACT = "owner";
 
+    private static final String EDGES_FACT = "edges";
+
+    private static final String ENRICHMENT_FILES = "enrichment_files";
+
     private final Inputs inputs;
     private final ModuleGraph moduleGraph;
 
@@ -279,7 +283,7 @@ public final class ArchitectureQueries {
         if (!moduleGraph.isEmptyOverMultipleModules()
                 && !ModuleGraph.allEdgesKnown(inputs.modules(), inputs.derivation().resolverReports())) {
             return new QueryResult.Indeterminate<>(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON,
-                    provenance("edges", DERIVATION_MERGE, RESOLVER_STATUS, DERIVATION_MERGE,
+                    provenance(EDGES_FACT, DERIVATION_MERGE, RESOLVER_STATUS, DERIVATION_MERGE,
                             MODULES_FACT, MODULE_DISCOVERY),
                     moduleGraph.resolverReports());
         }
@@ -303,7 +307,7 @@ public final class ArchitectureQueries {
         if (module.isPresent() && !moduleGraph.isEmptyOverMultipleModules()
                 && !ModuleGraph.edgesKnownFor(module.get(), inputs.derivation().resolverReports())) {
             return new QueryResult.Indeterminate<>(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON,
-                    provenance("edges", DERIVATION_MERGE, RESOLVER_STATUS, DERIVATION_MERGE,
+                    provenance(EDGES_FACT, DERIVATION_MERGE, RESOLVER_STATUS, DERIVATION_MERGE,
                             MODULES_FACT, MODULE_DISCOVERY),
                     moduleGraph.resolverReports());
         }
@@ -342,7 +346,7 @@ public final class ArchitectureQueries {
         return new QueryResult.Answered<>(
                 new Overview(summaries, activeDomains, inputs.derivation().resolverReports(), status),
                 provenance(MODULES_FACT, MODULE_DISCOVERY, "active_domains", DOMAIN_CATALOG,
-                        RESOLVER_STATUS, DERIVATION_MERGE, "enrichment_status", "enrichment_files"));
+                        RESOLVER_STATUS, DERIVATION_MERGE, "enrichment_status", ENRICHMENT_FILES));
     }
 
     /**
@@ -541,8 +545,8 @@ public final class ArchitectureQueries {
         var outcome = DeriveVerification.derive(inputs.buildMapReading(), inputs.owningModule(), paths,
                 inputs.widenedDomains(), inputs.validatingVerbs());
         var provenance = provenance(MODULES_FACT, MODULE_DISCOVERY, "reverse_dependents", DERIVATION_MERGE,
-                "repository_wide_tests", FILE_LISTING, "verification_paths", FILE_LISTING,
-                "verification", BUILD_MAP);
+                "repository_wide_tests", FILE_LISTING, "repository_wide_override", ENRICHMENT_FILES,
+                "verification_paths", FILE_LISTING, "verification", BUILD_MAP);
         return switch (outcome) {
             case DeriveVerification.Outcome.Derived(var plan) -> new QueryResult.Answered<>(ImpactClosure.builder()
                     .modules(List.copyOf(seeds))
@@ -585,7 +589,7 @@ public final class ArchitectureQueries {
 
     private QueryResult<ImpactClosure> graphIndeterminate() {
         return new QueryResult.Indeterminate<>(ModuleGraph.EMPTY_GRAPH_REASON,
-                provenance("edges", DERIVATION_MERGE, RESOLVER_STATUS, DERIVATION_MERGE,
+                provenance(EDGES_FACT, DERIVATION_MERGE, RESOLVER_STATUS, DERIVATION_MERGE,
                         MODULES_FACT, MODULE_DISCOVERY),
                 moduleGraph.resolverReports());
     }

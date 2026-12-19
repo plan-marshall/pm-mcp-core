@@ -25,10 +25,11 @@ direction.
 **The suffix convention.** A module is a repository-wide test module by default when the tracked listing carries a
 test source under `src/test/` or `test/` (a path containing `src/test/` or starting with `test/`) whose class name ends
 with one of `ArchTest.java`, `ArchitectureTest.java`, `NamingTest.java`, `WholeTreeTest.java` or `RepositoryTest.java`.
-The list lives in `ImpactClosure.WHOLE_TREE_TEST_SUFFIXES`. The module that carries the test is selected, never the
-module that holds the standard the test checks (the guard of PM-WATCH-EXT-10: a standard in A checked by a test in B
-selects B), and a parent or root module is not selected only because a nested module carries such a test — the longest
-module path owns the test path.
+The list lives in `ImpactClosure.WHOLE_TREE_TEST_SUFFIXES`. The owning-module rule of the specification
+(`OwningModule`, the module roots and the surviving path claims, longest prefix with a module root winning a tie)
+selects the module that carries the test, never the module that holds the standard the test checks (the guard of
+PM-WATCH-EXT-10: a standard in A checked by a test in B selects B); a path claim can therefore move a whole-tree test to
+the claimed module, and a parent or root module is not selected only because a nested module carries such a test.
 
 **The declared override.** The persisted enrichment file of a module
 (`.marshall/project-architecture/<module>/enriched.json`, ADR core-architecture/007) may declare the optional boolean
@@ -37,7 +38,9 @@ module that carries one, and an absent member keeps the suffix convention. The f
 because it is the one per-module persisted record whose writer is outside the Java modules; the domain descriptor and
 the derived module record have no per-module declaration place. The writer of the field is owed outside to
 `plan-marshall/plan-marshall-mcp` (R24), like the rest of the enrichment writer; the schema of the file carries the
-member and the reader validates it.
+member and the reader validates it. The member is optional under format version 1: a reader that predates it refuses a
+file that carries it as an undeclared member, so the external writer's rollout and any rollback coordinate with the
+readers of the shared files.
 
 == Alternatives Considered
 
@@ -55,7 +58,9 @@ member and the reader validates it.
 `ImpactClosure.repositoryWideTestModules(modules, trackedPaths, projectRoot)` applies the override when the module's
 enrichment file is present and valid and the suffix convention otherwise; an absent or refused enrichment file leaves
 the convention in force. A module selected by the override is included in the impact closure and its verification
-paths, exactly as a suffix-selected module is. The convention and the override are stated in
+paths, exactly as a suffix-selected module is; `impactFootprint` derives commands from the supplied footprint paths
+alone, while `impact` derives them from the closure modules' discovered files and the tracked paths owned by the
+closure. The convention and the override are stated in
 `doc/specification/domain-extensions/03-module-discovery.adoc` and the `core-discovery` developer guide.
 
 == Source

@@ -14,8 +14,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import lombok.Builder;
@@ -79,7 +79,7 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
         var owning = owningModuleOf(modules);
         var prefix = modulePathPrefix(module);
         for (var path : trackedPaths) {
-            var normalized = PathAttributionMerge.normalizeSpelling(path);
+            var normalized = OwningModule.normalizeSpellingPreservingWhitespace(path);
             var owner = owning.owner(normalized);
             if (owner.isEmpty() || !owner.get().equals(module.moduleId())) {
                 continue;
@@ -145,31 +145,42 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
         Objects.requireNonNull(modules);
         Objects.requireNonNull(trackedPaths);
         Objects.requireNonNull(owningModule);
-        var pathsByOwner = new HashMap<String, List<String>>();
-        for (var tracked : trackedPaths) {
-            var normalized = PathAttributionMerge.normalizeSpelling(tracked);
-            owningModule.owner(normalized).ifPresent(owner ->
-                    pathsByOwner.computeIfAbsent(owner, ignored -> new ArrayList<>()).add(normalized));
-        }
+        var pathsByOwner = pathsByOwner(trackedPaths, owningModule);
         var ids = new TreeSet<String>();
         for (var module : modules) {
-            var override = projectRoot == null ? Optional.<Boolean>empty()
-                    : EnrichmentFile.repositoryWideTestModuleOverride(projectRoot, module.moduleId(), module.path());
-            if (override.isPresent()) {
-                if (override.get()) {
-                    ids.add(module.moduleId());
-                }
-                continue;
-            }
-            var prefix = modulePathPrefix(module);
-            for (var path : pathsByOwner.getOrDefault(module.moduleId(), List.of())) {
-                var relative = path.startsWith(prefix) ? path.substring(prefix.length()) : path;
-                if (isRepositoryWideTestFile(relative)) {
-                    ids.add(module.moduleId());
-                    break;
-                }
+            if (selectsRepositoryWideTest(module, projectRoot, pathsByOwner)) {
+                ids.add(module.moduleId());
             }
         }
         return List.copyOf(ids);
+    }
+
+    private static Map<String, List<String>> pathsByOwner(Set<String> trackedPaths, OwningModule owningModule) {
+        var pathsByOwner = new HashMap<String, List<String>>();
+        for (var tracked : trackedPaths) {
+            var normalized = OwningModule.normalizeSpellingPreservingWhitespace(tracked);
+            owningModule.owner(normalized).ifPresent(owner ->
+                    pathsByOwner.computeIfAbsent(owner, ignored -> new ArrayList<>()).add(normalized));
+        }
+        return pathsByOwner;
+    }
+
+    private static boolean selectsRepositoryWideTest(DiscoveredModuleFacts module, @Nullable Path projectRoot,
+            Map<String, List<String>> pathsByOwner) {
+        if (projectRoot != null) {
+            var override = EnrichmentFile.repositoryWideTestModuleOverride(projectRoot, module.moduleId(),
+                    module.path());
+            if (override.isPresent()) {
+                return Boolean.TRUE.equals(override.get());
+            }
+        }
+        var prefix = modulePathPrefix(module);
+        for (var path : pathsByOwner.getOrDefault(module.moduleId(), List.of())) {
+            var relative = path.startsWith(prefix) ? path.substring(prefix.length()) : path;
+            if (isRepositoryWideTestFile(relative)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

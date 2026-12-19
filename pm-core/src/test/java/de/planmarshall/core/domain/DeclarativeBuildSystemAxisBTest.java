@@ -253,9 +253,7 @@ class DeclarativeBuildSystemAxisBTest {
         assertAll("Axis B uses the shared rule only",
                 () -> assertTrue(axisB.contain(DeclarativeBuildSystemAxisB.class),
                         "The import contains Axis B"),
-                () -> assertFalse(result.hasViolation(),
-                        "Axis B calls RoutePrecedenceRule and keeps no private copy: "
-                                + result.getFailureReport().getDetails()));
+                () -> assertFalse(result.hasViolation(), "Axis B uses the shared route rule"));
     }
 
     @Test
