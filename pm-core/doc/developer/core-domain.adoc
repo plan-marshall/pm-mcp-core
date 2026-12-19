@@ -539,7 +539,10 @@ conditional line (`image::x.png[]`, `include::p.adoc[]`, `ifdef::x[]`) and a pro
 after it (`Note::see [x]`) as a paragraph are classified as the shared `BlockTracker` grammar reads them; no blank
 line is inserted before the closing delimiter of a compound block (`====`, `****`, `____`, `--`) or table, or
 between a wrapped list-item continuation line and the next item, and a default table cell receives no blank line
-while an AsciiDoc (`a`) cell does. The targeted tests `pendingSeparatorSurvivesBlankLine`,
+while an AsciiDoc (`a`) cell does. A repeated cell (`N*|`) with copies of different styles keeps the last copy's
+style for the continuation line; a blank line an earlier AsciiDoc copy needs is inserted manually. A per-scan layout
+work budget bounds adversarial column spans, repeats and rowspans and degrades the remaining cells to default style.
+The targeted tests `pendingSeparatorSurvivesBlankLine`,
 `pendingSeparatorSurvivesAttributeEntry`, `pendingSeparatorClearedByParagraph` and
 `repeatedFormatAttributeKeyTakesLastValue` cover pending table metadata across a blank line and an attribute entry
 (`:foo: bar`), its clearing by a real paragraph, and the last value of a repeated attribute key. `BlockTracker` holds

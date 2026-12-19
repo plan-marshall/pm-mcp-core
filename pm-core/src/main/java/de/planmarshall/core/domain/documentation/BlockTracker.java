@@ -19,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Optional;
+import java.util.PriorityQueue;
 import java.util.TreeMap;
 import lombok.Builder;
 
@@ -56,20 +57,34 @@ final class BlockTracker {
     private record RowSpan(long end, long expireRow) {
     }
 
+    private record Expiration(long expireRow, long start) implements Comparable<Expiration> {
+
+        @Override
+        public int compareTo(Expiration other) {
+            return Long.compare(expireRow, other.expireRow);
+        }
+    }
+
     /**
      * The compact column layout of one table: compressed column runs are located by binary search over their
-     * cumulative ends, spans move the position in bulk, and rowspans occupy intervals with an absolute expiry row
-     * rather than individual slots. Adjacent intervals with one expiry are merged.
+     * cumulative ends, spans move the position in bulk, rowspans occupy intervals with an absolute expiry row popped
+     * from a priority queue, and adjacent intervals with one expiry are merged. A per-scan work budget degrades the
+     * tracking of an adversarial layout to default cells so the work stays bounded by the document size.
      */
     private static final class TableLayout {
+
+        private static final long WORK_BUDGET = 1_000_000L;
 
         private final List<ColumnStyle> columns;
         private final long[] columnEnds;
         private final long totalColumns;
         private final NavigableMap<Long, RowSpan> occupied = new TreeMap<>();
         private final NavigableMap<Long, RowSpan> pendingSpans = new TreeMap<>();
+        private final PriorityQueue<Expiration> expirations = new PriorityQueue<>();
         private long currentRow;
         private long position;
+        private long work;
+        private boolean degraded;
 
         private TableLayout(List<ColumnStyle> columns) {
             this.columns = columns;
@@ -82,8 +97,26 @@ final class BlockTracker {
             this.totalColumns = Math.max(1L, end);
         }
 
+        private boolean degraded() {
+            return degraded;
+        }
+
+        private boolean spend() {
+            work++;
+            if (work > WORK_BUDGET) {
+                degraded = true;
+            }
+            return !degraded;
+        }
+
         private boolean asciiDocCell(CellSpec spec) {
+            if (!spend()) {
+                return false;
+            }
             skipOccupied();
+            if (degraded) {
+                return false;
+            }
             var style = spec.explicitStyle() == '\0' ? currentStyle() : spec.explicitStyle();
             var colspan = Math.clamp(spec.colspan(), 1L, Math.max(1L, totalColumns - position));
             if (spec.rowspan() > 1) {
@@ -99,6 +132,9 @@ final class BlockTracker {
 
         private void skipOccupied() {
             while (true) {
+                if (!spend()) {
+                    return;
+                }
                 purgeExpired();
                 if (position == 0 && coversWholeRow()) {
                     currentRow = minExpiryRow();
@@ -117,12 +153,21 @@ final class BlockTracker {
         }
 
         private void purgeExpired() {
-            occupied.entrySet().removeIf(entry -> entry.getValue().expireRow() <= currentRow);
+            while (!expirations.isEmpty() && expirations.peek().expireRow() <= currentRow) {
+                var expired = expirations.poll();
+                var span = occupied.get(expired.start());
+                if (span != null && span.expireRow() <= currentRow) {
+                    occupied.remove(expired.start());
+                }
+            }
         }
 
         private boolean coversWholeRow() {
             var covered = 0L;
             for (var entry : occupied.entrySet()) {
+                if (!spend()) {
+                    return false;
+                }
                 if (entry.getKey() > covered) {
                     return false;
                 }
@@ -139,6 +184,9 @@ final class BlockTracker {
         private long minExpiryRow() {
             var minimum = Long.MAX_VALUE;
             for (var span : occupied.values()) {
+                if (!spend()) {
+                    return minimum;
+                }
                 minimum = Math.min(minimum, span.expireRow());
             }
             return minimum;
@@ -162,7 +210,15 @@ final class BlockTracker {
         }
 
         private void finishRow() {
+            if (degraded) {
+                clearLayout();
+                return;
+            }
             for (var entry : pendingSpans.entrySet()) {
+                if (!spend()) {
+                    clearLayout();
+                    return;
+                }
                 addSpan(occupied, entry.getKey(), entry.getValue().end(), entry.getValue().expireRow());
             }
             pendingSpans.clear();
@@ -170,7 +226,14 @@ final class BlockTracker {
             position = 0;
         }
 
-        private static void addSpan(NavigableMap<Long, RowSpan> spans, long start, long end, long expireRow) {
+        private void clearLayout() {
+            occupied.clear();
+            pendingSpans.clear();
+            expirations.clear();
+            position = 0;
+        }
+
+        private void addSpan(NavigableMap<Long, RowSpan> spans, long start, long end, long expireRow) {
             var previous = spans.floorEntry(start);
             if (previous != null && previous.getValue().end() == start
                     && previous.getValue().expireRow() == expireRow) {
@@ -184,6 +247,9 @@ final class BlockTracker {
                 next = spans.ceilingEntry(end);
             }
             spans.put(start, new RowSpan(end, expireRow));
+            if (spans == occupied) {
+                expirations.add(new Expiration(expireRow, start));
+            }
         }
     }
 
@@ -556,7 +622,7 @@ final class BlockTracker {
                 }
                 var spec = cellSpec(stripped.substring(tokenStart, separatorIndex));
                 var asciiDoc = false;
-                for (int copy = 0; copy < spec.repeat(); copy++) {
+                for (int copy = 0; copy < spec.repeat() && !layout.degraded(); copy++) {
                     asciiDoc = layout.asciiDocCell(spec);
                 }
                 tableCellAsciiDoc.pop();

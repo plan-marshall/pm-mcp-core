@@ -595,6 +595,46 @@ class AsciidocFormatterTest {
         }
 
         @Test
+        @DisplayName("uses the last copy style for a mixed-style repeated cell")
+        void mixedStyleRepeatedCellKeepsLastCopyStyle() {
+            var source = "[cols=\"a,d\"]\n|===\n2*|start\nparagraph\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "mixed-repeat.adoc");
+
+            assertAll("The mixed-style repeated cell",
+                    () -> assertEquals(source, result.text(), "The last copy's default style governs"),
+                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
+                            "No blank line is inserted for the mixed-style copy"));
+        }
+
+        @Test
+        @DisplayName("bounds a very long mixed-expiry rowspan table")
+        void mixedExpiryRowspansAreBounded() {
+            var source = new StringBuilder("[cols=\"20001*d\"]\n|===\n");
+            for (int span = 20_000; span >= 1; span--) {
+                source.append('.').append(span).append("+|x\n");
+            }
+            source.append("|y\n".repeat(19_999)).append("|===\n");
+
+            var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                    () -> AsciidocFormatter.format(source.toString(), "mixed-expiry.adoc"),
+                    "The mixed-expiry rowspans finish within the bound");
+
+            assertTrue(result.text().contains("|y\n"), "The free-column rows are kept");
+        }
+
+        @Test
+        @DisplayName("bounds a very long repeated-cell table")
+        void largeCellRepeatIsBounded() {
+            var source = "[cols=\"1000000*d\"]\n|===\n" + "1000000*|x\n".repeat(50_000) + "|===\n";
+
+            var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                    () -> AsciidocFormatter.format(source, "repeat-budget.adoc"),
+                    "The repeated cells finish within the bound");
+
+            assertTrue(result.text().contains("1000000*|x\n"), "The repeated cell lines are kept");
+        }
+
+        @Test
         @DisplayName("scans repeated huge column spans in linear time")
         void hugeColumnSpanIsLinear() {
             var source = "[cols=\"1000000*d\"]\n|===\n" + "1000000+|x\n".repeat(50_000) + "|===\n";
