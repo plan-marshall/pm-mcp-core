@@ -1,0 +1,46 @@
+= ADR 014: The Installed Units Read the Unit Resolver
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+Workflow DSL § Designing a Process needs a read model of the installed units: per designable unit, which level of the
+scope holds a copy, the text and digest of each copy, and the level in force. The project view covers the project,
+machine and compiled levels; the machine view covers the machine and compiled levels, so a machine-level unit can be
+designed with no project chosen. A precedence rule of this model would duplicate `UnitResolver` (ADR `workflow-unit/012`)
+and could disagree with it.
+
+== Decision
+
+`InstalledUnits` in `workflow.unit` is the read model. Its project scope covers `PROJECT`, `MACHINE` and `COMPILED`;
+its machine scope covers `MACHINE` and `COMPILED`. The level in force and the per-level copies come from
+`UnitResolver.resolve`, `resolvedAt` and `resolved`; the class holds no precedence of its own. A compiled-only unit
+is skipped (`DesignableUnits.isDesignable`); a unit absent from the scope's levels is not listed. A copy's text is the
+printed unit and its digest is the resolver's digest of the printed text — the value the instance header records for
+the unit's reference (`PlanFacts.sha256` of the composed file for a composed unit; the resolver's reference digest for
+the bound digest unit).
+
+== Alternatives Considered
+
+1. *Read the directories directly.* Rejected: the levels would be a second source of truth and a link or an absent
+   file would be handled differently from the loader.
+2. *Return only the level in force.* Rejected: the designer shows each level's copy and whether a level holds one.
+
+== Consequences
+
+`InstalledUnits.project` and `InstalledUnits.machine` are pure reads used by the catalogue and the routes of the
+assembly; a compiled-only unit never appears as a designable row. `InstalledUnitsTest` covers one, two and three levels,
+the machine scope and the compiled-only exclusion; `RecipeCompositionTest` proves the resolver digest is the one the
+instance header records.
+
+== Source
+
+* Plan `PLAN-CL-63`, Deliverable 3.
+* Workflow DSL § Designing a Process, items 1 and 2.
