@@ -184,3 +184,19 @@ x,y
 a:b
 x:y
 :===
+
+[cols="a"]
+|===
+|Cell
+paragraph
+
+* item
+|===
+
+[cols="1,1"]
+|===
+|Default a|AsciiDoc
+paragraph
+
+* item
+|===

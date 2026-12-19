@@ -5661,9 +5661,11 @@ link:../pm-core/src/test/resources/asciidoc/asciidoctor-block-cases.tsv[asciidoc
 
 Implementation (PLAN-AR-21: the formatter keeps the list context across a `+` line, keeps pending table metadata
 across a blank line and an attribute entry, takes the last repeated attribute key, reads `,===` and `:===` tables as
-CSV/DSV, keeps a default table cell free of blank lines and scans a multi-character separator linearly; the section id
-drops numeric character references of two or more digits, keeps a single-digit one literal, reduces the `(C)`, `(R)`
-and `(TM)` replacements and the image macro, keeps unknown named entities and tag names, and suffixes a repeated empty
+CSV/DSV, resolves a cell's `cols` column style and the last active cell of a multi-cell row, keeps a default table
+cell free of blank lines and scans a multi-character separator linearly; the section id
+drops named entity references whose name is letters only and numeric character references of two or more digits,
+keeps a single-digit reference and a digit-bearing reference literal, reduces the `(C)`, `(R)`
+and `(TM)` replacements and the image macro, keeps tag names, and suffixes a repeated empty
 title; inline footnote macros stay outside the scope in PM-WATCH-EXT-50; the checker's nullable helpers return
 `Optional`, internal record nullability is derived from `@Nullable` annotations, `ConfinementOutcome.Reason` states
 no ordinal contract, the block title and metadata grammar is one definition in `BlockTracker`, and

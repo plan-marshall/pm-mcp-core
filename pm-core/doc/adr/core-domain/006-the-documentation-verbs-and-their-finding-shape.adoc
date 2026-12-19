@@ -106,7 +106,9 @@ The hardening decisions of PLAN-AR-16 and PLAN-AR-17 are:
   example or table block stays attached to it and an unattached paragraph before a list item still gains its blank
   line. The formatter protects the closing delimiter of both compound blocks and tables. A default (non-`a`) table
   cell receives no blank line (a blank line splits one `<p class="tableblock">` into two in Asciidoctor 2.0.26),
-  while an AsciiDoc (`a`) cell receives the blank line its blocks need. The formatter's
+  while an AsciiDoc (`a`) cell receives the blank line its blocks need. The effective cell style comes from the
+  cell's explicit specifier, else from the `cols` attribute's column style, and a row with several cells keeps the
+  last active cell's style for continuation lines (PLAN-AR-21). The formatter's
   `isParagraph` treats a line of `+` as no paragraph, and a table cell line (including a cell specifier before the
   closing `|===`), a description-list term line (`Term::`) and
   a block-macro or conditional line (`image::x.png[]`, `include::p.adoc[]`, `ifdef::x[]`) are no paragraph; the block
@@ -135,11 +137,12 @@ The hardening decisions of PLAN-AR-16 and PLAN-AR-17 are:
   every character outside letters, marks (`\p{M}`), digits, `_`, `-`, space and `.` removed, then space, `.` and `-`
   translated to the separator `_`, every run of `_` (translated or already present) squeezed to one, a trailing `_`
   removed, and the result prefixed with `_` only when it is non-empty and does not already begin with `_`; an empty
-  result stays empty. Before the character filter, the common named entity references (`&amp;`, `&lt;`, `&gt;`,
-  `&quot;`, `&apos;`, `&nbsp;`) are reduced to their character, a numeric character reference with at least two
+  result stays empty. Before the character filter, a named entity reference whose name is letters only (`&amp;`,
+  `&eacute;`) is dropped from the id, a numeric character reference with at least two
   decimal or lower-case hex digits (`&#66;`, `&#x42;`, `&#32;`) is dropped from the id, while a single-digit form
-  (`&#6;`, `&#x6;`) is left literal and contributes its digits, and an unknown named entity (`&abc123;`) stays
-  literal; an inline macro of the link, xref, mailto, http(s), ftp and image schemes such as `link&#58;a.html[docs]`
+  (`&#6;`, `&#x6;`) is left literal and contributes its digits, and a reference whose name contains digits
+  (`&abc123;`) stays literal; an inline macro of the link, xref, mailto, http(s), ftp and image schemes such as
+  `link&#58;a.html[docs]`
   is reduced to its text (`docs`), an image macro contributes nothing (`Use image:a.png[alt] here` → `_use_here`),
   the `(C)`, `(R)` and `(TM)` replacements contribute the symbol the filter removes (`Release (C) notes` →
   `_release_notes`), and `--` replacement contributes the em dash (and its thin spaces) that the filter removes;

@@ -664,8 +664,9 @@ reads the attributes. An inline footnote macro is outside the scope too: Asciido
 order (`foo footnote:[note] bar` → `_foo_1_bar`) while the checker leaves the macro text, so a heading carrying one
 gets a different id and a false `asciidoc.anchor` error; no test covers it. PLAN-AR-20 fixed the recorded pure-title
 differences (the fixture's entity reference, inline macro, replacement, empty title and combining marks) and PLAN-AR-21
-fixed the numeric character references with two or more digits (a single-digit one stays literal), the `(C)`, `(R)` and
-`(TM)` replacements, the image macro, the unknown named entity, the unstripped angle-bracket tag name and the
+fixed the numeric character references with two or more digits (a single-digit one stays literal), the named entity
+references (letters-only names dropped, digit-bearing names such as `&abc123;` literal), the `(C)`, `(R)` and
+`(TM)` replacements, the image macro, the unstripped angle-bracket tag name and the
 repeated empty title's `_2` suffix, recording the 2026-12-17 and 2026-12-18 runs in `section-ids.tsv`; only the
 attribute-dependent scope and the footnote macro counter remain.
 Source:: PLAN-AR-17 deliverable 2(b); PLAN-AR-20 deliverable 2; PLAN-AR-21 deliverable 3.

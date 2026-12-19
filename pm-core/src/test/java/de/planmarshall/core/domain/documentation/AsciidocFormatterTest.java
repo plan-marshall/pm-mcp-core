@@ -465,6 +465,32 @@ class AsciidocFormatterTest {
         }
 
         @Test
+        @DisplayName("inserts a blank line in a column-styled AsciiDoc table cell")
+        void columnStyledAsciiDocCellNeedsBlankLine() {
+            var source = "[cols=\"a\"]\n|===\n|Cell\nparagraph\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "cols-cell.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The column-styled AsciiDoc cell",
+                    () -> assertEquals(1, blanks.size(), "The AsciiDoc cell reports its list blank line"),
+                    () -> assertTrue(result.text().contains("paragraph\n\n* item"),
+                            "The blank line is inserted in the AsciiDoc cell"));
+        }
+
+        @Test
+        @DisplayName("keeps the last active cell style on a multi-cell row")
+        void lastActiveCellStyleGovernsContinuation() {
+            var source = "[cols=\"1,1\"]\n|===\n|Default a|AsciiDoc\nparagraph\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "multi-cell-row.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The last active cell on the row",
+                    () -> assertEquals(1, blanks.size(), "The second AsciiDoc cell reports its blank line"),
+                    () -> assertTrue(result.text().contains("paragraph\n\n* item"),
+                            "The blank line is inserted in the last active cell"));
+        }
+
+        @Test
         @DisplayName("scans a one-mebibyte line once with a hostile table separator")
         void hostileTableSeparatorIsLinear() {
             var separator = "a".repeat(5_000) + "b";

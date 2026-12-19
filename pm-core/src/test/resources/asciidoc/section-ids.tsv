@@ -29,4 +29,7 @@ Release (R) notes	_release_notes
 Use (TM) mark	_use_mark
 Use image:a.png[alt] here	_use_here
 A &abc123; B	_a_abc123_b
+A &eacute; B	_a_b
+A &abc; B	_a_b
+A &notanentity; B	_a_b
 A <em>foo</em> B	_a_emfooem_b

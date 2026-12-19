@@ -10,9 +10,11 @@
 package de.planmarshall.core.domain.documentation;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -47,6 +49,7 @@ final class BlockTracker {
     private static final String CELL_STYLE_LETTERS = "adehlmrsv";
     private static final String TABLE_SEPARATOR_ATTRIBUTE = "separator=";
     private static final String TABLE_FORMAT_ATTRIBUTE = "format=";
+    private static final String TABLE_COLS_ATTRIBUTE = "cols=";
     private static final char FORMAT_NONE = '\0';
     private static final char FORMAT_CSV = 'C';
     private static final char FORMAT_DSV = 'D';
@@ -56,9 +59,12 @@ final class BlockTracker {
     private final Deque<Boolean> tableCellAsciiDoc = new ArrayDeque<>();
     private final Deque<Boolean> tableCsv = new ArrayDeque<>();
     private final Deque<Separator> tableCellSeparators = new ArrayDeque<>();
+    private final Deque<List<Character>> tableColumns = new ArrayDeque<>();
+    private final Deque<int[]> tableCellPositions = new ArrayDeque<>();
     private final Map<String, Separator> separators = new HashMap<>();
     private String pendingTableSeparator = "";
     private char pendingTableFormat = FORMAT_NONE;
+    private List<Character> pendingTableColumns = List.of();
 
     /** One table separator with its KMP failure table, so every line is scanned once. */
     private record Separator(String value, int[] failure) {
@@ -99,11 +105,15 @@ final class BlockTracker {
         }
 
         int indexOf(String text) {
+            return indexOf(text, 0);
+        }
+
+        int indexOf(String text, int from) {
             if (value.isEmpty()) {
                 return -1;
             }
             var matched = 0;
-            for (int index = 0; index < text.length(); index++) {
+            for (int index = from; index < text.length(); index++) {
                 while (matched > 0 && text.charAt(index) != value.charAt(matched)) {
                     matched = failure[matched - 1];
                 }
@@ -262,13 +272,17 @@ final class BlockTracker {
     private boolean readTableAttribute(String stripped) {
         var separator = tableSeparatorAttribute(stripped);
         var format = tableFormatAttribute(stripped);
+        var columns = tableColumnsAttribute(stripped);
         if (!separator.isEmpty()) {
             pendingTableSeparator = separator;
         }
         if (format != FORMAT_NONE) {
             pendingTableFormat = format;
         }
-        return !separator.isEmpty() || format != FORMAT_NONE;
+        if (!columns.isEmpty()) {
+            pendingTableColumns = columns;
+        }
+        return !separator.isEmpty() || format != FORMAT_NONE || !columns.isEmpty();
     }
 
     private boolean openBlock(Delimiter opener, Delimiter top) {
@@ -278,7 +292,7 @@ final class BlockTracker {
         }
         var cellSeparator = opener.kind() == Kind.TABLE ? tableSeparatorFor(opener) : "";
         var csv = opener.kind() == Kind.TABLE && isCsvOrDsvTable(opener);
-        pushBlock(opener, cellSeparator, csv);
+        pushBlock(opener, cellSeparator, csv, pendingTableColumns);
         clearPendingTableAttribute();
         return true;
     }
@@ -293,6 +307,7 @@ final class BlockTracker {
     private void clearPendingTableAttribute() {
         pendingTableSeparator = "";
         pendingTableFormat = FORMAT_NONE;
+        pendingTableColumns = List.of();
     }
 
     private static boolean keepsPendingTableAttribute(String stripped) {
@@ -358,12 +373,14 @@ final class BlockTracker {
         return format == FORMAT_CSV || format == FORMAT_DSV;
     }
 
-    private void pushBlock(Delimiter delimiter, String cellSeparator, boolean csv) {
+    private void pushBlock(Delimiter delimiter, String cellSeparator, boolean csv, List<Character> columns) {
         stack.push(delimiter);
         if (delimiter.kind() == Kind.TABLE) {
             tableCellAsciiDoc.push(false);
             tableCsv.push(csv);
             tableCellSeparators.push(separators.computeIfAbsent(cellSeparator, Separator::of));
+            tableColumns.push(columns);
+            tableCellPositions.push(new int[] {0});
         }
     }
 
@@ -373,6 +390,8 @@ final class BlockTracker {
             tableCellAsciiDoc.pop();
             tableCsv.pop();
             tableCellSeparators.pop();
+            tableColumns.pop();
+            tableCellPositions.pop();
         }
     }
 
@@ -384,16 +403,44 @@ final class BlockTracker {
         if (separator.value().isEmpty()) {
             return;
         }
-        var separatorIndex = separator.indexOf(stripped);
-        if (separatorIndex < 0) {
-            return;
+        var columns = tableColumns.peek();
+        var position = tableCellPositions.peek();
+        var start = 0;
+        var separatorIndex = separator.indexOf(stripped, start);
+        while (separatorIndex >= 0) {
+            var tokenStart = separatorIndex;
+            while (tokenStart > 0 && !Character.isWhitespace(stripped.charAt(tokenStart - 1))
+                    && stripped.charAt(tokenStart - 1) != separator.value().charAt(0)) {
+                tokenStart--;
+            }
+            var explicit = explicitCellStyle(stripped.substring(tokenStart, separatorIndex));
+            var columnStyle = position[0] < columns.size() ? columns.get(position[0]) : 'd';
+            var style = explicit != '\0' ? explicit : columnStyle;
+            tableCellAsciiDoc.pop();
+            tableCellAsciiDoc.push(style == 'a');
+            position[0] = columns.isEmpty() ? 0 : (position[0] + 1) % columns.size();
+            start = separatorIndex + separator.value().length();
+            separatorIndex = separator.indexOf(stripped, start);
         }
-        var style = cellStyle(stripped.substring(0, separatorIndex));
-        if (style == '\0') {
-            return;
+    }
+
+    /** @return the explicit style letter of a cell specifier token, or {@code 0} when none is present */
+    private static char explicitCellStyle(String token) {
+        if (token.isEmpty()) {
+            return '\0';
         }
-        tableCellAsciiDoc.pop();
-        tableCellAsciiDoc.push(style == 'a');
+        var style = '\0';
+        for (int index = 0; index < token.length(); index++) {
+            var character = token.charAt(index);
+            if (isCellPunctuation(character)) {
+                continue;
+            }
+            if (style != '\0' || CELL_STYLE_LETTERS.indexOf(character) < 0) {
+                return '\0';
+            }
+            style = character;
+        }
+        return style;
     }
 
     /** @return the cell style letter, {@code 'd'} for a default cell, or {@code 0} when the prefix is no specifier */
@@ -419,6 +466,27 @@ final class BlockTracker {
 
     private static String tableSeparatorAttribute(String stripped) {
         return attributeValue(stripped, TABLE_SEPARATOR_ATTRIBUTE);
+    }
+
+    private static List<Character> tableColumnsAttribute(String stripped) {
+        var value = attributeValue(stripped, TABLE_COLS_ATTRIBUTE);
+        if (value.isBlank()) {
+            return List.of();
+        }
+        var styles = new ArrayList<Character>();
+        for (var entry : value.split(",", -1)) {
+            var token = entry.strip();
+            var style = 'd';
+            for (int index = 0; index < token.length(); index++) {
+                var character = token.charAt(index);
+                if (CELL_STYLE_LETTERS.indexOf(character) >= 0) {
+                    style = character;
+                    break;
+                }
+            }
+            styles.add(style);
+        }
+        return List.copyOf(styles);
     }
 
     private static char tableFormatAttribute(String stripped) {

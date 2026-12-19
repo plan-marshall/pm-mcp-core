@@ -94,7 +94,7 @@ public final class AsciidocLinkChecker {
     private static final Pattern HEADING = Pattern.compile("^={1,6}\\s+(\\S.*)$");
     private static final Pattern INVALID_SECTION_ID = Pattern.compile("[^\\p{L}\\p{M}\\p{N}_\\-. ]");
     private static final Pattern ENTITY_REFERENCE = Pattern.compile(
-            "&(#x[\\da-fA-F]{2,}|#\\d{2,}|[a-zA-Z][a-zA-Z\\d]+);");
+            "&(#x[\\da-fA-F]{2,}|#\\d{2,}|[a-zA-Z]+);");
     private static final String IMAGE_MACRO_PREFIX = "image:";
     private static final String[] INLINE_MACRO_PREFIXES = {"link:", "xref:", "mailto:", "https:", "http:",
             "ftp:", IMAGE_MACRO_PREFIX};
@@ -776,10 +776,12 @@ public final class AsciidocLinkChecker {
 
     /**
      * Derives the section id as Asciidoctor does (Asciidoctor {@code Section#generate_id}) for the recorded pure-title
-     * cases (Asciidoctor 2.0.26, {@code section-ids.tsv}): the common named entity references are reduced to their
-     * character, a numeric character reference of at least two digits in either the decimal or the lower-case hex
-     * form is dropped (a single-digit reference is left literal and contributes its digits), an unknown named entity
-     * stays literal, inline macros of the link, xref, mailto, http(s), ftp and image schemes are reduced (an image
+     * cases (Asciidoctor 2.0.26, {@code section-ids.tsv}): a named entity reference whose name is letters only
+     * ({@code &amp;}, {@code &eacute;}) is dropped, a numeric character reference of at least two digits in either
+     * the decimal or the lower-case hex
+     * form is dropped (a single-digit reference is left literal and contributes its digits), a reference whose name
+     * contains digits ({@code &abc123;}) stays literal, inline macros of the link, xref, mailto, http(s), ftp and
+     * image schemes are reduced (an image
      * macro contributes nothing, a label contributes the label), the {@code (C)}, {@code (R)} and {@code (TM)}
      * replacements and {@code --} and {@code ...} replacements are applied, and angle brackets are not stripped (the
      * filter removes them and keeps the tag name); then lower case, every character outside letters, marks
@@ -810,8 +812,7 @@ public final class AsciidocLinkChecker {
         var entity = ENTITY_REFERENCE.matcher(macrosReduced);
         var entitiesReduced = new StringBuilder();
         while (entity.find()) {
-            var replacement = decodeEntity(entity.group(1)).orElse(entity.group());
-            entity.appendReplacement(entitiesReduced, Matcher.quoteReplacement(replacement));
+            entity.appendReplacement(entitiesReduced, "");
         }
         entity.appendTail(entitiesReduced);
         return entitiesReduced.toString()
@@ -933,18 +934,4 @@ public final class AsciidocLinkChecker {
     private record InlineMacro(int start, int end, String replacement) {
     }
 
-    private static Optional<String> decodeEntity(String name) {
-        if (name.startsWith("#")) {
-            return Optional.of("");
-        }
-        return switch (name) {
-            case "amp" -> Optional.of("&");
-            case "lt" -> Optional.of("<");
-            case "gt" -> Optional.of(">");
-            case "quot" -> Optional.of("\"");
-            case "apos" -> Optional.of("'");
-            case "nbsp" -> Optional.of("\u00A0");
-            default -> Optional.empty();
-        };
-    }
 }
