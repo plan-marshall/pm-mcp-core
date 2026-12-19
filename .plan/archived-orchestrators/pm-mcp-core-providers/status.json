@@ -1,7 +1,7 @@
 {
   "kind": "orchestrator",
   "title": "pm-mcp-core providers and git contract",
-  "phase": "orchestrating",
+  "phase": "closed",
   "workstreams": [
     "WS-01-git-contract",
     "WS-02-ci-contract-and-providers"

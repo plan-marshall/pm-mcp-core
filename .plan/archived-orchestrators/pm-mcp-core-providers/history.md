@@ -151,3 +151,39 @@ It runs in parallel with the closure epic `pm-mcp-core-closure` and the architec
   [keep: open_item — the findings are carried by the staged PLAN-PV-18 and the design decision by the staged PLAN-PV-19 until they ship]
 > ↪ Archived to history.md § "PLAN-PV-14 layer analysis (minors with an effect, placed in PLAN-PV-08, shipped)" — the three minors with an effect shipped as PLAN-PV-08 deliverables 7 and 8 and #990 (#1046, `4eab77126`); the residue is L2-5 and L3-3 of `landings/PLAN-PV-08.md`
 > ↪ Archived to history.md § "PLAN-PV-05 layer-2 major (Forgejo probe factory, placed in PLAN-PV-08 deliverable 6, shipped)" — deliverable 6 shipped in #1046 (`4eab77126`); the residue is L2-3 and L2-4 of `landings/PLAN-PV-08.md`
+
+## Close — 2026-12-19 (operator: "prepare closing / archiving, archive and land")
+
+### Vision as pursued
+pm-mcp-core providers and git contract: the provider modules under `pm-providers` and the `pm-provider-git` contract, planned as WS-01 (git contract) and WS-02 (CI contract and providers).
+
+### Terminal state at the close (rendered by `resume-summary`, verbatim)
+
+**Resume anchor**: EPIC WORK DONE: PLAN-PV-01 to PLAN-PV-19 shipped and PLAN-PV-20 retired unbuilt, all archived; the queue and the inbox are empty. The operator asked to close, archive and land on 2026-12-19; open leads were handed to the closing register in pm-mcp-core-closure (pm-mcp-core-providers-001.md).
+**Phase**: orchestrating
+**Plan profile**: default
+**Inbox (derived)**: 0 queued, 23 archived
+**Archived**: 20 rows in queue/archive/, 20 files in plans/archive/ and 2 charters in workstreams/archive/
+**Queue** (staged, in order):
+- (empty)
+
+| # | Plan | Workstream | Status | Surface (expected) | Lane |
+|---|------|------------|--------|--------------------|------|
+| — | (empty) | — | — | — | — |
+
+### Queue outcome per plan (live rows and the 20 archived rows)
+- **Shipped: 19** (PLAN-PV-01 to PLAN-PV-19, each with its `pr` and `landing` stamped in `queue/archive/`; the last three are PLAN-PV-17 #1089 `a925cba66`, PLAN-PV-18 #1075 `c970a2b81`, PLAN-PV-19 #1088 `406755b4d`).
+- **Closed unshipped: 1** — PLAN-PV-20 `retired` (the git fetch at a pin with an optional credential; not built because `git-document-repository` accepts no credential on `GitFetchCommitInput`).
+- **Parked: 0.** No row is live.
+
+### Decisions
+The decision record is `## Decisions` of the snapshot above and `logs/decision.log`; the last entries are the PV-17/PV-19 analysis, the PLAN-PV-20 retirement and `handle-open` run 4.
+
+### Carried forward as leads (not dropped)
+`handle-open` run 4 decided five armed watches (kept armed, owed to live responses or upstream) and presented the first of four items; the operator then closed the epic, so items 2 to 4 were not ruled on. Every open lead was handed to the closing register by one inbox message in `pm-mcp-core-closure` (`pm-mcp-core-providers-001.md`):
+- environment leads: `pm-runtime` local branch coverage 0.79 and the local `EpicWorktreeTest.deletedWorktreeRecreated` failure (neither re-run);
+- landing minors: PLAN-PV-18 L3-1 and L3-2, PLAN-PV-17 L3-1, PLAN-PV-19 L1-1 (`landings/PLAN-PV-17.md`, `-18.md`, `-19.md`);
+- owed outside: the credential on `GitFetchCommitInput` in `git-document-repository`; the assembly's live responses (Forgejo wire shapes and merge `409`, a second GitLab instance for `x-gitlab-meta`, GitHub `isRequired` and the analyses `ref=<sha>` query, a project with `squash_option: always`); the assembly's write of the returned `Transmission` into the finding and its responder registration.
+
+### Closing rationale
+Every plan of the epic is shipped or retired, the queue is empty, the inbox is drained, and every landing is analysed; what remains is owed outside this repository or is a minor, and both now sit in the closing register's inbox.
