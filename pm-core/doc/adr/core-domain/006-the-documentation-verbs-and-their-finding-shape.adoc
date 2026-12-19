@@ -122,30 +122,41 @@ The hardening decisions of PLAN-AR-16 and PLAN-AR-17 are:
   and never carries an absolute path from an I/O message; `data:` is an external prefix, so a `data:` image is no
   missing target.
 * *Asciidoctor's section id.* `AsciidocLinkChecker.sectionId` derives the heading id as Asciidoctor's
-  `Section#generate_id` does in its Ruby source (asciidoctor/asciidoctor: `lib/asciidoctor/section.rb`), verified
-  against real Asciidoctor 2.0.26 runs recorded in `pm-core/src/test/resources/asciidoc/section-ids.tsv`: lower case,
+  `Section#generate_id` does in its Ruby source (asciidoctor/asciidoctor: `lib/asciidoctor/section.rb`) for the
+  recorded pure-title cases, verified against real Asciidoctor 2.0.26 runs recorded on 2026-12-17 and 2026-12-18 in
+  `pm-core/src/test/resources/asciidoc/section-ids.tsv`: lower case,
   every character outside letters, marks (`\p{M}`), digits, `_`, `-`, space and `.` removed, then space, `.` and `-`
   translated to the separator `_`, every run of `_` (translated or already present) squeezed to one, a trailing `_`
   removed, and the result prefixed with `_` only when it is non-empty and does not already begin with `_`; an empty
   result stays empty. Before the character filter, the common named entity references (`&amp;`, `&lt;`, `&gt;`,
-  `&quot;`, `&apos;`, `&nbsp;`) and numeric entity references are reduced to their character, an inline macro of the
-  link, xref, mailto, http(s) and ftp schemes such as `link&#58;a.html[docs]` is reduced to its text (`docs`), and `--`
-  replacement contributes the em dash (and its thin spaces) that the filter removes. The recorded titles give `_private fields` → `_private_fields`,
+  `&quot;`, `&apos;`, `&nbsp;`) are reduced to their character, a numeric character reference with at least two
+  decimal or lower-case hex digits (`&#66;`, `&#x42;`, `&#32;`) is dropped from the id, while a single-digit form
+  (`&#6;`, `&#x6;`) is left literal and contributes its digits, and an unknown named entity (`&abc123;`) stays
+  literal; an inline macro of the link, xref, mailto, http(s), ftp and image schemes such as `link&#58;a.html[docs]`
+  is reduced to its text (`docs`), an image macro contributes nothing (`Use image:a.png[alt] here` → `_use_here`),
+  the `(C)`, `(R)` and `(TM)` replacements contribute the symbol the filter removes (`Release (C) notes` →
+  `_release_notes`), and `--` replacement contributes the em dash (and its thin spaces) that the filter removes;
+  angle brackets are not stripped as HTML tags, so the filter removes them and keeps the tag name (`Use <b> tag` →
+  `_use_b_tag`). The recorded titles give `_private fields` → `_private_fields`,
   `a__b` → `_a_b`, `Foo_ Bar` → `_foo_bar`, `Pre-1.0 Notes` → `_pre_1_0_notes`, `Three-Layer Analysis` →
   `_three_layer_analysis`, `Intro.` → `_intro`, `A &amp; B` → `_a_b`, `!!!` → the empty id, `See link&#58;a.html[docs] now`
   → `_see_docs_now`, `Foo -- bar` → `_foobar`, `cafe` with a decomposed U+0301 → `_cafe` with the mark kept, `Under_`
-  → `_under` and `Dash-` → `_dash`; a repeated heading takes the next free `_<n>` suffix (`_intro`, `_intro_2`),
-  explicit IDs reserve their values in document order, a heading with an explicit ID and the document header (`= Title`)
+  → `_under` and `Dash-` → `_dash`, `A &#66; C` and `A &#x42; C` → `_a_c`, `A&#32;B` → `_ab`, `A &#6; C` → `_a_6_c` and
+  `A &abc123; B` → `_a_abc123_b`; a repeated heading takes the next free `_<n>` suffix (`_intro`, `_intro_2`), and a
+  repeated empty title takes `_2` for its second heading, explicit IDs reserve their values in document order, a
+  heading with an explicit ID and the document header (`= Title`)
   get no generated ID. The same function serves the heading anchors `extractAnchors` records. The verb derives the id
   with Asciidoctor's default id settings and from the literal title:
   the document attributes `idprefix`, `idseparator` and `sectids` and attribute references inside a heading title
-  (`== The {product} guide`) are outside its scope, so a document that sets `:idseparator: -` (or another `idprefix`,
-  or unsets `sectids`) or whose heading carries an attribute reference gets an id different from Asciidoctor's and can
-  be reported as a false `asciidoc.anchor` error; reading those attributes is left to a later plan. The `anchor:`
+  (`== The {product} guide`) are outside its scope, and so is an inline footnote macro whose number is a
+  document-order counter (`foo footnote:[note] bar` → `_foo_1_bar`), so a document that sets `:idseparator: -` (or
+  another `idprefix`, or unsets `sectids`), whose heading carries an attribute reference, or whose heading carries a
+  footnote macro gets an id different from Asciidoctor's and can be reported as a false `asciidoc.anchor` error;
+  reading those attributes and numbering footnotes are left to a later plan. The `anchor:`
   macro scan stops at any `Character.isWhitespace` (including U+3000 and U+2028), wider than the former ASCII `\s`
   regex; an id separator containing such a Unicode whitespace therefore ends the id rather than continuing it.
 * *Bounded, non-backtracking macros and the `--` marker.* Every pattern of the checker is linear in the line length —
-  the macro scanner, the `anchor:` macro scan and the HTML-tag scan of the section id — and the macro scanner requires a
+  the macro scanner, the `anchor:` macro scan and the character filter of the section id — and the macro scanner requires a
   word boundary before `xref:` and `image:` and a non-whitespace target, accepts an opening bracket inside the
   attribute list and a closing bracket inside a target before the attribute list, and skips an escaped `\xref:`. The
   `asciidoctor` argument vector ends with `--` before the file (`<ruby> <asciidoctor> -v --failure-level=WARN -o

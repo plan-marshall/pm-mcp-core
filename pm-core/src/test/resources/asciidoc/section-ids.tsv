@@ -1,4 +1,4 @@
-# Section ids recorded from a real Asciidoctor 2.0.26 run on 2026-12-17 (title<TAB>id).
+# Section ids recorded from real Asciidoctor 2.0.26 runs on 2026-12-17 and 2026-12-18 (title<TAB>id).
 _private fields	_private_fields
 a__b	_a_b
 Foo_ Bar	_foo_bar
@@ -15,3 +15,18 @@ Dash-	_dash
 See \link:a.html[docs] now	_see_linka_htmldocs_now
 See https://example.org[] now	_see_httpsexample_org_now
 See link:a.html[] now	_see_a_html_now
+A &#66; C	_a_c
+A &#x42; C	_a_c
+A&#32;B	_ab
+A &#6; C	_a_6_c
+A &#X42; C	_a_x42_c
+A &#x6; C	_a_x6_c
+A &#00; C	_a_c
+A &#x123; C	_a_c
+Use <b> tag	_use_b_tag
+Release (C) notes	_release_notes
+Release (R) notes	_release_notes
+Use (TM) mark	_use_mark
+Use image:a.png[alt] here	_use_here
+A &abc123; B	_a_abc123_b
+A <em>foo</em> B	_a_emfooem_b

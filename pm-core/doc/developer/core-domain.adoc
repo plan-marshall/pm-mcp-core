@@ -444,16 +444,24 @@ a cross-reference whose target document does not exist (`asciidoc.xref`), an anc
 Asciidoctor derives through `Section#generate_id`: lower case, every character outside letters, marks (`\p{M}`),
 digits, `_`, `-`, space and `.` removed, space, `.` and `-` translated to `_`, every run of `_` squeezed to one, a
 trailing `_` removed, and the `_` prefix only when the id is non-empty and does not already begin with `_`; common
-named and numeric entity references and inline macros of the link, xref, mailto, http(s) and ftp schemes are reduced as
-Asciidoctor reduces those forms and `--` contributes an em dash the filter drops,
+common named entity references are reduced to their character, a numeric character reference of at least two
+decimal or lower-case hex digits is dropped from the id while a single-digit form (`&#6;`, `&#x6;`) stays literal and
+contributes its digits, an unknown named entity (`&abc123;`) stays literal, inline macros of the link, xref, mailto,
+http(s), ftp and image schemes are reduced (an image macro contributes nothing, a label contributes the label), the
+`(C)`, `(R)` and `(TM)` replacements and `--` contribute the symbol the filter drops, and angle brackets are not
+stripped as tags (the filter removes them and keeps the tag name), as real Asciidoctor 2.0.26 runs recorded on
+2026-12-17 and 2026-12-18 in `pm-core/src/test/resources/asciidoc/section-ids.tsv` confirm,
 so `_private fields` gives `_private_fields`, `a__b` gives `_a_b`, `Foo_ Bar` gives `_foo_bar`, `Pre-1.0 Notes`
 gives `_pre_1_0_notes`, `Three-Layer Analysis` gives `_three_layer_analysis`, `Intro.` gives `_intro`, `A &amp; B`
-gives `_a_b`, `!!!` gives the empty id, `See link&#58;a.html[docs] now` gives `_see_docs_now`, `Foo -- bar` gives
+gives `_a_b`, `!!!` gives the empty id, `A &#66; C` and `A &#x42; C` give `_a_c`, `A &#6; C` gives `_a_6_c`,
+`Use <b> tag` gives `_use_b_tag`, `Release (C) notes` gives `_release_notes`, `Use image:a.png[alt] here` gives
+`_use_here`, `A &abc123; B` gives `_a_abc123_b`, `See link&#58;a.html[docs] now` gives `_see_docs_now`, `Foo -- bar` gives
 `_foobar`, a decomposed `e` plus U+0301 keeps its mark (`_cafe` with the mark), `Under_` gives `_under` and `Dash-`
-gives `_dash`, as real Asciidoctor 2.0.26 runs recorded in `pm-core/src/test/resources/asciidoc/section-ids.tsv`
-confirm; a repeated heading takes the next free `_<n>` suffix such as `_intro_2`; the document attributes `idprefix`,
-`idseparator` and `sectids` and attribute references in a heading title are outside the checker's scope, as ADR
-core-domain/006 records; the `anchor:` macro scan stops at any `Character.isWhitespace` including U+3000 and U+2028,
+gives `_dash`; a repeated heading takes the next free `_<n>` suffix such as `_intro_2` and a repeated empty title
+takes `_2`; the document attributes `idprefix`,
+`idseparator` and `sectids`, attribute references in a heading title and inline footnote macros (a document-order
+counter: `foo footnote:[note] bar` gives `_foo_1_bar`) are outside the checker's scope, as ADR
+core-domain/006 and PM-WATCH-EXT-50 record; the `anchor:` macro scan stops at any `Character.isWhitespace` including U+3000 and U+2028,
 wider than the former ASCII `\s` regex), a `link:`, `image::` or
 `include::` target missing inside the project root (`asciidoc.target`), a target whose confined resolution lies
 refused by confinement because it lies outside the roots reported as the warning `asciidoc.target-outside-roots`
@@ -496,7 +504,7 @@ targets are read through `BoundedDocumentRead` confined by `PathConfinement`; an
 `unreadable` here and in `CrossRefDocuments`, every finding message passes `DiagnosticText` and stays single-line and
 bounded without an absolute path from an I/O message, and `data:` is an external prefix so a `data:` image is no
 missing target. Every pattern of the checker is linear in the line length — the macro scanner, the `anchor:` macro scan
-and the HTML-tag scan of the section id; the macro scanner requires a word boundary before `xref:` and `image:`, rejects
+and the character filter of the section id; the macro scanner requires a word boundary before `xref:` and `image:`, rejects
 a whitespace target and skips an escaped `\xref:`. `BlockTracker` serves the checker and the formatter: a delimiter starts in column
 0, an indented run of four or more `-`, `.`, `+` or `/` is a literal paragraph that flips nothing, an exactly-three-backtick
 fence is a listing block whose `{attr}` and macros are not checked (four or more backticks open none), and compound

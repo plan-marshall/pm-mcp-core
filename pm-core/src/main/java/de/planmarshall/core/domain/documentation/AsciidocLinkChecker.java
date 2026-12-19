@@ -95,9 +95,9 @@ public final class AsciidocLinkChecker {
     private static final Pattern HEADING = Pattern.compile("^={1,6}\\s+(\\S.*)$");
     private static final Pattern INVALID_SECTION_ID = Pattern.compile("[^\\p{L}\\p{M}\\p{N}_\\-. ]");
     private static final Pattern ENTITY_REFERENCE = Pattern.compile(
-            "&(#[xX][\\da-fA-F]+|#\\d+|[a-zA-Z][a-zA-Z\\d]+);");
+            "&(#[x][\\da-fA-F]{2,}|#\\d{2,}|[a-zA-Z][a-zA-Z\\d]+);");
     private static final String[] INLINE_MACRO_PREFIXES = {"link:", "xref:", "mailto:", "https:", "http:",
-            "ftp:"};
+            "ftp:", "image:"};
     private static final Set<String> URL_MACRO_SCHEMES = Set.of("https:", "http:", "ftp:");
 
     /**
@@ -690,8 +690,11 @@ public final class AsciidocLinkChecker {
             var levelZero = isLevelZeroHeading(stripped);
             var documentTitle = levelZero && !state.documentTitleSeen();
             var generatedId = sectionId(title);
-            if (!explicitBlockId && !state.pendingExplicitId() && !documentTitle && !generatedId.isEmpty()) {
-                anchors.add(uniqueSectionId(generatedId, usedIds, nextSuffixes));
+            if (!explicitBlockId && !state.pendingExplicitId() && !documentTitle) {
+                var uniqueId = uniqueSectionId(generatedId, usedIds, nextSuffixes);
+                if (!uniqueId.isEmpty()) {
+                    anchors.add(uniqueId);
+                }
             }
             return new ScanState(false, state.documentTitleSeen() || levelZero);
         }
@@ -771,13 +774,19 @@ public final class AsciidocLinkChecker {
     }
 
     /**
-     * Derives the section id as Asciidoctor does (Asciidoctor {@code Section#generate_id}): HTML tags are stripped,
-     * the common named and numeric entity references are reduced to their character, inline macros of the link, xref,
-     * mailto, http(s) and ftp schemes are reduced to their text, and {@code --} and {@code ...} replacements are
-     * applied; then lower case, every character outside letters, marks ({@code \p{M}}), digits, {@code _}, {@code -},
-     * space and {@code .} removed, space, {@code .} and {@code -} translated to the separator {@code _}, every run of
-     * {@code _} squeezed to one, a trailing {@code _} removed, and the result prefixed with {@code _} only when it is
-     * non-empty and does not already begin with {@code _}; an empty result stays empty.
+     * Derives the section id as Asciidoctor does (Asciidoctor {@code Section#generate_id}) for the recorded pure-title
+     * cases (Asciidoctor 2.0.26, {@code section-ids.tsv}): the common named entity references are reduced to their
+     * character, a numeric character reference of at least two digits in either the decimal or the lower-case hex
+     * form is dropped (a single-digit reference is left literal and contributes its digits), an unknown named entity
+     * stays literal, inline macros of the link, xref, mailto, http(s), ftp and image schemes are reduced (an image
+     * macro contributes nothing, a label contributes the label), the {@code (C)}, {@code (R)} and {@code (TM)}
+     * replacements and {@code --} and {@code ...} replacements are applied, and angle brackets are not stripped (the
+     * filter removes them and keeps the tag name); then lower case, every character outside letters, marks
+     * ({@code \p{M}}), digits, {@code _}, {@code -}, space and {@code .} removed, space, {@code .} and {@code -}
+     * translated to the separator {@code _}, every run of {@code _} squeezed to one, a trailing {@code _} removed,
+     * and the result prefixed with {@code _} only when it is non-empty and does not already begin with {@code _}; an
+     * empty result stays empty, and a repeated empty title takes the next numeric suffix such as {@code _2}. Inline
+     * footnote macros (whose number is a document-order counter) are outside the verb's scope.
      *
      * @param title the heading title without its markers
      * @return the Asciidoctor section id, or the empty string for an empty title
@@ -796,14 +805,18 @@ public final class AsciidocLinkChecker {
     }
 
     private static String reduceTitle(String title) {
-        var macrosReduced = reduceInlineMacros(stripHtmlTags(title));
+        var macrosReduced = reduceInlineMacros(title);
         var entity = ENTITY_REFERENCE.matcher(macrosReduced);
         var entitiesReduced = new StringBuilder();
         while (entity.find()) {
-            entity.appendReplacement(entitiesReduced, Matcher.quoteReplacement(decodeEntity(entity.group(1))));
+            var replacement = decodeEntity(entity.group(1)).orElse(entity.group());
+            entity.appendReplacement(entitiesReduced, Matcher.quoteReplacement(replacement));
         }
         entity.appendTail(entitiesReduced);
         return entitiesReduced.toString()
+                .replace("(C)", "\u00A9")
+                .replace("(R)", "\u00AE")
+                .replace("(TM)", "\u2122")
                 .replace(" -- ", "\u2009\u2014\u2009")
                 .replace("--", "\u2014")
                 .replace("...", "\u2026");
@@ -869,6 +882,9 @@ public final class AsciidocLinkChecker {
     }
 
     private static String inlineReplacement(String prefix, String target, String label) {
+        if ("image:".equals(prefix)) {
+            return "";
+        }
         if (!label.isEmpty()) {
             return label;
         }
@@ -899,61 +915,18 @@ public final class AsciidocLinkChecker {
     private record InlineMacro(int start, int end, String replacement) {
     }
 
-    private static String decodeEntity(String name) {
-        try {
-            if (name.startsWith("#x") || name.startsWith("#X")) {
-                return codePoint(Integer.parseInt(name.substring(2), 16));
-            }
-            if (name.startsWith("#")) {
-                return codePoint(Integer.parseInt(name.substring(1)));
-            }
-        } catch (NumberFormatException _) {
-            return "";
+    private static Optional<String> decodeEntity(String name) {
+        if (name.startsWith("#")) {
+            return Optional.of("");
         }
         return switch (name) {
-            case "amp" -> "&";
-            case "lt" -> "<";
-            case "gt" -> ">";
-            case "quot" -> "\"";
-            case "apos" -> "'";
-            case "nbsp" -> "\u00A0";
-            default -> "";
+            case "amp" -> Optional.of("&");
+            case "lt" -> Optional.of("<");
+            case "gt" -> Optional.of(">");
+            case "quot" -> Optional.of("\"");
+            case "apos" -> Optional.of("'");
+            case "nbsp" -> Optional.of("\u00A0");
+            default -> Optional.empty();
         };
-    }
-
-    private static String codePoint(int value) {
-        return Character.isValidCodePoint(value) ? new String(Character.toChars(value)) : "";
-    }
-
-    private static String stripHtmlTags(String text) {
-        var nextClose = nextClosePositions(text);
-        var stripped = new StringBuilder(text.length());
-        var index = 0;
-        while (index < text.length()) {
-            var character = text.charAt(index);
-            if (character == '<') {
-                var close = nextClose[index];
-                if (close > index + 1) {
-                    index = close + 1;
-                    continue;
-                }
-            }
-            stripped.append(character);
-            index++;
-        }
-        return stripped.toString();
-    }
-
-    private static int[] nextClosePositions(String text) {
-        var positions = new int[text.length() + 1];
-        positions[text.length()] = -1;
-        var next = -1;
-        for (int index = text.length() - 1; index >= 0; index--) {
-            if (text.charAt(index) == '>') {
-                next = index;
-            }
-            positions[index] = next;
-        }
-        return positions;
     }
 }

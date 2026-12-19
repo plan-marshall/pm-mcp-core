@@ -5657,6 +5657,25 @@ link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/Asciidoc
 link:../pm-core/src/test/resources/asciidoc/section-ids.tsv[section-ids.tsv],
 link:../pm-core/src/test/resources/asciidoc/asciidoctor-block-cases.tsv[asciidoctor-block-cases.tsv]
 
+Implementation (PLAN-AR-21: the formatter keeps the list context across a `+` line, keeps pending table metadata
+across a blank line and an attribute entry, takes the last repeated attribute key, reads `,===` and `:===` tables as
+CSV/DSV, keeps a default table cell free of blank lines and scans a multi-character separator linearly; the section id
+drops numeric character references of two or more digits, keeps a single-digit one literal, reduces the `(C)`, `(R)`
+and `(TM)` replacements and the image macro, keeps unknown named entities and tag names, and suffixes a repeated empty
+title; inline footnote macros stay outside the scope in PM-WATCH-EXT-50):
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocFormatter.java[AsciidocFormatter],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/BlockTracker.java[BlockTracker],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocLinkChecker.java[AsciidocLinkChecker]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocFormatterTest.java[AsciidocFormatterTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocLinkCheckerTest.java[AsciidocLinkCheckerTest],
+link:../pm-core/src/test/resources/asciidoc/section-ids.tsv[section-ids.tsv],
+link:../pm-core/src/test/resources/asciidoc/format/clean.adoc[clean.adoc]
+
+Documentation: link:../pm-core/doc/developer/core-domain.adoc#_documentation_domain_verbs[Core Domain Developer Guide §
+Documentation Domain Verbs], link:../pm-core/doc/adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006],
+link:../doc/implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-50[Implementation Watch § PM-WATCH-EXT-50]
+
 [#PM-EXT-2]
 === PM-EXT-2: Provenance-Preserving Edge Derivation & Path Attribution Merges
 

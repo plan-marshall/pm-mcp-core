@@ -672,7 +672,7 @@ class AsciidocLinkCheckerTest {
 
         @Test
         @DisplayName("scans a one-mebibyte angle-bracket heading linearly and keeps its sentinel anchor")
-        void headingHtmlTagScanIsLinear() {
+        void headingAngleBracketScanIsLinear() {
             var prefix = "== ";
             var suffix = " Sentinel";
             var runLength = BoundedDocumentRead.MAX_BYTES - prefix.length() - suffix.length();
@@ -821,6 +821,25 @@ class AsciidocLinkCheckerTest {
                             "The suffixed second heading id resolves"),
                     () -> assertEquals("asciidoc.anchor", finding(findings, 3).rule(),
                             "A third id is not defined"));
+        }
+
+        @Test
+        @DisplayName("suffixes a second empty-id heading as Asciidoctor does")
+        void secondEmptyTitleHeadingGetsNumericSuffix(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("target.adoc"), "= Target\n\n== !!!\n\n== !!!\n");
+            Files.writeString(root.resolve("source.adoc"), """
+                    xref:target.adoc#_2[second]
+                    xref:target.adoc#_3[third]
+                    """);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The repeated empty heading id",
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
+                                    && finding.line() == 1),
+                            "The second empty-id heading gets the _2 suffix"),
+                    () -> assertEquals("asciidoc.anchor", finding(findings, 2).rule(),
+                            "A third suffix is not defined"));
         }
 
         @Test
