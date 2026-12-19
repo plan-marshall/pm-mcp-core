@@ -15,10 +15,10 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.InputScope;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The deterministic verdict currency algorithm (Phase Workflows § Deterministic Verdict Currency Algorithm): decides
