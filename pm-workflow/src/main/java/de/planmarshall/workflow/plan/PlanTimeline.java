@@ -151,6 +151,8 @@ public final class PlanTimeline {
      * @param subUnits      the resolved digest-bound sub-units by unit id
      * @return the timeline
      */
+    // The existing seven-source seam plus the resolved sub-unit map; kept explicit for the caller.
+    @SuppressWarnings("java:S107")
     public static PlanTimeline of(PlanInstance instance, List<PlanHistoryLine> history, List<JobRecord> jobs,
             List<QueueTaskRecord> queueTasks, List<WaitRow> waitRows, @Nullable StepFirings stepFirings,
             @Nullable HoldIntervals holdIntervals, Map<String, WorkflowDefinition> subUnits) {
