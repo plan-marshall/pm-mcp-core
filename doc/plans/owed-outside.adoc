@@ -1129,6 +1129,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |none
 
+|The `IgnoredPathSource` adapter and its compile-level `IOException`
+|PLAN-AR-18 deliverable 6(b), 6(d) (package `domain-extensions-and-architecture`; `PM-WATCH-EXT-49`)
+|The assembly's `IgnoredPathSource` over `git.status` lists repository-relative ignored paths (the discovery crawl now rebases them to a nested project root and drops paths outside it), and `ignoredPaths()` declares `IOException`, a compile-level change for the adapter; the production `of`/`unreadable` factories are removed.
+|`plan-marshall-mcp`
+|none
+
 |The language-server proposal wiring and binding verification
 |PLAN-AR-15 deliverable 5 (package `catalogue-records`; ADR `runtime-lsp/003`)
 |The assembly invokes `LanguageServerProposal` and verifies the enrolment binding before every launch; the runtime client today starts the supplied command directly.

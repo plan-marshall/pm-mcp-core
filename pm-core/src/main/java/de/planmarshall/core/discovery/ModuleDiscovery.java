@@ -24,6 +24,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -126,20 +127,10 @@ public final class ModuleDiscovery {
     private static final Set<String> FIXTURE_DIRECTORIES = Set.of("fixtures", "testdata");
 
     /**
-     * Discovers the modules of a project, with no ignored paths from a git source.
-     *
-     * @param roots       the workspace roots the project root must lie in
-     * @param projectRoot the project root as text, absolute or relative to the enrolled root
-     * @return the discovered snapshot, or the confinement refusal
-     */
-    public static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot) {
-        return discover(roots, projectRoot, List::of);
-    }
-
-    /**
-     * Discovers the modules of a project. The ignored paths are read once per crawl through the source; a path git
-     * ignores and does not track is not crawled, and where the paths cannot be read the crawl walks every path and
-     * records a diagnostic naming the cause.
+     * Discovers the modules of a project. The ignored paths are read once per crawl through the source, in
+     * repository-relative coordinates and rebased to the project root when that root is nested; a path git ignores and
+     * does not track is not crawled, and where the paths cannot be read — an I/O failure, an unchecked exception or a
+     * {@code null} result — the crawl walks every path and records a diagnostic naming the cause.
      *
      * @param roots        the workspace roots the project root must lie in
      * @param projectRoot  the project root as text, absolute or relative to the enrolled root
@@ -150,7 +141,7 @@ public final class ModuleDiscovery {
         Objects.requireNonNull(ignoredPaths, "ignoredPaths");
         var confinement = PathConfinement.confine(roots, projectRoot.toString());
         if (confinement instanceof ConfinementOutcome.Confined(var root)) {
-            return new DiscoveryOutcome.Discovered(crawl(root, ignoredPaths));
+            return new DiscoveryOutcome.Discovered(crawl(root, ignoredPaths, projectRelativePrefix(roots, root)));
         }
         if (confinement instanceof ConfinementOutcome.Rejected rejected) {
             return new DiscoveryOutcome.Refused(projectRoot.toString(), rejected);
@@ -158,13 +149,35 @@ public final class ModuleDiscovery {
         throw new IllegalStateException("The confinement check answered neither outcome");
     }
 
-    private static ModuleDiscoverySnapshot crawl(Path root, IgnoredPathSource ignoredSource) {
+    private static String projectRelativePrefix(WorkspaceRoots roots, Path root) {
+        Path best = null;
+        var candidates = new ArrayList<Path>(roots.liveWorktrees());
+        candidates.add(roots.enrolledRoot());
+        for (var candidate : candidates) {
+            Path canonical;
+            try {
+                canonical = candidate.toRealPath();
+            } catch (IOException e) {
+                canonical = candidate.toAbsolutePath().normalize();
+            }
+            if (root.startsWith(canonical) && (best == null || canonical.getNameCount() > best.getNameCount())) {
+                best = canonical;
+            }
+        }
+        if (best == null) {
+            return "";
+        }
+        var relative = best.relativize(root).toString().replace('\\', '/');
+        return ".".equals(relative) ? "" : relative;
+    }
+
+    private static ModuleDiscoverySnapshot crawl(Path root, IgnoredPathSource ignoredSource, String projectPrefix) {
         var diagnostics = new ArrayList<DiscoveryDiagnostic>();
         if (ThirdPartyTrees.contains(root, root)) {
             diagnostics.add(new DiscoveryDiagnostic(ROOT, "the project root is a third-party tree"));
             return new ModuleDiscoverySnapshot(digest(Map.of(), Set.of()), List.of(), diagnostics);
         }
-        var ignored = ignoredPaths(ignoredSource, diagnostics);
+        var ignored = ignoredPaths(ignoredSource, projectPrefix, diagnostics);
         var descriptors = descriptors(root, ignored, diagnostics);
         var readable = readable(root, descriptors, diagnostics);
         var reactor = reactorMembers(root, readable.contents(), descriptors, ignored, diagnostics);
@@ -195,21 +208,50 @@ public final class ModuleDiscovery {
         return new ModuleDiscoverySnapshot(digest(treeDescriptors, refusedDescriptors), values(modules), diagnostics);
     }
 
-    private static Set<String> ignoredPaths(IgnoredPathSource source, List<DiscoveryDiagnostic> diagnostics) {
+    private static Set<String> ignoredPaths(IgnoredPathSource source, String projectPrefix,
+            List<DiscoveryDiagnostic> diagnostics) {
         List<String> paths;
         try {
             paths = source.ignoredPaths();
         } catch (IOException e) {
             diagnostics.add(new DiscoveryDiagnostic(ROOT,
-                    "the ignored paths cannot be read: " + (e.getMessage() == null ? e.getClass().getSimpleName()
-                            : e.getMessage())));
+                    "the ignored paths cannot be read: " + failureText(e)));
+            return Set.of();
+        } catch (RuntimeException e) {
+            diagnostics.add(new DiscoveryDiagnostic(ROOT,
+                    "the ignored paths cannot be read: " + failureText(e)));
+            return Set.of();
+        }
+        if (paths == null) {
+            diagnostics.add(new DiscoveryDiagnostic(ROOT,
+                    "the ignored paths cannot be read: the source returned null"));
             return Set.of();
         }
         var ignored = new LinkedHashSet<String>();
         for (var path : paths) {
-            normalizeIgnored(path).ifPresent(ignored::add);
+            normalizeIgnored(path).flatMap(normalized -> rebaseToProjectRoot(projectPrefix, normalized))
+                    .ifPresent(ignored::add);
         }
         return ignored;
+    }
+
+    private static String failureText(Throwable failure) {
+        return failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+    }
+
+    private static Optional<String> rebaseToProjectRoot(String projectPrefix, String path) {
+        if (projectPrefix.isEmpty()) {
+            return Optional.of(path);
+        }
+        if (path.equals(projectPrefix)) {
+            return Optional.empty();
+        }
+        var prefixWithSlash = projectPrefix + "/";
+        if (!path.startsWith(prefixWithSlash)) {
+            return Optional.empty();
+        }
+        var rebased = path.substring(prefixWithSlash.length());
+        return rebased.isEmpty() ? Optional.empty() : Optional.of(rebased);
     }
 
     private static Optional<String> normalizeIgnored(@Nullable String path) {
@@ -296,7 +338,8 @@ public final class ModuleDiscovery {
                 continue;
             }
             var buildSystem = buildSystem(descriptor.name());
-            var exclusion = exclusion(root, descriptor.file(), buildSystem, reactor, descriptors, readable);
+            var exclusion = exclusion(root, descriptor.file(), buildSystem, reactor, descriptors, readable,
+                    new HashSet<>());
             if (exclusion.isEmpty()) {
                 paths.add(descriptor.path());
             } else {
@@ -324,12 +367,28 @@ public final class ModuleDiscovery {
      * @return the diagnostic message when the descriptor is excluded, empty when it is a module
      */
     private static Optional<String> exclusion(Path root, Path descriptor, String buildSystem, Reactor reactor,
-            Map<String, Descriptor> descriptors, Readable readable) {
+            Map<String, Descriptor> descriptors, Readable readable, Set<String> visiting) {
         var directory = descriptor.getParent();
-        if (reactor.members().getOrDefault(buildSystem, Set.of()).contains(repositoryPath(root, directory))) {
+        var directoryPath = repositoryPath(root, directory);
+        var reactorOnly = reactorOnlyTree(root, directory, descriptors, readable, reactor);
+        var namers = reactor.namers(buildSystem, directoryPath);
+        if (!namers.isEmpty() && reactorOnly.isEmpty()) {
             return Optional.empty();
         }
-        var reactorOnly = reactorOnlyTree(root, directory, descriptors, readable, reactor);
+        if (!namers.isEmpty()) {
+            for (var reactorPath : namers) {
+                var namingReactor = descriptors.get(reactorPath);
+                if (namingReactor != null
+                        && reactorOnlyTree(root, namingReactor.file().getParent(), descriptors, readable, reactor)
+                                .isEmpty()
+                        && isModuleDescriptor(root, namingReactor, buildSystem, reactor, descriptors, readable,
+                                visiting)) {
+                    return Optional.empty();
+                }
+            }
+            return Optional.of("the descriptor lies below %s and no reactor outside it names it"
+                    .formatted(reactorOnly.get()));
+        }
         if (reactorOnly.isPresent()) {
             return Optional.of("the descriptor lies below %s and no reactor names it".formatted(reactorOnly.get()));
         }
@@ -343,14 +402,26 @@ public final class ModuleDiscovery {
         return Optional.empty();
     }
 
+    private static boolean isModuleDescriptor(Path root, Descriptor descriptor, String buildSystem, Reactor reactor,
+            Map<String, Descriptor> descriptors, Readable readable, Set<String> visiting) {
+        if (!visiting.add(descriptor.path())) {
+            return false;
+        }
+        try {
+            return exclusion(root, descriptor.file(), buildSystem, reactor, descriptors, readable, visiting).isEmpty();
+        } finally {
+            visiting.remove(descriptor.path());
+        }
+    }
+
     private static Optional<String> reactorOnlyTree(Path root, Path directory,
             Map<String, Descriptor> descriptors, Readable readable, Reactor reactor) {
         for (var segment : root.relativize(directory)) {
             var name = segment.toString();
-            if (BUILD_OUTPUT_DIRECTORIES.contains(name)) {
+            if (matchesIgnoreCase(BUILD_OUTPUT_DIRECTORIES, name)) {
                 return Optional.of("build output");
             }
-            if (FIXTURE_DIRECTORIES.contains(name)) {
+            if (matchesIgnoreCase(FIXTURE_DIRECTORIES, name)) {
                 return Optional.of("a fixture directory");
             }
         }
@@ -364,6 +435,10 @@ public final class ModuleDiscovery {
             }
         }
         return Optional.empty();
+    }
+
+    private static boolean matchesIgnoreCase(Set<String> names, String candidate) {
+        return names.stream().anyMatch(name -> name.equalsIgnoreCase(candidate));
     }
 
     private static boolean isBelowPyprojectTestRoot(Path root, Path moduleRoot, Path directory,
@@ -388,7 +463,7 @@ public final class ModuleDiscovery {
 
     private static boolean isPyprojectModule(Path root, Path moduleRoot, Map<String, Descriptor> descriptors,
             Readable readable, Reactor reactor) {
-        if (reactor.members().getOrDefault("pyproject", Set.of()).contains(repositoryPath(root, moduleRoot))) {
+        if (reactor.names("pyproject", repositoryPath(root, moduleRoot))) {
             return true;
         }
         var path = repositoryPath(root, moduleRoot.resolve(PYPROJECT));
@@ -436,7 +511,7 @@ public final class ModuleDiscovery {
 
     private static boolean isModuleRoot(Path root, Path moduleRoot, String buildSystem, Reactor reactor,
             Map<String, Descriptor> descriptors) {
-        if (reactor.members().getOrDefault(buildSystem, Set.of()).contains(repositoryPath(root, moduleRoot))) {
+        if (reactor.names(buildSystem, repositoryPath(root, moduleRoot))) {
             return true;
         }
         if (!holdsDescriptor(root, moduleRoot, buildSystem, reactor.unusable(), descriptors)) {
@@ -471,7 +546,7 @@ public final class ModuleDiscovery {
 
     private static Reactor reactorMembers(Path root, Map<String, byte[]> readable, Map<String, Descriptor> descriptors,
             Set<String> ignored, List<DiscoveryDiagnostic> diagnostics) {
-        var members = new TreeMap<String, Set<String>>();
+        var members = new TreeMap<String, Map<String, Set<String>>>();
         var unusable = new TreeSet<String>(descriptors.keySet());
         unusable.removeAll(readable.keySet());
         var failures = new TreeMap<String, String>();
@@ -504,8 +579,10 @@ public final class ModuleDiscovery {
         return admissible;
     }
 
-    static void addMember(Path root, Map<String, Set<String>> members, String buildSystem, Path directory) {
-        members.computeIfAbsent(buildSystem, key -> new TreeSet<>()).add(repositoryPath(root, directory));
+    static void addMember(Path root, Map<String, Map<String, Set<String>>> members, String buildSystem,
+            Path directory, String reactorPath) {
+        members.computeIfAbsent(buildSystem, key -> new TreeMap<>())
+                .computeIfAbsent(repositoryPath(root, directory), key -> new TreeSet<>()).add(reactorPath);
     }
 
     /**
@@ -700,8 +777,8 @@ public final class ModuleDiscovery {
 
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
-                    if (!ignored.contains(repositoryPath(root, file))
-                            && (attributes.isRegularFile() || Files.isSymbolicLink(file)) && isDescriptor(file)) {
+                    if ((attributes.isRegularFile() || Files.isSymbolicLink(file)) && isDescriptor(file)
+                            && !ignored.contains(repositoryPath(root, file))) {
                         files.add(file);
                     }
                     return FileVisitResult.CONTINUE;
@@ -980,7 +1057,16 @@ public final class ModuleDiscovery {
     }
 
     /** The reactor membership of a crawl, the descriptors whose reactor role could not be read, and their messages. */
-    private record Reactor(Map<String, Set<String>> members, Set<String> unusable, Map<String, String> failures) {
+    private record Reactor(Map<String, Map<String, Set<String>>> members, Set<String> unusable,
+    Map<String, String> failures) {
+
+        boolean names(String buildSystem, String memberPath) {
+            return members.getOrDefault(buildSystem, Map.of()).containsKey(memberPath);
+        }
+
+        Set<String> namers(String buildSystem, String memberPath) {
+            return members.getOrDefault(buildSystem, Map.of()).getOrDefault(memberPath, Set.of());
+        }
     }
 
     /** The descriptors a confined read accepted, and those refused as third-party content by their target. */

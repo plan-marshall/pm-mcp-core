@@ -47,30 +47,36 @@ directory and any directory that holds a `pyvenv.cfg`. Build output (`build`, `o
 directories are walked, so a descriptor there can be reported as a diagnostic.
 
 Ignored paths are read once per crawl through `IgnoredPathSource` (the existing seam of `core.build`, whose
-implementation in the assembly is the git contract's `git.status` with ignored paths). The two-argument
-`discover(WorkspaceRoots, Path)` overload supplies an empty source and therefore performs no ignored-path filtering;
-callers that need the filtering described here use `discover(WorkspaceRoots, Path, IgnoredPathSource)`. The source
-paths are compared with the project-root-relative path of each visited entry; a source bound to the repository root
-must therefore rebase its paths to the project root when that root is nested (the crawl does not rebase them itself),
-and the assembly hand-off supplies them in that coordinate system. The crawl does not descend into an ignored path: an
-ignored `.opencode/package.json` is no descriptor. A tracked path a `.gitignore` matches and an untracked path git
-does not ignore are still crawled, because the source lists only the ignored untracked paths. Where the ignored paths
-cannot be read, the crawl walks every path and records a diagnostic naming the cause; it never returns an empty
-module set for that cause. The assembly's call of `git.status` with ignored paths once per crawl, the CLI variant's
-`git status --porcelain --ignored`, and the real-repository check of an ignored descriptor are owed outside to
-`plan-marshall/plan-marshall-mcp` (R24).
+implementation in the assembly is the git contract's `git.status` with ignored paths). The public two-argument
+`discover` overload is removed: every crawl reads through the source. The source lists **repository-relative** paths
+(the seam's Javadoc and `IgnoredPathSource.ignoredPaths() throws IOException`, which is a compile-level change for the
+assembly's adapter, R24); the crawl rebases them to a nested project root and drops a path outside that root, so a
+repository-relative `sub/.opencode/` ignores `.opencode/` under a project root `sub`, while a root-level `build/` does
+not skip `sub/build`. The crawl does not descend into an ignored path: an ignored `.opencode/package.json` is no
+descriptor. A tracked path a `.gitignore` matches and an untracked path git does not ignore are still crawled, because
+the source lists only the ignored untracked paths. Where the ignored paths cannot be read — an `IOException`, an
+unchecked `RuntimeException` or a `null` result — the crawl walks every path and records a diagnostic naming the cause;
+it never returns an empty module set for that cause. `DocumentationScan` does not walk an ignored tree;
+`MarshallPluginScan.scan(root)` reads the marketplace manifests and package directories regardless of the ignored set,
+and the crawl discards every ignored bundle before merging it. The assembly's call of `git.status` with ignored paths
+once per crawl, the CLI variant's `git status --porcelain --ignored`, and the real-repository check of an ignored
+descriptor are owed outside to `plan-marshall/plan-marshall-mcp` (R24).
 
 The module set is decided by the rule of ADR core-discovery/005 (Domain Extensions § The Module Set Rule): a descriptor
 is a module when a reactor of its own build system names it, or when no ancestor directory up to the project root holds
-a descriptor of the same build system; a descriptor below a reactor-only tree needs a reactor; every descriptor the
-rule excludes is a diagnostic for its path naming the tree kind. The reactor-only trees are build output (`build`, `out`,
-`target`), a test root of a module whose root is an ancestor (the test roots a pyproject declares, and `src/test/` and
-every other `src/test*/` directory of a Maven or Gradle module), and a directory named `fixtures` or `testdata`. A
-Maven fixture below a `pyproject` test root is therefore excluded by the pyproject module's declared test root, not only
-by a Maven ancestor. The path from the reactor to the descriptor is read from the same descriptor
-parsers: `PomDescriptorParser.modules()` for Maven, `GradleDescriptorParser.includedProjects()` for Gradle,
-`PackageJsonParser.workspaces()` for npm and `PyprojectParser.members()` for the pyproject workspace. An npm workspace
-glob matches with `*` as one path segment and `**` as any number of them (`ModuleDiscovery.matchesGlob`).
+a descriptor of the same build system; a descriptor below a reactor-only tree needs a reactor. A descriptor below a
+reactor-only tree is a module only when a reactor of its own build system that lies outside a reactor-only tree and is
+itself a module names it: a member of a reactor that lies in a reactor-only tree is excluded with it, so the fixture
+reactors of a test root (with or without members) yield the root alone (PM-WATCH-EXT-49). The reactor-only tree kinds
+are build output (`build`, `out`, `target`), a test root of a module whose root is an ancestor (the test roots a
+pyproject declares, and `src/test/` and every other `src/test*/` directory of a Maven or Gradle module), and a directory
+named `fixtures` or `testdata`; the segment names match case-insensitively (`Fixtures`, `Target`, `Out` included). Every
+descriptor the rule excludes is a diagnostic for its path naming the tree kind. A Maven fixture below a `pyproject` test
+root is therefore excluded by the pyproject module's declared test root, not only by a Maven ancestor. The path from
+the reactor to the descriptor is read from the same descriptor parsers: `PomDescriptorParser.modules()` for Maven,
+`GradleDescriptorParser.includedProjects()` for Gradle, `PackageJsonParser.workspaces()` for npm and
+`PyprojectParser.members()` for the pyproject workspace. An npm workspace glob matches with `*` as one path segment and
+`**` as any number of them (`ModuleDiscovery.matchesGlob`).
 
 The descriptor tree hash is the SHA-256 over the repository-relative path and the live content of every descriptor the
 module set read — the Maven, Gradle, npm and `pyproject` descriptors and the marketplace manifests — in path order. It
@@ -396,6 +402,8 @@ name `module_discovery`.
 * A path outside the enrolled root is a `ConfinementOutcome` refusal, never an empty discovery.
 * The crawl starts no child process; the guard `DiscoveryProcessGuardTest` fails when a class of this package depends on
   `ProcessBuilder`, `Process` or `ProcessHandle`.
+* `IgnoredPathSource` is a functional seam with no production factory: the tests satisfy it with EasyMock, and the
+  crawl treats a throwing (checked or unchecked) or null-returning source as the unreadable diagnostic.
 * A descriptor the crawl cannot read (an unreadable tree, an oversized JSON document) surfaces as a diagnostic or a
   refusal; it is never silently skipped.
 * A module entry of a reactor that resolves to the filesystem root (`/`, `/..`) is a diagnostic of the reactor descriptor
