@@ -18,6 +18,7 @@ import java.util.Set;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.buildsystem.BuildSystemRecordValidator;
 import de.planmarshall.core.store.JobRecord.TemplateSource;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
@@ -289,12 +290,12 @@ class ArgumentCheck {
         if (metacharacter.isPresent()) {
             return metacharacter;
         }
-        for (var flag : de.planmarshall.core.buildsystem.BuildSystemRecordValidator.FORBIDDEN_SHORT_FLAGS) {
+        for (var flag : BuildSystemRecordValidator.FORBIDDEN_SHORT_FLAGS) {
             if (argument.startsWith(flag)) {
                 return Optional.of("is the forbidden flag " + flag);
             }
         }
-        for (var flag : de.planmarshall.core.buildsystem.BuildSystemRecordValidator.FORBIDDEN_LONG_FLAGS) {
+        for (var flag : BuildSystemRecordValidator.FORBIDDEN_LONG_FLAGS) {
             if (argument.equals(flag) || argument.startsWith(flag + "=")) {
                 return Optional.of("is the forbidden flag " + flag);
             }

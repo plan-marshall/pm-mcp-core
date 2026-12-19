@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.buildsystem.BuildSystemRecords;
 import de.planmarshall.core.store.JobRecord.TemplateSource;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ArgumentSchema;
@@ -441,7 +442,7 @@ class ArgumentCheckTest {
         @DisplayName("the machine template source is in the closed set with its wire name")
         void machineSourceIsInTheClosedSet() {
             DefaultTemplates machineDefaults = new RecordDefaultTemplates(
-                    de.planmarshall.core.buildsystem.BuildSystemRecords.compiled(), TemplateSource.MACHINE);
+                    BuildSystemRecords.compiled(), TemplateSource.MACHINE);
             var stage = ArgumentCheck.check(enrolment, machineDefaults,
                     fixture.request(fixture.root.toString(), maven("compile", null)));
             var arguments = assertInstanceOf(VerifyNotResolvePipeline.Stage.Passed.class, stage,
