@@ -74,8 +74,8 @@ final class BlockTracker {
 
         @Override
         public boolean equals(Object other) {
-            return other instanceof Separator that && value.equals(that.value)
-                    && Arrays.equals(failure, that.failure);
+            return other instanceof Separator(String otherValue, int[] otherFailure)
+                    && value.equals(otherValue) && Arrays.equals(failure, otherFailure);
         }
 
         @Override
@@ -419,7 +419,7 @@ final class BlockTracker {
             }
             var explicit = explicitCellStyle(stripped.substring(tokenStart, separatorIndex));
             var columnStyle = columnStyle(columns, position[0]);
-            var style = explicit != '\0' ? explicit : columnStyle;
+            var style = explicit == '\0' ? columnStyle : explicit;
             tableCellAsciiDoc.pop();
             tableCellAsciiDoc.push(style == 'a');
             position[0] = totalColumns == 0 ? 0 : (position[0] + 1) % totalColumns;
