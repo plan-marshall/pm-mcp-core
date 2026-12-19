@@ -50,7 +50,6 @@ import de.planmarshall.core.store.QuestionRecord.AnswerValue;
 import de.planmarshall.core.store.QuestionRefusal;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreRefusal;
-import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.runtime.question.AnswerOutcome.Accepted;
 import de.planmarshall.runtime.question.AnswerOutcome.Reason;
@@ -298,7 +297,8 @@ public final class DecisionAnswerEndpoint {
         var status = new WorkflowStatusStore(scope.scope()).read(transaction)
                 .orElseThrow(() -> new IllegalStateException(
                         "the scope has no status document for the intent amendment"));
-        return first.phase() != null ? first.phase() : status.phase();
+        var phase = first.phase();
+        return phase != null ? phase : status.phase();
     }
 
     private static boolean holdsDecision(List<DecisionRecord> records, String decisionId) {

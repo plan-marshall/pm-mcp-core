@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import java.io.ByteArrayOutputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -299,8 +300,21 @@ public final class DecisionLog {
                     "The decision log of %s holds a refused line %d and refuses every append"
                             .formatted(scope.pathBase(), lines.refused().getFirst().line())));
         }
+        var refusal = batchRefusal(transaction, lines, toAppend);
+        if (refusal.isPresent()) {
+            return refusal;
+        }
+        var block = new ByteArrayOutputStream();
+        toAppend.forEach(decision -> block.writeBytes(WaiverLog.line(DecisionRecordCodec.write(decision))));
+        transaction.append(storePath, block.toByteArray());
+        return Optional.empty();
+    }
+
+    /** Checks every line of a batch against the persisted log and the lines before it. */
+    private Optional<Refusal> batchRefusal(ScopeTransaction transaction, Lines lines,
+            List<DecisionRecord> toAppend) {
         var records = lines.records();
-        var decidedIds = new java.util.HashSet<String>();
+        var decidedIds = new HashSet<String>();
         for (var decision : toAppend) {
             if (decision.event() == DecisionRecord.Event.CORRECTED
                     && !holdsDecision(records, decision.decisionId())) {
@@ -324,9 +338,6 @@ public final class DecisionLog {
                 }
             }
         }
-        var block = new ByteArrayOutputStream();
-        toAppend.forEach(decision -> block.writeBytes(WaiverLog.line(DecisionRecordCodec.write(decision))));
-        transaction.append(storePath, block.toByteArray());
         return Optional.empty();
     }
 

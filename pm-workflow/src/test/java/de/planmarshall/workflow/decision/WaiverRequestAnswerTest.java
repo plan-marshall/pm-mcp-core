@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -125,8 +126,8 @@ class WaiverRequestAnswerTest {
     @Test
     @DisplayName("a waiver request is never a decision and its outcome produces no decision-log line")
     void outcomeProducesNoDecisionLogLine() {
-        var types = java.util.stream.Stream.concat(java.util.stream.Stream.of(WaiverRequestAnswer.Outcome.class),
-                java.util.Arrays.stream(WaiverRequestAnswer.Outcome.class.getPermittedSubclasses())).toList();
+        var types = Stream.concat(Stream.of(WaiverRequestAnswer.Outcome.class),
+                Arrays.stream(WaiverRequestAnswer.Outcome.class.getPermittedSubclasses())).toList();
         for (var type : types) {
             assertFalse(producesDecisionLogLine(type),
                     "the %s outcome has no decision-log line method".formatted(type.getSimpleName()));
