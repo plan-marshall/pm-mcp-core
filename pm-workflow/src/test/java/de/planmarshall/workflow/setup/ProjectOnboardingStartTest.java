@@ -9,6 +9,10 @@
  */
 package de.planmarshall.workflow.setup;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -26,9 +30,16 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.service.IdentityMarkAnnouncer;
+import de.planmarshall.core.service.IdentityMarkEvent;
+import de.planmarshall.core.store.IdentityColour;
 import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.ProjectMark;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The start of a project's onboarding asks the machine onboarding's guard before the requested checkout is inspected
@@ -36,8 +47,12 @@ import de.planmarshall.core.store.WorkflowStatus;
  * start is refused {@code machine_not_onboarded} with 409, the missing step and both clients, and the checkout is never
  * read; once the machine is onboarded, the checkout decides.
  */
+@EnableGeneratorController
 @DisplayName("Project onboarding start")
 class ProjectOnboardingStartTest {
+
+    private static final String FIRST_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    private static final String SECOND_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
     /** A reason code and a detail of the checkout inspection, kept literally as the contract they are. */
     private static final String ROOT_CONFLICT = "enrolment_root_conflict";
@@ -117,6 +132,81 @@ class ProjectOnboardingStartTest {
 
         assertInstanceOf(ProjectOnboardingStart.MachineNotOnboarded.class, decision,
                 "The machine's refusal is not masked by the checkout");
+    }
+
+    @Test
+    @DisplayName("Should delegate the identity mark act and proposal to the project mark acts")
+    void identityMarkDelegates() {
+        var project = projectId();
+        var activeLetters = letters();
+        var active = List.of(new ProjectMarkActs.ActiveProject(otherProjectId(project),
+                new ProjectMark(activeLetters, colour(), null)));
+        var proposed = ProjectOnboardingStart.proposeIdentityMark(project, active);
+        var requestedLetters = otherLetters(activeLetters);
+        var requested = new ProjectMark(requestedLetters, colour(), null);
+        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
+        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, project, null, requestedLetters);
+        expectLastCall();
+        replay(events);
+
+        var result = ProjectOnboardingStart.setIdentityMark(project, requested, active, events);
+
+        assertAll("the onboarding identity mark delegation",
+                () -> assertEquals(ProjectMarkActs.propose(project, active), proposed,
+                        "The proposal should come from the mark acts"),
+                () -> assertInstanceOf(ProjectMarkActs.Applied.class, result, "The mark act should be applied"));
+        verify(events);
+    }
+
+    @Test
+    @DisplayName("Should delegate the restore act with the stored previous mark")
+    void restoreIdentityMarkDelegates() {
+        var project = projectId();
+        var previousLetters = letters();
+        var requestedLetters = otherLetters(previousLetters);
+        var previous = new ProjectMark(previousLetters, colour(), null);
+        var requested = new ProjectMark(requestedLetters, colour(), null);
+        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
+        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, project, previousLetters, requestedLetters);
+        expectLastCall();
+        replay(events);
+
+        var applied = assertInstanceOf(ProjectMarkActs.Applied.class,
+                ProjectOnboardingStart.restoreIdentityMark(project, requested, previous, List.of(), events),
+                "The restore wrapper should carry the previous mark");
+
+        assertAll("the restored previous pair",
+                () -> assertEquals(requested, applied.mark(), "The requested mark should be returned"),
+                () -> assertEquals(previous, applied.previous(), "The stored previous mark should be carried"));
+        verify(events);
+    }
+
+    private static String projectId() {
+        return CoreGenerators.lowerCaseWords(3, 12).next();
+    }
+
+    private static String otherProjectId(String taken) {
+        var other = projectId();
+        while (other.equals(taken)) {
+            other = projectId();
+        }
+        return other;
+    }
+
+    private static String letters() {
+        return Generators.strings(FIRST_LETTERS, 1, 1).next() + Generators.strings(SECOND_LETTERS, 1, 1).next();
+    }
+
+    private static String otherLetters(String taken) {
+        var other = letters();
+        while (other.equals(taken)) {
+            other = letters();
+        }
+        return other;
+    }
+
+    private static IdentityColour colour() {
+        return Generators.enumValues(IdentityColour.class).next();
     }
 
     private static WorkflowStatus machineStatus(String state, String onboardRun, String steps) {

@@ -57,6 +57,8 @@ import de.planmarshall.core.service.LiveWork.Item;
 import de.planmarshall.core.service.LiveWork.Kind;
 import de.planmarshall.core.store.EnrolmentCodec;
 import de.planmarshall.core.store.EnrolmentStore;
+import de.planmarshall.core.store.IdentityColour;
+import de.planmarshall.core.store.IdentityGlyph;
 import de.planmarshall.core.store.PairRecovery;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ArgumentSchema;
@@ -66,6 +68,7 @@ import de.planmarshall.core.store.ProjectEnrolment.Interpreter;
 import de.planmarshall.core.store.ProjectEnrolment.ProjectScript;
 import de.planmarshall.core.store.ProjectEnrolment.SchemaType;
 import de.planmarshall.core.store.ProjectEnrolment.WorkerKind;
+import de.planmarshall.core.store.ProjectMark;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ProjectStoreIdentity;
 import de.planmarshall.core.store.StoreDigest;
@@ -300,6 +303,20 @@ class EnrolmentsTest {
             enrolments.enrol(enrolment(true, null), false);
 
             assertFalse(verify().pilot(), "the pilot flag is cleared");
+        }
+
+        @Test
+        @DisplayName("enrol keeps the project's identity mark on the signed record")
+        void keepsIdentityMark() {
+            // A representative wire-format mark, kept literally as the contract value.
+            var mark = new ProjectMark("CR", IdentityColour.OCEAN, IdentityGlyph.STAR);
+            var marked = enrolment(false, null).toBuilder().mark(mark).build();
+
+            var written = enrolments.enrol(marked, false);
+
+            assertAll(
+                    () -> assertEquals(mark, written.mark(), "the written enrolment keeps the mark"),
+                    () -> assertEquals(mark, verify().mark(), "the stored enrolment keeps the mark"));
         }
 
         @Test
