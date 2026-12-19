@@ -25,8 +25,8 @@ role classes of `tools_by_role_class`, is `de.planmarshall.core.role.RoleClass` 
 == Decision
 
 The server-template record family lives in `pm-core`, package `de.planmarshall.core.catalogue`: `ServerTemplate` (the
-typed record and its package pin and state), `ServerTemplateCatalogue` (the descriptor, the validator, the shipped
-resource reader, the duplicate-key check through the catalogue loader, and the typed lookup), `TemplateRef` and
+typed record and its package pin and state), `ServerTemplateCatalogue` (the descriptor with `refuseDuplicateKeys` for
+the loader's per-level seen keys, the validator, the shipped resource reader and the typed lookup), `TemplateRef` and
 `TemplateVerdict`, the closed schema `de/planmarshall/core/catalogue/server-template-v1.schema.json` and the shipped
 `catalogues/server-templates.json` with its entry in `pm-core`'s native-image resource configuration, beside the
 review-bot catalogue's entry. The catalogue table of Domain Extensions § The Catalogues and the module listing of

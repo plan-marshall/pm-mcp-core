@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -67,7 +68,6 @@ public final class ServerTemplateCatalogue {
     static final Pattern HOST = Pattern.compile("^[a-z0-9]([a-z0-9-]*[a-z0-9])?"
             + "(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+:(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}"
             + "|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$");
-    static final Pattern NON_BLANK = Pattern.compile("\\S");
 
     static final Set<String> MEMBERS = Set.of(KEY_MEMBER, "version", "package", "argv", "env", "egress_hosts", "state",
             "tools_by_role_class", "enabled");
@@ -76,7 +76,8 @@ public final class ServerTemplateCatalogue {
     static final Set<String> PACKAGE_MEMBERS = Set.of("kind", "name", "version", "sha256");
     static final Set<String> PACKAGE_REQUIRED = Set.of("kind", "name", "sha256");
     static final Set<String> PACKAGE_KINDS = Set.of("package", "executable");
-    static final Set<String> STATES = Set.of("per_worker", "shared");
+    static final Set<String> STATES = Arrays.stream(ServerTemplate.State.values())
+            .map(ServerTemplate.State::wireName).collect(Collectors.toUnmodifiableSet());
 
     static final int MAX_ARGV = 128;
     static final int MAX_ARGV_LENGTH = 1024;
@@ -104,8 +105,9 @@ public final class ServerTemplateCatalogue {
         return CatalogueDescriptor.builder().catalogue(CATALOGUE).keyMember(KEY_MEMBER)
                 .teamSettableMembers(Set.of()).sealedMembers(MEMBERS)
                 .mergeMode(CatalogueDescriptor.MergeMode.PATCH)
-                .levels(Set.of(CatalogueLevel.RELEASE, CatalogueLevel.MACHINE)).implementationMember(null)
-                .implementations(Set.of()).validator(ServerTemplateCatalogue::validate).build();
+                .levels(Set.of(CatalogueLevel.RELEASE, CatalogueLevel.MACHINE)).refuseDuplicateKeys(true)
+                .implementationMember(null).implementations(Set.of())
+                .validator(ServerTemplateCatalogue::validate).build();
     }
 
     /** @return the bytes of the shipped server-template resource */
@@ -223,7 +225,8 @@ public final class ServerTemplateCatalogue {
         }
         for (var name : record.members().keySet()) {
             if (!MEMBERS.contains(name)) {
-                return Optional.of(CatalogueValidator.Violation.at("/" + name, "unknown member " + name));
+                return Optional.of(CatalogueValidator.Violation.at("/" + pointerToken(name),
+                        "unknown member " + name));
             }
         }
         for (var name : REQUIRED) {
@@ -265,7 +268,8 @@ public final class ServerTemplateCatalogue {
         }
         for (var name : node.members().keySet()) {
             if (!PACKAGE_MEMBERS.contains(name)) {
-                return Optional.of(CatalogueValidator.Violation.at("/package/" + name, "unknown member " + name));
+                return Optional.of(CatalogueValidator.Violation.at("/package/" + pointerToken(name),
+                        "unknown member " + name));
             }
         }
         for (var name : PACKAGE_REQUIRED) {
@@ -279,8 +283,7 @@ public final class ServerTemplateCatalogue {
                     "package kind is neither package nor executable"));
         }
         var name = node.member("name").flatMap(JsonNode::text);
-        if (name.isEmpty() || name.get().length() > MAX_NAME_LENGTH
-                || !NON_BLANK.matcher(name.get()).find()) {
+        if (name.isEmpty() || codePoints(name.get()) > MAX_NAME_LENGTH || !nonBlank(name.get())) {
             return Optional.of(CatalogueValidator.Violation.at("/package/name",
                     "package name must be a non-blank string of 1 to 256 characters"));
         }
@@ -308,7 +311,7 @@ public final class ServerTemplateCatalogue {
             return Optional.of(CatalogueValidator.Violation.at("/argv", "argv is a bounded array of strings"));
         }
         for (var entry : argv.elements()) {
-            if (entry.text().isEmpty() || entry.text().get().length() > MAX_ARGV_LENGTH) {
+            if (entry.text().isEmpty() || codePoints(entry.text().get()) > MAX_ARGV_LENGTH) {
                 return Optional.of(CatalogueValidator.Violation.at("/argv",
                         "an argv entry must be a string of at most 1024 characters"));
             }
@@ -356,7 +359,7 @@ public final class ServerTemplateCatalogue {
                     "tools_by_role_class is an object"));
         }
         for (var entry : tools.members().entrySet()) {
-            var pointer = "/tools_by_role_class/" + entry.getKey();
+            var pointer = "/tools_by_role_class/" + pointerToken(entry.getKey());
             if (RoleClass.fromWireName(entry.getKey()).isEmpty()) {
                 return Optional.of(CatalogueValidator.Violation.at(pointer,
                         "tools_by_role_class key is not a role class"));
@@ -368,8 +371,7 @@ public final class ServerTemplateCatalogue {
             var seen = new HashSet<String>();
             for (var tool : entry.getValue().elements()) {
                 var name = tool.text();
-                if (name.isEmpty() || name.get().length() > MAX_TOOL_LENGTH
-                        || !NON_BLANK.matcher(name.get()).find()) {
+                if (name.isEmpty() || codePoints(name.get()) > MAX_TOOL_LENGTH || !nonBlank(name.get())) {
                     return Optional.of(CatalogueValidator.Violation.at(pointer,
                             "an allowed tool must be a non-blank bounded string"));
                 }
@@ -379,5 +381,18 @@ public final class ServerTemplateCatalogue {
             }
         }
         return Optional.empty();
+    }
+
+    private static String pointerToken(String name) {
+        return name.replace("~", "~0").replace("/", "~1");
+    }
+
+    private static boolean nonBlank(String value) {
+        return value.codePoints().anyMatch(codePoint -> !Character.isWhitespace(codePoint)
+                && !Character.isSpaceChar(codePoint) && codePoint != 0xFEFF);
+    }
+
+    private static int codePoints(String value) {
+        return value.codePointCount(0, value.length());
     }
 }

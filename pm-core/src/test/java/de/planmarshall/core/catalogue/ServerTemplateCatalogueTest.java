@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -29,7 +30,9 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -237,7 +240,8 @@ class ServerTemplateCatalogueTest {
     @Test
     @DisplayName("a malformed effective record is refused by the typed projection")
     void malformedEffectiveRecordIsRefusedByProjection() {
-        var record = EffectiveRecord.builder().key("broken").enabled(true).members(Map.of())
+        var key = Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+        var record = EffectiveRecord.builder().key(key).enabled(true).members(Map.of())
                 .memberLevels(Map.of()).changedLevels(Set.of()).build();
 
         var exception = assertThrows(IllegalArgumentException.class, () -> ServerTemplate.from(record),
@@ -267,12 +271,13 @@ class ServerTemplateCatalogueTest {
     @Test
     @DisplayName("a project level file is refused because the catalogue has no project level")
     void projectLevelFileIsRefused(@TempDir Path base) throws Exception {
-        var directory = Files.createDirectories(base.resolve("projects").resolve("proj1").resolve("catalogues"));
+        var projectId = Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+        var directory = Files.createDirectories(base.resolve("projects").resolve(projectId).resolve("catalogues"));
         Files.writeString(directory.resolve("server-templates.json"), fixture("valid-executable.json"),
                 StandardCharsets.UTF_8);
 
-        var catalogue = ServerTemplateCatalogue.loadFrom(base, "proj1", releaseFrom("valid-package.json"), null, null,
-                CatalogueAudit.NONE);
+        var catalogue = ServerTemplateCatalogue.loadFrom(base, projectId, releaseFrom("valid-package.json"), null,
+                null, CatalogueAudit.NONE);
 
         assertAll("The project level file is refused",
                 () -> assertTrue(catalogue.refused().stream().anyMatch(finding ->
@@ -400,8 +405,43 @@ class ServerTemplateCatalogueTest {
                             "{\"writer\":[\"" + "a".repeat(257) + "\"]}", ""), "/tools_by_role_class/writer"),
                     Arguments.of(record(PACKAGE_OK, "[]", "[]", "[]", "shared", "{\"writer\":[\"a\",\"a\"]}", ""),
                             "/tools_by_role_class/writer"),
+                    Arguments.of(record(PACKAGE_OK, "[]", "[]", "[]", "shared", "{}", ",\"bad/name\":1"),
+                            "/bad~1name"),
+                    Arguments.of(record("{\"kind\":\"package\",\"name\":\"sample-mcp-server\",\"version\":\"1.0.0\","
+                            + "\"sha256\":\"" + SHA256_OK + "\",\"a~b\":1}", "[]", "[]", "[]", "shared", "{}", ""),
+                            "/package/a~0b"),
+                    Arguments.of(record(PACKAGE_OK, "[]", "[]", "[]", "shared", "{\"a/b\":[]}", ""),
+                            "/tools_by_role_class/a~1b"),
+                    Arguments.of(record("{\"kind\":\"package\",\"name\":\"\u00A0\",\"version\":\"1.0.0\","
+                            + "\"sha256\":\"" + SHA256_OK + "\"}", "[]", "[]", "[]", "shared", "{}", ""),
+                            "/package/name"),
+                    Arguments.of(record(PACKAGE_OK, "[]", "[]", "[]", "shared", "{\"writer\":[\"\u00A0\"]}", ""),
+                            "/tools_by_role_class/writer"),
                     Arguments.of(record(PACKAGE_OK, "[]", "[]", "[]", "shared", "{}", ",\"enabled\":\"yes\""),
                             "/enabled"));
+        }
+
+        @Test
+        @DisplayName("the length bounds count Unicode code points, not UTF-16 units")
+        void lengthBoundsCountCodePoints() {
+            var emoji = "\uD83D\uDE00";
+            var accepted = record(PACKAGE_OK, "[\"" + emoji.repeat(1024) + "\"]", "[]", "[]", "shared", "{}",
+                    "");
+            var rejected = record(PACKAGE_OK, "[\"" + emoji.repeat(1025) + "\"]", "[]", "[]", "shared", "{}",
+                    "");
+            var acceptedPackage = record("{\"kind\":\"package\",\"name\":\"" + emoji.repeat(256)
+                    + "\",\"version\":\"1.0.0\",\"sha256\":\"" + SHA256_OK + "\"}", "[]", "[]", "[]", "shared", "{}",
+                    "");
+
+            assertAll("The length bounds count Unicode code points",
+                    () -> assertTrue(value(accepted).isEmpty(), "1024 code points in argv are accepted"),
+                    () -> assertTrue(value(rejected).isPresent(), "1025 code points in argv are refused"),
+                    () -> assertTrue(value(acceptedPackage).isEmpty(), "256 code points in name are accepted"));
+        }
+
+        private static Optional<CatalogueValidator.Violation> value(String record) {
+            return ServerTemplateCatalogue.validate(
+                    JsonDocument.parse(record.getBytes(StandardCharsets.UTF_8), "record"));
         }
 
         private static String record(String packageJson, String argv, String env, String hosts, String state,
@@ -478,18 +518,11 @@ class ServerTemplateCatalogueTest {
                             strings(SchemaResource.array(
                                     SchemaResource.object(packageProperties.get("kind")).get("enum"))),
                             "the package kinds equal the schema enum"),
-                    () -> assertEquals(ServerTemplateCatalogue.NON_BLANK.pattern(),
-                            SchemaResource.object(packageProperties.get("name")).get("pattern"),
-                            "the package name pattern equals the schema pattern"),
                     () -> assertEquals(Boolean.FALSE, toolsSchema.get("additionalProperties"),
                             "the tools by role class map is closed"),
                     () -> assertEquals(roleClasses, new HashSet<>(
                                     SchemaResource.object(toolsSchema.get("properties")).keySet()),
-                            "the tool map keys equal the RoleClass wire names"),
-                    () -> assertEquals(ServerTemplateCatalogue.NON_BLANK.pattern(),
-                            SchemaResource.object(SchemaResource.object(SchemaResource.object(schema.get("$defs"))
-                                    .get("tools")).get("items")).get("pattern"),
-                            "the tool name pattern equals the schema pattern"));
+                            "the tool map keys equal the RoleClass wire names"));
         }
 
         @Test

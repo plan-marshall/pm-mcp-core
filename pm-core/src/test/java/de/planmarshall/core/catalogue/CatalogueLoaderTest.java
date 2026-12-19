@@ -65,8 +65,8 @@ class CatalogueLoaderTest {
         return CatalogueDescriptor.builder().catalogue("demo").keyMember(KEY_MEMBER)
                 .teamSettableMembers(Set.of()).sealedMembers(sealed).mergeMode(mode)
                 .levels(Set.of(CatalogueLevel.RELEASE, CatalogueLevel.MACHINE, CatalogueLevel.PROJECT))
-                .implementationMember(IMPLEMENTATION).implementations(Set.of("one-impl", "two-impl"))
-                .validator(CatalogueLoaderTest::validate).build();
+                .refuseDuplicateKeys(true).implementationMember(IMPLEMENTATION)
+                .implementations(Set.of("one-impl", "two-impl")).validator(CatalogueLoaderTest::validate).build();
     }
 
     private static CatalogueDescriptor patch() {
@@ -397,6 +397,29 @@ class CatalogueLoaderTest {
                 () -> assertTrue(catalogue.refused().getFirst().pointer() != null
                         && catalogue.refused().getFirst().pointer().endsWith("/bot_kind"),
                         "the duplicate pointer names the key member"));
+    }
+
+    @Test
+    @DisplayName("a valid entry after an invalid entry of one key is refused as a duplicate")
+    void validEntryAfterInvalidEntryOfTheSameKeyIsRefused(@TempDir Path base) throws Exception {
+        var key = Generators.letterStrings(3, 8).next();
+        writeLevel(base, null, "demo",
+                json("{\"bot_kind\":\"%s\",\"implementation\":\"one-impl\",\"name\":\"first\",\"count\":\"bad\"}"
+                        .formatted(key)),
+                json("{\"bot_kind\":\"%s\",\"implementation\":\"one-impl\",\"name\":\"second\",\"count\":2}"
+                        .formatted(key)));
+
+        var catalogue = CatalogueLoader.load(request(base, null, patch(),
+                List.of(releaseRecord(key, "release-name", 1)), Set.of()));
+
+        assertAll("The later valid entry is refused as a duplicate",
+                () -> assertEquals("release-name",
+                        catalogue.record(key).orElseThrow().members().get("name").text().orElseThrow(),
+                        "the release record stays in force"),
+                () -> assertTrue(catalogue.refused().stream().anyMatch(finding ->
+                                finding.pointer() != null && finding.pointer().endsWith("/records/1/bot_kind")),
+                        "the duplicate pointer names the second key"),
+                () -> assertEquals(2, catalogue.refused().size(), "the invalid entry and the duplicate are reported"));
     }
 
     @Nested

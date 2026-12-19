@@ -45,7 +45,7 @@
       "uniqueItems": true,
       "maxItems": 128,
       "items": { "type": "string", "maxLength": 259, "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+:(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$" },
-      "description": "The host:port destinations the server may reach, as for a build job's egress proxy."
+      "description": "The host:port destinations the server is intended to reach; the pool-process egress proxy remains owed to PLAN-KIT-02."
     },
     "state": { "type": "string", "enum": ["per_worker", "shared"], "description": "per_worker ends with the worker it serves; shared ends when its worktree is removed or after its idle timeout." },
     "tools_by_role_class": {
