@@ -9,8 +9,6 @@
  */
 package de.planmarshall.core.domain;
 
-import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -70,21 +68,31 @@ public sealed interface EdgeDerivationAxis
     }
 
     /**
-     * @return the eight Axis-C resolvers, one instance per sealed permit, derived from the permits and ordered by
-     *         resolver id
+     * @return the eight Axis-C resolvers, one instance per sealed permit, listed once and ordered by resolver id; the
+     *         same list instance answers every call, so no query constructs the resolvers again
      */
     static List<EdgeDerivationAxis> all() {
-        return Arrays.stream(EdgeDerivationAxis.class.getPermittedSubclasses())
-                .map(EdgeDerivationAxis::instantiate)
-                .sorted(Comparator.comparing(EdgeDerivationAxis::resolverId))
-                .toList();
+        return ResolverList.INSTANCES;
     }
 
-    private static EdgeDerivationAxis instantiate(Class<?> type) {
-        try {
-            return (EdgeDerivationAxis) type.getDeclaredConstructor().newInstance();
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("the permitted resolver " + type.getName() + " cannot be instantiated", e);
+    /**
+     * The resolvers built once: the eight sealed permits in resolver-id order. No reflection is involved, so the list
+     * needs no native-image reflection metadata; a test compares it with the permits clause so a ninth permit cannot be
+     * added without listing its resolver here.
+     */
+    final class ResolverList {
+
+        private static final List<EdgeDerivationAxis> INSTANCES = List.of(
+                new DocumentationCrossRefResolver(),
+                new GradleEdgeResolver(),
+                new LspSymbolEdgeResolver(),
+                new MarkdownCrossRefResolver(),
+                new MavenEdgeResolver(),
+                new NpmEdgeResolver(),
+                new ProjectScriptEdgeResolver(),
+                new PyprojectEdgeResolver());
+
+        private ResolverList() {
         }
     }
 }

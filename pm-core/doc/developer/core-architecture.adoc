@@ -69,8 +69,11 @@ dropped with a `merge: ` note. Each resolver implements `mayDeriveEdgesFor(modul
 resolvers by their own build-system constant, `markdown` and `project-script` over every module with the script's
 absent state clean, `lsp` over none until its milestone — never from the resolver id equalling a build-system name;
 the architecture queries derive from that metadata which resolver reports must be clean before adjacency or impact is
-answered. `EdgeDerivationAxis.all()` is derived from the sealed permits by reflection and ordered by resolver id, so a
-permitted resolver cannot be omitted (`EdgeDerivationAxisTest`).
+answered. `EdgeDerivationAxis.all()` answers the eight sealed permits listed once in resolver-id order without
+reflection, so no query constructs the resolvers again; `EdgeDerivationAxisTest` compares the list with the permits
+clause and fails when a permit is added without its list entry. The native build of `pm-mcpd` in
+`plan-marshall-mcp` against this list is owed outside (R24); a claim about native-image behaviour remains a hypothesis
+until that build runs.
 
 `WorkspaceDiscoveryContext(repositoryRoot, modules, jobFacts, edgeResolverJobs)` is widened by PLAN-AR-06 with the
 per-module parsed discovery job facts (`jobFacts`, module id to job-fact key to `DiscoveryJobOutput`) and the recorded

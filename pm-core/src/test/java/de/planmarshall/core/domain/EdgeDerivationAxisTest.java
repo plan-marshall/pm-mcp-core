@@ -14,9 +14,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import static org.junit.jupiter.api.Assertions.assertSame;
+
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -63,11 +67,28 @@ class EdgeDerivationAxisTest {
 
         assertAll("The resolver list is the sealed permit set",
                 () -> assertEquals(permitted, actual,
-                        "Every permitted resolver is instantiated and no other"),
+                        "Every permitted resolver is listed and no other"),
                 () -> assertEquals(permitted.size(), EdgeDerivationAxis.all().size(),
-                        "No permitted resolver is instantiated twice"),
+                        "No permitted resolver is listed twice"),
                 () -> assertEquals(ids.size(), Set.copyOf(ids).size(),
                         "Every resolver has a unique resolver id"));
+    }
+
+    @Test
+    @DisplayName("builds the resolver list once instead of constructing resolvers per module and query")
+    void buildsTheResolverListOnce() {
+        var first = EdgeDerivationAxis.all();
+        var constructions = Collections.newSetFromMap(new IdentityHashMap<EdgeDerivationAxis, Boolean>());
+        for (var module = 0; module < 12; module++) {
+            constructions.addAll(EdgeDerivationAxis.all());
+        }
+        var observed = constructions.size();
+
+        assertAll("The resolver list is built once for every module and query",
+                () -> assertSame(first, EdgeDerivationAxis.all(),
+                        "all() answers the same built list instance"),
+                () -> assertEquals(first.size(), observed,
+                        "Repeated all() calls construct no resolver again"));
     }
 
     @Test

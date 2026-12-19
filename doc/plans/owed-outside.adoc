@@ -1171,6 +1171,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |none
 
+|The native build of `pm-mcpd` against the listed edge-resolver instances
+|PLAN-AR-25 deliverable 1(c) (package `architecture-graph-and-queries`)
+|The native build of `pm-mcpd` in `plan-marshall-mcp` against `EdgeDerivationAxis.all()`'s explicitly listed resolver instances; the native-image behaviour is a hypothesis until that build runs.
+|`plan-marshall-mcp`
+|none
+
 |The language-server proposal wiring and binding verification
 |PLAN-AR-15 deliverable 5 (package `catalogue-records`; ADR `runtime-lsp/003`)
 |The assembly invokes `LanguageServerProposal` and verifies the enrolment binding before every launch; the runtime client today starts the supplied command directly.
