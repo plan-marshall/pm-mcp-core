@@ -804,6 +804,22 @@ ended job from its creation to its end — and an open CI wait's elapsed time ag
 `CiWaitRecord` of PLAN-CL-18. `PlanCountersTest` proves every counter's value and cap or uncapped reason, the running
 and ended job progress and the open CI wait against its expected duration.
 
+== Plan Process Layout
+
+`PlanProcessLayout` is the engine side of `GET /api/v1/plans/{plan_id}/process/layout?node={node_id}` and builds on
+the unit adapter and positioned layout of PLAN-CL-25 (PLAN-V2-292 already landed `UnitLayoutGraph` and
+`WorkflowDiagramGenerator.renderLayout`; this class does not change them). `PlanProcessLayout.of(instance, history,
+nodeId)` answers the edges of the plan unit when `nodeId` is `null` or blank, or of the sub-workflow a tree node calls
+(`phases.plan` answers the `phase-plan` unit), with the edges' endpoints carrying the tree's `node_id` values. Pruned
+states and edges into states outside the unit are left out, as in the positioned layout.
+
+Each edge carries its outcome as `kind` and `label`, is marked `back` by the depth-first search from the unit's
+ordered states as the positioned layout marks a loop, and carries `run_count` and `not_taken` from the plan's
+history: the number of `left` lines of the source state with that outcome and call path, zero marking a branch the
+plan did not take. The wire names are `node_id`, `unit`, `instance_version` and `edges`; each edge carries `from`,
+`to`, `kind`, `label`, `back`, `run_count` and `not_taken`. `PlanProcessLayoutTest` pins a plan that looped twice
+and skipped one branch, and a phase sub-workflow laid out under its call-site path.
+
 * Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-1[PM-WF-1], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-25[PM-WF-25], link:../../../../plan-marshall-documentation/doc/requirements/15-extensions-and-recipes.adoc#PM-EXT-7[PM-EXT-7], link:../../../../plan-marshall-documentation/doc/requirements/16-model-work.adoc#PM-WORK-1[PM-WORK-1], link:../../../../plan-marshall-documentation/doc/requirements/03-skills.adoc#PM-SKILL-5[PM-SKILL-5]
 * Specification: link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#plan-instance[Workflow DSL § Plan Instance], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#_versions_composition_events[§ Versions & Composition Events], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#composition-rules[§ Composition Rules], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#plan-axes[§ Plan Behaviour Axes], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#_display[§ Display]; link:../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#static-verification-rules[Workflow DSL § Static AST Verification Rules]; link:../../../doc/specification/model-work/01-roles-and-configuration.adoc#role-sets[Model Work § Role Sets & Precedence], link:../../../doc/specification/model-work/10-decision-quorum.adoc#model-identity[§ Model Identity]; link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#plan-instance[Store Schemas § Plan Instance]; link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#composition-rules[Store Schemas § Composition Rules]; link:../../../doc/specification/identifiers/02-registry-stores-to-web.adoc#id-prune-reason[Identifier Registry § Prune reason]
 * Decisions: `pm-workflow/doc/adr/workflow-plan/` ADRs 001 to 036; ADR 007 is superseded by
