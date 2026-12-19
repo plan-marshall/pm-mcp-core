@@ -38,7 +38,8 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
  * system, the markdown resolver over every module, or the project-script resolver, whose absence of an enrolled script
  * is clean but whose failure is not), the adjacent-modules part is {@link QueryResult.Indeterminate}, never an empty
  * set, with the reason {@link #MODULE_EDGES_UNKNOWN_REASON} or the graph's empty-graph reason and the resolver status
- * reports.
+ * reports. An edge whose far end is no discovered module is reported as {@link #ADJACENT_MODULE_UNKNOWN_REASON} with
+ * the unknown module id, never dropped silently.
  *
  * @param path             the repository-relative file path
  * @param owningModule     the descriptor of the file's owning module
@@ -52,6 +53,9 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
 
     /** The reason stated when the owning module's edges are unknown because its discovery job could not run. */
     public static final String MODULE_EDGES_UNKNOWN_REASON = "module_edges_unknown";
+
+    /** The reason stated when an edge names an adjacent module the discovery did not find. */
+    public static final String ADJACENT_MODULE_UNKNOWN_REASON = "adjacent_module_unknown";
 
     private static final String MAVEN = "maven";
 
@@ -145,34 +149,24 @@ QueryResult<List<AdjacentModule>> adjacentModules) {
         return new QueryResult.Answered<>(new FileNeighbours(path, descriptor, paired, adjacent), provenance());
     }
 
-    @SuppressWarnings("unchecked") // the graph's answer carries a List<ModuleGraph.Neighbour>, read as an Object
     private static QueryResult<List<AdjacentModule>> adjacent(DiscoveredModuleFacts module, ModuleGraph graph,
             Map<String, DiscoveredModuleFacts> byId, List<ResolverStatusReport> resolverReports) {
         if (!ModuleGraph.edgesKnownFor(module, resolverReports)) {
             return new QueryResult.Indeterminate<>(MODULE_EDGES_UNKNOWN_REASON, provenance(), resolverReports);
         }
-        var result = graph.adjacentModules(module.moduleId());
-        return switch (result) {
-            case QueryResult.Answered<?>(var value, var provenance) -> {
-                var neighbours = (List<ModuleGraph.Neighbour>) value;
-                var mapped = new ArrayList<AdjacentModule>();
-                for (var neighbour : neighbours) {
-                    var facts = byId.get(neighbour.moduleId());
-                    if (facts != null) {
-                        mapped.add(new AdjacentModule(neighbour.moduleId(), facts.path(), neighbour.resolverIds()));
-                    }
-                }
-                yield new QueryResult.Answered<>(List.copyOf(mapped), provenance);
+        if (graph.isEmptyOverMultipleModules()) {
+            return new QueryResult.Indeterminate<>(ModuleGraph.EMPTY_GRAPH_REASON, provenance(), resolverReports);
+        }
+        var mapped = new ArrayList<AdjacentModule>();
+        for (var neighbour : graph.adjacentTo(module.moduleId())) {
+            var facts = byId.get(neighbour.moduleId());
+            if (facts == null) {
+                return new QueryResult.Indeterminate<>(
+                        ADJACENT_MODULE_UNKNOWN_REASON + ": " + neighbour.moduleId(), provenance(), resolverReports);
             }
-            case QueryResult.Indeterminate<?>(var reason, var provenance, var reports) ->
-                new QueryResult.Indeterminate<List<AdjacentModule>>(reason, provenance, reports);
-            case QueryResult.NotFound<?>(var subject, var provenance, var code) ->
-                new QueryResult.NotFound<List<AdjacentModule>>(subject, provenance, code);
-            case QueryResult.Unattributed<?>(var unattributedPath, var provenance, var code) ->
-                new QueryResult.Unattributed<List<AdjacentModule>>(unattributedPath, provenance, code);
-            case QueryResult.Refused<?>(var code, var reason, var provenance) ->
-                new QueryResult.Refused<List<AdjacentModule>>(code, reason, provenance);
-        };
+            mapped.add(new AdjacentModule(neighbour.moduleId(), facts.path(), neighbour.resolverIds()));
+        }
+        return new QueryResult.Answered<>(List.copyOf(mapped), provenance());
     }
 
     private static Optional<String> pairedFile(String path, DiscoveredModuleFacts module, Set<String> trackedPaths) {

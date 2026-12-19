@@ -18,9 +18,12 @@ import java.util.List;
  * The implementation is the git contract's {@code git.status} operation with its ignored set (PLAN-PV-01). The contract
  * reports the ignored directory collapsed as one path in both variants; the native variant's reader is {@code
  * WorktreeStatusReader} of {@code provider-git}, and the CLI variant's call and the differential test are owed to {@code
- * plan-marshall/plan-marshall-mcp}. The listing is repository-relative, so a consumer never has to resolve a worktree path
- * itself. This package composes no {@code git} command and starts no process: {@link SideStateFilter} is a pure function
- * of whatever the seam returns, and a test supplies values.
+ * plan-marshall/plan-marshall-mcp}. The listing is repository-relative, so a consumer never has to resolve a worktree
+ * path itself: the discovery crawl rebases the listing to a nested project root and drops paths outside it.
+ * {@link #ignoredPaths()} declares {@code IOException}, which is a compile-level change for the assembly's adapter
+ * (R24); the crawl records a diagnostic and walks every path for an I/O failure, an unchecked exception or a
+ * {@code null} result. This package composes no {@code git} command and starts no process: {@link SideStateFilter} is a
+ * pure function of whatever the seam returns, and a test supplies values.
  *
  * @since 0.1
  */
@@ -35,22 +38,4 @@ public interface IgnoredPathSource {
      * @throws IOException if the ignored paths cannot be read
      */
     List<String> ignoredPaths() throws IOException;
-
-    /**
-     * @param ignoredPaths the ignored paths as values
-     * @return a source that answers those values
-     */
-    static IgnoredPathSource of(List<String> ignoredPaths) {
-        return () -> ignoredPaths;
-    }
-
-    /**
-     * @param reason the cause the read fails with
-     * @return a source whose read fails with the cause
-     */
-    static IgnoredPathSource unreadable(String reason) {
-        return () -> {
-            throw new IOException(reason);
-        };
-    }
 }

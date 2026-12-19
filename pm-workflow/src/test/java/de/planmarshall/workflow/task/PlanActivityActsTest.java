@@ -55,15 +55,20 @@ import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord.AttemptEnd;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.spi.SleepSpans;
 import de.planmarshall.core.spi.WorkerEndPort;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.MetricsRow;
+import de.planmarshall.core.store.MetricsStore;
 import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
+import de.planmarshall.workflow.engine.WaitSlices;
 import de.planmarshall.workflow.epic.PlanFollow;
 import org.jspecify.annotations.Nullable;
 
@@ -569,6 +574,31 @@ class PlanActivityActsTest {
                 () -> assertEquals(new PlanActivityActs.Result.Done(), result, "the start is carried out"),
                 () -> assertNull(stored.pause(), "the pause record is cleared"),
                 () -> assertTrue(stored.activeJobBinding().isPresent(), "the untouched job keeps its binding"));
+        verify(workers);
+    }
+
+    @Test
+    @DisplayName("an operator pause reached and started appends one paused wait row")
+    void pauseAppendsOnePausedRow() {
+        writeStatus(status(RUNNING_PHASE, pause(AT)));
+        var workers = idlePort();
+        var metrics = new MetricsStore(scope());
+        var waits = new WaitSlices(metrics, SleepSpans.NONE);
+        var acts = new PlanActivityActs(base, PROJECT, locks, events::add, Clock.fixed(AT, ZoneOffset.UTC),
+                protocol, workers, null, waits);
+
+        acts.start(PLAN, PlanPauseRecord.CLI, null, AT.plusSeconds(30));
+
+        var rows = metrics.snapshot().waitRows();
+        assertAll(
+                () -> assertEquals(1, rows.size(), "the pause appends one wait row"),
+                () -> assertEquals(WaitReason.PAUSED, rows.getFirst().waitReason(),
+                        "the row carries the paused reason"),
+                () -> assertEquals(MetricsRow.Phase.PHASE_5_EXECUTE, rows.getFirst().phase(),
+                        "the row carries the plan's phase"),
+                () -> assertEquals(AT, rows.getFirst().startedAt(), "the row starts when the pause was reached"),
+                () -> assertEquals(30_000L, rows.getFirst().durationMs(), "the row ends when the start was carried out"),
+                () -> assertTrue(rows.getFirst().deliberate(), "the operator pause is deliberate"));
         verify(workers);
     }
 

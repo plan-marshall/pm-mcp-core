@@ -88,8 +88,8 @@ public final class InMemoryMetricsRegistry implements MetricsRegistry {
     @Override
     public void increment(String name, List<MetricTag> tags, long amount) {
         var definition = require(name, tags, MetricKind.COUNTER);
-        if (amount < 1) {
-            throw new IllegalArgumentException("A counter increments by at least 1: " + amount);
+        if (amount < 0) {
+            throw new IllegalArgumentException("A counter increment is not negative: " + amount);
         }
         accumulate(definition, List.copyOf(tags), amount);
     }

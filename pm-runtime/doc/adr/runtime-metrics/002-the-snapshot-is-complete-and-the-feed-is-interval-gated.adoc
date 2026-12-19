@@ -49,6 +49,9 @@ fixed.
 * The feed's first event after a reconnect is the snapshot, so a client needs no separate bootstrap call.
 * A drain inside the interval is a no-op, so a caller may call it per event without violating the interval.
 * The workflow engine's per-scope `tokens.changed` reads the same interval constant.
+* The gauge restore of a restart reads the plan's metrics store through `MetricsRecorder.restoreGauges()`; the model
+  windows come from its stored task rows and a figure the store cannot give stays `unavailable`, never a zero. The
+  wait counts are restored by `MetricsRecorder.restore()`, idempotently, and an empty store reads zero waits.
 
 == Source
 
