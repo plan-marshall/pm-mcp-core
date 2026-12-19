@@ -461,7 +461,7 @@ class PlanInstanceHeaderTest {
         @Test
         @DisplayName("an undeclared origin string is refused naming the origin")
         void unknownOriginRefused() {
-            var direct = assertThrows(IllegalArgumentException.class, () -> HeaderJson.origin("unknown"),
+            var direct = assertThrows(IllegalArgumentException.class, () -> HeaderJson.originOf("unknown"),
                     "an undeclared origin string is refused");
 
             assertTrue(direct.getMessage().contains("unknown"),

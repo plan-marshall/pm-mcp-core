@@ -687,6 +687,7 @@ class ProjectUnitLoaderTest {
         var defaults = UnitFixtures.defaultUnits();
         var roster = InvariantFixtures.defaultRoster();
         var files = UnitFixtures.UNIT_FILES;
+        var verified = UnitLoadResult.verified(Map.of());
 
         assertAll(
                 () -> assertThrows(NullPointerException.class, () -> loader.load(null, roots, List.of(), Set.of()),
@@ -698,17 +699,16 @@ class ProjectUnitLoaderTest {
                 () -> assertThrows(NullPointerException.class, () -> loader.load(projectId, roots, List.of(), null),
                         "a null bound step set is refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new ProjectUnitLoader(null, defaults, roster, files,
-                                UnitLoadResult.verified(Map.of())),
+                        () -> new ProjectUnitLoader(null, defaults, roster, files, verified),
                         "a null verification context is refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new ProjectUnitLoader(context, null, roster, files, UnitLoadResult.verified(Map.of())),
+                        () -> new ProjectUnitLoader(context, null, roster, files, verified),
                         "null default units are refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new ProjectUnitLoader(context, defaults, null, files, UnitLoadResult.verified(Map.of())),
+                        () -> new ProjectUnitLoader(context, defaults, null, files, verified),
                         "a null roster is refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new ProjectUnitLoader(context, defaults, roster, null, UnitLoadResult.verified(Map.of())),
+                        () -> new ProjectUnitLoader(context, defaults, roster, null, verified),
                         "a null unit file list is refused"),
                 () -> assertThrows(NullPointerException.class,
                         () -> new ProjectUnitLoader(context, defaults, roster, files, null),

@@ -231,9 +231,9 @@ public final class RecipeRegistry {
      */
     private static Optional<Path> confinedDirectory(Path root, String relativeDirectory) {
         var outcome = PathConfinement.confine(new WorkspaceRoots(root.toAbsolutePath(), Set.of()), relativeDirectory);
-        if (outcome instanceof ConfinementOutcome.Rejected rejected) {
+        if (outcome instanceof ConfinementOutcome.Rejected(var reason)) {
             throw new IllegalArgumentException("the recipe directory '%s/%s' is refused: %s".formatted(root,
-                    relativeDirectory, rejected.reason()));
+                    relativeDirectory, reason));
         }
         var directory = ((ConfinementOutcome.Confined) outcome).path();
         if (!Files.exists(directory)) {

@@ -47,6 +47,8 @@ public final class UnitResolver {
 
     private static final String MACHINE_LEVEL = "machine";
 
+    private static final String LEVEL = "level";
+
     /** The three levels, nearest first. */
     public enum Level {
         /** The project's copy, in {@code .marshall/config/}. */
@@ -94,7 +96,7 @@ public final class UnitResolver {
          */
         public Resolved {
             Objects.requireNonNull(unit, "unit");
-            Objects.requireNonNull(level, "level");
+            Objects.requireNonNull(level, LEVEL);
             Objects.requireNonNull(file, "file");
             Objects.requireNonNull(digest, "digest");
         }
@@ -143,7 +145,7 @@ public final class UnitResolver {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Refused {
-            Objects.requireNonNull(level, "level");
+            Objects.requireNonNull(level, LEVEL);
             Objects.requireNonNull(refusal, "refusal");
         }
     }
@@ -261,7 +263,7 @@ public final class UnitResolver {
      * @return every unit the level supplies by identifier
      */
     public Map<String, Resolved> resolvedAt(Level level) {
-        return byLevel.get(Objects.requireNonNull(level, "level"));
+        return byLevel.get(Objects.requireNonNull(level, LEVEL));
     }
 
     /**

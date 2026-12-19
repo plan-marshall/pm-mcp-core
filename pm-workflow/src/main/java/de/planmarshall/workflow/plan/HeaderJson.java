@@ -529,7 +529,7 @@ final class HeaderJson {
         return elements(node).stream().map(element -> {
             var ref = ((ObjectNode) element).members();
             return new UnitReference(text(ref.get(UNIT)), ref.get(FILE) instanceof StringNode(var file) ? file : null,
-                    text(ref.get(DIGEST)), origin(text(ref.get(ORIGIN))));
+                    text(ref.get(DIGEST)), originOf(text(ref.get(ORIGIN))));
         }).toList();
     }
 
@@ -538,7 +538,7 @@ final class HeaderJson {
      * @return the origin the wire name names
      * @throws IllegalArgumentException if the wire name names no declared origin
      */
-    static UnitOrigin origin(String wireName) {
+    static UnitOrigin originOf(String wireName) {
         for (var origin : UnitOrigin.values()) {
             if (UnitReference.wireName(origin).equals(wireName)) {
                 return origin;

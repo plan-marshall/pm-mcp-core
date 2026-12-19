@@ -206,8 +206,9 @@ class UnitResolverTest {
         var nullIdUnits = new HashMap<String, WorkflowDefinition>();
         nullIdUnits.put(null, compiled.values().iterator().next());
         var empty = Map.<String, WorkflowDefinition>of();
+        var verifiedEmpty = UnitLoadResult.verified(empty);
         var nullIdRefusal = assertThrows(NullPointerException.class,
-                () -> UnitResolver.of(nullIdUnits, UnitLoadResult.verified(empty), UnitLoadResult.verified(empty)),
+                () -> UnitResolver.of(nullIdUnits, verifiedEmpty, verifiedEmpty),
                 "a null unit identifier is refused by the resolver");
 
         assertAll(

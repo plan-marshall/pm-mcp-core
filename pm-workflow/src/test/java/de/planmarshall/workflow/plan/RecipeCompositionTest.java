@@ -430,10 +430,16 @@ class RecipeCompositionTest {
     @Test
     @DisplayName("a recipe that omits the shared finalize phase is refused, not accepted through an early return")
     void recipeWithoutFinalizeIsRefused() {
-        var withoutFinalize = RECIPE_TEXT.replace(
-                "state phases.finalize\n    call phase-6-finalize entry start\n        done -> completed\n"
-                        + "        stepped_out -> plan.return",
-                "state phases.finalize\n    auto test.proceed\n        done -> completed");
+        var withoutFinalize = RECIPE_TEXT.replace("""
+                state phases.finalize
+                    call phase-6-finalize entry start
+                        done -> completed
+                        stepped_out -> plan.return\
+                """, """
+                state phases.finalize
+                    auto test.proceed
+                        done -> completed\
+                """);
         var result = composer().compose(request(CompositionEvent.START, facts(CompositionEvent.START), null,
                 withoutFinalize));
 

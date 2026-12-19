@@ -140,15 +140,17 @@ class RecipeRegistryTest {
         var machineLinkedRecipes = Files.createDirectories(temp.resolve("machine-linked-recipes"));
         Files.createSymbolicLink(machineLinkedRecipes.resolve(RecipeRegistry.MACHINE_DIRECTORY),
                 outside.resolve("recipes"));
+        var noRecipes = List.<RecipeRegistry.CompiledRecipe>of();
+        var absentProject = temp.resolve("project-absent");
 
         var linkedMarshall = assertThrows(IllegalArgumentException.class,
-                () -> RecipeRegistry.of(List.of(), machineBase, projectLinkedMarshall),
+                () -> RecipeRegistry.of(noRecipes, machineBase, projectLinkedMarshall),
                 "a symlinked .marshall leaving the checkout is refused");
         var linkedRecipes = assertThrows(IllegalArgumentException.class,
-                () -> RecipeRegistry.of(List.of(), machineBase, projectLinkedRecipes),
+                () -> RecipeRegistry.of(noRecipes, machineBase, projectLinkedRecipes),
                 "a linked recipes directory is refused");
         var linkedMachine = assertThrows(IllegalArgumentException.class,
-                () -> RecipeRegistry.of(List.of(), machineLinkedRecipes, temp.resolve("project-absent")),
+                () -> RecipeRegistry.of(noRecipes, machineLinkedRecipes, absentProject),
                 "a linked machine recipes directory is refused");
 
         assertAll(
