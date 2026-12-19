@@ -159,6 +159,7 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
      *                     {@code null} to apply the convention alone
      * @param owningModule the owning-module lookup over the module roots and the surviving path claims
      * @return the ids of the repository-wide test modules, sorted
+     * @throws NullPointerException if the modules, the tracked paths or the owning module is {@code null}
      */
     public static List<String> repositoryWideTestModules(List<DiscoveredModuleFacts> modules,
             Set<String> trackedPaths, @Nullable Path projectRoot, OwningModule owningModule) {

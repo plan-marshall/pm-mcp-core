@@ -252,7 +252,7 @@ class EnrichmentFileTest {
                             "The refusal names malformed_document"),
                     () -> assertTrue(refusal.detail().contains("nesting depth")
                             && refusal.detail().contains("1000"),
-                            "The detail names the 1000-level nesting limit: " + refusal.detail()));
+                            "The detail names the 1000-level nesting limit"));
         }
 
         @Test

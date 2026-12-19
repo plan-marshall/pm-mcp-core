@@ -266,8 +266,7 @@ class DeclarativeBuildSystemAxisBTest {
         assertAll("The axis package uses the shared rule only",
                 () -> assertTrue(axisClasses.contain(DeclarativeBuildSystemAxisB.class),
                         "The import contains Axis B"),
-                () -> assertFalse(result.hasViolation(), "The axis package uses the shared route rule: "
-                        + result.getFailureReport().getDetails()));
+                () -> assertFalse(result.hasViolation(), "The axis package uses the shared route rule"));
     }
 
     @Test

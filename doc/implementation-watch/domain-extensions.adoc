@@ -506,9 +506,10 @@ unless the table and the code are held together.
 Guard:: The module that writes a team file kind ships its closed schema file and a refusing fixture per rule; a
 population test asserts that every reader of a file under `.marshall/` and every operator file reader is one of the
 kinds of the table, with its consequence class, so a reader without a row fails. `EnrichmentFileTest`, `EnrichmentFileSecureReadTest`, `EnrichmentFileSchemaParityTest` and
-`EnrichmentFileReaderArchTest` cover the closed rules (the refusals, the secure no-follow read with a symlink inside and
-outside the root, the unreadable document and the no-`SecureDirectoryStream` refusal, the schema-derived validation
-agreement and the single-reader architecture guard). `ArchitectureQueriesOverviewTest` proves the degraded module answer
+`EnrichmentFileReaderArchTest` cover the closed rules (the refusals, the confined secure read with a symlink inside and
+outside the root including a symlinked `.marshall` directory, the unreadable document and the no-`SecureDirectoryStream`
+refusal, the schema-derived validation agreement and the single-reader architecture guard; the `NOFOLLOW_LINKS`
+replacement race is stated but not exercised by a test). `ArchitectureQueriesOverviewTest` proves the degraded module answer
 names the refused file and the rule, including a `module_path` mismatch refused as `subject_mismatch`. The sanity-check team
 files `.marshall/sanity/dependencies.json` and `.marshall/sanity/markers.json` now carry their closed schemas in
 `pm-core/src/main/resources/de/planmarshall/core/store/` (`SanityTeamFiles`, consequence class `refuse_lifecycle`), with

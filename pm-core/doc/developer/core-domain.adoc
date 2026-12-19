@@ -397,8 +397,9 @@ its technology is detected on a module or introduced by a deliverable is Phase 3
 * `DeclarativeBuildSystemAxisBTest` — the role-to-class defaults, the exact-path override, `none` for an unknown role,
   the production, test and configuration classification with its specificity, the equal-length tie, the refused
   recursive glob and the argument template's `{module}` rule; its structural guard covers the package of the axis
-  classes, requires the axis implementation to call `RoutePrecedenceRule.claiming` and refuses a private copy through
-  `BuildMapRoute.claims` in an axis class or a helper class of that package (negative controls for both).
+  classes, requires the axis implementation to call `RoutePrecedenceRule.claiming` and refuses a private copy that calls
+  `BuildMapRoute.claims` in an axis class or a helper class of that package (with a helper-class negative control). A
+  private copy built through another API, such as reading `BuildMapRoute.glob()` directly, is not detected.
 * `DeclarativeDomainAxisDTest` — the descriptor's `domain_id` as the attributor id, the claims in declaration order, the
   empty claim set, the permits clause, and the refusal of a null descriptor.
 * `DomainArchitectureDirectionArchTest` — the direction rule over the real `core.domain` tree; its failure on a fixture

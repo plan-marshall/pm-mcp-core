@@ -118,12 +118,17 @@ class EnrichmentFileReaderArchTest {
     @DisplayName("fails on a second class that reads the enrichment file")
     void failsOnASecondReader() {
         var result = evaluate(EnrichmentSecondReaderFixture.class);
+        var details = result.getFailureReport().getDetails();
 
         assertAll("The negative control fails the guard",
                 () -> assertTrue(result.hasViolation(), "The guard fails on a second reader"),
-                () -> assertTrue(result.getFailureReport().getDetails().stream()
-                                .anyMatch(detail -> detail.contains("EnrichmentFile")),
-                        "The failure report names the reader it reached"));
+                () -> assertTrue(details.stream().anyMatch(detail -> detail.contains("EnrichmentFile.relativePath")),
+                        "The failure report names the relativePath call"),
+                () -> assertTrue(details.stream().anyMatch(detail -> detail.contains("EnrichmentFile.read")),
+                        "The failure report names the read call"),
+                () -> assertTrue(details.stream().anyMatch(detail ->
+                                detail.contains("EnrichmentFile.RELATIVE_DIRECTORY")),
+                        "The failure report names the constants access"));
     }
 
     @Test

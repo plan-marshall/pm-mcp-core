@@ -318,14 +318,14 @@ closed code of the refusal: `project_not_enrolled` for any read of a project tha
 `build_map_unseeded` or `build_map_invalid` when `impact`/`impactFootprint` reach a build-map reading that
 `derive-verification` refuses. A read of a project that is not enrolled answers `Refused` and never an empty payload.
 The capability vocabularies (`derivable`/`not_derivable` and `available`/`unavailable`) are never mixed in one answer.
-The provenance vocabulary is one rule with two stated exceptions: a fact read from the tracked listing of the
-`FileInventorySource` seam names its fact and has the source `file_listing`; a fact read from the discovery facts names
-`module_discovery`, a persisted enrichment override names `enrichment_files`, and the build-map routes name `build_map`.
-The two exceptions are that the incomplete-listing answer carries `fact=file_listing, source=file_listing` and a reason
-that fuses the closed id with prose (`file_listing_incomplete: the tracked file listing is incomplete or unavailable`)
-instead of the id alone, and that `whichModule` under a refused build map carries the refusal's free-text diagnostic in
-the `source` slot of its `build_map_refusal` provenance row (the refusal object itself remains on `buildMapRefusal`).
-The listing-sourced queries are
+The provenance vocabulary is one rule: a fact read from the tracked listing of the `FileInventorySource` seam names its
+fact and has the source `file_listing` (the incomplete-listing answer carries `fact=file_listing, source=file_listing`);
+a fact read from the discovery facts names `module_discovery`, a persisted enrichment override names
+`enrichment_files`, and the build-map routes name `build_map`. The two exceptions are the incomplete-listing reason,
+which fuses the closed id with prose (`file_listing_incomplete: the tracked file listing is incomplete or unavailable`)
+instead of keeping the id alone, and `whichModule` under a refused build map, which carries the refusal's free-text
+diagnostic in the `source` slot of its `build_map_refusal` provenance row (the refusal object itself remains on
+`buildMapRefusal`). The listing-sourced queries are
 `files`, `fileNeighbours`, `impact` and `impactFootprint`; `fileNeighbours` and `impactFootprint` answer the whole
 `Indeterminate` on an incomplete listing because their paired-file answer and their repository-wide test modules and
 verification paths are listing-sourced, so a partial answer could not certify them. The outcome codes of

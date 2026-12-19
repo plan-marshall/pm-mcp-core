@@ -682,19 +682,19 @@ class DeriveVerificationTest {
             var unsorted = List.of(
                     new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "verify",
                             VerificationPlan.Kind.BUILD),
-                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, "mod", "test-compile",
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "test-compile",
                             VerificationPlan.Kind.BUILD),
                     new VerificationPlan.Command("documentation", VerificationPlan.Scope.WHOLE_TREE, null,
                             "asciidoc.verify-links", VerificationPlan.Kind.DOMAIN),
                     new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "compile",
                             VerificationPlan.Kind.BUILD),
-                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, "mod", "module-tests",
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "module-tests",
                             VerificationPlan.Kind.BUILD),
                     new VerificationPlan.Command("documentation", VerificationPlan.Scope.WHOLE_TREE, null,
                             "asciidoc.validate", VerificationPlan.Kind.DOMAIN),
                     new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "module-tests",
                             VerificationPlan.Kind.BUILD),
-                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, "mod", "compile",
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "compile",
                             VerificationPlan.Kind.BUILD));
 
             var ordered = DeriveVerification.ordered(unsorted);
@@ -710,14 +710,38 @@ class DeriveVerificationTest {
                             VerificationPlan.Kind.BUILD),
                     new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "verify",
                             VerificationPlan.Kind.BUILD),
-                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, "mod", "compile",
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "compile",
                             VerificationPlan.Kind.BUILD),
-                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, "mod", "module-tests",
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "module-tests",
                             VerificationPlan.Kind.BUILD),
-                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, "mod", "test-compile",
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "test-compile",
                             VerificationPlan.Kind.BUILD));
             assertEquals(expected, ordered,
                     "The fixed list input is sorted by comparator");
+        }
+
+        @Test
+        @DisplayName("derives the plan through the ordered seam so the plan carries the documented order")
+        void derivedPlanCarriesTheDocumentedOrder() {
+            var plan = derive(List.of("doc/guide.adoc", "services/" + APP + "/pom.xml",
+                            "services/" + APP + "/src/main/java/X.java", "services/" + APP + "/src/test/java/XTest.java"),
+                    Set.of(MAVEN, DOCUMENTATION));
+
+            var expected = List.of(
+                    new VerificationPlan.Command("documentation", VerificationPlan.Scope.WHOLE_TREE, null,
+                            "asciidoc.validate", VerificationPlan.Kind.DOMAIN),
+                    new VerificationPlan.Command("documentation", VerificationPlan.Scope.WHOLE_TREE, null,
+                            "asciidoc.verify-links", VerificationPlan.Kind.DOMAIN),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "compile",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "module-tests",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "test-compile",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "verify",
+                            VerificationPlan.Kind.BUILD));
+            assertEquals(expected, plan.commands(),
+                    "The derived plan follows the documented order");
         }
 
         @Test
@@ -725,7 +749,7 @@ class DeriveVerificationTest {
         void ranksSameDomainCommandsByScope() {
             var wholeTree = new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "verify",
                     VerificationPlan.Kind.BUILD);
-            var module = new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, "mod", "verify",
+            var module = new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "verify",
                     VerificationPlan.Kind.BUILD);
             var commands = new ArrayList<>(List.of(module, wholeTree));
 
@@ -734,7 +758,7 @@ class DeriveVerificationTest {
             assertAll("Same-domain commands rank whole-tree before module",
                     () -> assertEquals(List.of(wholeTree, module), commands,
                             "The scope order is fixed within one domain"),
-                    () -> assertEquals("mod", commands.get(1).module(), "The module-scoped command follows"));
+                    () -> assertEquals(APP, commands.get(1).module(), "The module-scoped command follows"));
         }
 
         private static Path coreDiscoveryGuide() {
