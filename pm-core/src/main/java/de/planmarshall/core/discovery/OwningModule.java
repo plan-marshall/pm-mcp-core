@@ -11,6 +11,7 @@ package de.planmarshall.core.discovery;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -23,19 +24,21 @@ import de.planmarshall.core.architecture.PathAttributionMerge;
  * of the path attribution merge (Domain Extensions § Build Map &amp; Deterministic {@code derive-verification}; the
  * owning-module rule of 2026-12-11).
  * <p>
- * The owning module combines both sources: a path is owned by the source whose prefix bounds it longest, the comparison
- * being the segment-boundary test {@link PathAttributionMerge#bounds(String, String)} ({@code .marshalls/x} never
- * resolves through {@code .marshall}), and a module root winning a tie of equal prefixes — the rule the specification now
- * states (Domain Extensions § Build Map, *The Owning Module*). A root module of the project (path {@code .}) carries the
- * empty prefix and therefore bounds every path. Two sources of one prefix are never decided by insertion order, and a
- * claim the merge dropped owns nothing.
+ * The owning module combines both sources: a path is owned by the source whose prefix bounds it longest, compared on
+ * the segment boundary ({@code .marshalls/x} never resolves through {@code .marshall}), and a module root winning a tie
+ * of equal prefixes — the rule the specification now states (Domain Extensions § Build Map, *The Owning Module*). The
+ * lookup is one prefix map built from the sorted sources, with the path and its ancestor prefixes looked up longest
+ * first, applying the same segment-boundary rule as {@link PathAttributionMerge#bounds(String, String)}. A root module
+ * of the project (path {@code .}) carries the empty prefix and therefore bounds every path. Two sources of one prefix
+ * are never decided by insertion order, and a claim the merge dropped owns nothing.
  * <p>
  * A path that leaves the repository is owned by no module: a path with a {@code ..} segment or an absolute spelling (a
  * leading {@code /} or a drive letter, a bare slash or backslash included) is refused before the lookup, by the one
  * policy {@link PathAttributionMerge#isRepositoryRelative(String)} shared with the claim admission and the attribution
  * lookup ({@link PathAttributionMerge.AttributionTable#attributePath(String)}). {@code ..} is never collapsed. The lookup
- * normalises the spelling only as {@link PathAttributionMerge#normalizeSpelling(String)} does: an interior {@code //}
- * and a case variant of a module root are kept as distinct spellings and are not collapsed or folded. A {@code //}
+ * normalises the spelling only as {@link PathAttributionMerge#normalizeSpelling(String)} does: significant whitespace,
+ * an interior {@code //} and a case variant of a module root are kept as distinct spellings and are not trimmed,
+ * collapsed or folded; a blank path is refused before the lookup. A {@code //}
  * inside the root's spelling, or a case variant of the root, is not owned by that root (it may be owned by another root
  * that bounds it, or by nothing); a {@code //} that follows the complete root spelling still matches, because the
  * segment test accepts the {@code /} after the root.
@@ -55,10 +58,14 @@ public final class OwningModule {
     private record Source(String prefix, String module, boolean moduleRoot) {
     }
 
-    private final List<Source> sources;
+    private final Map<String, String> moduleByPrefix;
 
     private OwningModule(List<Source> sources) {
-        this.sources = List.copyOf(sources);
+        var byPrefix = new HashMap<String, String>();
+        for (var source : sources) {
+            byPrefix.putIfAbsent(source.prefix(), source.module());
+        }
+        this.moduleByPrefix = byPrefix;
     }
 
     /**
@@ -108,15 +115,26 @@ public final class OwningModule {
      * @throws NullPointerException if the path is {@code null}
      */
     public Optional<String> owner(String path) {
-        var normalized = PathAttributionMerge.normalizeSpelling(Objects.requireNonNull(path, "path"));
-        if (!PathAttributionMerge.isRepositoryRelative(normalized)) {
+        Objects.requireNonNull(path, "path");
+        if (path.isBlank()) {
             return Optional.empty();
         }
-        for (var source : sources) {
-            if (source.prefix().isEmpty() || PathAttributionMerge.bounds(source.prefix(), normalized)) {
-                return Optional.of(source.module());
-            }
+        var normalized = PathAttributionMerge.normalizeSpelling(path);
+        if (normalized.isEmpty() || !PathAttributionMerge.isRepositoryRelative(normalized)) {
+            return Optional.empty();
         }
-        return Optional.empty();
+        var candidate = normalized;
+        while (true) {
+            var module = moduleByPrefix.get(candidate);
+            if (module != null) {
+                return Optional.of(module);
+            }
+            var slash = candidate.lastIndexOf('/');
+            if (slash <= 0) {
+                break;
+            }
+            candidate = candidate.substring(0, slash);
+        }
+        return Optional.ofNullable(moduleByPrefix.get(""));
     }
 }

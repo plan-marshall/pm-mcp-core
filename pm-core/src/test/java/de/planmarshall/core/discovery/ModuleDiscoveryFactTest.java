@@ -10,6 +10,7 @@
 package de.planmarshall.core.discovery;
 
 import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.mock;
@@ -21,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -32,6 +35,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.build.IgnoredPathSource;
 import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
 import de.planmarshall.core.service.LockManager;
@@ -69,7 +73,14 @@ class ModuleDiscoveryFactTest {
     private Path file;
 
     private static ModuleDiscoverySnapshot crawl(Path root) {
-        var outcome = ModuleDiscovery.discover(new WorkspaceRoots(root, Set.of()), root);
+        IgnoredPathSource source = createMock(IgnoredPathSource.class);
+        try {
+            expect(source.ignoredPaths()).andReturn(List.of());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        replay(source);
+        var outcome = ModuleDiscovery.discover(new WorkspaceRoots(root, Set.of()), root, source);
         return assertInstanceOf(DiscoveryOutcome.Discovered.class, outcome, "An enrolled root is discovered")
                 .snapshot();
     }

@@ -15,34 +15,54 @@ The architecture enrichment `.marshall/project-architecture/<module>/enriched.js
 Domain Extensions § Configuration File Kinds with the `degrade` consequence class (PM-WATCH-EXT-43): an invalid file
 leaves the module read without its enrichment and the architecture query names the refused file. The file is written by
 the enrichment skill outside the Java modules; no Java module writes it, and no reader of the file existed. The
-specification names the kind and its consequence, and the orchestrator settled the placement through handle-open on
-2026-12-16: the schema and the reader live in `pm-core` `core.architecture`, and the refusal travels in the query result
-as a typed member of the module answer rather than only as a diagnostics line.
+specification names the kind and its consequence. The handle-open of 2026-12-16 settled the placement and the refusal
+shape only: the schema and the reader live in `pm-core` `core.architecture`, and the refusal travels in the query
+result as a typed member of the module answer rather than only as a diagnostics line. The required members were
+settled separately by the operator decision of 2026-12-19 (PLAN-AR-18 deliverable 2(a)): the schema requires
+`module_path` and `responsibility` beside `format_version`, because a module without a `responsibility` is unenriched
+and a file without the stable `module_path` cannot carry the subject binding.
 
 == Decision
 
 **A closed schema file in `pm-core`.** `pm-core/src/main/resources/de/planmarshall/core/architecture/enriched.schema.json`
 is closed (`additionalProperties: false` at the document level and at every `key_packages` entry), requires
 `format_version` (the integer 1; R13), the stable `module_path` of the described module and `responsibility`, and admits
-`responsibility_reasoning`, `purpose` (the closed eight-value enumeration), `purpose_reasoning`, `reasoning` and
-`key_packages` (`{package, description, components}`). The stable subject binding keeps an old enrichment file from
-being attributed to another module when discovery reassigns an id: the reader compares `module_path` with the queried
-module's discovered path and refuses a mismatch as `subject_mismatch`.
+`responsibility_reasoning`, `purpose` (the closed eight-value enumeration), `purpose_reasoning`, `reasoning`,
+`repository_wide_test_module` (the optional boolean that overrides the repository-wide test-module suffix convention
+in either direction; ADR core-discovery/011) and `key_packages` (`{package, description, components}`). The stable
+subject binding keeps an old enrichment file from being attributed to another module when discovery reassigns an id:
+the reader compares `module_path` with the queried module's discovered path and refuses a mismatch as
+`subject_mismatch`.
 
 **A degrading reader that names the file and the rule.** `de.planmarshall.core.architecture.EnrichmentFile.read(projectRoot,
 module, modulePath)` answers a closed `Reading`: `Present(file, JsonValue)`, `Absent(file)` or
-`Refused(Refusal(file, rule, detail))`. It never throws a schema error, confines the canonical path to the project root,
-bounds the document to 1 MiB and reads through a secure directory stream without following links, so a path component
-replaced by a link between the containment check and the read is refused. A refusal always names the repository-relative
-file and the closed rule it broke (`undeclared_member`, `missing_format_version`, `unknown_format_version`,
-`wrong_member_type`, `missing_member`, `invalid_value`, `empty_document`, `oversized_document`, `not_regular_file`,
-`malformed_document`, `unreadable_document`, `outside_project_root`, `subject_mismatch`). An absent file is `Absent`,
-never a refusal.
+`Refused(Refusal(file, rule, detail))`. It never throws a schema error, refuses a module id outside the identifier
+grammar (`invalid_module_id`) before building any path, confines the requested path's real path to the project root,
+bounds the document to 1 MiB and reads through a `SecureDirectoryStream` with `NOFOLLOW_LINKS` at every component
+from the canonical root, so a path component replaced by a link between the containment check and the read is
+refused. A symbolic link already present when the path is resolved is followed by that resolution and read when its
+target lies inside the root; a link to a target outside the root is `outside_project_root`. A filesystem whose
+directory streams are not `SecureDirectoryStream`s, or whose paths cannot be resolved, refuses a present file as
+`unreadable_document` rather than reading it unbound (the choice taken at the outline of PLAN-AR-18 deliverable 1).
+A refusal always names the repository-relative file and the closed rule it broke (`undeclared_member`,
+`missing_format_version`, `unknown_format_version`, `wrong_member_type`, `missing_member`, `invalid_value`,
+`empty_document`, `oversized_document`, `not_regular_file`, `malformed_document`, `unreadable_document`,
+`outside_project_root`, `subject_mismatch`, `invalid_module_id`, `invalid_path`). An absent file is `Absent`, never a
+refusal.
+
+**The document rules are read from the schema; the differential test pins the agreement.** The reader parses the
+schema resource at class-load time and validates against its declared properties, types, `const` (the format version
+1), `enum` (the purpose values), `required`, `additionalProperties` and nested `items`; it adds only the stable
+`module_path` subject binding, the file-level refusals, the module-id grammar check and the missing-versus-unknown
+`format_version` distinction. `EnrichmentFileSchemaParityTest` derives its documents from the schema and requires
+`EnrichmentFile` and the JSON Schema to agree on accept and refuse, so a schema property the reader does not know
+fails the build.
 
 **The refusal is a typed member of the module answer.** `ArchitectureQueries.module(moduleId)` carries
 `enrichmentRefusal` on its `ModuleAnswer` when the file is refused and answers the module without its enrichment; the
-member is absent for a valid file and for an absent file. No class other than `EnrichmentFile` reads the
-`.marshall/project-architecture/` tree.
+member is absent for a valid file and for an absent file. No class other than `EnrichmentFile` accesses the
+enrichment directory or schema constants or builds an enrichment path; `ArchitectureQueries` is the one caller of
+`EnrichmentFile.read` that surfaces the refusal, pinned by `EnrichmentFileReaderArchTest` with a negative control.
 
 == Alternatives Considered
 
@@ -64,4 +84,6 @@ the fixture set in `EnrichmentFileTest`.
 PLAN-AR-08 of the epic `pm-mcp-core-architecture`; work package
 link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]; specification
 link:../../../../doc/specification/domain-extensions/06-configuration.adoc#config-file-kinds[Domain Extensions §
-Configuration File Kinds]; PM-WATCH-EXT-43; handle-open decisions of 2026-12-16.
+Configuration File Kinds]; PM-WATCH-EXT-43; handle-open decisions of 2026-12-16 (placement and typed member) and of
+2026-12-19 (required members, PLAN-AR-18 deliverable 2(a)); PLAN-AR-18 deliverable 1 (secure read and schema-derived
+validation) and deliverable 2(b) (the repository-wide test override).
