@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.unit;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
@@ -25,6 +26,10 @@ import lombok.experimental.UtilityClass;
  * ({@code remediation.*}) and the variants of the plan behaviour axes' closed lists; a recipe workflow is designable by
  * its recipe key unless the key belongs to a built-in or domain recipe ({@link #recipeVerdict}).
  * <p>
+ * A name may be the unit identifier ({@code git.commit_and_push}, {@code landing.pull-request}) or its canonical
+ * unit-file name ({@code git-commit-and-push.pmwf}, {@code landing-pull-request.pmwf}); both answer the same verdict
+ * and {@link #fileName(String)} maps an identifier to the canonical file name in the unit stores.
+ * <p>
  * The registry is the one source of the designable set: the loaders' project-ownable files, the {@link UnitNames}
  * refusals and the chat contract read it here rather than restating a list.
  *
@@ -38,6 +43,9 @@ public class DesignableUnits {
 
     /** The prefix of the remediation policy units. */
     public static final String REMEDIATION_PREFIX = "remediation.";
+
+    /** The prefix of a remediation policy unit's canonical file name. */
+    public static final String REMEDIATION_FILE_PREFIX = "remediation-";
 
     /**
      * The verdict of a unit name.
@@ -53,29 +61,53 @@ public class DesignableUnits {
         COMPILED_ONLY
     }
 
-    /** The closed set of designable unit identifiers. */
+    /** The closed set of designable unit identifiers, in phase order. */
     private static final Set<String> DESIGNED = designed();
+
+    /** The canonical file-name stems of {@link #DESIGNED}. */
+    private static final Set<String> DESIGNED_FILES = DESIGNED.stream().map(DesignableUnits::canonicalStem)
+            .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
 
     private static Set<String> designed() {
         var names = new LinkedHashSet<String>(Phase.unitIds());
-        names.addAll(Set.of("land", "sanity-check", "git.commit_and_push", "replan", "adjudicate.decisions"));
+        names.addAll(java.util.List.of("land", "sanity-check", "git.commit_and_push", "replan",
+                "adjudicate.decisions"));
         names.addAll(AxisVariants.all());
-        return Set.copyOf(names);
+        return Collections.unmodifiableSet(new LinkedHashSet<>(names));
+    }
+
+    private static String stripSuffix(String name) {
+        return name.endsWith(FILE_SUFFIX) ? name.substring(0, name.length() - FILE_SUFFIX.length()) : name;
+    }
+
+    private static String canonicalStem(String name) {
+        return stripSuffix(name).replace('.', '-').replace('_', '-');
     }
 
     /**
-     * @param name a unit identifier, or a unit file name with its {@value #FILE_SUFFIX} suffix
+     * @param name a unit identifier or its canonical unit-file name, with or without the {@value #FILE_SUFFIX} suffix
      * @return {@link Verdict#DESIGNABLE} when the registry lists the unit, {@link Verdict#COMPILED_ONLY} otherwise
      * @throws NullPointerException if the name is {@code null}
      */
     public static Verdict verdict(String name) {
         Objects.requireNonNull(name, "name");
-        var unitId = name.endsWith(FILE_SUFFIX) ? name.substring(0, name.length() - FILE_SUFFIX.length()) : name;
-        if (unitId.startsWith(REMEDIATION_PREFIX)) {
-            return unitId.length() > REMEDIATION_PREFIX.length() && !unitId.equals(REMEDIATION_PREFIX)
-                    ? Verdict.DESIGNABLE : Verdict.COMPILED_ONLY;
+        var stem = stripSuffix(name);
+        if (stem.startsWith(REMEDIATION_PREFIX)) {
+            return stem.length() > REMEDIATION_PREFIX.length() ? Verdict.DESIGNABLE : Verdict.COMPILED_ONLY;
         }
-        return DESIGNED.contains(unitId) ? Verdict.DESIGNABLE : Verdict.COMPILED_ONLY;
+        if (stem.startsWith(REMEDIATION_FILE_PREFIX)) {
+            return stem.length() > REMEDIATION_FILE_PREFIX.length() ? Verdict.DESIGNABLE : Verdict.COMPILED_ONLY;
+        }
+        return DESIGNED.contains(stem) || DESIGNED_FILES.contains(stem) ? Verdict.DESIGNABLE : Verdict.COMPILED_ONLY;
+    }
+
+    /**
+     * @param name a unit identifier or its canonical unit-file name
+     * @return the canonical unit-file name ({@code <stem>.pmwf}) the unit store reads the unit from
+     * @throws NullPointerException if the name is {@code null}
+     */
+    public static String fileName(String name) {
+        return canonicalStem(Objects.requireNonNull(name, "name")) + FILE_SUFFIX;
     }
 
     /**

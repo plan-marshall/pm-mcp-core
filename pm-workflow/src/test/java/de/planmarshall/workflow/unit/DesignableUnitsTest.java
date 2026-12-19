@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -43,25 +44,44 @@ class DesignableUnitsTest {
             "ask.key-points", "ask.questions-only");
 
     @Test
-    @DisplayName("the registry equals the specification's item 1 and answers every name of the set designable")
+    @DisplayName("the registry equals the specification's item 1 in unit ids and file names")
     void pinsTheClosedSetToTheSpecification() {
+        var itemOneFiles = Set.of("phase-1-init.pmwf", "phase-2-refine.pmwf", "phase-3-outline.pmwf",
+                "phase-4-plan.pmwf", "phase-5-execute.pmwf", "phase-sanity-check.pmwf", "phase-6-finalize.pmwf",
+                "land.pmwf", "sanity-check.pmwf", "git-commit-and-push.pmwf", "remediation-qgate-findings.pmwf",
+                "replan.pmwf", "adjudicate-decisions.pmwf", "landing-pull-request.pmwf", "landing-main.pmwf",
+                "landing-files.pmwf", "method-test-first.pmwf", "method-tests-after.pmwf", "ask-every-phase.pmwf",
+                "ask-key-points.pmwf", "ask-questions-only.pmwf");
+        var expectedOrder = List.of("phase-1-init", "phase-2-refine", "phase-3-outline", "phase-4-plan",
+                "phase-5-execute", "phase-sanity-check", "phase-6-finalize", "land", "sanity-check",
+                "git.commit_and_push", "replan", "adjudicate.decisions", "landing.pull-request", "landing.main",
+                "landing.files", "method.test-first", "method.tests-after", "ask.every-phase", "ask.key-points",
+                "ask.questions-only");
+
         assertAll(
                 () -> assertEquals(SPECIFICATION_DESIGNABLE, DesignableUnits.designable(),
                         "the designable set is the closed specification item 1"),
+                () -> assertEquals(expectedOrder, List.copyOf(DesignableUnits.designable()),
+                        "the designable set keeps phase order"),
                 () -> SPECIFICATION_DESIGNABLE.forEach(name -> assertEquals(Verdict.DESIGNABLE,
                         DesignableUnits.verdict(name), "a listed unit is designable: " + name)),
-                () -> SPECIFICATION_DESIGNABLE.forEach(name -> assertEquals(Verdict.DESIGNABLE,
-                        DesignableUnits.verdict(name + ".pmwf"), "a listed unit file is designable: " + name)),
+                () -> itemOneFiles.forEach(name -> assertEquals(Verdict.DESIGNABLE,
+                        DesignableUnits.verdict(name), "a listed file name is designable: " + name)),
                 () -> assertTrue(DesignableUnits.isDesignable("remediation.qgate-findings"),
                         "a remediation unit is designable"),
-                () -> assertTrue(DesignableUnits.isDesignable("remediation.ci-failure"),
-                        "a remediation file name is designable"));
+                () -> assertTrue(DesignableUnits.isDesignable("remediation-ci.pmwf"),
+                        "a remediation file name is designable"),
+                () -> assertEquals("git-commit-and-push.pmwf", DesignableUnits.fileName("git.commit_and_push"),
+                        "a dotted unit id maps to its hyphenated file name"),
+                () -> assertEquals("landing-pull-request.pmwf", DesignableUnits.fileName("landing.pull-request"),
+                        "an axis variant id maps to its hyphenated file name"));
     }
 
     static Stream<String> compiledOnly() {
-        return Stream.of("plan", "plan.pmwf", "chat", "landing.draft", "method.other", "ask.other", "worker-task",
-                "decision", "onboarding", "project-setup", "epic", "decomposition", "review", "git.land-unit",
-                "git.land-setup", "source-issue", "remediation.");
+        return Stream.of("plan", "plan.pmwf", "chat", "chat.pmwf", "landing.draft", "landing-draft", "method.other",
+                "ask.other", "worker-task", "worker-task.pmwf", "decision", "onboarding", "onboarding.pmwf",
+                "project-setup", "epic", "decomposition", "review", "git.land-unit", "git.land-setup", "source-issue",
+                "remediation.", "remediation-");
     }
 
     @ParameterizedTest(name = "{0}")

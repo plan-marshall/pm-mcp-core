@@ -22,8 +22,10 @@ verdict.
 == Decision
 
 `DesignableUnits` in `workflow.unit` is the one closed registry. It answers `designable` or `compiled_only` for a unit
-name (with or without `.pmwf`) and, for a recipe workflow, `recipeVerdict(recipeKey, compiledRecipeKeys)`:
-`compiled_only` for a built-in or domain recipe key, `designable` otherwise. The phase identifiers come from
+name — unit id or canonical unit-file name, with or without `.pmwf` — and, for a recipe workflow,
+`recipeVerdict(recipeKey, compiledRecipeKeys)`: `compiled_only` for a built-in or domain recipe key, `designable`
+otherwise. `fileName(unitId)` maps an identifier to its canonical file name by replacing dots and underscores with
+hyphens and appending `.pmwf`. The phase identifiers come from
 `Phase.unitIds()` (including `phase-sanity-check`), `remediation.*` is a closed prefix rule, and the variants come from
 the three closed lists of `AxisVariants`, the single definition shared by this registry, `INV-AXIS-1` and `PlanFacts`.
 `ChatUnitContract.isDesignable` delegates to the registry; `InstalledUnits` filters with it; `UnitNames` reads it for
