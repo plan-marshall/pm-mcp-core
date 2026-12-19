@@ -60,7 +60,7 @@ class BuildReadSetTest {
                 Files.createDirectories(temp.resolve("dev")), null);
         enrolment = new ProjectEnrolment("project-one", project.toString(), Instant.parse("2026-12-15T10:00:00Z"),
                 false, null, null, List.of(), List.of(), Build.defaults(), Map.of(), new TreeMap<>(), new TreeMap<>(),
-                new TreeMap<>(), List.of(), List.of(), null, List.of("~/.m2/settings.xml"), new TreeMap<>(), null);
+                new TreeMap<>(), List.of(), List.of(), null, List.of("~/.m2/settings.xml"), new TreeMap<>(), null, null);
     }
 
     @Test

@@ -583,7 +583,8 @@ public final class Enrolments {
                 .commandBudgets(enrolment.commandBudgets()).writePaths(enrolment.writePaths())
                 .egressHosts(enrolment.egressHosts()).buildNetwork(enrolment.buildNetwork())
                 .buildCredentialFiles(enrolment.buildCredentialFiles())
-                .buildEnvironment(enrolment.buildEnvironment()).sshAgentSocket(enrolment.sshAgentSocket()).build();
+                .buildEnvironment(enrolment.buildEnvironment()).sshAgentSocket(enrolment.sshAgentSocket())
+                .mark(enrolment.mark()).build();
     }
 
     /**

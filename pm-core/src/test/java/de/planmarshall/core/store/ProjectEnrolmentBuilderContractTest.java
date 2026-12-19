@@ -80,6 +80,25 @@ class ProjectEnrolmentBuilderContractTest {
     }
 
     @Test
+    @DisplayName("the builder builds an enrolment carrying the identity mark")
+    void builderKeepsTheIdentityMark() {
+        var mark = new ProjectMark("CR", IdentityColour.INDIGO, IdentityGlyph.STAR);
+
+        var built = ProjectEnrolment.builder().projectId("pm-mcp-core")
+                .projectRoot("/home/dev/git/pm-mcp-core").enrolledAt(AT).pilot(false)
+                .containerEngine(null).releasedAt(null).wrappers(List.of()).hostTools(List.of())
+                .build(ProjectEnrolment.Build.defaults()).providers(Map.of()).projectScripts(new TreeMap<>())
+                .languageServers(new TreeMap<>()).commandBudgets(new TreeMap<>()).writePaths(List.of())
+                .egressHosts(List.of()).buildNetwork(null).buildCredentialFiles(List.of())
+                .buildEnvironment(new TreeMap<>()).mark(mark).build();
+
+        assertAll("the builder keeps the mark",
+                () -> assertEquals(mark, built.mark(), "The built mark should be kept"),
+                () -> assertEquals(mark, built.toBuilder().build().mark(),
+                        "The toBuilder copy should keep the mark"));
+    }
+
+    @Test
     @DisplayName("the builder builds the constructor's wrapper")
     void builderBuildsWrapper() {
         var canonical = new Wrapper(WrapperName.MVNW, "mvnw", SHA_256, List.of(), null);

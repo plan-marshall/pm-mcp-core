@@ -351,8 +351,8 @@ plan pre-merge barrier and no review bot). The choice between `ci.merge` and `ci
 head is `PLAN-CL-55`'s `merge.dispatch`, called through `EpicLandingPort.dispatch` and never copied here; the adapters
 (the per-file diff of `GitOperations`, the pull-request open and reuse and the real dispatch) are wired by the
 assembly and owed outside. Tests: `EpicLandingSnapshotTest`, `EpicLandingPlanTest`; the design decision is
-link:../adr/workflow-epic/013-the-landing-snapshot-is-a-value-and-the-merge-dispatch-is-a-port.adoc[ADR
-workflow-epic/013].
+link:../adr/workflow-epic/015-the-landing-snapshot-is-a-value-and-the-merge-dispatch-is-a-port.adoc[ADR
+workflow-epic/015].
 
 [#_the_landing_outcome_the_resync_and_the_primary_checkout_fact]
 == The landing outcome, the resync and the primary checkout fact
@@ -374,3 +374,43 @@ and is behind the merged landing; the server never moves the primary checkout. T
 `EpicBranchResyncTest`; the design decisions are
 link:../adr/workflow-epic/014-the-epic-branch-resync-is-a-merge-commit.adoc[ADR workflow-epic/014] and
 link:../adr/workflow-land/001-a-landing-is-stamped-from-the-observed-pull-request.adoc[ADR workflow-land/001].
+
+[#_the_epics_identity_mark]
+== The epic's identity mark
+
+`EpicIdentityActs` is the engine half of an epic's identity mark (Provenance items 2, 4, 5 and 7; deliverable 3(c) for
+the event). The epic's mark is kept on its machine-side record `epics/<epic_id>/identity.json` in the per-project
+machine store, never in the git-tracked epic ledger or the committed project configuration (`EpicIdentity`,
+`EpicIdentityCodec`, `EpicIdentityStore` in `core.store`;
+link:../../../pm-core/doc/developer/core-store.adoc#_the_identity_marks[Scope Stores Developer Guide § The Identity
+Marks]). `ActiveEpic(epicId, title, mark)` is the acts' view of one active epic of the project, its `mark` absent
+(`null`) for an unmarked record. `EpicSettingsActs.setIdentityMark` is the epic settings act; `EpicIdentityActs.changeInSettings`
+takes the epic lock, reads the header and refuses an ended header or non-null terminal-reason snapshot with
+`act_not_available` before reading or writing the record, then checks the pair and writes `EpicIdentityStore` under
+that same lock. The machine terminal reason is the caller's snapshot as in `EpicSettingsActs` (a released epic keeps
+its ledger header), so the engine's lock covers the header and the record, not the status store; the assembly reads
+the status and runs the act under its shared project serialization. The pair check uses the active epics the caller
+supplies; the assembly passes a fresh active set and serializes project-scoped mark acts. The assembly's start
+creation calls `EpicIdentityActs.setAtStart` and stores the accepted mark on the new record.
+
+The read the form calls before the act is `propose(epicTitle, activeEpics)`: the letters by `EpicMarkProposal` over the
+title and the active epics' titles, and the first of the six tones of the project's hue that no active epic of the
+project uses, repeating from the seventh active epic; a hue colour of an active epic takes no tone. The act wire name
+is `set_identity_mark` (`EpicIdentityActs.ACT_NAME`). `setAtStart(epicId, title, requested, activeEpics, events)` sets
+the mark at `start-epic.ready`, where the epic does not exist yet and the accepted mark travels into the creation;
+`changeInSettings(store, headers, machineTerminalReason, requested, activeEpics, events)` changes it in the epic's
+settings, writes the machine-side record and leaves the previous mark of the store in the answer; a pair in use among
+the other active epics of the project is refused `identity_mark_in_use` with the free alternatives and nothing is
+written or announced.
+An accepted change calls the `IdentityMarkAnnouncer` port once with `IdentityMarkEvent.EPIC_MARK_CHANGED`
+(`epic.mark_changed`), the epic id, the old letters pair (`null` at the start) and the new pair. `changeInSettings`
+writes the record under the lock before calling the port; `setAtStart` returns the accepted mark to the assembly
+that creates the record, and the assembly's announcer implementation buffers the call and delivers it only after the
+creation succeeds and must not throw. The pair of an ended epic is free again because ended epics are not among the
+active epics handed in, and an ended epic keeps its stored pair untouched.
+
+Tests: `EpicIdentityActsTest`; `IdentityMarkSpecificationTest` holds the specification to the act, refusal and event
+names. Design decisions
+link:../adr/workflow-epic/013-the-epic-mark-is-kept-on-its-machine-record.adoc[ADR workflow-epic/013] and
+link:../../../pm-core/doc/adr/core-store/126-the-identity-mark-lives-on-the-enrolment-and-the-epic-machine-record.adoc[ADR
+core-store/126].

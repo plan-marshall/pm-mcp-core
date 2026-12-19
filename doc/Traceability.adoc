@@ -879,6 +879,15 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/DecisionAnswer
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/AnswerRequest.java[AnswerRequest],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/AnswerOutcome.java[AnswerOutcome]
 
+Implementation (the decision unit's engine logic in `pm-workflow`, pinned to the catalogue's state ids: own words with
+its check and clarification bound, the read-back, the confirmation, _none fits_ and _later_, and the waiver request
+answer): link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/OwnWordsInterpretation.java[OwnWordsInterpretation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/ReadBack.java[ReadBack],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/DecisionConfirmation.java[DecisionConfirmation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/NoneFitsAndLater.java[NoneFitsAndLater],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/WaiverRequestAnswer.java[WaiverRequestAnswer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/question/DecisionEnvelopeReader.java[DecisionEnvelopeReader]
+
 Verified by (the question record and its log): link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionRecordCodecTest.java[QuestionRecordCodecTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionRecordRoundTripTest.java[QuestionRecordRoundTripTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/QuestionRecordRefusalsTest.java[QuestionRecordRefusalsTest],
@@ -895,6 +904,13 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/QuestionCont
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/ResumeGateTest.java[ResumeGateTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/QuestionBoundTest.java[QuestionBoundTest]
 
+Verified by (the decision unit's engine logic): link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/OwnWordsInterpretationTest.java[OwnWordsInterpretationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/ReadBackTest.java[ReadBackTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/DecisionConfirmationTest.java[DecisionConfirmationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/NoneFitsAndLaterTest.java[NoneFitsAndLaterTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/WaiverRequestAnswerTest.java[WaiverRequestAnswerTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/DecisionEnvelopeReaderTest.java[DecisionEnvelopeReaderTest]
+
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_question_log[Scope Stores Developer Guide § The Question Log],
 link:../pm-core/doc/developer/core-store.adoc#_the_decision_as_the_operator_meets_it[Scope Stores Developer Guide § The Decision as the Operator Meets It],
 link:../pm-runtime/doc/developer/runtime-question.adoc[The Question Side of the Operator Decisions Developer Guide],
@@ -909,7 +925,11 @@ link:../pm-core/doc/adr/core-store/036-entry-question-file-moved-by-the-store.ad
 link:../pm-core/doc/adr/core-store/039-question-append-refused-while-the-log-holds-a-refused-line.adoc[ADR core-store/039],
 link:../pm-core/doc/adr/core-store/040-a-question-set-is-asked-whole.adoc[ADR core-store/040],
 link:../pm-core/doc/adr/core-store/097-the-decision-is-derivable-from-the-log-on-every-read.adoc[ADR core-store/097],
-link:../pm-runtime/doc/adr/runtime-question/005-one-answer-endpoint-validates-and-records-under-the-scope-lock.adoc[ADR runtime-question/005]
+link:../pm-runtime/doc/adr/runtime-question/005-one-answer-endpoint-validates-and-records-under-the-scope-lock.adoc[ADR runtime-question/005],
+link:../pm-runtime/doc/adr/runtime-question/006-the-open-decisions-are-delivered-only-live-plans-only.adoc[ADR runtime-question/006],
+link:../pm-workflow/doc/developer/workflow-decision.adoc[The Decision Engine Developer Guide],
+link:../pm-workflow/doc/adr/workflow-decision/001-the-engine-logic-is-pinned-to-the-catalogue-state-ids.adoc[ADR workflow-decision/001],
+link:../pm-workflow/doc/adr/workflow-decision/002-the-unit-text-and-wiring-are-the-assemblies.adoc[ADR workflow-decision/002]
 
 [#PM-WF-13]
 === PM-WF-13: Finalize Step Ordering Bands, Verdict Currency & Pre-Merge Barrier
@@ -1540,7 +1560,7 @@ Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_landing
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_landing_outcome_the_resync_and_the_primary_checkout_fact[§ The Landing Outcome, the Resync and the Primary Checkout Fact],
 link:../pm-workflow/doc/developer/workflow-land.adoc[The Landing Package Developer Guide],
 link:../pm-core/doc/developer/core-store.adoc#_the_epic_landing_state[Scope Stores Developer Guide § The Epic Landing State],
-link:../pm-workflow/doc/adr/workflow-epic/013-the-landing-snapshot-is-a-value-and-the-merge-dispatch-is-a-port.adoc[ADR workflow-epic/013],
+link:../pm-workflow/doc/adr/workflow-epic/015-the-landing-snapshot-is-a-value-and-the-merge-dispatch-is-a-port.adoc[ADR workflow-epic/015],
 link:../pm-workflow/doc/adr/workflow-epic/014-the-epic-branch-resync-is-a-merge-commit.adoc[ADR workflow-epic/014],
 link:../pm-workflow/doc/adr/workflow-land/001-a-landing-is-stamped-from-the-observed-pull-request.adoc[ADR workflow-land/001],
 link:../pm-core/doc/adr/core-store/129-the-epic-landing-state-is-one-project-level-record-under-the-epics-worktree-lock.adoc[ADR core-store/129]
@@ -1857,13 +1877,22 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionVote.java[Decis
 link:../pm-core/src/main/java/de/planmarshall/core/store/OptionSupport.java[OptionSupport],
 link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionSupport.java[DecisionSupport]
 
+Implementation (the decision unit's part in `pm-workflow`: the interpreting task's facts exclude the recommendation and
+the votes, and _none fits_ on a quorum's decision prepares the new revision the quorum votes on, the revision written as
+the log's revised lines): link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/OwnWordsInterpretation.java[OwnWordsInterpretation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/NoneFitsAndLater.java[NoneFitsAndLater]
+
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/DeclarationBoundsTest.java[DeclarationBoundsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvariantsTest.java[CompiledInvariantsTest] (a vote wait below its bound refused with `INV-ADJ-1`),
-link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionSupportTest.java[DecisionSupportTest] (the count, the roles and models, the band and the dissent of fixture votes; a missing vote counts for no option)
+link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionSupportTest.java[DecisionSupportTest] (the count, the roles and models, the band and the dissent of fixture votes; a missing vote counts for no option),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/OwnWordsInterpretationTest.java[OwnWordsInterpretationTest] (the task facts exclude the recommendation),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/NoneFitsAndLaterTest.java[NoneFitsAndLaterTest] (the new revision of a quorum decision is written)
 
 Documentation: link:../pm-workflow/doc/developer/workflow-verify.adoc#_declaration_bounds[Workflow Verification Developer Guide § Declaration Bounds],
 link:../pm-core/doc/developer/core-store.adoc#_the_decision_as_the_operator_meets_it[Scope Stores Developer Guide § The Decision as the Operator Meets It],
-link:../pm-workflow/doc/adr/workflow-verify/020-declaration-bounds-in-workflow-verify.adoc[ADR workflow-verify/020]
+link:../pm-workflow/doc/developer/workflow-decision.adoc[The Decision Engine Developer Guide],
+link:../pm-workflow/doc/adr/workflow-verify/020-declaration-bounds-in-workflow-verify.adoc[ADR workflow-verify/020],
+link:../pm-workflow/doc/adr/workflow-decision/001-the-engine-logic-is-pinned-to-the-catalogue-state-ids.adoc[ADR workflow-decision/001]
 
 [#PM-WF-19]
 === PM-WF-19: Uniform Decision Log &amp; Corpus Export
@@ -1933,17 +1962,32 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/OpenDecisions.
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/OpenDecision.java[OpenDecision],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/ScopeActivity.java[ScopeActivity]
 
+Implementation (the decision unit's operator-wait states in `pm-workflow`: the read-back with nothing recorded before
+the operator's act, the confirmation that a second part or a non-reversible decision requires and that `back` leaves
+unrecorded, _later_ that changes no record, and the waiver request answered only by `waive` or `decline`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/ReadBack.java[ReadBack],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/DecisionConfirmation.java[DecisionConfirmation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/NoneFitsAndLater.java[NoneFitsAndLater],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/WaiverRequestAnswer.java[WaiverRequestAnswer]
+
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/OperatorWaitTest.java[OperatorWaitTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/AdditionalRulesTest.java[AdditionalRulesTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/WaiverDeclineTest.java[WaiverDeclineTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/scenario/ScenarioScriptTest.java[ScenarioScriptTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/scenario/ScenarioDeterminismTest.java[ScenarioDeterminismTest],
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/OpenDecisionsTest.java[OpenDecisionsTest] (the scopes listed with since when each waits; an undelivered and a closed decision not listed)
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/OpenDecisionsTest.java[OpenDecisionsTest] (the scopes listed with since when each waits; an undelivered and a closed decision not listed),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/ReadBackTest.java[ReadBackTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/DecisionConfirmationTest.java[DecisionConfirmationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/NoneFitsAndLaterTest.java[NoneFitsAndLaterTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/WaiverRequestAnswerTest.java[WaiverRequestAnswerTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc[Workflow Engine Developer Guide],
 link:../pm-workflow/doc/developer/workflow-verify.adoc[Workflow Verification Developer Guide],
 link:../pm-workflow/doc/developer/workflow-scenario.adoc[Scenario Replay Harness Developer Guide],
-link:../pm-workflow/doc/adr/workflow-engine/013-link-states-await-the-operator-act.adoc[ADR workflow-engine/013]
+link:../pm-workflow/doc/developer/workflow-decision.adoc[The Decision Engine Developer Guide],
+link:../pm-workflow/doc/adr/workflow-engine/013-link-states-await-the-operator-act.adoc[ADR workflow-engine/013],
+link:../pm-workflow/doc/adr/workflow-decision/001-the-engine-logic-is-pinned-to-the-catalogue-state-ids.adoc[ADR workflow-decision/001],
+link:../pm-workflow/doc/adr/workflow-decision/002-the-unit-text-and-wiring-are-the-assemblies.adoc[ADR workflow-decision/002]
 
 Implementation (of the decomposition review's server checks and the ready condition that refuses the closing submit
 before the ready condition holds, PLAN-CL-10): link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DecompositionChecks.java[DecompositionChecks],
@@ -2085,6 +2129,12 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicPlanFollowTe
 
 Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_epics_settings_and_the_launchable_set[Epic Package Developer Guide § The Epic's Settings and the Launchable Set],
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decision_of_next_work_and_the_epic_told[§ The Decision of Next Work and the Epic Told]
+
+Implementation (the epic's identity mark act `set_identity_mark` at the epic's start and in its settings through `EpicSettingsActs.setIdentityMark`, its refusal `identity_mark_in_use`, its machine-side record and the event `epic.mark_changed`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicSettingsActs.java[EpicSettingsActs], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicIdentityActs.java[EpicIdentityActs], link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIdentityStore.java[EpicIdentityStore], link:../pm-core/src/main/java/de/planmarshall/core/store/EpicMark.java[EpicMark], link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIdentity.java[EpicIdentity]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicIdentityActsTest.java[EpicIdentityActsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicSettingsActsTest.java[EpicSettingsActsTest], link:../pm-core/src/test/java/de/planmarshall/core/store/EpicIdentityStoreTest.java[EpicIdentityStoreTest], link:../pm-core/src/test/java/de/planmarshall/core/store/EpicMarkTest.java[EpicMarkTest], link:../pm-core/src/test/java/de/planmarshall/core/config/EpicMarkProposalTest.java[EpicMarkProposalTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_epics_identity_mark[Epic Package Developer Guide § The Epic's Identity Mark], link:../pm-core/doc/developer/core-store.adoc#_the_identity_marks[`core.store` Developer Guide § The Identity Marks], link:../pm-workflow/doc/adr/workflow-epic/013-the-epic-mark-is-kept-on-its-machine-record.adoc[ADR workflow-epic/013]
 
 Implementation (the operator's pause and start of a plan: the typed `pause` record of the workflow state and the
 activity derived on read from it; the acts that write and clear the record with their audit, their refusals and the
@@ -5929,6 +5979,12 @@ link:../pm-core/doc/adr/core-architecture/001-the-enrichment-cost-is-a-compiled-
 link:../pm-workflow/doc/developer/workflow-setup.adoc[Setup Gate Developer Guide],
 link:../pm-workflow/doc/adr/workflow-setup/002-the-start-consults-the-gate-before-the-checkout.adoc[ADR workflow-setup/002],
 link:../pm-workflow/doc/adr/workflow-setup/003-the-setup-run-is-derived-from-server-facts.adoc[ADR workflow-setup/003]
+
+Implementation (the identity mark of a project and of an epic: the closed mark values, the proposal as a read, the refusal `identity_mark_in_use` of a pair in use with the free alternatives, the act `set_identity_mark` at the onboarding's `project.identity` (`ProjectOnboardingStart`), the epic start, the project and epic settings (`EpicSettingsActs`, `ProjectMarkActs`, `EpicIdentityActs`), the machine-side records and the events `project.mark_changed` and `epic.mark_changed`): link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectMark.java[ProjectMark], link:../pm-core/src/main/java/de/planmarshall/core/store/EpicMark.java[EpicMark], link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIdentity.java[EpicIdentity], link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIdentityStore.java[EpicIdentityStore], link:../pm-core/src/main/java/de/planmarshall/core/config/ProjectMarkProposal.java[ProjectMarkProposal], link:../pm-core/src/main/java/de/planmarshall/core/config/EpicMarkProposal.java[EpicMarkProposal], link:../pm-core/src/main/java/de/planmarshall/core/config/IdentityMarkRules.java[IdentityMarkRules], link:../pm-core/src/main/java/de/planmarshall/core/config/IdentityLetters.java[IdentityLetters], link:../pm-core/src/main/java/de/planmarshall/core/store/IdentityMarkRefusal.java[IdentityMarkRefusal], link:../pm-workflow/src/main/java/de/planmarshall/workflow/setup/ProjectOnboardingStart.java[ProjectOnboardingStart], link:../pm-workflow/src/main/java/de/planmarshall/workflow/setup/ProjectMarkActs.java[ProjectMarkActs], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicSettingsActs.java[EpicSettingsActs], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicIdentityActs.java[EpicIdentityActs]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectMarkTest.java[ProjectMarkTest], link:../pm-core/src/test/java/de/planmarshall/core/store/EpicMarkTest.java[EpicMarkTest], link:../pm-core/src/test/java/de/planmarshall/core/config/ProjectMarkProposalTest.java[ProjectMarkProposalTest], link:../pm-core/src/test/java/de/planmarshall/core/config/EpicMarkProposalTest.java[EpicMarkProposalTest], link:../pm-core/src/test/java/de/planmarshall/core/config/IdentityMarkRulesTest.java[IdentityMarkRulesTest], link:../pm-core/src/test/java/de/planmarshall/core/store/EpicIdentityStoreTest.java[EpicIdentityStoreTest], link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectEnrolmentBuilderContractTest.java[ProjectEnrolmentBuilderContractTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/setup/ProjectMarkActsTest.java[ProjectMarkActsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/setup/ProjectOnboardingStartTest.java[ProjectOnboardingStartTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicIdentityActsTest.java[EpicIdentityActsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicSettingsActsTest.java[EpicSettingsActsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/setup/IdentityMarkSpecificationTest.java[IdentityMarkSpecificationTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_identity_marks[`core.store` Developer Guide § The Identity Marks], link:../pm-core/doc/developer/core-config.adoc#_the_identity_mark_proposals[`core.config` Developer Guide § The Identity Mark Proposals], link:../pm-workflow/doc/developer/workflow-setup.adoc#_the_identity_mark_acts[Setup Gate Developer Guide § The Identity Mark Acts], link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_epics_identity_mark[Epic Package Developer Guide § The Epic's Identity Mark], link:../pm-core/doc/adr/core-store/126-the-identity-mark-lives-on-the-enrolment-and-the-epic-machine-record.adoc[ADR core-store/126], link:../pm-core/doc/adr/core-config/015-the-identity-mark-proposal-and-its-closed-sets.adoc[ADR core-config/015], link:../pm-workflow/doc/adr/workflow-setup/004-the-identity-mark-act-refusal-and-events.adoc[ADR workflow-setup/004], link:../pm-workflow/doc/adr/workflow-epic/013-the-epic-mark-is-kept-on-its-machine-record.adoc[ADR workflow-epic/013]
 
 [#PM-EXT-9]
 === PM-EXT-9: Catalogues as Data
