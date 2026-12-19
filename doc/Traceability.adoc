@@ -95,13 +95,39 @@ link:../pm-core/doc/adr/core-spi/024-the-job-start-request-carries-arguments.ado
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-5[PM-ARCH-5]
 
-Implementation (of the first and the third bullet as far as the per-project machine store carries them: the server-owned state of a project in `<PM_MCP_BASE>/projects/<project_id>/`, the same for its main checkout and its worktrees, and no state below the repository; the plan directories, the worktree lifecycle, the epic worktree and every other bullet are not traced here): link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectStore.java[ProjectStore]
+Implementation (of the first and the third bullet as far as the per-project machine store carries them: the server-owned state of a project in `<PM_MCP_BASE>/projects/<project_id>/`, the same for its main checkout and its worktrees, and no state below the repository; the plan directories, the worktree lifecycle and every other bullet are not traced here): link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectStore.java[ProjectStore]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectStoreNoStateInRepositoryTest.java[ProjectStoreNoStateInRepositoryTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectStoreTest.java[ProjectStoreTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_project_store[Scope Stores Developer Guide § The Per-Project Machine Store],
 link:../pm-core/doc/adr/core-store/038-per-project-machine-store-with-its-identity-record.adoc[ADR core-store/038]
+
+Implementation (of the shared epic worktree of the worktree bullet: the one shared epic worktree at
+`.marshall/local/worktrees/_epics/` on the fixed branch `pm-mcp/epics`, created once off `origin/<default branch>`,
+reused on that branch and recreated from its branch after `.marshall/local/` was deleted, never removed by an ordinary
+operation, with `ProjectResolver` recognising `_epics` as `ProjectResolution.EPICS_WORKTREE` and the assembly's
+enumeration/orphan-sweep exclusion and first-write guard call owed to the assembly; the stranded-change guard reading
+the primary checkout through the uncommitted and unpushed ports and refusing `ledger_changes_stranded` naming the
+paths; the one epic ledger resolver confining every path to the worktree, resolving without creating and
+`ensureLedgerDirectory` creating the ledger directory inside it and answering the two roots, never answering the
+primary checkout; the ledger path rule shared with the epic staging set; and the epics-worktree lock taken after the
+epic lock): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/EpicWorktree.java[EpicWorktree],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicLedgerResolver.java[EpicLedgerResolver],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LedgerPaths.java[LedgerPaths],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicWorktreeUncommittedPort.java[EpicWorktreeUncommittedPort],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicWorktreeUnpushedPort.java[EpicWorktreeUnpushedPort]
+
+Verified by: link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/EpicWorktreeTest.java[EpicWorktreeTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicLedgerResolverTest.java[EpicLedgerResolverTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LedgerPathsTest.java[LedgerPathsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicLedgerWriteLocationTest.java[EpicLedgerWriteLocationTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/StagingSetsTest.java[StagingSetsTest]
+
+Documentation: link:../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc#_the_shared_epic_worktree[Commit Primitives Developer Guide § The Shared Epic Worktree],
+link:../pm-core/doc/developer/core-store.adoc#_the_epic_ledger_resolver_and_the_ledger_path_rule[Scope Stores Developer Guide § The Epic Ledger Resolver and the Ledger Path Rule],
+link:../pm-core/doc/adr/core-store/128-the-epic-ledger-resolver-confines-every-path-and-creates-the-ledger-directory.adoc[ADR core-store/128],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/015-the-shared-epic-worktree-is-ensured-and-never-removed-by-an-operation.adoc[ADR provider-git-primitive/015]
 
 [#PM-ARCH-6]
 === PM-ARCH-6: Filesystem State Persistence & Cache-Only Process Memory
@@ -1415,7 +1441,8 @@ link:../pm-core/doc/adr/core-store/105-an-epic-is-identified-by-its-header.adoc[
 Implementation (of the plan mailbox's delivery and the plan-scope outbox link of the first bullet: the write that goes
 only into an existing queue row's child plan that exists and is not archived, only from the epic the plan's
 `origin.epic_id` names, refusing an unreadable or absent target status as `target_undeliverable` as the outbox does, and
-reporting the target's liveness without withholding delivery to a deliverable target; the plan's own read as
+reporting the liveness only of a readable target as `running` while an absent or unreadable status is refused before
+the delivery; the plan's own read as
 `facts.mailbox`, fail-open when the mailbox is unreadable; the `consumed` acknowledgement under the mailbox's leaf lock;
 and the outbox link that derives its target inbox from the origin epic, validates kind, summary and body, refuses a text
 holding a hidden character as `invalid_link_args` with the detail code `hidden_characters`, and appends one `message`
@@ -1511,6 +1538,32 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusStoreTest
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_ci_wait_record[Scope Stores Developer Guide § The CI-Wait Record],
 link:../pm-core/doc/adr/core-store/123-the-ci-wait-record-is-a-typed-member.adoc[ADR core-store/123]
+
+Implementation (of the epic landing of PM-WF-15: the landing snapshot derived from the branch observation, with the ledger-path stray report and the `ledger_unlanded` predicate handed to `EpicNextWork` as a value; the pull-request composition covering every pending epic in one pull request, reusing the open pull request of the branch, composing the title and body from the snapshot, gated by the required CI checks input and dispatching the merge through the landing port; the landing outcome stamped only from the provider's observed pull-request state and its exits; the landing-state record with its strict codec, schema and project-level store under the epics-worktree lock; the epic branch resync as a merge committing the new default branch into the branch inside the worktree and keeping post-snapshot writes, with reset, rebase and recreation refused; and the `primary_checkout_behind` fact naming `git pull`; the adapters of the landing port, the hold rendering, the routes and the unit text are owed outside `plan-marshall-mcp`):
+link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicLandingPort.java[EpicLandingPort],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicLandingState.java[EpicLandingState],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicLandingStateCodec.java[EpicLandingStateCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicLandingStateStore.java[EpicLandingStateStore],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicLandingSnapshot.java[EpicLandingSnapshot],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicLandingPlan.java[EpicLandingPlan],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicBranchResync.java[EpicBranchResync],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/land/LandingOutcome.java[LandingOutcome]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicLandingSnapshotTest.java[EpicLandingSnapshotTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicLandingPlanTest.java[EpicLandingPlanTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicLandingStateStoreTest.java[EpicLandingStateStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicLandingStateSchemaParityTest.java[EpicLandingStateSchemaParityTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/land/LandingOutcomeTest.java[LandingOutcomeTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicBranchResyncTest.java[EpicBranchResyncTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_landing_snapshot_the_paths_rule_and_the_pull_request_composition[Epic Package Developer Guide § The Landing Snapshot, the Paths Rule and the Pull-Request Composition],
+link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_landing_outcome_the_resync_and_the_primary_checkout_fact[§ The Landing Outcome, the Resync and the Primary Checkout Fact],
+link:../pm-workflow/doc/developer/workflow-land.adoc[The Landing Package Developer Guide],
+link:../pm-core/doc/developer/core-store.adoc#_the_epic_landing_state[Scope Stores Developer Guide § The Epic Landing State],
+link:../pm-workflow/doc/adr/workflow-epic/015-the-landing-snapshot-is-a-value-and-the-merge-dispatch-is-a-port.adoc[ADR workflow-epic/015],
+link:../pm-workflow/doc/adr/workflow-epic/014-the-epic-branch-resync-is-a-merge-commit.adoc[ADR workflow-epic/014],
+link:../pm-workflow/doc/adr/workflow-land/001-a-landing-is-stamped-from-the-observed-pull-request.adoc[ADR workflow-land/001],
+link:../pm-core/doc/adr/core-store/129-the-epic-landing-state-is-one-project-level-record-under-the-epics-worktree-lock.adoc[ADR core-store/129]
 
 [#PM-WF-16]
 === PM-WF-16: Reusable Compound Sub-Workflows & Config-Driven Git Commit/Push
@@ -2518,8 +2571,8 @@ completeness rule and the absent merge facts of a plan that did not merge; the s
 `plan_id` under the epic lock and refuses a second one, and answers indeterminate rather than absent when an unreadable
 line prevents establishing a plan's presence; the kept envelope in the plan directory, covered by the plan's
 digest sidecar and appended to by a replace; and the delivery rules — the read-back classification, the keep-or-retry
-decision against the caller's budget, the linkage keep rule and the reconciliation, which skips a plan it cannot
-establish and names it; the `emit-landing` step, the unit
+decision against the caller's budget, the linkage keep rule and the reconciliation, which refuses a plan whose
+presence it cannot establish with an `IllegalStateException` naming the plan and writes nothing; the `emit-landing` step, the unit
 text, the routes and the assembly's wiring are not implemented here):
 link:../pm-core/src/main/java/de/planmarshall/core/store/LandingRecord.java[LandingRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/LandingRecordCodec.java[LandingRecordCodec],

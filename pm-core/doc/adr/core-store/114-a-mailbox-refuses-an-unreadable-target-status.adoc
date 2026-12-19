@@ -14,8 +14,8 @@ Accepted
 `MailboxDelivery.originRefusal` gates a delivery on the target plan's `origin.epic_id`: a readable origin naming another
 epic is refused as `epic_pointer_mismatch`, a readable one naming no epic as `target_undeliverable`. When the target's
 `mcp/status.json` cannot be read, the gate returned no refusal and delivered the message anyway (landing of PLAN-CL-81,
-L3-2). `OutboxSend` refuses the same case: a plan whose status is unreadable cannot show which epic it belongs to, and
-absence of a fact is indeterminate, never ok (ADR core-store/019).
+L3-2). `OutboxSend` refuses the same case: a plan whose status is unreadable cannot show which epic it belongs to, and an
+absent or unreadable fact is indeterminate, never read as ok.
 
 The operator was asked at the start of PLAN-CL-91 (R07) between two readings:
 

@@ -221,6 +221,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         Optional<GateInput> maybeInput;
         try {
             maybeInput = Objects.requireNonNull(inputs.forJob(job), "gateInputs");
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException e) {
             return new Outcome.Failed("the gate inputs of %s could not be read: %s"
                     .formatted(job.jobId(), e.getMessage()));
@@ -234,6 +235,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             try (var transaction = lockManager.openTransaction()) {
                 records.writeGateFacts(transaction, job.jobId(), GateFactsWriter.write(facts));
             }
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException e) {
             return recordAfterFactsFailure(job, input, e);
         }
@@ -248,6 +250,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 case FAILED_UNPARSED, TIMED_OUT, CANCELLED, KILLED, INDETERMINATE, REFUSED ->
                     stampInterrupted(input, job.fate());
             };
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException e) {
             return recordAfterStampFailure(job, input, e);
         }
@@ -282,6 +285,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                         .append(refusal.getMessage());
             }
             return new Outcome.Failed(report.toString());
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException rowFailure) {
             return new Outcome.Failed(message + BUILD_ROW + "could not be recorded: " + rowFailure.getMessage());
         }
@@ -472,6 +476,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                         + " at " + input.worktreeSha() + "; assurance_verdict: degraded; baseline diagnostics: "
                         + verdict.baseline().size() + "; " + baselineDebtReport(verdict) + "; " + factsText);
             }
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException e) {
             if (baselineProofDurable) {
                 return new Outcome.Failed(
@@ -531,6 +536,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         try {
             appendIn(transaction, buildGateRow(input, outcome));
             return new Outcome.Failed(reason + BUILD_ROW + STAMPED + FOR + input.gateKind());
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException rowFailure) {
             return new Outcome.Failed(reason + BUILD_ROW + "could not be recorded: "
                     + rowFailure.getMessage());

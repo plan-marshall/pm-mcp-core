@@ -22,6 +22,7 @@ import java.util.function.Predicate;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.store.ConfinementOutcome;
+import de.planmarshall.core.store.LedgerPaths;
 import de.planmarshall.core.store.PathConfinement;
 import de.planmarshall.core.store.ScopeType;
 import de.planmarshall.core.store.WorkspaceRoots;
@@ -58,10 +59,6 @@ import de.planmarshall.provider.git.CommitPathRefusals;
  */
 @UtilityClass
 public final class StagingSets {
-
-    private static final String EPICS = ".marshall/epics/";
-
-    private static final String ARCHIVED_EPICS = ".marshall/archived-epics/";
 
     private static final List<String> WORKSPACE_DIRECTORIES =
             List.of(".marshall/config/", ".marshall/project-architecture/");
@@ -111,7 +108,7 @@ public final class StagingSets {
     private static Predicate<String> member(ScopeType scope, boolean archiving) {
         return switch (scope) {
             case PLAN -> _ -> true;
-            case EPIC -> path -> path.startsWith(EPICS) || (archiving && path.startsWith(ARCHIVED_EPICS));
+            case EPIC -> path -> LedgerPaths.isLedgerPath(path, archiving);
             case WORKSPACE -> path -> GITIGNORE.equals(path)
                     || WORKSPACE_DIRECTORIES.stream().anyMatch(path::startsWith);
             case PROJECT -> _ -> false;

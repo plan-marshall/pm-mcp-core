@@ -229,8 +229,8 @@ class LandingDeliveryTest {
         }
 
         @Test
-        @DisplayName("a plan whose landing line is corrupt is skipped, writes nothing and names the plan")
-        void corruptStoreSkipsAndNamesThePlan() throws Exception {
+        @DisplayName("a plan whose landing line is corrupt is refused, writes nothing and names the plan")
+        void corruptStoreRefusesAndNamesThePlan() throws Exception {
             Files.writeString(storeFile(), "not a record\n", UTF_8, StandardOpenOption.CREATE,
                     StandardOpenOption.APPEND);
             kept.write(CoreGenerators.landingEnvelopes(planId).next());
@@ -239,7 +239,7 @@ class LandingDeliveryTest {
                     () -> LandingDelivery.reconcile(kept, store, auditSink),
                     "the reconciliation refuses an indeterminate store");
 
-            assertAll("the skipped plan",
+            assertAll("the refused plan",
                     () -> assertTrue(refusal.getMessage().contains(planId), "the refusal names the plan"),
                     () -> assertEquals(1, Files.readAllLines(storeFile()).size(), "nothing is written to the store"),
                     () -> assertTrue(store.list().records().isEmpty(), "no landing record is present"));

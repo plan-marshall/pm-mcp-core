@@ -184,7 +184,7 @@ public class BaselineRedRow {
         }
         var effectiveSpec = verdict.failClosed()
                 ? new RowSpec(spec.gateKind(), spec.worktreeSha(), spec.modules(), spec.mergeBase(), spec.baseCommit(),
-                        ProofSource.BASELINE_DEBT_ONLY, spec.recordedAt())
+                ProofSource.BASELINE_DEBT_ONLY, spec.recordedAt())
                 : spec;
         return Optional.of(row(effectiveSpec, verdict.baseline(), verdict.baselineDebt()));
     }

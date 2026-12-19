@@ -1,0 +1,21 @@
+= The Landing Package Developer Guide
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-15[PM-WF-15]_
+:nofooter:
+
+Package `de.planmarshall.workflow.land` holds the landing outcome intended as the shared stamping rule for the epic
+landing job and the short landings of `PLAN-CL-82`. The production wiring to those consumers is owed to the assembly
+(`plan-marshall-mcp`); this repository currently has no production caller of `LandingOutcome.stamp`.
+
+== The landing outcome
+
+`LandingOutcome.stamp(mergeCommandSucceeded, observation)` records what the merge command reported and stamps
+`landed` only from the provider's observed pull-request state: `merged` with a merge commit on the base branch is
+`landed` with the exit `succeeded`; `ejected`, `closed` and `timed_out` are not landed and have the exit `failed`;
+`open` and a `merged` without its merge commit are not landed and have no exit yet. The command's return value is
+never used to stamp the landing. `timed_out` is the no-verdict outcome of the stall-bounded queue wait and fails the
+landing; the landing state holds the failure and the same head is not landed again until a new head or the operator's
+`retry` (link:workflow-epic.adoc#_the_landing_outcome_the_resync_and_the_primary_checkout_fact[the
+epic guide § The Landing Outcome, the Resync and the Primary Checkout Fact]).
+
+Tests: `LandingOutcomeTest`; the design decision is
+link:../adr/workflow-land/001-a-landing-is-stamped-from-the-observed-pull-request.adoc[ADR workflow-land/001].

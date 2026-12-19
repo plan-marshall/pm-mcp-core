@@ -25,6 +25,8 @@ import java.util.Optional;
 public interface EpicLedgerResolverPort {
 
     /**
+     * Resolves the epic's active ledger directory in the shared epic worktree without creating it.
+     *
      * @param epicId the epic whose ledger is resolved
      * @return the epic's active ledger directory in the shared epic worktree
      */

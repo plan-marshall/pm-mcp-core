@@ -331,6 +331,51 @@ the remaining writes with its own instant. The draft's deletion is the last writ
 journal stays open after recovery (deferred audit delivery). Only the draft's dispositions are written: a model's
 proposal without an accepted disposition reaches no register record. Tests: `ReviewCommitTest`.
 
+[#_the_landing_snapshot_the_paths_rule_and_the_pull_request_composition]
+== The landing snapshot, the paths rule and the pull-request composition
+
+`EpicLandingSnapshot` is a pure value over `EpicLandingPort.BranchObservation` (in `pm-core` `core.spi`): the commits
+the epic branch holds that the default branch lacks, the changed paths grouped as the epics they touch, the queue
+rows changed and the landings and inbox records added. `strayPaths(archiving)` names every changed path that is not
+a ledger path (`LedgerPaths`); `ledgerUnlanded(attempt)` is true when the snapshot is non-empty and the last landing
+did not fail on the same head; `ledgerUnlandedPredicate(snapshot, attempt)` is the predicate value `EpicNextWork`
+takes for its `ledger_unlanded` outcome.
+
+`EpicLandingPlan.compose(request, port)` composes one landing: it refuses a stray path naming it, refuses an unknown
+landing variant, answers `NothingToLand` for an empty snapshot, and otherwise composes one landing for every pending
+change whatever epic made it — never a per-epic pull request. `landing.pull-request` and `landing.files` compose one
+pull request; `landing.main` composes a push of the branch's commits onto the base branch. `EpicLandingPort.openPullRequest`
+returns the open pull request of the branch; a repeated landing reuses it and opens no duplicate. The title and body
+are composed from the snapshot only, never from plan artifacts. The gate is the required CI checks input alone (no
+plan pre-merge barrier and no review bot). The choice between `ci.merge` and `ci.enqueue` bound to the snapshot's
+head is `PLAN-CL-55`'s `merge.dispatch`, called through `EpicLandingPort.dispatch` and never copied here; the adapters
+(the per-file diff of `GitOperations`, the pull-request open and reuse and the real dispatch) are wired by the
+assembly and owed outside. Tests: `EpicLandingSnapshotTest`, `EpicLandingPlanTest`; the design decision is
+link:../adr/workflow-epic/015-the-landing-snapshot-is-a-value-and-the-merge-dispatch-is-a-port.adoc[ADR
+workflow-epic/015].
+
+[#_the_landing_outcome_the_resync_and_the_primary_checkout_fact]
+== The landing outcome, the resync and the primary checkout fact
+
+`LandingOutcome` (in link:workflow-land.adoc[`workflow.land`]) defines the landing stamping rule (its production
+wiring to the epic landing job and `PLAN-CL-82` is owed to the assembly): it stamps a landing `landed` only from the provider's
+observed pull-request state (`merged`, with the merge commit on the base branch), never from a merge command's return
+value or exit code: `merged` maps to the exit `succeeded`, `ejected`, `closed` and `timed_out` to `failed`, and an
+open observation has no exit yet. The landing-state record `EpicLandingState`, its strict codec and its store live in
+`pm-core` `core.store` and are documented in the
+link:../../../pm-core/doc/developer/core-store.adoc#_the_epic_landing_state[core-store guide § The Epic Landing State];
+the store writes `epic-landing-state.json` of the per-project machine store under the epics-worktree lock, and the
+snapshot's `ledger_unlanded` reads its failed state.
+
+`EpicBranchResync` plans the post-merge resync as `FETCH` and then `MERGE_DEFAULT_INTO_EPIC`, a merge commit of the
+new default branch into the epic branch inside the worktree that keeps the worktree and every post-snapshot ledger
+path; `RESET`, `REBASE` and `RECREATE` are refused by construction. `primaryCheckoutBehind` answers the
+`primary_checkout_behind` fact naming `git pull` only when the primary checkout has the default branch checked out
+and is behind the merged landing; the server never moves the primary checkout. Tests: `LandingOutcomeTest`,
+`EpicBranchResyncTest`; the design decisions are
+link:../adr/workflow-epic/014-the-epic-branch-resync-is-a-merge-commit.adoc[ADR workflow-epic/014] and
+link:../adr/workflow-land/001-a-landing-is-stamped-from-the-observed-pull-request.adoc[ADR workflow-land/001].
+
 [#_the_epics_identity_mark]
 == The epic's identity mark
 
