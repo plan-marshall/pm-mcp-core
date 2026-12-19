@@ -73,7 +73,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  * The Forgejo finalize operations and the four granted reads against a mock Forgejo API.
  * <p>
  * Contract literals, kept by design: the Forgejo provider id, origin, API paths and JSON member names, the
- * {@code 409} head-moved status, the closed refusal members and the {@code 50}-entry page bound. The owner,
+ * {@code 409} status (classified by text or follow-up head read, never by status alone), the closed refusal members
+ * and the {@code 50}-entry page bound. The owner,
  * repository, numbers, commits and texts are generated.
  */
 @EnableMockWebServer

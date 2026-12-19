@@ -161,7 +161,8 @@ public enum MergeRefusal {
         rows.add(new Row(GITLAB, 400, "merge trains are not enabled", QUEUE_REQUIRED));
         rows.add(new Row(GITLAB, 400, "not mergeable", BLOCKED));
         // Forgejo's merge refusals. No recorded response shows these texts; they are assumptions of the Forgejo
-        // refusal ADR (provider-forgejo/003), and an unmapped text falls to UNKNOWN, never to a guessed class.
+        // refusal ADR (provider-forgejo/003). An unmapped 409 takes the follow-up head read there; any other
+        // unmapped text falls to UNKNOWN, never to a guessed class.
         rows.add(new Row(FORGEJO, 405, "\" is failing", CHECKS_FAILED));
         rows.add(new Row(FORGEJO, 405, "required status check", CHECKS_PENDING));
         rows.add(new Row(FORGEJO, 405, "is expected", CHECKS_PENDING));

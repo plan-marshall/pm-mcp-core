@@ -695,9 +695,9 @@ public final class ForgejoClient {
     /**
      * Lists the pull requests of the repository in the given state ({@code GET
      * /repos/{owner}/{repo}/pulls?state=...}). The read is paged by {@value #LIST_PAGE_SIZE} entries up to
-     * {@value #MAX_LIST_PAGES} pages: a read that reaches the page cap of a full page is reported incomplete, so a
-     * repository with more than 2,500 open pull requests ends an {@code open} read incomplete and {@code ci.pr-create}
-     * refuses with {@code FAILED}.
+     * {@value #MAX_LIST_PAGES} pages: a read still open at the page cap without the forge's total confirming it is
+     * reported incomplete, so a repository with more than 2,500 open pull requests ends an {@code open} read
+     * incomplete and {@code ci.pr-create} refuses with {@code FAILED}.
      *
      * @param state Forgejo's state filter ({@code open} or {@code all})
      * @return the rows; {@code FAILED} when a page is no JSON array or an entry lacks a required member

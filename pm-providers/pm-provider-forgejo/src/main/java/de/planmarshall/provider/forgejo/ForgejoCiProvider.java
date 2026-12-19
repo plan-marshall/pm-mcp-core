@@ -205,7 +205,7 @@ public final class ForgejoCiProvider implements CiProvider {
                 .build());
     }
 
-    /** The statuses with which Forgejo refuses a merge and whose body the follow-up read decides. */
+    /** The refusal states of the pull request the follow-up read decides when no text classifies them (`405`, `422`). */
     private static final Set<Integer> AMBIGUOUS_REFUSAL_STATUSES = Set.of(405, 422);
     /** The refusal texts with which Forgejo answers that the head moved since the barrier evaluated it. */
     private static final List<String> HEAD_MOVED_MARKERS =
