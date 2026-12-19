@@ -644,6 +644,31 @@ reader that decides whether a task of a paused plan is offered is the task proto
 implementation `StoredPlanPause` reads the stored status without a lock
 (link:workflow-task.adoc[Task Protocol § PlanPause and StoredPlanPause]) — not this package.
 
+[#_wait_attribution]
+== Wait Attribution
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-1[PM-WF-1], link:{docs}/Requirements.adoc#PM-IMPL-5[PM-IMPL-5]_
+
+`WaitSlices` is the one writer of the plan's `wait` rows in `pm-workflow`: a wait is opened with its reason and phase
+at the instant the scope enters it and closed in the `ScopeTransaction` that leaves it, which appends the rows through
+`MetricsStore.append`. The closing rows carry the wait reason, `deliberate` as the reason maps it, the wait's
+`started_at` and the span's `duration_ms`. `PauseSlices.derive` slices the span over the machine's sleep spans read
+through the `core.spi.SleepSpans` port (to be wired by the assembly from `pm-runtime`'s `SleepSpanObserver`; not built
+here; an absent port answers no spans): a sleep span inside the wait becomes a `paused` slice and the remainder keeps the wait's own reason,
+contiguous and summing to the wait. A wait still open or shorter than one millisecond appends no row; a backward
+clock step closes it at its start instant with no row. The entry instant of an engine wait is read from the state's
+`entered` line in the plan history, so a wait that spans a restart closes with the instant it truly began; the pause
+wait reads `pause.reached_at` from the plan's status.
+
+Three callers are wired here: an operator wait (an `InteractiveLinks` or `QuestionWait` state) as `operator_wait`, the
+engine's composite job that waits for `TimeElapsed` as `server_retry`, and the operator's pause closed by
+`PlanActivityActs.start` as `paused`. The runtime's `build`, `model_job` and `git` waits are wired through the same
+engine seam: a non-composite job state whose bound `job_id` starts with `b` or `p` is `build`, one starting with `g`
+is `git`, and a `ModelJob` state is `model_job`. The six remaining reasons (`ci`, `merge_queue`, `merge_mutex`,
+`provider_rate_limit`, `prerequisite` and `review_bot_window`) call the same seam from their own owners in later plans
+(PLAN-CL-55, PLAN-CL-43 and PLAN-CL-51) through their own ports; those callers are not built here. The assembly is to
+wire the `WaitSlices` instance into the engine's `Ports.waits` and the operator's acts (not built here); the two ports `HoldIntervals` and
+`StepFirings` of the timeline and the sleep-span port are likewise to be wired there.
+
 [#_waits_held_by_a_model]
 == Waits Held by a Model
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-8[PM-WF-8], link:{docs}/Requirements.adoc#PM-IMPL-4[PM-IMPL-4], link:{docs}/Requirements.adoc#PM-ARCH-8[PM-ARCH-8]_
@@ -925,6 +950,9 @@ the bounded window of a qualifying `pm_wait`, the interval halved when it is not
 token as no token, the
 bounds of `ConnectionSettings` and `WaitSettings` with their accepted boundary values, and a `Progress` refused with an
 interval below one second or above its window
+|`WaitSlicesTest` |The wait-slice seam and its engine and operator-pause callers: one row per ended wait with its
+reason, phase, start and duration, no row while open or before commit, restart entry instant, sleep-span slicing,
+remaining reasons through the seam, and the matched control with no wait
 |===
 
 == Developer Pitfalls
