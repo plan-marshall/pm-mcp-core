@@ -43,9 +43,9 @@ import de.planmarshall.core.domain.BuildClass;
 import de.planmarshall.core.domain.BuildMapRole;
 import de.planmarshall.core.domain.BuildMapRoute;
 import de.planmarshall.core.store.ChangeLedgerRecord;
+import de.planmarshall.core.store.ChangeLedgerRecord.Baseline.ProofSource;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
-import de.planmarshall.core.store.ChangeLedgerRecord.Baseline.ProofSource;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -270,8 +270,8 @@ class FreshnessGateTest {
     void baselineRedMissingScopeReportsMissingModuleBuild() {
         var sha = sha256();
         var row = BaselineRedRow.row(BaselineRedRow.RowSpec.builder()
-                .gateKind("verify").worktreeSha(sha).modules(List.of("pm-core")).mergeBase(sha1()).baseCommit(sha1())
-                .proofSource(ProofSource.CI_BASE_RESULT).recordedAt(randomInstant()).build(),
+                        .gateKind("verify").worktreeSha(sha).modules(List.of("pm-core")).mergeBase(sha1()).baseCommit(sha1())
+                        .proofSource(ProofSource.CI_BASE_RESULT).recordedAt(randomInstant()).build(),
                 List.of(new Diagnostic("src/App.java", 1, null, "boom", Category.COMPILATION_ERROR, Severity.ERROR,
                         null)), List.of());
         var input = baseInput(List.of(row), sha).requiredNotations(Set.of("verify")).requiredModules(Map.of())

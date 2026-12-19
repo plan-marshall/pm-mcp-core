@@ -1,0 +1,56 @@
+= ADR 014: The Epic Branch Resync Is a Merge Commit
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+After an epic landing merges, the epic branch is resynced with the new default branch while the shared epic worktree
+stays in place (Model Work § Epic Landing). Ledger writes committed after the landing snapshot stay on the
+branch. A reset of the epic branch to the default branch, a rebase and a recreation of the branch could each discard
+those post-snapshot writes. The server never moves the primary checkout: when the primary checkout has the default
+branch checked out and is behind the merged landing, the operator is told to run `git pull`.
+
+== Decision
+
+`EpicBranchResync` (in `de.planmarshall.workflow.epic`) plans the resync as two operations in order: `FETCH`, then
+`MERGE_DEFAULT_INTO_EPIC`, a merge commit of the new default branch into the epic branch inside the worktree with the
+epic branch head as first parent and the landed head as second parent. The plan keeps the worktree and every
+post-snapshot ledger path. `decide(Operation)` allows the fetch and the merge and refuses `RESET`,
+`REBASE` and `RECREATE` with the codes `reset_refused`, `rebase_refused` and `recreate_refused`: the refused
+operations are not part of the plan by construction. `primaryCheckoutBehind` answers the `primary_checkout_behind`
+fact naming `git pull` only when the primary checkout has the default branch checked out and its local head is an
+ancestor of the landed head and differs from it; it is clear when the checkout is current, detached, on another branch
+or not behind.
+
+== Alternatives Considered
+
+* Resetting the epic branch to the default branch. Rejected: it discards the ledger writes committed after the landing
+  snapshot.
+* Rebasing the epic branch onto the default branch. Rejected: a rewrite of the branch changes the commits the landing
+  state records and can drop the post-snapshot writes.
+* Recreating the epic branch and worktree. Rejected: the worktree holds no plan mechanics and stays; only the
+  operator's `teardown` removes it.
+* Moving the primary checkout for the operator. Rejected by the specification: the server never moves the primary
+  checkout; it reports the fact naming `git pull`.
+
+== Consequences
+
+* A post-snapshot ledger write survives the resync: the merge commit has the epic branch head as first parent and the
+  landed default branch head as second parent.
+* A reset, a rebase and a recreation are refused by construction.
+* `EpicBranchResyncTest` pins the plan, the three refusals and the set and clear controls of
+  `primary_checkout_behind`.
+
+== Source
+
+* PLAN-CL-84 deliverable 4
+* link:../../../../doc/specification/model-work/08-epic-coordination.adoc#epic-landing[Model Work § Epic Landing]
+* `pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicBranchResync.java`
+* `pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicBranchResyncTest.java`

@@ -410,7 +410,7 @@ class ChangeLedgerRowStepTest {
         var facts = records.read(job).orElseThrow().gateFacts();
         assertAll("module build output dropped",
                 () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
-                () -> assertTrue(!facts.contains(ignoredBuildOutput),
+                () -> assertFalse(facts.contains(ignoredBuildOutput),
                         "module build output is not recorded as side state"));
     }
 
@@ -426,7 +426,7 @@ class ChangeLedgerRowStepTest {
         assertAll("outside module side state",
                 () -> assertTrue(facts.contains("outside/build/secret.txt"),
                         "outside module build output is recorded"),
-                () -> assertTrue(!facts.contains("mod/core/build/dropped.txt"),
+                () -> assertFalse(facts.contains("mod/core/build/dropped.txt"),
                         "footprint module build output is dropped"));
     }
 
@@ -440,7 +440,7 @@ class ChangeLedgerRowStepTest {
         var calls = new AtomicInteger();
         LockManager coordinated = createMock(LockManager.class);
         expect(coordinated.openTransaction()).andAnswer(() -> {
-            if (Thread.currentThread().getName().equals("first-settlement") && calls.getAndIncrement() == 1) {
+            if ("first-settlement".equals(Thread.currentThread().getName()) && calls.getAndIncrement() == 1) {
                 firstEnteredAppend.countDown();
                 try {
                     secondFinished.await(10, TimeUnit.SECONDS);

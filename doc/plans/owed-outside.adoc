@@ -693,7 +693,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The epic worktree and the landing job
 |staged `PLAN-CL-84` (epic-worktree-and-landing-job)
-|The unit text of `epic.commit-ledger`, `epic.landing` and `epic.next-work`'s `ledger_unlanded` branch, the registration of the primitives, `pm-operator epic-worktree adopt` and `teardown` with their routes, the rendering of the hold and of `primary_checkout_behind`, the assembly's choice of the worktree location, and the CLI variant of the worktree and fetch operations.
+|The unit text of `epic.commit-ledger`, `epic.landing` and `epic.next-work`'s `ledger_unlanded` branch, the registration of the primitives, `pm-operator epic-worktree adopt` and `teardown` with their routes, the rendering of the hold and of `primary_checkout_behind`, the assembly's choice of the worktree location, the CLI variant of the worktree and fetch operations, and the caller loop that reports a refused `LandingDelivery.reconcile` and goes on (the refusal itself stays fail-closed).
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`epic-ledger-records`
 

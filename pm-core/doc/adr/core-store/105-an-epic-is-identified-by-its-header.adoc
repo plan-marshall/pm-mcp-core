@@ -15,7 +15,7 @@ Epic membership has one carrier, `origin.epic_id`, and every consumer derives `e
 resolver (link:../../../../doc/specification/store-schemas/02-workflow-state-store.adoc#epic-linkage[Store Schemas §
 Origin and Epic Linkage]). The specification says a `detached` epic is one "archived or aborted, its directory in the
 archived root", and a `indeterminate` one is "set but the epic's header `epic.json` is found readable in neither root".
-The archived root stores an epic as `.marshall/archived-epics/<epic_id>-<YY-MM-DD>/`, and the specification says the
+The archived root stores an epic as `.marshall/archived-epics/<epic_id>-<YYYY-MM-DD>/`, and the specification says the
 dated suffix is never parsed for identity
 (link:../../../../doc/specification/filesystem-layout/03-project-store.adoc#archives[Filesystem Layout § Plan & Epic
 Archives]).
@@ -68,7 +68,7 @@ must not hide the readable epics; the unreadable directory is named instead.
 
 == Source
 
-* Work package link:../../../../doc/plans/epic-ledger-records.adoc[`epic-ledger-records`], "Left out" paragraph
+* Work package link:https://github.com/plan-marshall/pm-mcp-core/blob/d78007655/doc/plans/epic-ledger-records.adoc[`epic-ledger-records`], "Left out" paragraph
 * link:../../../../doc/specification/store-schemas/02-workflow-state-store.adoc#epic-linkage[Store Schemas § Origin and Epic Linkage]
 * link:../../../../doc/specification/filesystem-layout/03-project-store.adoc#archives[Filesystem Layout § Plan & Epic Archives]
 * link:../../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-30[PM-WATCH-STORE-30]

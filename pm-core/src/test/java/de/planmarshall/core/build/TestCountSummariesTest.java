@@ -58,7 +58,7 @@ class TestCountSummariesTest {
 
         assertAll("non-summaries",
                 () -> assertFalse(TestCountSummaries.isSummary(located("Tests run: 5, Failures: 1, Errors: 0, "
-                                + "Skipped: 0")), "a located Maven summary is not a summary"),
+                        + "Skipped: 0")), "a located Maven summary is not a summary"),
                 () -> assertFalse(TestCountSummaries.isSummary(unlocated(prose)),
                         "error prose mentioning a count is not a summary"),
                 () -> assertFalse(TestCountSummaries.isGradleSummary(unlocated("tests completed")),

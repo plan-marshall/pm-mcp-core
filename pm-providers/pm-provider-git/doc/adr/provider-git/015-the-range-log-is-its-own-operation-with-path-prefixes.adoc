@@ -65,5 +65,5 @@ union over all parents. A caller that wants git's simplification instead builds 
 
 * link:../../../../../doc/specification/filesystem-layout/01-repository-workspace.adoc#shared-epic-worktree[Filesystem
   Layout Specification § Shared Epic Worktree], the stranded-change guard
-* link:../../../../../doc/implementation-watch/filesystem-layout.adoc#PM-WATCH-FS-4[PM-WATCH-FS-4]
+* link:../../../../../pm-core/doc/adr/core-store/128-the-epic-ledger-resolver-confines-every-path-and-creates-the-ledger-directory.adoc[ADR core-store/128] and the write-location guard `EpicLedgerWriteLocationTest`
 * `PLAN-PV-09` Deliverable 3
