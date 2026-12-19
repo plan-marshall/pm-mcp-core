@@ -194,13 +194,14 @@ public record PlanProcessLayout(@Nullable String nodeId, String unit, int instan
                 throw new IllegalArgumentException("the node '%s' names no state '%s' of unit '%s'"
                         .formatted(unitNodeId, segment, current.id()));
             }
-            if (!(state.behavior() instanceof StateBehavior.SubWorkflowCall call)) {
+            if (state.behavior() instanceof StateBehavior.SubWorkflowCall(var subWorkflowId, _, _, _)) {
+                callSitePath.add(segment);
+                callPath.add(subWorkflowId);
+                current = findUnit(instance, subWorkflowId, subUnits);
+            } else {
                 throw new IllegalArgumentException("the node '%s' names the state '%s', which calls no unit"
                         .formatted(unitNodeId, segment));
             }
-            callSitePath.add(segment);
-            callPath.add(call.subWorkflowId());
-            current = findUnit(instance, call.subWorkflowId(), subUnits);
         }
         return new Resolved(current, List.copyOf(callSitePath), List.copyOf(callPath));
     }

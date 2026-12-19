@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
 import de.planmarshall.core.queue.QueueTaskRecord;
@@ -28,6 +27,7 @@ import de.planmarshall.core.store.ProjectStoreIdentity;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StateBehavior;
+import de.planmarshall.workflow.ast.StateBehavior.SubWorkflowCall;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
@@ -136,7 +136,7 @@ int instanceVersion) {
      * @return the tree
      */
     public static PlanProcessTree build(PlanInstance instance, List<PlanHistoryLine> history, Records records,
-            ProjectStoreIdentity project, @Nullable EpicHeader epic, Function<String, String> activityLink) {
+            ProjectStoreIdentity project, @Nullable EpicHeader epic, UnaryOperator<String> activityLink) {
         return build(instance, history, records, project, epic, activityLink, Map.of());
     }
 
@@ -153,7 +153,7 @@ int instanceVersion) {
      * @return the tree
      */
     public static PlanProcessTree build(PlanInstance instance, List<PlanHistoryLine> history, Records records,
-            ProjectStoreIdentity project, @Nullable EpicHeader epic, Function<String, String> activityLink,
+            ProjectStoreIdentity project, @Nullable EpicHeader epic, UnaryOperator<String> activityLink,
             Map<String, WorkflowDefinition> subUnits) {
         Objects.requireNonNull(instance, "instance");
         Objects.requireNonNull(history, "history");
@@ -201,12 +201,12 @@ int instanceVersion) {
         private final List<String> currentPath;
         private final Map<String, WorkflowDefinition> units;
         private final Map<String, UnitOrigin> origins;
-        private final Function<String, String> activityLink;
+        private final UnaryOperator<String> activityLink;
         private final Set<String> nodeIds = new LinkedHashSet<>();
 
         private TreeBuilder(PlanInstance instance, List<PlanHistoryLine> history, Records records,
                 List<String> currentPath, Map<String, WorkflowDefinition> units, Map<String, UnitOrigin> origins,
-                Function<String, String> activityLink) {
+                UnaryOperator<String> activityLink) {
             this.instance = instance;
             this.history = history;
             this.records = records;
@@ -267,72 +267,104 @@ int instanceVersion) {
             }
             var nodes = new ArrayList<ProcessNode>();
             for (var state : unit.states().values()) {
-                var pathSegments = new ArrayList<>(callSitePath);
-                pathSegments.add(state.id());
                 var nodeId = nodeId(callSitePath, state.id());
-                if (!nodeIds.add(nodeId)) {
-                    continue;
+                if (nodeIds.add(nodeId)) {
+                    nodes.add(expandState(unit, state, branchHistory, derived, callSitePath, unitCallPath, nodeId));
                 }
-                var nodeState = derived.get(state.id());
-                if (nodeState == null) {
-                    nodeState = PlanProcessStates.NodeState.builder()
-                            .node(state.id())
-                            .state(PlanProcessStates.State.PLANNED)
-                            .outcome(null)
-                            .reason(null)
-                            .build();
-                }
-                var entered = branchHistory.stream()
-                        .filter(line -> line.event() == PlanHistoryLine.Event.ENTERED
-                                && line.node().equals(state.id()))
-                        .toList();
-                var left = branchHistory.stream()
-                        .filter(line -> line.event() == PlanHistoryLine.Event.LEFT
-                                && line.node().equals(state.id()))
-                        .toList();
-                var runs = entered.size();
-                var current = isPrefix(pathSegments, currentPath)
-                        && (nodeState.state() == PlanProcessStates.State.RUNNING
-                        || nodeState.state() == PlanProcessStates.State.WAITING_FOR_OPERATOR);
-                var call = state.behavior() instanceof StateBehavior.SubWorkflowCall subWorkflow ? subWorkflow : null;
-                var kind = call == null ? ProcessNode.Kind.STATE
-                        : Phase.ofUnit(call.subWorkflowId()).isPresent() ? ProcessNode.Kind.PHASE
-                        : ProcessNode.Kind.SUB_WORKFLOW;
-                var stateKind = call == null ? stateKind(state) : null;
-                var children = List.<ProcessNode>of();
-                if (call != null) {
-                    var callee = units.get(call.subWorkflowId());
-                    if (callee != null) {
-                        var calleeCallPath = new ArrayList<>(callSitePath);
-                        calleeCallPath.add(state.id());
-                        var calleeUnitPath = new ArrayList<>(unitCallPath);
-                        calleeUnitPath.add(call.subWorkflowId());
-                        children = expand(callee, List.copyOf(calleeCallPath), List.copyOf(calleeUnitPath));
-                    }
-                }
-                var jobId = leafJobId(state, pathSegments);
-                var tasks = leafTasks(state, pathSegments);
-                nodes.add(ProcessNode.builder()
-                        .nodeId(nodeId)
-                        .kind(kind)
-                        .unit(unit.id())
-                        .unitLevel(levelOf(unit.id()))
-                        .stateKind(stateKind)
-                        .state(nodeState.state())
-                        .outcome(nodeState.outcome())
-                        .reason(nodeState.reason())
-                        .runCount(runs)
-                        .currentRun(current ? runs : 0)
-                        .firstEnteredAt(entered.isEmpty() ? null : entered.getFirst().at())
-                        .lastEnteredAt(entered.isEmpty() ? null : entered.getLast().at())
-                        .firstExitedAt(left.isEmpty() ? null : left.getFirst().at())
-                        .lastExitedAt(left.isEmpty() ? null : left.getLast().at())
-                        .jobId(jobId)
-                        .tasks(tasks)
-                        .children(children)
-                        .build());
             }
             return List.copyOf(nodes);
+        }
+
+        private ProcessNode expandState(WorkflowDefinition unit, StateNode state, List<PlanHistoryLine> branchHistory,
+                Map<String, PlanProcessStates.NodeState> derived, List<String> callSitePath,
+                List<String> unitCallPath, String nodeId) {
+            var pathSegments = pathSegments(callSitePath, state.id());
+            var nodeState = nodeStateFor(state, derived);
+            var entered = historyLines(branchHistory, state.id(), PlanHistoryLine.Event.ENTERED);
+            var left = historyLines(branchHistory, state.id(), PlanHistoryLine.Event.LEFT);
+            var runs = entered.size();
+            var current = isCurrent(pathSegments, nodeState);
+            var call = callOf(state);
+            var children = childrenOf(state, call, callSitePath, unitCallPath);
+            return ProcessNode.builder()
+                    .nodeId(nodeId)
+                    .kind(kindOf(state, call))
+                    .unit(unit.id())
+                    .unitLevel(levelOf(unit.id()))
+                    .stateKind(call == null ? stateKind(state) : null)
+                    .state(nodeState.state())
+                    .outcome(nodeState.outcome())
+                    .reason(nodeState.reason())
+                    .runCount(runs)
+                    .currentRun(current ? runs : 0)
+                    .firstEnteredAt(entered.isEmpty() ? null : entered.getFirst().at())
+                    .lastEnteredAt(entered.isEmpty() ? null : entered.getLast().at())
+                    .firstExitedAt(left.isEmpty() ? null : left.getFirst().at())
+                    .lastExitedAt(left.isEmpty() ? null : left.getLast().at())
+                    .jobId(leafJobId(state, pathSegments))
+                    .tasks(leafTasks(state, pathSegments))
+                    .children(children)
+                    .build();
+        }
+
+        private static List<String> pathSegments(List<String> callSitePath, String stateId) {
+            var path = new ArrayList<>(callSitePath);
+            path.add(stateId);
+            return List.copyOf(path);
+        }
+
+        private static PlanProcessStates.NodeState nodeStateFor(StateNode state,
+                Map<String, PlanProcessStates.NodeState> derived) {
+            var nodeState = derived.get(state.id());
+            if (nodeState != null) {
+                return nodeState;
+            }
+            return PlanProcessStates.NodeState.builder()
+                    .node(state.id())
+                    .state(PlanProcessStates.State.PLANNED)
+                    .outcome(null)
+                    .reason(null)
+                    .build();
+        }
+
+        private static List<PlanHistoryLine> historyLines(List<PlanHistoryLine> history, String stateId,
+                PlanHistoryLine.Event event) {
+            return history.stream()
+                    .filter(line -> line.event() == event && line.node().equals(stateId))
+                    .toList();
+        }
+
+        private boolean isCurrent(List<String> pathSegments, PlanProcessStates.NodeState nodeState) {
+            return isPrefix(pathSegments, currentPath)
+                    && (nodeState.state() == PlanProcessStates.State.RUNNING
+                    || nodeState.state() == PlanProcessStates.State.WAITING_FOR_OPERATOR);
+        }
+
+        private static @Nullable SubWorkflowCall callOf(StateNode state) {
+            return state.behavior() instanceof SubWorkflowCall call ? call : null;
+        }
+
+        private static ProcessNode.Kind kindOf(StateNode state, @Nullable SubWorkflowCall call) {
+            if (call == null) {
+                return ProcessNode.Kind.STATE;
+            }
+            return Phase.ofUnit(call.subWorkflowId()).isPresent() ? ProcessNode.Kind.PHASE
+                    : ProcessNode.Kind.SUB_WORKFLOW;
+        }
+
+        private List<ProcessNode> childrenOf(StateNode state, @Nullable SubWorkflowCall call,
+                List<String> callSitePath, List<String> unitCallPath) {
+            if (call == null) {
+                return List.of();
+            }
+            var callee = units.get(call.subWorkflowId());
+            if (callee == null) {
+                return List.of();
+            }
+            var calleeCallPath = pathSegments(callSitePath, state.id());
+            var calleeUnitPath = new ArrayList<>(unitCallPath);
+            calleeUnitPath.add(call.subWorkflowId());
+            return expand(callee, calleeCallPath, List.copyOf(calleeUnitPath));
         }
 
         private @Nullable ProcessNode prunedNode(PrunedElement pruned) {

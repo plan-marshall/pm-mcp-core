@@ -157,19 +157,14 @@ public record PlanCounters(List<Counter> counters) {
     }
 
     private static Counter retryCounter(RetryCounters.RetryRule rule, long value) {
-        long cap;
-        String source;
-        if (rule == RetryCounters.RetryRule.RETRY_ONCE) {
-            cap = 1L;
-            source = "compiled retry-once budget";
-        } else if (rule == RetryCounters.RetryRule.CONDITION_BUDGET) {
-            cap = 3L;
-            source = "compiled condition budget";
-        } else {
-            cap = SanityRun.SERVER_RULE_RETRY_BUDGET;
-            source = "compiled server-rule retry budget";
-        }
-        return new Counter("retry." + rule.wireName(), value, cap, source, null);
+        return switch (rule) {
+            case RETRY_ONCE -> new Counter("retry." + rule.wireName(), value, 1L,
+                    "compiled retry-once budget", null);
+            case CONDITION_BUDGET -> new Counter("retry." + rule.wireName(), value, 3L,
+                    "compiled condition budget", null);
+            default -> new Counter("retry." + rule.wireName(), value, (long) SanityRun.SERVER_RULE_RETRY_BUDGET,
+                    "compiled server-rule retry budget", null);
+        };
     }
 
     private static Counter cappedOrUncapped(String name, long value, Optional<? extends Number> cap,
@@ -201,32 +196,42 @@ public record PlanCounters(List<Counter> counters) {
                 return 0L;
             }
             long count = 0L;
-            while (parser.nextToken() != JsonToken.END_ARRAY && parser.currentToken() != null) {
-                if (parser.currentToken() != JsonToken.START_OBJECT) {
-                    parser.skipChildren();
-                    continue;
-                }
-                var charged = false;
-                while (parser.nextToken() != JsonToken.END_OBJECT && parser.currentToken() != null) {
-                    var field = parser.currentName();
-                    var token = parser.nextToken();
-                    if (token == JsonToken.START_OBJECT || token == JsonToken.START_ARRAY) {
-                        parser.skipChildren();
-                    } else if ("decided_by".equals(field) && token == JsonToken.VALUE_STRING
-                            && "task".equals(parser.getText())) {
-                        charged = true;
-                    } else if ("queue_task_id".equals(field) && token != JsonToken.VALUE_NULL
-                            && !parser.getText().isBlank()) {
-                        charged = true;
-                    }
-                }
-                if (charged) {
+            while (nextArrayValue(parser)) {
+                if (parser.currentToken() == JsonToken.START_OBJECT && replanCharged(parser)) {
                     count++;
+                } else if (parser.currentToken() == JsonToken.START_OBJECT
+                        || parser.currentToken() == JsonToken.START_ARRAY) {
+                    parser.skipChildren();
                 }
             }
             return count;
         } catch (IOException _) {
             return 0L;
         }
+    }
+
+    private static boolean nextArrayValue(JsonParser parser) throws IOException {
+        return parser.nextToken() != JsonToken.END_ARRAY && parser.currentToken() != null;
+    }
+
+    private static boolean replanCharged(JsonParser parser) throws IOException {
+        var charged = false;
+        while (parser.nextToken() != JsonToken.END_OBJECT && parser.currentToken() != null) {
+            var field = parser.currentName();
+            var token = parser.nextToken();
+            if (token == JsonToken.START_OBJECT || token == JsonToken.START_ARRAY) {
+                parser.skipChildren();
+            } else if (isChargedField(field, token, parser.getText())) {
+                charged = true;
+            }
+        }
+        return charged;
+    }
+
+    private static boolean isChargedField(String field, JsonToken token, String text) {
+        if ("decided_by".equals(field)) {
+            return token == JsonToken.VALUE_STRING && "task".equals(text);
+        }
+        return "queue_task_id".equals(field) && token != JsonToken.VALUE_NULL && !text.isBlank();
     }
 }

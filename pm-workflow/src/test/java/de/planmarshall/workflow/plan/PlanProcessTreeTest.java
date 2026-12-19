@@ -246,7 +246,7 @@ class PlanProcessTreeTest {
 
     @Test
     @DisplayName("the tree carries the current path and the context with project, epic, activity, tokens and version")
-    void pathAndContext() throws Exception {
+    void pathAndContext() {
         var instance = outline(PlanInstanceHeader.Lane.DEEP);
         var pause = PlanPauseRecord.builder()
                 .point(PlanPauseRecord.NOW)
@@ -337,8 +337,7 @@ class PlanProcessTreeTest {
                 () -> assertFalse(ids.isEmpty(), "the fixture tree has nodes"));
     }
 
-    private static void committed(JournalScope scope, AuditSink audit, Consumer<ScopeTransaction> writing)
-            throws IOException {
+    private static void committed(JournalScope scope, AuditSink audit, Consumer<ScopeTransaction> writing) {
         var lock = LockDoubles.holdingEverything();
         var transaction = ScopeTransaction.open(lock, scope, audit, Clock.fixed(T0, ZoneOffset.UTC));
         writing.accept(transaction);

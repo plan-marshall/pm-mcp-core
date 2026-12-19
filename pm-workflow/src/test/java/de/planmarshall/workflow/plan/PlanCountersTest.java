@@ -252,14 +252,14 @@ class PlanCountersTest {
     @Test
     @DisplayName("an open CI wait shows elapsed against its expected duration")
     void openCiWaitElapsed() {
-        var record = CiWaitRecord.builder()
+        var ciWait = CiWaitRecord.builder()
                 .expectedDuration(Duration.ofSeconds(120))
                 .since(T0)
                 .lastObservedChange(T0)
                 .observedAt(T0)
                 .build();
-        var overdue = JobProgress.ciWait("finalize.ci-wait", record, T0.plusSeconds(130));
-        var within = JobProgress.ciWait("finalize.ci-wait", record, T0.plusSeconds(60));
+        var overdue = JobProgress.ciWait("finalize.ci-wait", ciWait, T0.plusSeconds(130));
+        var within = JobProgress.ciWait("finalize.ci-wait", ciWait, T0.plusSeconds(60));
 
         assertAll(
                 () -> assertEquals(130_000L, overdue.elapsedMs(), "the open CI wait carries its elapsed time"),

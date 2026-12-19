@@ -247,86 +247,114 @@ public final class ProcessEvents {
         instance.units().forEach(composed -> knownUnits.put(composed.unit(), composed.definition()));
         indexUnits(instance.unit(), List.of(), "", unitPaths, prefixes, knownUnits);
         var events = new ArrayList<Event>();
+        var historySeq = appendHistoryEvents(instance, history, cursor, prefixes, unitPaths, events);
+        var steps = appendStepEvents(status, cursor.steps(), events);
+        var currentPath = currentPath(status);
+        var currentActivity = appendActivityEvent(status, cursor, currentPath, events, now);
+        var emitted = appendTokenEvent(cursor, tokens, currentPath, events, now);
+        var next = new Cursor(historySeq, currentActivity, emitted.tokens(), emitted.at(), steps);
+        return new Batch(events, next);
+    }
+
+    private static long appendHistoryEvents(PlanInstance instance, List<PlanHistoryLine> history, Cursor cursor,
+            Map<List<String>, String> prefixes, Map<List<String>, WorkflowDefinition> unitPaths,
+            List<Event> events) {
         var lastStateByUnitPath = new LinkedHashMap<List<String>, String>();
         long historySeq = cursor.historySeq();
         var ordered = history.stream().sorted(Comparator.comparingLong(PlanHistoryLine::seq)).toList();
         for (var line : ordered) {
             var prefix = prefixes.getOrDefault(line.callPath(), "");
-            var unit = unitPaths.get(line.callPath());
+            var unit = unitPaths.getOrDefault(line.callPath(), instance.unit());
             if (line.event() == PlanHistoryLine.Event.ENTERED) {
                 lastStateByUnitPath.put(line.callPath(), line.node());
             }
             historySeq = Math.max(historySeq, line.seq());
-            if (line.seq() <= cursor.historySeq()) {
-                continue;
-            }
-            switch (line.event()) {
-                case ENTERED -> events.add(Event.builder()
-                        .name(Name.STATE_ENTERED)
-                        .nodeId(PlanProcessTree.nodeId(prefix, line.node()))
-                        .state(stateOnEnter(unit, line.node()).wireName())
-                        .at(line.at())
-                        .build());
-                case LEFT -> events.add(Event.builder()
-                        .name(Name.STATE_LEFT)
-                        .nodeId(PlanProcessTree.nodeId(prefix, line.node()))
-                        .state(stateOnLeft(unit, line.node()).wireName())
-                        .outcome(line.outcome())
-                        .reason(line.reason())
-                        .at(line.at())
-                        .build());
-                case CALLED -> {
-                    var callState = lastStateByUnitPath.get(line.callPath());
-                    events.add(Event.builder()
-                            .name(Name.SUB_WORKFLOW_CALLED)
-                            .nodeId(callState == null ? PlanProcessTree.nodeId(prefix, line.node())
-                                    : PlanProcessTree.nodeId(prefix, callState))
-                            .state(PlanProcessStates.State.RUNNING.wireName())
-                            .at(line.at())
-                            .build());
-                }
-                case RETURNED -> {
-                    var callState = lastStateByUnitPath.get(line.callPath());
-                    events.add(Event.builder()
-                            .name(Name.SUB_WORKFLOW_RETURNED)
-                            .nodeId(callState == null ? PlanProcessTree.nodeId(prefix, line.node())
-                                    : PlanProcessTree.nodeId(prefix, callState))
-                            .state(PlanProcessStates.State.DONE.wireName())
-                            .outcome(line.outcome())
-                            .at(line.at())
-                            .build());
-                }
-                case INSTANCE -> events.add(Event.builder()
-                        .name(Name.INSTANCE_CHANGED)
-                        .nodeId(line.node())
-                        .instanceVersion(line.instanceVersion())
-                        .at(line.at())
-                        .build());
+            if (line.seq() > cursor.historySeq()) {
+                events.add(historyEvent(line, prefix, unit, lastStateByUnitPath));
             }
         }
-        var currentPath = currentPath(status);
-        var steps = new LinkedHashMap<>(cursor.steps());
+        return historySeq;
+    }
+
+    private static Event historyEvent(PlanHistoryLine line, String prefix, WorkflowDefinition unit,
+            Map<List<String>, String> lastStateByUnitPath) {
+        return switch (line.event()) {
+            case ENTERED -> Event.builder()
+                    .name(Name.STATE_ENTERED)
+                    .nodeId(PlanProcessTree.nodeId(prefix, line.node()))
+                    .state(stateOnEnter(unit, line.node()).wireName())
+                    .at(line.at())
+                    .build();
+            case LEFT -> Event.builder()
+                    .name(Name.STATE_LEFT)
+                    .nodeId(PlanProcessTree.nodeId(prefix, line.node()))
+                    .state(stateOnLeft(unit, line.node()).wireName())
+                    .outcome(line.outcome())
+                    .reason(line.reason())
+                    .at(line.at())
+                    .build();
+            case CALLED -> Event.builder()
+                    .name(Name.SUB_WORKFLOW_CALLED)
+                    .nodeId(callNodeId(prefix, line, lastStateByUnitPath))
+                    .state(PlanProcessStates.State.RUNNING.wireName())
+                    .at(line.at())
+                    .build();
+            case RETURNED -> Event.builder()
+                    .name(Name.SUB_WORKFLOW_RETURNED)
+                    .nodeId(callNodeId(prefix, line, lastStateByUnitPath))
+                    .state(PlanProcessStates.State.DONE.wireName())
+                    .outcome(line.outcome())
+                    .at(line.at())
+                    .build();
+            case INSTANCE -> Event.builder()
+                    .name(Name.INSTANCE_CHANGED)
+                    .nodeId(line.node())
+                    .instanceVersion(line.instanceVersion())
+                    .at(line.at())
+                    .build();
+        };
+    }
+
+    private static String callNodeId(String prefix, PlanHistoryLine line,
+            Map<List<String>, String> lastStateByUnitPath) {
+        var callState = lastStateByUnitPath.get(line.callPath());
+        return callState == null ? PlanProcessTree.nodeId(prefix, line.node())
+                : PlanProcessTree.nodeId(prefix, callState);
+    }
+
+    private static Map<String, StepState> appendStepEvents(WorkflowStatus status, Map<String, StepState> base,
+            List<Event> events) {
+        var steps = new LinkedHashMap<>(base);
         for (var entry : status.steps().entrySet()) {
             var stepId = entry.getKey();
             var firings = entry.getValue().firings();
             var previous = steps.getOrDefault(stepId, new StepState(0, false));
-            if (previous.open() && previous.firings() > 0 && firings.size() >= previous.firings()) {
-                var closing = firings.get(previous.firings() - 1);
-                if (closing.outcome() != Firing.Outcome.RUNNING) {
-                    events.add(stepEvent(Name.STEP_CLOSED, stepId, previous.firings(), closing,
-                            status.updatedAt()));
-                }
-            }
-            for (var index = previous.firings(); index < firings.size(); index++) {
-                var firing = firings.get(index);
-                events.add(stepEvent(Name.STEP_OPENED, stepId, index + 1, firing, firing.firedAt()));
-                if (firing.outcome() != Firing.Outcome.RUNNING) {
-                    events.add(stepEvent(Name.STEP_CLOSED, stepId, index + 1, firing, status.updatedAt()));
-                }
-            }
+            appendStepEntry(stepId, previous, firings, status.updatedAt(), events);
             var open = !firings.isEmpty() && firings.getLast().outcome() == Firing.Outcome.RUNNING;
             steps.put(stepId, new StepState(firings.size(), open));
         }
+        return steps;
+    }
+
+    private static void appendStepEntry(String stepId, StepState previous, List<Firing> firings, Instant updatedAt,
+            List<Event> events) {
+        if (previous.open() && previous.firings() > 0 && firings.size() >= previous.firings()) {
+            var closing = firings.get(previous.firings() - 1);
+            if (closing.outcome() != Firing.Outcome.RUNNING) {
+                events.add(stepEvent(Name.STEP_CLOSED, stepId, previous.firings(), closing, updatedAt));
+            }
+        }
+        for (var index = previous.firings(); index < firings.size(); index++) {
+            var firing = firings.get(index);
+            events.add(stepEvent(Name.STEP_OPENED, stepId, index + 1, firing, firing.firedAt()));
+            if (firing.outcome() != Firing.Outcome.RUNNING) {
+                events.add(stepEvent(Name.STEP_CLOSED, stepId, index + 1, firing, updatedAt));
+            }
+        }
+    }
+
+    private static @Nullable String appendActivityEvent(WorkflowStatus status, Cursor cursor, List<String> currentPath,
+            List<Event> events, Instant now) {
         var currentActivity = status.activity().map(WorkflowStatus.Activity::wireName).orElse(null);
         if (!Objects.equals(cursor.activity(), currentActivity)) {
             events.add(Event.builder()
@@ -338,6 +366,11 @@ public final class ProcessEvents {
                     .at(now)
                     .build());
         }
+        return currentActivity;
+    }
+
+    private static TokenEmission appendTokenEvent(Cursor cursor, PlanTokens tokens, List<String> currentPath,
+            List<Event> events, Instant now) {
         var emittedTokens = cursor.tokens();
         var emittedAt = cursor.tokensEmittedAt();
         if (!Objects.equals(cursor.tokens(), tokens)
@@ -351,12 +384,14 @@ public final class ProcessEvents {
             emittedTokens = tokens;
             emittedAt = now;
         }
-        var next = new Cursor(historySeq, currentActivity, emittedTokens, emittedAt, steps);
-        return new Batch(events, next);
+        return new TokenEmission(emittedTokens, emittedAt);
     }
 
-    private static Event stepEvent(Name name, String stepId, int firing, Firing record, Instant at) {
-        var outcome = record.outcome().wireName();
+    private record TokenEmission(@Nullable PlanTokens tokens, @Nullable Instant at) {
+    }
+
+    private static Event stepEvent(Name name, String stepId, int firing, Firing firingRecord, Instant at) {
+        var outcome = firingRecord.outcome().wireName();
         return Event.builder()
                 .name(name)
                 .stepId(stepId)
@@ -387,7 +422,7 @@ public final class ProcessEvents {
     }
 
     private static PlanProcessStates.State stateOnEnter(WorkflowDefinition unit, String stateId) {
-        var state = unit == null ? null : unit.states().get(stateId);
+        var state = unit.states().get(stateId);
         if (state == null) {
             return PlanProcessStates.State.RUNNING;
         }
@@ -403,7 +438,7 @@ public final class ProcessEvents {
     }
 
     private static PlanProcessStates.State stateOnLeft(WorkflowDefinition unit, String stateId) {
-        var state = unit == null ? null : unit.states().get(stateId);
+        var state = unit.states().get(stateId);
         if (state != null && state.terminalOutcome() != null
                 && state.terminalOutcome().outcomeClass() == OutcomeClass.FAILURE) {
             return PlanProcessStates.State.FAILED;

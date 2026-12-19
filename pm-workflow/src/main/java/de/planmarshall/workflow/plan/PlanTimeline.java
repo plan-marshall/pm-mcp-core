@@ -148,83 +148,21 @@ public final class PlanTimeline {
         indexUnits(instance.unit(), List.of(), "", prefixes, units);
         var opened = new LinkedHashMap<String, Instant>();
         var lastStateByUnitPath = new LinkedHashMap<List<String>, String>();
-        var orderedHistory = history.stream().sorted(Comparator.comparingLong(PlanHistoryLine::seq)).toList();
-        for (var line : orderedHistory) {
-            var prefix = prefixes.getOrDefault(line.callPath(), "");
-            String target;
-            if (line.event() == PlanHistoryLine.Event.ENTERED) {
-                lastStateByUnitPath.put(line.callPath(), line.node());
-                target = line.node();
-            } else if (line.event() == PlanHistoryLine.Event.CALLED
-                    || line.event() == PlanHistoryLine.Event.RETURNED) {
-                target = lastStateByUnitPath.getOrDefault(line.callPath(), line.node());
-            } else {
-                target = line.node();
-            }
-            var nodeId = PlanProcessTree.nodeId(prefix, target);
-            var kind = "history." + line.event().wireName();
-            Long duration = null;
-            if (line.event() == PlanHistoryLine.Event.ENTERED) {
-                opened.put(nodeId, line.at());
-            } else if (line.event() == PlanHistoryLine.Event.LEFT) {
-                var start = opened.remove(nodeId);
-                if (start != null && !line.at().isBefore(start)) {
-                    duration = Duration.between(start, line.at()).toMillis();
-                }
-            }
-            drafts.add(new Draft(line.at(), 0, "%010d".formatted(line.seq()), kind, nodeId, null, null, null,
-                    null, line.outcome(), line.reason(), duration, null, null, null, line.phaseValue().orElse(null)));
-        }
-        for (var job : jobs) {
-            var at = job.endedAt() != null ? job.endedAt() : job.createdAt();
-            Long elapsed = null;
-            if (job.endedAt() != null) {
-                var start = job.spawnedAt() != null ? job.spawnedAt() : job.createdAt();
-                elapsed = Math.max(0L, Duration.between(start, job.endedAt()).toMillis());
-            }
-            var outcome = job.fate() != null ? job.fate().wireName() : job.status().wireName();
-            drafts.add(new Draft(at, 2, job.jobId().value(), "job", null, null, job.jobId().value(), null, null,
-                    outcome, null, elapsed, job.budgetSeconds(), null, null, job.kind().wireName()));
-        }
-        for (var task : queueTasks) {
-            var reOffers = task.spentReOffers();
-            for (var attempt : task.attempts()) {
-                var at = attempt.endedAt() != null ? attempt.endedAt() : attempt.offeredAt();
-                Long elapsed = attempt.endedAt() != null && !attempt.endedAt().isBefore(attempt.offeredAt())
-                        ? Duration.between(attempt.offeredAt(), attempt.endedAt()).toMillis() : null;
-                var outcome = attempt.end() != null ? attempt.end().wireName() : "open";
-                drafts.add(new Draft(at, 3, task.queueTaskId() + "#" + attempt.attempt(), "queue_attempt", null,
-                        null, attempt.jobId(), task.queueTaskId(), attempt.generationId(), outcome, null, elapsed,
-                        null, null, reOffers, "attempt=" + attempt.attempt()));
-            }
-        }
-        for (var row : waitRows) {
-            drafts.add(new Draft(row.startedAt(), 4, row.phase().wireName() + "#" + row.waitReason().wireName(),
-                    "wait", null, null, null, null, null, null, row.waitReason().wireName(), row.durationMs(), null,
-                    null, null, row.phase().wireName()));
-        }
+        history.stream().sorted(Comparator.comparingLong(PlanHistoryLine::seq))
+                .forEach(line -> drafts.add(historyDraft(line, prefixes, lastStateByUnitPath, opened)));
+        jobs.forEach(job -> drafts.add(jobDraft(job)));
+        queueTasks.forEach(task -> drafts.addAll(taskDrafts(task)));
+        waitRows.forEach(row -> drafts.add(waitDraft(row)));
         if (stepFirings != null) {
-            for (var firing : stepFirings.firings(instance.header().planId())) {
-                var taskId = firing.queueTaskIds().isEmpty() ? null : firing.queueTaskIds().getFirst();
-                drafts.add(new Draft(firing.firedAt(), 1, firing.stepId(), "step.firing", null, null,
-                        firing.jobId(), taskId, null, firing.outcome(), null, null, null, firing.stepId(), null,
-                        "loop_back_iteration=" + firing.loopBackIteration()));
-            }
+            drafts.addAll(firingDrafts(stepFirings, instance));
         }
         if (holdIntervals != null) {
-            for (var interval : holdIntervals.read(new HoldIntervals.ReadRequest(instance.header().planId()))) {
-                var prefix = "condition".equals(interval.kind()) ? "condition" : "hold";
-                drafts.add(new Draft(interval.openedAt(), 5, interval.id() + "#open", prefix + ".opened",
-                        interval.nodeId(), null, null, null, null, null, interval.reason(), null, null, null, null,
-                        interval.id()));
-                if (interval.closedAt() != null) {
-                    var duration = Duration.between(interval.openedAt(), interval.closedAt()).toMillis();
-                    drafts.add(new Draft(interval.closedAt(), 5, interval.id() + "#closed", prefix + ".closed",
-                            interval.nodeId(), null, null, null, null, null, interval.reason(), duration, null,
-                            null, null, interval.id()));
-                }
-            }
+            drafts.addAll(holdDrafts(holdIntervals, instance));
         }
+        return new PlanTimeline(numbered(drafts));
+    }
+
+    private static List<Entry> numbered(List<Draft> drafts) {
         drafts.sort(Comparator.comparing(Draft::at)
                 .thenComparingInt(Draft::source)
                 .thenComparing(Draft::tie));
@@ -249,7 +187,110 @@ public final class PlanTimeline {
                     .detail(draft.detail())
                     .build());
         }
-        return new PlanTimeline(entries);
+        return List.copyOf(entries);
+    }
+
+    private static Draft historyDraft(PlanHistoryLine line, Map<List<String>, String> prefixes,
+            Map<List<String>, String> lastStateByUnitPath, Map<String, Instant> opened) {
+        var prefix = prefixes.getOrDefault(line.callPath(), "");
+        var target = historyTarget(line, lastStateByUnitPath);
+        var nodeId = PlanProcessTree.nodeId(prefix, target);
+        var duration = historyDuration(line, nodeId, opened);
+        return new Draft(line.at(), 0, "%010d".formatted(line.seq()), "history." + line.event().wireName(), nodeId,
+                null, null, null, null, line.outcome(), line.reason(), duration, null, null, null,
+                line.phaseValue().orElse(null));
+    }
+
+    private static String historyTarget(PlanHistoryLine line, Map<List<String>, String> lastStateByUnitPath) {
+        if (line.event() == PlanHistoryLine.Event.ENTERED) {
+            lastStateByUnitPath.put(line.callPath(), line.node());
+            return line.node();
+        }
+        if (line.event() == PlanHistoryLine.Event.CALLED || line.event() == PlanHistoryLine.Event.RETURNED) {
+            return lastStateByUnitPath.getOrDefault(line.callPath(), line.node());
+        }
+        return line.node();
+    }
+
+    private static @Nullable Long historyDuration(PlanHistoryLine line, String nodeId, Map<String, Instant> opened) {
+        if (line.event() == PlanHistoryLine.Event.ENTERED) {
+            opened.put(nodeId, line.at());
+            return null;
+        }
+        if (line.event() != PlanHistoryLine.Event.LEFT) {
+            return null;
+        }
+        var start = opened.remove(nodeId);
+        return start != null && !line.at().isBefore(start) ? Duration.between(start, line.at()).toMillis() : null;
+    }
+
+    private static Draft jobDraft(JobRecord job) {
+        var at = job.endedAt() != null ? job.endedAt() : job.createdAt();
+        var outcome = job.fate() != null ? job.fate().wireName() : job.status().wireName();
+        return new Draft(at, 2, job.jobId().value(), "job", null, null, job.jobId().value(), null, null, outcome,
+                null, jobElapsed(job), job.budgetSeconds(), null, null, job.kind().wireName());
+    }
+
+    private static @Nullable Long jobElapsed(JobRecord job) {
+        if (job.endedAt() == null) {
+            return null;
+        }
+        var start = job.spawnedAt() != null ? job.spawnedAt() : job.createdAt();
+        return Math.max(0L, Duration.between(start, job.endedAt()).toMillis());
+    }
+
+    private static List<Draft> taskDrafts(QueueTaskRecord task) {
+        var drafts = new ArrayList<Draft>();
+        var reOffers = task.spentReOffers();
+        for (var attempt : task.attempts()) {
+            var at = attempt.endedAt() != null ? attempt.endedAt() : attempt.offeredAt();
+            var outcome = attempt.end() != null ? attempt.end().wireName() : "open";
+            drafts.add(new Draft(at, 3, task.queueTaskId() + "#" + attempt.attempt(), "queue_attempt", null, null,
+                    attempt.jobId(), task.queueTaskId(), attempt.generationId(), outcome, null,
+                    attemptElapsed(attempt), null, null, reOffers, "attempt=" + attempt.attempt()));
+        }
+        return List.copyOf(drafts);
+    }
+
+    private static @Nullable Long attemptElapsed(QueueTaskRecord.Attempt attempt) {
+        if (attempt.endedAt() == null || attempt.endedAt().isBefore(attempt.offeredAt())) {
+            return null;
+        }
+        return Duration.between(attempt.offeredAt(), attempt.endedAt()).toMillis();
+    }
+
+    private static Draft waitDraft(WaitRow row) {
+        return new Draft(row.startedAt(), 4, row.phase().wireName() + "#" + row.waitReason().wireName(), "wait",
+                null, null, null, null, null, null, row.waitReason().wireName(), row.durationMs(), null, null, null,
+                row.phase().wireName());
+    }
+
+    private static List<Draft> firingDrafts(StepFirings stepFirings, PlanInstance instance) {
+        var drafts = new ArrayList<Draft>();
+        for (var firing : stepFirings.firings(instance.header().planId())) {
+            var taskId = firing.queueTaskIds().isEmpty() ? null : firing.queueTaskIds().getFirst();
+            drafts.add(new Draft(firing.firedAt(), 1, firing.stepId(), "step.firing", null, null, firing.jobId(),
+                    taskId, null, firing.outcome(), null, null, null, firing.stepId(), null,
+                    "loop_back_iteration=" + firing.loopBackIteration()));
+        }
+        return List.copyOf(drafts);
+    }
+
+    private static List<Draft> holdDrafts(HoldIntervals holdIntervals, PlanInstance instance) {
+        var drafts = new ArrayList<Draft>();
+        for (var interval : holdIntervals.read(new HoldIntervals.ReadRequest(instance.header().planId()))) {
+            var prefix = "condition".equals(interval.kind()) ? "condition" : "hold";
+            drafts.add(new Draft(interval.openedAt(), 5, interval.id() + "#open", prefix + ".opened",
+                    interval.nodeId(), null, null, null, null, null, interval.reason(), null, null, null, null,
+                    interval.id()));
+            if (interval.closedAt() != null) {
+                var duration = Duration.between(interval.openedAt(), interval.closedAt()).toMillis();
+                drafts.add(new Draft(interval.closedAt(), 5, interval.id() + "#closed", prefix + ".closed",
+                        interval.nodeId(), null, null, null, null, null, interval.reason(), duration, null, null,
+                        null, interval.id()));
+            }
+        }
+        return List.copyOf(drafts);
     }
 
     private static void indexUnits(WorkflowDefinition unit, List<String> unitPath, String prefix,

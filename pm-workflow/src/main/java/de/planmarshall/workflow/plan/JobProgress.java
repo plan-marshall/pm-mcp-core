@@ -101,28 +101,28 @@ public final class JobProgress {
      * @param now    the instant of the read
      * @return the progress
      */
-    public static Job of(JobRecord record, Instant now) {
-        Objects.requireNonNull(record, "record");
+    public static Job of(JobRecord job, Instant now) {
+        Objects.requireNonNull(job, "job");
         Objects.requireNonNull(now, "now");
-        var start = record.spawnedAt() != null ? record.spawnedAt() : record.createdAt();
-        var finished = record.endedAt() != null;
-        var end = finished ? record.endedAt() : now;
+        var start = job.spawnedAt() != null ? job.spawnedAt() : job.createdAt();
+        var finished = job.endedAt() != null;
+        var end = finished ? job.endedAt() : now;
         var elapsed = end.isBefore(start) ? 0L : Duration.between(start, end).toMillis();
-        var budgetMs = Math.multiplyExact(record.budgetSeconds(), 1_000L);
-        var state = switch (record.status()) {
+        var budgetMs = Math.multiplyExact(job.budgetSeconds(), 1_000L);
+        var state = switch (job.status()) {
             case QUEUED -> "queued";
             case RUNNING -> "running";
             case ENDED -> "ended";
             case REFUSED -> "refused";
         };
         return Job.builder()
-                .jobId(record.jobId().value())
-                .status(record.status())
+                .jobId(job.jobId().value())
+                .status(job.status())
                 .state(state)
                 .startedAt(start)
-                .endedAt(record.endedAt())
+                .endedAt(job.endedAt())
                 .elapsedMs(elapsed)
-                .budgetSeconds(record.budgetSeconds())
+                .budgetSeconds(job.budgetSeconds())
                 .budgetMs(budgetMs)
                 .remainingMs(budgetMs - elapsed)
                 .finished(finished)
@@ -137,16 +137,16 @@ public final class JobProgress {
      * @param now     the instant of the read
      * @return the progress
      */
-    public static CiWait ciWait(String stateId, CiWaitRecord record, Instant now) {
+    public static CiWait ciWait(String stateId, CiWaitRecord waitRecord, Instant now) {
         Objects.requireNonNull(stateId, "stateId");
-        Objects.requireNonNull(record, "record");
+        Objects.requireNonNull(waitRecord, "waitRecord");
         Objects.requireNonNull(now, "now");
-        var elapsed = now.isBefore(record.since()) ? 0L : Duration.between(record.since(), now).toMillis();
-        var expected = record.expectedDuration().toMillis();
+        var elapsed = now.isBefore(waitRecord.since()) ? 0L : Duration.between(waitRecord.since(), now).toMillis();
+        var expected = waitRecord.expectedDuration().toMillis();
         return CiWait.builder()
                 .stateId(stateId)
-                .since(record.since())
-                .expectedDuration(record.expectedDuration())
+                .since(waitRecord.since())
+                .expectedDuration(waitRecord.expectedDuration())
                 .elapsedMs(elapsed)
                 .expectedMs(expected)
                 .overdue(elapsed > expected)

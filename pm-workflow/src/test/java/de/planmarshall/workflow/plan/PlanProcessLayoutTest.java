@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -97,6 +98,24 @@ class PlanProcessLayoutTest {
                 () -> assertTrue(skipped.notTaken(), "a branch the plan did not take is marked not taken"),
                 () -> assertEquals(0, skipped.runCount(), "a branch not taken has no traversal"),
                 () -> assertFalse(skipped.back(), "a skipped forward branch is not a loop"));
+    }
+
+    @Test
+    @DisplayName("an unknown or non-call node id is refused and blank selects the plan unit")
+    void unknownAndBlankNodeIds() {
+        var instance = start();
+
+        var unknown = assertThrows(IllegalArgumentException.class,
+                () -> PlanProcessLayout.of(instance, List.of(), "missing"), "an unknown node is refused");
+        var nonCall = assertThrows(IllegalArgumentException.class,
+                () -> PlanProcessLayout.of(instance, List.of(), "init.ready"), "a non-call node is refused");
+        var blank = PlanProcessLayout.of(instance, List.of(), " ");
+
+        assertAll(
+                () -> assertTrue(unknown.getMessage().contains("missing"), "the refusal names the node"),
+                () -> assertTrue(nonCall.getMessage().contains("init.ready"), "the refusal names the state"),
+                () -> assertEquals("plan", blank.unit(), "a blank node selects the plan unit"),
+                () -> assertTrue(blank.nodeId() == null, "a blank node carries no node id"));
     }
 
     @Test

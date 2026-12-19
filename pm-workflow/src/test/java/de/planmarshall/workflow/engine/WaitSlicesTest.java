@@ -268,6 +268,27 @@ class WaitSlicesTest {
     }
 
     @Test
+    @DisplayName("the hand-over append writes one review-bot row and skips a zero slice")
+    void appendWritesOneRowAndSkipsZeroSlice() {
+        var waits = waits(SleepSpans.NONE);
+        var slice = new de.planmarshall.core.store.PauseSlices.WaitSlice(WaitReason.REVIEW_BOT_WINDOW, true, 1_500L, T0);
+
+        commit(transaction -> waits.append(transaction, MetricsRow.Phase.PHASE_6_FINALIZE, slice));
+        withoutCommit(transaction -> waits.append(transaction, MetricsRow.Phase.PHASE_6_FINALIZE,
+                new de.planmarshall.core.store.PauseSlices.WaitSlice(WaitReason.BUILD, false, 0L, T0)));
+
+        var rows = store.snapshot().waitRows();
+        assertAll(
+                () -> assertEquals(1, rows.size(), "one non-zero hand-over row is appended"),
+                () -> assertEquals(WaitReason.REVIEW_BOT_WINDOW, rows.getFirst().waitReason(),
+                        "the hand-over row carries its reason"),
+                () -> assertEquals(MetricsRow.Phase.PHASE_6_FINALIZE, rows.getFirst().phase(),
+                        "the hand-over row carries its phase"),
+                () -> assertEquals(1_500L, rows.getFirst().durationMs(), "the row carries its slice duration"),
+                () -> assertTrue(rows.getFirst().deliberate(), "the review-bot slice is deliberate"));
+    }
+
+    @Test
     @DisplayName("a wait still open appends none and a crash before commit leaves no row")
     void openWaitAndUncommittedLeaveNoRow() {
         var fixtures = new EngineFixtures();

@@ -35,6 +35,9 @@ import de.planmarshall.core.store.WaitRow;
  */
 public final class WaitSlices {
 
+    private static final String PHASE = "phase";
+    private static final String TRANSACTION = "transaction";
+
     private final MetricsStore store;
     private final SleepSpans sleepSpans;
 
@@ -57,7 +60,7 @@ public final class WaitSlices {
      */
     public OpenWait open(WaitReason reason, MetricsRow.Phase phase, Instant startedAt) {
         Objects.requireNonNull(reason, "reason");
-        Objects.requireNonNull(phase, "phase");
+        Objects.requireNonNull(phase, PHASE);
         Objects.requireNonNull(startedAt, "startedAt");
         return new OpenWait(reason, phase, startedAt);
     }
@@ -74,9 +77,9 @@ public final class WaitSlices {
      */
     public List<WaitRow> close(ScopeTransaction transaction, WaitReason reason, MetricsRow.Phase phase,
             Instant startedAt, Instant endedAt) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, TRANSACTION);
         Objects.requireNonNull(reason, "reason");
-        Objects.requireNonNull(phase, "phase");
+        Objects.requireNonNull(phase, PHASE);
         Objects.requireNonNull(startedAt, "startedAt");
         Objects.requireNonNull(endedAt, "endedAt");
         var end = endedAt.isBefore(startedAt) ? startedAt : endedAt;
@@ -110,8 +113,8 @@ public final class WaitSlices {
      * @return the appended row; empty when the slice's duration is zero
      */
     public List<WaitRow> append(ScopeTransaction transaction, MetricsRow.Phase phase, PauseSlices.WaitSlice slice) {
-        Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(phase, "phase");
+        Objects.requireNonNull(transaction, TRANSACTION);
+        Objects.requireNonNull(phase, PHASE);
         Objects.requireNonNull(slice, "slice");
         if (slice.durationMs() == 0L) {
             return List.of();
@@ -173,7 +176,7 @@ public final class WaitSlices {
          * @return the appended rows, or empty when the span is shorter than one millisecond
          */
         public List<WaitRow> close(ScopeTransaction transaction, Instant endedAt) {
-            Objects.requireNonNull(transaction, "transaction");
+            Objects.requireNonNull(transaction, TRANSACTION);
             Objects.requireNonNull(endedAt, "endedAt");
             if (!open) {
                 throw new IllegalStateException(
