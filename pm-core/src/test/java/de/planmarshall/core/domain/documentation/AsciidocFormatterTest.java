@@ -520,7 +520,7 @@ class AsciidocFormatterTest {
         @ValueSource(strings = {"2+|wide |last", "2*|wide |last"})
         @DisplayName("advances the column position by the cell span")
         void cellSpanAdvancesColumnPosition(String firstRow) {
-            var source = "[cols=\"a,1,1\"]\n|===\n" + firstRow + "\n|next\nparagraph\n* item\n|===\n";
+            var source = "[cols=\"a,a,1\"]\n|===\n" + firstRow + "\n|next\nparagraph\n* item\n|===\n";
             var result = AsciidocFormatter.format(source, "cell-span.adoc");
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
@@ -564,7 +564,9 @@ class AsciidocFormatterTest {
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
             assertAll("The repeated cell",
-                    () -> assertEquals(1, blanks.size(), "The next row's second column is AsciiDoc"),
+                    () -> assertEquals(2, blanks.size(), "The mixed repeat warns and the next row gets its blank"),
+                    () -> assertEquals(3, blanks.getFirst().line(), "The warning names the mixed repeated cell line"),
+                    () -> assertEquals(6, blanks.getLast().line(), "The inserted blank names the list item line"),
                     () -> assertTrue(result.text().contains("paragraph\n\n* item"),
                             "The blank line is inserted in the AsciiDoc column"));
         }
@@ -595,15 +597,36 @@ class AsciidocFormatterTest {
         }
 
         @Test
-        @DisplayName("uses the last copy style for a mixed-style repeated cell")
-        void mixedStyleRepeatedCellKeepsLastCopyStyle() {
-            var source = "[cols=\"a,d\"]\n|===\n2*|start\nparagraph\n* item\n|===\n";
-            var result = AsciidocFormatter.format(source, "mixed-repeat.adoc");
+        @DisplayName("reports mixed-style repeated cells for manual correction")
+        void mixedStyleRepeatedCellIsReported() {
+            var defaultFirst = "[cols=\"d,a\"]\n|===\n2*|start\nparagraph\n* item\n|===\n";
+            var asciiDocFirst = "[cols=\"a,d\"]\n|===\n2*|start\nparagraph\n* item\n|===\n";
+            var defaultFirstResult = AsciidocFormatter.format(defaultFirst, "mixed-d-a.adoc");
+            var asciiDocFirstResult = AsciidocFormatter.format(asciiDocFirst, "mixed-a-d.adoc");
+            var defaultFirstFindings = findingsWithRule(defaultFirstResult.findings(), "format.blank-line");
+            var asciiDocFirstFindings = findingsWithRule(asciiDocFirstResult.findings(), "format.blank-line");
 
-            assertAll("The mixed-style repeated cell",
-                    () -> assertEquals(source, result.text(), "The last copy's default style governs"),
+            assertAll("The mixed-style repeated cells",
+                    () -> assertEquals(2, defaultFirstFindings.size(), "The d,a cell warns and inserts the blank line"),
+                    () -> assertEquals(3, defaultFirstFindings.getFirst().line(), "The warning names the repeated cell"),
+                    () -> assertTrue(defaultFirstResult.text().contains("paragraph\n\n* item"),
+                            "The d,a last copy governs the blank line"),
+                    () -> assertEquals(1, asciiDocFirstFindings.size(), "The a,d cell warns without inserting a blank"),
+                    () -> assertEquals(asciiDocFirst, asciiDocFirstResult.text(), "The a,d text stays unchanged"));
+        }
+
+        @Test
+        @DisplayName("discards a partial cell style when layout degrades")
+        void degradedLayoutDiscardsPartialCellStyle() {
+            var source = "[cols=\"d,d,d,a\"]\n|===\n" + "|x\n".repeat(49_996)
+                    + ".2+|span\n|x\n|x\n2*|start\nparagraph\n* item\n|===\n";
+
+            var result = AsciidocFormatter.format(source, "degraded-style.adoc");
+
+            assertAll("The degraded layout",
+                    () -> assertEquals(source, result.text(), "The partial AsciiDoc result is discarded"),
                     () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
-                            "No blank line is inserted for the mixed-style copy"));
+                            "No blank line is inserted after degradation"));
         }
 
         @Test

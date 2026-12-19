@@ -108,9 +108,10 @@ The hardening decisions of PLAN-AR-16 and PLAN-AR-17 are:
   cell receives no blank line (a blank line splits one `<p class="tableblock">` into two in Asciidoctor 2.0.26),
   while an AsciiDoc (`a`) cell receives the blank line its blocks need. The effective cell style comes from the
   cell's explicit specifier, else from the `cols` attribute's column style, and a row with several cells keeps the
-  last active cell's style for continuation lines; a repeated cell (`N*|`) keeps the last copy's style when its
-  copies differ, and a per-scan work budget bounds adversarial span, repeat and rowspan layouts by degrading the
-  remaining cells to default style (PLAN-AR-21). The formatter's
+  last active cell's style for continuation lines; a repeated cell (`N*|`) whose copies differ in style reports a
+  `format.blank-line` warning for manual correction and keeps the last copy's style, and a per-scan work budget
+  bounds adversarial span, repeat and rowspan layouts by degrading the remaining cells to default style, discarding
+  any partial cell-style result of that scan (PLAN-AR-21). The formatter's
   `isParagraph` treats a line of `+` as no paragraph, and a table cell line (including a cell specifier before the
   closing `|===`), a description-list term line (`Term::`) and
   a block-macro or conditional line (`image::x.png[]`, `include::p.adoc[]`, `ifdef::x[]`) are no paragraph; the block

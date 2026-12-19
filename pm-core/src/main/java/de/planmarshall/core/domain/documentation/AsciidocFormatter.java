@@ -199,6 +199,10 @@ public final class AsciidocFormatter {
             var currentText = current.text();
             expanded.add(current);
             var toggled = blocks.toggled(currentText);
+            if (blocks.takeTableCellStyleConflict()) {
+                findings.add(new DocumentFinding(file, current.line(), Severity.WARNING, RULE_BLANK_LINE,
+                        "a repeated cell mixes default and AsciiDoc styles; add blank lines manually"));
+            }
             var eligible = !toggled && !blocks.inside();
             var continuation = false;
             if (eligible) {

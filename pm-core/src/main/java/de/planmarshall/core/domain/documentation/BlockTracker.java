@@ -274,6 +274,7 @@ final class BlockTracker {
     private String pendingTableSeparator = "";
     private char pendingTableFormat = FORMAT_NONE;
     private List<ColumnStyle> pendingTableColumns = List.of();
+    private boolean tableCellStyleConflict;
 
     /** One table separator with its KMP failure table, so every line is scanned once. */
     private record Separator(String value, int[] failure) {
@@ -383,6 +384,16 @@ final class BlockTracker {
     /** @return whether the innermost table cell's content is AsciiDoc ({@code a} style) */
     boolean asciiDocTableCell() {
         return insideTable() && Boolean.TRUE.equals(tableCellAsciiDoc.peek());
+    }
+
+    /**
+     * @return whether the last scanned table line held a repeated cell whose copies have different styles; resets the
+     *         marker
+     */
+    boolean takeTableCellStyleConflict() {
+        var conflict = tableCellStyleConflict;
+        tableCellStyleConflict = false;
+        return conflict;
     }
 
     /**
@@ -622,8 +633,20 @@ final class BlockTracker {
                 }
                 var spec = cellSpec(stripped.substring(tokenStart, separatorIndex));
                 var asciiDoc = false;
+                var firstCopyAsciiDoc = false;
+                var mixedStyles = false;
                 for (int copy = 0; copy < spec.repeat() && !layout.degraded(); copy++) {
                     asciiDoc = layout.asciiDocCell(spec);
+                    if (copy == 0) {
+                        firstCopyAsciiDoc = asciiDoc;
+                    } else if (asciiDoc != firstCopyAsciiDoc) {
+                        mixedStyles = true;
+                    }
+                }
+                if (layout.degraded()) {
+                    asciiDoc = false;
+                } else if (mixedStyles) {
+                    tableCellStyleConflict = true;
                 }
                 tableCellAsciiDoc.pop();
                 tableCellAsciiDoc.push(asciiDoc);

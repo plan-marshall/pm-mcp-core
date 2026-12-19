@@ -165,8 +165,10 @@ finding with `<rule>` in `format.<rule>`, and a CRLF or lone CR file carries one
 the first line; the `check` form returns the findings without writing and without returning formatted text. A clean
 file is returned unchanged, including block titles, compound blocks, wrapped list items, attached paragraphs after a
 list continuation, a multi-line table cell before the closing delimiter and the rows of a comma-, colon-, CSV- or
-DSV-delimited table; a default table cell gets no blank line, an AsciiDoc (`a`) cell does, and a literal, listing or
-passthrough block keeps its trailing whitespace verbatim. Table metadata survives a blank line and an attribute entry
+DSV-delimited table; a default table cell gets no blank line, an AsciiDoc (`a`) cell does, a repeated cell whose
+copies mix both styles reports a `format.blank-line` warning for manual correction and keeps the last copy's style,
+and a literal, listing or passthrough block keeps its trailing whitespace verbatim. Table metadata survives a blank
+line and an attribute entry
 and is cleared by a real paragraph; a repeated attribute key takes the last value; a `,===` or `:===` table is a CSV
 or DSV table without a `format=` attribute. The link checker and the
 formatter share one block tracker whose delimiter starts in column 0, whose indented run of four or more `-`, `.`,
