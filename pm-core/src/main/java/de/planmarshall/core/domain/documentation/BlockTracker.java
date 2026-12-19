@@ -626,34 +626,44 @@ final class BlockTracker {
         var separatorIndex = separator.indexOf(stripped, start);
         while (separatorIndex >= 0) {
             if (!isEscaped(stripped, separatorIndex)) {
-                var tokenStart = separatorIndex;
-                while (tokenStart > 0 && !Character.isWhitespace(stripped.charAt(tokenStart - 1))
-                        && stripped.charAt(tokenStart - 1) != separator.value().charAt(0)) {
-                    tokenStart--;
-                }
+                var tokenStart = cellTokenStart(stripped, separatorIndex, separator);
                 var spec = cellSpec(stripped.substring(tokenStart, separatorIndex));
-                var asciiDoc = false;
-                var firstCopyAsciiDoc = false;
-                var mixedStyles = false;
-                for (int copy = 0; copy < spec.repeat() && !layout.degraded(); copy++) {
-                    asciiDoc = layout.asciiDocCell(spec);
-                    if (copy == 0) {
-                        firstCopyAsciiDoc = asciiDoc;
-                    } else if (asciiDoc != firstCopyAsciiDoc) {
-                        mixedStyles = true;
-                    }
-                }
-                if (layout.degraded()) {
-                    asciiDoc = false;
-                } else if (mixedStyles) {
-                    tableCellStyleConflict = true;
-                }
                 tableCellAsciiDoc.pop();
-                tableCellAsciiDoc.push(asciiDoc);
+                tableCellAsciiDoc.push(applyCellStyle(layout, spec));
             }
             start = separatorIndex + separator.value().length();
             separatorIndex = separator.indexOf(stripped, start);
         }
+    }
+
+    private static int cellTokenStart(String stripped, int separatorIndex, Separator separator) {
+        var tokenStart = separatorIndex;
+        while (tokenStart > 0 && !Character.isWhitespace(stripped.charAt(tokenStart - 1))
+                && stripped.charAt(tokenStart - 1) != separator.value().charAt(0)) {
+            tokenStart--;
+        }
+        return tokenStart;
+    }
+
+    private boolean applyCellStyle(TableLayout layout, CellSpec spec) {
+        var asciiDoc = false;
+        var firstCopyAsciiDoc = false;
+        var mixedStyles = false;
+        for (int copy = 0; copy < spec.repeat() && !layout.degraded(); copy++) {
+            asciiDoc = layout.asciiDocCell(spec);
+            if (copy == 0) {
+                firstCopyAsciiDoc = asciiDoc;
+            } else if (asciiDoc != firstCopyAsciiDoc) {
+                mixedStyles = true;
+            }
+        }
+        if (layout.degraded()) {
+            return false;
+        }
+        if (mixedStyles) {
+            tableCellStyleConflict = true;
+        }
+        return asciiDoc;
     }
 
     private static boolean isEscaped(String text, int index) {
