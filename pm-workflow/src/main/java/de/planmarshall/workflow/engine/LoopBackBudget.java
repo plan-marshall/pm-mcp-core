@@ -101,7 +101,10 @@ public final class LoopBackBudget {
                 this(used, budget, EXHAUSTED);
             }
 
-            /** @throws NullPointerException if the outcome is {@code null} */
+            /**
+             * @throws NullPointerException     if the outcome is {@code null}
+             * @throws IllegalArgumentException if the outcome is neither {@code exhausted} nor {@code returned}
+             */
             public Exhausted {
                 Objects.requireNonNull(outcome, "outcome");
                 if (!EXHAUSTED.equals(outcome) && !RETURNED.equals(outcome)) {

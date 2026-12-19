@@ -149,15 +149,10 @@ public final class LaneRouter {
      * @param sources       the kinds of the plan's sources; empty for a recipe's plan without sources
      * @param recipeKey     the recipe key of a recipe's plan, which counts as a pre-specified source; {@code null}
      *                      for every other plan
-     * @param texts         the request text pieces: the original input of {@code request.md} without its title line,
-     *                      and the stored text of every source
-     * @param compatibility the effective compatibility
-     * @param sources       the kinds of the plan's sources; empty for a recipe's plan without sources
-     * @param recipeKey     the recipe key of a recipe's plan, which counts as a pre-specified source; {@code null}
-     *                      for every other plan
      * @param texts         the request text pieces the caller supplies in the specification's form: the original
      *                      input of {@code request.md} with its title line already excluded, and the stored text of
      *                      every source; the router scans exactly the pieces it receives
+     * @param compatibility the effective compatibility
      * @param minimumLane   the team's minimum lane
      * @since 0.1
      */

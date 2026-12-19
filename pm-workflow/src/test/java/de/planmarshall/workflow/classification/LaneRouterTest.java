@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -113,7 +114,9 @@ class LaneRouterTest {
         @Test
         @DisplayName("S1 source does not fire for a recipe's plan and the recipe still counts as pre-specified")
         void s1SourceDoesNotFireForRecipe() {
-            var input = Input.builder().sources(List.of()).recipeKey("sample-recipe").texts(List.of(freeText()))
+            var input = Input.builder().sources(List.of())
+                    .recipeKey(Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT))
+                    .texts(List.of(freeText()))
                     .compatibility(Compatibility.SMART_AND_ASK).minimumLane(Lane.LIGHT).build();
 
             var route = LaneRouter.route(input).orElseThrow();
@@ -186,7 +189,8 @@ class LaneRouterTest {
         @Test
         @DisplayName("A heading inside an ingested document never shortens the read text")
         void headingDoesNotShortenTheReadText() {
-            var document = "# Overview\n\n## Details\n\nSee " + PATH_REFERENCE + "\n";
+            var document = "# " + Generators.letterStrings(3, 12).next() + "\n\n## "
+                    + Generators.letterStrings(3, 12).next() + "\n\nSee " + PATH_REFERENCE + "\n";
             var input = Input.builder().sources(List.of(SourceKind.DOCUMENTS)).recipeKey(null)
                     .texts(List.of(freeText(), document)).compatibility(Compatibility.SMART_AND_ASK)
                     .minimumLane(Lane.LIGHT).build();
