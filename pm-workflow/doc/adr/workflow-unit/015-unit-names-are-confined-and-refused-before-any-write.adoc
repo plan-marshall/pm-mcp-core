@@ -40,7 +40,7 @@ created, file written or file removed. `place` and `remove` write/delete only th
 
 == Consequences
 
-The placing and removing routes of the assembly map the two refusal codes to their API errors and never need their own
+The placing and removing routes of the assembly map the refusal codes to their API errors and never need their own
 name checks. `UnitNamesTest` covers malformed names, over-long names, built-in recipe keys, non-designable workflow
 names, symlinked directories and files leaving the roots, the dotted-id to hyphenated-file mapping, and the designable
 workflow and recipe controls at both levels.
