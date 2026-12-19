@@ -19,7 +19,7 @@ import de.planmarshall.core.service.LockManager;
 
 /**
  * The writer and reader of the epic landing state {@code epic-landing-state.json} of the per-project machine store
- * (Model Work § Epic Landing, item 8): what the epic landing remembers across a restart, written in the transaction
+ * (Model Work § Epic Landing): what the epic landing remembers across a restart, written in the transaction
  * that stamps the landing outcome.
  * <p>
  * A write is one short transaction on the project-wide epics-worktree lock, replacing the document by atomic

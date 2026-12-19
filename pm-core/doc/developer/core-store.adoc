@@ -2662,15 +2662,17 @@ bytes.
 
 `EpicLedgerResolver` (`de.planmarshall.core.store`) is the one epic ledger resolution seam inside the shared epic
 worktree (Filesystem Layout § Shared Epic Worktree). It implements `EpicLedgerResolverPort` over the worktree root:
-`ledgerDirectory(epicId)` answers and creates `.marshall/epics/<epic_id>/` inside the worktree (creating the parent
-the header store does not create, so the first write of a new epic lands there), `archivedDirectory(epicId, at)` answers
-`.marshall/archived-epics/<epic_id>-<YY-MM-DD>/` with the UTC date suffix, `existingArchivedDirectory(epicId)` finds an
-archived directory by the `epic_id` of its header and never by the suffix, and `activeRoot()` and `archivedRoot()` are
-the two roots `EpicLinkage` and `EpicEnumeration` read. `confine(relativePath)` confines every path to the worktree
-through `PathConfinement`; an absolute path, a `..` segment and a symbolic link that leads out are refused with an
-`IllegalArgumentException`, so the resolver never answers a path of the primary checkout.
+`ledgerDirectory(epicId)` resolves `.marshall/epics/<epic_id>/` inside the worktree without creating anything, and
+`ensureLedgerDirectory(epicId)` creates it and its parents (the parent the header store does not create, so the first
+write of a new epic lands there); `archivedDirectory(epicId, at)` resolves
+`.marshall/archived-epics/<epic_id>-<YYYY-MM-DD>/` with the UTC date suffix, `existingArchivedDirectory(epicId)` finds an
+archived directory by the `epic_id` of its confined header and never by the suffix, and `activeRoot()` and
+`archivedRoot()` are the two roots `EpicLinkage` and `EpicEnumeration` read. `confine(relativePath)` confines every path
+to the worktree through `PathConfinement`; an absolute path, a `..` segment and a symbolic link that leads out are
+refused with an `IllegalArgumentException`, so the resolver never answers a path of the primary checkout.
 `EpicLedgerResolver.acquireGitLocks(transaction, base, projectId, epicId)` acquires the epic lock and then the
-project-wide epics-worktree lock for a git operation on the worktree.
+project-wide epics-worktree lock for a git operation on the worktree. `ledgerDirectory` is side-effect free so the
+archive's absent-directory check and its post-move retry keep working.
 
 `LedgerPaths` is the one rule of a ledger path: below `.marshall/epics/`, and below `.marshall/archived-epics/` only
 while the epic archives. The landing's diff refusal and the epic staging set of `StagingSets` both call it. Tests:

@@ -48,7 +48,7 @@ Every repository checkout of an enrolled project contains a `.marshall/` directo
 │   │       └── resume_anchor.md         # Human- and model-readable epic checkpoint summary
 │   │
 │   ├── archived-epics/                  # Archived epics (git-tracked, moved in the shared epic worktree)
-│   │   └── <epic_id>-<YY-MM-DD>/        # Same per-concern layout; epic.json keeps epic_id
+│   │   └── <epic_id>-<YYYY-MM-DD>/        # Same per-concern layout; epic.json keeps epic_id
 │   │
 │   └── local/                           # Git-ignored technical data only, never state
 │       ├── worktrees/                   # Worktree root (git checkouts, recreated from branches)

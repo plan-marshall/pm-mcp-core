@@ -12,7 +12,7 @@ Accepted
 == Context
 
 After an epic landing merges, the epic branch is resynced with the new default branch while the shared epic worktree
-stays in place (Model Work § Epic Landing, item 7). Ledger writes committed after the landing snapshot stay on the
+stays in place (Model Work § Epic Landing). Ledger writes committed after the landing snapshot stay on the
 branch. A reset of the epic branch to the default branch, a rebase and a recreation of the branch could each discard
 those post-snapshot writes. The server never moves the primary checkout: when the primary checkout has the default
 branch checked out and is behind the merged landing, the operator is told to run `git pull`.

@@ -96,27 +96,32 @@ class EpicLedgerResolverTest {
     }
 
     @Test
-    @DisplayName("the ledger directory and both roots lie inside the shared epic worktree")
+    @DisplayName("the ledger directory lies inside the shared epic worktree and only ensure creates it")
     void ledgerDirectoryInsideWorktree() throws Exception {
         var root = worktree.toRealPath();
+        var expected = root.resolve(".marshall/epics").resolve(epicId);
 
-        var ledger = resolver.ledgerDirectory(epicId);
+        var resolved = resolver.ledgerDirectory(epicId);
+        var createdByResolve = Files.exists(resolved);
+        var ledger = resolver.ensureLedgerDirectory(epicId);
 
         assertAll("the ledger directory",
-                () -> assertEquals(root.resolve(".marshall/epics").resolve(epicId), ledger,
-                        "the ledger directory lies under the worktree"),
-                () -> assertTrue(Files.isDirectory(ledger), "the ledger directory is created"),
+                () -> assertEquals(expected, resolved, "the ledger directory lies under the worktree"),
+                () -> assertFalse(createdByResolve, "resolving the ledger directory creates nothing"),
+                () -> assertEquals(expected, ledger, "ensure answers the same ledger directory"),
+                () -> assertTrue(Files.isDirectory(ledger), "ensure creates the ledger directory"),
                 () -> assertEquals(root.resolve(".marshall/epics"), resolver.activeRoot(),
                         "the active root is the worktree epics root"),
                 () -> assertEquals(root.resolve(".marshall/archived-epics"), resolver.archivedRoot(),
                         "the archived root is the worktree archived root"),
-                () -> assertNotEquals(ledger, primary.toRealPath().resolve(".marshall/epics").resolve(epicId), "the primary checkout ledger path is never answered"));
+                () -> assertNotEquals(ledger, primary.toRealPath().resolve(".marshall/epics").resolve(epicId),
+                        "the primary checkout ledger path is never answered"));
     }
 
     @Test
     @DisplayName("the first header of a new epic is created through the resolver with its directory inside the worktree")
     void firstHeaderCreatedInsideWorktree() throws Exception {
-        var ledger = resolver.ledgerDirectory(epicId);
+        var ledger = resolver.ensureLedgerDirectory(epicId);
 
         new EpicHeaderStore(ledger, epicLock, locks).create(header(epicId, now));
 
@@ -155,6 +160,21 @@ class EpicLedgerResolverTest {
                 () -> assertEquals(Optional.of(target), found, "the header identifies the archived directory"),
                 () -> assertTrue(resolver.existingArchivedDirectory(absent).isEmpty(),
                         "an epic without an archived header is absent"));
+    }
+
+    @Test
+    @DisplayName("an archived header that links out of the worktree is not read")
+    void archivedHeaderSymlinkOutsideWorktreeRefused() throws Exception {
+        var outsideHeader = primary.resolve("epic.json");
+        Files.write(outsideHeader, EpicHeaderCodec.write(header(epicId, now)));
+        var archivedRoot = resolver.archivedRoot();
+        var target = archivedRoot.resolve("escape-2026-12-19");
+        Files.createDirectories(target);
+        Files.createSymbolicLink(target.resolve(EpicHeaderStore.FILE_NAME), outsideHeader);
+
+        var found = resolver.existingArchivedDirectory(epicId);
+
+        assertTrue(found.isEmpty(), "a link out of the worktree identifies no epic");
     }
 
     @Test

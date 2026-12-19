@@ -162,7 +162,7 @@ class ConfigFileKindPinTest {
                 n("an epic intent is a type plus codec, not a versioned file kind",
                         "9a8553a1c7fac5e0fe11434ce9d5fefafdfe4afa41bd225668d668642a71d0c4"));
         pins.put("de/planmarshall/core/store/epic-landing-state.schema.json",
-                p("083083845734cfef013fedc6a011142e20177ee16d195ad4b7ff8aadfa10eab4"));
+                p("f18dfdb6aa943bf1236dea2797f1d009a323fc2f2ca4f6392eb43ed3848c67ee"));
         pins.put("de/planmarshall/core/store/epic.schema.json",
                 p("d68284fd0e31b650b0b099111835457bdc7ed7937294c17e980e060830d14313"));
         pins.put("de/planmarshall/core/store/explorer.schema.json",

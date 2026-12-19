@@ -103,7 +103,16 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectStoreTest.java[P
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_project_store[Scope Stores Developer Guide § The Per-Project Machine Store],
 link:../pm-core/doc/adr/core-store/038-per-project-machine-store-with-its-identity-record.adoc[ADR core-store/038]
 
-Implementation (of the shared epic worktree of the worktree bullet: the one shared epic worktree at `.marshall/local/worktrees/_epics/` on the fixed branch `pm-mcp/epics`, created once off `origin/<default branch>`, reused and recreated from its branch after `.marshall/local/` was deleted, never removed by an ordinary operation and recognised by plan-worktree enumeration and orphan sweeps as not a plan worktree; the stranded-change guard reading the primary checkout through the uncommitted and unpushed ports and refusing `ledger_changes_stranded` naming the paths; the one epic ledger resolver confining every path to the worktree, creating the ledger directory inside it and answering the two roots, never answering the primary checkout; the ledger path rule shared with the epic staging set; and the epics-worktree lock taken after the epic lock): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/EpicWorktree.java[EpicWorktree],
+Implementation (of the shared epic worktree of the worktree bullet: the one shared epic worktree at
+`.marshall/local/worktrees/_epics/` on the fixed branch `pm-mcp/epics`, created once off `origin/<default branch>`,
+reused on that branch and recreated from its branch after `.marshall/local/` was deleted, never removed by an ordinary
+operation, with `ProjectResolver` recognising `_epics` as `ProjectResolution.EPICS_WORKTREE` and the assembly's
+enumeration/orphan-sweep exclusion and first-write guard call owed to the assembly; the stranded-change guard reading
+the primary checkout through the uncommitted and unpushed ports and refusing `ledger_changes_stranded` naming the
+paths; the one epic ledger resolver confining every path to the worktree, resolving without creating and
+`ensureLedgerDirectory` creating the ledger directory inside it and answering the two roots, never answering the
+primary checkout; the ledger path rule shared with the epic staging set; and the epics-worktree lock taken after the
+epic lock): link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/EpicWorktree.java[EpicWorktree],
 link:../pm-core/src/main/java/de/planmarshall/core/store/EpicLedgerResolver.java[EpicLedgerResolver],
 link:../pm-core/src/main/java/de/planmarshall/core/store/LedgerPaths.java[LedgerPaths],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicWorktreeUncommittedPort.java[EpicWorktreeUncommittedPort],

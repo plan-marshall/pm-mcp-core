@@ -26,7 +26,7 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What the epic branch holds that the default branch lacks (Model Work § Epic Landing, items 1, 2 and 4): the
+ * What the epic branch holds that the default branch lacks (Model Work § Epic Landing): the
  * commits, the changed paths grouped by the epic they touch, the queue rows changed and the landings and inbox records
  * added. It is derived from the branch observation the epic landing port hands in.
  * <p>
@@ -34,6 +34,10 @@ import org.jspecify.annotations.Nullable;
  * while the snapshot is non-empty and the last landing did not fail on the same head. The predicate
  * {@link #ledgerUnlandedPredicate(EpicLandingSnapshot, LandingAttempt)} is the value the assembly hands to
  * {@code EpicNextWork} for the outcome {@code ledger_unlanded}.
+ * <p>
+ * A path under {@code .marshall/epics/} is grouped under its epic-id directory segment; a path under
+ * {@code .marshall/archived-epics/} is grouped under its dated archive directory name, because this pure value carries
+ * paths only and never reads an archived header for identity.
  * <p>
  * {@link #strayPaths(boolean)} names every changed path that is not a ledger path ({@link LedgerPaths}), so the landing
  * composition refuses the landing and names the path.

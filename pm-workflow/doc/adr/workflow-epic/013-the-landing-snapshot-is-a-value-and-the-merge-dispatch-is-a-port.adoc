@@ -13,7 +13,7 @@ Accepted
 
 The epic landing covers every pending ledger change of the shared epic worktree in one pull request, never one per
 epic, reuses the open pull request of the epic branch and composes its title and body from what the branch holds
-(Model Work § Epic Landing, items 1, 3, 4 and 5). `PLAN-CL-55`'s `merge.dispatch` has not landed, so the choice
+(Model Work § Epic Landing). `PLAN-CL-55`'s `merge.dispatch` has not landed, so the choice
 between `ci.merge` and `ci.enqueue` cannot be called as a type here; and `ci.checks` carries no requiredness, so the
 required CI checks the landing is gated by must enter as an input. The per-file diff of `GitOperations` is the
 adapter of the changed-path observation.

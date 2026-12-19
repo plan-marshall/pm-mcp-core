@@ -12,8 +12,8 @@ Accepted
 == Context
 
 `epic.landing` stamps a landing `landed` only from the provider's observed pull-request state (`merged`, with the merge
-commit on the base branch), never from a merge command's return value or exit code (Model Work § Epic Landing, item
-6; State Catalogue § `epic.landing`). The four observed outcomes `merged`, `ejected`, `closed` and `timed_out` map to
+commit on the base branch), never from a merge command's return value or exit code (Model Work § Epic Landing;
+State Catalogue § `epic.landing`). The four observed outcomes `merged`, `ejected`, `closed` and `timed_out` map to
 the exits `succeeded` or `failed`; `timed_out` is a no-verdict outcome of the stall-bounded queue wait. The short
 landings of `PLAN-CL-82` need the same stamping rule, so the type is shared in a package of its own.
 

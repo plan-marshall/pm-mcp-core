@@ -12,7 +12,7 @@ Accepted
 == Context
 
 The epic landing covers every pending ledger change whatever epic made it, so one landing serves the whole project
-(Model Work § Epic Landing, item 1). What a landing must remember across a restart — the head it last tried, its
+(Model Work § Epic Landing). What a landing must remember across a restart — the head it last tried, its
 outcome and cause, and the open pull request of the epic branch — has no git-tracked home: it is runtime state, not
 ledger content, and a failed landing must leave the ledger's worktree and branch exactly as they were. A failed
 landing blocks the same head until a new head is pushed or the operator's `retry` is recorded, and the

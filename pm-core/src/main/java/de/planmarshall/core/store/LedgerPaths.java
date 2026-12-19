@@ -13,7 +13,7 @@ import java.util.Objects;
 import lombok.experimental.UtilityClass;
 
 /**
- * The one rule of a ledger path (Filesystem Layout § Shared Epic Worktree; Model Work § Epic Landing, item 3): a
+ * The one rule of a ledger path (Filesystem Layout § Shared Epic Worktree; Model Work § Epic Landing): a
  * repository-relative path belongs to the epic ledger while it lies below {@code .marshall/epics/}, and one below
  * {@code .marshall/archived-epics/} belongs to it only while the epic archives. The landing's diff refusal and the
  * epic staging set of {@code StagingSets} both call this rule, so the two cannot drift apart.

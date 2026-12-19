@@ -38,7 +38,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.store.EpicLandingState.OpenPullRequest;
 
 /**
- * Reads and writes the epic landing state {@code epic-landing-state.json} (Model Work § Epic Landing, item 8).
+ * Reads and writes the epic landing state {@code epic-landing-state.json} (Model Work § Epic Landing).
  * <p>
  * The reader checks the format version first through {@link StrictJson#read} and then reads the record strictly:
  * the members {@code format_version}, {@code head}, {@code outcome}, {@code cause}, {@code open_pull_request},

@@ -187,6 +187,26 @@ class EpicWorktreeTest {
         }
 
         @Test
+        @DisplayName("a live worktree on another branch is refused without changing it")
+        void wrongBranchRefused() throws Exception {
+            var worktree = worktree(untouchedUncommitted(), untouchedUnpushed());
+            var created = worktree.ensure();
+            try (var jgit = Git.open(created.path().toFile())) {
+                jgit.checkout().setName("other-branch").setCreateBranch(true).call();
+            }
+
+            var refusal = assertThrows(IllegalStateException.class, worktree::ensure,
+                    "an existing worktree on another branch is refused");
+
+            assertAll("the branch refusal",
+                    () -> assertTrue(refusal.getMessage().contains(EPIC_BRANCH),
+                            "the refusal names the fixed epic branch"),
+                    () -> assertTrue(Files.isDirectory(created.path()), "the live worktree stays in place"),
+                    () -> assertEquals("other-branch", git.open(created.path()).value().branch(),
+                            "the worktree branch is not changed"));
+        }
+
+        @Test
         @DisplayName("recreates the worktree from its branch when .marshall/local/ was deleted")
         void deletedWorktreeRecreated() throws Exception {
             var worktree = worktree(untouchedUncommitted(), untouchedUnpushed());

@@ -23,11 +23,13 @@ the epic lock (Filesystem Layout § Shared Epic Worktree; Model Work § Epic Led
 
 `EpicLedgerResolver` in `pm-core` (`core.store`) implements `EpicLedgerResolverPort` over one shared epic worktree
 root. It maps the root, an epic id and a root kind to the active ledger directory `.marshall/epics/<epic_id>/` or the
-archived directory `.marshall/archived-epics/<epic_id>-<YY-MM-DD>/` (the UTC date suffix) and answers the two roots
+archived directory `.marshall/archived-epics/<epic_id>-<YYYY-MM-DD>/` (the UTC date suffix) and answers the two roots
 that `EpicLinkage` and `EpicEnumeration` read. Every relative path is confined through `PathConfinement` to the
 worktree root; an absolute path, a path with a `..` segment and a symbolic link that leads out of the worktree are
 refused with an `IllegalArgumentException`, so the resolver never answers a path of the primary checkout.
-`ledgerDirectory` creates the ledger directory and its parents inside the worktree when absent.
+`ledgerDirectory` resolves the active directory without writing; `ensureLedgerDirectory` creates the ledger directory
+and its parents inside the worktree when absent, keeping the archive's absent-directory checks and post-move retry
+intact.
 `EpicLedgerResolver.acquireGitLocks` acquires the epic lock and then `LockKey.epicsWorktree` in one transaction.
 
 `LedgerPaths` is the one rule of a ledger path: a path below `.marshall/epics/`, and one below
@@ -49,7 +51,7 @@ refused with an `IllegalArgumentException`, so the resolver never answers a path
 
 * The first write of a new epic lands in the shared epic worktree and never in the primary checkout's
   `.marshall/epics/`; `EpicLedgerWriteLocationTest` writes through header, queue, inbox, register and landing stores
-  and pins the location against the pre-switch layout.
+  and pins the location against the pre-switch layout. `EpicLedgerResolver.ledgerDirectory` stays side-effect free.
 * `LedgerPaths` and `StagingSets` cannot drift apart; `StagingSetsTest` compares them on the path table.
 * A path that leaves the worktree is a refusal, never a value; the resolver confines every answer.
 * The primary checkout is still the operator's checkout: the resolver never writes there, and the server never moves

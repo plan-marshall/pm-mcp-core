@@ -112,12 +112,32 @@ class EpicLandingStateSchemaParityTest {
                 () -> assertEquals(EpicLandingState.BRANCH_MAX_LENGTH,
                         SchemaParity.bound(SchemaParity.object(openProperties.get("branch")), "maxLength"),
                         "the branch bound is the record's"),
+                () -> assertEquals(Integer.MAX_VALUE,
+                        SchemaParity.bound(SchemaParity.object(openProperties.get("number")), "maximum"),
+                        "the pull request number maximum is the int range"),
                 () -> assertEquals(Pattern.compile(EpicLandingState.HEAD_PATTERN).pattern(),
                         String.valueOf(SchemaParity.member(schema, "head").get("pattern")),
                         "the head pattern is the record's"),
                 () -> assertEquals(String.valueOf(SchemaParity.member(schema, "head").get("pattern")),
                         String.valueOf(SchemaParity.object(openProperties.get("head")).get("pattern")),
                         "the open pull-request head pattern is the head's"));
+    }
+
+    @Test
+    @DisplayName("the pull request number accepts int max and refuses one past it in both schema and codec")
+    void pullRequestNumberBounds() {
+        var maximum = new String(EpicLandingStateCodec.write(new EpicLandingState(
+                EpicLandingState.FORMAT_VERSION, HEAD, Outcome.FAILED, "timed_out",
+                new OpenPullRequest(Integer.MAX_VALUE, HEAD, "pm-mcp/epics"), false, AT)), UTF_8);
+        var validator = validator();
+
+        assertAll("the pull request number bounds",
+                () -> assertEquals(List.of(), SchemaValidation.validate(validator, maximum),
+                        "the schema accepts the max pull request number"),
+                () -> assertEquals(Integer.MAX_VALUE, EpicLandingStateCodec.read(FILE, maximum.getBytes(UTF_8))
+                        .openPullRequest().number(), "the codec reads the max pull request number"),
+                () -> assertBothRefuse(maximum.replace("\"number\":" + Integer.MAX_VALUE,
+                        "\"number\":2147483648")));
     }
 
     @Test

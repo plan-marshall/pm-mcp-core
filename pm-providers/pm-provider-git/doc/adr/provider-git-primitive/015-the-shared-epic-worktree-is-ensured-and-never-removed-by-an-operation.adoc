@@ -22,19 +22,20 @@ sweeps must recognise `_epics` as not an orphaned plan worktree.
 == Decision
 
 `EpicWorktree` (in `de.planmarshall.provider.git.primitive`) ensures the worktree: it lists the worktrees, reuses an
-existing live worktree on the fixed branch, clears a prunable administration entry of a directory that is already
-gone, checks the branch out again from its branch when `.marshall/local/` was deleted, and otherwise creates the branch
-off `origin/<default branch>`. It never removes a live worktree; `ensure()` answers whether the worktree was created
-or reused. The key `_epics` lies outside the plan-id grammar and `ProjectResolver` recognises it as
-`ProjectResolution.EPICS_WORKTREE`, so plan-worktree enumeration and orphan sweeps never take it for an orphaned plan
-worktree.
+existing live worktree on the fixed branch, refuses a live worktree on another branch or detached without changing it,
+clears a prunable administration entry of a directory that is already gone, checks the branch out again from its branch
+when `.marshall/local/` was deleted, and otherwise creates the branch off `origin/<default branch>`. It never removes a
+live worktree; `ensure()` answers whether the worktree was created or reused. The key `_epics` lies outside the plan-id
+grammar and `ProjectResolver` recognises it as `ProjectResolution.EPICS_WORKTREE`; the assembly's plan-worktree
+enumeration and orphan sweeps must exclude it, which is owed to the assembly.
 
 The stranded-change guard reads the primary checkout through the two ports declared in `pm-core`: the uncommitted
 status `EpicWorktreeUncommittedPort` and the unpushed log `EpicWorktreeUnpushedPort`. When either reports a path under
 `.marshall/epics/**`, the guard refuses with `ledger_changes_stranded` naming the sorted paths; a clean primary
-checkout is permitted. The adapters read `GitOperations.status` and the path-limited `GitOperations.logRange` against
-`refs/remotes/origin/<default branch>`. `adopt` and `teardown` and their operator routes are owed outside to
-`plan-marshall-mcp`.
+checkout is permitted. The adapters read `GitOperations.status` and the path-limited `GitOperations.logRange` of
+HEAD against `refs/remotes/origin/<default branch>`, the cutover base the shared branch is created from. The guard is
+available as a verdict; the assembly must call it before routing the first ledger write (owed outside), as are
+`adopt`, `teardown` and their operator routes to `plan-marshall-mcp`.
 
 == Alternatives Considered
 
@@ -49,12 +50,13 @@ checkout is permitted. The adapters read `GitOperations.status` and the path-lim
 
 == Consequences
 
-* The first ledger write is refused `ledger_changes_stranded` naming its paths while the primary checkout holds an
-  uncommitted or unpushed change under `.marshall/epics/**`; `EpicWorktreeTest` pins the creation, reuse, recreation,
-  both refusals, the clean control and the two adapters.
-* Plan-worktree enumeration and orphan sweeps recognise `_epics` and never treat it as an orphaned plan worktree
-  (`ProjectResolver`).
-* The operator verbs `pm-operator epic-worktree adopt` and `teardown` and their routes are owed outside.
+* The guard returns `ledger_changes_stranded` naming the primary checkout's paths; the assembly must call
+  `guardStrandedChanges()` before routing the first ledger write (owed outside). `EpicWorktreeTest` pins the creation,
+  reuse, wrong-branch refusal, recreation, both refusals, the clean control and the two adapters.
+* `ProjectResolver` recognises `_epics` as `ProjectResolution.EPICS_WORKTREE`; the assembly's plan-worktree
+  enumeration and orphan sweeps must exclude it (owed outside).
+* The operator verbs `pm-operator epic-worktree adopt` and `teardown`, their routes and the guard's call before the
+  first routed write are owed outside to `plan-marshall-mcp`.
 
 == Source
 

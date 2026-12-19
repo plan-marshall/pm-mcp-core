@@ -18,7 +18,7 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The post-merge resync of the epic branch (Model Work § Epic Landing, item 7): after the landing merged, fetch and
+ * The post-merge resync of the epic branch (Model Work § Epic Landing): after the landing merged, fetch and
  * make a merge commit of the new default branch into the epic branch inside the shared epic worktree, keeping the
  * worktree and every post-snapshot ledger write. A reset of the branch, a rebase and a creation of the branch are
  * refused by construction; the operation set carries only the fetch and the merge.

@@ -69,7 +69,7 @@ class EpicLedgerWriteLocationTest {
         locks = new RecordingLockManager();
         epicLock = LockKey.epic(temp.resolve("base"), projectId, epicId);
         auditSink = AuditSinkDoubles.capturing(newCapture(CaptureType.ALL));
-        ledger = new EpicLedgerResolver(worktree).ledgerDirectory(epicId);
+        ledger = new EpicLedgerResolver(worktree).ensureLedgerDirectory(epicId);
     }
 
     private static EpicHeader header(String epicId, Instant at) {

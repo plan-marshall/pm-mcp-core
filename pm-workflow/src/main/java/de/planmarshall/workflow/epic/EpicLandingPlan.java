@@ -19,19 +19,21 @@ import de.planmarshall.core.spi.EpicLandingPort;
 import de.planmarshall.core.spi.EpicLandingPort.Dispatch;
 import de.planmarshall.core.spi.EpicLandingPort.DispatchRequest;
 import de.planmarshall.core.spi.EpicLandingPort.OpenPullRequest;
+import de.planmarshall.workflow.plan.PlanFacts;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The composition of one epic landing (Model Work § Epic Landing, items 1 to 6): one landing covers every pending
+ * The composition of one epic landing (Model Work § Epic Landing): one landing covers every pending
  * ledger change whatever epic made it, never a per-epic pull request; a repeated landing reuses the open pull request
  * of the epic branch and opens no duplicate; the title and the body are composed from the {@link EpicLandingSnapshot},
  * never from plan artifacts; the gate is the required CI checks only (no plan pre-merge barrier and no review bot);
  * the landing follows the project's landing in force ({@code landing.pull-request} and {@code landing.files} compose
- * one pull request, {@code landing.main} pushes the branch's commits onto the base branch); and the dispatch to
- * {@code ci.merge} or {@code ci.enqueue} bound to the snapshot's head is called through {@link EpicLandingPort}, never
- * copied here.
+ * one pull request, {@code landing.main} composes a push of the branch's commits onto the base branch with no pull
+ * request and no merge dispatch, its base-branch completion observation owed to the assembly and never read from the
+ * push command's exit code); and the dispatch to {@code ci.merge} or {@code ci.enqueue} bound to the snapshot's head is
+ * called through {@link EpicLandingPort}, never copied here.
  * <p>
  * A snapshot with a path that is not a ledger path is refused naming the path ({@link Refused#NOT_A_LEDGER_PATH}); an
  * empty snapshot has nothing to land ({@link NothingToLand}).
@@ -194,7 +196,7 @@ public class EpicLandingPlan {
         }
         var variant = request.landingVariant();
         var mainPush = LANDING_MAIN.equals(variant);
-        if (!mainPush && !LANDING_PULL_REQUEST.equals(variant) && !LANDING_FILES.equals(variant)) {
+        if (!PlanFacts.Axis.LANDING.variants().contains(variant)) {
             return new Refused(Refused.UNKNOWN_LANDING_VARIANT, variant);
         }
         var epics = List.copyOf(snapshot.changedPathsByEpic().keySet());

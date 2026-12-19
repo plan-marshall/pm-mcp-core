@@ -18,7 +18,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.spi.EpicLandingPort.LandingAttempt;
 
 /**
- * The epic landing state record of the project's machine store (Model Work § Epic Landing, item 8): what a landing
+ * The epic landing state record of the project's machine store (Model Work § Epic Landing): what a landing
  * must remember across a restart — the head it last tried, its outcome and cause, and the open pull request of the
  * epic branch. It is written in the transaction that stamps the outcome and read by the landing snapshot's
  * {@code ledger_unlanded} predicate.

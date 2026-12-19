@@ -15,9 +15,9 @@ import java.util.SortedSet;
 /**
  * The read half of the stranded-change guard for unpushed epic-ledger commits (Filesystem Layout § Shared Epic
  * Worktree, *Stranded-Change Guard*): the paths under {@code .marshall/epics/**} that the commits of the primary
- * checkout's HEAD not pushed to its upstream touch. The adapter of the git contract's path-limited log and the guard of
- * the shared epic worktree consume this port; a failed read surfaces as a fault, so the guard fails closed rather than
- * reading a failure as clean.
+ * checkout's HEAD not reachable from its remote default-branch tracking ref touch. The adapter of the git contract's
+ * path-limited log and the guard of the shared epic worktree consume this port; a failed read surfaces as a fault, so
+ * the guard fails closed rather than reading a failure as clean.
  *
  * @since 0.1
  */
@@ -26,7 +26,8 @@ public interface EpicWorktreeUnpushedPort {
     /**
      * @param primaryCheckout the canonical root of the primary checkout
      * @return the repository-relative paths under {@code .marshall/epics/**} touched by the unpushed commits of the
-     *         primary checkout, sorted; empty when every epic-ledger commit is pushed
+     *         primary checkout, sorted; empty when every epic-ledger commit is reachable from the remote
+     *         default-branch tracking ref
      */
     SortedSet<String> unpushedPaths(Path primaryCheckout);
 }

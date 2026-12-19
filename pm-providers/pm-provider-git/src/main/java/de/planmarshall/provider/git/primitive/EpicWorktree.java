@@ -32,12 +32,14 @@ import de.planmarshall.provider.git.GitOperations.WorktreeAddInput;
  * The shared epic worktree of an enrolled project and the stranded-change guard that precedes the first ledger write
  * routed into it (Filesystem Layout § Shared Epic Worktree): one worktree below
  * {@code .marshall/local/worktrees/_epics/} on the fixed branch {@code pm-mcp/epics}, created off
- * {@code origin/<default branch>} on the first ensure, reused as it is afterwards and recreated from its branch when
- * {@code .marshall/local/} was deleted. No ordinary operation removes the worktree: the only administration removed
- * here belongs to a directory that is already gone (a prunable entry), so the branch can be checked out again; the live
- * worktree and its branch are never removed and {@code teardown} is the operator's act alone. The key {@code _epics}
- * lies outside the plan-id grammar, so no plan worktree can collide with it; {@code ProjectResolver} recognises it as
- * {@code ProjectResolution.EPICS_WORKTREE} and an orphan sweep never takes it for one.
+ * {@code origin/<default branch>} on the first ensure, reused on the fixed branch afterwards and recreated from its
+ * branch when {@code .marshall/local/} was deleted. A live worktree on another branch or detached is refused without
+ * changing it. No ordinary operation removes the worktree: the only administration removed here belongs to a directory
+ * that is already gone (a prunable entry), so the branch can be checked out again; the live worktree and its branch
+ * are never removed and {@code teardown} is the operator's act alone. The key {@code _epics} lies outside the plan-id
+ * grammar, so no plan worktree can collide with it; {@code ProjectResolver} recognises it as
+ * {@code ProjectResolution.EPICS_WORKTREE}, and the assembly's enumeration and orphan-sweep exclusion is owed to the
+ * assembly.
  * <p>
  * The guard reads the primary checkout through the two ports of {@code pm-core} — the uncommitted changes
  * ({@link EpicWorktreeUncommittedPort}) and the unpushed commits touching {@code .marshall/epics/**}
@@ -107,8 +109,8 @@ public final class EpicWorktree {
      * from its commits rather than from the default branch.
      *
      * @return whether the worktree was created or reused, with its path
-     * @throws IllegalStateException if the worktree list is unreadable, a stale entry cannot be cleared or the worktree
-     *                               cannot be added
+     * @throws IllegalStateException if the worktree list is unreadable, a live worktree is on another branch, a stale
+     *                               entry cannot be cleared or the worktree cannot be added
      */
     public EnsureOutcome ensure() {
         var path = worktreePath();
@@ -118,6 +120,10 @@ public final class EpicWorktree {
         }
         var existing = listed.value().stream().filter(worktree -> samePath(worktree.path(), path)).findFirst();
         if (existing.isPresent() && !existing.get().prunable() && Files.exists(path)) {
+            if (!BRANCH.equals(existing.get().branch())) {
+                throw new IllegalStateException("The shared epic worktree is not on " + BRANCH + ": "
+                        + existing.get().branch());
+            }
             return new EnsureOutcome(EnsureState.REUSED, path);
         }
         if (existing.isPresent()) {

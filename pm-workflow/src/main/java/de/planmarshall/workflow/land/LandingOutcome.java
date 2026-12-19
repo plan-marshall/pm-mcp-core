@@ -16,7 +16,7 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The stamped outcome of a landing (Model Work § Epic Landing, item 6; State Catalogue § {@code epic.landing}): a
+ * The stamped outcome of a landing (Model Work § Epic Landing; State Catalogue § {@code epic.landing}): a
  * landing is stamped {@code landed} only from the provider's observed pull-request state ({@code merged}, with the
  * merge commit on the base branch), never from a merge command's return value or exit code. The four observed
  * outcomes map to the exits of {@code epic.landing}: {@code merged} to {@code succeeded}, and {@code ejected},

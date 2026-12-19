@@ -29,14 +29,15 @@ import de.planmarshall.core.spi.EpicLedgerResolverPort;
  * The one resolver of the epic ledger resolution seam inside the shared epic worktree (Filesystem Layout § Shared
  * Epic Worktree, *Epic Ledger Resolution Seam*; Model Work § Epic Ledger). It maps the worktree root, an epic id and a
  * root kind to the active ledger directory {@code .marshall/epics/<epic_id>/} or the archived directory
- * {@code .marshall/archived-epics/<epic_id>-<YY-MM-DD>/}, and it answers the two roots that {@link EpicLinkage} and
+ * {@code .marshall/archived-epics/<epic_id>-<YYYY-MM-DD>/}, and it answers the two roots that {@link EpicLinkage} and
  * {@link EpicEnumeration} read.
  * <p>
  * Every path is confined to the worktree root through {@link PathConfinement}: a relative name with a parent segment,
  * an absolute name and a symbolic link that leads out of the worktree are refused with an
  * {@link IllegalArgumentException}; the resolver never answers a path of the primary checkout. {@link #ledgerDirectory}
- * creates the epic's ledger directory inside the worktree when it does not exist, because the header store creates no
- * parent, so the first write of a new epic lands there and never in the primary checkout.
+ * resolves the active ledger directory without touching the filesystem; {@link #ensureLedgerDirectory} creates it
+ * inside the worktree when it does not exist, so the first header of a new epic lands there and never in the primary
+ * checkout.
  * <p>
  * A git operation on the shared epic worktree runs under the project-wide epics-worktree lock taken after the epic
  * lock ({@link #acquireGitLocks}).
@@ -107,18 +108,29 @@ public record EpicLedgerResolver(Path worktreeRoot) implements EpicLedgerResolve
     }
 
     /**
-     * Resolves the active ledger directory of an epic, creating it and its parents inside the worktree when it does
-     * not exist.
+     * Resolves the active ledger directory of an epic inside the worktree without creating anything.
      *
      * @param epicId the epic
-     * @return the canonical ledger directory inside the worktree
+     * @return the confined ledger directory inside the worktree
      * @throws IllegalArgumentException if the epic id is not an identifier, or the directory leaves the worktree
-     * @throws UncheckedIOException     if the directory cannot be created
      */
     @Override
     public Path ledgerDirectory(String epicId) {
         var id = LockKey.identifier(epicId, EPIC_ID);
-        var directory = confine(LedgerPaths.ACTIVE_DIRECTORY + "/" + id);
+        return confine(LedgerPaths.ACTIVE_DIRECTORY + "/" + id);
+    }
+
+    /**
+     * Ensures the active ledger directory of an epic exists inside the worktree, creating it and its parents when
+     * absent (the header store creates no parent).
+     *
+     * @param epicId the epic
+     * @return the confined ledger directory inside the worktree
+     * @throws IllegalArgumentException if the epic id is not an identifier, or the directory leaves the worktree
+     * @throws UncheckedIOException     if the directory cannot be created
+     */
+    public Path ensureLedgerDirectory(String epicId) {
+        var directory = ledgerDirectory(epicId);
         try {
             Files.createDirectories(directory);
         } catch (IOException e) {
@@ -154,15 +166,18 @@ public record EpicLedgerResolver(Path worktreeRoot) implements EpicLedgerResolve
     @Override
     public Optional<Path> existingArchivedDirectory(String epicId) {
         var id = LockKey.identifier(epicId, EPIC_ID);
-        for (var directory : EpicLinkage.directories(archivedRoot())) {
-            var headerFile = directory.resolve(EpicHeaderStore.FILE_NAME);
+        var archivedRootPath = archivedRoot();
+        for (var directory : EpicLinkage.directories(archivedRootPath)) {
             try {
+                var relative = LedgerPaths.ARCHIVED_DIRECTORY + "/" + directory.getFileName() + "/"
+                        + EpicHeaderStore.FILE_NAME;
+                var headerFile = confine(relative);
                 var content = StoreSnapshot.read(headerFile).content();
                 if (content.isPresent() && EpicHeaderCodec.read(headerFile, content.get()).epicId().equals(id)) {
                     return Optional.of(directory);
                 }
             } catch (StoreRefusal | IllegalArgumentException | UncheckedIOException _) {
-                // An unreadable or foreign header names no epic; the other archived directories stay readable.
+                // An unreadable, foreign or escaping header names no epic; the other archived directories stay readable.
             }
         }
         return Optional.empty();
