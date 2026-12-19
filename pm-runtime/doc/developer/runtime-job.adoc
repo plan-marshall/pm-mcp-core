@@ -329,7 +329,7 @@ A step after the fate never throws: a runtime fault it cannot report as a value 
 The fate step also writes a worker's terminal block (`WorkerTermination.terminal`): the end reason comes from the fate and the worker's own connection — a worker that never connected failed to start unless its role class is `zero_tool`, which gets no connection and is judged by its fate alone, a succeeded job served its task, a timed-out job reached its budget, a killed job drained, a cancelled job was withdrawn and every other fate is the exit loss — and the state, the record's `ended_at`, the reason, the start-failure flag and the cleared lease reach the value in one construction. The block is derived from the worker state the record carries under the fate transaction's lock, so a state the transport wrote after the runner read its record survives the fate write. The record is final once settled, so `JobRecordStore.writeWorker` is never asked to change it and the supervisor's end path reads the block instead of writing it (link:../adr/runtime-worker/017-the-settlement-writes-the-terminal-worker-block.adoc[ADR 017]). A block the codec cannot read is left as it is — the fate is what must be durable — and the reader reports it as `PM_RUNTIME-151` and completes the end without it.
 The fence of a worker's generation is no step of the settlement: it follows in the supervisor's end path (`WorkerEnding.exited`), once the supervision pass reads the settled record (link:runtime-worker.adoc#_ending_fencing_and_drain[Worker Supervision § Ending, Fencing and Drain]). The runner revokes the worker's job token itself once the settlement has recorded the fate (`SubprocessJobRunner.settle`), and the end path revokes it once more.
 A package that brings one of the seam's stores passes its step in a `Map<Name, SettlementStep>` to `JobSettlement.of(store, lockManager, replacements)`; a name the map does not carry keeps the default step, and a replacement filed under another name than its own is refused. The runner passes the map its builder receives (`settlementSteps`) to every settlement of its own jobs, so a later package replaces a seam without changing the settlement or the runner.
-A failed fate stops every later step, so a released slot never precedes the recorded fate; after the fate is recorded, `SLOT_RELEASE` and `JOB_PRIVATE_DIRECTORY` run even when an earlier step (`WORKER_QUEUE_TASK`, `METRICS_ROW`, `CHANGE_LEDGER_ROW`, `TIMING_OBSERVATION`) returned `Failed` or threw, and the report names every failed step.
+A failed fate stops every later step, so a released slot never precedes the recorded fate; after the fate is recorded, `SLOT_RELEASE` and `JOB_PRIVATE_DIRECTORY` run even when an earlier step (`WORKER_QUEUE_TASK`, `METRICS_ROW`, `CHANGE_LEDGER_ROW`, `TIMING_OBSERVATION`) returned `Failed` or threw, and the report names every failed step. The report also names every skipped step (`Report.skippedSteps()`): a failed earlier step withholds the gate evidence, because `CHANGE_LEDGER_ROW` does not run when `WORKER_QUEUE_TASK` or `METRICS_ROW` failed before it — the evidence chain of the job is incomplete without the earlier record — and the skipped step is reported instead of disappearing silently.
 The runner settles its own jobs without a slot; the slot of a job is named by the caller of `JobSettlement`, such as the recovery of `runtime.start`.
 For the runner's own jobs, a settlement that stops is logged at ERROR as `PM_RUNTIME-207` (`JOB_SETTLEMENT_STEP_FAILED`); a recorded fate at INFO as `PM_RUNTIME-31` (`JOB_SETTLED`), a job that counts as running as `PM_RUNTIME-30` (`JOB_STARTED`).
 A settlement the recovery runs logs neither `PM_RUNTIME-31` nor `PM_RUNTIME-207`; one that stops fails the recovery step, logged as `PM_RUNTIME-204`.
@@ -388,7 +388,9 @@ escalation of the key (`BuildTimingsStore.escalate`, with the run's budget and t
 |===
 
 The fixed-budget row is decided before the `timed_out` row: a timed-out `project_script` or probe never escalates. A
-warm worker's durations are fed one after the other, each in its own transaction of the store.
+warm worker's durations are fed one after the other, each in its own transaction of the store. The spec premise of
+PLAN-AR-11 D5(b) was false: `BuildTimingsStoreTest` already tested `clearEscalation` at the base
+(`BuildTimingsStoreTest.java:134,146`), so only the documentation changed here and no duplicate test was added.
 
 A run that is not fed is never fed with a guessed figure: a duration the step cannot measure, and one below the one
 second the store records, are ignored with their reason. A finished run the step ignores still clears the key's one-shot
@@ -720,14 +722,35 @@ _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-1[PM-EXEC-1], link:{req}/06
 `ChangeLedgerRowStep` is the `CHANGE_LEDGER_ROW` settlement step. It is registered through the replacement seam of
 `JobSettlement.of(store, lockManager, replacements)` by the assembly, which supplies its `GateInputs` adapter over the
 job's parsed build, footprint modules, ignored side-state paths, coverage records, changed lines and baseline proof.
+The step has no production caller in this repository: the `GateInputs` adapter (parsed build, footprint, coverage
+records and their mtime, changed lines, the ignored-path listing, base diagnostics, `baseCommit`), the registration of
+the step, the failure-gathering wiring, the `changed_lines` capture at job start and the port implementations are owed
+outside and carried as rows of `doc/plans/owed-outside.adoc`; the git worktree and status ports belong to the provider
+plan PLAN-PV-01, the CI base-result read to PLAN-PV-04, and the assembly wiring to `plan-marshall-mcp`.
+The gate kind's `module-tests` literal is read from `CanonicalBuildVerb.MODULE_TESTS.wire()`, and a test-count summary
+diagnostic is recognised through the shared `TestCountSummaries` contract across Maven, Gradle and npm summaries, never
+by a Maven-only prefix.
+The step reads the ledger rows inside the same lock transaction that appends its result (`ChangeLedger.read(lock)`),
+so two concurrent settlements for the same gate, tree and head stamp once; a refused ledger line is reported (an
+`Outcome.Failed` naming the line, with every non-succeeded fate still recording its build row after duplicate
+suppression and a succeeded gate failing closed) instead of being read as a partial view. A failure outside the named
+store exception types (an `InternalFaultException`, a lock manager fault) is reported and still records the failed
+`build` row of a red run; an adapter lookup failure before gate inputs are obtained has no gate identity and records no
+row, and the recovery append applies when gate inputs are obtained and the append succeeds.
 The step applies the examined-population check (`FootprintLabels`/`PopulationCheck`), the side-state filter, the
 uncovered-changes join with the report-staleness flag derived from the coverage report's modification time against the
-job's start, and `BaselineVerdictEngine`; it persists the gate facts through `JobRecordStore.writeGateFacts` and stamps
+job's start, and `BaselineVerdictEngine`; it counts the diagnostics whose path lies outside the worktree root into
+`gate_facts.diagnostic_paths_outside_root`, and derives the side-state module directories from the footprint's
+`ModuleInput.modulePath`, the discovered repository-relative directory for every build family (a Gradle module's
+`modulePath` is its directory, its coordinate is the label source). It persists the gate facts through
+`JobRecordStore.writeGateFacts` and stamps
 exactly one row: a passing whole-tree gate with `COMPLETE` gate coverage stamps its fresh `build` row once (never
-twice), an all-baseline red writes its `baseline_red` row for the same `worktree_sha` and completes done with
-`assurance_verdict: degraded`, and a red not provably baseline-only records its plan-caused remainder and stamps a
-failed `build` row for the same `worktree_sha` and gate, never a `baseline_red` row; a later passing run stamps its
-fresh row over it. `UNKNOWN` or `PARTIAL` gate coverage cannot stamp a fresh row. Measured failing tests that no
+twice), an all-baseline red whose verdict has an error-severity, non-summary baseline diagnostic or a baseline-debt
+finding writes its `baseline_red` row for the same `worktree_sha` and completes done with `assurance_verdict: degraded`,
+and a red not provably baseline-only records its plan-caused remainder and stamps a failed `build` row for the same
+`worktree_sha` and gate, never a `baseline_red` row; a warnings-only baseline leaves the red a plan-caused failed `build`
+row. A fail-closed debt-only red records `proof_source: baseline_debt_only`, never a base proof it did not obtain. A later passing run stamps its fresh row over it, and a repeated settlement for the same `baseline_red` row or the
+same module-scoped red row is reported as already present and writes nothing. `UNKNOWN` or `PARTIAL` gate coverage cannot stamp a fresh row. Measured failing tests that no
 baseline-proven test diagnostic covers withhold baseline attribution and record the failed build row. A
 `module-tests` gate needs
 measured test evidence beside the population: a lint-only log with a measured population but no measured test count is

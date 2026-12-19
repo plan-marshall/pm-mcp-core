@@ -25,28 +25,32 @@ import org.jspecify.annotations.Nullable;
  * The server-derived gate coverage facts of a gate result (Job Runtime § Gate Honesty Verification, item 2), typed from
  * the {@code gate_facts} object of {@code job-record.schema.json}.
  * <p>
- * The record carries all nine members the schema declares. Six are produced here — {@link #gateCoverage()},
+ * The record carries all ten members the schema declares. Six are produced here — {@link #gateCoverage()},
  * {@link #degraded()}, {@link #emptyScope()}, {@link #structuralLimits()}, {@link #uncovered()} and
  * {@link #parityPopulation()} — while {@link #skippedTests()} carries the run-time skips of item 3,
- * {@link #sideState()} the untracked side state of item 5, and {@link #uncoveredChanges()} the uncovered changed-line
- * ranges or {@code not_derived} verdict. Those members are typed here because the schema requires them, and are filled
- * through the public mutators by the steps that produce them; this type never grows a member the schema does not declare.
+ * {@link #sideState()} the untracked side state of item 5, {@link #uncoveredChanges()} the uncovered changed-line
+ * ranges or {@code not_derived} verdict, and {@link #diagnosticPathsOutsideRoot()} the count of located diagnostics
+ * whose absolute path lay outside the worktree root and stayed absolute. Those members are typed here because the
+ * schema requires them, and are filled through the public mutators by the steps that produce them; this type never
+ * grows a member the schema does not declare.
  * <p>
  * The two consistency rules the schema states are invariants of this type: {@code degraded} is non-empty exactly when
  * the verdict is {@link GateCoverage#PARTIAL}, and {@code parity_population} is never empty, because a parity table over
  * nothing reads as perfect parity.
  *
- * @param gateCoverage     the coverage verdict, never null
- * @param degraded         the dimensions not fully checked with their reasons; non-empty exactly for
- *                         {@link GateCoverage#PARTIAL}
- * @param emptyScope       the dimensions attempted over an empty scope: neither a pass nor a gap
- * @param structuralLimits per checked analysis kind what the analysis cannot evaluate, {@link StructuralLimits#UNKNOWN}
- *                         when none is registered
- * @param uncovered        the dimensions the run did not cover, split by why
- * @param parityPopulation the recorded local-versus-CI dimensions, never empty
- * @param skippedTests     the tests that skipped themselves at run time, per module
- * @param sideState        the ignored paths the gate may have rested on
- * @param uncoveredChanges the uncovered changed-line ranges or {@code not_derived} verdict
+ * @param gateCoverage                the coverage verdict, never null
+ * @param degraded                    the dimensions not fully checked with their reasons; non-empty exactly for
+ *                                    {@link GateCoverage#PARTIAL}
+ * @param emptyScope                  the dimensions attempted over an empty scope: neither a pass nor a gap
+ * @param structuralLimits            per checked analysis kind what the analysis cannot evaluate,
+ *                                    {@link StructuralLimits#UNKNOWN} when none is registered
+ * @param uncovered                   the dimensions the run did not cover, split by why
+ * @param parityPopulation            the recorded local-versus-CI dimensions, never empty
+ * @param skippedTests                the tests that skipped themselves at run time, per module
+ * @param sideState                   the ignored paths the gate may have rested on
+ * @param uncoveredChanges            the uncovered changed-line ranges or {@code not_derived} verdict
+ * @param diagnosticPathsOutsideRoot  the count of located diagnostics kept absolute because their path lay outside the
+ *                                    worktree root or could not be normalised
  * @since 0.1
  */
 @Builder(toBuilder = true)
@@ -59,14 +63,15 @@ Uncovered uncovered,
 List<ParityDimension> parityPopulation,
 List<SkippedTest> skippedTests,
 SideState sideState,
-UncoveredChanges uncoveredChanges) {
+UncoveredChanges uncoveredChanges,
+int diagnosticPathsOutsideRoot) {
 
     /**
      * Validates the facts and freezes their collections.
      *
      * @throws IllegalArgumentException if {@code degraded} is non-empty for a verdict other than
-     *                                  {@link GateCoverage#PARTIAL}, if a dimension, reason or limit is blank, or if the
-     *                                  parity population is empty
+     *                                  {@link GateCoverage#PARTIAL}, if a dimension, reason or limit is blank, if the
+     *                                  parity population is empty, or if the outside-root count is negative
      * @throws NullPointerException     if a member is null
      */
     public GateFacts {
@@ -74,6 +79,9 @@ UncoveredChanges uncoveredChanges) {
         Objects.requireNonNull(uncovered, "uncovered");
         Objects.requireNonNull(sideState, "sideState");
         Objects.requireNonNull(uncoveredChanges, "uncoveredChanges");
+        if (diagnosticPathsOutsideRoot < 0) {
+            throw new IllegalArgumentException("the outside-root diagnostic count must not be negative");
+        }
         degraded = List.copyOf(degraded);
         emptyScope = List.copyOf(emptyScope);
         skippedTests = List.copyOf(skippedTests);
@@ -123,6 +131,7 @@ UncoveredChanges uncoveredChanges) {
                 .skippedTests(List.of())
                 .sideState(SideState.none())
                 .uncoveredChanges(UncoveredChanges.notComputed())
+                .diagnosticPathsOutsideRoot(0)
                 .build();
     }
 
@@ -132,7 +141,7 @@ UncoveredChanges uncoveredChanges) {
      */
     public GateFacts withSkippedTests(List<SkippedTest> skipped) {
         return new GateFacts(gateCoverage, degraded, emptyScope, structuralLimits, uncovered,
-                parityPopulation, skipped, sideState, uncoveredChanges);
+                parityPopulation, skipped, sideState, uncoveredChanges, diagnosticPathsOutsideRoot);
     }
 
     /**
@@ -141,7 +150,7 @@ UncoveredChanges uncoveredChanges) {
      */
     public GateFacts withSideState(SideState state) {
         return new GateFacts(gateCoverage, degraded, emptyScope, structuralLimits, uncovered,
-                parityPopulation, skippedTests, state, uncoveredChanges);
+                parityPopulation, skippedTests, state, uncoveredChanges, diagnosticPathsOutsideRoot);
     }
 
     /**
@@ -150,7 +159,16 @@ UncoveredChanges uncoveredChanges) {
      */
     public GateFacts withUncoveredChanges(UncoveredChanges changes) {
         return new GateFacts(gateCoverage, degraded, emptyScope, structuralLimits, uncovered,
-                parityPopulation, skippedTests, sideState, changes);
+                parityPopulation, skippedTests, sideState, changes, diagnosticPathsOutsideRoot);
+    }
+
+    /**
+     * @return a copy of these facts carrying the given count of diagnostics whose path lay outside the worktree root
+     * @param count the count of outside-root diagnostic paths
+     */
+    public GateFacts withDiagnosticPathsOutsideRoot(int count) {
+        return new GateFacts(gateCoverage, degraded, emptyScope, structuralLimits, uncovered,
+                parityPopulation, skippedTests, sideState, uncoveredChanges, count);
     }
 
     /**

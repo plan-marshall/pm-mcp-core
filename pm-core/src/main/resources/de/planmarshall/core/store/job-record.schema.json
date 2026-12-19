@@ -128,7 +128,7 @@
     "gate_facts": {
       "type": ["object", "null"],
       "description": "Server-derived gate coverage facts of a build job whose result is a gate result (job-runtime.adoc Gate Honesty Verification, item 2); null for every other job. Only gate_coverage, degraded, and uncovered are rendered.",
-      "required": ["gate_coverage", "degraded", "empty_scope", "structural_limits", "uncovered", "parity_population", "skipped_tests", "side_state", "uncovered_changes"],
+      "required": ["gate_coverage", "degraded", "empty_scope", "structural_limits", "uncovered", "parity_population", "skipped_tests", "side_state", "uncovered_changes", "diagnostic_paths_outside_root"],
       "additionalProperties": false,
       "properties": {
         "gate_coverage": { "type": "string", "enum": ["COMPLETE", "PARTIAL", "UNKNOWN"] },
@@ -226,7 +226,8 @@
               }
             }
           }
-        }
+        },
+        "diagnostic_paths_outside_root": { "type": "integer", "minimum": 0, "description": "Located diagnostics whose absolute path could not be relativised against the worktree root and stayed absolute (job-runtime.adoc Gate Honesty Verification, item 4); 0 when every path lay under the root." }
       }
     },
     "template_source": { "type": ["string", "null"], "enum": ["enrolled", "release", "machine", null], "description": "The source of the argument template of a build job: enrolled for a template of the project's enrolment, or the level of the build-system record that supplied the default template, release or machine; null for a job that is no build job." }

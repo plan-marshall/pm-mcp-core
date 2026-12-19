@@ -34,7 +34,11 @@ that no baseline-proven test diagnostic covers withhold baseline attribution and
 dispatch is exhaustive: only `FAILED` reaches the baseline verdict, and every other non-succeeded fate records a
 non-fresh `build` row carrying its outcome, also when persisting `gate_facts` fails. A store failure is
 `Outcome.Failed`. The step is the single row writer; neither
-the pure derivations nor another settlement step stamps the row.
+the pure derivations nor another settlement step stamps the row. The rows are read inside the same lock transaction
+that appends the row (`ChangeLedger.read(LockTransaction)`), so concurrent settlements stamp once; a refused ledger
+line is reported and every non-succeeded fate still records its build row after duplicate suppression, and a runtime
+failure after gate inputs are obtained records that row when the recovery append succeeds (ADR 033). An adapter lookup
+failure before gate inputs exist cannot record a row and is reported as a failed step.
 
 == Alternatives Considered
 
