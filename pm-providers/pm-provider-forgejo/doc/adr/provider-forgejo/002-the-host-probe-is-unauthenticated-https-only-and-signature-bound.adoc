@@ -43,7 +43,8 @@ same-origin redirects and refuse a cross-origin one. `TokenSource.NONE` is its u
   retries it. A same-origin redirect stays the base's own handling.
 * The three answers are exhaustive: `DETECTED`, `NOT_THIS_PROVIDER`, `UNDETERMINED`.
   * `DETECTED` — the host table names the host as `forgejo` (no request), or a `200` body is a version document whose
-    `version` names Forgejo or Gitea, or a `401` carries a Forgejo or Gitea signature.
+    `version` member is a version string, matched by shape alone (the code checks no forge name), or a `401` carries a
+    Forgejo or Gitea signature.
   * `NOT_THIS_PROVIDER` — the host table names another forge; a `200` that is no Forgejo or Gitea version document; a
     `404`; a `4xx` other than `401`; or a `401` without a signature.
   * `UNDETERMINED` — a malformed host, a port outside the valid range, a transport failure, a rate limit, a redirect out
@@ -62,8 +63,10 @@ same-origin redirects and refuse a cross-origin one. `TokenSource.NONE` is its u
 * *Send the credential of the host where one exists, as the specification row said.* Not taken: the fact is needed
   before the credential is, the probe would have to fail when none exists, and the operator's decision of 2026-12-11
   (item 6) replaced the clause; the row is corrected in this plan's pull request.
-* *Detect from the `200` body alone, without a marker.* Not taken: many services answer a `{"version": …}` document, and
-  a bare version would claim a forge the host is not.
+* *Detect from the `200` body alone, without a marker.* Not taken earlier, then decided shape-only by the operator on
+  2026-12-18: a marker-free Gitea answers exactly a bare `{"version": ...}` document at the lineage's own
+  `/api/v1/version` route, so the code matches the version shape and checks no forge name (ADR `provider-ci/024`);
+  another service serving a plain version document at that route would read as the lineage.
 * *Treat any `401` as `DETECTED`.* Not taken: any protected API answers `401`; without a signature the answer says
   nothing about the forge.
 * *Count the `token is required` message as a signature.* Rejected (operator, `handle-open` of 2026-12-16, item 4): a

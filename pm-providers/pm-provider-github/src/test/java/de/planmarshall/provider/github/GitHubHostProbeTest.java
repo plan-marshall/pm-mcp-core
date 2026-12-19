@@ -11,8 +11,10 @@ package de.planmarshall.provider.github;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
 import java.util.Map;
@@ -27,6 +29,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.provider.ci.HostProbe;
 import de.planmarshall.provider.http.HttpClient;
+import de.planmarshall.provider.http.Response;
 import de.planmarshall.provider.http.TokenSource;
 import de.planmarshall.provider.http.testing.generators.HttpGenerators;
 
@@ -149,6 +152,44 @@ class GitHubHostProbeTest {
 
         assertNull(routing.requests().getFirst().getHeaders().get("Authorization"),
                 "the probe sends no Authorization header");
+    }
+
+    @Test
+    @DisplayName("the production factory builds a client that sends no Authorization header")
+    void productionFactorySendsNoCredential() {
+        routing.on("GET", META, Routing.json(200, "{\"installed_version\":\"3.11.0\"}"));
+        var production = new GitHubHostProbe();
+        HttpClient client = production.clientOfOrigin(base);
+        try {
+            Response response = client.get("meta");
+
+            assertAll("the production client",
+                    () -> assertTrue(response.isOk(), "the production client reads the meta resource"),
+                    () -> assertNull(routing.requests().getFirst().getHeaders().get("Authorization"),
+                            "the production client sends no Authorization header"));
+        } finally {
+            client.close();
+        }
+    }
+
+    @Test
+    @DisplayName("the production factory's client follows no cross-host redirect")
+    void productionFactoryFollowsNoCrossHostRedirect() {
+        routing.on("GET", META, Routing.response(302, "",
+                Map.of("Location", "https://evil.example/api/v3/meta")));
+        var production = new GitHubHostProbe();
+        HttpClient client = production.clientOfOrigin(base);
+        try {
+            Response response = client.get("meta");
+
+            assertAll("the production client's redirect",
+                    () -> assertEquals(Response.Outcome.REFUSED, response.outcome(),
+                            "the cross-host redirect is refused"),
+                    () -> assertFalse(response.isOk(), "the refused redirect is not an ok answer"),
+                    () -> assertEquals(1, routing.requests().size(), "the redirect is not followed"));
+        } finally {
+            client.close();
+        }
     }
 
     @Test

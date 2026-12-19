@@ -45,6 +45,7 @@ import de.planmarshall.core.domain.BuildMapRoute;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
+import de.planmarshall.core.store.ChangeLedgerRecord.Baseline.ProofSource;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -116,6 +117,7 @@ class FreshnessGateTest {
                 .ledgerRows(rows)
                 .registeredNotations(REGISTERED)
                 .requiredNotations(Set.of(QUALITY_GATE))
+                .requiredModules(Map.of())
                 .buildNotNecessary(false)
                 .liveWorktreeSha(liveWorktreeSha)
                 .routePrecedence(buildMap())
@@ -217,6 +219,70 @@ class FreshnessGateTest {
                         "an explicit whole-tree requirement refuses a scoped row"),
                 () -> assertEquals(Status.FRESH, FreshnessGate.evaluate(wholeTreeForWholeTree).status(),
                         "whole-tree row satisfies a whole-tree requirement"));
+    }
+
+    @Test
+    @DisplayName("a notation with no footprint entry requires a whole-tree row")
+    void missingFootprintEntryRequiresWholeTree() {
+        var sha = sha256();
+        var scopedRow = ChangeLedgerRecord.builder()
+                .kind(Kind.BUILD).worktreeSha(sha).worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
+                .gateKind(QUALITY_GATE).outcome(Outcome.SUCCEEDED).modules(List.of("pm-core"))
+                .head(sha1()).dirtyPaths(List.of()).recordedAt(randomInstant()).build();
+        var wholeTreeRow = scopedRow.toBuilder().modules(List.of()).build();
+        var scopedInput = baseInput(List.of(scopedRow), sha).build();
+        var wholeTreeInput = baseInput(List.of(wholeTreeRow), sha).build();
+
+        var scopedVerdict = FreshnessGate.evaluate(scopedInput);
+        var wholeTreeVerdict = FreshnessGate.evaluate(wholeTreeInput);
+
+        assertAll("unknown footprint scope",
+                () -> assertEquals(Status.STALE, scopedVerdict.status(),
+                        "a scoped row fails when the footprint is unknown"),
+                () -> assertEquals(Reason.MISSING_MODULE_BUILD, scopedVerdict.reason(),
+                        "the reason names the missing footprint scope"),
+                () -> assertEquals(Status.FRESH, wholeTreeVerdict.status(),
+                        "a whole-tree row satisfies an unknown footprint"));
+    }
+
+    @Test
+    @DisplayName("a newer module-scoped success hides an older whole-tree success for a wider footprint")
+    void newerModuleScopedSuccessDoesNotFallBackToOlderWholeTree() {
+        var sha = sha256();
+        var wholeTreeRow = buildRow(QUALITY_GATE, Outcome.SUCCEEDED, sha, sha1(), List.of());
+        var scopedRow = ChangeLedgerRecord.builder()
+                .kind(Kind.BUILD).worktreeSha(sha).worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
+                .gateKind(QUALITY_GATE).outcome(Outcome.SUCCEEDED).modules(List.of("pm-core"))
+                .head(sha1()).dirtyPaths(List.of()).recordedAt(randomInstant()).build();
+        var input = baseInput(List.of(wholeTreeRow, scopedRow), sha)
+                .requiredModules(Map.of(QUALITY_GATE, Set.of("pm-core", "pm-runtime"))).build();
+
+        var verdict = FreshnessGate.evaluate(input);
+
+        assertAll("newer scoped success hides older whole-tree success",
+                () -> assertEquals(Status.STALE, verdict.status(), "the older whole-tree row is not used"),
+                () -> assertEquals(Reason.MISSING_MODULE_BUILD, verdict.reason(),
+                        "the reason is missing_module_build"));
+    }
+
+    @Test
+    @DisplayName("a baseline_red row missing the required footprint reports missing_module_build")
+    void baselineRedMissingScopeReportsMissingModuleBuild() {
+        var sha = sha256();
+        var row = BaselineRedRow.row(BaselineRedRow.RowSpec.builder()
+                .gateKind("verify").worktreeSha(sha).modules(List.of("pm-core")).mergeBase(sha1()).baseCommit(sha1())
+                .proofSource(ProofSource.CI_BASE_RESULT).recordedAt(randomInstant()).build(),
+                List.of(new Diagnostic("src/App.java", 1, null, "boom", Category.COMPILATION_ERROR, Severity.ERROR,
+                        null)), List.of());
+        var input = baseInput(List.of(row), sha).requiredNotations(Set.of("verify")).requiredModules(Map.of())
+                .build();
+
+        var verdict = FreshnessGate.evaluate(input);
+
+        assertAll("baseline_red footprint scope",
+                () -> assertEquals(Status.STALE, verdict.status(), "a scoped baseline_red row fails closed"),
+                () -> assertEquals(Reason.MISSING_MODULE_BUILD, verdict.reason(),
+                        "the reason is missing_module_build"));
     }
 
     @Nested

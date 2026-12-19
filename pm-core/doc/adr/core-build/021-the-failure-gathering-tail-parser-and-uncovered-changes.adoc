@@ -57,7 +57,7 @@ requires two related capabilities in `core.build`:
 
 * All five `build` failure kinds can be gathered uniformly with matching deduplication fingerprints and ingestion-gated
   excerpts.
-* `GateFactsSchemaParityTest` and `job-record.schema.json` enforce all nine required members including
+* `GateFactsSchemaParityTest` and `job-record.schema.json` enforce all ten required members including
   `uncovered_changes`.
 
 == Source

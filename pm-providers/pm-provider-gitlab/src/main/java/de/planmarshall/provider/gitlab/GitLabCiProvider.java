@@ -320,7 +320,7 @@ public final class GitLabCiProvider implements CiProvider {
             return answer.asFailure();
         }
         if (answer.value() instanceof GitLabClient.WriteAnswer.Refused(var status, var reason)) {
-            return Result.ok(enqueueRefusalOutcome(client, status, reason, pullRequest.number()));
+            return Result.ok(enqueueRefusalOutcome(client, status, reason, pullRequest.number(), expectedHeadSha));
         }
         // the accepted call is never the answer: the merge train's cars count the enqueue
         Result<QueueMembership> membership = queueMembership(pullRequest);
@@ -672,16 +672,43 @@ public final class GitLabCiProvider implements CiProvider {
      * queue, so the refusal says the queue it chose is not available — a state no retry repairs — and it is
      * {@link MergeRefusal#BLOCKED}, the hand-back (module ADR {@code provider-ci/019}).
      */
-    private MergeOutcome enqueueRefusalOutcome(GitLabClient client, int status, String reason, long iid) {
-        MergeOutcome outcome = refusedOutcome(client, status, reason, iid);
+    private MergeOutcome enqueueRefusalOutcome(GitLabClient client, int status, String reason, long iid,
+            String expectedHeadSha) {
+        MergeOutcome outcome = status == 409 ? enqueue409Outcome(client, reason, iid, expectedHeadSha)
+                : refusedOutcome(client, status, reason, iid);
         return outcome.refusal() == MergeRefusal.QUEUE_REQUIRED
                 ? MergeOutcome.notMergeable(MergeRefusal.BLOCKED) : outcome;
     }
 
-    private static boolean headMoved(int status, String reason) {
-        if (status == 409) {
-            return true;
+    /**
+     * Classifies a {@code 409} of the merge-train add: a moved-head marker text or a table row decides first;
+     * otherwise one follow-up read of the merge request compares its head with the expected head, so a moved head is
+     * {@code head_moved} and an unchanged or unreadable head is {@code unknown} — never {@code head_moved} by status
+     * alone. The merge call keeps its documented reading (its {@code 409} is {@code head_moved} without a read).
+     */
+    private static MergeOutcome enqueue409Outcome(GitLabClient client, String reason, long iid,
+            String expectedHeadSha) {
+        if (movedHeadText(reason)) {
+            return MergeOutcome.headMoved();
         }
+        Optional<MergeRefusal> row = MergeRefusal.bySignature(PROVIDER_ID, 409, reason);
+        if (row.isPresent()) {
+            return MergeOutcome.notMergeable(row.get());
+        }
+        Result<GitLabClient.MergeRequestPayload> read = client.mergeRequest(iid);
+        if (!read.isOk()) {
+            return MergeOutcome.notMergeable(MergeRefusal.UNKNOWN);
+        }
+        return Objects.requireNonNull(read.value()).headSha().equals(expectedHeadSha)
+                ? MergeOutcome.notMergeable(MergeRefusal.UNKNOWN)
+                : MergeOutcome.headMoved();
+    }
+
+    private static boolean headMoved(int status, String reason) {
+        return status == 409 || movedHeadText(reason);
+    }
+
+    private static boolean movedHeadText(String reason) {
         String lowered = reason.toLowerCase(Locale.ROOT);
         return HEAD_MOVED_MARKERS.stream().anyMatch(lowered::contains);
     }

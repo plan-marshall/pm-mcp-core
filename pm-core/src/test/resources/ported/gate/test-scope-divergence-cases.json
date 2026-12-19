@@ -329,14 +329,14 @@
       "reason": null
     },
     {
-      "id": "a_gradle_nested_project_task_names_its_last_segment",
+      "id": "a_gradle_nested_project_task_names_its_full_project_path",
       "parser": "gradle",
       "log": [
         "> Task :pm-providers:pm-provider-http:test",
         "com.example.SkippedTest > off SKIPPED",
         "2 tests completed, 1 skipped"
       ],
-      "module": "pm-provider-http",
+      "module": "pm-providers:pm-provider-http",
       "test": "com.example.SkippedTest > off",
       "reason": null
     },

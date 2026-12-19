@@ -198,6 +198,16 @@ class ForgejoHostProbeTest {
     }
 
     @Test
+    @DisplayName("reads a 401 with the header and the swagger url together as detected")
+    void readsA401WithTheHeaderAndTheSwaggerUrlTogether() {
+        routing.on("GET", VERSION, json(401, "{\"url\":\"https://" + host + "/api/swagger\"}",
+                Map.of("X-Forgejo-Version", "9.0.3")));
+
+        assertInstanceOf(HostProbe.Answer.Detected.class, probe.probe(probed()),
+                "the header and the swagger url together detect the forge");
+    }
+
+    @Test
     @DisplayName("reads a 401 with the token-required message alone as another provider")
     void readsATokenMessageAloneAsAnotherProvider() {
         routing.on("GET", VERSION, json(401, "{\"message\":\"token is required\"}"));
@@ -355,7 +365,7 @@ class ForgejoHostProbeTest {
     @DisplayName("the production factory's client follows no cross-origin redirect")
     void productionFactoryFollowsNoCrossOriginRedirect() {
         routing.on("GET", VERSION, json(302, "",
-                Map.of("Location", "http://127.0.0.1:1/api/v1/version")));
+                Map.of("Location", "https://evil.example/api/v1/version")));
         var production = new ForgejoHostProbe();
         HttpClient client = production.clientOfOrigin(base);
         try {
@@ -369,16 +379,6 @@ class ForgejoHostProbeTest {
         } finally {
             client.close();
         }
-    }
-
-    @Test
-    @DisplayName("the module-local result keeps an empty detail for an absent reason")
-    void moduleLocalResultCarriesAnEmptyDetail() {
-        var result = new HostProbeResult(HostProbeResult.Kind.UNDETERMINED, null);
-
-        assertAll("the local result",
-                () -> assertEquals("", result.detail(), "an absent reason is the empty detail"),
-                () -> assertFalse(result.detected(), "an undetermined answer is not detected"));
     }
 
     @Test

@@ -102,7 +102,7 @@ class BaselineRedRowTest {
 
     private static FreshnessVerdict evaluate(ChangeLedgerRecord row, String liveSha) {
         var input = FreshnessGate.Input.builder().ledgerReadable(true).ledgerRows(List.of(row))
-                .registeredNotations(Set.of("verify")).requiredNotations(Set.of("verify"))
+                .registeredNotations(Set.of("verify")).requiredNotations(Set.of("verify")).requiredModules(Map.of())
                 .buildNotNecessary(false).liveWorktreeSha(liveSha)
                 .routePrecedence(new RoutePrecedence(new BuildMap(Map.of())))
                 .diffPathsSinceHead(head -> List.of()).dirtyPathsNow(List.of()).build();
@@ -163,15 +163,108 @@ class BaselineRedRowTest {
     }
 
     @Test
+    @DisplayName("a warnings-only baseline writes no baseline_red row, matched by an error-severity baseline")
+    void warningsOnlyBaselineWritesNoRow() {
+        var warning = new Diagnostic("src/App.java", 10, null, "deprecated api", Category.DEPRECATION_WARNING,
+                Severity.WARNING, null);
+        var error = diagnostic("src/App.java", "cannot find symbol");
+        var warningsOnly = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(warning)).baseDiagnostics(List.of(warning))
+                .coverageFailures(List.of()).build());
+        var errorBaseline = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(error)).baseDiagnostics(List.of(error))
+                .coverageFailures(List.of()).build());
+
+        assertAll("baseline error requirement",
+                () -> assertTrue(BaselineRedRow.fromVerdict(
+                        spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
+                        warningsOnly).isEmpty(), "warnings-only baseline proves no red"),
+                () -> assertTrue(BaselineRedRow.fromVerdict(
+                        spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
+                        errorBaseline).isPresent(), "error-severity baseline proves the red"));
+    }
+
+    @Test
+    @DisplayName("a fail-closed debt-only red stamps its baseline_debt_only provenance")
+    void failClosedDebtOnlyRedStampsRow(@TempDir Path base) throws Exception {
+        var mergeBase = commit();
+        var baseCommit = commit();
+        var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of()).baseDiagnostics(null)
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build());
+
+        var stored = append(base, BaselineRedRow.fromVerdict(
+                spec("coverage", digest(), List.of("pm-core"), mergeBase, baseCommit,
+                        ProofSource.LOCAL_MERGE_BASE_BUILD, instant()), verdict).orElseThrow());
+
+        assertAll("fail-closed debt-only red",
+                () -> assertTrue(verdict.failClosed(), "the verdict is fail-closed"),
+                () -> assertEquals(mergeBase, stored.baseline().mergeBase(), "the row names its merge base"),
+                () -> assertEquals(baseCommit, stored.baseline().baseCommit(), "the row names its base commit"),
+                () -> assertEquals(ProofSource.BASELINE_DEBT_ONLY, stored.baseline().proofSource(),
+                        "the row names debt-only provenance"));
+    }
+
+    @Test
+    @DisplayName("Maven, Gradle, Jest and pytest summaries do not explain a baseline_red row")
+    void nonMavenTestCountSummariesDoNotExplainRed() {
+        var gradle = new Diagnostic(null, null, null, "5 tests completed, 2 failed",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var jest = new Diagnostic(null, null, null, "Tests: 1 failed, 2 total",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var pytest = new Diagnostic(null, null, null, "1 failed in 2.00s",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var gradleVerdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(gradle)).baseDiagnostics(List.of(gradle))
+                .coverageFailures(List.of()).build());
+        var jestVerdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(jest)).baseDiagnostics(List.of(jest))
+                .coverageFailures(List.of()).build());
+        var pytestVerdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(pytest)).baseDiagnostics(List.of(pytest))
+                .coverageFailures(List.of()).build());
+
+        assertAll("non-Maven summaries",
+                () -> assertTrue(BaselineRedRow.fromVerdict(
+                        spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
+                        gradleVerdict).isEmpty(), "a Gradle summary proves no red"),
+                () -> assertTrue(BaselineRedRow.fromVerdict(
+                        spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
+                        jestVerdict).isEmpty(), "a Jest summary proves no red"),
+                () -> assertTrue(BaselineRedRow.fromVerdict(
+                        spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
+                        pytestVerdict).isEmpty(), "a pytest summary proves no red"));
+    }
+
+    @Test
+    @DisplayName("error prose mentioning a pytest count still explains a baseline_red row")
+    void pytestErrorProseExplainsRed() {
+        var prose = new Diagnostic(null, null, null,
+                "Connection pool exhausted: 1 failed acquisition in 2s",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(prose)).baseDiagnostics(List.of(prose))
+                .coverageFailures(List.of()).build());
+
+        var row = BaselineRedRow.fromVerdict(
+                spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
+                verdict);
+
+        assertTrue(row.isPresent(), "error prose is no test-count summary");
+    }
+
+    @Test
     @DisplayName("a coverage-debt-only red writes a baseline_red row and carries the module scope")
     void coverageDebtOnlyRedWritesScopedRow(@TempDir Path base) throws Exception {
         var worktreeSha = digest();
+        var mergeBase = commit();
+        var baseCommit = commit();
         var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
                 .planDiagnostics(List.of()).baseDiagnostics(List.of())
                 .coverageFailures(List.of(new CoverageFailure("untouched", false),
                         new CoverageFailure("untouched", false))).build());
         var row = BaselineRedRow.fromVerdict(
-                spec("coverage", worktreeSha, List.of("pm-core"), commit(), commit(),
+                spec("coverage", worktreeSha, List.of("pm-core"), mergeBase, baseCommit,
                         ProofSource.LOCAL_MERGE_BASE_BUILD, instant()),
                 verdict).orElseThrow();
         var stored = append(base, row);
@@ -180,7 +273,11 @@ class BaselineRedRowTest {
                 () -> assertEquals(Kind.BASELINE_RED, stored.kind(), "a baseline_red row is written"),
                 () -> assertEquals(List.of("pm-core"), stored.modules(), "the row carries the module scope"),
                 () -> assertEquals(1, stored.baseline().fingerprints().size(),
-                        "one accepted debt fingerprint is recorded"));
+                        "one accepted debt fingerprint is recorded"),
+                () -> assertEquals(mergeBase, stored.baseline().mergeBase(), "the row names its merge base"),
+                () -> assertEquals(baseCommit, stored.baseline().baseCommit(), "the row names its base commit"),
+                () -> assertEquals(ProofSource.LOCAL_MERGE_BASE_BUILD, stored.baseline().proofSource(),
+                        "the row names the proof source it rests on"));
     }
 
     @Test

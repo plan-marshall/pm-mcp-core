@@ -59,6 +59,9 @@ import org.junit.jupiter.api.io.TempDir;
  * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds the worker endpoints, profile source and digest,
  * build egress and hosts, in place under {@code format_version: 1} per PLAN-CL-73 and R13; {@code lease-owner.schema.json}
  * names the recording build in the entry description.</li>
+ * <li>{@code de/planmarshall/core/store/change-ledger-record.schema.json}: adds {@code baseline_debt_only} to the closed
+ * proof-source enumeration in place under {@code format_version: 1} per standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc} and PLAN-AR-19.</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -145,7 +148,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/build-timings.schema.json",
                 p("f20e3183fe26def50e5ba5a902dec1b5850e360bb6c2be48e141dfee92f6666a"));
         pins.put("de/planmarshall/core/store/change-ledger-record.schema.json",
-                p("671d325c169d08e23430229e8643448fd4502002c4c76ed4e450070cbd6623a0"));
+                a("pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc",
+                        "afebe75095b1ac17ee4e0a930d314a640c9e394bac71101e03aed3979baedc3b"));
         pins.put("de/planmarshall/core/store/chat-record.schema.json",
                 p("9add9fcef723623c15481e01219eff2e082fa88bcc6be181fef3a1d3e3ac0d23"));
         pins.put("de/planmarshall/core/store/chat-turn.schema.json",
@@ -194,7 +198,7 @@ class ConfigFileKindPinTest {
                 p("2ee188725d4423b4cc7342faa20d13ae6a6a5c32db8014a8863f6556c0447b56"));
         pins.put("de/planmarshall/core/store/job-record.schema.json",
                 a("pm-core/doc/adr/core-store/072-the-job-record-egress-is-a-nullable-enumeration.adoc",
-                        "9909f2b062185f38740bab65460358ddbbb1b703ba2c64ec4cc729912e010c80"));
+                        "24e999edcec2be11dc734de60a0746a60142b24ce0bd5fe30594f1e29835e2f1"));
         pins.put("de/planmarshall/core/store/landing-envelope.schema.json",
                 n("a landing envelope is a type plus codec, not a versioned file kind",
                         "7b12bc4c1491827304e32bf49fdcf153aefcebd463a2ed8b7d0880dc08ef1ba5"));
