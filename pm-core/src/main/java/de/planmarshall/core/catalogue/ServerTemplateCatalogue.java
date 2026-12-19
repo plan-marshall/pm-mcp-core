@@ -388,8 +388,12 @@ public final class ServerTemplateCatalogue {
     }
 
     private static boolean nonBlank(String value) {
-        return value.codePoints().anyMatch(codePoint -> !Character.isWhitespace(codePoint)
-                && !Character.isSpaceChar(codePoint) && codePoint != 0xFEFF);
+        return value.codePoints().anyMatch(codePoint -> !isEcmScriptWhitespace(codePoint));
+    }
+
+    private static boolean isEcmScriptWhitespace(int codePoint) {
+        return codePoint == '\t' || codePoint == '\n' || codePoint == 0x0B || codePoint == '\f'
+                || codePoint == '\r' || codePoint == 0xFEFF || Character.isSpaceChar(codePoint);
     }
 
     private static int codePoints(String value) {

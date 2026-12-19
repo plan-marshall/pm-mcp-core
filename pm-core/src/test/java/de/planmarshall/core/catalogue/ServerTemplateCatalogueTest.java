@@ -422,6 +422,18 @@ class ServerTemplateCatalogueTest {
         }
 
         @Test
+        @DisplayName("the separator controls ECMAScript sees as non-whitespace are accepted")
+        void separatorControlsAreNonWhitespace() {
+            var packageRecord = record("{\"kind\":\"package\",\"name\":\"\\u001c\",\"version\":\"1.0.0\","
+                    + "\"sha256\":\"" + SHA256_OK + "\"}", "[]", "[]", "[]", "shared", "{}", "");
+            var toolRecord = record(PACKAGE_OK, "[]", "[]", "[]", "shared", "{\"writer\":[\"\\u001c\"]}", "");
+
+            assertAll("The separator controls match ECMAScript whitespace",
+                    () -> assertTrue(value(packageRecord).isEmpty(), "U+001C in a package name is accepted"),
+                    () -> assertTrue(value(toolRecord).isEmpty(), "U+001C in a tool name is accepted"));
+        }
+
+        @Test
         @DisplayName("the length bounds count Unicode code points, not UTF-16 units")
         void lengthBoundsCountCodePoints() {
             var emoji = "\uD83D\uDE00";
