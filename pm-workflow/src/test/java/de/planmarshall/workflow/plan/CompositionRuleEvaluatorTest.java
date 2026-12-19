@@ -286,7 +286,7 @@ class CompositionRuleEvaluatorTest {
         @DisplayName("a production path with a test segment or test suffix keeps the mutation step")
         void realizedFootprintProductionPathWithTestName(String productionPath) {
             assertEquals(NOTHING, evaluate(facts().realizedFootprint(List.of("doc/guide.adoc", productionPath)).build()),
-                    "a production path with a test segment or suffix is production source");
+                    "a production path with a test segment or suffix stays");
         }
 
         @ParameterizedTest(name = "{0}")

@@ -76,8 +76,19 @@
         "attacker_position": { "type": "string", "enum": ["remote_unauthenticated", "remote_authenticated", "adjacent", "local", "trusted_operator"] },
         "privileges_required": { "type": "string", "enum": ["none", "low", "high"] },
         "evidence_level": { "type": "string", "enum": ["reasoned", "test_reproduced"] },
+        "reproduced_test": { "type": ["string", "null"], "minLength": 1, "description": "The failing test that reproduces the weakness; required exactly when evidence_level is test_reproduced, else null. The calibration keeps test_reproduced only when evidence.ref names a build job of the plan whose failed tests contain this identity." },
         "cap_rule": { "type": ["string", "null"], "description": "Server-written: the cap-table rule that lowered the severity, null when none applied." }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "evidence_level": { "const": "test_reproduced" } }, "required": ["evidence_level"] },
+          "then": { "required": ["reproduced_test"], "properties": { "reproduced_test": { "type": "string" } } }
+        },
+        {
+          "if": { "properties": { "evidence_level": { "const": "reasoned" } }, "required": ["evidence_level"] },
+          "then": { "properties": { "reproduced_test": { "type": "null" } } }
+        }
+      ]
     },
     "blocking": { "type": "boolean", "description": "Set at write time from the producer's declared class for this finding type; later changed only by triage." },
     "status": { "type": "string", "enum": ["open", "triaged_fix", "triaged_dismiss", "triaged_accept", "resolved", "carried"] },

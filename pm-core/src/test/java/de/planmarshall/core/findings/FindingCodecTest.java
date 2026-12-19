@@ -319,14 +319,14 @@ class FindingCodecTest {
 
         assertAll(
                 () -> assertEquals(List.of(), violations(schema, document),
-                        "the mutation-step-shaped finding validates against the schema"),
+                        "the mutation-shaped finding validates against the schema"),
                 () -> assertEquals(finding, FindingCodec.read(document.getBytes(UTF_8)),
-                        "the mutation-step-shaped finding round-trips"),
+                        "the mutation-shaped finding round-trips"),
                 () -> assertTrue(document.contains("\"finding_type\":\"surviving_mutant\""),
                         "the mutation finding writes its finding_type"),
                 () -> assertTrue(finding.filePath() == null && finding.ruleId() == null
                                 && finding.raisedAtHead() == null,
-                        "the mutation-step-shaped finding has no path, rule id or head"));
+                        "the mutation-shaped finding has no path, rule id or head"));
     }
 
     @Test

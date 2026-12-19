@@ -1,0 +1,67 @@
+= ADR core-findings 010: The Reproduced-Test Binding and the Held Seam Rules
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+The `PLAN-CL-58` landing found that `SecurityCalibration.effectiveEvidenceLevel` lifted the `reasoned` cap for any
+failing plan build job whose id equalled `evidence.ref`, so a finding could cite an unrelated red job and keep a
+`test_reproduced` claim. The finding record had no member naming the test that reproduces the weakness.
+
+The same landing found that the disposition seam's rules for a transmitted finding were not pinned against a mutation
+that skipped the absolute contradiction rules when `transmit_outcome` was `sent`. Three rules already held at the head
+of `main`: the refuted-claim refusal, the rejected-record refusal (test `rejectedResolutionRefusesOtherSubmissions`)
+and the cited-result refusal of the job check (the cited-result half of `claimRefutedChecksExecutedAtAndCitedResult`).
+A reply differing from the stored `disposition_rationale` only in whitespace was treated as a new reply.
+
+== Decision
+
+1. *The finding record names the failing test.* `Finding.Security` gains the nullable member `reproduced_test`
+   between `evidence_level` and `cap_rule` in schema order; `finding-record.schema.json` carries it in the same
+   order with a non-empty string when set, required exactly when `evidence_level` is `test_reproduced` and `null`
+   when `reasoned` (two `allOf` if/then rules). `FindingCodec` writes and reads the nullable member in schema order.
+   `format_version` stays 1 under standing rule R13. The calibration (`workflow-verify/049`) keeps `test_reproduced`
+   only when the cited job's failed tests contain this test identity; a rejected claim records `reasoned` and clears
+   the member. A pre-upgrade reader refuses a record carrying the new member as an undeclared member, as ADR
+   `core-findings/009` records; the locked-queue finding is not visible to it, never failing the ledger.
+2. *A whitespace-only reply change is no new reply.* `DispositionSeam.evaluate` normalizes both the submitted reply
+   and the stored `disposition_rationale` by stripping and collapsing internal whitespace before comparing them for
+   a transmitted finding; a reply that is blank or equal after normalization is refused with `invalid_link_args`
+   naming the finding.
+3. *The transmitted-finding rules are pinned.* New tests pin for a `SENT` finding that a refuted claim and a rejected
+   record refuse every submission but `claim_refuted`, whichever new reply is supplied; skipping those two rules
+   when `transmitted` is true fails `transmittedRefutedClaimRefusesOtherSubmissions` and
+   `transmittedRejectedRecordRefusesOtherSubmissions`. The three rules that already held at the head of `main` keep
+   their tests and are named here as held at main.
+
+== Alternatives Considered
+
+1. *Lifting only in the filing caller's own check.* _Rejected_: the calibration is the pure guard and its test is
+   the only executable statement of the rule in this repository; binding the test identity in the record makes the
+   check total without relying on an unfilled assembly callback.
+2. *Leaving `reproduced_test` optional for `test_reproduced`.* _Rejected_: a claim without the test identity could
+   not be matched against the cited job and would either fail open or silently become `reasoned`; the record refuses
+   the incomplete claim at construction time.
+
+== Consequences
+
+* A security-audit finding with `evidence_level: test_reproduced` carries `reproduced_test`; the schema digest pin
+  names this ADR.
+* An unrelated red job leaves the `reasoned` cap in place, and the matched control that cites the job failing the
+  named test lifts it.
+* A transmitted finding with a refuted claim or a rejected record only accepts `claim_refuted`; whitespace edits of a
+  reply do not pass the new-reply requirement.
+
+== Source
+
+* The plan `PLAN-CL-96` (`cl-96-finalize-prune-and-mutation-completion`), deliverable 6(a) and 6(d)
+* The landing `PLAN-CL-58`, deliverables 1 and 5
+* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc[Store Schemas § Findings Ledger Record]
+* link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#security-audit-calibration[Phase Workflows § Security Audit Calibration]

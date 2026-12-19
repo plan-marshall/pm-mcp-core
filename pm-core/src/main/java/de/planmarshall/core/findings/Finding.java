@@ -377,21 +377,29 @@ Instant createdAt,
      * @param attackerPosition   the position of the attacker relative to the system
      * @param privilegesRequired the privileges the attacker needs
      * @param evidenceLevel      the strength of the evidence the finding rests on
+     * @param reproducedTest     the failing test that reproduces the weakness; required exactly when
+     *                           {@code evidenceLevel} is {@code test_reproduced}, else {@code null}
      * @param capRule            the server-written cap-table rule that lowered the severity; {@code null} when none
      *                           applied
      */
     @Builder
     public record Security(Ingress ingress, AttackerPosition attackerPosition,
-    PrivilegesRequired privilegesRequired, EvidenceLevel evidenceLevel, @Nullable String capRule) {
+    PrivilegesRequired privilegesRequired, EvidenceLevel evidenceLevel, @Nullable String reproducedTest,
+    @Nullable String capRule) {
 
         /**
-         * @throws NullPointerException if a required component is {@code null}
+         * @throws NullPointerException     if a required component is {@code null}
+         * @throws IllegalArgumentException if {@code reproducedTest} is blank or not tied to {@code test_reproduced}
          */
         public Security {
             Objects.requireNonNull(ingress, "security.ingress");
             Objects.requireNonNull(attackerPosition, "security.attacker_position");
             Objects.requireNonNull(privilegesRequired, "security.privileges_required");
             Objects.requireNonNull(evidenceLevel, "security.evidence_level");
+            requireThat((evidenceLevel == EvidenceLevel.TEST_REPRODUCED) == (reproducedTest != null),
+                    "reproduced_test is required iff evidence_level is test_reproduced");
+            requireThat(reproducedTest == null || !reproducedTest.isBlank(),
+                    "reproduced_test must not be blank");
         }
 
         /**

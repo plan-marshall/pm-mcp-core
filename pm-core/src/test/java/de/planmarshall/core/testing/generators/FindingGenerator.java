@@ -71,6 +71,7 @@ public final class FindingGenerator implements TypedGenerator<Finding> {
                 .security(new Finding.Security(new Finding.Security.Ingress(filePath, line),
                         Finding.Security.AttackerPosition.REMOTE_UNAUTHENTICATED,
                         Finding.Security.PrivilegesRequired.NONE, Finding.Security.EvidenceLevel.TEST_REPRODUCED,
+                        filePath + ":" + Generators.letterStrings(3, 12).next(),
                         "cap-" + Generators.letterStrings(3, 8).next()))
                 .blocking(true)
                 .status(FindingStatus.RESOLVED)

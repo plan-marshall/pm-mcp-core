@@ -526,6 +526,97 @@ class DispositionSeamTest {
     }
 
     @Test
+    @DisplayName("a whitespace-only change of the reply is no new reply")
+    void whitespaceOnlyReplyChangeIsNoNewReply() {
+        var storedReply = reply() + " " + reply();
+        var spacedReply = "  " + storedReply.replace(" ", "   ") + "  ";
+        var changedReply = storedReply + " " + reply();
+        var stored = sent(Disposition.ACCEPT, null, Resolution.ACCEPTED, storedReply);
+        var ports = unreplayedPorts();
+        replayAll(ports);
+
+        var spaced = assertInstanceOf(Refused.class, DispositionSeam.evaluate(stored,
+                        submission(Disposition.ACCEPT, null, null, spacedReply), ports),
+                "a whitespace-only reply change is refused");
+        var changed = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(stored,
+                        submission(Disposition.ACCEPT, null, null, changedReply), ports),
+                "a reply with changed words is accepted");
+
+        assertAll(
+                () -> assertTrue(spaced.detail().contains("new reply_text"),
+                        "the refusal names the missing new reply"),
+                () -> assertEquals(Resolution.ACCEPTED, changed.resolution(),
+                        "the changed reply re-derives the resolution"),
+                () -> verifyAll(ports));
+    }
+
+    @Test
+    @DisplayName("a transmitted refuted claim refuses every submission but claim_refuted")
+    void transmittedRefutedClaimRefusesOtherSubmissions() {
+        var oldReply = reply();
+        var newReply = oldReply + " " + reply();
+        var refuted = sent(Disposition.SUPPRESS, SuppressReason.CLAIM_REFUTED, Resolution.REJECTED, oldReply)
+                .toBuilder()
+                .evidence(new Evidence(Finding.Evidence.EvidenceClass.NONE, "src/App.java:12", true))
+                .build();
+        var ports = unreplayedPorts();
+        replayAll(ports);
+
+        var fix = assertInstanceOf(Refused.class, DispositionSeam.evaluate(refuted,
+                        submission(Disposition.FIX, null, null, newReply), ports),
+                "a FIX of a transmitted refuted claim is refused");
+        var accept = assertInstanceOf(Refused.class, DispositionSeam.evaluate(refuted,
+                        submission(Disposition.ACCEPT, null, null, newReply), ports),
+                "an ACCEPT of a transmitted refuted claim is refused");
+        var claimControl = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(refuted,
+                submission(Disposition.SUPPRESS, SuppressReason.CLAIM_REFUTED, "src/App.java:12", newReply),
+                ports), "claim_refuted of a transmitted refuted claim is accepted");
+
+        assertAll(
+                () -> assertTrue(fix.detail().contains("refuted claim"),
+                        "the FIX refusal names the refuted claim"),
+                () -> assertTrue(accept.detail().contains("refuted claim"),
+                        "the ACCEPT refusal names the refuted claim"),
+                () -> assertEquals(Resolution.SUPPRESSED, claimControl.resolution(),
+                        "the claim_refuted control resolves suppressed"),
+                () -> verifyAll(ports));
+    }
+
+    @Test
+    @DisplayName("a transmitted rejected record refuses every submission but claim_refuted")
+    void transmittedRejectedRecordRefusesOtherSubmissions() {
+        var oldReply = reply();
+        var newReply = oldReply + " " + reply();
+        var rejected = sent(Disposition.SUPPRESS, SuppressReason.CLAIM_REFUTED, Resolution.REJECTED, oldReply);
+        var otherPorts = unreplayedPorts();
+        replayAll(otherPorts);
+        var jobId = "b-0123456789abcdef";
+        var controlPorts = portsWithJob(rejected,
+                new JobExecution(rejected.createdAt().plusSeconds(1), newReply));
+
+        var fix = assertInstanceOf(Refused.class, DispositionSeam.evaluate(rejected,
+                        submission(Disposition.FIX, null, null, newReply), otherPorts),
+                "a FIX of a transmitted rejected record is refused");
+        var accept = assertInstanceOf(Refused.class, DispositionSeam.evaluate(rejected,
+                        submission(Disposition.ACCEPT, null, null, newReply), otherPorts),
+                "an ACCEPT of a transmitted rejected record is refused");
+        var claimControl = assertInstanceOf(Accepted.class, DispositionSeam.evaluate(rejected,
+                        submission(Disposition.SUPPRESS, SuppressReason.CLAIM_REFUTED, jobId, newReply),
+                        controlPorts),
+                "claim_refuted of a transmitted rejected record is accepted");
+
+        assertAll(
+                () -> assertTrue(fix.detail().contains("recorded rejected"),
+                        "the FIX refusal names the rejected record"),
+                () -> assertTrue(accept.detail().contains("recorded rejected"),
+                        "the ACCEPT refusal names the rejected record"),
+                () -> assertEquals(Resolution.REJECTED, claimControl.resolution(),
+                        "the claim_refuted control keeps the rejected resolution"),
+                () -> verifyAll(otherPorts),
+                () -> verifyAll(controlPorts));
+    }
+
+    @Test
     @DisplayName("a record holding a refuted claim refuses every submission but claim_refuted")
     void refutedClaimRefusesOtherSubmissions() {
         var refuted = fresh().toBuilder()

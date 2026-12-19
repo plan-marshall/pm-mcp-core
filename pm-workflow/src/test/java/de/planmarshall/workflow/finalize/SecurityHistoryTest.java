@@ -85,7 +85,7 @@ class SecurityHistoryTest {
                 .summary(summary)
                 .createdAt(createdAt);
         if (source != FindingSourceKind.SECURITY_AUDIT) {
-            builder.security(null).submittedSeverity(null);
+            builder.findingType(null).security(null).submittedSeverity(null);
         }
         return builder.build();
     }
@@ -247,6 +247,29 @@ class SecurityHistoryTest {
                     () -> assertEquals(List.of(currentSummary, otherSummary),
                             history.entries().stream().map(Entry::summary).toList(),
                             "the last record of a finding is current"));
+            verify(reader);
+        }
+
+        @Test
+        @DisplayName("a finding carried by two rounds takes the commit of the round that fixed it")
+        void findingCarriedByTwoRoundsTakesTheFixingRound() {
+            var firstRoundCommit = sha();
+            var fixingRoundCommit = sha();
+            var footprintFile = file("App");
+            var planId = planId(0);
+            var summary = summary(1);
+            var findings = List.of(fixed("F-1", summary, footprintFile, AT));
+            var rounds = List.of(
+                    new RoundRecord(2, List.of("F-1"), fixingRoundCommit),
+                    new RoundRecord(1, List.of("F-1"), firstRoundCommit));
+            var reader = reader(new Archive(List.of(new Plan(planId, findings, rounds)), List.of()));
+
+            var history = SecurityHistory.read(List.of(footprintFile), reader);
+
+            assertAll(
+                    () -> assertEquals(1, history.entries().size(), "the finding is listed once"),
+                    () -> assertEquals(fixingRoundCommit, history.entries().getFirst().fixCommit(),
+                            "the fixing round's commit is named, not the first round's"));
             verify(reader);
         }
 

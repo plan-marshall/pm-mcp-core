@@ -1788,6 +1788,21 @@ reads: it writes nothing and rejects nothing, so the refusal of a mutation on an
 call. An id outside the identifier grammar is refused before any path is read; an archived status that exists is read,
 so a corrupt one is `unreadable`, never `archived`.
 
+=== The Archived Findings Reader
+
+`ArchivedFindingsStoreReader` is the `core.spi.ArchivedFindingsReader` adapter over the archive (Phase Workflows §
+Security Audit Calibration, item 5): each `archive/<plan_id>/findings.jsonl` is read through the strict `FindingCodec`
+and the versioned line reader. A missing archive directory is an empty archive, never unreadable. The archive root and
+every plan entry are inspected with no-follow: a linked root or plan entry, a root that is no directory or cannot be
+listed (an `IOException` or `DirectoryIteratorException` of the directory stream), and a plan whose attributes cannot
+be read are named unreadable in the archive read. The findings ledger itself is inspected with no-follow, must be a
+regular file and is bounded to `MAX_LEDGER_BYTES` (16 MiB) before it is read, and the bounded stream is opened
+no-follow; a linked, non-regular, oversized or unreadable ledger, a refused line and a torn tail name the plan and
+contribute no findings (never a partial history). A plan without a ledger contributes an empty finding list. An entry
+outside the plan-id grammar or in the reserved pending-entry form is skipped as no plan. The per-round records of
+`PLAN-CL-41` are not read yet; the reader answers none
+(link:../adr/core-store/131-the-archived-findings-ledger-is-read-link-free-and-bounded.adoc[ADR core-store/131]).
+
 [#_slots_metrics_budgets_ledger]
 == The Model-Slot, Metrics, Learned-Budget and Ledger Stores
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-14[PM-WF-14], link:{docs}/Requirements.adoc#PM-WORK-3[PM-WORK-3], link:{docs}/Requirements.adoc#PM-EXEC-3[PM-EXEC-3], link:{docs}/Requirements.adoc#PM-IMPL-2[PM-IMPL-2], link:{docs}/Requirements.adoc#PM-IMPL-7[PM-IMPL-7]_

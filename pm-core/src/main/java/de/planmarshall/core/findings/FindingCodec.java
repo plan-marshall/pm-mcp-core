@@ -125,6 +125,7 @@ public class FindingCodec {
     private static final String FIELD_ATTACKER_POSITION = "attacker_position";
     private static final String FIELD_PRIVILEGES_REQUIRED = "privileges_required";
     private static final String FIELD_EVIDENCE_LEVEL = "evidence_level";
+    private static final String FIELD_REPRODUCED_TEST = "reproduced_test";
     private static final String FIELD_CAP_RULE = "cap_rule";
     static final String FIELD_REMEDIATION_CLASS = "remediation_class";
     static final String FIELD_ROUND = "round";
@@ -437,6 +438,7 @@ public class FindingCodec {
         Security.AttackerPosition attackerPosition = null;
         Security.PrivilegesRequired privilegesRequired = null;
         Security.EvidenceLevel evidenceLevel = null;
+        @Nullable String reproducedTest = null;
         @Nullable String capRule = null;
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
@@ -449,13 +451,14 @@ public class FindingCodec {
                         Security.PrivilegesRequired::fromWireName);
                 case FIELD_EVIDENCE_LEVEL -> evidenceLevel = wireValue(parser, field,
                         Security.EvidenceLevel::fromWireName);
+                case FIELD_REPRODUCED_TEST -> reproducedTest = nullableString(parser, field).orElse(null);
                 case FIELD_CAP_RULE -> capRule = nullableString(parser, field).orElse(null);
                 default -> throw undeclared(field);
             }
         }
         requireFields(seen, name, FIELD_INGRESS, FIELD_ATTACKER_POSITION, FIELD_PRIVILEGES_REQUIRED,
                 FIELD_EVIDENCE_LEVEL);
-        return new Security(ingress, attackerPosition, privilegesRequired, evidenceLevel, capRule);
+        return new Security(ingress, attackerPosition, privilegesRequired, evidenceLevel, reproducedTest, capRule);
     }
 
     private static Security.Ingress readIngress(JsonParser parser, String name) throws IOException {
@@ -577,6 +580,7 @@ public class FindingCodec {
         generator.writeStringField(FIELD_ATTACKER_POSITION, security.attackerPosition().wireName());
         generator.writeStringField(FIELD_PRIVILEGES_REQUIRED, security.privilegesRequired().wireName());
         generator.writeStringField(FIELD_EVIDENCE_LEVEL, security.evidenceLevel().wireName());
+        writeNullableString(generator, FIELD_REPRODUCED_TEST, security.reproducedTest());
         writeNullableString(generator, FIELD_CAP_RULE, security.capRule());
         generator.writeEndObject();
     }

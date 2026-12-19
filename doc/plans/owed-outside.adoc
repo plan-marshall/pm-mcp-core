@@ -1176,6 +1176,24 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The assembly populates `EffectiveConfiguration.catalogues` beside its served `catalogues[]`, so the published view names every effective catalogue and its findings.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
+
+|The filing caller of `SecurityCalibration.calibrate`
+|PLAN-CL-58 deliverable 1 and PLAN-CL-96 deliverable 6(a)
+|The assembly's filing route calls `SecurityCalibration.calibrate` with the finding's security facts (including `reproduced_test` and the cited job's failed tests) and the build jobs of the plan's run, so the calibrated severity and evidence level are written at filing; nothing in this repository calls it.
+|`plan-marshall-mcp` (the findings filing route)
+|none
+
+|The round-record writer that feeds `SecurityGuardRemoved` and `SecurityHistory`
+|staged `PLAN-CL-41` (deliverable 5), read by PLAN-CL-58 deliverable 3/4 and PLAN-CL-96 deliverable 6(b), (c)
+|The per-round record of the archived plan's machine store: each round's carried finding ids and the fix commit of the round that fixed them. `SecurityHistory.fixCommits` takes the highest round that carried a finding and `SecurityGuardRemoved` matches its fix commit; until the writer lands, no round record reaches `ArchivedFindingsStoreReader`, the removed-guard check files nothing and the history states the commit unknown.
+|`plan-marshall-mcp` (`remediation-units`)
+|`remediation-units`
+
+|The blame adapter that maps `BINARY_FILE`
+|PLAN-CL-58 deliverable 4 and PLAN-CL-96 deliverable 6(b)
+|The `BlamePort` adapter over `PLAN-PV-01` D4's `git.blame` in the assembly; it maps a binary-file answer to `BlameRead.Unreadable`, never to an empty `BlameRead.Lines`, because an empty or partial blame leaves the removed-guard candidate reported unreadable instead of unchanged.
+|`plan-marshall-mcp` (the git-blame adapter)
+|none
 |===
 
 == To `pm-mcp-clients`

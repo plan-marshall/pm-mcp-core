@@ -130,7 +130,7 @@ class FindingTest {
     private static Security security() {
         return new Security(new Security.Ingress(FILE_PATH, LINE),
                 Security.AttackerPosition.REMOTE_UNAUTHENTICATED, Security.PrivilegesRequired.NONE,
-                Security.EvidenceLevel.REASONED, null);
+                Security.EvidenceLevel.REASONED, null, null);
     }
 
     private static Finding.FindingBuilder securityAudit() {
@@ -370,7 +370,7 @@ class FindingTest {
                     .reading(Reading.SECOND)
                     .security(new Security(new Security.Ingress(FILE_PATH, LINE),
                             Security.AttackerPosition.LOCAL, Security.PrivilegesRequired.HIGH,
-                            Security.EvidenceLevel.TEST_REPRODUCED, capRule));
+                            Security.EvidenceLevel.TEST_REPRODUCED, "src/AppTest.java:shouldReject", capRule));
 
             var finding = builder.build();
 
@@ -476,8 +476,29 @@ class FindingTest {
                             () -> new Security.Ingress(FILE_PATH, 0), "an ingress line below 1 is refused"),
                     () -> assertThrows(NullPointerException.class,
                             () -> new Security(null, Security.AttackerPosition.LOCAL,
-                                    Security.PrivilegesRequired.NONE, Security.EvidenceLevel.REASONED, null),
+                                    Security.PrivilegesRequired.NONE, Security.EvidenceLevel.REASONED, null, null),
                             "a security without ingress is refused"));
+        }
+
+        @Test
+        @DisplayName("reproduced_test is required exactly with test_reproduced and not blank")
+        void reproducedTestBinding() {
+            assertAll(
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new Security(new Security.Ingress(FILE_PATH, LINE),
+                                    Security.AttackerPosition.LOCAL, Security.PrivilegesRequired.NONE,
+                                    Security.EvidenceLevel.TEST_REPRODUCED, null, null),
+                            "test_reproduced without reproduced_test is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new Security(new Security.Ingress(FILE_PATH, LINE),
+                                    Security.AttackerPosition.LOCAL, Security.PrivilegesRequired.NONE,
+                                    Security.EvidenceLevel.REASONED, "src/AppTest.java:test", null),
+                            "reasoned with reproduced_test is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new Security(new Security.Ingress(FILE_PATH, LINE),
+                                    Security.AttackerPosition.LOCAL, Security.PrivilegesRequired.NONE,
+                                    Security.EvidenceLevel.TEST_REPRODUCED, " ", null),
+                            "a blank reproduced_test is refused"));
         }
 
         @Test

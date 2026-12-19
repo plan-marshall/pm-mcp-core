@@ -259,7 +259,14 @@ public class DispositionSeam {
 
     private static boolean hasNewReply(Finding finding, Submission submission) {
         var reply = submission.replyText();
-        return !blank(reply) && !Objects.equals(reply, finding.dispositionRationale());
+        if (blank(reply) || finding.dispositionRationale() == null) {
+            return !blank(reply);
+        }
+        return !normalizeReply(reply).equals(normalizeReply(finding.dispositionRationale()));
+    }
+
+    private static String normalizeReply(String reply) {
+        return reply.strip().replaceAll("\\s+", " ");
     }
 
     private static Optional<String> contradiction(Finding finding, Submission submission, boolean recordedContradicts) {
