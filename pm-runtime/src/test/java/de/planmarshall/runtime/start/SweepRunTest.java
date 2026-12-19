@@ -92,6 +92,8 @@ class SweepRunTest {
                     events::add, clock, 365, Set::of, FilesystemResidueSweep.DaemonProcesses.NONE);
             case ROTATED_AUDIT_FILES -> new FilesystemResidueSweep(SweepStep.Name.ROTATED_AUDIT_FILES, base,
                     events::add, clock, 365, Set::of, FilesystemResidueSweep.DaemonProcesses.NONE);
+            case CLEANUP_CHECK -> new CleanupCheck(base, locks, events::add, clock,
+                    (kind, from, subject, body, detail) -> null);
         };
     }
 

@@ -82,7 +82,12 @@ public interface SweepStep {
          * The rotated audit files older than {@code audit_rotation.retain_days} are removed as whole files, one audit
          * record each, the entries of the audit index kept ({@link FilesystemResidueSweep}).
          */
-        ROTATED_AUDIT_FILES
+        ROTATED_AUDIT_FILES,
+        /**
+         * The cleanup's due check and job formation ({@link CleanupCheck}): the first pass after the start and the
+         * first pass of each new UTC day compute the work history due and form one job with one report.
+         */
+        CLEANUP_CHECK
     }
 
     /**
