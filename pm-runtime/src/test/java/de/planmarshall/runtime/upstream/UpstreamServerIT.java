@@ -148,10 +148,10 @@ class UpstreamServerIT {
         var spec = fixtureSpec(State.PER_WORKER, List.of("HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"),
                 List.of(allowed));
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
-        var resolver = createMock(WorkerEgressProxy.Resolver.class);
+        WorkerEgressProxy.Resolver resolver = createMock(WorkerEgressProxy.Resolver.class);
         expect(resolver.resolve(anyString())).andReturn(List.of(InetAddress.getByName(PUBLIC_IP))).anyTimes();
         replay(resolver);
-        var connector = createMock(WorkerEgressProxy.TunnelConnector.class);
+        WorkerEgressProxy.TunnelConnector connector = createMock(WorkerEgressProxy.TunnelConnector.class);
         connector.connect(anyObject(Socket.class), anyObject(InetAddress.class), anyInt());
         expectLastCall().andAnswer(() -> null).once();
         replay(connector);

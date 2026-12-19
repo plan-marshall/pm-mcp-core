@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -108,7 +109,7 @@ class UpstreamIdleTimerTest {
         assertAll("The compiled idle timeout",
                 () -> assertEquals(900L, UpstreamIdleTimer.IDLE_TIMEOUT_SECONDS,
                         "the timeout is the compiled 900 seconds"),
-                () -> assertEquals(Duration.ofSeconds(900), UpstreamIdleTimer.IDLE_TIMEOUT,
+                () -> assertEquals(UpstreamIdleTimer.IDLE_TIMEOUT, Duration.ofSeconds(900),
                         "the duration is derived from the compiled constant"),
                 () -> assertFalse(Files.readString(schema).contains("upstream_idle"),
                         "the machine configuration carries no upstream idle key"));
@@ -169,7 +170,7 @@ class UpstreamIdleTimerTest {
         pool.started.add(second);
 
         assertAll("The next call starts a new shared instance",
-                () -> assertFalse(first == second, "the ended instance is not reused"),
+                () -> assertNotSame(first, second, "the ended instance is not reused"),
                 () -> assertNotEquals(first.id(), second.id(), "the new instance carries a new id"),
                 () -> assertEquals(UpstreamServerInstance.State.RUNNING, second.state(),
                         "the new instance runs"));

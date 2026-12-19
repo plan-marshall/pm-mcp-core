@@ -12,6 +12,7 @@ package de.planmarshall.runtime.upstream;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -41,7 +42,7 @@ class UpstreamServerOwnerTest {
         var owner = UpstreamServerOwner.worker(workerId);
 
         assertAll("The worker owner",
-                () -> assertEquals(UpstreamServerOwner.Type.WORKER, owner.type(), "the type is worker"),
+                () -> assertEquals(UpstreamServerOwner.Type.WORKER, owner.type(), "the owner type is worker"),
                 () -> assertEquals(workerId, owner.id(), "the worker id is kept"),
                 () -> assertEquals("worker", owner.type().wireName(), "the wire name is worker"),
                 () -> assertEquals(UpstreamServerOwner.Type.WORKER,
@@ -69,8 +70,9 @@ class UpstreamServerOwnerTest {
         assertAll("The owner refusals",
                 () -> assertThrows(IllegalArgumentException.class, () -> UpstreamServerOwner.worker("   "),
                         "a blank worker id is refused"),
-                () -> assertThrows(IllegalArgumentException.class, () -> UpstreamServerOwner.worktree(Path.of("wt")),
-                        "a relative worktree path is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new UpstreamServerOwner(UpstreamServerOwner.Type.WORKTREE, "wt"),
+                        "a relative worktree owner id is refused"),
                 () -> assertThrows(NullPointerException.class, () -> UpstreamServerOwner.worker(null),
                         "a null worker id is refused"),
                 () -> assertTrue(worktree.toAbsolutePath().isAbsolute(), "the temp worktree is absolute"));
@@ -85,7 +87,7 @@ class UpstreamServerOwnerTest {
 
         assertAll("Owner equality",
                 () -> assertEquals(one, two, "equal worktrees make equal owners"),
-                () -> assertFalse(one.equals(worker), "different types make different owners"),
+                () -> assertNotEquals(one, worker, "different types make different owners"),
                 () -> assertFalse(one.equals(null), "an owner is never equal to null"));
     }
 }

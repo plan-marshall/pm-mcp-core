@@ -163,6 +163,39 @@ public final class PmExecLauncher {
     }
 
     /**
+     * A piped launch: what a pool process starts with (Job Runtime § Local Upstream MCP Servers). It carries the
+     * working directory, the verified argument vector, the complete environment and the confinement, and writes no job
+     * log: {@code stdin}, {@code stdout} and {@code stderr} are pipes or the null device, never a log file.
+     *
+     * @param workingDirectory the working directory of the process
+     * @param argv             the argument vector; its first element is the absolute executable
+     * @param environment      the complete environment of the process
+     * @param confinement      the confinement of the process
+     * @since 0.1
+     */
+    @Builder
+    public record Piped(Path workingDirectory, List<String> argv, Map<String, String> environment,
+    JobConfinement confinement) {
+
+        /**
+         * @throws NullPointerException     if a component or an element is {@code null}
+         * @throws IllegalArgumentException if the argument vector is empty or its executable is not an absolute path
+         */
+        public Piped {
+            Objects.requireNonNull(workingDirectory, "workingDirectory");
+            argv = List.copyOf(Objects.requireNonNull(argv, "argv"));
+            if (argv.isEmpty()) {
+                throw new IllegalArgumentException("A launched argument vector has at least the executable");
+            }
+            if (!Path.of(argv.getFirst()).isAbsolute()) {
+                throw new IllegalArgumentException("The executable must be an absolute path: " + argv.getFirst());
+            }
+            environment = Map.copyOf(Objects.requireNonNull(environment, "environment"));
+            Objects.requireNonNull(confinement, "confinement");
+        }
+    }
+
+    /**
      * A started launcher process.
      *
      * @param process the process, which is the launcher until it replaces itself with the target
@@ -192,6 +225,29 @@ public final class PmExecLauncher {
         if (launch.stdin() != null) {
             writeInput(process, launch.stdin().getBytes(StandardCharsets.UTF_8));
         }
+        return new Launched(process, process.pid());
+    }
+
+    /**
+     * Starts the launcher for a pool process: stdin and stdout are pipes the caller speaks to, stderr is discarded,
+     * and no job log is created.
+     *
+     * @param launch what to launch
+     * @return the started process and its PID
+     * @throws IOException if the process cannot be started, for example because the launcher is missing
+     * @since 0.1
+     */
+    public Launched launchPiped(Piped launch) throws IOException {
+        Objects.requireNonNull(launch, "launch");
+        var builder = new ProcessBuilder(command(launch.argv(), launch.confinement()));
+        builder.directory(launch.workingDirectory().toFile());
+        var environment = builder.environment();
+        environment.clear();
+        environment.putAll(launch.environment());
+        builder.redirectInput(ProcessBuilder.Redirect.PIPE);
+        builder.redirectOutput(ProcessBuilder.Redirect.PIPE);
+        builder.redirectError(ProcessBuilder.Redirect.DISCARD);
+        var process = builder.start();
         return new Launched(process, process.pid());
     }
 

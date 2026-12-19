@@ -257,6 +257,33 @@ public final class WorkerEgressProxy implements AutoCloseable {
     }
 
     /**
+     * Starts a proxy for a pool process such as a local upstream MCP server: it admits the {@code host:port} entries of
+     * its allowlist (which may be empty) and refuses every other destination, like a build job's proxy, with explicit
+     * resolver and connector seams for a test.
+     *
+     * @param generationId the instance the proxy serves
+     * @param endpoints    the {@code host:port} destinations the proxy admits; may be empty
+     * @param activity     where a refused destination is recorded
+     * @param audit        where the {@code egress_refused} records are handed over
+     * @param recordMode   whether every reachable destination is admitted and recorded
+     * @param admitted     receives each admitted {@code host:port} once in record mode
+     * @param resolver     the resolver of an admitted name
+     * @param connector    the connector of the checked address
+     * @return the started proxy
+     * @throws IOException if the loopback port cannot be bound
+     * @throws NullPointerException if an argument is {@code null}
+     * @since 0.1
+     */
+    public static WorkerEgressProxy startForBuild(String generationId, List<String> endpoints,
+            Consumer<String> activity, AuditSink audit, boolean recordMode, Consumer<String> admitted,
+            Resolver resolver, TunnelConnector connector) throws IOException {
+        Objects.requireNonNull(resolver, "resolver");
+        Objects.requireNonNull(connector, "connector");
+        return start(generationId, endpoints, activity, audit, new Connections(resolver, connector),
+                new Behavior(recordMode, admitted, true));
+    }
+
+    /**
      * Starts a build job's proxy with the given resolver and connector, for a test that observes refusals and admitted
      * destinations without opening a connection.
      */

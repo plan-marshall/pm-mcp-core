@@ -19,6 +19,7 @@ de.planmarshall.runtime.job.JobConfinementComposer=validated
 de.planmarshall.runtime.job.JobConfinement=validated
 de.planmarshall.runtime.job.JobEvidence$ProcessEnded=validated
 de.planmarshall.runtime.job.PmExecLauncher$Launch=validated
+de.planmarshall.runtime.job.PmExecLauncher$Piped=validated
 de.planmarshall.runtime.job.ProbeCandidate=null
 de.planmarshall.runtime.job.VerifiedJob=null
 de.planmarshall.runtime.job.WorkerStart$Refusal=null

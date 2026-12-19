@@ -12,11 +12,14 @@ package de.planmarshall.runtime.upstream;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -84,7 +87,7 @@ class UpstreamServerInstanceTest {
 
         assertAll("The instance id member",
                 () -> assertFalse(first.id().isBlank(), "the instance id is not blank"),
-                () -> assertFalse(first.id().equals(second.id()), "two instances carry different ids"),
+                () -> assertNotEquals(first.id(), second.id(), "two instances carry different ids"),
                 () -> assertTrue(JobId.parse(first.id()).isEmpty(), "the instance id is not a job id"));
         pool.registry.endIdle();
         UpstreamFixture.awaitProcessExit(first);
@@ -169,7 +172,7 @@ class UpstreamServerInstanceTest {
     @Test
     @DisplayName("a second shared start returns the same instance while the first lives")
     void sharedSecondStartSameInstance() throws Exception {
-        var worktree = java.nio.file.Files.createDirectories(pool.projectRoot.resolve("worktree"));
+        var worktree = Files.createDirectories(pool.projectRoot.resolve("worktree"));
         var spec = spec(State.SHARED, "--stdio");
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);
         var owner = UpstreamServerOwner.worktree(worktree);
@@ -177,6 +180,7 @@ class UpstreamServerInstanceTest {
 
         var first = launcher.start(spec.reference(), pool.enrolment, owner);
         pool.started.add(first);
+        UpstreamFixture.request(first, "fixture/ping");
         var second = launcher.start(spec.reference(), pool.enrolment, owner);
 
         assertAll("The shared reuse edge",
@@ -200,10 +204,12 @@ class UpstreamServerInstanceTest {
         var second = launcher.start(spec.reference(), pool.enrolment,
                 UpstreamServerOwner.worker(UpstreamFixture.workerId()));
         pool.started.add(second);
+        UpstreamFixture.request(first, "fixture/ping");
+        UpstreamFixture.request(second, "fixture/ping");
 
         assertAll("The per-worker edge",
-                () -> assertFalse(first == second, "the second worker gets another instance"),
-                () -> assertFalse(first.id().equals(second.id()), "the new instance has a new id"),
+                () -> assertNotSame(first, second, "the second worker gets another instance"),
+                () -> assertNotEquals(first.id(), second.id(), "the new instance has a new id"),
                 () -> assertEquals(2, UpstreamFixture.launches(pool.argsLog).size(), "two processes started"));
         pool.registry.endIdle();
         UpstreamFixture.awaitProcessExit(first);

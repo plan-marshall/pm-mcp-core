@@ -157,6 +157,48 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
     }
 
     /**
+     * The environment of a local upstream MCP server (Job Runtime § Local Upstream MCP Servers): built from scratch from
+     * the rows of a job's base environment, the egress proxy rows when the record's proxy is started, and then filtered
+     * to the record's {@code env} allowlist; a variable outside the allowlist is absent in the child. Nothing of the
+     * runtime's own environment is inherited and no credential variable is ever passed.
+     *
+     * @param enrolment   the verified enrolment of the project
+     * @param allowlist   the record's {@code env} allowlist of variable names
+     * @param egressProxy the loopback URL of the instance's egress proxy; {@code null} when none
+     * @return the complete environment
+     */
+    public Map<String, String> forUpstreamServer(ProjectEnrolment enrolment, List<String> allowlist,
+            @Nullable String egressProxy) {
+        Objects.requireNonNull(enrolment, "enrolment");
+        Objects.requireNonNull(allowlist, "allowlist");
+        var available = new TreeMap<String, String>();
+        available.put(ENV_PATH, path(enrolment));
+        available.put(ENV_HOME, userHome);
+        available.put(ENV_USER, userName);
+        available.put(ENV_LOGNAME, userName);
+        locale(available, enrolment.buildEnvironment());
+        available.put(TMPDIR, systemTemp.toString());
+        if (egressProxy != null) {
+            available.put(HTTPS_PROXY, egressProxy);
+            available.put(HTTP_PROXY, egressProxy);
+            available.put(NO_PROXY, "localhost,127.0.0.1");
+        }
+        var environment = new TreeMap<String, String>();
+        for (var name : allowlist) {
+            Objects.requireNonNull(name, "name");
+            if (isCredential(name)) {
+                throw new IllegalArgumentException("An upstream server environment never carries a credential: " + name);
+            }
+            var value = available.get(name);
+            if (value != null) {
+                environment.put(name, value);
+            }
+        }
+        refuseCredential(environment);
+        return Map.copyOf(environment);
+    }
+
+    /**
      * The environment of a process job.
      *
      * @param enrolment          the verified enrolment

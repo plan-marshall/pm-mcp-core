@@ -9,22 +9,30 @@
  */
 package de.planmarshall.runtime.upstream;
 
+import de.cuioss.test.generator.Generators;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 
@@ -37,6 +45,7 @@ import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.job.JobConfinementComposer;
@@ -78,7 +87,7 @@ final class UpstreamFixture {
 
     /** @return a generated worker id, as a worker generation id of the job runtime */
     static String workerId() {
-        return RuntimeGenerators.jobIds(de.planmarshall.core.store.JobId.Kind.LLM).next();
+        return RuntimeGenerators.jobIds(JobId.Kind.LLM).next();
     }
 
     /**
@@ -116,7 +125,7 @@ final class UpstreamFixture {
         var resource = UpstreamFixture.class.getClassLoader().getResource("upstream-fixture/mcp-server.sh");
         try {
             return Path.of(Objects.requireNonNull(resource, "the fixture server resource is absent").toURI());
-        } catch (java.net.URISyntaxException e) {
+        } catch (URISyntaxException e) {
             throw new IllegalStateException("The fixture server path is not a file URL", e);
         }
     }
@@ -154,7 +163,7 @@ final class UpstreamFixture {
             Files.setPosixFilePermissions(launcher, PosixFilePermissions.fromString("rwx------"));
             return home;
         } catch (IOException e) {
-            throw new java.io.UncheckedIOException("The fixture launcher cannot be written", e);
+            throw new UncheckedIOException("The fixture launcher cannot be written", e);
         }
     }
 
@@ -245,7 +254,7 @@ final class UpstreamFixture {
             }
             return launches.stream().map(List::copyOf).toList();
         } catch (IOException e) {
-            throw new java.io.UncheckedIOException("The launch record cannot be read", e);
+            throw new UncheckedIOException("The launch record cannot be read", e);
         }
     }
 
@@ -375,7 +384,7 @@ final class UpstreamFixture {
     static boolean listensOnTcp(long pid) throws IOException {
         var procFd = Path.of("/proc", Long.toString(pid), "fd");
         if (Files.isDirectory(procFd)) {
-            var inodes = new java.util.HashSet<String>();
+            var inodes = new HashSet<String>();
             for (var target : descriptors(pid).values()) {
                 if (target.startsWith("socket:[") && target.endsWith("]")) {
                     inodes.add(target.substring("socket:[".length(), target.length() - 1));
@@ -407,7 +416,7 @@ final class UpstreamFixture {
                 process.destroyForcibly();
                 throw new IOException("lsof did not answer in time");
             }
-        return lines.stream().anyMatch(line -> line.startsWith("n"));
+            return lines.stream().anyMatch(line -> line.startsWith("n"));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted while reading the socket table", e);
@@ -427,7 +436,7 @@ final class UpstreamFixture {
         final JobConfinementComposer confinement;
         final JobEnvironmentComposer environment;
         final VirtualClock clock;
-        final List<AuditEvent> auditEvents = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final List<AuditEvent> auditEvents = new CopyOnWriteArrayList<>();
         final AuditSink audit;
         final UpstreamServerRegistry registry;
         final PmExecLauncher launcher;
@@ -443,8 +452,8 @@ final class UpstreamFixture {
             enrolment = enrolment(projectRoot);
             confinement = JobConfinementComposer.standard(base, null);
             environment = new JobEnvironmentComposer(base, systemTemp, Path.of("/dev"));
-            clock = new VirtualClock(java.time.Instant.ofEpochSecond(
-                    de.cuioss.test.generator.Generators.longs(0, 4_000_000_000L).next()));
+            clock = new VirtualClock(Instant.ofEpochSecond(
+                    Generators.longs(0, 4_000_000_000L).next()));
             audit = AuditSinkDoubles.recording(auditEvents);
             registry = new UpstreamServerRegistry(clock);
             launcher = new PmExecLauncher(home);
@@ -505,16 +514,18 @@ final class UpstreamFixture {
         void close() {
             try {
                 registry.close();
-                registry.terminateRemaining();
-                for (var instance : started) {
-                    try {
-                        instance.exited().get(5, TimeUnit.SECONDS);
-                    } catch (Exception _) {
-                        // the fixture process did not exit; the next test has its own base
-                    }
+            } catch (IOException _) {
+                // the drain only records that starts are no longer admitted
+            }
+            registry.terminateRemaining();
+            for (var instance : started) {
+                try {
+                    instance.exited().get(5, TimeUnit.SECONDS);
+                } catch (InterruptedException _) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException | TimeoutException _) {
+                    // the fixture process did not exit; the next test has its own base
                 }
-            } catch (Exception _) {
-                // the fixture resource cannot be released any further
             }
         }
     }

@@ -20,6 +20,8 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -35,12 +37,10 @@ import java.net.InetAddress;
 import java.net.Socket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,7 +51,6 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.planmarshall.core.catalogue.Catalogue;
 import de.planmarshall.core.catalogue.ServerTemplate.State;
 import de.planmarshall.core.catalogue.TemplateRef;
 import de.planmarshall.core.profile.JsonNode;
@@ -176,6 +175,7 @@ class UpstreamServerLauncherTest {
 
         var instance = launcher.start(spec.reference(), pool.enrolment, owner);
         pool.started.add(instance);
+        UpstreamFixture.request(instance, "fixture/ping");
 
         assertAll("The matched control starts",
                 () -> assertEquals(UpstreamServerInstance.State.RUNNING, instance.state(), "the instance is running"),
@@ -229,7 +229,7 @@ class UpstreamServerLauncherTest {
                         "the allowlisted NO_PROXY keeps loopback"),
                 () -> assertEquals(1, UpstreamFixture.launches(pool.argsLog).size(), "one launch was recorded"),
                 () -> assertEquals(expectedLaunch, UpstreamFixture.launches(pool.argsLog).getFirst(),
-                        "the launcher receives the confinement options and the record argv"),
+                        "the launcher receives confinement and record argv"),
                 () -> assertEquals(instance.pid(), UpstreamFixture.processGroup(instance.pid()),
                         "the child is its own process group leader"),
                 () -> assertFalse(UpstreamFixture.listensOnTcp(instance.pid()),
@@ -248,10 +248,10 @@ class UpstreamServerLauncherTest {
         var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER,
                 List.of("HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"), List.of(allowed));
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
-        var resolver = createMock(WorkerEgressProxy.Resolver.class);
+        WorkerEgressProxy.Resolver resolver = createMock(WorkerEgressProxy.Resolver.class);
         expect(resolver.resolve(anyString())).andReturn(List.of(InetAddress.getByName(PUBLIC_IP))).anyTimes();
         replay(resolver);
-        var connector = createMock(WorkerEgressProxy.TunnelConnector.class);
+        WorkerEgressProxy.TunnelConnector connector = createMock(WorkerEgressProxy.TunnelConnector.class);
         connector.connect(anyObject(Socket.class), anyObject(InetAddress.class), anyInt());
         expectLastCall().andAnswer(() -> null).once();
         replay(connector);
@@ -317,12 +317,13 @@ class UpstreamServerLauncherTest {
 
         var instance = launcher.start(spec.reference(), pool.enrolment, owner);
         pool.started.add(instance);
+        UpstreamFixture.request(instance, "fixture/ping");
 
         assertAll("No job state is written by the pool process",
                 () -> assertTrue(projectJobs.records().isEmpty(), "the project holds no job record"),
                 () -> assertTrue(machineJobs.records().isEmpty(), "the machine holds no job record"),
-                () -> assertFalse(java.nio.file.Files.exists(modelSlots), "no model slot store is written"),
-                () -> assertFalse(java.nio.file.Files.exists(buildSlots), "no build slot store is written"),
+                () -> assertFalse(Files.exists(modelSlots), "no model slot store is written"),
+                () -> assertFalse(Files.exists(buildSlots), "no build slot store is written"),
                 () -> assertTrue(JobId.parse(instance.id()).isEmpty(), "the instance id is no job id"),
                 () -> assertEquals(1, UpstreamFixture.launches(pool.argsLog).size(), "one process was launched"));
         pool.registry.workerEnded(owner.id());
@@ -332,7 +333,7 @@ class UpstreamServerLauncherTest {
     @Test
     @DisplayName("a shared template reuses the live instance for a second start in the same worktree")
     void sharedTemplateReusesLiveInstance() throws Exception {
-        var worktree = java.nio.file.Files.createDirectories(pool.projectRoot.resolve("wt"));
+        var worktree = Files.createDirectories(pool.projectRoot.resolve("wt"));
         var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.SHARED, List.of(),
                 List.of());
         var owner = UpstreamServerOwner.worktree(worktree);
@@ -340,6 +341,7 @@ class UpstreamServerLauncherTest {
 
         var first = launcher.start(spec.reference(), pool.enrolment, owner);
         pool.started.add(first);
+        UpstreamFixture.request(first, "fixture/ping");
         var second = launcher.start(spec.reference(), pool.enrolment, owner);
 
         assertSame(first, second, "the second shared start returns the live instance");
@@ -360,10 +362,12 @@ class UpstreamServerLauncherTest {
         pool.started.add(first);
         var second = launcher.start(spec.reference(), pool.enrolment,
                 UpstreamServerOwner.worker(UpstreamFixture.workerId()));
+        UpstreamFixture.request(first, "fixture/ping");
+        UpstreamFixture.request(second, "fixture/ping");
 
         assertAll("Two per-worker starts",
-                () -> assertFalse(first == second, "the second worker gets another instance"),
-                () -> assertFalse(first.id().equals(second.id()), "the instances have distinct ids"),
+                () -> assertNotSame(first, second, "the second worker gets another instance"),
+                () -> assertNotEquals(first.id(), second.id(), "the instances have distinct ids"),
                 () -> assertEquals(2, UpstreamFixture.launches(pool.argsLog).size(), "two launches were recorded"));
         pool.registry.endIdle();
         UpstreamFixture.awaitProcessExit(first);
@@ -385,7 +389,7 @@ class UpstreamServerLauncherTest {
 
         assertAll("The instance ids",
                 () -> assertFalse(first.id().isBlank(), "the instance id is not blank"),
-                () -> assertFalse(first.id().equals(second.id()), "the instance ids are distinct"),
+                () -> assertNotEquals(first.id(), second.id(), "the instance ids are distinct"),
                 () -> assertTrue(JobId.parse(first.id()).isEmpty(), "the instance id is no job id"));
         pool.registry.endIdle();
         UpstreamFixture.awaitProcessExit(first);

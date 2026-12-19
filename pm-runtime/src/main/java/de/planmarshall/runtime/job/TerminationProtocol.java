@@ -89,8 +89,9 @@ public final class TerminationProtocol {
      * @param clock   the clock the grace period is measured on
      * @param pause   how the protocol waits
      * @throws NullPointerException if an argument is {@code null}
+     * @since 0.1
      */
-    TerminationProtocol(ProcessGroupSignals signals, InstantSource clock, Pause pause) {
+    public TerminationProtocol(ProcessGroupSignals signals, InstantSource clock, Pause pause) {
         this.signals = Objects.requireNonNull(signals, "signals");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.pause = Objects.requireNonNull(pause, "pause");
@@ -107,7 +108,7 @@ public final class TerminationProtocol {
      * @since 0.1
      */
     @FunctionalInterface
-    interface Pause {
+    public interface Pause {
 
         /**
          * @param duration how long to wait
