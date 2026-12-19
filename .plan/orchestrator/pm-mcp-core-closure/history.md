@@ -215,3 +215,6 @@ Settled entries moved here verbatim by the cleanup of 2026-12-18; each has a pos
 
 - (Open Defects pointer list, retired 2026-12-18) PLAN-CL-35: the qualification digest does not bind the harness profile. — PLAN-CL-35 (#917, `12dc07672`): `HarnessProfile` and `EffectiveRole` carry `profileDigest` and `RoleDigests.qualification` binds `profile_digest` (`landings/PLAN-CL-35.md`)
 
+## Relocated from epic.md (handle-open, 2026-12-19)
+
+- (Watches, carried from the predecessor, retired 2026-12-19; operator: "1", handle-open item 9 of 9) A run on a harness other than Claude Code needs the extended verification (R37, old Wa19). — Retired as absorbed: since the closure epic began every runbook lane has run on opencode (`deepseek-v4.1-flash/high`), so the condition holds for every landing, and the three-layer analysis of each landing (a read-only level-3 leaf, the orchestrator's re-read of each major at the merge commit, the corroboration of the review gate, the PR state and the lane's claims) is the verification; each `landings/PLAN-CL-NN.md` states what was and was not checked.
