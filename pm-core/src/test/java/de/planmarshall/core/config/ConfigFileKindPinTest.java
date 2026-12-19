@@ -85,6 +85,9 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/buildsystem/build-system-v1.schema.json",
                 n("a build-system record is a type plus codec, not a versioned file kind",
                         "102cef75d40f6c9728f38a8cb95ba79a7b8c519182f5a11ec4a32d4e5bcc1b38"));
+        pins.put("de/planmarshall/core/catalogue/server-template-v1.schema.json",
+                n("a server-template record is a type plus validator, not a versioned file kind",
+                        "0ac0859fada2d51cb352d6028d658fbe56160c4cb573318981951edda3228221"));
         pins.put("de/planmarshall/core/config/config-build-map.schema.json",
                 p("9350122fc1cabee3e7d3dc598767be3aadb647fc64b46125ab60f331c9b9d70f"));
         pins.put("de/planmarshall/core/config/config-domains.schema.json",
