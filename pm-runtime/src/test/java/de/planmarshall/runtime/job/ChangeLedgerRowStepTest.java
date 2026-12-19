@@ -705,7 +705,7 @@ class ChangeLedgerRowStepTest {
                         "the report names the release fault"),
                 () -> assertTrue(((SettlementStep.Outcome.Failed) outcome).reason().contains("baseline_red"),
                         "the report keeps the baseline proof authoritative"),
-                () -> assertEquals(1, rows.size(), "one row is recorded"),
+                () -> assertEquals(1, rows.size(), "one baseline_red row is recorded"),
                 () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the baseline_red row stays authoritative"),
                 () -> verify(flaky, stampTransaction));
     }
