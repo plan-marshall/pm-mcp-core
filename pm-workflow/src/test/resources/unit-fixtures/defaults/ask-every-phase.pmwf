@@ -1,0 +1,25 @@
+---
+name: ask.every-phase
+description: The asking variant that waits after every phase written for the invariant tests.
+type: subworkflow
+icon: workflow.default
+entry: main
+exit: continue
+modification_date: 2026-01-15
+version: 0.1.0
+author: plan-marshall
+---
+# The every-phase asking variant of the fixture corpus: it only adds an operator wait at the phase transitions and
+# declares its choices, written for the invariant and unit-loader tests.
+workflow ask.every-phase version 1 format 1
+scope subworkflow
+declare wait_after = [init, refine, plan, execute]
+declare outline_review = true
+declare self_merge = false
+entry main -> ask-every-phase.confirm
+
+state ask-every-phase.confirm
+    question clarification
+        answered -> ask-every-phase.done
+
+state ask-every-phase.done terminal continue success

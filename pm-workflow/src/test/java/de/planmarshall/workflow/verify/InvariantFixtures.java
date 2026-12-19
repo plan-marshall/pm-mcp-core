@@ -89,6 +89,10 @@ public final class InvariantFixtures {
     public static final List<String> SUB_UNIT_FILES = List.of(ADJUDICATION_FILE, REPLAN_FILE, GIT_FILE,
             REMEDIATION_FILE);
 
+    /** The files of the axis-variant fixtures of the closed plan behaviour axis lists. */
+    public static final List<String> AXIS_FILES = List.of("landing-pull-request.pmwf", "method-test-first.pmwf",
+            "ask-every-phase.pmwf");
+
     /** The identifier of the merged plan unit. */
     static final String PLAN_UNIT = "plan";
 
@@ -258,6 +262,7 @@ public final class InvariantFixtures {
         sources.put(PLAN_FILE, read(PLAN_FILE));
         PLAN_FILES.forEach(file -> sources.put(file, read(file)));
         SUB_UNIT_FILES.forEach(file -> sources.put(file, read(file)));
+        AXIS_FILES.forEach(file -> sources.put(file, read(file)));
         return sources;
     }
 

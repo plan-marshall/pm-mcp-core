@@ -362,7 +362,7 @@ public final class CompiledInvariants {
      * @return the mapped findings in the order of the check; empty for any other invariant
      */
     static List<InvariantViolation> declarationViolations(InvariantId id, WorkflowDefinition unit) {
-        if (id != InvariantId.INV_ADJ_1 && id != InvariantId.INV_REPLAN_1) {
+        if (id != InvariantId.INV_ADJ_1 && id != InvariantId.INV_REPLAN_1 && id != InvariantId.INV_AXIS_1) {
             return List.of();
         }
         return DeclarationBounds.check(unit).stream()
@@ -380,7 +380,8 @@ public final class CompiledInvariants {
         var checks = new EnumMap<InvariantId, Check>(InvariantId.class);
         Stream.of(GeneralInvariants.checks(), InitInvariants.checks(), RefineInvariants.checks(),
                 OutlineInvariants.checks(), PlanInvariants.checks(), ExecuteInvariants.checks(),
-                FinalizeInvariants.checks(), SubWorkflowInvariants.checks(), RemediationInvariants.checks())
+                FinalizeInvariants.checks(), SubWorkflowInvariants.checks(), AxisInvariants.checks(),
+                RemediationInvariants.checks())
                 .forEach(group -> group.forEach((id, check) -> {
                     if (checks.putIfAbsent(id, check) != null) {
                         throw new IllegalStateException("the invariant %s has two checks".formatted(id));
@@ -660,6 +661,11 @@ public final class CompiledInvariants {
         /** @return the units of the expansion by identifier, the unit under check first */
         Map<String, WorkflowDefinition> expandedUnits() {
             return expansion.units();
+        }
+
+        /** @return the units of the reference's expansion by identifier */
+        Map<String, WorkflowDefinition> referenceExpandedUnits() {
+            return referenceExpansion.units();
         }
 
         /**

@@ -1,0 +1,48 @@
+= ADR 013: The Designable Units Are One Closed Registry
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+Workflow DSL § Designable Workflow Units, Levels & Compiled Invariants, item 1, names the units a project or the
+machine may own: the phase sub-workflows, the land lane, the sanity check, the commit unit, the remediation units
+(`remediation.*`), re-planning, the adjudication unit and the variants of the plan behaviour axes (`landing.*`,
+`method.*`, `ask.*`); the workflows of machine and project recipes are designable by their recipe key unless the key
+belongs to a built-in or domain recipe. Every other unit is compiled only. The list was restated in the chat contract,
+the recipe rules and the loader; the axis variants lived in `PlanFacts.Axis`, and no one place answered a name's
+verdict.
+
+== Decision
+
+`DesignableUnits` in `workflow.unit` is the one closed registry. It answers `designable` or `compiled_only` for a unit
+name (with or without `.pmwf`) and, for a recipe workflow, `recipeVerdict(recipeKey, compiledRecipeKeys)`:
+`compiled_only` for a built-in or domain recipe key, `designable` otherwise. The phase identifiers come from
+`Phase.unitIds()` (including `phase-sanity-check`), `remediation.*` is a closed prefix rule, and the variants come from
+the three closed lists of `AxisVariants`, the single definition shared by this registry, `INV-AXIS-1` and `PlanFacts`.
+`ChatUnitContract.isDesignable` delegates to the registry; `InstalledUnits` filters with it; `UnitNames` reads it for
+the name refusals. `DesignableUnitsTest` pins the set to the specification's item 1.
+
+== Alternatives Considered
+
+1. *Keep a list per consumer.* Rejected: the specification's item 1 was already stale in a copy, and the emit and the
+   placing path must agree on what is designable.
+2. *Derive the set from the shipped default units.* Rejected: the shipped units are content of `plan-marshall-mcp`;
+   the compiled registry is the engine's closed fact, and axis variants are changed, never added.
+
+== Consequences
+
+A new designable unit or axis variant is added in `DesignableUnits` (and, for a variant, in `AxisVariants` and its
+closed list) so the catalogue, the refusals, the installed-units model and the invariant use the same list. Compiled-only
+names are refused by `UnitNames` and never listed by `InstalledUnits`.
+
+== Source
+
+* Plan `PLAN-CL-63`, Deliverable 1; PLAN-CL-62 landing, finding F7 family.
+* Workflow DSL § Designable Workflow Units, Levels & Compiled Invariants, item 1.
