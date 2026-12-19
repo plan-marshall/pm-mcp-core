@@ -348,6 +348,21 @@ class MutationStepTest {
     }
 
     @Test
+    @DisplayName("startRequest answers not_derived for a null list or a null class name")
+    void nullListOrNullClassNameAnswersNotDerived() {
+        var nullList = MutationStep.startRequest("plan", null);
+        var nullElement = MutationStep.startRequest("plan", java.util.Arrays.asList("com.example.Ok", null));
+
+        assertAll(
+                () -> assertTrue(nullList instanceof NotDerivedRequest notDerived
+                                && notDerived.reason().startsWith(MutationStep.NOT_DERIVED),
+                        "a null class list is not derived"),
+                () -> assertTrue(nullElement instanceof NotDerivedRequest notDerived
+                                && notDerived.reason().startsWith(MutationStep.NOT_DERIVED),
+                        "a null class name is not derived"));
+    }
+
+    @Test
     @DisplayName("startRequest prepares a request for valid classes and answers the class arguments")
     void validClassesPrepareRequest() {
         var outcome = MutationStep.startRequest("plan", List.of("com.example.Second", "com.example.First"));

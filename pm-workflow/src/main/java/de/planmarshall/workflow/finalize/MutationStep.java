@@ -211,20 +211,20 @@ public final class MutationStep {
      * value bound is answered as {@value #NOT_DERIVED} with its reason and never reaches the argument.
      *
      * @param scopeId           the scope of the plan
-     * @param productionClasses the production classes the plan changed
+     * @param productionClasses the production classes the plan changed; {@code null} is answered not_derived
      * @return the prepared request or the not-derived refusal with its reason
-     * @throws NullPointerException if the list or an element is {@code null}
      */
-    public static RequestOutcome startRequest(@Nullable String scopeId, List<String> productionClasses) {
-        Objects.requireNonNull(productionClasses, "productionClasses");
+    public static RequestOutcome startRequest(@Nullable String scopeId, @Nullable List<String> productionClasses) {
+        if (productionClasses == null) {
+            return new NotDerivedRequest(NOT_DERIVED + ": the mutation step needs a list of changed production classes");
+        }
         if (productionClasses.isEmpty()) {
             return new NotDerivedRequest(NOT_DERIVED + ": the mutation step needs at least one changed production class");
         }
         for (var className : productionClasses) {
-            Objects.requireNonNull(className, "productionClasses element");
-            if (!BINARY_CLASS_NAME.matcher(className).matches()) {
-                return new NotDerivedRequest(NOT_DERIVED + ": the class name '" + className
-                        + "' is not an ASCII Java binary name");
+            if (className == null || !BINARY_CLASS_NAME.matcher(className).matches()) {
+                return new NotDerivedRequest(NOT_DERIVED + ": a class name '"
+                        + (className == null ? "null" : className) + "' is not an ASCII Java binary name");
             }
         }
         var classes = productionClasses.stream().distinct().sorted().toList();
@@ -249,10 +249,10 @@ public final class MutationStep {
      * @param productionClasses the production classes the plan changed
      * @return the port's answer to the start, or a refusal carrying the {@code not_derived} reason; the port is called
      *         only when the request was prepared
-     * @throws NullPointerException if the starter or the list is {@code null}, or an element is {@code null}
+     * @throws NullPointerException if the starter is {@code null}
      */
     public static JobStarter.StartResult start(JobStarter starter, @Nullable String scopeId,
-            List<String> productionClasses) {
+            @Nullable List<String> productionClasses) {
         Objects.requireNonNull(starter, "starter");
         return switch (startRequest(scopeId, productionClasses)) {
             case PreparedRequest(var request) -> starter.start(request);

@@ -21,8 +21,9 @@ readable line of the finding, so the refused finding is invisible to the reader 
 
 == Decision
 
-* `FindingCodec` writes `finding_type` only when the finding carries one. A record of another source is byte-identical to
-  what the previous codec wrote and read.
+* The `markers` and `hidden_characters` keys carry the SHA-256 digest of the file's path and line text, as in ADR 013;
+  `finding_type` is written only when present, so a non-mutation record stays byte-identical to what the previous codec
+  wrote, except that a `security_audit` record gains the `reproduced_test` member of ADR 010.
 * `Finding`'s compact constructor and the schema `allOf` rules tie the member to `source`: a `mutation` finding carries
   `surviving_mutant` or `not_mutated`; `security_guard_removed` is carried by a `self_review` or `security_audit`
   source; every other finding carries no type. The constructor, the codec and the schema each refuse a `mutation`
@@ -45,8 +46,9 @@ readable line of the finding, so the refused finding is invisible to the reader 
 
 == Consequences
 
-* A record of a source other than `mutation` keeps the bytes the previous codec wrote; only a mutation record (and a
-  security guard removal) carries `finding_type`.
+* A record of a source other than `mutation` keeps the bytes the previous codec wrote, except that a `security_audit`
+  record carries `reproduced_test` (ADR 010); only a mutation record (and a security guard removal) carries
+  `finding_type`.
 * A previous reader refuses a mutation record as an undeclared member; `FindingLedger.current` falls back to the last
   readable line, so an older rollback sees the finding as absent rather than as an error. This is accepted under R13.
 * The schema digest pin of `pm-core` is rebaselined with this ADR named, per the pin's review obligation.

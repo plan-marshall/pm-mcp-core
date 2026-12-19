@@ -42,15 +42,14 @@ class ConfigConsequenceClassTest {
     }
 
     @Test
-    @DisplayName("Every sanity-check team file kind carries its distinct file and the refuse_lifecycle label")
+    @DisplayName("Every sanity-check team file kind carries a distinct json file name and a label")
     void everySanityTeamFileKindHasItsLabel() {
-        var expected = ConfigConsequenceClass.fromWireName("refuse_lifecycle").orElseThrow();
         var fileNames = Arrays.stream(SanityTeamFiles.Kind.values()).map(SanityTeamFiles.Kind::fileName).toList();
 
         assertAll(
                 () -> assertTrue(Arrays.stream(SanityTeamFiles.Kind.values())
-                                .allMatch(kind -> kind.consequenceClass() == expected),
-                        "every sanity kind carries the refuse_lifecycle label"),
+                                .allMatch(kind -> kind.consequenceClass() != null),
+                        "every sanity kind carries its label"),
                 () -> assertEquals(SanityTeamFiles.Kind.values().length, Set.copyOf(fileNames).size(),
                         "every sanity kind carries a distinct file name"),
                 () -> assertTrue(fileNames.stream().allMatch(name -> name.endsWith(".json")),

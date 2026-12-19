@@ -143,11 +143,15 @@ class SanityTeamFilesTest {
     @DisplayName("schema-valid numeric spellings of version 1 are accepted")
     void numericVersionSpellingsAreAccepted(String document, @TempDir Path root) throws Exception {
         write(root, SanityTeamFiles.MARKERS_FILE, document);
+        var schema = SchemaValidation.compile(SchemaResource.text(SanityTeamFiles.MARKERS_SCHEMA));
 
         var reading = SanityTeamFiles.readMarkers(root);
 
-        assertInstanceOf(SanityTeamFiles.MarkersReading.Present.class, reading,
-                "the numeric spelling of version 1 is accepted");
+        assertAll("The numeric spelling of version 1 is accepted",
+                () -> assertInstanceOf(SanityTeamFiles.MarkersReading.Present.class, reading,
+                        "the numeric spelling of version 1 is accepted"),
+                () -> assertTrue(SchemaValidation.validate(schema, document).isEmpty(),
+                        "the document validates against the schema"));
     }
 
     @Test
@@ -384,6 +388,7 @@ class SanityTeamFilesTest {
         var overRoot = root.resolve("over");
         write(acceptedRoot, SanityTeamFiles.MARKERS_FILE, exact);
         write(overRoot, SanityTeamFiles.MARKERS_FILE, over);
+        var schema = SchemaValidation.compile(SchemaResource.text(SanityTeamFiles.MARKERS_SCHEMA));
 
         var accepted = SanityTeamFiles.readMarkers(acceptedRoot);
         var refused = SanityTeamFiles.readMarkers(overRoot);
@@ -394,7 +399,11 @@ class SanityTeamFilesTest {
                 () -> assertEquals(SanityTeamFiles.OVERSIZED_DOCUMENT,
                         assertInstanceOf(SanityTeamFiles.MarkersReading.Refused.class, refused,
                                 "one byte over MAX_BYTES is refused").refusal().rule(),
-                        "the over-size refusal names oversized_document"));
+                        "the over-size refusal names oversized_document"),
+                () -> assertTrue(SchemaValidation.validate(schema, exact).isEmpty(),
+                        "the document at the limit validates against its schema"),
+                () -> assertTrue(SchemaValidation.validate(schema, over).isEmpty(),
+                        "the over-size document is valid; the reader bounds it"));
     }
 
     @Test

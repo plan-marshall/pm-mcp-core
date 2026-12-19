@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,8 +27,10 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -39,11 +42,15 @@ import de.planmarshall.core.store.EpicHeader.Workstream;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
 import de.planmarshall.core.store.EpicQueueRow.Status;
+import de.planmarshall.core.store.EpicSpec;
+import de.planmarshall.core.store.SanityTeamFiles;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.epic.DecompositionSubmits.Context;
 import de.planmarshall.workflow.epic.DecompositionSubmits.Refused;
 import de.planmarshall.workflow.epic.DecompositionSubmits.Result;
 import de.planmarshall.workflow.epic.DecompositionSubmits.Stage;
+import de.planmarshall.workflow.sanity.AddedLinesStep;
+import de.planmarshall.workflow.sanity.SanityRun;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -285,7 +292,49 @@ class DecompositionSubmitsTest {
                 () -> assertEquals(DecompositionSubmits.HIDDEN_CHARACTERS, refused.reason(),
                         "the detail is hidden_characters"),
                 () -> assertEquals("done_when", refused.field(), "the refusing field is named"),
+                () -> assertEquals("format", refused.characterClass(),
+                        "the hidden-character class is named"),
                 () -> assertTrue(refused.position() != null && refused.position() >= 0, "the position is named"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"store", "submitter", "added-lines"})
+    @DisplayName("a hidden-character refusal from a store, a submitter and added-lines carries code and class")
+    void hiddenRefusalCarriesSameCodeAndClass(String path, @TempDir Path root) throws Exception {
+        String refusal;
+        switch (path) {
+            case "store" -> {
+                try {
+                    EpicSpec.write(root.resolve("spec.md"),
+                            Map.of("plan-one", "### Claim Labels\n\n- OBSERVED: bad \u200B text\n"));
+                    throw new AssertionError("the store must refuse the hidden character");
+                } catch (IllegalArgumentException e) {
+                    refusal = e.getMessage();
+                }
+            }
+            case "submitter" -> {
+                var draft = draft(Run.FIRST);
+                var refused = refused(DecompositionSubmits.stage(draft,
+                        stage(planA, planA, "The row stage has a hidden \u200B character", FILE), context(draft), AT));
+                refusal = refused.code() + ": " + refused.reason() + " (" + refused.characterClass() + ")";
+            }
+            case "added-lines" -> {
+                var git = new SanityRun.GitInput(List.of(new SanityRun.FileAdditions("a.java",
+                        List.of(new SanityRun.AddedLine(1, "a\u200Bb")))), List.of(), null);
+                var input = SanityRun.Input.builder().git(git)
+                        .baseline(SanityTeamFiles.Dependencies.empty()).markers(SanityTeamFiles.Markers.empty())
+                        .ledger(new SanityRun.LedgerInput(List.of(), null)).readUntrustedText(false)
+                        .instructionRules(null).redactionValues(List.of()).build();
+                refusal = new AddedLinesStep().run(input).items().getFirst().evidence();
+            }
+            default -> throw new AssertionError("unknown refusal path " + path);
+        }
+
+        assertAll("The three paths carry the same code and class",
+                () -> assertTrue(refusal.contains("invalid_link_args"),
+                        "the refusal carries the code invalid_link_args"),
+                () -> assertTrue(refusal.contains("format"),
+                        "the refusal carries the character class format"));
     }
 
     @Test

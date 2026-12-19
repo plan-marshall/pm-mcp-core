@@ -29,9 +29,11 @@ stage 4), which `pm-workflow` may not depend on.
 * `SanityStepResult` is `clean`, `items` or `indeterminate`. A step that cannot read its input returns `indeterminate`
   with its cause, never `clean`. `SanityRun` re-runs the indeterminate steps within the compiled server-rule retry
   budget of `2` retries and returns an indeterminate run with the retries spent.
-* An item's key is the step id plus the item's identity (`<step>:<identity>`), never a line number; the marker,
-  hidden-character and credential keys include the SHA-256 digest of the file's path and of the line's text instead,
-  and displayed paths replace redaction values and provider-shaped tokens with `[redacted]`. An item never carries a
+* An item's key is the step id plus the item's identity (`<step>:<identity>`); marker, hidden-character and
+  credential identities use the SHA-256 digest of the file's path and, for markers/hidden characters, of the line's
+  text, while the credential key uses the path, the line's number and the digest of its redacted text (never a commit
+  id and never a digest of the credential-bearing text), so it is stable across a rebase and changes when the redacted
+  line changes; displayed paths replace redaction values and provider-shaped tokens with `[redacted]`. An item never carries a
   credential's value. A transitive dependency item carries the direct dependency that brings it in its `group`.
 * The `added-lines` step applies the `HiddenCharacters` table with the sanity check's own exceptions (an emoji
   variation selector `U+FE0E`/`U+FE0F` after an emoji base, a joiner between emoji components, the file-start
@@ -66,7 +68,8 @@ stage 4), which `pm-workflow` may not depend on.
 
 * The run engine and all four steps are pure and testable without a checkout, git or a model; the unit text, the
   offline listing job, the git read adapter, the `sanity.item` writer and the operator's `accept` act stay owed outside.
-* The key of an accepted item is unaffected by later commits that shift line numbers.
+* The key of an accepted item is unaffected by a rebase or amend that changes only the commit id; a credential item
+  key changes when its redacted line changes.
 * A step that cannot read its input fails closed into the retry path instead of reporting clean.
 * The self-review step, its surfacer detectors and the report engine are owed to a package not cut yet; this package
   owns the selection.

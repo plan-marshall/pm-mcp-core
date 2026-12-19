@@ -192,7 +192,9 @@ class MarkersStepTest {
     @ValueSource(strings = {"pytest.skip()", "unittest.skip('x')"})
     @DisplayName("a dotted skip call raises one item and no overlapping test.skip item")
     void dottedSkipCallRaisesOneItem(String call) {
-        var result = new MarkersStep().run(input("src/Test.java", "    " + call, SanityTeamFiles.Markers.empty()));
+        var path = "src/"
+                + de.planmarshall.workflow.testing.generators.WorkflowGenerators.identifiers(3, 10).next() + ".java";
+        var result = new MarkersStep().run(input(path, "    " + call, SanityTeamFiles.Markers.empty()));
 
         assertAll("A dotted skip call gives one item",
                 () -> assertEquals(SanityStepResult.State.ITEMS, result.state(), "the skip call is an item"),

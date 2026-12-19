@@ -70,9 +70,9 @@ missing port is `indeterminate`.
 
 |`markers`
 |`MarkersStep` scans the added lines per file for the literal `MARKERS` list of the specification (suppression
-markers, skipped tests and the four focus/skip call markers) the project has not accepted in `markers.json`. The four
-call markers `xit(`, `xdescribe(`, `fit(` and `fdescribe(` match only where a word starts, so `exit(` and `benefit(`
-are no item. Each occurrence is a `marker` item keyed by the digest of the file's path, the marker and the SHA-256
+markers, skipped tests and the four focus/skip call markers) the project has not accepted in `markers.json`. The four focus/skip call markers `xit(`, `xdescribe(`, `fit(` and `fdescribe(` match only where a word starts, so
+`exit(` and `benefit(` are no item; `test.skip` likewise matches only where a word starts, so `pytest.skip(` and
+`unittest.skip` give one item each. Each occurrence is a `marker` item keyed by the digest of the file's path, the marker and the SHA-256
 digest of the line's text (with an occurrence suffix when identical lines repeat in one file), with a redacted display
 path in its evidence, supporting `accept_kind`.
 

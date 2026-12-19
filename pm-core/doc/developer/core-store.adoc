@@ -3277,7 +3277,7 @@ keeps the records of its operator writes in the same document, `enrolments/<proj
 (<<_the_enrolment_store>>).
 
 `OwedAuditEvents.deliver` hands the owed records over in their order and stops at the first one the sink refuses with
-`UncheckedIOException`, the failure `AuditSink.append` declares. The intent then keeps what was not handed over, the
+an `UncheckedIOException` or a runtime fault the `AuditSink.append` contract declares. The intent then keeps what was not handed over, the
 data outcome is still the one the mutation produced, and the warning `PM_CORE-100` (`AUDIT_RECORD_DEFERRED`) names the
 record, its `transaction_id` and the intent. The next recovery of the scope, or the next repair of the store, hands the
 records over again. A record handed over again carries the same `transaction_id`, by which a reader of the audit log

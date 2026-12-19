@@ -211,8 +211,11 @@ public final class AddedLinesStep implements SanityStep {
                 var displayPath = redactedDisplayPath(file.path(), input);
                 var pathDigest = SanityRun.digest(file.path());
                 for (var line : file.lines()) {
-                    // the key holds no commit id and no digest of the credential-bearing text
-                    var identity = distinguish(occurrences, "line:" + pathDigest + ":" + line.line());
+                    // the key holds no commit id and no digest of the credential-bearing text: it hashes the redacted
+                    // line text, so a changed redacted line changes the key while a rebase keeps it
+                    var redacted = redactedDisplayPath(line.text(), input);
+                    var identity = distinguish(occurrences,
+                            "line:" + pathDigest + ":" + line.line() + ":" + SanityRun.digest(redacted));
                     addCredentialShaped(items, input, line.text(),
                             displayPath + ":" + line.line() + " (commit " + commit.commit() + ")", identity);
                 }
@@ -306,12 +309,15 @@ public final class AddedLinesStep implements SanityStep {
         }
         var named = new ArrayList<String>();
         for (var occurrence : hidden) {
-            named.add("U+%04X at %d".formatted(occurrence.codePoint(), occurrence.position()));
+            named.add("%s U+%04X at %d".formatted(occurrence.kind().wireName(), occurrence.codePoint(),
+                    occurrence.position()));
         }
         var identity = distinguish(occurrences,
                 "hidden-characters:" + pathDigest + ":" + SanityRun.digest(line.text()));
         var item = SanityItem.of(STEP_ID, identity, KIND_HIDDEN_CHARACTERS,
-                displayPath + ":" + line.line() + " " + String.join(", ", named), false);
+                LedgerTextCheck.INVALID_LINK_ARGS + ": " + LedgerTextCheck.HIDDEN_CHARACTERS + " "
+                        + displayPath + ":" + line.line() + " " + String.join(", ", named),
+                false);
         items.putIfAbsent(item.key(), item);
     }
 

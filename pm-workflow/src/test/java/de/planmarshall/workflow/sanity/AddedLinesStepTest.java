@@ -16,6 +16,7 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -157,7 +158,9 @@ class AddedLinesStepTest {
     @Test
     @DisplayName("the lone zero-width joiner between two digits is not an emoji sequence and is an item")
     void joinerBetweenDigitsIsAnItem() {
-        var result = new AddedLinesStep().run(input(files("a.java", "1\u200D2"), false, null, List.of()));
+        var path = "src/" + de.planmarshall.workflow.testing.generators.WorkflowGenerators.identifiers(3, 10).next()
+                + ".java";
+        var result = new AddedLinesStep().run(input(files(path, "1\u200D2"), false, null, List.of()));
 
         assertAll("A digit is no emoji base",
                 () -> assertEquals(SanityStepResult.State.ITEMS, result.state(),
@@ -270,11 +273,17 @@ class AddedLinesStepTest {
                 "8888888888888888888888888888888888888888", List.of(new FileAdditions("app/.env",
                         List.of(new AddedLine(1, "TOKEN=" + token)))), "add rebased")), null),
                 false, null, List.of()));
+        var changed = new AddedLinesStep().run(input(new GitInput(List.of(), List.of(new CommitAdditions(
+                "9999999999999999999999999999999999999999", List.of(new FileAdditions("app/.env",
+                        List.of(new AddedLine(1, "API_KEY=" + token)))), "add changed")), null),
+                false, null, List.of()));
         var generatedDigest = SanityRun.digest("TOKEN=" + token);
 
         assertAll("The credential key is rebase-stable and carries no line digest",
                 () -> assertEquals(first.items().getFirst().key(), rebased.items().getFirst().key(),
                         "the key is equal across a rebase that changes the commit id"),
+                () -> assertNotEquals(first.items().getFirst().key(), changed.items().getFirst().key(),
+                        "a changed line gives a changed key"),
                 () -> assertFalse(first.items().getFirst().key().contains("7777777777777777777777777777777777777777"),
                         "the key carries no commit id"),
                 () -> assertFalse(first.items().getFirst().key().contains(generatedDigest),

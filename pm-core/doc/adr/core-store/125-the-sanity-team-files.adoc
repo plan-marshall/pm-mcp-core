@@ -50,7 +50,9 @@ that check free text for hidden characters; the sanity-check team-file stores ha
 
 == Consequences
 
-* An invalid `.marshall/sanity/<check>.json` refuses the project's lifecycle until a commit repairs it.
+* An invalid `.marshall/sanity/<check>.json` is refused `config_invalid` naming the file and rule; the kind carries
+  the `refuse_lifecycle` label only (the label of the kind alone: no lifecycle reader in this repository consumes the
+  refusal yet; the consumer is owed to the assembly).
 * `PM-WATCH-EXT-43`'s population test now covers the two sanity kinds; the population over every remaining reader of
   `.marshall/` and every operator file reader stays open.
 * `ConfigFileKindPinTest`'s pin and count move with the two new schema files.

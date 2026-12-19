@@ -181,8 +181,8 @@ There is no JSON-Schema engine on this module's class path, and by the operator'
 * Specification: link:../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc[Phase Workflows specification, part 05],
   link:../../../doc/specification/phase-workflows/04-finalize-step-bands.adoc#finalize-step-bands[§ Finalize Step Ordering Bands],
   link:../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc#change-size[Store Schemas § The Size of a Plan's Change]
-* Decisions: `pm-workflow/doc/adr/workflow-finalize/` ADRs 001 to 006, the last on the sanity steps and the surfacer
-  selection (link:../adr/workflow-finalize/013-a-sanity-step-reads-only-values.adoc[ADR 013])
+* Decisions: `pm-workflow/doc/adr/workflow-finalize/` ADRs 001 to 014, the latest on the removed guard and the
+  security history; the refined sanity steps link:../adr/workflow-finalize/013-a-sanity-step-reads-only-values.adoc[ADR 013]
 
 == The Sanity Check
 
@@ -219,7 +219,7 @@ the finding record has no fix-commit member); a finding whose round record names
 commit `unknown`. An empty history states `security_history: empty`; an archive that cannot be read is named in
 `security_history_unreadable`, never rendered as no history. The adapter `core.store.ArchivedFindingsStoreReader` reads
 the findings half over `PLAN-CL-15`'s `archive/<plan_id>/findings.jsonl` without following links and with a size
-bound (link:../../../pm-core/doc/adr/core-store/126-the-archived-findings-ledger-is-read-link-free-and-bounded.adoc[ADR
+bound (link:../../../pm-core/doc/adr/core-store/131-the-archived-findings-ledger-is-read-link-free-and-bounded.adoc[ADR
 core-store/131]); the round-record half answers empty until `PLAN-CL-41` lands and is reported as waiting. The removed-guard
 check of the next section (D4) is inert until `PLAN-CL-41` writes the round records it reads
 (link:../adr/workflow-finalize/014-the-removed-guard-fails-closed-and-names-the-fixing-round.adoc[ADR 014]).
