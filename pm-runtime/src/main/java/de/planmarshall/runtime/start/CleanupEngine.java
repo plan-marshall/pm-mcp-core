@@ -75,6 +75,7 @@ public final class CleanupEngine {
     private final ReportJournal reports;
     private final UsageAggregateRowStore usage;
     private final PlanDeletion plans;
+    private final EpicDeletion epics;
 
     /**
      * @param base      the base directory of the runtime
@@ -106,6 +107,7 @@ public final class CleanupEngine {
         this.reports = Objects.requireNonNull(reports, "reports");
         this.usage = Objects.requireNonNull(usage, "usage");
         this.plans = new PlanDeletion(this.base, this.locks, this.usage, this.auditSink, this.clock);
+        this.epics = new EpicDeletion(this.base, this.locks, this.usage, this.auditSink, this.clock);
     }
 
     /**
@@ -151,7 +153,8 @@ public final class CleanupEngine {
                 case JOB_LOG -> deleteJobLog(transaction, currentJob, item);
                 case UNENROLLED_PROJECT -> deleteUnenrolled(transaction, currentJob, item, at);
                 case PLAN -> apply(transaction, currentJob, item, plans.delete(transaction, currentJob, item, at));
-                case EPIC, REPORT -> recordFailed(transaction, currentJob, item, NOT_BUILT);
+                case EPIC -> apply(transaction, currentJob, item, epics.delete(transaction, currentJob, item, at));
+                case REPORT -> recordFailed(transaction, currentJob, item, NOT_BUILT);
             }
         }
     }

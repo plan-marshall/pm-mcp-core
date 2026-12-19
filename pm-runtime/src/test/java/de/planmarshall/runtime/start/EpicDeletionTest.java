@@ -1,0 +1,214 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.start;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.store.ArchiveTombstone;
+import de.planmarshall.core.store.CleanupDecisions;
+import de.planmarshall.core.store.CleanupEvent;
+import de.planmarshall.core.store.CleanupEvent.Channel;
+import de.planmarshall.core.store.CleanupEvent.DurationSource;
+import de.planmarshall.core.store.CleanupEvent.Item;
+import de.planmarshall.core.store.CleanupEvent.ItemRef;
+import de.planmarshall.core.store.CleanupEvent.Kind;
+import de.planmarshall.core.store.CleanupJournal;
+import de.planmarshall.core.store.CleanupJournal.JobState;
+import de.planmarshall.core.store.HarnessUsage;
+import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.Measurement;
+import de.planmarshall.core.store.MetricsCodec;
+import de.planmarshall.core.store.MetricsRow;
+import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.RetryCounters;
+import de.planmarshall.core.store.ServedModels;
+import de.planmarshall.core.store.UsageAggregate;
+import de.planmarshall.core.store.UsageAggregateRowStore;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusCodec;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.runtime.lock.FileLockManager;
+
+/**
+ * The deletion of an archived epic's machine store (Timeouts &amp; Budgets § One Cleanup): the directory is replaced by
+ * the tombstone {@code epics/<epic_id>/deleted.json}, its usage aggregate row carries {@code epic_id} and no
+ * {@code plan_id}, and the figures read from the aggregate rows equal the epic's metrics aggregate across the deletion
+ * and a restart.
+ */
+@EnableGeneratorController
+@DisplayName("Epic deletion")
+class EpicDeletionTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-19T12:00:00Z");
+    private static final Instant ENDED = NOW.minus(40, ChronoUnit.DAYS);
+
+    @TempDir
+    Path base;
+
+    private final List<AuditEvent> audit = new ArrayList<>();
+    private FileLockManager locks;
+    private Clock clock;
+    private CleanupJournal journal;
+    private UsageAggregateRowStore usage;
+    private String project;
+    private String epicId;
+
+    @BeforeEach
+    void setUp() {
+        locks = new FileLockManager(audit::add);
+        clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        journal = new CleanupJournal(base, clock);
+        usage = new UsageAggregateRowStore(base, clock);
+        project = "proj-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        epicId = "epic-" + CoreGenerators.lowerCaseWords(3, 8).next();
+    }
+
+    private Path directory() {
+        return new ProjectStore(base, project).directory(ProjectStore.Directory.EPICS).resolve(epicId);
+    }
+
+    private List<MetricsRow> writeArchive() {
+        var role = CoreGenerators.lowerCaseWords(3, 8).next();
+        var model = CoreGenerators.lowerCaseWords(3, 8).next();
+        var harness = "harness-" + CoreGenerators.lowerCaseWords(3, 6).next();
+        var jobId = "l-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+        var harnessUsage = new HarnessUsage(Measurement.measured(150), Measurement.measured(250),
+                Measurement.notApplicable(), Measurement.notApplicable(), Measurement.notApplicable(),
+                Measurement.measured(1), null, null);
+        var metrics = List.of(MetricsRow.builder()
+                .queueTaskId("qt-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next())).attempt(1)
+                .role(role).jobId(jobId).generationId(jobId).harness(harness).harnessVersion("1.0").model(model)
+                .effort("high").servedModels(ServedModels.unmeasured()).form(MetricsRow.Form.FRESH)
+                .phase(null).outcome(MetricsRow.Outcome.SUBMITTED).causeClass(MetricsRow.CauseClass.BENIGN)
+                .spendClass(MetricsRow.SpendClass.SUBMITTED).population(MetricsRow.Population.MODEL_TASK)
+                .usage(harnessUsage).durationMs(1000L).durationBasis(MetricsRow.DurationBasis.TASK)
+                .recordedAt(ENDED).build());
+        var status = WorkflowStatus.builder().scopeType(JournalScopeType.EPIC).scopeId(epicId)
+                .title("Epic " + epicId).phase("epic").state("epic.archived").terminalReason("completed")
+                .callStack(List.of()).policyCounters(Map.of()).waiverRequests(List.of())
+                .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of())
+                .createdAt(ENDED.minusSeconds(3600)).phaseEnteredAt(ENDED).updatedAt(ENDED).retained(Map.of()).build();
+        var dir = directory();
+        try {
+            Files.createDirectories(dir.resolve("chat"));
+            Files.write(dir.resolve("status.json"), WorkflowStatusCodec.write(status));
+            Files.write(dir.resolve("metrics.json"), MetricsCodec.write(new MetricsCodec.Document(metrics, List.of(),
+                    List.of(), List.of())));
+            Files.writeString(dir.resolve("chat").resolve("turn.json"), "{}");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return metrics;
+    }
+
+    private Item item() {
+        return Item.builder().ref(new ItemRef(Kind.EPIC, epicId, project)).title("Epic " + epicId)
+                .outcome("completed").endedAt(ENDED).sizeBytes(999).durationDays(30)
+                .durationSource(DurationSource.MACHINE).build();
+    }
+
+    private CleanupEvent formAndDelete() {
+        CleanupEvent opened;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(journal.lockKey());
+            opened = journal.openJob(transaction, audit::add, List.of(item()));
+        }
+        var decisions = new CleanupDecisions(journal, clock);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(journal.lockKey());
+            decisions.delete(transaction, audit::add, opened.jobId(), List.of(), Channel.CLI, null);
+        }
+        return opened;
+    }
+
+    private CleanupEngine engine() {
+        return new CleanupEngine(base, locks, audit::add, clock, journal,
+                new de.planmarshall.core.store.ReportJournal(base, clock), usage);
+    }
+
+    @Test
+    @DisplayName("the epic machine store is replaced by the tombstone and the aggregate row carries epic_id")
+    void epicReplacedByTombstoneWithEpicAggregateRow() {
+        var metrics = writeArchive();
+        var expected = UsageAggregate.of(metrics);
+        var opened = formAndDelete();
+        var before = audit.size();
+
+        engine().run(NOW);
+
+        var tombstoneFile = directory().resolve("deleted.json");
+        var tombstone = ArchiveTombstone.read(tombstoneFile, readBytes(tombstoneFile));
+        var stored = usage.storedRows();
+        var restarted = new UsageAggregateRowStore(base, clock).storedRows();
+        var newAudit = audit.subList(before, audit.size());
+        assertAll("the deleted epic store",
+                () -> assertEquals(JobState.DONE, journal.fold().job(opened.jobId()).orElseThrow().state(),
+                        "the job is done"),
+                () -> assertEquals(List.of("deleted.json"), children(directory()), "only the tombstone remains"),
+                () -> assertEquals(epicId, tombstone.epicId(), "the tombstone names the epic"),
+                () -> assertEquals("Epic " + epicId, tombstone.title(), "the tombstone keeps the title"),
+                () -> assertEquals("completed", tombstone.terminalReason(), "the tombstone keeps the terminal reason"),
+                () -> assertEquals(ENDED, tombstone.endedAt(), "the tombstone keeps when it ended"),
+                () -> assertEquals(NOW, tombstone.deletedAt(), "the tombstone carries the deletion date"),
+                () -> assertEquals(opened.jobId().value(), tombstone.jobId(), "the tombstone names the cleanup job"),
+                () -> assertFalse(Files.exists(directory().resolve("status.json")), "the status is removed"),
+                () -> assertEquals(1, stored.size(), "one usage aggregate row is written"),
+                () -> assertEquals(epicId, stored.getFirst().epicId(), "the row carries epic_id"),
+                () -> assertEquals(null, stored.getFirst().planId(), "the row carries no plan_id"),
+                () -> assertEquals(expected.totalTokens(), stored.getFirst().totalTokens(),
+                        "the aggregate keeps the total tokens"),
+                () -> assertEquals(expected.tokensIn(), stored.getFirst().tokensIn(), "the aggregate keeps the input"),
+                () -> assertEquals(expected.tokensOut(), stored.getFirst().tokensOut(),
+                        "the aggregate keeps the output"),
+                () -> assertEquals(expected.populationCount(), stored.getFirst().tasks(), "the tasks are equal"),
+                () -> assertEquals(expected.totalIsFloor(), stored.getFirst().totalIsFloor(), "the floor is equal"),
+                () -> assertEquals(stored, restarted, "the rows survive a restart"),
+                () -> assertEquals(1, newAudit.size(), "one audit record is written"),
+                () -> assertEquals("epic", newAudit.getFirst().details().get("kind"), "the record names the epic kind"),
+                () -> assertEquals(epicId, newAudit.getFirst().details().get("id"), "the record names the epic"));
+    }
+
+    private static byte[] readBytes(Path file) {
+        try {
+            return Files.readAllBytes(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static List<String> children(Path directory) {
+        try (var entries = Files.list(directory)) {
+            return entries.map(path -> path.getFileName().toString()).sorted().toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+}
