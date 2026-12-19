@@ -77,11 +77,15 @@ A chat changes its subject only through the path the subject already has, after 
 
 ## Claim Labels
 
-- OBSERVED: the entry's transcript directory and its copy at creation exist: `PendingEntryStore.CHAT` (`PendingEntryStore.java:78`), `chatDirectory` (`:165`), `PendingEntryCreation.copyChat` (`PendingEntryCreation.java:153`, `:314`), and `PendingEntryStore.remove` and `discard` (`:283`, `:310`).
-- OBSERVED: no class of `pm-*/src/main` implements `start.store-description`, `follow_up`, a transcript resolver, or an end-first rule for an open chat (path query at `820d9a5c`); the resolver is PLAN-CL-78's (`core.store`, I12); `workflow.epic` holds `EpicTokens` only, so no staging check of an epic is built there.
+- OBSERVED: the entry's transcript directory and its copy at creation exist: `PendingEntryStore.CHAT` (`PendingEntryStore.java:78`), `chatDirectory` (`:165`), `PendingEntryCreation.copyChat` (`PendingEntryCreation.java:153`, `:314`), and `PendingEntryStore.remove` and `discard` (`:283`, `:310`). Re-grounded 2026-12-19 at `2c640a065`: `PendingEntryStore.CHAT` is at `:79`; the other cited lines have shifted.
+  - verdict: contradicted | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: re-read by the re-grounding leaf at 2c640a065 after the PLAN-CL-33/-54/-84/-97 merges; the claim bullet corrected in place
+- OBSERVED: no class of `pm-*/src/main` implements `start.store-description`, `follow_up`, a transcript resolver, or an end-first rule for an open chat (path query at `820d9a5c`); the resolver is PLAN-CL-78's (`core.store`, I12); `workflow.epic` holds `EpicTokens` only, so no staging check of an epic is built there. Re-grounded 2026-12-19 at `2c640a065`: `ChatTranscriptLocation` now exists (`pm-core/.../store/ChatTranscriptLocation.java:35`; PLAN-CL-78) and leaves the rules and refusals to a later chat plan; `workflow.epic` holds many classes beyond `EpicTokens`; `StartGate` and `StartGateTest` exist (PLAN-CL-59).
+  - verdict: contradicted | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: re-read by the re-grounding leaf at 2c640a065 after the PLAN-CL-33/-54/-84/-97 merges; the claim bullet corrected in place
 - OBSERVED: the specification of the subject paths is `state-catalogue.adoc:132-138` (apply paths) and the transcript locations `:173`; the chat in a decision is `state-catalogue/16-decision.adoc`.
 - HYPOTHESIS: the epic staging checks arrive with PLAN-CL-07 (epic-surface-and-ended-acts), reached through PLAN-CL-10's dependency, so deliverable 2 calls them and builds none (verify-first, D2(a)).
+  - verdict: corroborated | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read by the re-grounding leaf at 2c640a065 (read-only); unchanged by the four merges
 - HYPOTHESIS: `epics/<epic_id>/chat/` of the machine store and the git-tracked ledger `.marshall/epics/<epic_id>/` are distinct trees (verify-first, D1(a): `filesystem-layout/`).
+  - verdict: corroborated | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read by the re-grounding leaf at 2c640a065 (read-only); unchanged by the four merges
 - HYPOTHESIS: the decision read-back of PLAN-CL-33 is reachable from `workflow.chat` without a new dependency between `pm-workflow` packages the architecture tests forbid (verify-at-outline: `ArchTest` rules of `pm-workflow`).
 - Verify-first clause: the outline reads the classes named in each (a) at the head before it scopes; a refutation loops back to re-scope.
 

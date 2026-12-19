@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-33",
+  "slug": "decision-unit-read-back-and-waiver",
+  "workstream": "WS-06",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-33-decision-unit-read-back-and-waiver",
+  "pr": "#1081",
+  "landing": "landings/PLAN-CL-33.md",
+  "seq": 33
+}
