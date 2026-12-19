@@ -1194,6 +1194,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The `BlamePort` adapter over `PLAN-PV-01` D4's `git.blame` in the assembly; it maps a binary-file answer to `BlameRead.Unreadable`, never to an empty `BlameRead.Lines`, because an empty or partial blame leaves the removed-guard candidate reported unreadable instead of unchanged.
 |`plan-marshall-mcp` (the git-blame adapter)
 |none
+
+|The `DefaultTemplates` port change
+|PLAN-AR-22 deliverable 4(a)
+|The assembly's `VerifyNotResolvePipeline` construction over the changed `DefaultTemplates` port, which now returns `Optional<DefaultTemplates.DefaultTemplate>` carrying the template and its `release` or `machine` level; `RecordDefaultTemplates` takes the level for a machine-level record set.
+|`plan-marshall-mcp` (the assembly, job start)
+|none
 |===
 
 == To `pm-mcp-clients`

@@ -162,8 +162,15 @@ class JobRecordSchemaParityTest {
         var speech = SchemaResource.object(allOf.get(2));
         var speechThen = SchemaResource.object(speech.get("then"));
 
+        var templateRule = SchemaResource.object(allOf.get(7));
+        var templateElse = SchemaResource.object(templateRule.get("else"));
+
         assertAll("the kind rules are the schema's",
-                () -> assertEquals(7, allOf.size(), "the schema declares five kind and two ABI rules"),
+                () -> assertEquals(8, allOf.size(), "the schema declares six kind and two ABI rules"),
+                () -> assertEquals("build", constOf(templateRule, "if", "kind"),
+                        "The template-source rule is the build kind"),
+                () -> assertEquals("null", typeOf(templateElse, "template_source"),
+                        "A non-build job carries no template source"),
                 () -> assertEquals("llm", constOf(llm, "if", "kind"), "the first rule is the llm kind"),
                 () -> assertEquals("probe", constOf(probe, "if", "kind"), "the second rule is the probe kind"),
                 () -> assertEquals("speech", constOf(speech, "if", "kind"), "the third rule is the speech kind"),

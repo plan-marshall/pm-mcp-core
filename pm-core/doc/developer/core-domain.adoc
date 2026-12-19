@@ -18,7 +18,9 @@ link:../adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-desc
 link:../adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004],
 link:../adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.adoc[ADR core-domain/005],
 link:../adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006],
-link:../adr/core-domain/007-resolver-reads-are-bounded-and-sanitised.adoc[ADR core-domain/007]
+link:../adr/core-domain/007-resolver-reads-are-bounded-and-sanitised.adoc[ADR core-domain/007],
+link:../adr/core-domain/008-the-descriptor-is-validated-whole-against-the-registries-handed-in.adoc[ADR core-domain/008],
+link:../adr/core-domain/009-the-optional-skill-technology-follows-the-placement-and-the-label-rules-are-typed.adoc[ADR core-domain/009]
 |===
 
 == Purpose
@@ -52,7 +54,8 @@ Validation happens in two layers:
   resolvers and arch-gate engines, the build systems and the language servers); an id outside the handed set refuses the
   descriptor as `unknown_implementation` naming the member and the id. The schema carries the implementation id grammar
   and the build-system-id grammar for these members, not a closed enumeration. The record carries `enabled` (default
-  true, `active()` false reports the descriptor as switched off) and the `kit` labels (`KitDeclaration`: ecosystem,
+  true, `active()` false reports the descriptor as switched off; the builder sets the same default and
+  `DomainCatalog.of` omits a switched-off descriptor) and the `kit` labels (`KitDeclaration`: ecosystem,
   technology with parent and concerns, per-skill labels). The same call validates one document's cross-member rules: a
   listed profile names at least one skill, a profile is never both listed and in `minimal_profiles`, `implementation`
   and `module_testing` are each listed or minimal, a `when` predicate value is not empty and names a declared build

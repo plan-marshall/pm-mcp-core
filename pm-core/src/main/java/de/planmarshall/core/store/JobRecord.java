@@ -681,6 +681,9 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
         requireRawObject(gateFacts, "gate_facts");
         requireKindRules(jobId.kind(), execution, scope, worker, selfReportContradiction, gateFacts, egress,
                 egressHosts, gitMetadata);
+        if (templateSource != null && jobId.kind() != JobId.Kind.BUILD) {
+            throw new IllegalArgumentException("Only a build job records a template source");
+        }
         requireSettlement(status, fate, outcomeRow, refusalReason);
         requireProcessFields(execution, argvDigest, pid, processStartedAt, spawnedAt, exitCode, signal, confinement);
         if ((pid == null) != (processStartedAt == null)) {

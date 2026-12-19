@@ -162,6 +162,22 @@ class LanguageServerRecordValidatorTest {
         }
 
         @Test
+        @DisplayName("an install hint carrying a control or escape character is refused")
+        void controlCharacterInInstallHintRefused() {
+            var escape = "\\" + "u001b[31m";
+            var withEscape = mutated("Install Eclipse JDT LS and put jdtls on your login PATH.",
+                    "Install jdtls " + escape);
+            var withNewline = mutated("Install Eclipse JDT LS and put jdtls on your login PATH.",
+                    "Install jdtls\\nnext line");
+
+            assertAll(
+                    () -> assertRefused(refused(withEscape), "install_hint",
+                            Outcome.LANGUAGE_SERVER_RECORD_INVALID),
+                    () -> assertRefused(refused(withNewline), "install_hint",
+                            Outcome.LANGUAGE_SERVER_RECORD_INVALID));
+        }
+
+        @Test
         @DisplayName("a whitespace install hint is accepted as nonempty")
         void whitespaceInstallHintAccepted() {
             var languageServer = validate(mutated("Install Eclipse JDT LS and put jdtls on your login PATH.",

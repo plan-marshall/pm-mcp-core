@@ -67,6 +67,27 @@ class JobRecordCodecTest {
     private static final Path FILE = Path.of("/pm-base/projects/sample/jobs/b-0123456789abcdef.json");
 
     @Test
+    @DisplayName("a non-build job carrying a template source is refused")
+    void nonBuildJobWithTemplateSourceRefused() {
+        var ci = new JobId("c-0123456789abcdef");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> base(ci, PLAN_SCOPE).templateSource(JobRecord.TemplateSource.RELEASE).build(),
+                "A non-build job carries no template source");
+    }
+
+    @Test
+    @DisplayName("the enrolled and machine template sources round-trip through the codec")
+    void enrolledAndMachineTemplateSourcesRoundTrip() {
+        for (var source : List.of(JobRecord.TemplateSource.ENROLLED, JobRecord.TemplateSource.MACHINE)) {
+            var job = base(BUILD_ID, PLAN_SCOPE).templateSource(source).build();
+            var read = JobRecordCodec.read(FILE, JobRecordCodec.write(job));
+
+            assertEquals(source, read.templateSource(), "The template source round-trips: " + source);
+        }
+    }
+
+    @Test
     @DisplayName("a hyphenated build-system id is a valid budget key prefix")
     void hyphenatedBuildSystemIdIsAValidBudgetKey() {
         var job = base(BUILD_ID, PLAN_SCOPE).budgetKey("mvnd-tool:compile").build();

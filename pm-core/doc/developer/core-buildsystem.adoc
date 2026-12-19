@@ -9,7 +9,8 @@
 |Specification |link:../../../doc/specification/domain-extensions/07-catalogues.adoc#catalogue-build-systems[Domain Extensions § Catalogues as Data, Build Systems],
 link:../../../doc/specification/domain-extensions/03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Domain Extensions § Server-Owned Module Discovery]
 |Decisions |link:../adr/core-buildsystem/001-the-build-system-is-a-record-and-its-parsers-are-looked-up-by-id.adoc[ADR core-buildsystem/001],
-link:../adr/core-buildsystem/002-the-build-system-record-grammars-and-ids-are-closed-and-tied.adoc[ADR core-buildsystem/002]
+link:../adr/core-buildsystem/002-the-build-system-record-grammars-and-ids-are-closed-and-tied.adoc[ADR core-buildsystem/002],
+link:../adr/core-buildsystem/003-the-enabled-switch-is-honoured-by-every-consumer.adoc[ADR core-buildsystem/003]
 |===
 
 == Purpose

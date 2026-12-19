@@ -239,6 +239,7 @@
     { "if": { "properties": { "confinement": { "const": "confined" } } }, "then": { "properties": { "landlock_abi": { "type": "integer", "minimum": 3 } } } },
     { "if": { "properties": { "confinement": { "const": "partial(abi=2)" } } }, "then": { "properties": { "landlock_abi": { "const": 2 } } } },
     { "if": { "properties": { "kind": { "enum": ["build", "project_script"] } } }, "then": { "properties": { "egress": { "enum": ["enforced", "open", "unenforced"] }, "egress_hosts": { "type": "array" } } }, "else": { "properties": { "egress_hosts": { "maxItems": 0 } } } },
-    { "if": { "properties": { "kind": { "enum": ["ci", "git", "probe", "speech"] } } }, "then": { "properties": { "egress": { "type": "null" } } } }
+    { "if": { "properties": { "kind": { "enum": ["ci", "git", "probe", "speech"] } } }, "then": { "properties": { "egress": { "type": "null" } } } },
+    { "if": { "properties": { "kind": { "const": "build" } } }, "then": { "properties": { "template_source": { "type": ["string", "null"] } } }, "else": { "properties": { "template_source": { "type": "null" } } } }
   ]
 }

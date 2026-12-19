@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -875,6 +876,41 @@ class DomainDescriptorValidatorTest {
 
         assertEquals("java-cdi", descriptor.kit().skills().get("1cdi").technology(),
                 "The digit-leading short name carries its kit record");
+    }
+
+    private static DomainDescriptor.DomainDescriptorBuilder minimalBuilder() {
+        return DomainDescriptor.builder()
+                .formatVersion(1)
+                .domainId("minimal")
+                .displayName("Minimal")
+                .alwaysOn(false)
+                .providesFileGlobs(List.of())
+                .skillsByProfile(Map.of())
+                .minimalProfiles(Set.of())
+                .applicabilityRules(List.of())
+                .techniquePreconditions(List.of())
+                .edgeResolvers(Set.of())
+                .claimPaths(List.of())
+                .domainVerbs(Set.of())
+                .languageServers(Set.of());
+    }
+
+    @Test
+    @DisplayName("the builder enables a descriptor by default as the validator does")
+    void builderDefaultEnablesDescriptor() {
+        var descriptor = minimalBuilder().build();
+
+        assertTrue(descriptor.active(), "A builder user gets an enabled descriptor");
+    }
+
+    @Test
+    @DisplayName("a disabled descriptor is switched off in the domain catalogue")
+    void disabledDescriptorIsSwitchedOffInTheCatalogue() {
+        var disabled = minimalBuilder().enabled(false).build();
+
+        var catalogue = DomainCatalog.of(List.of(disabled));
+
+        assertTrue(catalogue.domains().isEmpty(), "The disabled descriptor is not in the catalogue");
     }
 
     @Test

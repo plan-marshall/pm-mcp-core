@@ -94,6 +94,8 @@ of `pm-runtime` guards the registration with a matched control, and the native b
 proposal of an executable from the login `PATH` and the enrolment binding belong to `runtime.enrolment`
 (link:runtime-enrolment.adoc#_the_language_server_proposal[`LanguageServerProposal`]) and to
 link:../adr/runtime-lsp/003-the-language-server-is-a-record-and-its-executable-is-proposed-not-resolved.adoc[ADR 003].
-An active language id with no record yields no proposal, and a record with `enabled: false` yields `NotFound` without
-searching `PATH`, even when the executable exists; verification of the enrolment binding before launch is still owed
-to the assembly.
+An active language id with no record is named as `MissingRecord`, and a record with `enabled: false` is answered as
+`Disabled` without searching `PATH`, even when the executable exists; verification of the enrolment binding before
+launch is still owed to the assembly. `LanguageServerRecordValidator` refuses an `install_hint` carrying a control or
+format/escape character (`language_server_record_invalid` at `/install_hint`, ADR `runtime-lsp/004`); the other
+members are validated as the closed schema states.

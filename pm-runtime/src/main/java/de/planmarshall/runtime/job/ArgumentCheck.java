@@ -41,9 +41,10 @@ import de.planmarshall.runtime.job.JobRequest.WrapperBuild;
  * executable is not verified. It answers the arguments that follow the verified executable.
  * <ul>
  * <li>A build job takes the template enrolled for its build system and verb
- * ({@code build.canonical_templates.<build_system>.<verb>}, source {@code enrolled}), else the template the caller's
- * {@link DefaultTemplates} supplies (source {@code release}); without either the job is refused as
- * {@code verb_not_supported}. A module-scoped job renders the module-argument group with {@code {module}} substituted,
+ * ({@code build.canonical_templates.<build_system>.<verb>}, source {@code enrolled}), else the template and the level
+ * the caller's {@link DefaultTemplates} supplies ({@code release} or {@code machine}); without either the job is
+ * refused as {@code verb_not_supported}. A module-scoped job renders the module-argument group with {@code {module}}
+ * substituted,
  * the module must be one of the caller's discovered modules ({@code argument_rejected} otherwise), and a template
  * without a group refuses it as {@code verb_not_supported}; a whole-tree job omits the group.</li>
  * <li>A host tool call that names an enrolled interpreter is refused as {@code argument_rejected}, whatever its
@@ -168,8 +169,8 @@ class ArgumentCheck {
                 return refused(Reason.VERB_NOT_SUPPORTED, "the verb %s of %s has neither an enrolled nor a default template"
                         .formatted(verb, buildSystem.wireName()));
             }
-            source = TemplateSource.RELEASE;
-            template = fallback.get();
+            source = fallback.get().source();
+            template = fallback.get().template();
         }
         if (module != null) {
             var rejected = rejectedBuildArgument(module);

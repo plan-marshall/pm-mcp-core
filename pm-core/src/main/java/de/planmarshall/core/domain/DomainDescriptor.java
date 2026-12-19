@@ -66,6 +66,11 @@ Set<String> languageServers, @Nullable KitDeclaration kit) {
     /** The profile key of the {@code core} profile, which is merged into every activatable profile. */
     public static final String CORE_PROFILE = "core";
 
+    /** The builder with the validator's default of {@code enabled}: a builder user gets an enabled descriptor. */
+    public static final class DomainDescriptorBuilder {
+        private boolean enabled = true;
+    }
+
     /**
      * @throws NullPointerException     if a collection is {@code null}
      * @throws IllegalArgumentException if the format version or an identity member is not set

@@ -11,6 +11,7 @@ package de.planmarshall.runtime.enrolment;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -128,12 +129,46 @@ class LanguageServerProposalTest {
     }
 
     @Test
-    @DisplayName("an active language id without a record yields no proposal")
-    void unknownLanguageIdYieldsNoProposal(@TempDir Path root) {
+    @DisplayName("an active language id without a record is named as a missing record")
+    void unknownLanguageIdIsNamed(@TempDir Path root) {
         var proposals = LanguageServerProposal.propose(LanguageServerRecords.compiled(), Set.of("cobol"),
                 List.of(root.toString()));
 
-        assertTrue(proposals.isEmpty(), "An unknown language id has no proposal");
+        assertAll(
+                () -> assertEquals(1, proposals.size(), "The active id without a record is named"),
+                () -> assertEquals("cobol", proposals.getFirst().languageId(), "The proposal names the language"),
+                () -> assertInstanceOf(LanguageServerProposal.MissingRecord.class, proposals.getFirst(),
+                        "The proposal is the missing-record kind"));
+    }
+
+    @Test
+    @DisplayName("a relative PATH entry is ignored, never resolved against the working directory")
+    void relativePathEntryIsIgnored(@TempDir Path root) throws Exception {
+        var bin = Files.createDirectory(root.resolve("bin"));
+        executable(bin, "jdtls");
+        var relative = Path.of("").toAbsolutePath().relativize(bin.toAbsolutePath()).toString();
+        var record = LanguageServerRecords.compiled().find("java").orElseThrow();
+
+        var proposal = LanguageServerProposal.propose(record, List.of(relative));
+
+        assertInstanceOf(NotFound.class, proposal, "A relative PATH entry is not searched");
+    }
+
+    @Test
+    @DisplayName("a symlink in a PATH entry is followed and the in-entry path is returned")
+    void symlinkInPathEntryIsFollowed(@TempDir Path root) throws Exception {
+        var target = executable(root.resolve("outside"), "jdtls");
+        var bin = Files.createDirectories(root.resolve("bin"));
+        var link = bin.resolve("jdtls");
+        Files.createSymbolicLink(link, target);
+
+        var proposals = LanguageServerProposal.propose(LanguageServerRecords.compiled(), Set.of("java"),
+                List.of(bin.toString()));
+
+        assertAll(
+                () -> assertInstanceOf(Found.class, proposals.getFirst(), "The linked executable is found"),
+                () -> assertEquals(link.normalize(), ((Found) proposals.getFirst()).executablePath(),
+                        "The in-entry path is returned, not the link target"));
     }
 
     // Invalid executable names are contract values of the bare-name rule: empty, separators, dot and dot-dot.
@@ -247,6 +282,20 @@ class LanguageServerProposalTest {
 
         Proposal proposal = LanguageServerProposal.propose(disabled, List.of(root.resolve("bin").toString()));
 
-        assertInstanceOf(NotFound.class, proposal, "A disabled record is not proposed as found");
+        assertInstanceOf(LanguageServerProposal.Disabled.class, proposal,
+                "A disabled record is answered as disabled, not install-it");
+    }
+
+    @Test
+    @DisplayName("the startsWith guard refuses an executable path escaping its PATH entry")
+    void startsWithGuardRefusesEscapingPath(@TempDir Path root) throws Exception {
+        executable(root, "jdtls");
+        var bin = Files.createDirectories(root.resolve("bin"));
+
+        assertAll(
+                () -> assertFalse(LanguageServerProposal.resolveWithin(bin, "../jdtls").isPresent(),
+                        "A path escaping the entry is refused by the guard"),
+                () -> assertTrue(LanguageServerProposal.resolveWithin(bin.resolveSibling("outside"), "jdtls")
+                        .isEmpty(), "A missing executable is not found"));
     }
 }

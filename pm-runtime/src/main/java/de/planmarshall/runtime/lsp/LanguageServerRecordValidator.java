@@ -69,6 +69,10 @@ public class LanguageServerRecordValidator {
     private static final Pattern LANGUAGE_ID = Pattern.compile(LANGUAGE_ID_PATTERN);
     private static final Pattern EXECUTABLE = Pattern.compile(EXECUTABLE_PATTERN);
 
+    private static boolean isControlOrEscape(int codePoint) {
+        return Character.isISOControl(codePoint) || Character.getType(codePoint) == Character.FORMAT;
+    }
+
     /**
      * @param document the record document, UTF-8 encoded
      * @param fileName the record file, as a refusal names it
@@ -117,6 +121,10 @@ public class LanguageServerRecordValidator {
             if (installHint.isEmpty()) {
                 throw LanguageServerRecordRefusal.invalid(document, pointer("", NAME_INSTALL_HINT),
                         "'install_hint' is not empty");
+            }
+            if (installHint.codePoints().anyMatch(LanguageServerRecordValidator::isControlOrEscape)) {
+                throw LanguageServerRecordRefusal.invalid(document, pointer("", NAME_INSTALL_HINT),
+                        "'install_hint' carries no control or escape character");
             }
             var fileGlobs = strings(required(root, NAME_FILE_GLOBS), NAME_FILE_GLOBS, MAX_FILE_GLOBS, true);
             var enabled = root.member(NAME_ENABLED).map(node -> bool(node, pointer("", NAME_ENABLED), NAME_ENABLED))

@@ -25,6 +25,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.buildsystem.BuildSystemRecords;
 import de.planmarshall.core.store.ProjectEnrolment;
 
 /**
@@ -82,6 +84,19 @@ class DiscoveryTemplatesTest {
                             "npm has no discovery job"),
                     () -> assertFalse(DiscoveryTemplates.compiledDefault(ProjectEnrolment.BuildSystem.PYPROJECT)
                             .isPresent(), "pyproject has no discovery job"));
+        }
+
+        @Test
+        @DisplayName("answers no template for a disabled record")
+        void answersNoTemplateForDisabledRecord() {
+            var disabled = SchemaResource.text("buildsystem/build-system.json")
+                    .replace("\"enabled\": true", "\"enabled\": false");
+            var catalogue = "{\"format_version\":1,\"records\":[" + disabled + "],\"retired\":[]}";
+            var records = BuildSystemRecords.parse(catalogue.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    "build-systems.json", BuildSystemRecords.compiledRegistries());
+
+            assertFalse(DiscoveryTemplates.compiledDefault(records, MAVEN).isPresent(),
+                    "A disabled record supplies no discovery template");
         }
     }
 

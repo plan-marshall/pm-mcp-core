@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.buildsystem;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -24,7 +25,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.planmarshall.core.build.CoverageFormat;
+import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.build.CoverageParsers;
 import de.planmarshall.core.discovery.DiscoveryParsers;
 import de.planmarshall.core.discovery.DiscoveryTemplates;
@@ -141,6 +142,20 @@ class BuildSystemRecordsParityTest {
     void gradleDeclaresNoIntegrationTestsDefault() {
         assertFalse(RECORDS.require("gradle").canonicalTemplates().containsKey("integration-tests"),
                 "Gradle omits the integration-tests default");
+    }
+
+    @Test
+    @DisplayName("a disabled record is switched off in the catalogue")
+    void disabledRecordIsSwitchedOff() {
+        var disabled = SchemaResource.text("buildsystem/build-system.json")
+                .replace("\"enabled\": true", "\"enabled\": false");
+        var catalogue = "{\"format_version\":1,\"records\":[" + disabled + "],\"retired\":[]}";
+        var records = BuildSystemRecords.parse(catalogue.getBytes(UTF_8), "build-systems.json",
+                BuildSystemRecords.compiledRegistries());
+
+        assertAll(
+                () -> assertTrue(records.find("maven").isEmpty(), "A disabled record is not found by id"),
+                () -> assertTrue(records.ids().isEmpty(), "A disabled record is not listed in the ids"));
     }
 
     @Test
