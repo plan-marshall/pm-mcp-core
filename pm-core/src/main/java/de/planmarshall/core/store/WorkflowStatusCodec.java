@@ -197,6 +197,32 @@ public class WorkflowStatusCodec {
     private static final String TEXT = "text";
     private static final String SUPERSEDES = "supersedes";
     private static final String CHANGES = "changes";
+    private static final String STEPS = "steps";
+    private static final String WATCH_RESTARTS = "watch_restarts";
+    private static final String UNDECLARED_VALUE = "'%s' has the undeclared value '%s'";
+    private static final String FIRINGS = "firings";
+    private static final String FIRED_AT = "fired_at";
+    private static final String CAUSE = "cause";
+    private static final String QUEUE_TASK_IDS = "queue_task_ids";
+    private static final String HEAD_AT_COMPLETION = "head_at_completion";
+    private static final String WORK_PERFORMED = "work_performed";
+    private static final String LANDING_DELIVERY = "landing_delivery";
+    private static final String SKIP_REASON = "skip_reason";
+    private static final String WAIVER_REF = "waiver_ref";
+    private static final String SKIP_BASIS = "skip_basis";
+    private static final String ASSURANCE_VERDICT = "assurance_verdict";
+    private static final String PRODUCTIVE = "productive";
+    private static final String REFUSED = "refused";
+    private static final String PROPOSALS = "proposals";
+    private static final String PROPOSAL_ID = "proposal_id";
+    private static final String FILE = "file";
+    private static final String CHANGE = "change";
+    private static final String DISPOSITION = "disposition";
+    private static final String VERDICT = "verdict";
+    private static final String H_REC = "h_rec";
+    private static final String H_CUR = "h_cur";
+    private static final String CHANGED_PATHS_COUNT = "changed_paths_count";
+    private static final String INPUTS_TOUCHED = "inputs_touched";
 
     /** Every member of the closed schema that the codec carries, in the order it declares them. */
     static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, TITLE, CREATED_AT,
@@ -204,9 +230,9 @@ public class WorkflowStatusCodec {
             SETUP_ASPECT, "onboard_run", "onboard_steps", STATE, CALL_STACK, SLOTS,
             "worktree_path", "entry_baseline", "merge_outcome", "owed", "branch_name", "branch_pushed_at",
             LOOP_BACK_ITERATION, COUNTERS, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS, OUTLINE_LOOP_BACKS, POLICY_COUNTERS, WAIVER_REQUESTS,
-            "gaps", "replan_pending", "replans", "follow_ups", "settle_trigger", "watch_restarts", "loop_backs",
+            "gaps", "replan_pending", "replans", "follow_ups", "settle_trigger", WATCH_RESTARTS, "loop_backs",
             "remediation_cause", "refine_relaunch_count", "outline_relaunch_count", "metadata",
-            AMENDMENTS, "steps", CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, FACTS,
+            AMENDMENTS, STEPS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, FACTS,
             UPDATED_AT);
 
     /** The members that only the status of a plan scope carries. */
@@ -217,7 +243,8 @@ public class WorkflowStatusCodec {
             PHASE_ENTERED_AT, PAUSE, PHASE, OUTCOME, TERMINAL_REASON, SETUP_ASPECT, STATE,
             CALL_STACK, SLOTS, INSTANCE_VERSION, LOOP_BACK_ITERATION, COUNTERS, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS,
             OUTLINE_LOOP_BACKS, POLICY_COUNTERS,
-            WAIVER_REQUESTS, AMENDMENTS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, UPDATED_AT);
+            WAIVER_REQUESTS, AMENDMENTS, STEPS, WATCH_RESTARTS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS,
+            PENDING_CONDITION, UPDATED_AT);
 
     /** The members of the schema that are kept as raw JSON text. */
     static final Set<String> RETAINED_MEMBERS = MEMBERS.stream().filter(member -> !TYPED_MEMBERS.contains(member))
@@ -278,6 +305,18 @@ public class WorkflowStatusCodec {
 
     private static void writeMember(JsonGenerator generator, String member, WorkflowStatus status)
             throws IOException {
+        if (STEPS.equals(member)) {
+            if (!status.steps().isEmpty()) {
+                writeSteps(generator, status.steps());
+            }
+            return;
+        }
+        if (WATCH_RESTARTS.equals(member)) {
+            if (status.watchRestarts() != 0) {
+                generator.writeNumberField(member, status.watchRestarts());
+            }
+            return;
+        }
         switch (member) {
             case FIELD_FORMAT_VERSION -> generator.writeNumberField(member, FORMAT_VERSION);
             case SCOPE_TYPE -> generator.writeStringField(member, status.scopeType().wireName());
@@ -436,6 +475,103 @@ public class WorkflowStatusCodec {
             generator.writeEndObject();
         }
         generator.writeEndArray();
+    }
+
+    private static void writeSteps(JsonGenerator generator, Map<String, StepRecord> steps) throws IOException {
+        generator.writeObjectFieldStart(STEPS);
+        for (var entry : steps.entrySet()) {
+            generator.writeObjectFieldStart(entry.getKey());
+            writeStepRecord(generator, entry.getValue());
+            generator.writeEndObject();
+        }
+        generator.writeEndObject();
+    }
+
+    private static void writeStepRecord(JsonGenerator generator, StepRecord stepRecord) throws IOException {
+        generator.writeStringField(OUTCOME, stepRecord.outcome().wireName());
+        if (stepRecord.headAtCompletion() != null) {
+            generator.writeStringField(HEAD_AT_COMPLETION, stepRecord.headAtCompletion());
+        }
+        if (stepRecord.workPerformed() != null) {
+            generator.writeBooleanField(WORK_PERFORMED, stepRecord.workPerformed());
+        }
+        if (stepRecord.landingDelivery() != null) {
+            generator.writeStringField(LANDING_DELIVERY, stepRecord.landingDelivery());
+        }
+        if (stepRecord.skipReason() != null) {
+            generator.writeStringField(SKIP_REASON, stepRecord.skipReason());
+        }
+        if (stepRecord.waiverRef() != null) {
+            generator.writeStringField(WAIVER_REF, stepRecord.waiverRef());
+        }
+        if (stepRecord.skipBasis() != null) {
+            writeSkipBasis(generator, stepRecord.skipBasis());
+        }
+        if (stepRecord.assuranceVerdict() != null) {
+            generator.writeStringField(ASSURANCE_VERDICT, stepRecord.assuranceVerdict());
+        }
+        generator.writeArrayFieldStart(FIRINGS);
+        for (var firing : stepRecord.firings()) {
+            writeFiring(generator, firing);
+        }
+        generator.writeEndArray();
+    }
+
+    private static void writeSkipBasis(JsonGenerator generator, StepRecord.SkipBasis basis) throws IOException {
+        generator.writeObjectFieldStart(SKIP_BASIS);
+        generator.writeStringField(VERDICT, basis.verdict());
+        writeNullableString(generator, H_REC, basis.hRec());
+        generator.writeStringField(H_CUR, basis.hCur());
+        generator.writeNumberField(CHANGED_PATHS_COUNT, basis.changedPathsCount());
+        if (!basis.inputsTouched().isEmpty()) {
+            generator.writeArrayFieldStart(INPUTS_TOUCHED);
+            for (var path : basis.inputsTouched()) {
+                generator.writeString(path);
+            }
+            generator.writeEndArray();
+        }
+        generator.writeEndObject();
+    }
+
+    private static void writeFiring(JsonGenerator generator, Firing firing) throws IOException {
+        generator.writeStartObject();
+        writeInstant(generator, FIRED_AT, firing.firedAt());
+        generator.writeStringField(CAUSE, firing.cause().wireName());
+        generator.writeNumberField(LOOP_BACK_ITERATION, firing.loopBackIteration());
+        if (firing.jobId() != null) {
+            generator.writeStringField(JOB_ID, firing.jobId());
+        }
+        if (!firing.queueTaskIds().isEmpty()) {
+            generator.writeArrayFieldStart(QUEUE_TASK_IDS);
+            for (var taskId : firing.queueTaskIds()) {
+                generator.writeString(taskId);
+            }
+            generator.writeEndArray();
+        }
+        generator.writeStringField(OUTCOME, firing.outcome().wireName());
+        if (firing.headAtCompletion() != null) {
+            generator.writeStringField(HEAD_AT_COMPLETION, firing.headAtCompletion());
+        }
+        if (firing.productive() != null) {
+            generator.writeBooleanField(PRODUCTIVE, firing.productive());
+        }
+        if (firing.refused() != null) {
+            generator.writeStringField(REFUSED, firing.refused());
+        }
+        if (!firing.proposals().isEmpty()) {
+            generator.writeArrayFieldStart(PROPOSALS);
+            for (var proposal : firing.proposals()) {
+                generator.writeStartObject();
+                generator.writeStringField(PROPOSAL_ID, proposal.proposalId());
+                generator.writeStringField(FILE, proposal.file());
+                generator.writeStringField(CHANGE, proposal.change());
+                generator.writeStringField(RATIONALE, proposal.rationale());
+                generator.writeStringField(DISPOSITION, proposal.disposition().wireName());
+                generator.writeEndObject();
+            }
+            generator.writeEndArray();
+        }
+        generator.writeEndObject();
     }
 
     private static void writeRetryCounters(JsonGenerator generator, RetryCounters counters) throws IOException {
@@ -696,53 +832,206 @@ public class WorkflowStatusCodec {
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
-            switch (field) {
-                case FIELD_FORMAT_VERSION -> parser.skipChildren();
-                case SCOPE_TYPE -> status.scopeType(scopeType(string(parser, field)));
-                case SCOPE_ID -> status.scopeId(nullableString(parser, field).orElse(null));
-                case TITLE -> status.title(nullableString(parser, field).orElse(null));
-                case CREATED_AT -> status.createdAt(instant(parser, field));
-                case PHASE_ENTERED_AT -> status.phaseEnteredAt(instant(parser, field));
-                case PAUSE -> status.pause(isNull(parser) ? null : readPause(parser));
-                case TERMINAL_REASON -> status.terminalReason(nullableString(parser, field).orElse(null));
-                case OUTCOME -> status.outcome(readOutcome(parser, field).orElse(null));
-                case SETUP_ASPECT -> status.setupAspect(nullableString(parser, field).orElse(null));
-                case PHASE -> status.phase(string(parser, field));
-                case STATE -> status.state(string(parser, field));
-                case CALL_STACK -> status.callStack(StrictJson.array(parser, field, WorkflowStatusCodec::readFrame));
-                case SLOTS -> status.slots(StrictJson.map(parser, field, WorkflowStatusCodec::readSlot));
-                case LOOP_BACK_ITERATION -> status.loopBackIteration(integer(parser, field));
-                case COUNTERS -> status.counters(readCounters(parser));
-                case AMENDMENTS -> status.amendments(
-                        StrictJson.array(parser, field, WorkflowStatusCodec::readAmendment));
-                case INSTANCE_VERSION -> status.instanceVersion(
-                        isNull(parser) ? null : intOf(integer(parser, field), field));
-                case RETRY_COUNTERS -> status.retryCounters(readRetryCounters(parser));
-                case COMMIT_ATTEMPT_CAPS -> status.commitAttemptCaps(
-                        isNull(parser) ? null : readCommitAttemptCaps(parser));
-                case OUTLINE_LOOP_BACKS -> status.outlineLoopBacks(integer(parser, field));
-                case POLICY_COUNTERS -> status.policyCounters(
-                        StrictJson.map(parser, field, WorkflowStatusCodec::readPolicyCounter));
-                case WAIVER_REQUESTS -> status.waiverRequests(
-                        StrictJson.array(parser, field, WorkflowStatusCodec::readWaiverRequest));
-                case CI_WAITS -> status.ciWaits(StrictJson.map(parser, field, WorkflowStatusCodec::readCiWait));
-                case ACTIVE_JOBS -> status.activeJobs(StrictJson.map(parser, field, WorkflowStatusCodec::readJob));
-                case ACTIVE_JOB -> status.activeJob(isNull(parser) ? null : readActiveJob(parser));
-                case ACTIVE_TASKS -> status.activeTasks(StrictJson.map(parser, field, WorkflowStatusCodec::readTask));
-                case PENDING_CONDITION -> status.pendingCondition(
-                        isNull(parser) ? null : readCondition(parser, document));
-                case UPDATED_AT -> status.updatedAt(instant(parser, field));
-                default -> {
-                    if (!RETAINED_MEMBERS.contains(field)) {
-                        throw undeclared(field);
+            if (STEPS.equals(field)) {
+                status.steps(StrictJson.map(parser, field, WorkflowStatusCodec::readStepRecord));
+            } else if (WATCH_RESTARTS.equals(field)) {
+                status.watchRestarts(integer(parser, field));
+            } else {
+                switch (field) {
+                    case FIELD_FORMAT_VERSION -> parser.skipChildren();
+                    case SCOPE_TYPE -> status.scopeType(scopeType(string(parser, field)));
+                    case SCOPE_ID -> status.scopeId(nullableString(parser, field).orElse(null));
+                    case TITLE -> status.title(nullableString(parser, field).orElse(null));
+                    case CREATED_AT -> status.createdAt(instant(parser, field));
+                    case PHASE_ENTERED_AT -> status.phaseEnteredAt(instant(parser, field));
+                    case PAUSE -> status.pause(isNull(parser) ? null : readPause(parser));
+                    case TERMINAL_REASON -> status.terminalReason(nullableString(parser, field).orElse(null));
+                    case OUTCOME -> status.outcome(readOutcome(parser, field).orElse(null));
+                    case SETUP_ASPECT -> status.setupAspect(nullableString(parser, field).orElse(null));
+                    case PHASE -> status.phase(string(parser, field));
+                    case STATE -> status.state(string(parser, field));
+                    case CALL_STACK -> status.callStack(
+                            StrictJson.array(parser, field, WorkflowStatusCodec::readFrame));
+                    case SLOTS -> status.slots(StrictJson.map(parser, field, WorkflowStatusCodec::readSlot));
+                    case LOOP_BACK_ITERATION -> status.loopBackIteration(integer(parser, field));
+                    case COUNTERS -> status.counters(readCounters(parser));
+                    case AMENDMENTS -> status.amendments(
+                            StrictJson.array(parser, field, WorkflowStatusCodec::readAmendment));
+                    case INSTANCE_VERSION -> status.instanceVersion(
+                            isNull(parser) ? null : intOf(integer(parser, field), field));
+                    case RETRY_COUNTERS -> status.retryCounters(readRetryCounters(parser));
+                    case COMMIT_ATTEMPT_CAPS -> status.commitAttemptCaps(
+                            isNull(parser) ? null : readCommitAttemptCaps(parser));
+                    case OUTLINE_LOOP_BACKS -> status.outlineLoopBacks(integer(parser, field));
+                    case POLICY_COUNTERS -> status.policyCounters(
+                            StrictJson.map(parser, field, WorkflowStatusCodec::readPolicyCounter));
+                    case WAIVER_REQUESTS -> status.waiverRequests(
+                            StrictJson.array(parser, field, WorkflowStatusCodec::readWaiverRequest));
+                    case CI_WAITS -> status.ciWaits(
+                            StrictJson.map(parser, field, WorkflowStatusCodec::readCiWait));
+                    case ACTIVE_JOBS -> status.activeJobs(
+                            StrictJson.map(parser, field, WorkflowStatusCodec::readJob));
+                    case ACTIVE_JOB -> status.activeJob(isNull(parser) ? null : readActiveJob(parser));
+                    case ACTIVE_TASKS -> status.activeTasks(
+                            StrictJson.map(parser, field, WorkflowStatusCodec::readTask));
+                    case PENDING_CONDITION -> status.pendingCondition(
+                            isNull(parser) ? null : readCondition(parser, document));
+                    case UPDATED_AT -> status.updatedAt(instant(parser, field));
+                    default -> {
+                        if (!RETAINED_MEMBERS.contains(field)) {
+                            throw undeclared(field);
+                        }
+                        retained.put(field, raw(parser, document));
                     }
-                    retained.put(field, raw(parser, document));
                 }
             }
         }
         requireFields(seen, "document", SCOPE_TYPE, SCOPE_ID, PHASE, STATE, LOOP_BACK_ITERATION, CREATED_AT,
                 PHASE_ENTERED_AT, UPDATED_AT);
         return status.retained(retained).build();
+    }
+
+    private static @Nullable Boolean nullableBool(JsonParser parser, String field) {
+        return parser.currentToken() == JsonToken.VALUE_NULL ? null : StrictJson.bool(parser, field);
+    }
+
+    private static StepRecord readStepRecord(JsonParser parser, String name) throws IOException {
+        requireObject(parser, name);
+        StepRecord.@Nullable Outcome outcome = null;
+        @Nullable String headAtCompletion = null;
+        @Nullable Boolean workPerformed = null;
+        @Nullable String landingDelivery = null;
+        @Nullable String skipReason = null;
+        @Nullable String waiverRef = null;
+        StepRecord.@Nullable SkipBasis skipBasis = null;
+        @Nullable String assuranceVerdict = null;
+        @Nullable List<Firing> firings = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case OUTCOME -> outcome = readStepOutcome(parser, field);
+                case HEAD_AT_COMPLETION -> headAtCompletion = nullableString(parser, field).orElse(null);
+                case WORK_PERFORMED -> workPerformed = nullableBool(parser, field);
+                case LANDING_DELIVERY -> landingDelivery = nullableString(parser, field).orElse(null);
+                case SKIP_REASON -> skipReason = nullableString(parser, field).orElse(null);
+                case WAIVER_REF -> waiverRef = nullableString(parser, field).orElse(null);
+                case SKIP_BASIS -> skipBasis = isNull(parser) ? null : readSkipBasis(parser, field);
+                case ASSURANCE_VERDICT -> assuranceVerdict = nullableString(parser, field).orElse(null);
+                case FIRINGS -> firings = StrictJson.array(parser, field, WorkflowStatusCodec::readFiring);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, "step record", OUTCOME, FIRINGS);
+        return StepRecord.builder().outcome(outcome).headAtCompletion(headAtCompletion)
+                .workPerformed(workPerformed).landingDelivery(landingDelivery).skipReason(skipReason)
+                .waiverRef(waiverRef).skipBasis(skipBasis).assuranceVerdict(assuranceVerdict)
+                .firings(Objects.requireNonNull(firings)).build();
+    }
+
+    private static StepRecord.Outcome readStepOutcome(JsonParser parser, String field) throws IOException {
+        var raw = string(parser, field);
+        return StepRecord.Outcome.fromWireName(raw)
+                .orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(field, raw)));
+    }
+
+    private static StepRecord.SkipBasis readSkipBasis(JsonParser parser, String name) throws IOException {
+        requireObject(parser, name);
+        @Nullable String verdict = null;
+        @Nullable String hRec = null;
+        @Nullable String hCur = null;
+        @Nullable Long changedPathsCount = null;
+        List<String> inputsTouched = List.of();
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case VERDICT -> verdict = string(parser, field);
+                case H_REC -> hRec = nullableString(parser, field).orElse(null);
+                case H_CUR -> hCur = string(parser, field);
+                case CHANGED_PATHS_COUNT -> changedPathsCount = integer(parser, field);
+                case INPUTS_TOUCHED -> inputsTouched = StrictJson.stringList(parser, field);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, "skip basis", VERDICT, H_REC, H_CUR, CHANGED_PATHS_COUNT);
+        return StepRecord.SkipBasis.builder().verdict(verdict).hRec(hRec).hCur(hCur)
+                .changedPathsCount(intOf(Objects.requireNonNull(changedPathsCount), CHANGED_PATHS_COUNT))
+                .inputsTouched(inputsTouched).build();
+    }
+
+    private static Firing readFiring(JsonParser parser, String name) throws IOException {
+        requireObject(parser, name);
+        @Nullable Instant firedAt = null;
+        Firing.@Nullable Cause cause = null;
+        @Nullable Long loopBackIteration = null;
+        @Nullable String jobId = null;
+        List<String> queueTaskIds = List.of();
+        Firing.@Nullable Outcome outcome = null;
+        @Nullable String headAtCompletion = null;
+        @Nullable Boolean productive = null;
+        @Nullable String refused = null;
+        List<Firing.Proposal> proposals = List.of();
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case FIRED_AT -> firedAt = instant(parser, field);
+                case CAUSE -> cause = readFiringCause(parser, field);
+                case LOOP_BACK_ITERATION -> loopBackIteration = integer(parser, field);
+                case JOB_ID -> jobId = nullableString(parser, field).orElse(null);
+                case QUEUE_TASK_IDS -> queueTaskIds = StrictJson.stringList(parser, field);
+                case OUTCOME -> outcome = readFiringOutcome(parser, field);
+                case HEAD_AT_COMPLETION -> headAtCompletion = nullableString(parser, field).orElse(null);
+                case PRODUCTIVE -> productive = nullableBool(parser, field);
+                case REFUSED -> refused = nullableString(parser, field).orElse(null);
+                case PROPOSALS -> proposals = StrictJson.array(parser, field, WorkflowStatusCodec::readProposal);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, "firing", FIRED_AT, CAUSE, LOOP_BACK_ITERATION, OUTCOME);
+        return Firing.builder().firedAt(firedAt).cause(cause)
+                .loopBackIteration(Objects.requireNonNull(loopBackIteration)).jobId(jobId)
+                .queueTaskIds(queueTaskIds).outcome(outcome).headAtCompletion(headAtCompletion)
+                .productive(productive).refused(refused).proposals(proposals).build();
+    }
+
+    private static Firing.Cause readFiringCause(JsonParser parser, String field) throws IOException {
+        var raw = string(parser, field);
+        return Firing.Cause.fromWireName(raw).orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(field, raw)));
+    }
+
+    private static Firing.Outcome readFiringOutcome(JsonParser parser, String field) throws IOException {
+        var raw = string(parser, field);
+        return Firing.Outcome.fromWireName(raw).orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(field, raw)));
+    }
+
+    private static Firing.Proposal readProposal(JsonParser parser, String name) throws IOException {
+        requireObject(parser, name);
+        @Nullable String proposalId = null;
+        @Nullable String file = null;
+        @Nullable String change = null;
+        @Nullable String rationale = null;
+        Firing.Proposal.@Nullable Disposition disposition = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case PROPOSAL_ID -> proposalId = string(parser, field);
+                case FILE -> file = string(parser, field);
+                case CHANGE -> change = string(parser, field);
+                case RATIONALE -> rationale = string(parser, field);
+                case DISPOSITION -> {
+                    var raw = string(parser, field);
+                    disposition = Firing.Proposal.Disposition.fromWireName(raw)
+                            .orElseThrow(() -> unreadable(UNDECLARED_VALUE.formatted(field, raw)));
+                }
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, "proposal", PROPOSAL_ID, FILE, CHANGE, RATIONALE, DISPOSITION);
+        return Firing.Proposal.builder().proposalId(proposalId).file(file).change(change)
+                .rationale(rationale).disposition(disposition).build();
     }
 
     /** Reads the closed plan outcome; empty before the terminal. */
@@ -897,7 +1186,7 @@ public class WorkflowStatusCodec {
                 case SOURCE -> {
                     var wireName = string(parser, field);
                     source = DeciderKind.fromWireName(wireName).orElseThrow(
-                            () -> unreadable("'%s' has the undeclared value '%s'".formatted(field, wireName)));
+                            () -> unreadable(UNDECLARED_VALUE.formatted(field, wireName)));
                 }
                 case QUESTION_ID -> questionId = nullableString(parser, field).orElse(null);
                 case TEXT -> text = string(parser, field);

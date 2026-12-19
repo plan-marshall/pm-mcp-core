@@ -537,6 +537,24 @@ gating readers that take only the selected bots and the detected or `always_on` 
 `plan-marshall-mcp` (the automatic-review step and the domain extension reader).
 Source:: design review.
 
+[#PM-WATCH-EXT-45]
+=== PM-WATCH-EXT-45: A level entry merges member by member, never element by element, and keeps its level
+
+Anchor:: link:../specification/domain-extensions/07-catalogues.adoc#catalogue-merge[Domain Extensions § Merge, Switch-Off and Provenance],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-9[PM-EXT-9]
+Hazard:: A merge that appends a level's array to the lower one leaves no way to drop a shipped pattern and makes the
+effective record differ from what the operator wrote; a member patch applied to a catalogue of merge mode `replace`
+(a harness or endpoint profile, a role set, a workflow unit) voids the verification its digest is bound to; an effective
+member without its level
+leaves the published view unable to say where a value comes from.
+Guard:: Property test over generated level stacks: arrays and objects are replaced whole, members a level does not
+name keep the lower value, a `replace` catalogue takes a level's record as a whole, a switch-off holds at its level and
+above until a higher level sets `enabled: true`, and every effective member carries its level (`release`, `machine`,
+`project`). An incomplete entry of an unknown key is refused `unknown_catalogue_record`; an entry of a retired key is ignored with `retired_catalogue_record`. The named test `CatalogueLoaderTest` covers example cases on fixed fixtures (shallow patch and provenance, whole replace, switch-off and switch-on, retired key, unknown key and invalid merged patch).
+Remaining:: The generated-stack property test and the object-replacement case of a shallow patch remain open in
+`CatalogueLoaderTest`; the fixed-fixture examples cover the other merge and validation categories named above.
+Source:: design review.
+
 [#PM-WATCH-EXT-46]
 === PM-WATCH-EXT-46: A team file never adds a record or sets an operator-only member
 
@@ -551,6 +569,31 @@ Remaining:: Descriptors declare their team-settable members explicitly and every
 review-bot reader refuses a project configuration carrying `review.bot_registry` as `unknown_config_key`. The team-file
 fixtures per operator-only member of the other catalogues are owed to the plans that add those catalogues and to the
 assembly's team-file readers.
+Source:: design review.
+
+[#PM-WATCH-EXT-47]
+=== PM-WATCH-EXT-47: An invalid level record degrades to the record below it, reported, never silent and never total
+
+Anchor:: link:../specification/domain-extensions/07-catalogues.adoc#catalogue-validation[Domain Extensions § Validation],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-9[PM-EXT-9]
+Hazard:: An invalid record of the machine or the project's level aborts the computation of the whole catalogue (no
+review bot, no domain, no provider), or is dropped without a finding, so the operator sees the release's record in
+force without learning that his own was refused. A validator that checks the level entry alone admits a patch that is
+valid by itself and yields an invalid merged record. A shipped record names an implementation that is not registered,
+or a registered implementation is named by no shipped record, and the gap shows only at run time.
+Guard:: Fixtures per finding (`catalogue_record_invalid`, `unknown_catalogue_record`, `unknown_implementation`): the
+lower level's record stays in force and the finding appears with file, pointer and level in `catalogues[]` of
+`pm://project/config`; a patch valid alone and invalid merged is refused. The build test validates every shipped
+record and asserts that the implementations the shipped records name equal the registry's `ids()`; a parity test pins
+each hand-written validator to its schema file, with the bounds read from `ReviewBotWindows`. The named tests are
+`CatalogueLoaderTest` (the findings and the degraded lower record), `ReviewBotCatalogueTest`
+(`shippedRecordImplementationsEqualRegistryIds`), `ReviewBotCatalogueTest.SchemaParity` (member set, required set,
+closed sets, mention patterns and the `ReviewBotWindows` bounds), and the 64/65-character mention boundary test in
+`ReviewBotCatalogueTest`.
+Remaining:: The publication of the effective catalogue findings into `catalogues[]` of `pm://project/config` and its
+resource-level fixture are owed to `plan-marshall-mcp` / `pm-mcp-server` (`doc/plans/owed-outside.adoc`); the named
+tests cover the in-memory findings, degraded lower record, shipped-implementation equality, schema parity and mention
+bound.
 Source:: design review.
 
 [#PM-WATCH-EXT-48]

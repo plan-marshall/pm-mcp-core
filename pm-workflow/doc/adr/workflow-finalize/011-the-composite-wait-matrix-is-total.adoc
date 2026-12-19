@@ -1,0 +1,60 @@
+= ADR workflow-finalize 011: The Composite Wait Matrix Is One Total Pure Evaluator With an Explicit Bot-State Table
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-18.
+
+== Context
+
+Hypermedia Format § Per-Bot State to `bot_status` Mapping and § Deterministic Evaluation & Immediate Short-Circuit
+Matrix define closed status enumerations, a per-bot mapping table and a matrix whose rows are evaluated top to bottom
+with the first match winning. An absent combination or a per-bot state without a mapping must fail the build-time
+enumeration test, not be read as completed; a failing class is remediated in the fixed order CI, analysis, review
+findings, and the watch-restart budget bounds `watch_restarts` (PM-WATCH-PHASE-27, PM-WATCH-HYP-8).
+
+== Decision
+
+`CompositeWaitEvaluator` in `de.planmarshall.workflow.finalize` is a `@UtilityClass` holding the closed enums
+`CiStatus`, `BotStatus`, `BotState`, `RefusalMode`, `RateLimitClass`, `Constituent`, `CompositeOutcome` and
+`RemediationClass` beside the core `de.planmarshall.core.analysis.AnalysisStatus`, the input and decision records, the
+compiled `WATCH_RESTART_BUDGET` (2) and
+the fixed `REMEDIATION_ORDER` (CI, analysis, review findings). `evaluate(Input)` applies the matrix rows top to bottom:
+interruption/cancellation, CI failure with its classes (`failed`, `not_triggered`, `no_checks`, `cancelled`), the
+green-CI rows, and the bot rows; keep-waiting is the absence of an outcome targeting `finalize.concurrent-wait`.
+A spent restart budget sends `watch_interrupted`/`cancelled` to `finalize.hand-back`; a `watch_interrupted` decision
+carries the interrupted constituent and its fate as an `Interruption` value.
+
+The per-bot table is an `EnumMap` literal with one entry per `BotState`, exposed for the enumeration test;
+`singleBotStatus` maps each state through it and `aggregateBotStatus` applies the closed precedence over the required
+bots, with an empty roster answering `not_configured` or `unestablished`.
+
+== Alternatives Considered
+
+1. *Switching directly over `BotState` without an explicit table.* _Rejected_: an added state would either fail to
+   compile (no observable test failure) or silently fall into a default; the explicit table lets the build-time
+   enumeration test fail when a state is absent.
+2. *Evaluating every class failure and choosing later.* _Rejected_: a fix for an earlier class invalidates the later
+   observations; the top-to-bottom first match enforces the fixed remediation order and cancels the other waits.
+3. *Counting the watch-restart budget in the engine instead of the evaluator.* _Rejected_: `watch_restarts` is a
+   status member, so the pure evaluator can decide the registered hand-back route without a second rule.
+
+== Consequences
+
+* `CompositeWaitEvaluatorTest` covers every row, an interrupted constituent, a spent restart budget, the explicit
+  mapping table, each refusal mode and every combination of the cross product of the closed statuses and fates
+  against the matrix rows' expected outcome and target state.
+* `WorkflowStatus` types `watch_restarts` as a non-negative number (absent reads 0, a non-zero value is written); the
+  schema's format version stays 1 (R13).
+* The routing of `refused_awaitable` is now covered here; `PM-WATCH-PHASE-27` keeps the review-bot rate-window
+  remainder of `PLAN-CL-51` deliverable 5 and the assembly's trigger posting obligations.
+
+== Source
+
+* Work package: `doc/plans/finalize-pipeline-and-merge.adoc`, task 6.
+* Specification: link:../../../../doc/specification/hypermedia-format/03-composite-wait-and-encoder.adoc#bot-status-mapping[Hypermedia Format § Per-Bot State to `bot_status` Mapping], link:../../../../doc/specification/hypermedia-format/03-composite-wait-and-encoder.adoc#short-circuit-matrix[§ Deterministic Evaluation & Immediate Short-Circuit Matrix].
+* Developer guide: link:../../developer/workflow-finalize.adoc#_the_composite_wait_evaluator[Finalize Pipeline Developer Guide § The Composite Wait Evaluator].

@@ -251,7 +251,7 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/screen-verdict.schema.json",
                 p("d6c0f8b6e53ed8e43bccf8029735c92cdfdbf13c210a4c36d7244a95fa6c546a"));
         pins.put("de/planmarshall/core/store/status.schema.json",
-                p("03fc7710948b6b5d02546b59e21b9fa2c5fca83697084ee885d9eaf58262bcbe"));
+                p("f2dc1434a3690db710b5188a866c48638597baeac06dbe8e93b59186c066b7bb"));
         pins.put("de/planmarshall/core/store/task-record.schema.json",
                 p("1b0f59b838f3d6f18f605428969ba2d0d41b3c7c3423661826baf0ed8cc2f529"));
         pins.put("de/planmarshall/core/store/waiver-request.schema.json",

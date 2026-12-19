@@ -1,0 +1,52 @@
+= ADR workflow-finalize 012: The Landing Message's Facts Enter as Values and Only a Valid Submission Fills Its Slot
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-18.
+
+== Context
+
+The `finalize.land-message` task of the `landing.main` variant reads the plan's change from the merge base to `HEAD` and
+the recorded `pr_title`, keepable verbatim, and submits the landing commit's subject as a `commit_message[1..2000]`
+(State Catalogue § `finalize.land-message`; Phase Workflows § Landing Variants). The server validates the submission as
+a Conventional Commit without a `Co-Authored-By:` line, refusing `invalid_link_args` otherwise, and fills the slot
+`landing_message` only with a valid message. `pm-workflow` reads no git and no merge base.
+
+== Decision
+
+`LandingMessage` in `de.planmarshall.workflow.finalize` declares the value `DiffSummary(changedFileCount,
+moduleScope, suggestedTypes)`, the `Facts(diffSummary, prTitle)` record built by `facts(change, recordedPrTitle)` with
+the recorded title kept verbatim, and the `Submission` outcomes `Written(slot, message)` and `Refused(code, detail)`.
+`submit(message)` validates the text through `InputValidator` as `commit_message[1..2000]`, reusing
+`ConventionalCommitValidator`; a refusal is always `invalid_link_args` with the validator rule as detail and fills no
+slot, while a valid message fills `landing_message` verbatim.
+
+== Alternatives Considered
+
+1. *Reading the merge base or the diff in `LandingMessage`.* _Rejected_: `pm-workflow` never calls `GitOperations`; the
+   read adapter over `PLAN-PV-01`'s merge-base is owed to `plan-marshall-mcp`, and the rebase changing the base must not
+   ask the model again.
+2. *Re-implementing the Conventional Commit and trailer checks.* _Rejected_: `InputValidator` and
+   `ConventionalCommitValidator` already hold the input rules at the one `commit_message` type, so a second rule set
+   would drift.
+3. *Filling the slot with an invalid message and returning the refusal beside it.* _Rejected_: the state fills
+   `landing_message` only by a valid submission.
+
+== Consequences
+
+* `LandingMessageTest` covers the facts with the title verbatim, the refusals for a non-Conventional Commit, a
+  `Co-Authored-By:` trailer, an out-of-bound, null and blank message, and the valid message kept verbatim in the slot.
+* The in-repo share of the `pr_title` task 7 is the status member `metadata.pr_title` with `maxLength` 72; no
+  production code reads it and no schema validator enforces the bound, so the title bound is reported met by form and
+  the submit's `pr_title:text[1..72]` parameter is owed outside.
+
+== Source
+
+* Work package: `doc/plans/finalize-pipeline-and-merge.adoc`, tasks 7 and 9.
+* Specification: link:../../../../doc/specification/state-catalogue/18-plan-unit-axes-short-landings.adoc#state-finalize.land-message[State Catalogue § `finalize.land-message`], link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#landing-variants[Phase Workflows § Landing Variants].
+* Developer guide: link:../../developer/workflow-finalize.adoc#_the_landing_message[Finalize Pipeline Developer Guide § The Landing Message].

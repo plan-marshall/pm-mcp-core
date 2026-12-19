@@ -75,12 +75,11 @@ public final class ReviewBotCatalogue {
     /** The resource that carries the shipped records. */
     public static final String RESOURCE = "/catalogues/review-bots.json";
 
-    private static final Pattern BOT_KIND = Pattern.compile("^[a-z0-9][a-z0-9-]{0,31}$");
-    private static final Pattern MENTION = Pattern.compile("^@[A-Za-z0-9][A-Za-z0-9-]{0,38} [a-z][a-z -]{0,22}$");
-    private static final int MAX_MENTION_LENGTH = 64;
-    private static final Pattern IMPLEMENTATION_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
+    static final Pattern BOT_KIND = Pattern.compile("^[a-z0-9][a-z0-9-]{0,31}$");
+    static final Pattern MENTION = Pattern.compile("^@[A-Za-z0-9][A-Za-z0-9-]{0,38} [a-z][a-z -]{0,22}$");
+    static final Pattern IMPLEMENTATION_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
 
-    private static final Set<String> MEMBERS = Set.of("bot_kind", "implementation", "enabled", "author_login",
+    static final Set<String> MEMBERS = Set.of("bot_kind", "implementation", "enabled", "author_login",
             "trigger_token", "trigger_verbs", "trigger_events", "trigger_semantics", "publish_shapes",
             "participation_evidence", "participation_markers", "participation_requires_update",
             "reviewed_sha_carrier", "reviewed_sha_pattern", "completion_check_name", "refusal_patterns",
@@ -89,21 +88,21 @@ public final class ReviewBotCatalogue {
             "attempt_ceiling", "actionable_content_markers", "contentless_review_markers", "ignore_patterns",
             "footer_patterns", "severity_map", "config_verdicts");
 
-    private static final Set<String> REQUIRED = Set.of("bot_kind", "implementation", "author_login", "trigger_token",
+    static final Set<String> REQUIRED = Set.of("bot_kind", "implementation", "author_login", "trigger_token",
             "publish_shapes", "participation_evidence", "participation_requires_update", "reviewed_sha_carrier",
             "rate_limit_class");
 
-    private static final Set<String> STRING_ARRAYS = Set.of("trigger_events", "refusal_patterns",
+    static final Set<String> STRING_ARRAYS = Set.of("trigger_events", "refusal_patterns",
             "refusal_size_patterns", "refusal_size_cap_patterns", "refusal_wrapper_markers", "rate_limit_eta_patterns",
             "no_new_commits_patterns", "actionable_content_markers", "contentless_review_markers", "ignore_patterns",
             "footer_patterns");
 
-    private static final Set<String> PUBLISH_SHAPES = Set.of("conversation", "inline_thread", "pr_review");
-    private static final Set<String> PARTICIPATION_EVIDENCE = Set.of("conversation", "inline_thread", "pr_review",
+    static final Set<String> PUBLISH_SHAPES = Set.of("conversation", "inline_thread", "pr_review");
+    static final Set<String> PARTICIPATION_EVIDENCE = Set.of("conversation", "inline_thread", "pr_review",
             "check_run");
-    private static final Set<String> REVIEWED_SHA_CARRIERS = Set.of("structured", "body_pattern", "none");
-    private static final Set<String> TRIGGER_SEMANTICS = Set.of("comment_trigger", "auto_on_push");
-    private static final Set<String> RATE_LIMIT_CLASSES = Set.of("awaitable_window", "hard_quota", "unknown");
+    static final Set<String> REVIEWED_SHA_CARRIERS = Set.of("structured", "body_pattern", "none");
+    static final Set<String> TRIGGER_SEMANTICS = Set.of("comment_trigger", "auto_on_push");
+    static final Set<String> RATE_LIMIT_CLASSES = Set.of("awaitable_window", "hard_quota", "unknown");
 
     /** The shipped records as parsed from the resource. */
     public record Release(List<JsonNode> records, Set<String> retired) {
@@ -316,7 +315,7 @@ public final class ReviewBotCatalogue {
     }
 
     private static boolean validMention(String value) {
-        return value.length() <= MAX_MENTION_LENGTH && MENTION.matcher(value).matches();
+        return MENTION.matcher(value).matches();
     }
 
     private static Optional<CatalogueValidator.Violation> validateEnums(JsonNode record) {

@@ -64,14 +64,15 @@ values), the scope's creation and phase instants (`created_at`, `phase_entered_a
 (`terminal_reason`), the workspace's setup aspect (`setup_aspect`, see
 <<_the_scopes_title_its_instants_and_the_epics_terminal_reason>>), the loop-back accounting
 (`loop_back_iteration`, `outline_loop_backs`, `policy_counters`), the retry counts
-(`retry_counters`), the two caps of the commit sub-process (`commit_attempt_caps`, see <<_commit_attempt_caps>>), the
+(`retry_counters`), the watch-restart counter (`watch_restarts`), the two caps of the commit sub-process
+(`commit_attempt_caps`, see <<_commit_attempt_caps>>), the
 bindings of the current state (`active_job`, `active_jobs`, `active_tasks`), the condition
 overlay (`pending_condition`), the waiver requests of a plan (`waiver_requests`, see <<_waiver_requests>>), the instance
 version in force of a plan (`instance_version`, see <<_the_instance_version_in_force>>), the operator's pause of a plan
 (`pause`, see <<_the_operators_pause_and_the_activity_it_derives>>), the CI-wait records (`ci_waits`, see
 <<_the_ci_wait_record>>), the scope's identifier counters (`counters`, see
 <<_identifier_counters_and_the_allocator>>), the intent amendments (`amendments`, see
-<<_the_decision_log_and_its_decider_kinds>>) and
+<<_the_decision_log_and_its_decider_kinds>>), the typed step records (`steps`, see <<_typed_step_records>>) and
 `updated_at`. Every other member the codec carries is kept in `retained()` as the raw JSON text it was read with; the
 one member a later plan owns (`outline_review_revisions`) is not carried yet, so a document carrying it is
 refused as an undeclared member (see <<_adding_a_typed_member>>). The engine updates the record through its `with…` and `toBuilder()` copies; the
@@ -201,6 +202,25 @@ before and an older codec still reads its status. The constructor also refuses a
 whose `observed_at + 3600 s` cap would overflow, as an `IllegalArgumentException` the codec reads as a `StoreRefusal`;
 `observe` refuses the same overflow rather than leaking a `DateTimeException`. This package stores and reads the record
 and builds no writer; the writer that opens and observes it is `PLAN-CL-55` deliverable 5.
+
+=== Typed Step Records
+
+`steps` is the typed top-level member of the workflow state store holding one `StepRecord` per step id (Phase Workflows
+§ Step Records, Re-Fire & Loop-Back Rules; link:../adr/core-store/130-step-records-are-typed-over-the-status-member.adoc[ADR
+core-store/130]). A `StepRecord` carries the current outcome, `head_at_completion`, `work_performed`,
+`landing_delivery`, `skip_reason`, `waiver_ref` (required exactly for a `waived` outcome), the last currency decision
+`skip_basis` (`verdict`, `h_rec`, `h_cur`, `changed_paths_count`, `inputs_touched`), the assurance verdict and the
+non-empty `firings[]` list. A `Firing` carries `fired_at`, `cause` (`first`, `loop_back`, `failure`, `error`,
+`input_changed`), `loop_back_iteration`, `job_id`, `queue_task_ids`, the firing outcome, its optional completion head,
+`productive`, `refused` and the simplify `proposals`. The compact constructors own the schema's closed enumerations,
+patterns, proposal bounds and the schema's forty-or-sixty-four lowercase hex head form (the Identifier Registry's
+commit-id form, shared by `head_at_completion`, `h_rec` and `h_cur`).
+
+`WorkflowStatus` holds `steps` as an ordered map (empty when absent) and `watchRestarts` as a non-negative count (0 when
+absent); the codec reads both strictly, writes a non-empty map and a non-zero count in schema order, and omits an empty
+map and a zero count, so a document written before the members still round-trips byte for byte. Format version 1 is
+replaced in place (R13). `StepRecordTest` covers the generated round trip through the codec, the canonical write and the
+schema rule refusals; `StepRecordGenerator` and `CoreGenerators.stepRecords()` provide the test data.
 
 === The Scope's Title, Its Instants and the Epic's Terminal Reason
 
