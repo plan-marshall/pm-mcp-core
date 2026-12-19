@@ -47,18 +47,24 @@ uniqueness, and every string is bounded.
 
 Validation happens in two layers:
 
-* `DomainDescriptorValidator.validate(document, fileName)` validates one document and its cross-member rules: a listed
-  profile names at least one skill, a profile is never both listed and in `minimal_profiles`, `implementation` and
-  `module_testing` are each listed or minimal, a `when` predicate value is not empty and names a declared build system,
-  a rule's `rule_id` occurs once, and one technique never carries diverging preconditions. The document's `domain_id`
-  must be its file's name without `.json`.
-* `DomainDescriptors.validateAll(documents)` validates a whole deployment and resolves the `additive_to` links: a parent
-  no held descriptor names and an `additive_to` cycle each refuse the descriptor that carries the link.
+* `DomainDescriptorValidator.validate(document, fileName, registries)` hands the id sets of the registries the
+  descriptor resolves against (`DomainDescriptorRegistries`: the kit registry's skills, the compiled domain verbs, edge
+  resolvers and arch-gate engines, the build systems and the language servers); an id outside the handed set refuses the
+  descriptor as `unknown_implementation` naming the member and the id. The schema carries the implementation id grammar
+  and the build-system-id grammar for these members, not a closed enumeration. The record carries `enabled` (default
+  true, `active()` false reports the descriptor as switched off) and the `kit` labels (`KitDeclaration`: ecosystem,
+  technology with parent and concerns, per-skill labels). The same call validates one document's cross-member rules: a
+  listed profile names at least one skill, a profile is never both listed and in `minimal_profiles`, `implementation`
+  and `module_testing` are each listed or minimal, a `when` predicate value is not empty and names a declared build
+  system, a rule's `rule_id` occurs once, and one technique never carries diverging preconditions. The document's
+  `domain_id` must be its file's name without `.json`.
+* `DomainDescriptors.validateAll(documents, registries)` validates a whole deployment and resolves the `additive_to`
+  links: a parent no held descriptor names and an `additive_to` cycle each refuse the descriptor that carries the link.
 
 A refusal is a `DomainDescriptorRefusal` naming the file, the closed outcome code and the JSON Pointer of the failing
 member; nothing is applied partially. The outcomes are `descriptor_unreadable` (not JSON, or a broken reader bound),
-`descriptor_invalid` (a broken schema rule) and `descriptor_unresolved` (`domain_id` that is not the file, an unknown
-parent, a cycle).
+`descriptor_invalid` (a broken schema rule), `descriptor_unresolved` (`domain_id` that is not the file, an unknown
+parent, a cycle), and `unknown_implementation` (a skill or implementation id outside the handed registries).
 
 == The Discovered Module Facts
 
@@ -323,6 +329,27 @@ the package.
   rests on the floor alone carries `floor_only`, and the plan's recorded domains carry a `recorded` row, so no result is
   read as a selection it is not.
 
+== Shipped Labels and Delivery
+
+Every optional skill of a descriptor carries a technology (Kits § Labels of the Shipped Skills): the technology the
+descriptor's applicability rules detect when the descriptor is a technology (`kit.technology`), or a narrower technology
+its `kit.skills.<name>` record declares. `DomainDescriptorValidator` refuses an optional skill listed in
+`skills_by_profile.<profile>.optionals` or named in `promote_optional_skills_to_default` that carries neither, naming
+the descriptor and the skill.
+
+`ShippedLabelsCheck.check(Path)` is the reusable check over a directory of descriptor files. For each readable
+descriptor it runs `DomainDescriptorValidator` and then reports the label violations of the descriptors that
+validated: `provides` present and unique, `refines` naming a shipped `provides`, a technology of its skill's
+ecosystem, a non-empty applicability-rule list for every descriptor technology (the check does not inspect a rule's
+predicate for that technology), and no `docs` skill with a testing activity. A descriptor that fails validation is
+reported with that refusal (stopping at its first invalid member, for example a missing optional-skill technology
+before a later `provides` check) and does not undergo the later label checks. The fixture directory
+`src/test/resources/labels/` holds the clean matched control and one violating descriptor per rule, exercised by
+`ShippedLabelsCheckTest`; the assembly's build test that points this check at the shipped descriptors and its fixture
+projects is still owed to `plan-marshall/plan-marshall-mcp` (R24), not delivered here. The delivery of a skill where
+its technology is detected on a module or introduced by a deliverable is Phase 3's and the assembly's; no code of
+`core.domain` delivers a skill.
+
 == Specification Tracing
 
 * link:../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#four-axis-architecture[Domain
@@ -421,7 +448,7 @@ named and numeric entity references and inline macros of the link, xref, mailto,
 Asciidoctor reduces those forms and `--` contributes an em dash the filter drops,
 so `_private fields` gives `_private_fields`, `a__b` gives `_a_b`, `Foo_ Bar` gives `_foo_bar`, `Pre-1.0 Notes`
 gives `_pre_1_0_notes`, `Three-Layer Analysis` gives `_three_layer_analysis`, `Intro.` gives `_intro`, `A &amp; B`
-gives `_a_b`, `!!!` gives the empty id, `See link:a.html[docs] now` gives `_see_docs_now`, `Foo -- bar` gives
+gives `_a_b`, `!!!` gives the empty id, `See link&#58;a.html[docs] now` gives `_see_docs_now`, `Foo -- bar` gives
 `_foobar`, a decomposed `e` plus U+0301 keeps its mark (`_cafe` with the mark), `Under_` gives `_under` and `Dash-`
 gives `_dash`, as real Asciidoctor 2.0.26 runs recorded in `pm-core/src/test/resources/asciidoc/section-ids.tsv`
 confirm; a repeated heading takes the next free `_<n>` suffix such as `_intro_2`; the document attributes `idprefix`,
@@ -431,8 +458,8 @@ wider than the former ASCII `\s` regex), a `link:`, `image::` or
 `include::` target missing inside the project root (`asciidoc.target`), a target whose confined resolution lies
 refused by confinement because it lies outside the roots reported as the warning `asciidoc.target-outside-roots`
 naming the target as written, never opened and with no existence check after the refusal — for a file target of `xref:`
-and of `<<file.adoc#id>>` as well, whose anchor is then not checked — while a missing inside target, an unparseable
-path, a `..` after a missing component and a path through a regular file such as `link:README.md/x[]` stay the error
+and of `&lt;&lt;file.adoc#id&gt;&gt;` as well, whose anchor is then not checked — while a missing inside target, an unparseable
+path, a `..` after a missing component and a path through a regular file such as `link&#58;README.md/x[]` stay the error
 `asciidoc.target` (the `xref:` forms the error `asciidoc.xref` for a missing document). A denied filesystem probe
 (`PROBE_DENIED`) carries the refused path through `PathConfinement.confineDetailed`: inside the roots it is the error
 `asciidoc.target` with its own "cannot be read inside the project root: the filesystem probe was denied" message,

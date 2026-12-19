@@ -64,6 +64,9 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.CiProvider;
+import de.planmarshall.provider.ci.PullRequest;
+import de.planmarshall.provider.ci.PullRequestObservation;
+import de.planmarshall.provider.ci.PullRequestRef;
 import de.planmarshall.provider.ci.RepositoryRef;
 import de.planmarshall.provider.http.HttpClient;
 import de.planmarshall.provider.http.Json;
@@ -77,6 +80,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The {@code github-code-scanning} adapter over the code scanning fixtures and a mock GitHub API.
@@ -100,6 +104,10 @@ class GitHubCodeScanningProviderTest {
     private static final List<String> CONFIGURED_TOOLS = List.of(TOOL_A, TOOL_B);
     private static final Instant AT = Instant.parse("2026-12-16T10:00:00Z");
     private static final Clock CLOCK = Clock.fixed(AT, ZoneOffset.UTC);
+    /** Contract: the reference spellings the fixtures and GitHub's wire use for the pull request and the base. */
+    private static final String MERGE_REF = "refs/pull/12/merge";
+    private static final String BASE_REF = "refs/heads/main";
+    private static final String OTHER_REF = "refs/heads/other";
 
     private final Routing routing = new Routing();
     private final Map<String, MockResponse> patches = new ConcurrentHashMap<>();
@@ -255,6 +263,38 @@ class GitHubCodeScanningProviderTest {
         return FindingScope.pullRequest(HEAD, PR);
     }
 
+    private static PullRequestObservation observation() {
+        // Contract: the observation names the base branch "main", the branch the fixtures' instances reference.
+        return PullRequestObservation.builder().prState(PullRequest.State.OPEN).baseBranch("main")
+                .queueState(PullRequestObservation.QueueState.NOT_QUEUED).headSha(HEAD).observedAt(AT).build();
+    }
+
+    private void expectPrObserve() {
+        expect(ci.prObserve(new PullRequestRef(repository, PR))).andReturn(Result.ok(observation()));
+    }
+
+    /** The instance wire shape: GitHub documents the alert-instances list as objects with a ref and a commit. */
+    private static String instancesOf(String... refs) {
+        var entries = new ArrayList<String>();
+        for (String ref : refs) {
+            entries.add("{\"ref\":\"" + ref + "\",\"commit_sha\":\"" + HEAD + "\"}");
+        }
+        return "[" + String.join(",", entries) + "]";
+    }
+
+    /** Contract: one open code-scanning alert document of tool-b, the wire shape the alert list returns. */
+    private static final String ONE_TOOL_B_ALERT = "[{\"number\":201,\"state\":\"open\",\"rule\":"
+            + "{\"id\":\"js/dom-xss\",\"severity\":\"error\",\"security_severity_level\":\"high\"},"
+            + "\"tool\":{\"name\":\"tool-b\",\"version\":\"0.9.1\"},\"most_recent_instance\":"
+            + "{\"location\":{\"path\":\"web/app.js\",\"start_line\":21},\"message\":{\"text\":\"Untrusted\"}}}]";
+
+    /** Contract: one open code-scanning alert document of tool-a, the wire shape the alert list returns. */
+    private static final String ONE_TOOL_A_ALERT = "[{\"number\":101,\"state\":\"open\",\"rule\":"
+            + "{\"id\":\"java/sql-injection\",\"severity\":\"error\",\"security_severity_level\":\"high\"},"
+            + "\"tool\":{\"name\":\"tool-a\",\"version\":\"1.2.3\"},\"most_recent_instance\":"
+            + "{\"location\":{\"path\":\"src/main/java/App.java\",\"start_line\":42},"
+            + "\"message\":{\"text\":\"Unsanitized input reaches SQL execution\"}}}]";
+
     @Nested
     @DisplayName("analysis.status")
     class Status {
@@ -283,6 +323,101 @@ class GitHubCodeScanningProviderTest {
                             "an indeterminate count carries no number"),
                     () -> assertTrue(result.value().analysisRef().contains(TOOL_B),
                             "the status names the missing tool"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("answers running when the complete check read holds no check at all")
+        void emptyCompleteCheckListKeepsMissingToolRunning() {
+            primeAnalyses(TOOL_A, "analyses-tool-a-head.json");
+            primeAnalyses(TOOL_B, "analyses-tool-b-older.json");
+            expect(ci.checks(repository, HEAD)).andReturn(Result.ok(CheckRuns.complete(List.of())));
+            replay(ci);
+
+            var result = provider.status(target());
+
+            assertAll("the empty check list",
+                    () -> assertEquals(AnalysisOutcome.OK, result.outcome(), "the status call is answered"),
+                    () -> assertEquals(AnalysisStatus.RUNNING, result.value().status(),
+                            "a complete read without a check is not CI complete"),
+                    () -> assertEquals(CountStatus.INDETERMINATE, result.value().countStatus(),
+                            "the running count is indeterminate"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("does not count an analysis whose tool is not the configured tool")
+        void analysisOfAnotherToolIsNotThatToolsReport() {
+            onJson(analysesTarget(TOOL_A), 200,
+                    fixture("analyses-tool-a-head.json").replace("\"name\": \"tool-a\"",
+                            "\"name\": \"tool-other\""));
+            primeAnalyses(TOOL_B, "analyses-tool-b-head.json");
+            onJson(alertsTarget(), 200, "[]");
+            expect(ci.checks(repository, HEAD)).andReturn(Result.ok(completedChecks()));
+            replay(ci);
+
+            var result = provider.status(target());
+
+            assertAll("the foreign-tool analysis",
+                    () -> assertEquals(AnalysisStatus.UNDECIDABLE, result.value().status(),
+                            "a foreign tool's analysis leaves the configured tool missing"),
+                    () -> assertTrue(result.value().analysisRef().contains(TOOL_A),
+                            "the status names the configured tool"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("never answers passed while an alert has an empty instances list")
+        void emptyInstancesListIsNeverPassed() {
+            primeAnalyses(TOOL_A, "analyses-tool-a-head.json");
+            primeAnalyses(TOOL_B, "analyses-tool-b-head.json");
+            onJson(alertsTarget(), 200, ONE_TOOL_B_ALERT);
+            onJson(instancesTarget(201), 200, "[]");
+            expectPrObserve();
+            replay(ci);
+
+            var result = provider.status(target());
+
+            assertAll("the empty instances list",
+                    () -> assertEquals(AnalysisStatus.UNDECIDABLE, result.value().status(),
+                            "an empty instances list is never passed"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("PM-WATCH-PHASE-120: B missed head, A's alert is served and a poll files no duplicate")
+        void watchPhase120Scenario() {
+            primeAnalyses(TOOL_A, "analyses-tool-a-head.json");
+            primeAnalyses(TOOL_B, "analyses-tool-b-older.json");
+            onJson(alertsTarget(), 200, ONE_TOOL_A_ALERT);
+            onJson(alertsTarget(), 200, ONE_TOOL_A_ALERT);
+            onJson(instancesTarget(101), 200, fixture("alert-101-instances.json"));
+            onJson(instancesTarget(101), 200, fixture("alert-101-instances.json"));
+            expect(ci.checks(repository, HEAD)).andReturn(Result.ok(completedChecks()));
+            expectPrObserve();
+            expectPrObserve();
+            replay(ci);
+
+            var status = provider.status(target());
+            var first = provider.issues(target());
+            var second = provider.issues(target());
+
+            assertAll("the PM-WATCH-PHASE-120 scenario",
+                    () -> assertEquals(AnalysisStatus.UNDECIDABLE, status.value().status(),
+                            "the status is undecidable while B missed the head"),
+                    () -> assertTrue(status.value().analysisRef().contains(TOOL_B),
+                            "the status names the missing tool-b"),
+                    () -> assertEquals(1, first.value().size(), "tool A's alert is served and read"),
+                    () -> assertEquals("101", issueKey(first.value().getFirst()),
+                            "the served alert keeps its alert number"),
+                    () -> assertEquals(first.value().size(), second.value().size(),
+                            "the second poll returns the same number of findings"),
+                    () -> assertEquals(first.value().stream().map(GitHubCodeScanningProviderTest::issueKey).toList(),
+                            second.value().stream().map(GitHubCodeScanningProviderTest::issueKey).toList(),
+                            "the second poll returns the same issue keys"),
+                    () -> assertEquals(second.value().size(), second.value().stream()
+                                    .map(GitHubCodeScanningProviderTest::issueKey).distinct().count(),
+                            "the second poll files no duplicate issue key"),
                     () -> verify(ci));
         }
 
@@ -320,6 +455,7 @@ class GitHubCodeScanningProviderTest {
             primeAnalyses(TOOL_A, "analyses-tool-a-head.json");
             primeAnalyses(TOOL_B, "analyses-tool-b-head.json");
             primeTwoToolsAlerts("base-only-alerts.json");
+            expectPrObserve();
             replay(ci);
 
             var result = provider.status(target());
@@ -342,6 +478,7 @@ class GitHubCodeScanningProviderTest {
             primeAnalyses(TOOL_A, "analyses-tool-a-head.json");
             primeAnalyses(TOOL_B, "analyses-tool-b-head.json");
             primeTwoToolsAlerts("two-tools-alerts.json");
+            expectPrObserve();
             replay(ci);
 
             var result = provider.status(target());
@@ -493,6 +630,7 @@ class GitHubCodeScanningProviderTest {
         @DisplayName("returns the configured alerts the pull request raised with the mapped fields")
         void returnsConfiguredPullRequestAlerts() {
             primeTwoToolsAlerts("two-tools-alerts.json");
+            expectPrObserve();
             replay(ci);
 
             var result = provider.issues(target());
@@ -525,6 +663,7 @@ class GitHubCodeScanningProviderTest {
                     + "{\"number\":301,\"tool\":{\"name\":\"tool-b-extra\"},\"rule\":{\"id\":null}}]";
             onJson(alertsTarget(), 200, alerts);
             onJson(instancesTarget(101), 200, fixture("alert-101-instances.json"));
+            expectPrObserve();
             replay(ci);
 
             var result = provider.issues(target());
@@ -543,6 +682,7 @@ class GitHubCodeScanningProviderTest {
         @DisplayName("maps the tool, rule id, location, severity and untrusted text of each finding")
         void mapsTheFindingFields() {
             primeTwoToolsAlerts("two-tools-alerts.json");
+            expectPrObserve();
             replay(ci);
 
             var findings = provider.issues(target()).value();
@@ -591,6 +731,8 @@ class GitHubCodeScanningProviderTest {
         void secondPollFilesNoDuplicate() {
             primeTwoToolsAlerts("two-tools-alerts.json");
             primeTwoToolsAlerts("two-tools-alerts.json");
+            expectPrObserve();
+            expectPrObserve();
             replay(ci);
 
             var first = provider.issues(target()).value();
@@ -626,6 +768,7 @@ class GitHubCodeScanningProviderTest {
         void failedOrNotEnabledInstancesRead() {
             onJson(alertsTarget(), 200, fixture("two-tools-alerts.json"));
             onJson(instancesTarget(101), 500, "{\"message\":\"Server error\"}");
+            expectPrObserve();
             replay(ci);
 
             var failed = provider.issues(target());
@@ -642,6 +785,7 @@ class GitHubCodeScanningProviderTest {
         void notEnabledInstancesReadIsIncomplete() {
             onJson(alertsTarget(), 200, fixture("two-tools-alerts.json"));
             onJson(instancesTarget(101), 403, fixture("code-scanning-not-enabled.json"));
+            expectPrObserve();
             replay(ci);
 
             var result = provider.issues(target());
@@ -662,6 +806,7 @@ class GitHubCodeScanningProviderTest {
                     Map.of("Content-Type", "application/json",
                             "Link", "<https://elsewhere.invalid/next>; rel=\"next\"")));
             primeInstanceRoutes("two-tools-alerts.json", Set.of(101));
+            expectPrObserve();
             replay(ci);
 
             var result = provider.issues(target());
@@ -670,28 +815,107 @@ class GitHubCodeScanningProviderTest {
                     () -> assertEquals(AnalysisOutcome.OK, result.outcome(), "the read is an answered value"),
                     () -> assertEquals(Completeness.INCOMPLETE, result.completeness(),
                             "a cut instances read makes the issue read incomplete"),
-                    () -> assertEquals(7, result.value().size(), "the first instances still yield findings"),
+                    () -> assertEquals(7, result.value().size(), "a cut instances read still yields its findings"),
                     () -> verify(ci));
         }
 
         @Test
-        @DisplayName("excludes an alert with no instances and includes a head reference instance")
+        @DisplayName("keeps an empty instances list as a finding, marks it incomplete and includes a head ref")
         void emptyAndHeadRefInstances() {
             onJson(alertsTarget(), 200, fixture("two-tools-alerts.json"));
             onJson(instancesTarget(101), 200, "[]");
             onJson(instancesTarget(102), 200,
                     fixture("alert-101-instances.json").replace("refs/pull/12/merge", "refs/pull/12/head"));
             primeInstanceRoutes("two-tools-alerts.json", Set.of(101, 102));
+            expectPrObserve();
             replay(ci);
 
             var result = provider.issues(target());
 
-            assertAll("the instance reference exclusion",
-                    () -> assertTrue(result.value().stream().noneMatch(f -> "101".equals(issueKey(f))),
-                            "an alert without instances is excluded"),
+            assertAll("the empty and head-reference instances",
+                    () -> assertEquals(AnalysisOutcome.OK, result.outcome(), "the issues call is answered"),
+                    () -> assertEquals(Completeness.INCOMPLETE, result.completeness(),
+                            "an empty instances list marks the read incomplete"),
+                    () -> assertTrue(result.value().stream().anyMatch(f -> "101".equals(issueKey(f))),
+                            "an alert with no instance stays a finding"),
                     () -> assertTrue(result.value().stream().anyMatch(f -> "102".equals(issueKey(f))),
                             "a head reference instance is included"),
-                    () -> assertEquals(6, result.value().size(), "six findings remain after the exclusion"),
+                    () -> assertEquals(7, result.value().size(), "seven findings remain, 101 to 107"),
+                    () -> verify(ci));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"merge-first", "base-first"})
+        @DisplayName("excludes an alert with a base-branch instance in both instance orders")
+        void baseBranchAlertExcludedInBothOrders(String order) {
+            String[] refs = "merge-first".equals(order)
+                    ? new String[]{MERGE_REF, BASE_REF}
+                    : new String[]{BASE_REF, MERGE_REF};
+            onJson(alertsTarget(), 200, ONE_TOOL_B_ALERT);
+            onJson(instancesTarget(201), 200, instancesOf(refs));
+            expectPrObserve();
+            replay(ci);
+
+            var result = provider.issues(target());
+
+            assertAll("the base-branch alert",
+                    () -> assertEquals(AnalysisOutcome.OK, result.outcome(), "the issue read is answered"),
+                    () -> assertEquals(Completeness.COMPLETE, result.completeness(), "the issue read is complete"),
+                    () -> assertTrue(result.value().isEmpty(), "the base-branch alert is no finding"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("always prefixes the observed branch name with refs/heads")
+        void baseBranchNameIsAlwaysPrefixed() {
+            onJson(alertsTarget(), 200, ONE_TOOL_B_ALERT);
+            onJson(instancesTarget(201), 200, instancesOf("refs/heads/refs/heads/release"));
+            expect(ci.prObserve(new PullRequestRef(repository, PR)))
+                    .andReturn(Result.ok(PullRequestObservation.builder().prState(PullRequest.State.OPEN)
+                            .baseBranch("refs/heads/release")
+                            .queueState(PullRequestObservation.QueueState.NOT_QUEUED).headSha(HEAD).observedAt(AT)
+                            .build()));
+            replay(ci);
+
+            var result = provider.issues(target());
+
+            assertAll("the prefixed base branch",
+                    () -> assertEquals(Completeness.COMPLETE, result.completeness(), "the issue read is complete"),
+                    () -> assertTrue(result.value().isEmpty(), "the alert on the qualified base ref is excluded"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("keeps an alert whose only instance is on the pull request as a finding")
+        void pullRequestOnlyInstanceIsAFinding() {
+            onJson(alertsTarget(), 200, ONE_TOOL_B_ALERT);
+            onJson(instancesTarget(201), 200, instancesOf(MERGE_REF));
+            expectPrObserve();
+            replay(ci);
+
+            var result = provider.issues(target());
+
+            assertAll("the pull-request-only alert",
+                    () -> assertEquals(Completeness.COMPLETE, result.completeness(), "the read is complete"),
+                    () -> assertEquals(1, result.value().size(), "one finding is returned"),
+                    () -> assertEquals("201", issueKey(result.value().getFirst()), "the alert key is 201"),
+                    () -> verify(ci));
+        }
+
+        @Test
+        @DisplayName("keeps an alert with an off-branch instance and a pull request instance as a finding")
+        void offBranchFirstInstanceWithPullRequestInstanceIsAFinding() {
+            onJson(alertsTarget(), 200, ONE_TOOL_B_ALERT);
+            onJson(instancesTarget(201), 200, instancesOf(OTHER_REF, MERGE_REF));
+            expectPrObserve();
+            replay(ci);
+
+            var result = provider.issues(target());
+
+            assertAll("the off-branch alert",
+                    () -> assertEquals(Completeness.COMPLETE, result.completeness(), "the read is complete"),
+                    () -> assertEquals(1, result.value().size(), "the off-branch alert stays a finding"),
+                    () -> assertEquals("201", issueKey(result.value().getFirst()), "the alert key is 201"),
                     () -> verify(ci));
         }
 
@@ -827,18 +1051,22 @@ class GitHubCodeScanningProviderTest {
             }
         }
 
-        @Test
-        @DisplayName("refuses an alert whose first instance is on the base branch without a request")
-        void baseBranchAlertIsNotDismissed() {
-            onJson(instancesTarget(201), 200, fixture("alert-201-instances.json"));
+        @ParameterizedTest
+        @ValueSource(strings = {"merge-first", "base-first"})
+        @DisplayName("refuses an alert with an instance off the pull request in both orders")
+        void baseBranchAlertIsNotDismissed(String order) {
+            String[] refs = "merge-first".equals(order)
+                    ? new String[]{MERGE_REF, BASE_REF}
+                    : new String[]{BASE_REF, MERGE_REF};
+            onJson(instancesTarget(201), 200, instancesOf(refs));
             replay(ci);
 
             var dismissal = provider.transmit(finding(201, SuppressReason.CLAIM_REFUTED), Disposition.SUPPRESS,
                     Generators.letterStrings(5, 20).next());
 
-            assertAll("the base-branch alert",
+            assertAll("the off-pull-request alert",
                     () -> assertEquals(TransmitOutcome.NOT_SENT, dismissal.outcome(),
-                            "a base-branch alert is not dismissed"),
+                            "an alert off the pull request is not dismissed"),
                     () -> assertEquals(TransmitReason.BELONGS_TO_OTHER_PR, dismissal.reason(),
                             "the refusal reason is belongs to other pull request"),
                     () -> assertTrue(patchRequests.isEmpty(), "no dismissal request is sent"),

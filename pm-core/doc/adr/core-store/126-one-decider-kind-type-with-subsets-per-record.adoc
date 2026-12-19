@@ -1,0 +1,49 @@
+= ADR 126: One Decider-Kind Type with a Subset per Record
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-18
+
+== Context
+
+The specification defines one closed set of decider kinds — `operator`, `quorum`, `role`, `server_rule` and `fact`
+(Store Schemas § Decision Log, Decider Kind) — and lets each record that names a decider admit its own subset: the
+decision log admits every kind but `fact`, while an intent record's `choices[]` and an intent amendment's `source`
+admit `operator`, `role`, `quorum` and `fact`. At the head, the intent record carried its own nested
+`IntentRecord.Decider` with four values and no `server_rule`, and the status codec kept `amendments` as untyped text, so
+no code read an amendment's source.
+
+== Decision
+
+`DeciderKind` is the one closed set holding the five kinds. `DeciderKind.DECISION_LOG_SUBSET` and
+`DeciderKind.INTENT_SUBSET` are the two subsets; `requireIn(subset, record)` refuses a kind outside the subset naming
+the value. The type replaces `IntentRecord.Decider` without a mapping and without a second type: `IntentRecord`,
+`IntentCodec`, `ClarifiedRequestRenderer`, `BuilderCheck` and `IntentAcceptance` name it, and the intent codec refuses a
+stored value outside the intent subset or a name outside the set naming the value. `Amendment.source` and the status
+codec's `amendments[]` member use the same type and the intent subset.
+
+== Alternatives Considered
+
+* *Keep `IntentRecord.Decider` and map it to a new type for the log.* Rejected before 1.0: a mapping is a second type
+  and a compatibility shim (standing rule R13; ADR core-store/081).
+* *Let every record admit every kind and validate in each writer.* Rejected: the subset belongs to the record's
+  contract, and the refusal must name the value where the record is built or read.
+
+== Consequences
+
+* `IntentRecord.Decider` no longer exists; a stored document naming `user`, `model`, `refutation` or `server_rule` in an
+  intent choice or an amendment is refused naming the value.
+* `IntentRecord.Decision` refuses `server_rule` at construction; `IntentAcceptance`'s switch treats that branch as an
+  invariant failure.
+* The decision log (deliverable 2 of the plan) uses `DeciderKind.DECISION_LOG_SUBSET`.
+
+== Source
+
+* PLAN-CL-32 deliverable 1.
+* link:../../../../doc/specification/store-schemas/18-decision-records.adoc#decider-kind[Store Schemas § Decision Log, Decider Kind].
+* link:081-the-decision-log-rename-reads-no-old-name.adoc[ADR core-store/081].

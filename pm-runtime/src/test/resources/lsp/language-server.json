@@ -1,0 +1,8 @@
+{
+  "language_id": "java",
+  "executable": "jdtls",
+  "args": ["-data", "/tmp/jdtls-workspace"],
+  "install_hint": "Install Eclipse JDT LS and put jdtls on your login PATH.",
+  "file_globs": ["**/*.java"],
+  "enabled": true
+}

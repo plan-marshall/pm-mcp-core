@@ -46,7 +46,6 @@ import de.planmarshall.core.store.IntentRecord.Constraint;
 import de.planmarshall.core.store.IntentRecord.ConstraintSource;
 import de.planmarshall.core.store.IntentRecord.Criterion;
 import de.planmarshall.core.store.IntentRecord.CriterionKind;
-import de.planmarshall.core.store.IntentRecord.Decider;
 import de.planmarshall.core.store.IntentRecord.Decision;
 import de.planmarshall.core.store.IntentRecord.Deferred;
 import de.planmarshall.core.store.IntentRecord.NonGoal;
@@ -448,7 +447,7 @@ public class IntentCodec {
         @Nullable String id = null;
         @Nullable String text = null;
         List<String> options = List.of();
-        @Nullable Decider decider = null;
+        @Nullable DeciderKind decider = null;
         @Nullable String questionId = null;
         @Nullable String evidence = null;
         @Nullable AdrRef adr = null;
@@ -459,8 +458,11 @@ public class IntentCodec {
                 case FIELD_ID -> id = string(parser, field);
                 case FIELD_TEXT -> text = string(parser, field);
                 case FIELD_OPTIONS_WEIGHED -> options = stringList(parser, field);
-                case FIELD_DECIDER -> decider = Decider.fromWireName(string(parser, field))
-                        .orElseThrow(() -> unreadable(UNKNOWN_VALUE.formatted(field)));
+                case FIELD_DECIDER -> {
+                    var wireName = string(parser, field);
+                    decider = DeciderKind.fromWireName(wireName).orElseThrow(
+                            () -> unreadable("'%s' has the undeclared value '%s'".formatted(field, wireName)));
+                }
                 case FIELD_QUESTION_ID -> questionId = nullableString(parser, field).orElse(null);
                 case FIELD_EVIDENCE -> evidence = nullableString(parser, field).orElse(null);
                 case FIELD_ADR -> adr = parser.currentToken() == JsonToken.VALUE_NULL ? null : readAdr(parser, field);

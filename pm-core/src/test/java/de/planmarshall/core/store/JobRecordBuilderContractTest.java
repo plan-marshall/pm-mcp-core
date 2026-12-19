@@ -45,7 +45,7 @@ class JobRecordBuilderContractTest {
         var canonical = new JobRecord(new JobId(JOB_ID), Execution.PROCESS, scope, null, "build:verify", 600,
                 derivation, ARGV_DIGEST, Status.QUEUED, null, null, null, Confinement.UNAVAILABLE, CREATED_AT, null,
                 null, null, null, null, null, null, JobRecord.Egress.UNENFORCED, List.of(), null, null, null, false,
-                null, List.of(), null);
+                null, List.of(), null, null);
         var built = JobRecord.builder().jobId(canonical.jobId()).execution(canonical.execution())
                 .scope(canonical.scope()).worker(canonical.worker()).budgetKey(canonical.budgetKey())
                 .budgetSeconds(canonical.budgetSeconds()).budgetDerivation(canonical.budgetDerivation())
@@ -59,7 +59,8 @@ class JobRecordBuilderContractTest {
                 .outcomeRow(canonical.outcomeRow())
                 .refusalReason(canonical.refusalReason()).cancelBeforeGroup(canonical.cancelBeforeGroup())
                 .selfReportContradiction(canonical.selfReportContradiction())
-                .clampedValues(canonical.clampedValues()).gateFacts(canonical.gateFacts()).build();
+                .clampedValues(canonical.clampedValues()).gateFacts(canonical.gateFacts())
+                .templateSource(canonical.templateSource()).build();
 
         assertAll(
                 () -> assertEquals(canonical, built, "the builder builds the constructor's value"),
@@ -70,7 +71,7 @@ class JobRecordBuilderContractTest {
                                     derivation, ARGV_DIGEST, Status.QUEUED, null, null, null,
                                     Confinement.UNAVAILABLE, CREATED_AT, null, null, null, null, null, null, null,
                                     JobRecord.Egress.UNENFORCED, List.of(), null, null, null, false, null,
-                                    clampedValues, null),
+                                    clampedValues, null, null),
                             "the constructor refuses a null job id");
                     var incomplete = JobRecord.builder().execution(Execution.PROCESS).scope(scope)
                             .budgetKey("build:verify").budgetSeconds(600).budgetDerivation(derivation)

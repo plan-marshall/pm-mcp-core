@@ -435,83 +435,54 @@ List<SourceClaim> sourceClaims) {
      * @param id             the identifier {@code DC-<n>}
      * @param text           the decision
      * @param optionsWeighed the options weighed, at most five
-     * @param decider        who decided
+     * @param decider        who decided, a kind of the intent subset of {@link DeciderKind}
      * @param questionId     for {@code operator} and {@code quorum}, the answered part; {@code null} otherwise
      * @param evidence       for {@code fact}, the path or {@code pm://} URI; {@code null} otherwise
      * @param adr            the architecture decision record the decision follows or contradicts; may be {@code null}
      * @since 0.1
      */
     @Builder
-    public record Decision(String id, String text, List<String> optionsWeighed, Decider decider,
+    public record Decision(String id, String text, List<String> optionsWeighed, DeciderKind decider,
     @Nullable String questionId, @Nullable String evidence, @Nullable AdrRef adr) {
 
         /**
-         * @throws IllegalArgumentException if a member is out of its bounds, the decider's part is missing, or a
-         *                                  contradicting decision is not the operator's
+         * @throws IllegalArgumentException if a member is out of its bounds, the decider lies outside the intent
+         *                                  subset, the decider's part is missing, or a contradicting decision is not the
+         *                                  operator's
          * @throws NullPointerException     if a value is {@code null}
          */
         public Decision {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(decider, "decider");
+            decider.requireIn(DeciderKind.INTENT_SUBSET, "an intent choice");
             if (!DECISION_ID.matcher(id).matches()) {
                 throw new IllegalArgumentException("a decision id is DC-<n>: " + id);
             }
             bounded(text, "choices[].text", 5, 500);
             optionsWeighed = copy(optionsWeighed, "choices[].options_weighed", 0, 5);
             optionsWeighed.forEach(option -> bounded(option, "choices[].options_weighed[]", 2, 200));
-            if ((decider == Decider.OPERATOR || decider == Decider.QUORUM) && questionId == null) {
+            if ((decider == DeciderKind.OPERATOR || decider == DeciderKind.QUORUM) && questionId == null) {
                 throw new IllegalArgumentException(
                         "the %s decision '%s' names its question_id".formatted(decider.wireName(), id));
             }
-            if (decider != Decider.OPERATOR && decider != Decider.QUORUM && questionId != null) {
+            if (decider != DeciderKind.OPERATOR && decider != DeciderKind.QUORUM && questionId != null) {
                 throw new IllegalArgumentException(
                         "the %s decision '%s' carries no question_id".formatted(decider.wireName(), id));
             }
-            if (decider == Decider.FACT && evidence == null) {
+            if (decider == DeciderKind.FACT && evidence == null) {
                 throw new IllegalArgumentException("the fact decision '%s' names its evidence".formatted(id));
             }
-            if (decider != Decider.FACT && evidence != null) {
+            if (decider != DeciderKind.FACT && evidence != null) {
                 throw new IllegalArgumentException(
                         "the %s decision '%s' carries no evidence".formatted(decider.wireName(), id));
             }
             if (evidence != null && evidence.length() > 512) {
                 throw new IllegalArgumentException("choices[].evidence is at most 512 characters");
             }
-            if (adr != null && adr.relation() == AdrRelation.CONTRADICTS && decider != Decider.OPERATOR) {
+            if (adr != null && adr.relation() == AdrRelation.CONTRADICTS && decider != DeciderKind.OPERATOR) {
                 throw new IllegalArgumentException(
                         "the decision '%s' contradicts %s and is only the operator's".formatted(id, adr.adrId()));
             }
-        }
-    }
-
-    /** Who decided a decision of the record. */
-    public enum Decider {
-        /** The operator answered a question part. */
-        OPERATOR("operator"),
-        /** A quorum answered a question part. */
-        QUORUM("quorum"),
-        /** The role took the call. */
-        ROLE("role"),
-        /** Exploring the tree found it. */
-        FACT("fact");
-
-        private final String wireName;
-
-        Decider(String wireName) {
-            this.wireName = wireName;
-        }
-
-        /** @return the name of the value in a record */
-        public String wireName() {
-            return wireName;
-        }
-
-        /**
-         * @param wireName the name of a value in a record
-         * @return the value of that name; empty if no value has it
-         */
-        public static Optional<Decider> fromWireName(String wireName) {
-            return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
         }
     }
 

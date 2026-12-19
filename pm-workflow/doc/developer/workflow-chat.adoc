@@ -123,6 +123,45 @@ five.
 `ChatUnitContractTest` checks the contract against a fixture copy of `chat.pmwf` written for the test; the product's
 `chat.pmwf` text and its drift test are owed to `plan-marshall-mcp`.
 
+== The Reply as It Is Written
+
+`ChatReply` implements the `core.spi.ChatReplySink` the assembly feeds from the `chat-reply` task's mapped activity.
+Each `text` entry is a piece of the reply: the pieces are joined in memory, the complete tokens (up to and including
+a whitespace delimiter) are masked like the activity over the joined text and released to the reply's turn through
+`ChatTranscriptStore`, and the trailing non-whitespace token is held back until a delimiter closes it, so an
+unbounded credential-shaped token (a URL's user information, a token value, a quoted credential) is masked before any
+part of it is stored or announced and a secret split across two pieces is masked in both. Each released piece is
+announced as `delta`; a derived step (`chat.step.tool_call`, `chat.step.tool_result`, `chat.step.file_changed`)
+becomes a step message key of the turn and is announced as `progress`, never the tool's or the model's words; a
+reference the reply names reaches the turn through `referenced`. At the end, the submitted reply replaces the pieces
+and the turn ends `answered` with the model. A reply whose text is untrusted stays plain; a reply of no event stream
+sends no pieces and appears whole at its end.
+
+The reply is bounded to 64 KiB (`ChatReply.REPLY_BOUND_BYTES`, on both the masked and the raw text). A longer
+streamed or submitted reply asks the `core.spi.ChatReplyStopPort` to stop its job and fails the turn `failed` with
+`too_long`, keeping the text written before the overflow. The implicit operator link `stop` asks the same port (via
+`ChatReplyStopPort.StopRequest` with the chat, the routed role and the turn) to withdraw the task and stop the job,
+and keeps the text with the status `stopped`; `infeasible` and `lost` keep the text with status `failed` and the
+reason. `begin` starts a new reply's turn, or restarts its own streaming turn through `ChatTranscriptStore.restartReply`
+clearing the text and steps of the attempt and announcing the turn again; a later reply never reuses an abandoned
+streaming turn. The entry points are serialized: a terminal state is persisted and the reply marked finished before
+its completion is announced. `ChatReplyTest` covers the order of the pieces, the split secret and a long URL
+credential in the turn and the announcement, the step message keys, the recorded reference, the submitted reply
+replacing the pieces, the stop port asserted with EasyMock, the two failure reasons, the bound at and beyond
+64 KiB on both paths, and the restart.
+
+== Writing On While a Proposal Is Open
+
+`ChatReadBack` is the single owner of the within-chat proposal replacement and of the refused accept of a replaced
+proposal, for every subject (a plan, an epic, a draft, an item, a decision, a start and ended work). `propose` makes a
+proposal the chat's open one and records the previously open one `replaced`; `message` records the operator's message
+as its own turn through the transcript store and keeps the proposal open; `end` drops the open proposal and applies
+nothing; `accept` of an open proposal records it `accepted` and of a replaced one answers `Refused(conflict, ...)`,
+while `reject` of a replaced proposal is taken and records it `rejected`. Later plans consume this class: a plan's
+proposal window adds only the queued-revision `conflict`, and the states, notices and instance-version `conflict` at
+accept are built beside it. `ChatReadBackTest` checks the message, `end`, replacement, the refused accept and the
+taken reject for a plan's chat and for an epic's.
+
 == Invariants and Failure Modes
 
 * A subject with no planning role, with an undefined routed role or with an unqualified routed role never opens a chat
@@ -133,21 +172,30 @@ five.
   scope directory.
 * The chat record's `format_version` stays 1, and the codec refuses another version, an undeclared member, a member
   twice and every closed value outside its schema.
+* The reply's turn text is never logged; a secret split across two pieces is masked in the stored turn and in every
+  announcement; the turn is bounded to 64 KiB and a longer reply fails `too_long` after stopping its job.
 * No primitive starts a worker; the server never starts a chat, a chat is the operator's act.
 
 == Tests
 
 `ChatRoutingTest` (the subject-to-role table, the disabled reasons and the qualified matched control),
 `ChatPrimitivesTest` (registration, closed outcomes and every outcome from a fixture), `ChatUnitContractTest` (the
-fixture contract, called phase, hosted lock, designable refusal and the `chat-reply` class), `ChatIdTest` and
-`ChatRecordStoreTest` and `ChatRecordSchemaParityTest` in `pm-core`.
+fixture contract, called phase, hosted lock, designable refusal and the `chat-reply` class), `ChatReplyTest` (the
+streamed reply, the split secret, the step message keys, the submitted replacement, stop, `infeasible`, `lost`, the
+bound and the restart), `ChatReadBackTest` (the open proposal while writing on, `end`, the replacement, the conflict
+accept and the taken reject for a plan and an epic), `ChatIdTest`, `ChatRecordStoreTest`,
+`ChatRecordSchemaParityTest`, `ChatTurnCodecTest`, `ChatTurnSchemaParityTest`, `ChatTranscriptStoreTest` and
+`ChatTranscriptLocationTest` in `pm-core`.
 
 == Specification and ADRs
 
 * link:{spec}/state-catalogue.adoc#chat[State Catalogue § Chatting with the Planning Role]
+* link:{spec}/state-catalogue.adoc#chat-reply-stream[State Catalogue § The Reply as It Is Written]
 * link:{spec}/identifiers/02-registry-stores-to-web.adoc#id-chat-id[Identifier Registry, `chat_id` and `turn_id`]
 * link:{spec}/store-schemas/19-chat-records.adoc[Store Schemas § Chat Records]
 * link:../adr/workflow-chat/001-the-chat-subjects-and-their-routing-table.adoc[ADR workflow-chat/001] — the subject set
   and its routing table
 * link:../adr/workflow-chat/002-the-hosted-chat-is-one-instance-per-subject.adoc[ADR workflow-chat/002] — the hosted
   chat's lock
+* link:../adr/workflow-chat/003-the-reply-streams-through-a-carry-over-masking-window-and-is-bounded-to-64-kib.adoc[ADR
+  workflow-chat/003] — the carry-over masking window, the reply bound and the read-back owner

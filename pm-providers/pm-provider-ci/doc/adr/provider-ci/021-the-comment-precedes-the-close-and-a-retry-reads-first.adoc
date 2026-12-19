@@ -28,15 +28,18 @@ not post the reason twice. A cancel over a head must not touch a run of another 
 `ci.pr-close` reads the pull request's state first. A merged pull request is `REJECTED` and is not touched; an
 already-closed one is `ALREADY_CLOSED` and changes nothing; an open one reads the existing comments/notes
 **newest-first** for a marker carrying the operation and reason (`<!-- plan-marshall:ci.pr-close -->`) — GitLab notes
-with `sort=desc&order_by=created_at`, GitHub through the `Link` `rel="last"` page, which carries the newest comments,
-keeping the already-read first page beside it so a marker on the first page survives a page rollover, and Forgejo in
+with `sort=desc&order_by=created_at`, GitHub through the first page's `Link` `rel="last"` page and, when that last page
+holds fewer than 100 comments, the page before it, yielding the newest 100 comments (a longer listing is the cut
+outcome, `complete=false`; a malformed `rel="last"` target is `FAILED`, never a thrown exception), and Forgejo in
 one unpaged read whose ascending answer is reversed — posts the marked reason comment if absent, and closes afterwards.
-A marker comment is by construction among the newest, so when even the newest-first read is cut and showed no marker,
-the marked comment is posted and the pull request closed anyway (operator, `handle-open` of 2026-12-16, item 3). A
-comment that was posted and a close that failed is `COMMENT_POSTED_CLOSE_FAILED`. Thus a retry after a failed close that
-took effect finds the closed state, a retry while the pull request remained open finds the marker on the newest page (or
-the preserved first page) and closes without posting a second comment, and a cut read with a marker seen reuses the
-comment id; a cut read without a marker posts once and closes, as the marker could only be among the newest comments.
+A marker comment is normally among the newest comments the read covers (the newest 100 on GitHub, the ten-page bound on
+GitLab), not an unconditional guarantee: when even the newest-first read is cut and showed no marker, the marked comment
+is posted and the pull request closed anyway (operator, `handle-open` of 2026-12-16, item 3), and a marker that has left
+that window before a retry is missed and the retry posts the marked comment again. A comment that was posted and a close
+that failed is `COMMENT_POSTED_CLOSE_FAILED`. Thus a retry after a failed close that took effect finds the closed state,
+a retry while the pull request remained open finds the marker inside that window and closes without posting a second
+comment, and a cut read with a marker seen reuses the comment id; a cut read without a marker posts once and closes, as
+the marker could only be inside the window.
 `ci.cancel-run` lists the runs of the named head and cancels only those still in progress or queued; a finished run is
 reported as finished and is never touched, a run of another head is not listed at all, and a run the forge refuses to
 cancel is reported with its cause. Both are write operations.
@@ -58,9 +61,11 @@ cancel is reported with its cause. Both are write operations.
 A retry is safe when a prior close took effect (detected by reading state) and when a prior close failed leaving the
 pull request open (detected by reading the newest comments/notes for the operation marker before posting); a cut
 newest-first read with the marker reuses its id and closes, and one without the marker posts once and closes. It costs
-one state read and, while open, one newest-first comment/note read (the first page kept beside the last page on GitHub
-when a last link exists, one unpaged answer whose cost grows with the comment count on Forgejo, and at most the page
-bound on GitLab). A forge that words a cancel refusal differently reports it as a cause rather
+one state read and, while open, one newest-first comment/note read (on GitHub the first page to discover the last
+link, the last page and, when it holds fewer than 100 comments, the previous page, covering the newest 100 comments; one
+unpaged answer whose cost grows with the comment count on Forgejo, and at most the page bound on GitLab). Amended by
+PLAN-PV-18 deliverable 2. `PullRequestClosure` carries the outcomes of `PullRequestClosure.Outcome` with the posted
+comment's id; the cut-read unknown-id outcome and its factory were removed by PLAN-PV-18 deliverable 5. A forge that words a cancel refusal differently reports it as a cause rather
 than a failure of the operation. GitHub needs `actions: write` for the cancel, the one member the specification's App
 permission list lacks (it names `actions: read`); the operator's answer of 2026-12-13 was to implement the cancel with
 `actions: write` and to report the list's gap in the owed-outside register.

@@ -175,6 +175,23 @@ class DecisionEnvelopeReaderTest {
     }
 
     @Test
+    @DisplayName("a seventh part is refused before the whole array is parsed")
+    void refusesMoreThanSixPartsBeforeReadingTheSeventh() {
+        var read = DecisionEnvelopeReader.read("""
+                {"title":"Which lane","header":"The lane of the plan","description":"The work is bounded",
+                 "evidence":[],"reversibility":"reversible",
+                 "parts":[%s,%s,%s,%s,%s,%s,{"unterminated":
+                """.formatted(PART, PART, PART, PART, PART, PART));
+
+        assertAll("The parts bound stops the read at the seventh part",
+                () -> assertTrue(read.envelope().isEmpty(), "the envelope should be refused"),
+                () -> assertEquals(DecisionEnvelopeReader.INVALID_LINK_ARGS, read.code().orElseThrow(),
+                        "the envelope should be refused invalid_link_args"),
+                () -> assertTrue(read.detail().orElseThrow().contains("at most 6 parts"),
+                        "the refusal names the parts bound"));
+    }
+
+    @Test
     @DisplayName("a part that is no question envelope is refused")
     void refusesABadPart() {
         var read = DecisionEnvelopeReader.read("""

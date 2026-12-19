@@ -248,7 +248,7 @@ required member, `tools`: a non-empty list of SARIF tool names, 1 to 64 names of
 member. `EffectiveConfigKeys` carries the object key and its list-of-text member, neither with a compiled default: an
 absent key means the provider is not configured for the project, and a configured one always names at least one tool.
 The credential and the variant are the `github` integration's; the key names no credential
-(link:../../doc/adr/core-config/014-the-github-code-scanning-key-is-an-integration.adoc[ADR core-config/014]).
+(link:../../doc/adr/core-config/015-the-github-code-scanning-key-is-an-integration.adoc[ADR core-config/015]).
 
 == The Compiled Default Table
 

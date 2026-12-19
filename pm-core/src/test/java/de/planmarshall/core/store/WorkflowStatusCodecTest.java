@@ -434,7 +434,10 @@ class WorkflowStatusCodecTest {
                     () -> assertEquals("{\"guard\":\"result.pushed\"}", status.pendingCondition().facts(),
                             "the condition facts should be kept as text"),
                     () -> assertEquals(Instant.parse("2026-10-12T10:04:00Z"), status.updatedAt(),
-                            "the update instant should be typed"));
+                            "the update instant should be typed"),
+                    () -> assertEquals(7, status.counters().counter(IdentifierCounters.Kind.FINDING_ID),
+                            "the counters should be typed"),
+                    () -> assertTrue(status.amendments().isEmpty(), "the absent amendments should read empty"));
         }
 
         @Test
@@ -442,11 +445,11 @@ class WorkflowStatusCodecTest {
         void retainedVerbatim() {
             var status = read(DOCUMENT);
 
-            assertEquals(List.of("main_sha", "counters", "metadata", "steps", "facts"),
+            assertEquals(List.of("main_sha", "metadata", "steps", "facts"),
                     List.copyOf(status.retained().keySet()), "the retained members should keep schema order");
             assertAll(
-                    () -> assertEquals(COUNTERS, "\"counters\":" + status.retained().get("counters"),
-                            "the counters should be kept as their text"),
+                    () -> assertEquals(7, status.counters().counter(IdentifierCounters.Kind.FINDING_ID),
+                            "the counters should be read typed"),
                     () -> assertEquals(METADATA, "\"metadata\":" + status.retained().get("metadata"),
                             "the metadata should be kept as their text"),
                     () -> assertEquals(STEPS, "\"steps\":" + status.retained().get("steps"),

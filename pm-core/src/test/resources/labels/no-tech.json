@@ -1,0 +1,25 @@
+{
+  "format_version": 1,
+  "domain_id": "no-tech",
+  "display_name": "Optional skill without technology",
+  "provides_file_globs": ["**/*.demo"],
+  "skills_by_profile": {
+    "implementation": {"defaults": [], "optionals": ["skill://pm/domain/no-tech/opt"]},
+    "module_testing": {"defaults": ["skill://pm/domain/no-tech/test"], "optionals": []}
+  },
+  "minimal_profiles": ["integration_testing", "quality", "security", "documentation"],
+  "applicability_rules": [
+    {
+      "rule_id": "demo-rule",
+      "when": {"build_system": "maven"},
+      "activate_profiles": ["implementation"],
+      "promote_optional_skills_to_default": ["skill://pm/domain/no-tech/opt"]
+    }
+  ],
+  "kit": {
+    "ecosystem": "java",
+    "skills": {
+      "test": {"provides": "practice:no-tech-test"}
+    }
+  }
+}

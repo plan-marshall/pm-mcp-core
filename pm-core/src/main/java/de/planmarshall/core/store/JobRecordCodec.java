@@ -52,6 +52,7 @@ import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecord.Seccomp;
 import de.planmarshall.core.store.JobRecord.SelfReportContradiction;
 import de.planmarshall.core.store.JobRecord.Status;
+import de.planmarshall.core.store.JobRecord.TemplateSource;
 
 /**
  * Reads and writes the job record {@code jobs/<job_id>.json} (PM-EXEC-4, PM-IMPL-2).
@@ -101,6 +102,7 @@ public class JobRecordCodec {
     private static final String SELF_REPORT_CONTRADICTION = "self_report_contradiction";
     private static final String CLAMPED_VALUES = "clamped_values";
     private static final String GATE_FACTS = "gate_facts";
+    private static final String TEMPLATE_SOURCE = "template_source";
 
     private static final String TYPE = "type";
     private static final String ID = "id";
@@ -119,7 +121,8 @@ public class JobRecordCodec {
             EGRESS, EGRESS_HOSTS,
             GIT_METADATA,
             OUTCOME_ROW,
-            REFUSAL_REASON, CANCEL_BEFORE_GROUP, SELF_REPORT_CONTRADICTION, CLAMPED_VALUES, GATE_FACTS);
+            REFUSAL_REASON, CANCEL_BEFORE_GROUP, SELF_REPORT_CONTRADICTION, CLAMPED_VALUES, GATE_FACTS,
+            TEMPLATE_SOURCE);
 
     /** The members of the scope, in the order of the schema. */
     static final List<String> SCOPE_MEMBERS = List.of(TYPE, ID);
@@ -179,6 +182,8 @@ public class JobRecordCodec {
             writeContradiction(generator, job.selfReportContradiction());
             writeClampedValues(generator, job.clampedValues());
             writeRaw(generator, GATE_FACTS, job.gateFacts());
+            writeNullable(generator, TEMPLATE_SOURCE,
+                    job.templateSource() == null ? null : job.templateSource().wireName());
             generator.writeEndObject();
         } catch (IOException e) {
             throw new UncheckedIOException("Job record cannot be written", e);
@@ -249,6 +254,8 @@ public class JobRecordCodec {
                 case CLAMPED_VALUES -> job.clampedValues(
                         StrictJson.array(parser, field, (element, name) -> readClampedValue(element, name, document)));
                 case GATE_FACTS -> job.gateFacts(rawObjectOrNull(parser, document, field).orElse(null));
+                case TEMPLATE_SOURCE -> job.templateSource(
+                        isNull(parser) ? null : closed(parser, field, TemplateSource::fromWireName));
                 default -> throw undeclared(field);
             }
         }
