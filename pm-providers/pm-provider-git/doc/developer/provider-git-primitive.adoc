@@ -88,9 +88,9 @@ exceptions: an embedded repository is listed by its directory (`newdir/`), which
 modified submodule is listed by its name alone (`sub`), without a trailing slash. A rename is listed by both sides, the
 old path and the new one. The list is NUL-separated (`-z`), so a name
 outside ASCII, a name with a double quote, a backslash or a control character arrives verbatim and not as an escape;
-`core.quotePath=false` alone is not enough, because git keeps escaping those characters. The site reads the list
-through the git contract's `git.status`, whose input sets `--untracked-files=all` and whose result keeps the four
-path sets separate.
+`core.quotePath=false` alone is not enough, because git keeps escaping those characters. The site's own contract
+(`CommitSite.dirtyPaths`) states this listing rule; its implementation is the assembly's, while the git contract's
+`git.status` (`WorktreeStatus`) likewise lists untracked files individually.
 `localTrailer`, `machineTrailer`:: The stored `commit_trailer` of the project and of the machine, each a
 `CommitTrailer.Stored` whose halves may be absent or invalid; empty when the level stores none.
 `commitIdentity`, `agentIdentity`:: The operator's `commit_identity`, the author, and the agent identity resolved from the
