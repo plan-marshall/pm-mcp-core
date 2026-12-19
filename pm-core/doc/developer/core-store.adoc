@@ -4514,3 +4514,35 @@ member (including `qualification`) through untouched, and increments the documen
 revision is refused with `conflict`. A write of `epic` leaves `qualification` byte-equal; a write of `qualification`
 preserves the epic values, while its JSON serializer may normalize whitespace inside the epic object
 (`EpicSettingsStoreTest`).
+
+[#_the_identity_marks]
+== The Identity Marks
+
+`ProjectMark` is the value of a project's identity mark: the two-letter pair (`[A-Z][A-Z0-9]`), the colour of the closed
+ten `IdentityColour` hues and an optional `IdentityGlyph` of the closed 24 glyph names (both wire-name enums state the
+specification's sets once). `EpicMark` is the value of an epic's mark: the same pair and an `EpicColour`, one of the
+ten hue names or a `tone:<n>` of the project's hue for `n` 1 to 6. The marks validate themselves in their compact
+constructors; `IdentityMarkRefusal` carries the pair-in-use refusal (`identity_mark_in_use`) with the holder, the
+requested pair and the free alternatives in the collision order.
+
+The project's mark is stored as the optional `letters`, `colour` and `glyph` members of the enrolment record
+`enrolments/<project_id>.json`. `EnrolmentCodec` reads an older record without the members as carrying no mark and
+writes them only when the record carries one, so an unmarked record writes back byte for byte; a partial mark (letters
+without colour, or glyph alone) is refused as unreadable. The epic's mark is the epic's machine-side record
+`epics/<epic_id>/identity.json` in the per-project machine store: `EpicIdentity` (its optional mark), `EpicIdentityCodec`
+(format version 1, closed members `letters` and `colour` both present or both absent) and `EpicIdentityStore`, which
+reads the record lock-free through the snapshot read and writes it through the epic scope transaction with its digest
+sidecar. A record without the mark members reads with no mark.
+
+The proposal and the refusal rule live in `core.config` (link:core-config.adoc#_the_identity_mark_proposals[`core.config`
+Developer Guide § The Identity Mark Proposals]); the acts that set the mark and announce the events live in
+`pm-workflow` (link:../../../pm-workflow/doc/developer/workflow-setup.adoc#_the_identity_mark_acts[Setup Gate Developer
+Guide § The Identity Mark Acts], link:../../../pm-workflow/doc/developer/workflow-epic.adoc#_the_epics_identity_mark[Epic
+Package Developer Guide § The Epic's Identity Mark]). `IdentityMarkEvent` (`project.mark_changed`, `epic.mark_changed`)
+and the `IdentityMarkAnnouncer` port live in `core.service`: an act calls the port once for an accepted change with the
+subject id and the old and new letters pair, and a refused pair announces nothing.
+
+Tests: `ProjectMarkTest`, `EpicMarkTest`, `EnrolmentCodecTest` (the mark members), `EpicIdentityStoreTest`,
+`ProjectMarkProposalTest`, `EpicMarkProposalTest`, `IdentityMarkRulesTest`; design decisions
+link:../adr/core-store/126-the-identity-mark-lives-on-the-enrolment-and-the-epic-machine-record.adoc[ADR core-store/126] and
+link:../adr/core-config/015-the-identity-mark-proposal-and-its-closed-sets.adoc[ADR core-config/015].

@@ -62,7 +62,7 @@ Declared in `project-onboarding.pmwf` (compiled only, never designable), the one
 |— (`entry`)
 |`operator_wait`
 |`project.detect` (`detected`), `project.run-consent` (`no`), `project.probe`; `project.enrolment` (`back`).
-|The project's id, proposed from the remote's name, valid by the identifier grammar and unique on the machine; its display name, proposed from the remote's owner and name; while the release keeps the plan lifecycle closed (the lifecycle gate), whether the project is a pilot and what that means. `set`, `abandon`.
+|The project's id, proposed from the remote's name, valid by the identifier grammar and unique on the machine; its display name, proposed from the remote's owner and name; its identity mark (`letters`, `colour` and optional `glyph`), proposed as a read by the rule over the id and the active projects, with the colour as the least-used among them — `set` sets it through the act `set_identity_mark`, which refuses a pair in use `identity_mark_in_use` with the free alternatives and announces `project.mark_changed` with no old pair; while the release keeps the plan lifecycle closed (the lifecycle gate), whether the project is a pilot and what that means. `set`, `abandon`.
 |`set` -> `project.enrolment`; `abandon` -> `project.abandoned`.
 |link:../credentials-and-enrolment/02-enrolment-and-project-lifecycle.adoc#project-onboarding[Credentials & Enrolment Specification, Onboarding a Project as One Process]
 
@@ -78,7 +78,7 @@ Declared in `project-onboarding.pmwf` (compiled only, never designable), the one
 |— (`entry`)
 |`auto`
 |`project.enrolment` (`enrol`); `pm-operator project add` (its options the answers).
-|Writes the enrolment and the project's machine store (`store.json` with the project's `display_name`), writes the remembered consents under the project's `project_id`, and moves the onboarding from its entry into the project's new workspace scope. A project enrolled again from the same checkout finds its store and archive again; from another checkout it is refused (`project_store_root_mismatch`).
+|Writes the enrolment (with the project's identity mark `letters`, `colour` and optional `glyph` when set) and the project's machine store (`store.json` with the project's `display_name`), writes the remembered consents under the project's `project_id`, and moves the onboarding from its entry into the project's new workspace scope. A project enrolled again from the same checkout finds its store and archive again; from another checkout it is refused (`project_store_root_mismatch`); the restore of an archived project whose pair has since been taken is refused `identity_mark_in_use` with the free alternatives by the same act `set_identity_mark`.
 |`enrolled` -> `project.setup` (`first_run`); `refused{reason}` -> `project.enrolment`.
 |link:../credentials-and-enrolment/02-enrolment-and-project-lifecycle.adoc#enrolment-lifecycle-release[Credentials & Enrolment Specification, Enrolment, Lifecycle Gate & Release]
 

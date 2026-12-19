@@ -82,8 +82,10 @@ import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
  * is refused as {@code format_outdated} or {@code format_newer} naming the file), then every field at most once, only
  * the declared fields at every level of nesting, every required field, and one JSON type per field. Whatever does not
  * parse is a {@link StoreRefusal} naming the file. The optional fields {@code pilot}, {@code container_engine},
- * {@code released_at}, {@code egress_hosts}, {@code build_network}, {@code build_credential_files} and the
- * {@code interpreter} of a host tool read as their defaults when absent.
+ * {@code released_at}, the identity mark members {@code letters}, {@code colour} and {@code glyph}, the
+ * {@code egress_hosts}, {@code build_network}, {@code build_credential_files} and the {@code interpreter} of a host
+ * tool read as their defaults when absent. The mark's members are written only when the enrolment carries a mark, so an
+ * enrolment written before the mark existed reads and writes back with its exact bytes.
  * <p>
  * The writer writes the canonical bytes of an enrolment: every field, defaults included, in the order of the schema,
  * and the entries of every map in the stable order of {@link ProjectEnrolment}. The same enrolment always gives the
@@ -91,6 +93,8 @@ import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
  *
  * @since 0.1
  */
+@SuppressWarnings("java:S6539")
+// the one strict codec of the closed enrolment record; its nested types are the record's
 @UtilityClass
 public class EnrolmentCodec {
 
@@ -100,6 +104,9 @@ public class EnrolmentCodec {
     private static final String FIELD_PILOT = "pilot";
     private static final String FIELD_CONTAINER_ENGINE = "container_engine";
     private static final String FIELD_RELEASED_AT = "released_at";
+    private static final String FIELD_LETTERS = "letters";
+    private static final String FIELD_COLOUR = "colour";
+    private static final String FIELD_GLYPH = "glyph";
     private static final String FIELD_WRAPPERS = "wrappers";
     private static final String FIELD_HOST_TOOLS = "host_tools";
     private static final String FIELD_BUILD = "build";
@@ -157,6 +164,13 @@ public class EnrolmentCodec {
             writeNullableString(generator, FIELD_CONTAINER_ENGINE,
                     enrolment.containerEngine() == null ? null : enrolment.containerEngine().wireName());
             writeInstant(generator, FIELD_RELEASED_AT, enrolment.releasedAt());
+            if (enrolment.mark() != null) {
+                generator.writeStringField(FIELD_LETTERS, enrolment.mark().letters());
+                generator.writeStringField(FIELD_COLOUR, enrolment.mark().colour().wireName());
+                if (enrolment.mark().glyph() != null) {
+                    generator.writeStringField(FIELD_GLYPH, enrolment.mark().glyph().wireName());
+                }
+            }
             generator.writeArrayFieldStart(FIELD_WRAPPERS);
             for (var wrapper : enrolment.wrappers()) {
                 writeWrapper(generator, wrapper);
@@ -393,6 +407,10 @@ public class EnrolmentCodec {
                 case FIELD_CONTAINER_ENGINE -> root.containerEngine = nullableEnum(parser, field,
                         ContainerEngine::fromWireName).orElse(null);
                 case FIELD_RELEASED_AT -> root.releasedAt = nullableInstant(parser, field).orElse(null);
+                case FIELD_LETTERS -> root.letters = string(parser, field);
+                case FIELD_COLOUR -> root.colour = enumValue(string(parser, field),
+                        IdentityColour::fromWireName, field);
+                case FIELD_GLYPH -> root.glyph = enumValue(string(parser, field), IdentityGlyph::fromWireName, field);
                 case FIELD_WRAPPERS -> root.wrappers = array(parser, field, EnrolmentCodec::readWrapper);
                 case FIELD_HOST_TOOLS -> root.hostTools = array(parser, field, EnrolmentCodec::readHostTool);
                 case FIELD_BUILD -> root.build = readBuild(parser);
@@ -424,10 +442,21 @@ public class EnrolmentCodec {
                     root.projectScripts, root.languageServers, root.commandBudgets, root.writePaths,
                     root.egressHosts == null ? List.of() : root.egressHosts, root.buildNetwork,
                     root.buildCredentialFiles == null ? List.of() : root.buildCredentialFiles,
-                    root.buildEnvironment, root.sshAgentSocket);
+                    root.buildEnvironment, root.sshAgentSocket, mark(root.letters, root.colour, root.glyph));
         } catch (IllegalArgumentException e) {
             throw unreadable(e.getMessage(), e);
         }
+    }
+
+    private static @Nullable ProjectMark mark(@Nullable String letters, @Nullable IdentityColour colour,
+            @Nullable IdentityGlyph glyph) {
+        if (letters == null && colour == null && glyph == null) {
+            return null;
+        }
+        if (letters == null || colour == null) {
+            throw unreadable("the identity mark requires both 'letters' and 'colour'");
+        }
+        return new ProjectMark(letters, colour, glyph);
     }
 
     private static Wrapper readWrapper(JsonParser parser, String name) throws IOException {
@@ -748,6 +777,9 @@ public class EnrolmentCodec {
         private boolean pilot;
         private ContainerEngine containerEngine;
         private Instant releasedAt;
+        private String letters;
+        private IdentityColour colour;
+        private IdentityGlyph glyph;
         private List<Wrapper> wrappers;
         private List<HostTool> hostTools;
         private Build build;
