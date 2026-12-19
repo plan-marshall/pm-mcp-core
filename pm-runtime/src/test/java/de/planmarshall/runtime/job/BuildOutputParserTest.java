@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -102,7 +103,7 @@ class BuildOutputParserTest {
                    "discovery":"maven","log_parser":"maven","coverage_parser":"jacoco","enabled":false}
                 ],"retired":[]}
                 """;
-        var records = BuildSystemRecords.parse(catalogue.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+        var records = BuildSystemRecords.parse(catalogue.getBytes(StandardCharsets.UTF_8),
                 "build-systems.json", BuildSystemRecords.compiledRegistries());
         var parser = new BuildOutputParser(records);
 

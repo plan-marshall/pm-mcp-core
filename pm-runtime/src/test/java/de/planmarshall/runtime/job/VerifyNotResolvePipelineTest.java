@@ -41,6 +41,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
 import de.planmarshall.core.store.ProjectEnrolment.BuildSystem;
@@ -324,7 +325,7 @@ class VerifyNotResolvePipelineTest {
         private static final DefaultTemplates DEFAULTS = (buildSystem, verb) ->
                 buildSystem == BuildSystem.MAVEN && "verify".equals(verb)
                         ? Optional.of(new DefaultTemplates.DefaultTemplate(Argv.of("verify"),
-                                de.planmarshall.core.store.JobRecord.TemplateSource.RELEASE))
+                        JobRecord.TemplateSource.RELEASE))
                         : Optional.empty();
 
         private VerifiedJob verifiedWithDefaults(JobRequest.Target target) {
