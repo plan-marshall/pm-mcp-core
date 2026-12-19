@@ -55,7 +55,7 @@ public final class PathAttributionMerge {
     private static final Set<String> ROOT_LEVEL_PREFIXES = Set.of("", ".", "..");
 
     /** The drive-letter form of an absolute prefix; dot-all, so an embedded line terminator cannot hide it. */
-    private static final Pattern DRIVE_LETTER = Pattern.compile("^[A-Za-z]:(/.*)?$", Pattern.DOTALL);
+    private static final Pattern DRIVE_LETTER = Pattern.compile("^[A-Za-z]:.*$", Pattern.DOTALL);
 
     /** The lookup order of the surviving claims: the longest prefix first, ties by prefix. */
     private static final Comparator<ActivePathClaim> CLAIM_ORDER =
@@ -252,15 +252,17 @@ public final class PathAttributionMerge {
      */
     public static String normalizeSpelling(String raw) {
         var spelling = Objects.requireNonNull(raw, "raw").strip().replace('\\', '/');
-        while (spelling.startsWith("./")) {
-            spelling = spelling.substring(2);
+        var start = 0;
+        while (spelling.startsWith("./", start)) {
+            start += 2;
         }
-        var leadingSlash = spelling.startsWith("/");
+        var leadingSlash = spelling.startsWith("/", start);
         var end = spelling.length();
-        while (end > (leadingSlash ? 1 : 0) && spelling.charAt(end - 1) == '/') {
+        var minimumEnd = start + (leadingSlash ? 1 : 0);
+        while (end > minimumEnd && spelling.charAt(end - 1) == '/') {
             end--;
         }
-        return spelling.substring(0, end);
+        return spelling.substring(start, end);
     }
 
     /**

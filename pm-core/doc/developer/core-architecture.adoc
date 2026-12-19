@@ -195,8 +195,10 @@ when it equals it or continues it after a `/` — and both lookups call it: `att
 of `core.discovery`.
 
 * `normalizeSpelling(raw)` is the one normalizer of the claim side and the lookup side, and it is spelling-only: it
-  trims, folds backslashes to `/`, strips leading `./` runs and trailing slashes. It touches no filesystem, resolves no
-  symbolic link, collapses no `..` and strips no leading `/`; whether a prefix is admissible is the claim policy.
+  trims, folds backslashes to `/`, strips leading `./` runs in one index scan (linear in the length of the run) and
+  trailing slashes. It touches no filesystem, resolves no symbolic link, collapses no `..` and strips no leading `/`;
+  whether a prefix is admissible is the claim policy. A drive-relative spelling such as `C:x` is refused as an absolute
+  spelling, like `C:/x` and a leading `/`.
 * A claim survives only if it is well-formed and its normalized prefix bounds a subtree inside the repository and names a
   discovered module. A blank or root-level prefix, an absolute one (a leading `/` or a drive letter) and any prefix with
   a `..` segment are dropped with a `merge: ` note naming the claim and the reason; a dot-relative `./doc` is normalized

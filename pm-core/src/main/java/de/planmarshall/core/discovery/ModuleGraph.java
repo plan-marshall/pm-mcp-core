@@ -12,6 +12,7 @@ package de.planmarshall.core.discovery;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -185,28 +186,43 @@ public final class ModuleGraph {
      *         final layer with the remaining modules sorted
      */
     public List<Layer> layers() {
+        var dependents = new HashMap<String, List<String>>();
+        var remainingDependencies = new HashMap<String, Integer>();
+        for (var moduleId : moduleIds) {
+            remainingDependencies.put(moduleId, 0);
+        }
+        for (var edge : edges) {
+            if (remainingDependencies.containsKey(edge.fromModule())
+                    && remainingDependencies.containsKey(edge.toModule())) {
+                remainingDependencies.merge(edge.fromModule(), 1, Integer::sum);
+                dependents.computeIfAbsent(edge.toModule(), ignored -> new ArrayList<>()).add(edge.fromModule());
+            }
+        }
+        var ready = new TreeSet<String>();
+        for (var moduleId : moduleIds) {
+            if (remainingDependencies.get(moduleId) == 0) {
+                ready.add(moduleId);
+            }
+        }
         var remaining = new TreeSet<>(moduleIds);
         var layers = new ArrayList<Layer>();
-        while (!remaining.isEmpty()) {
-            var ready = new ArrayList<String>();
-            for (var candidate : remaining) {
-                if (dependenciesOf(candidate).stream().noneMatch(remaining::contains)) {
-                    ready.add(candidate);
+        while (!ready.isEmpty()) {
+            var layer = List.copyOf(ready);
+            layers.add(new Layer(layer));
+            ready.clear();
+            for (var moduleId : layer) {
+                remaining.remove(moduleId);
+                for (var dependent : dependents.getOrDefault(moduleId, List.of())) {
+                    if (remainingDependencies.merge(dependent, -1, Integer::sum) == 0) {
+                        ready.add(dependent);
+                    }
                 }
             }
-            if (ready.isEmpty()) {
-                layers.add(new Layer(List.copyOf(remaining)));
-                break;
-            }
-            layers.add(new Layer(ready));
-            remaining.removeAll(ready);
+        }
+        if (!remaining.isEmpty()) {
+            layers.add(new Layer(List.copyOf(remaining)));
         }
         return List.copyOf(layers);
-    }
-
-    private List<String> dependenciesOf(String moduleId) {
-        return edges.stream().filter(edge -> edge.fromModule().equals(moduleId))
-                .map(MergedDependencyEdge::toModule).toList();
     }
 
     /**

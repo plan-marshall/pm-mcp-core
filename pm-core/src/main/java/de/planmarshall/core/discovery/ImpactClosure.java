@@ -10,7 +10,10 @@
 package de.planmarshall.core.discovery;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -19,6 +22,7 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.architecture.EnrichmentFile;
+import de.planmarshall.core.architecture.PathAttributionMerge;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 
 /**
@@ -154,6 +158,18 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
             Set<String> trackedPaths, @Nullable Path projectRoot) {
         Objects.requireNonNull(modules);
         Objects.requireNonNull(trackedPaths);
+        var prefixes = new HashMap<String, DiscoveredModuleFacts>();
+        for (var module : modules) {
+            prefixes.put(modulePathPrefix(module), module);
+        }
+        var pathsByPrefix = new HashMap<String, List<String>>();
+        for (var tracked : trackedPaths) {
+            var normalized = PathAttributionMerge.normalizeSpelling(tracked);
+            var prefix = owningPrefix(prefixes, normalized);
+            if (prefix != null) {
+                pathsByPrefix.computeIfAbsent(prefix, ignored -> new ArrayList<>()).add(normalized);
+            }
+        }
         var ids = new TreeSet<String>();
         for (var module : modules) {
             var override = projectRoot == null ? Optional.<Boolean>empty()
@@ -162,10 +178,29 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
                 if (override.get()) {
                     ids.add(module.moduleId());
                 }
-            } else if (isRepositoryWideTestModule(module, modules, trackedPaths)) {
-                ids.add(module.moduleId());
+                continue;
+            }
+            var prefix = modulePathPrefix(module);
+            for (var path : pathsByPrefix.getOrDefault(prefix, List.of())) {
+                var relative = prefix.isEmpty() ? path : path.substring(prefix.length());
+                if (isRepositoryWideTestFile(relative)) {
+                    ids.add(module.moduleId());
+                    break;
+                }
             }
         }
         return List.copyOf(ids);
+    }
+
+    private static @Nullable String owningPrefix(Map<String, DiscoveredModuleFacts> prefixes, String normalized) {
+        var slash = normalized.lastIndexOf('/');
+        while (slash > 0) {
+            var candidate = normalized.substring(0, slash + 1);
+            if (prefixes.containsKey(candidate)) {
+                return candidate;
+            }
+            slash = normalized.lastIndexOf('/', slash - 1);
+        }
+        return prefixes.containsKey("") ? "" : null;
     }
 }

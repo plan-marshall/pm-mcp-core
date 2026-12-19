@@ -109,7 +109,7 @@ public final class OwningModule {
      */
     public Optional<String> owner(String path) {
         var normalized = PathAttributionMerge.normalizeSpelling(Objects.requireNonNull(path, "path"));
-        if (!PathAttributionMerge.isRepositoryRelative(normalized)) {
+        if (normalized.isEmpty() || !PathAttributionMerge.isRepositoryRelative(normalized)) {
             return Optional.empty();
         }
         for (var source : sources) {

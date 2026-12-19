@@ -14,11 +14,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -197,6 +199,36 @@ class ArchitectureQueriesGraphTest {
                     () -> assertTrue(graph.edges().isEmpty(), "The single-module graph holds no edge"),
                     () -> assertEquals(List.of(only), graph.layers().getFirst().modules(),
                             "The lone module is its own layer"));
+        }
+
+        @Test
+        @DisplayName("computes the layers of a 10 000-module chain in linear time")
+        void computesAChainLinearly() {
+            var size = 10_000;
+            var ids = new ArrayList<String>(size);
+            var edges = new ArrayList<DerivationMerge.MergedDependencyEdge>(size - 1);
+            for (var index = 0; index < size; index++) {
+                ids.add("m" + index);
+            }
+            for (var index = 0; index < size - 1; index++) {
+                edges.add(DerivationMerge.MergedDependencyEdge.builder()
+                        .fromModule("m" + index)
+                        .toModule("m" + (index + 1))
+                        .resolverIds(List.of("maven"))
+                        .detailsByResolver(Map.of())
+                        .build());
+            }
+            var graph = ModuleGraph.of(Set.copyOf(ids), edges, List.of());
+
+            var layers = assertTimeoutPreemptively(Duration.ofSeconds(10), graph::layers,
+                    "The layer computation must be linear in the nodes and edges");
+
+            assertAll("The chain yields one layer per module",
+                    () -> assertEquals(size, layers.size(), "The chain has one layer per module"),
+                    () -> assertEquals(List.of("m" + (size - 1)), layers.getFirst().modules(),
+                            "The dependency at the end of the chain is first"),
+                    () -> assertEquals(List.of("m0"), layers.getLast().modules(),
+                            "The root of the chain is last"));
         }
 
         @Test

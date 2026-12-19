@@ -302,6 +302,43 @@ class DeriveVerificationTest {
         }
 
         @Test
+        @DisplayName("refuses a blank path instead of owning it with the root module")
+        void refusesABlankPath() {
+            var rootOwner = OwningModule.of(Map.of(".", ROOT), claims());
+
+            assertAll("A blank path is owned by no module",
+                    () -> assertTrue(rootOwner.owner("").isEmpty(), "The empty path is owned by no module"),
+                    () -> assertTrue(rootOwner.owner("   ").isEmpty(),
+                            "A whitespace path is owned by no module"),
+                    () -> assertEquals(Optional.of(ROOT), rootOwner.owner("x"),
+                            "The root-module matched control owns a non-blank path"));
+        }
+
+        @Test
+        @DisplayName("refuses the drive-relative spelling C:x like the absolute spellings")
+        void refusesADriveRelativeSpelling() {
+            var rootOwner = OwningModule.of(Map.of(".", ROOT), claims());
+
+            assertAll("A drive-relative spelling is owned by no module",
+                    () -> assertTrue(rootOwner.owner("C:x").isEmpty(),
+                            "The drive-relative spelling is owned by no module"),
+                    () -> assertTrue(rootOwner.owner("c:dir/x").isEmpty(),
+                            "A lower-case drive-relative spelling is owned by no module"),
+                    () -> assertEquals(Optional.of(ROOT), rootOwner.owner("C/x"),
+                            "The matched control without a colon is owned"));
+        }
+
+        @Test
+        @DisplayName("matches a // that follows the complete root spelling")
+        void matchesDoubleSlashAfterTheCompleteRootSpelling() {
+            var auth = "auth-" + APP;
+            var owner = OwningModule.of(Map.of("services/auth", auth), claims());
+
+            assertEquals(Optional.of(auth), owner.owner("services/auth//X.java"),
+                    "A // after the complete root spelling still matches");
+        }
+
+        @Test
         @DisplayName("refuses a repository-escaping path (the fixture paths are the specified examples)")
         void refusesARepositoryEscapingPath() {
             var auth = "auth-" + APP;
@@ -358,7 +395,7 @@ class DeriveVerificationTest {
         @Test
         @DisplayName("returns every escaping path as unverified, never as passed or failed")
         void returnsEscapingPathsUnverified() {
-            var escaped = List.of("services/auth/../billing/src/main/java/X.java", "../x", "/x", "C:/x");
+            var escaped = List.of("services/auth/../billing/src/main/java/X.java", "../x", "/x", "C:/x", "C:x");
 
             var plan = derive(escaped);
 
@@ -366,7 +403,7 @@ class DeriveVerificationTest {
                     () -> assertTrue(plan.commands().isEmpty(), "No command is derived for an escaping path"),
                     () -> assertTrue(plan.buildCommands().isEmpty(), "No build verb is derived"),
                     () -> assertTrue(plan.unverified().containsAll(List.of(
-                                    "services/auth/../billing/src/main/java/X.java", "../x", "/x", "C:/x")),
+                                    "services/auth/../billing/src/main/java/X.java", "../x", "/x", "C:/x", "C:x")),
                             "Every escaping path is reported unverified"));
         }
 

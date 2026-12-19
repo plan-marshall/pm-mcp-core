@@ -16,9 +16,11 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -162,6 +164,18 @@ class PathAttributionMergeTest {
         void normalizesTheSpellingOnly(String raw, String expected) {
             assertEquals(expected, PathAttributionMerge.normalizeSpelling(raw),
                     "The normalizer is spelling-only");
+        }
+
+        @Test
+        @DisplayName("strips a long ./ run in linear time")
+        void normalizesALongDotSlashRunLinearly() {
+            var raw = "./".repeat(200_000) + "a/b";
+
+            var normalized = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                    () -> PathAttributionMerge.normalizeSpelling(raw),
+                    "The normalizer must be linear in the ./ run");
+
+            assertEquals("a/b", normalized, "The long ./ run is stripped");
         }
     }
 

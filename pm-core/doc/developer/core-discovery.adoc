@@ -334,7 +334,8 @@ name `module_discovery`.
   object (`buildMapRefusal`) beside the `build_map_unavailable` provenance and a `build_map_refusal` provenance entry
   naming the reason.
 * `graph()` — the merged Axis-C graph (`MergedDependencyEdge[]` with their `resolverIds`) and its topological layers
-  (`ModuleGraph.Layer`, dependencies first, each layer sorted). With at least two modules and zero edges it answers
+  (`ModuleGraph.Layer`, dependencies first, each layer sorted; the layers are computed in one Kahn pass over the nodes
+  and the edges, linear in both). With at least two modules and zero edges it answers
   `Indeterminate` with the resolver status reports; a single-module project with zero edges answers an empty edge set
   (PM-WATCH-EXT-5). A non-empty graph with any resolver that may cover a module lacking a clean report answers
   `Indeterminate` with `graph_edges_unknown` and the resolver status reports, the same rule as `impact`.
@@ -365,7 +366,9 @@ name `module_discovery`.
   never answered with a closure made of the repository-wide test modules.
   For `impact(moduleIds)` the verification paths are the closure modules' discovered `files()` (`module_discovery`)
   plus the tracked paths owned by the closure (`file_listing`); for `impactFootprint(paths)` they are the supplied
-  footprint paths. The repository-wide tests and tracked paths read the listing (`file_listing`), the kinds, module
+  footprint paths. The repository-wide selection groups the tracked paths by their owning module prefix once and reads
+  the listing once, linear in the modules and the tracked paths. The repository-wide tests and tracked paths read the
+  listing (`file_listing`), the kinds, module
   roots, closure and discovered `files()` the discovery facts (`module_discovery`), and the build-map routes the
   `build_map`; a listing the source marks incomplete answers `Indeterminate` with `file_listing_incomplete`, never an
   empty plan that reads as a successful derivation. An empty graph over two or more modules, or a nonempty graph with
@@ -410,7 +413,9 @@ name `module_discovery`.
   `PathAttributionMerge.isRepositoryRelative` is the one policy for the claim side, the lookup and the owning module,
   and `..` is never collapsed. The lookup normalizes only the spelling `PathAttributionMerge.normalizeSpelling`
   normalizes: a leading slash of an absolute spelling is kept while trailing slashes are removed, so an absolute root
-  spelling never becomes the empty relative spelling; an interior `//` and a case variant of a module root are kept as
+  spelling never becomes the empty relative spelling; a drive-relative spelling such as `C:x` is refused as an absolute
+  spelling and a blank path is owned by no module (never by the root module); an interior `//` and a case variant of a
+  module root are kept as
   distinct spellings. A `//` inside the root's spelling, or a case variant of the root, matches no such root; a `//`
   after the complete root spelling still matches, because the segment test accepts the `/` after the root. The
   `unverified` list holds the normalized spelling, so `./x` and `x` yield one entry; a `null` path element raises
