@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -24,7 +25,6 @@ import de.planmarshall.core.build.Diagnostic;
 import de.planmarshall.core.build.EslintOutputParser;
 import de.planmarshall.core.build.EslintResult;
 import de.planmarshall.core.build.GradleOutputParser;
-import de.planmarshall.core.build.TestCountSummaries;
 import de.planmarshall.core.build.JestOutputParser;
 import de.planmarshall.core.build.MavenOutputParser;
 import de.planmarshall.core.build.NpmErrorParser;
@@ -32,6 +32,7 @@ import de.planmarshall.core.build.ParsedBuild;
 import de.planmarshall.core.build.PyprojectOutputParser;
 import de.planmarshall.core.build.Severity;
 import de.planmarshall.core.build.TapOutputParser;
+import de.planmarshall.core.build.TestCountSummaries;
 import de.planmarshall.core.build.TestCounts;
 import de.planmarshall.core.build.TypeScriptOutputParser;
 
@@ -94,7 +95,7 @@ public final class BuildLogParsers {
                         TestCountSummaries::isPyprojectSummary)));
     }
 
-    private static Parser parser(String id, Parse parse, java.util.function.Predicate<Diagnostic> summary) {
+    private static Parser parser(String id, Parse parse, Predicate<Diagnostic> summary) {
         return new Parser() {
             @Override
             public String id() {

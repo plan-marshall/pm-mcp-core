@@ -20,9 +20,9 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.build.BaselineVerdict.BaselineDebt;
 import de.planmarshall.core.build.BaselineVerdictEngine.BaselineInput;
 import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
-import de.planmarshall.core.build.BaselineVerdict.BaselineDebt;
 
 /**
  * The occurrence-counted baseline match (Job Runtime § Gate Honesty Verification, item 4; landing defect L3-1): one
