@@ -126,12 +126,15 @@ public sealed interface QueryResult<T>
         }
 
         /**
-         * @throws NullPointerException if the subject, the provenance list or the code is {@code null}
+         * @throws NullPointerException     if the subject, the provenance list or the code is {@code null}
+         * @throws IllegalArgumentException if the code is not the closed not-found code
          */
         public NotFound {
             Objects.requireNonNull(subject);
             provenance = List.copyOf(Objects.requireNonNull(provenance));
-            Objects.requireNonNull(code);
+            if (!NOT_FOUND_CODE.equals(Objects.requireNonNull(code))) {
+                throw new IllegalArgumentException("A NotFound answer carries the closed code " + NOT_FOUND_CODE);
+            }
         }
     }
 
@@ -159,12 +162,16 @@ public sealed interface QueryResult<T>
         }
 
         /**
-         * @throws NullPointerException if the path, the provenance list or the code is {@code null}
+         * @throws NullPointerException     if the path, the provenance list or the code is {@code null}
+         * @throws IllegalArgumentException if the code is not the closed unattributed code
          */
         public Unattributed {
             Objects.requireNonNull(path);
             provenance = List.copyOf(Objects.requireNonNull(provenance));
-            Objects.requireNonNull(code);
+            if (!UNATTRIBUTED_CODE.equals(Objects.requireNonNull(code))) {
+                throw new IllegalArgumentException("An Unattributed answer carries the closed code "
+                        + UNATTRIBUTED_CODE);
+            }
         }
     }
 
