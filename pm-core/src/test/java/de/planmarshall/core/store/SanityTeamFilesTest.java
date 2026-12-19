@@ -380,11 +380,11 @@ class SanityTeamFilesTest {
 
         var markersRefused = assertThrows(IllegalArgumentException.class,
                 () -> SanityTeamFiles.writeMarkers(first, markers),
-                "the writer refuses a linked .marshall directory inside the root");
+                "the writer refuses a linked .marshall directory");
         var dependencies = new SanityTeamFiles.Dependencies(Map.of());
         var dependenciesRefused = assertThrows(IllegalArgumentException.class,
                 () -> SanityTeamFiles.writeDependencies(second, dependencies),
-                "the writer refuses a linked sanity directory inside the root");
+                "the writer refuses a linked sanity directory");
 
         assertAll("The writers reject both inside-root directory links",
                 () -> assertFalse(Files.exists(realMarshall.resolve("markers.json")),
