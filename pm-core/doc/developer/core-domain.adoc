@@ -493,8 +493,9 @@ message matching no known class falls back to `OTHER` with the neutral phrase "t
 | `OUTSIDE_WORKSPACE` | warning `asciidoc.target-outside-roots` | the canonical path lies outside the enrolled root and its live worktrees
 |===
 
-`ConfinementOutcome.Reason.PROBE_DENIED` is appended as the last constant (no ordinal is part of the contract);
-consumers outside this repository in `plan-marshall/plan-marshall-mcp` are owed a recompile (R24). An attribute
+`ConfinementOutcome.Reason` has no ordinal contract: no `.ordinal()` or `switch` over the reasons exists in this
+repository; consumers outside this repository in `plan-marshall/plan-marshall-mcp` are owed a recompile only as a
+courtesy (R24). An attribute
 reference neither defined in the document nor a built-in attribute is the warning
 (`asciidoc.attribute`). The
 built-in list follows the Asciidoctor Document Attributes Reference (`blank`, `deg`, `pp` and `cxx` are present;
@@ -508,7 +509,12 @@ and the character filter of the section id; the macro scanner requires a word bo
 a whitespace target and skips an escaped `\xref:`. `BlockTracker` serves the checker and the formatter: a delimiter starts in column
 0, an indented run of four or more `-`, `.`, `+` or `/` is a literal paragraph that flips nothing, an exactly-three-backtick
 fence is a listing block whose `{attr}` and macros are not checked (four or more backticks open none), and compound
-and table delimiters are tracked in the same grammar the formatter's blank-line rule uses. Every target path is confined through
+and table delimiters are tracked in the same grammar the formatter's blank-line rule uses. Block titles and metadata
+lines have one definition in `BlockTracker` (`isBlockTitle`, `isAttributeList`, `isAttributeEntry`,
+`isBlockMetadata`) shared by the formatter, the tracker and the checker; the block-macro name list of
+`AsciidocFormatter` mirrors Asciidoctor 2.0.26's built-in block macros and conditional directives, and the recorded
+`asciidoctor-block-cases.tsv` asserts both the recorded Asciidoctor class and the formatter's class (its loader test
+fails on an empty file). Every target path is confined through
 `PathConfinement`, never by a second check; external `http`/`https`/`data` targets are skipped and never fetched.
 
 `AsciidocFormatter.format(text, file)` is a pure function from text to formatted text and findings over the closed

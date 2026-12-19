@@ -688,15 +688,6 @@ class PathConfinementTest {
         }
 
         @Test
-        @DisplayName("appends PROBE_DENIED as the last reason without an ordinal contract")
-        void probeDeniedIsTheLastReason() {
-            var reasons = Reason.values();
-
-            assertEquals(Reason.PROBE_DENIED, reasons[reasons.length - 1],
-                    "PROBE_DENIED should be appended as the last reason");
-        }
-
-        @Test
         @DisplayName("copies the live worktrees, so a later change of the caller's set is not seen")
         void worktreesAreCopied() {
             var worktrees = new HashSet<Path>();

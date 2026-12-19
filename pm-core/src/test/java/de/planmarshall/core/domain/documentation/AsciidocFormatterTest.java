@@ -86,7 +86,21 @@ class AsciidocFormatterTest {
                 .filter(line -> !line.startsWith("#"))
                 .filter(line -> !line.isBlank())
                 .map(line -> line.split("\t", -1))
-                .map(parts -> Arguments.of(parts[0], parts[2]));
+                .map(parts -> Arguments.of(parts[0], parts[1], parts[2]));
+    }
+
+    @Test
+    @DisplayName("loads at least one recorded Asciidoctor block case")
+    void asciidoctorBlockCasesFileIsNotEmpty() throws Exception {
+        var url = Objects.requireNonNull(
+                AsciidocFormatterTest.class.getResource("/asciidoc/asciidoctor-block-cases.tsv"),
+                "the recorded Asciidoctor block cases must be on the test classpath");
+        var rows = Files.readAllLines(Path.of(url.toURI()), UTF_8).stream()
+                .filter(line -> !line.startsWith("#"))
+                .filter(line -> !line.isBlank())
+                .toList();
+
+        assertFalse(rows.isEmpty(), "The block-case fixture declares a case");
     }
 
     static Stream<String> blockFollowers() {
@@ -505,24 +519,28 @@ class AsciidocFormatterTest {
                             "No blank-line finding inside the table"));
         }
 
-        @ParameterizedTest(name = "{0} is {1}")
+        @ParameterizedTest(name = "{0} is {2}")
         @MethodSource("de.planmarshall.core.domain.documentation.AsciidocFormatterTest#asciidoctorBlockCases")
         @DisplayName("classifies the recorded Asciidoctor block line cases")
-        void asciidoctorBlockLineCases(String line, String classification) {
+        void asciidoctorBlockLineCases(String line, String asciidoctorClass, String classification) {
+            var expectedClassification = "paragraph".equals(asciidoctorClass) ? "paragraph" : "nonparagraph";
             var source = line + "\n----\ncode\n----\n";
             var result = AsciidocFormatter.format(source, "asciidoctor-block.adoc");
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
-            assertAll("The recorded Asciidoctor case", () -> {
-                if ("paragraph".equals(classification)) {
-                    assertEquals(1, blanks.size(), "A paragraph line needs its blank line");
-                    assertEquals(line + "\n\n----\ncode\n----\n", result.text(),
-                            "The paragraph line gains a blank line before the block");
-                } else {
-                    assertTrue(blanks.isEmpty(), "A non-paragraph line needs no blank line");
-                    assertEquals(source, result.text(), "The non-paragraph line stays unchanged");
-                }
-            });
+            assertAll("The recorded Asciidoctor case",
+                    () -> assertEquals(expectedClassification, classification,
+                            "The class agrees with the recorded output"),
+                    () -> {
+                        if ("paragraph".equals(classification)) {
+                            assertEquals(1, blanks.size(), "A paragraph line needs its blank line");
+                            assertEquals(line + "\n\n----\ncode\n----\n", result.text(),
+                                    "The paragraph line gains a blank line before the block");
+                        } else {
+                            assertTrue(blanks.isEmpty(), "A non-paragraph line needs no blank line");
+                            assertEquals(source, result.text(), "The non-paragraph line stays unchanged");
+                        }
+                    });
         }
 
         @Test

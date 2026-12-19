@@ -3776,9 +3776,10 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/PathConfinementTest.jav
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_project_resolution[Scope Stores Developer Guide § The Project Resolution],
 link:../pm-core/doc/adr/core-store/037-project-resolution-file-based-from-the-pointer-files.adoc[ADR core-store/037]
 
-Implementation (PLAN-AR-20: the denied-probe seam and refusal location of `PathConfinement`, the appended
+Implementation (PLAN-AR-20: the denied-probe seam and refusal location of `PathConfinement`, the
 `ConfinementOutcome.Reason.PROBE_DENIED` constant and the `PathConfinement.Detailed` record that carries the refused
-path; the consumers outside this repository in `plan-marshall/plan-marshall-mcp` are owed a recompile):
+path; the consumers outside this repository in `plan-marshall/plan-marshall-mcp` are owed a recompile only as a
+courtesy — nothing here relies on a `Reason` ordinal):
 link:../pm-core/src/main/java/de/planmarshall/core/store/PathConfinement.java[PathConfinement],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ConfinementOutcome.java[ConfinementOutcome]
 
@@ -5662,7 +5663,10 @@ across a blank line and an attribute entry, takes the last repeated attribute ke
 CSV/DSV, keeps a default table cell free of blank lines and scans a multi-character separator linearly; the section id
 drops numeric character references of two or more digits, keeps a single-digit one literal, reduces the `(C)`, `(R)`
 and `(TM)` replacements and the image macro, keeps unknown named entities and tag names, and suffixes a repeated empty
-title; inline footnote macros stay outside the scope in PM-WATCH-EXT-50):
+title; inline footnote macros stay outside the scope in PM-WATCH-EXT-50; the checker's nullable helpers return
+`Optional`, internal record nullability is derived from `@Nullable` annotations, `ConfinementOutcome.Reason` states
+no ordinal contract, the block title and metadata grammar is one definition in `BlockTracker`, and
+`asciidoctor-block-cases.tsv` asserts its recorded Asciidoctor class):
 link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocFormatter.java[AsciidocFormatter],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/BlockTracker.java[BlockTracker],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocLinkChecker.java[AsciidocLinkChecker]

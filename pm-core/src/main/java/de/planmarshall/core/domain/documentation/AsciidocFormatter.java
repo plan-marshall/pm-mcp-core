@@ -252,8 +252,8 @@ public final class AsciidocFormatter {
     private static boolean isParagraph(String line, BlockTracker blocks) {
         var stripped = line.strip();
         return !(stripped.isEmpty() || "+".equals(stripped) || startsBlock(line)
-                || BlockTracker.isBlockTitle(stripped)
-                || stripped.startsWith("[") || stripped.startsWith(":") || stripped.startsWith("//")
+                || BlockTracker.isBlockMetadata(stripped)
+                || BlockTracker.isAttributeEntry(stripped) || stripped.startsWith("//")
                 || stripped.startsWith("=") || stripped.startsWith("|")
                 || blocks.isTableCellLine(stripped)
                 || isDescriptionListTerm(stripped) || isBlockMacroOrConditional(stripped));
@@ -314,6 +314,14 @@ public final class AsciidocFormatter {
         return open >= colon + 2 && open < stripped.length() - 1;
     }
 
+    /**
+     * Mirrors Asciidoctor 2.0.26's built-in block macro names and preprocessor conditional directives. Regenerate
+     * the list against the installed Asciidoctor release, running each line alone, and record new lines in
+     * {@code pm-core/src/test/resources/asciidoc/asciidoctor-block-cases.tsv}.
+     *
+     * @param name a candidate block macro name
+     * @return whether the name is a block macro or conditional directive Asciidoctor 2.0.26 recognises
+     */
     private static boolean isBlockMacroName(String name) {
         return switch (name) {
             case "image", "include", "video", "audio", "toc", "ifdef", "ifndef", "ifeval", "endif" -> true;

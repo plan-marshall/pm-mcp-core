@@ -190,11 +190,11 @@ public final class PathConfinement {
         } catch (InvalidPathException _) {
             return rejected(Reason.UNPARSEABLE_PATH);
         } catch (AccessDeniedException denied) {
-            var refused = refusedPath(denied, root);
+            var refused = refusedPath(denied, root).orElse(null);
             return new Detailed(new Rejected(Reason.PROBE_DENIED), refused, null,
                     classify(refused, roots, root, probe));
         } catch (IOException failure) {
-            var refused = refusedPath(failure, root);
+            var refused = refusedPath(failure, root).orElse(null);
             return new Detailed(new Rejected(Reason.CANONICALIZATION_FAILED), refused,
                     canonicalizationFailure(failure), classify(refused, roots, root, probe));
         }
@@ -257,16 +257,16 @@ public final class PathConfinement {
         }
     }
 
-    private static @Nullable Path refusedPath(IOException exception, @Nullable Path root) {
+    private static Optional<Path> refusedPath(IOException exception, @Nullable Path root) {
         if (exception instanceof FileSystemException fileException && fileException.getFile() != null) {
             try {
                 var path = Path.of(fileException.getFile());
-                return path.isAbsolute() || root == null ? path : root.resolve(path);
+                return Optional.of(path.isAbsolute() || root == null ? path : root.resolve(path));
             } catch (InvalidPathException _) {
-                return null;
+                return Optional.empty();
             }
         }
-        return null;
+        return Optional.empty();
     }
 
     /** Classifies an I/O failure best effort from its JDK or operating-system message; unknown falls to OTHER. */

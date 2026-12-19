@@ -777,7 +777,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The confinement outcome recompile
 |landed `PLAN-AR-20` (documentation-verbs-third-leftovers)
-|The recompile of `plan-marshall-mcp` against `ConfinementOutcome.Reason.PROBE_DENIED` appended last (ordinals are not part of the contract) and the updated documentation-verb behavior.
+|The recompile of `plan-marshall-mcp` against `ConfinementOutcome.Reason.PROBE_DENIED` and the updated documentation-verb behavior; nothing in this repository relies on the enum ordinal (no `.ordinal()` or `switch` over the reasons), so the recompile is a courtesy.
 |`plan-marshall-mcp`
 |none
 

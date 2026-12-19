@@ -32,7 +32,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
@@ -383,6 +382,33 @@ class AsciidocLinkCheckerTest {
         }
 
         @Test
+        @DisplayName("keeps a pending explicit ID across a block title with punctuation")
+        void pendingExplicitIdSurvivesPunctuatedBlockTitle(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("target.adoc"), """
+                    = Target
+
+                    [[custom]]
+                    .-foo
+                    == Intro
+
+                    == Intro
+                    """);
+            Files.writeString(root.resolve("source.adoc"), """
+                    xref:target.adoc#_intro[first]
+                    xref:target.adoc#_intro_2[wrong]
+                    """);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The punctuation block title",
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
+                                    && finding.line() == 1),
+                            "The single generated id resolves"),
+                    () -> assertEquals("asciidoc.anchor", finding(findings, 2).rule(),
+                            "The explicit id suppresses the first generated id"));
+        }
+
+        @Test
         @DisplayName("yields no finding and never accesses a target for external URLs")
         void externalUrlsYieldNoFinding(@TempDir Path root) throws Exception {
             Files.writeString(root.resolve("source.adoc"), """
@@ -447,7 +473,7 @@ class AsciidocLinkCheckerTest {
     class Conformance {
 
         @Test
-        @DisplayName("keeps the nested records' nullable roles and no Optional component")
+        @DisplayName("keeps the nested records' nullable members and no Optional component")
         void internalRecordsCarryNullableMembers() {
             var records = Arrays.stream(AsciidocLinkChecker.class.getDeclaredClasses())
                     .filter(Class::isRecord)
@@ -456,34 +482,39 @@ class AsciidocLinkCheckerTest {
             var components = records.stream()
                     .flatMap(type -> Arrays.stream(type.getRecordComponents()))
                     .toList();
-            var nullableRoles = components.stream()
-                    .filter(component -> List.of("path", "failure", "target", "reason").contains(component.getName()))
+            var nullableComponents = components.stream()
+                    .filter(Conformance::isNullable)
                     .toList();
 
             assertAll("The internal record components",
-                    () -> assertFalse(records.isEmpty(), "The checker declares nested records"),
-                    () -> assertFalse(components.isEmpty(), "The checker declares nested records"),
+                    () -> assertFalse(records.isEmpty(), "The checker declares nested record types"),
+                    () -> assertFalse(components.isEmpty(), "The checker declares record components"),
                     () -> assertTrue(components.stream().noneMatch(component -> component.getType() == Optional.class),
                             "No record component is an Optional"),
-                    () -> assertEquals(Path.class, componentNamed(components, "path").getType(),
-                            "The resolution path is a Path, not an Optional"),
-                    () -> assertEquals(String.class, componentNamed(components, "failure").getType(),
-                            "The anchor failure is a String"),
-                    () -> assertEquals(Set.of("path", "failure", "target", "reason"),
-                            nullableRoles.stream().map(RecordComponent::getName).collect(Collectors.toSet()),
-                            "The nullable roles are all present"),
-                    () -> assertTrue(nullableRoles.stream().allMatch(Conformance::isNullable),
-                            "Every nullable role carries @Nullable"));
-        }
-
-        private static RecordComponent componentNamed(List<RecordComponent> components, String name) {
-            return components.stream().filter(component -> name.equals(component.getName())).findFirst()
-                    .orElseThrow();
+                    () -> assertFalse(nullableComponents.isEmpty(), "The nested records declare nullable members"),
+                    () -> assertTrue(nullableComponents.stream().noneMatch(
+                                    component -> component.getType() == Optional.class),
+                            "Every nullable member avoids Optional returns"),
+                    () -> assertTrue(nullableComponents.stream().noneMatch(
+                                    component -> component.getType().isPrimitive()),
+                            "Every nullable member is a reference type"),
+                    () -> assertTrue(nullableComponents.stream().allMatch(Conformance::accessorIsNullable),
+                            "Every nullable member marks its accessor"));
         }
 
         private static boolean isNullable(RecordComponent component) {
             return component.getAnnotatedType().isAnnotationPresent(Nullable.class)
                     || component.isAnnotationPresent(Nullable.class);
+        }
+
+        private static boolean accessorIsNullable(RecordComponent component) {
+            try {
+                var accessor = component.getDeclaringRecord().getDeclaredMethod(component.getName());
+                return accessor.getAnnotatedReturnType().isAnnotationPresent(Nullable.class)
+                        || accessor.isAnnotationPresent(Nullable.class);
+            } catch (NoSuchMethodException _) {
+                return false;
+            }
         }
     }
 

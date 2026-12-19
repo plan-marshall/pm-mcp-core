@@ -232,7 +232,7 @@ public final class AsciidocLinkChecker {
     }
 
     private static Optional<AttributeEntry> parseAttribute(String stripped) {
-        if (!stripped.startsWith(":")) {
+        if (!BlockTracker.isAttributeEntry(stripped)) {
             return Optional.empty();
         }
         var second = stripped.indexOf(':', 1);
@@ -701,16 +701,10 @@ public final class AsciidocLinkChecker {
         if (stripped.isEmpty()) {
             return state;
         }
-        if (isBlockMetadata(stripped)) {
+        if (BlockTracker.isBlockMetadata(stripped)) {
             return new ScanState(state.pendingExplicitId() || explicitBlockId, state.documentTitleSeen());
         }
         return new ScanState(false, state.documentTitleSeen());
-    }
-
-    private static boolean isBlockMetadata(String stripped) {
-        return stripped.startsWith("[") && stripped.endsWith("]")
-                || stripped.length() > 1 && stripped.charAt(0) == '.'
-                && (Character.isLetterOrDigit(stripped.charAt(1)) || stripped.charAt(1) == '_');
     }
 
     private static boolean isLevelZeroHeading(String stripped) {
@@ -827,36 +821,45 @@ public final class AsciidocLinkChecker {
         var index = 0;
         while (index < text.length()) {
             var match = nextInlineMacro(text, index);
-            if (match == null) {
+            if (match.isEmpty()) {
                 reduced.append(text, index, text.length());
                 break;
             }
-            reduced.append(text, index, match.start());
-            reduced.append(match.replacement());
-            index = match.end();
+            var macro = match.get();
+            reduced.append(text, index, macro.start());
+            reduced.append(macro.replacement());
+            index = macro.end();
         }
         return reduced.toString();
     }
 
-    private static @Nullable InlineMacro nextInlineMacro(String text, int from) {
+    /**
+     * The returned {@code Optional} is allocated once per inline macro found; the wrapper is bounded, so the
+     * allocation is immaterial.
+     *
+     * @param text the title text
+     * @param from the index to start scanning at
+     * @return the next inline macro, or empty when none follows
+     */
+    private static Optional<InlineMacro> nextInlineMacro(String text, int from) {
         var searchFrom = from;
         while (searchFrom < text.length()) {
             var colon = text.indexOf(':', searchFrom);
             if (colon < 0) {
-                return null;
+                return Optional.empty();
             }
             var scan = scanMacroAt(text, colon);
             if (scan.macro() != null) {
-                return scan.macro();
+                return Optional.of(scan.macro());
             }
             searchFrom = scan.nextIndex();
         }
-        return null;
+        return Optional.empty();
     }
 
     private static MacroScan scanMacroAt(String text, int colon) {
         var prefix = prefixEndingAt(text, colon);
-        if (prefix == null || !isMacroBoundary(text, colon + 1 - prefix.length())) {
+        if (prefix.isEmpty() || !isMacroBoundary(text, colon + 1 - prefix.get().length())) {
             return new MacroScan(colon + 1, null);
         }
         var targetStart = colon + 1;
@@ -877,8 +880,8 @@ public final class AsciidocLinkChecker {
         }
         var target = text.substring(targetStart, open);
         var label = text.substring(open + 1, close);
-        return new MacroScan(close + 1, new InlineMacro(colon + 1 - prefix.length(), close + 1,
-                inlineReplacement(prefix, target, label)));
+        return new MacroScan(close + 1, new InlineMacro(colon + 1 - prefix.get().length(), close + 1,
+                inlineReplacement(prefix.get(), target, label)));
     }
 
     private static String inlineReplacement(String prefix, String target, String label) {
@@ -891,14 +894,22 @@ public final class AsciidocLinkChecker {
         return URL_MACRO_SCHEMES.contains(prefix) ? prefix + target : target;
     }
 
-    private static @Nullable String prefixEndingAt(String text, int colon) {
+    /**
+     * The returned {@code Optional} is allocated once per scanned colon; the scan is linear and bounded, so the
+     * allocation is immaterial.
+     *
+     * @param text  the title text
+     * @param colon the colon index
+     * @return the inline-macro prefix ending at the colon, or empty when none does
+     */
+    private static Optional<String> prefixEndingAt(String text, int colon) {
         for (var prefix : INLINE_MACRO_PREFIXES) {
             var start = colon + 1 - prefix.length();
             if (start >= 0 && text.startsWith(prefix, start)) {
-                return prefix;
+                return Optional.of(prefix);
             }
         }
-        return null;
+        return Optional.empty();
     }
 
     private static boolean isMacroBoundary(String text, int index) {

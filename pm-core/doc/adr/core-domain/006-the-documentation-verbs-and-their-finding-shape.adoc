@@ -72,8 +72,9 @@ warning every outside target receives
 | the canonical path names no file inside the enrolled root or a live linked worktree
 |===
 
-`ConfinementOutcome.Reason.PROBE_DENIED` is the last constant of the enum (ordinals are not part of the contract);
-consumers outside this repository in `plan-marshall/plan-marshall-mcp` are owed a recompile (R24) for that enum change.
+`ConfinementOutcome.Reason` has no ordinal contract: no `.ordinal()` or `switch` over the reasons exists in this
+repository, so a reason may be added or reordered; consumers outside this repository in
+`plan-marshall/plan-marshall-mcp` are owed a recompile only as a courtesy (R24).
 
 `PathConfinement.Detailed` carries the classification of a refused path — the canonical deepest resolvable ancestor
 and whether it lies under the roots — derived through the same probe seam the confinement uses, by binary search
@@ -109,7 +110,12 @@ The hardening decisions of PLAN-AR-16 and PLAN-AR-17 are:
   closing `|===`), a description-list term line (`Term::`) and
   a block-macro or conditional line (`image::x.png[]`, `include::p.adoc[]`, `ifdef::x[]`) are no paragraph; the block
   macro rule is anchored to a known macro or conditional name at the start of the line and a whitespace-free target,
-  so the Asciidoctor-verified prose line `Note::see [x]` stays a paragraph. A literal
+  so the Asciidoctor-verified prose line `Note::see [x]` stays a paragraph. Block titles and metadata lines have one
+  definition in `BlockTracker` (`isBlockTitle`, `isAttributeList`, `isAttributeEntry`, `isBlockMetadata`), used by
+  the formatter, the tracker and the link checker (PLAN-AR-21). The block-macro name list of `AsciidocFormatter`
+  mirrors Asciidoctor 2.0.26's built-in block macros and conditional directives; the recorded cases in
+  `asciidoctor-block-cases.tsv` assert both the recorded Asciidoctor class and the formatter's class, and an empty
+  file fails its loader test. A literal
   (`....`), listing (`----`), passthrough (`++++`) or backtick-fence block keeps its trailing whitespace verbatim and is
   reported by no finding; comment (`////`) content is stripped. The built-in attribute
   list was checked against the Asciidoctor Document Attributes Reference: the intrinsic attributes `blank`, `deg`, `pp`

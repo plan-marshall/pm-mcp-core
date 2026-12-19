@@ -185,6 +185,14 @@ final class BlockTracker {
     }
 
     /**
+     * @param stripped one stripped line
+     * @return whether the line is block metadata the three readers share: a block title or an attribute list
+     */
+    static boolean isBlockMetadata(String stripped) {
+        return isAttributeList(stripped) || isBlockTitle(stripped);
+    }
+
+    /**
      * @param rawLine one line as written, without its line terminator
      * @return whether the line is the closing delimiter of the innermost open block
      */
@@ -271,11 +279,15 @@ final class BlockTracker {
     }
 
     private static boolean keepsPendingTableAttribute(String stripped) {
-        return stripped.isEmpty() || isAttributeList(stripped) || stripped.startsWith("//")
-                || isBlockTitle(stripped) || isAttributeEntry(stripped);
+        return stripped.isEmpty() || isBlockMetadata(stripped) || stripped.startsWith("//")
+                || isAttributeEntry(stripped);
     }
 
-    private static boolean isAttributeEntry(String stripped) {
+    /**
+     * @param stripped one stripped line
+     * @return whether the line is an attribute entry such as {@code :foo: bar} or {@code :!foo:}
+     */
+    static boolean isAttributeEntry(String stripped) {
         if (!stripped.startsWith(":")) {
             return false;
         }
