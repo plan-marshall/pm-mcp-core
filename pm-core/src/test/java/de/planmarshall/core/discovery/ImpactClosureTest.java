@@ -9,13 +9,17 @@
  */
 package de.planmarshall.core.discovery;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -24,6 +28,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.architecture.PathAttributionMerge;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 
 /**
@@ -78,5 +83,37 @@ class ImpactClosureTest {
 
         assertEquals(List.of("m" + (moduleCount - 1)), repositoryWide,
                 "The module carrying the suffix test is the sentinel");
+    }
+
+    @Test
+    @DisplayName("attributes a claimed test path to the claimed module, not the enclosing module")
+    void attributesAClaimedTestPathToTheClaimedModule() {
+        var rootId = moduleId();
+        var appId = moduleId();
+        var fixturesId = moduleId();
+        var modules = List.of(
+                module(rootId, "."),
+                module(appId, "services/app"),
+                module(fixturesId, "fixtures"));
+        var table = new PathAttributionMerge.AttributionTable(
+                List.of(new PathAttributionMerge.ActivePathClaim("services/app/fixtures", fixturesId,
+                        List.of("docs"))),
+                List.of(), List.of());
+        var roots = new LinkedHashMap<String, String>();
+        roots.put(".", rootId);
+        roots.put("services/app", appId);
+        roots.put("fixtures", fixturesId);
+        var owning = OwningModule.of(roots, table);
+        var tracked = Set.of("services/app/fixtures/src/test/java/NamingTest.java");
+
+        var repositoryWide = ImpactClosure.repositoryWideTestModules(modules, tracked, null, owning);
+
+        assertAll("The path claim decides the owner of the test path",
+                () -> assertTrue(repositoryWide.contains(fixturesId),
+                        "The claimed module is selected as repository-wide"),
+                () -> assertFalse(repositoryWide.contains(appId),
+                        "The enclosing module is not selected"),
+                () -> assertFalse(repositoryWide.contains(rootId),
+                        "The root module is not selected"));
     }
 }

@@ -314,9 +314,16 @@ closed code of the refusal: `project_not_enrolled` for any read of a project tha
 `build_map_unseeded` or `build_map_invalid` when `impact`/`impactFootprint` reach a build-map reading that
 `derive-verification` refuses. A read of a project that is not enrolled answers `Refused` and never an empty payload.
 The capability vocabularies (`derivable`/`not_derivable` and `available`/`unavailable`) are never mixed in one answer.
-The queries that read source files take them from the tracked listing of the `FileInventorySource` seam and name
-`file_listing` as their source; the ones that need only module facts (the module roots and descriptor probe names)
-name `module_discovery`.
+The provenance vocabulary is one rule: a fact read from the tracked listing of the `FileInventorySource` seam names its
+fact and has the source `file_listing` (the incomplete-listing answer carries `fact=file_listing, source=file_listing`
+and the reason `file_listing_incomplete: the tracked file listing is incomplete or unavailable`); a fact read from the
+discovery facts names `module_discovery`, and the build-map routes name `build_map`. The listing-sourced queries are
+`files`, `fileNeighbours`, `impact` and `impactFootprint`; `fileNeighbours` and `impactFootprint` answer the whole
+`Indeterminate` on an incomplete listing because their paired-file answer and their repository-wide test modules and
+verification paths are listing-sourced, so a partial answer could not certify them. The outcome codes of
+`QueryResult.NotFound` and `QueryResult.Unattributed` are closed (`module_not_found` and `path_unattributed`): a
+constructor refuses any other string. The repository-wide test selection of `ImpactClosure` uses the one
+`OwningModule` lookup, path claims included, so an ownership rule is stated once.
 
 * `overview()` — the project-wide module inventory (id, path, build systems), the active domains (always-on or
   applicable to a discovered module), the resolver status reports and the enrichment completion status. A resolver that
@@ -338,7 +345,8 @@ name `module_discovery`.
   surviving claims of `PathAttributionMerge`, a module root winning a tie) and the matching `RoutePrecedence.Claim` of
   the build map; a path no root and no claim bounds answers `Unattributed`. A refused build map carries its refusal
   object (`buildMapRefusal`) beside the `build_map_unavailable` provenance and a `build_map_refusal` provenance entry
-  naming the reason.
+  naming the reason. `whichModule` never refuses a refused build map: it answers the owning module with a null claim and
+  the unavailable provenance (the unsatisfiable clause of PLAN-AR-15 deliverable 8(b) is stated as such here).
 * `graph()` — the merged Axis-C graph (`MergedDependencyEdge[]` with their `resolverIds`) and its topological layers
   (`ModuleGraph.Layer`, dependencies first, each layer sorted; the layers are computed in one Kahn pass over the nodes
   and the edges, linear in both). With at least two modules and zero edges it answers

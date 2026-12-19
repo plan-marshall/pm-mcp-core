@@ -11,6 +11,7 @@ package de.planmarshall.core.discovery;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -55,10 +56,14 @@ public final class OwningModule {
     private record Source(String prefix, String module, boolean moduleRoot) {
     }
 
-    private final List<Source> sources;
+    private final Map<String, String> moduleByPrefix;
 
     private OwningModule(List<Source> sources) {
-        this.sources = List.copyOf(sources);
+        var byPrefix = new HashMap<String, String>();
+        for (var source : sources) {
+            byPrefix.putIfAbsent(source.prefix(), source.module());
+        }
+        this.moduleByPrefix = byPrefix;
     }
 
     /**
@@ -112,11 +117,18 @@ public final class OwningModule {
         if (normalized.isEmpty() || !PathAttributionMerge.isRepositoryRelative(normalized)) {
             return Optional.empty();
         }
-        for (var source : sources) {
-            if (source.prefix().isEmpty() || PathAttributionMerge.bounds(source.prefix(), normalized)) {
-                return Optional.of(source.module());
+        var candidate = normalized;
+        while (true) {
+            var module = moduleByPrefix.get(candidate);
+            if (module != null) {
+                return Optional.of(module);
             }
+            var slash = candidate.lastIndexOf('/');
+            if (slash <= 0) {
+                break;
+            }
+            candidate = candidate.substring(0, slash);
         }
-        return Optional.empty();
+        return Optional.ofNullable(moduleByPrefix.get(""));
     }
 }

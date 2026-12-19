@@ -224,8 +224,12 @@ public final class ArchitectureQueries {
         }
     }
 
-    /** The reason stated when a query needs the tracked listing and the source marks it incomplete or unavailable. */
-    public static final String FILE_LISTING_INCOMPLETE_REASON = "file_listing_incomplete";
+    /**
+     * The reason stated when a query needs the tracked listing and the source marks it incomplete or unavailable; it
+     * carries the cause with the closed reason identifier.
+     */
+    public static final String FILE_LISTING_INCOMPLETE_REASON =
+            "file_listing_incomplete: the tracked file listing is incomplete or unavailable";
 
     /** The refusal code of an impact request that names no module. */
     public static final String EMPTY_IMPACT_REQUEST = "empty_impact_request";
@@ -526,12 +530,12 @@ public final class ArchitectureQueries {
                     moduleGraph.resolverReports());
         }
         var reverseDependents = new TreeSet<>(moduleGraph.transitiveReverseDependents(seeds));
-        var repositoryWide = ImpactClosure.repositoryWideTestModules(inputs.modules(),
-                inputs.fileInventorySource().tracked(), inputs.projectRoot());
+        var tracked = inputs.fileInventorySource().tracked();
+        var repositoryWide = ImpactClosure.repositoryWideTestModules(inputs.modules(), tracked,
+                inputs.projectRoot(), inputs.owningModule());
         var closure = new TreeSet<>(seeds);
         closure.addAll(reverseDependents);
         closure.addAll(repositoryWide);
-        var tracked = inputs.fileInventorySource().tracked();
         var paths = footprint != null ? footprint
                 : pathsOf(closure, inputs.owningModule(), tracked, inputs.modules());
         var outcome = DeriveVerification.derive(inputs.buildMapReading(), inputs.owningModule(), paths,
@@ -576,7 +580,7 @@ public final class ArchitectureQueries {
 
     private static <T> QueryResult<T> listingIncomplete() {
         return QueryResult.Indeterminate.of(FILE_LISTING_INCOMPLETE_REASON,
-                List.of(new QueryResult.Provenance(FILE_LISTING, "file_inventory_source")));
+                List.of(new QueryResult.Provenance(FILE_LISTING, FILE_LISTING)));
     }
 
     private QueryResult<ImpactClosure> graphIndeterminate() {

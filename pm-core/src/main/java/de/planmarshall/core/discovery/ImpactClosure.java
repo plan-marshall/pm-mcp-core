@@ -12,8 +12,8 @@ package de.planmarshall.core.discovery;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -76,13 +76,15 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
         Objects.requireNonNull(module, "module");
         Objects.requireNonNull(modules, "modules");
         Objects.requireNonNull(trackedPaths, "trackedPaths");
+        var owning = owningModuleOf(modules);
+        var prefix = modulePathPrefix(module);
         for (var path : trackedPaths) {
-            var normalized = path.replace('\\', '/');
-            var owner = owningModule(modules, normalized);
-            if (owner.isEmpty() || !owner.get().moduleId().equals(module.moduleId())) {
+            var normalized = PathAttributionMerge.normalizeSpelling(path);
+            var owner = owning.owner(normalized);
+            if (owner.isEmpty() || !owner.get().equals(module.moduleId())) {
                 continue;
             }
-            var relative = relativeTo(module, normalized);
+            var relative = normalized.startsWith(prefix) ? normalized.substring(prefix.length()) : normalized;
             if (isRepositoryWideTestFile(relative)) {
                 return true;
             }
@@ -90,39 +92,18 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
         return false;
     }
 
-    /**
-     * Finds the module that owns a repository-relative path: the module with the longest path prefix, the root module
-     * ({@code .} or blank) carrying the empty prefix.
-     *
-     * @param modules the discovered modules
-     * @param path    the repository-relative path or module path
-     * @return the owning module; empty when no module bounds the path
-     */
-    static Optional<DiscoveredModuleFacts> owningModule(List<DiscoveredModuleFacts> modules, String path) {
-        var normalized = path.replace('\\', '/');
-        DiscoveredModuleFacts best = null;
-        var bestLength = -1;
+    private static OwningModule owningModuleOf(List<DiscoveredModuleFacts> modules) {
+        var roots = new LinkedHashMap<String, String>();
         for (var module : modules) {
-            var prefix = modulePathPrefix(module);
-            if (!prefix.isEmpty() && !normalized.startsWith(prefix)) {
-                continue;
-            }
-            if (prefix.length() > bestLength) {
-                best = module;
-                bestLength = prefix.length();
-            }
+            roots.put(module.path(), module.moduleId());
         }
-        return Optional.ofNullable(best);
+        return OwningModule.of(roots,
+                new PathAttributionMerge.AttributionTable(List.of(), List.of(), List.of()));
     }
 
     private static String modulePathPrefix(DiscoveredModuleFacts module) {
         var modulePath = module.path().replace('\\', '/');
         return modulePath.isBlank() || ".".equals(modulePath) ? "" : modulePath + "/";
-    }
-
-    private static String relativeTo(DiscoveredModuleFacts module, String normalized) {
-        var prefix = modulePathPrefix(module);
-        return prefix.isEmpty() ? normalized : normalized.substring(prefix.length());
     }
 
     /**
@@ -156,19 +137,19 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
      */
     public static List<String> repositoryWideTestModules(List<DiscoveredModuleFacts> modules,
             Set<String> trackedPaths, @Nullable Path projectRoot) {
+        return repositoryWideTestModules(modules, trackedPaths, projectRoot, owningModuleOf(modules));
+    }
+
+    public static List<String> repositoryWideTestModules(List<DiscoveredModuleFacts> modules,
+            Set<String> trackedPaths, @Nullable Path projectRoot, OwningModule owningModule) {
         Objects.requireNonNull(modules);
         Objects.requireNonNull(trackedPaths);
-        var prefixes = new HashMap<String, DiscoveredModuleFacts>();
-        for (var module : modules) {
-            prefixes.put(modulePathPrefix(module), module);
-        }
-        var pathsByPrefix = new HashMap<String, List<String>>();
+        Objects.requireNonNull(owningModule);
+        var pathsByOwner = new HashMap<String, List<String>>();
         for (var tracked : trackedPaths) {
             var normalized = PathAttributionMerge.normalizeSpelling(tracked);
-            var prefix = owningPrefix(prefixes, normalized);
-            if (prefix != null) {
-                pathsByPrefix.computeIfAbsent(prefix, ignored -> new ArrayList<>()).add(normalized);
-            }
+            owningModule.owner(normalized).ifPresent(owner ->
+                    pathsByOwner.computeIfAbsent(owner, ignored -> new ArrayList<>()).add(normalized));
         }
         var ids = new TreeSet<String>();
         for (var module : modules) {
@@ -181,8 +162,8 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
                 continue;
             }
             var prefix = modulePathPrefix(module);
-            for (var path : pathsByPrefix.getOrDefault(prefix, List.of())) {
-                var relative = prefix.isEmpty() ? path : path.substring(prefix.length());
+            for (var path : pathsByOwner.getOrDefault(module.moduleId(), List.of())) {
+                var relative = path.startsWith(prefix) ? path.substring(prefix.length()) : path;
                 if (isRepositoryWideTestFile(relative)) {
                     ids.add(module.moduleId());
                     break;
@@ -190,17 +171,5 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
             }
         }
         return List.copyOf(ids);
-    }
-
-    private static @Nullable String owningPrefix(Map<String, DiscoveredModuleFacts> prefixes, String normalized) {
-        var slash = normalized.lastIndexOf('/');
-        while (slash > 0) {
-            var candidate = normalized.substring(0, slash + 1);
-            if (prefixes.containsKey(candidate)) {
-                return candidate;
-            }
-            slash = normalized.lastIndexOf('/', slash - 1);
-        }
-        return prefixes.containsKey("") ? "" : null;
     }
 }

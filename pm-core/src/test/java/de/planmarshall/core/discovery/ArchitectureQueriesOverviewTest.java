@@ -20,9 +20,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -36,7 +38,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.architecture.DerivationMerge;
 import de.planmarshall.core.architecture.EnrichmentFile;
@@ -201,9 +203,17 @@ class ArchitectureQueriesOverviewTest {
         };
     }
 
+    static Stream<String> publicQueryNames() {
+        return Arrays.stream(ArchitectureQueries.class.getDeclaredMethods())
+                .filter(method -> Modifier.isPublic(method.getModifiers()))
+                .filter(method -> !Modifier.isStatic(method.getModifiers()))
+                .filter(method -> QueryResult.class.isAssignableFrom(method.getReturnType()))
+                .map(method -> method.getName())
+                .sorted();
+    }
+
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"overview", "module", "files", "whichModule", "neighbours", "graph",
-            "fileNeighbours", "impact", "impactFootprint", "drift"})
+    @MethodSource("publicQueryNames")
     @DisplayName("every query refuses a project that is not enrolled with the closed code")
     void everyQueryRefusesAnUnenrolledProject(String name, @TempDir Path root) {
         var id = moduleId();
@@ -215,6 +225,26 @@ class ArchitectureQueriesOverviewTest {
 
         assertEquals(QueryResult.Refused.PROJECT_NOT_ENROLLED, refused.code(),
                 "The query carries the project-not-enrolled code");
+    }
+
+    @Test
+    @DisplayName("refuses an arbitrary outcome code in NotFound and Unattributed")
+    void refusesAnArbitraryOutcomeCode() {
+        var provenance = List.of(new QueryResult.Provenance("fact", "source"));
+
+        assertAll("The closed outcome codes are enforced",
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new QueryResult.NotFound<>("subject", provenance, "arbitrary"),
+                        "NotFound refuses an arbitrary code"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new QueryResult.Unattributed<>("path", provenance, "arbitrary"),
+                        "Unattributed refuses an arbitrary code"),
+                () -> assertEquals("module_not_found",
+                        new QueryResult.NotFound<>("subject", provenance).code(),
+                        "NotFound answers its closed code"),
+                () -> assertEquals("path_unattributed",
+                        new QueryResult.Unattributed<>("path", provenance).code(),
+                        "Unattributed answers its closed code"));
     }
 
     @Nested
@@ -248,6 +278,22 @@ class ArchitectureQueriesOverviewTest {
                     () -> assertTrue(answered.provenance().stream()
                                     .anyMatch(entry -> "resolver_status".equals(entry.fact())),
                             "The answer names the resolver status provenance"));
+        }
+
+        @Test
+        @DisplayName("answers none for a pair that exists only in the module's discovered files")
+        void answersNoneForAPairOnlyInDiscoveredFiles(@TempDir Path root) {
+            var id = moduleId();
+            var path = "services/" + id;
+            var modules = List.of(module(id, path, Set.of("maven"),
+                    Set.of("pom.xml", "src/main/java/X.java", "src/test/java/XTest.java")));
+            var source = FileInventorySource.of(Set.of(path + "/src/main/java/X.java"), Set.of());
+
+            var neighbours = answered(queries(root, modules, source, () -> true)
+                    .fileNeighbours(path + "/src/main/java/X.java")).value();
+
+            assertEquals("none", neighbours.pairedFileAnswer(),
+                    "The paired file reads the tracked listing only");
         }
 
         @Test
