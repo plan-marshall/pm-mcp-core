@@ -801,7 +801,7 @@ long watchRestarts) {
             long outlineReviewRevisions, Map<String, PolicyCounter> policyCounters, List<WaiverRequest> waiverRequests) {
         if (scopeType != JournalScopeType.PLAN
                 && (outlineLoopBacks != 0 || outlineReviewRevisions != 0 || !policyCounters.isEmpty()
-                        || !waiverRequests.isEmpty())) {
+                || !waiverRequests.isEmpty())) {
             throw new IllegalArgumentException(
                     "'outline_loop_backs', 'outline_review_revisions', 'policy_counters' and 'waiver_requests' are kept "
                             + "for plan scopes only");

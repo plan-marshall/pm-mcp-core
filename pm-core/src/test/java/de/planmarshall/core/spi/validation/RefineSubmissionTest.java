@@ -16,14 +16,15 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.IntStream;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -31,8 +32,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.spi.validation.RefineSubmission.Accepted;
 import de.planmarshall.core.spi.validation.RefineSubmission.ClarificationRound;
 import de.planmarshall.core.spi.validation.RefineSubmission.Continue;
@@ -292,7 +291,7 @@ class RefineSubmissionTest {
             assertAll(
                     () -> assertEquals(EvidenceClass.SELF_ASSESSMENT, evidenceClass,
                             "an unanswered round should derive self-assessment"),
-                    () -> assertEquals(submission.scores().confidence(), 100,
+                    () -> assertEquals(100, submission.scores().confidence(),
                             "the submission's scores are still all 100"),
                     () -> assertEquals(Map.of(IntentAcceptance.EVIDENCE_CLASS_FACT, "self_assessment"),
                             IntentAcceptance.evidenceClassFact(PLAN_ID, List.of()),
@@ -327,7 +326,7 @@ class RefineSubmissionTest {
 
         @Test
         @DisplayName("The class read twice over the same records is the same and no store is written")
-        void classReadTwiceIsStableAndWritesNothing(@TempDir Path tempDir) throws IOException {
+        void classReadTwiceIsStableAndWritesNothing(@TempDir Path tempDir) throws Exception {
             var answers = List.of(new AnsweredPart(PLAN_ID, AnswerChannel.WEB), new AnsweredPart(PLAN_ID,
                     AnswerChannel.QUORUM));
 
@@ -355,7 +354,7 @@ class RefineSubmissionTest {
                             "a derivation without answers is refused"),
                     () -> assertThrows(NullPointerException.class,
                             () -> IntentAcceptance.evidenceClass(PLAN_ID,
-                                    java.util.Arrays.asList((AnsweredPart) null)),
+                                    Arrays.asList((AnsweredPart) null)),
                             "a derivation with a null answer is refused"));
         }
     }
