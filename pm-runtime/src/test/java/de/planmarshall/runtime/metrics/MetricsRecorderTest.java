@@ -160,9 +160,9 @@ class MetricsRecorderTest {
             for (var reason : WaitReason.values()) {
                 var figure = registry.figure(MetricCatalogue.WORK_WAITS, MetricCatalogue.waitKind(reason));
                 assertAll(
-                        () -> assertTrue(figure.isMeasured(), reason.wireName() + " should be measured zero"),
+                        () -> assertTrue(figure.isMeasured(), "every wait reason should be measured"),
                         () -> assertEquals(0D, figure.measuredValue().getAsDouble(),
-                                reason.wireName() + " should be zero on an empty store"));
+                                "every wait reason should be zero"));
             }
         }
 
@@ -215,8 +215,8 @@ class MetricsRecorderTest {
                                     .measuredValue().getAsDouble(),
                             "the stored task row should restore the hour tokens"),
                     () -> assertFalse(afterRestart.figure(MetricCatalogue.WORK_JOBS, List.of(
-                                            new MetricTag(MetricCatalogue.KIND, "build"),
-                                            new MetricTag(MetricCatalogue.STATE, "running"))).isMeasured(),
+                                    new MetricTag(MetricCatalogue.KIND, "build"),
+                                    new MetricTag(MetricCatalogue.STATE, "running"))).isMeasured(),
                             "a figure the store cannot give should stay unavailable"));
         }
     }
