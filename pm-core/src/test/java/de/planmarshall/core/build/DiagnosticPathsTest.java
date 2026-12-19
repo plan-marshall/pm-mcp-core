@@ -313,6 +313,24 @@ class DiagnosticPathsTest {
     }
 
     @Test
+    @DisplayName("a file URI after an assignment prefix and a backslash root relativise")
+    void fileUriAfterPrefixAndBackslashRootRelativise() {
+        var prefixed = new Diagnostic(null, null, null, "Cannot read source=file:/work/plan/src/App.java",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+        var backslash = new Diagnostic(null, null, null, "see \\work\\plan\\src\\App.java:1 boom",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+
+        var prefixedResult = DiagnosticPaths.relativize(prefixed, Path.of("/work/plan"));
+        var backslashResult = DiagnosticPaths.relativize(backslash, Path.of("/work/plan"));
+
+        assertAll("URI assignment and backslash root",
+                () -> assertEquals("Cannot read source=file:src/App.java",
+                        prefixedResult.diagnostic().message(), "the file URI after = keeps its prefix"),
+                () -> assertEquals("see src/App.java:1 boom",
+                        backslashResult.diagnostic().message(), "the backslash root path relativises"));
+    }
+
+    @Test
     @DisplayName("a root-prefix sibling in a message is kept absolute")
     void rootPrefixSiblingInMessageKept() {
         var sibling = new Diagnostic(null, null, null, "see /work/plan-x/src/App.java:1 boom",
