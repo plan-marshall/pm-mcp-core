@@ -252,7 +252,7 @@ class MetricsRecorderTest {
 
         @Test
         @DisplayName("restores model windows from all plan stores and the machine usage aggregate")
-        void restoreGaugesFromAllSources() throws IOException {
+        void restoreGaugesFromAllSources() throws Exception {
             var model = CoreGenerators.lowerCaseWords(2, 20).next();
             var role = CoreGenerators.lowerCaseWords(2, 20).next();
             var firstTokens = Generators.longs(1, 1_000L).next();
