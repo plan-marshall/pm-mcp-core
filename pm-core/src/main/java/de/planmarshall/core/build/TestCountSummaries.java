@@ -78,11 +78,31 @@ public class TestCountSummaries {
 
     private static boolean isPytestSummary(String message) {
         var tokens = whitespaceTokens(stripDecorations(message));
-        if (tokens.size() < 3 || !"in".equals(tokens.get(tokens.size() - 2))
-                || !isDuration(tokens.get(tokens.size() - 1))) {
+        int durationIndex = tokens.size() - 1;
+        if (durationIndex >= 0 && isParenthesizedDuration(tokens.get(durationIndex))) {
+            durationIndex--;
+        }
+        if (durationIndex < 2 || !"in".equals(tokens.get(durationIndex - 1))
+                || !isDuration(tokens.get(durationIndex))) {
             return false;
         }
-        return arePytestEntries(String.join(" ", tokens.subList(0, tokens.size() - 2)));
+        return arePytestEntries(String.join(" ", tokens.subList(0, durationIndex - 1)));
+    }
+
+    private static boolean isParenthesizedDuration(String token) {
+        if (token.length() < 4 || token.charAt(0) != '(' || token.charAt(token.length() - 1) != ')') {
+            return false;
+        }
+        boolean digit = false;
+        for (int index = 1; index < token.length() - 1; index++) {
+            char value = token.charAt(index);
+            if (value >= '0' && value <= '9') {
+                digit = true;
+            } else if (value != ':' && value != '.') {
+                return false;
+            }
+        }
+        return digit;
     }
 
     private static String stripDecorations(String message) {
@@ -149,43 +169,49 @@ public class TestCountSummaries {
                 if (counts.charAt(index) != ',') {
                     return false;
                 }
-                index++;
-                while (index < counts.length() && Character.isWhitespace(counts.charAt(index))) {
-                    index++;
-                }
+                index = skipWhitespace(counts, index + 1);
                 if (index >= counts.length()) {
                     return false;
                 }
             }
-            int digitStart = index;
-            while (index < counts.length() && Character.isDigit(counts.charAt(index))) {
-                index++;
-            }
-            if (index == digitStart) {
+            int entryEnd = parsePytestEntry(counts, index);
+            if (entryEnd < 0) {
                 return false;
             }
-            int whitespaceStart = index;
-            while (index < counts.length() && Character.isWhitespace(counts.charAt(index))) {
-                index++;
-            }
-            if (index == whitespaceStart) {
-                return false;
-            }
-            int statusStart = index;
-            while (index < counts.length() && Character.isLetter(counts.charAt(index))) {
-                index++;
-            }
-            if (!PYTEST_STATUSES.contains(counts.substring(statusStart, index))) {
-                return false;
-            }
-            while (index < counts.length() && Character.isWhitespace(counts.charAt(index))) {
-                index++;
-            }
+            index = skipWhitespace(counts, entryEnd);
             if (index < counts.length() && counts.charAt(index) != ',') {
                 return false;
             }
             first = false;
         }
         return !first;
+    }
+
+    private static int parsePytestEntry(String counts, int start) {
+        int index = start;
+        while (index < counts.length() && Character.isDigit(counts.charAt(index))) {
+            index++;
+        }
+        if (index == start) {
+            return -1;
+        }
+        int afterDigits = index;
+        index = skipWhitespace(counts, index);
+        if (index == afterDigits) {
+            return -1;
+        }
+        int statusStart = index;
+        while (index < counts.length() && Character.isLetter(counts.charAt(index))) {
+            index++;
+        }
+        return PYTEST_STATUSES.contains(counts.substring(statusStart, index)) ? index : -1;
+    }
+
+    private static int skipWhitespace(String text, int start) {
+        int index = start;
+        while (index < text.length() && Character.isWhitespace(text.charAt(index))) {
+            index++;
+        }
+        return index;
     }
 }

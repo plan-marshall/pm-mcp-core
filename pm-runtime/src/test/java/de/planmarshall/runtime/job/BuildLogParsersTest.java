@@ -52,6 +52,10 @@ class BuildLogParsersTest {
                         "the pytest summary is recognised"),
                 () -> assertTrue(pyproject.isTestCountSummary(summary("2 passed, 1 warning in 0.12s")),
                         "a combined pytest summary is recognised"),
+                () -> assertTrue(pyproject.isTestCountSummary(summary("1 failed in 120.00s (0:02:00)")),
+                        "a parenthesized pytest duration is recognised"),
+                () -> assertTrue(pyproject.isTestCountSummary(summary("no tests ran in 0.01s")),
+                        "a no-tests pytest summary is recognised"),
                 () -> assertFalse(pyproject.isTestCountSummary(summary(
                                 "Connection pool exhausted: 1 failed acquisition in 2s")),
                         "prose mentioning a pytest count is no summary"),

@@ -746,8 +746,9 @@ whole-tree run with no filter and no skip property is the matched control.
 read the test under, and with the reason the log printed (`null` where it printed none), cut to the schema's bound when
 it is longer (ADR `core-build/015`). The settlement maps that label to the module of the realized footprint. A recorded
 skip blocks nothing, changes no `gate_coverage` and is never rendered. The parsers record what their log names: Gradle's
-`<class> > <test> SKIPPED` (the display name may carry spaces) under the last segment of its current task's project path,
-cleared by a non-test task; Jest's `○ skipped` line under the module its suite path names, with or without the reporter's
+`<class> > <test> SKIPPED` (the display name may carry spaces) under the full project path of its current task with the
+leading colon removed (`:a:core:test` gives `a:core`, `:test` gives `root`), cleared by a non-test task; Jest's
+`○ skipped` line under the module its suite path names, with or without the reporter's
 timing suffix; and pytest's `SKIPPED [1] <path>[:<line>]: <reason>` short-summary line under the module its path names.
 Jest and pytest share that derivation, `SkippedTest.moduleOf`, so their labels cannot diverge: it takes the first
 non-empty segment, so an absolute path names the segment after its leading separator rather than the empty string, and a
@@ -908,14 +909,17 @@ written by `GateFactsWriter` in schema order.
 `GateFacts.derive` defaults it to `not_derived` with the closed reason `not_computed`, never a derived empty result;
 the settlement alone replaces it with the join result, passing the staleness flag derived from the coverage report's
 modification time against the job's start and a predicate that requires a report entry only for changed files the build
-map classifies as production or test source (`BuildMapRole`). An unclaimed changed path requires coverage too, so the
-join answers `file_not_reported` (degraded) for an unclaimed source file, consistent with `FreshnessGate`, which never
-treats an unclaimed path as build-neutral. The competing-path lookup is linear in the changed paths: the suffix counts
-are built once per join and the second row beside `README.md` (`docs/README.md`) stays ambiguous and
-`file_not_reported`. A documentation change beside a covered source change derives; an unreported source file stays
-`file_not_reported`. `FreshnessGate` reads the build row's `modules` scope: a module-scoped row satisfies only a
-required footprint it covers, a whole-tree row every footprint. The Gradle examined label and footprint label share one
-rule, the full project path with the leading colon removed.
+map classifies as production or test source (`BuildMapRole`). An unclaimed changed path requires coverage unless it is a
+known non-source file: documentation, configuration or build files (`*.adoc`, `*.md`, `*.txt`, `*.rst`, `*.yml`,
+`*.yaml`, `*.json`, `*.toml`, `*.xml`, `*.properties`, `pom.xml`, `package.json`, `pyproject.toml`, `Dockerfile` or
+`Containerfile`). An unclaimed source file such as `scripts/tool.sh` requires coverage, so the join answers
+`file_not_reported` (degraded), consistent with `FreshnessGate`, which never treats an unclaimed path as build-neutral.
+The competing-path lookup is linear in the changed paths: the suffix counts are built once per join and the second
+row beside `README.md` (`docs/README.md`) stays ambiguous and `file_not_reported` when both require coverage. A
+documentation-only change derives with no uncovered lines; an unreported source file stays `file_not_reported`.
+`FreshnessGate` reads the build row's `modules` scope: a module-scoped row satisfies only a required footprint it
+covers, a whole-tree row every footprint. The Gradle examined label, the skipped-test module label and the footprint
+label share one rule, the full project path with the leading colon removed (`:a:core:test` gives `a:core`).
 
 `SideStateFilter.filter(ignoredPaths, moduleDirectories)` records the ignored paths that match no entry of
 `ArtifactPatternTable` and lie outside the root `.marshall/` store; `target`, `node_modules` and the caches drop as a
@@ -954,9 +958,11 @@ requires an error-severity, non-summary baseline diagnostic or a baseline-debt f
 evidence. A debt-only red stamps its `baseline_red` row naming the merge base and base commit; with a usable base it
 names the `ci_base_result` or `local_merge_base_build` proof source, and when no base result or local base build was
 obtained (fail-closed) it names `baseline_debt_only`, never a base proof that was not obtained. A proof-backed row
-certifies that the gate's failures were proved on the base; a `baseline_debt_only` row certifies only that the gate's
-sole unattributed failure is coverage debt of modules the plan did not change, never a base diagnostic.
-`DiagnosticPaths.relativize` rewrites an absolute diagnostic path under a worktree
+certifies that every located baseline diagnostic in the row matches base evidence; an unchanged module's coverage debt
+is not proved on the base, because the verdict derives it from the plan's coverage failures alone and accepts it without
+base evidence. A `baseline_debt_only` row certifies only that the gate's sole unattributed failure is coverage debt of
+modules the plan did not change, never a base diagnostic. `DiagnosticPaths.relativize` rewrites an absolute diagnostic
+path under a worktree
 root to its root-relative form in both `file` and the message before fingerprinting, and relativises every root occurrence
 with a path boundary in the message — a file-less diagnostic included — so the same failure from two worktrees has one
 `FailureFingerprint`. A path outside the root, a root-prefixed sibling and an absolute path that cannot be normalised

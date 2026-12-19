@@ -269,6 +269,50 @@ class DiagnosticPathsTest {
     }
 
     @Test
+    @DisplayName("a quoted path with spaces is normalised as one token")
+    void quotedPathWithSpacesIsOneToken() {
+        var root = Path.of("/work/plan");
+        var escapingMessage = "Cannot read \"/work/plan/dir name/../../shared/config.xml\"";
+        var underRootMessage = "Cannot read \"/work/plan/dir name/App.java\"";
+        var escaping = new Diagnostic(null, null, null, escapingMessage,
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+        var underRoot = new Diagnostic(null, null, null, underRootMessage,
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+
+        var escapingResult = DiagnosticPaths.relativize(escaping, root);
+        var underRootResult = DiagnosticPaths.relativize(underRoot, root);
+
+        assertAll("quoted path with spaces",
+                () -> assertEquals(escapingMessage, escapingResult.diagnostic().message(),
+                        "a quoted escaping path stays absolute"),
+                () -> assertEquals("Cannot read \"dir name/App.java\"",
+                        underRootResult.diagnostic().message(), "a quoted under-root path relativises"));
+    }
+
+    @Test
+    @DisplayName("a file URI local path under the root relativises across two worktrees")
+    void fileUriPathRelativises() {
+        var plan = new Diagnostic(null, null, null, "Cannot read file:/worktree/one/pom.xml",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+        var base = new Diagnostic(null, null, null, "Cannot read file:/worktree/two/pom.xml",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+        var outside = new Diagnostic(null, null, null, "Cannot read file:/cache;/work/plan/src/App.java",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+
+        var planResult = DiagnosticPaths.relativize(plan, Path.of("/worktree/one"));
+        var baseResult = DiagnosticPaths.relativize(base, Path.of("/worktree/two"));
+        var outsideResult = DiagnosticPaths.relativize(outside, Path.of("/work/plan"));
+
+        assertAll("file URI path",
+                () -> assertEquals("Cannot read file:pom.xml", planResult.diagnostic().message(),
+                        "the file URI local path is relativised"),
+                () -> assertEquals(FailureFingerprint.of(planResult.diagnostic()),
+                        FailureFingerprint.of(baseResult.diagnostic()), "both worktrees give one fingerprint"),
+                () -> assertEquals(outside, outsideResult.diagnostic(),
+                        "an ancestor path after a file URI stays intact"));
+    }
+
+    @Test
     @DisplayName("a root-prefix sibling in a message is kept absolute")
     void rootPrefixSiblingInMessageKept() {
         var sibling = new Diagnostic(null, null, null, "see /work/plan-x/src/App.java:1 boom",

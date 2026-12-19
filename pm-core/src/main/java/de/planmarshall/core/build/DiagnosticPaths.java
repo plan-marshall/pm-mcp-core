@@ -143,14 +143,30 @@ public class DiagnosticPaths {
                 tokenStart--;
             }
             int tokenEnd = found + searchRoot.length();
-            while (tokenEnd < message.length() && !isTokenDelimiter(message.charAt(tokenEnd))) {
-                tokenEnd++;
+            int closing = closingQuote(message, tokenStart, tokenEnd);
+            if (closing >= 0) {
+                tokenEnd = closing;
+            } else {
+                while (tokenEnd < message.length() && !isTokenDelimiter(message.charAt(tokenEnd))) {
+                    tokenEnd++;
+                }
             }
             result.append(message, index, tokenStart);
             appendRelativisedToken(result, message.substring(tokenStart, tokenEnd), comparisonRoot);
             index = tokenEnd;
         }
         return result.toString();
+    }
+
+    private static int closingQuote(String message, int tokenStart, int tokenEnd) {
+        if (tokenStart == 0) {
+            return -1;
+        }
+        char opening = message.charAt(tokenStart - 1);
+        if (opening != '"' && opening != '\'') {
+            return -1;
+        }
+        return message.indexOf(opening, tokenEnd);
     }
 
     private static void appendRelativisedToken(StringBuilder result, String token, String root) {
@@ -166,15 +182,34 @@ public class DiagnosticPaths {
     }
 
     private static int pathStart(String token) {
+        int filePath = filePathStart(token, 0);
+        if (filePath >= 0) {
+            return filePath;
+        }
         if (looksAbsolute(token, 0)) {
             return 0;
         }
         for (int index = 0; index < token.length(); index++) {
-            if (token.charAt(index) == '=' && looksAbsolute(token, index + 1)) {
-                return index + 1;
+            if (token.charAt(index) == '=') {
+                int afterEquals = index + 1;
+                int prefixFilePath = filePathStart(token, afterEquals);
+                if (prefixFilePath >= 0) {
+                    return prefixFilePath;
+                }
+                if (looksAbsolute(token, afterEquals)) {
+                    return afterEquals;
+                }
             }
         }
         return token.length();
+    }
+
+    private static int filePathStart(String token, int start) {
+        if (!token.startsWith("file:", start)) {
+            return -1;
+        }
+        int candidate = start + 5;
+        return looksAbsolute(token, candidate) ? candidate : -1;
     }
 
     private static boolean looksAbsolute(String token, int start) {
