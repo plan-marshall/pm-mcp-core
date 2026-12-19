@@ -165,7 +165,7 @@ class EpicDeletionTest {
     private List<CleanupEvent> events() {
         List<JsonlStoreFile.Entry<CleanupEvent>> entries = new JsonlStoreFile(journal.file(), journal.lockKey())
                 .snapshot().decode(CleanupEvent.FORMAT_VERSION,
-                        line -> CleanupEventCodec.read(journal.file(), line));
+                line -> CleanupEventCodec.read(journal.file(), line));
         return entries.stream().filter(entry -> entry instanceof JsonlStoreFile.Accepted<CleanupEvent>)
                 .map(entry -> ((JsonlStoreFile.Accepted<CleanupEvent>) entry).value()).toList();
     }

@@ -45,6 +45,7 @@ import de.planmarshall.core.store.CleanupEvent.Item;
 import de.planmarshall.core.store.CleanupEvent.ItemRef;
 import de.planmarshall.core.store.CleanupJournal;
 import de.planmarshall.core.store.CleanupJournal.JobState;
+import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.LockKey;
@@ -332,7 +333,13 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
 
     private void addMachineJobLogs(List<Due> out, CleanupSettings machine) {
         var store = JobRecordStore.ofMachine(base);
-        for (var id : store.jobIds()) {
+        List<JobId> ids;
+        try {
+            ids = List.copyOf(store.jobIds());
+        } catch (StoreRefusal | UncheckedIOException _) {
+            return;
+        }
+        for (var id : ids) {
             Optional<JobRecord> read;
             try {
                 read = store.read(id);

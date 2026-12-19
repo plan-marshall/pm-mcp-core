@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -377,7 +378,7 @@ class CleanupCheckTest {
                 () -> assertEquals(1, job.items().size(), "the machine job log is the one item"),
                 () -> assertEquals(Kind.JOB_LOG, job.items().getFirst().ref().kind(), "the item is a job log"),
                 () -> assertEquals(jobId.value(), job.items().getFirst().ref().id(), "the item names the job"),
-                () -> assertEquals(null, job.items().getFirst().ref().projectId(), "the item has no project"));
+                () -> assertNull(job.items().getFirst().ref().projectId(), "the item has no project"));
     }
 
     @Test
