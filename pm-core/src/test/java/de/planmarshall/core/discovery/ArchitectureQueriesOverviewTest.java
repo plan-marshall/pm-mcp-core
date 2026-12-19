@@ -231,20 +231,24 @@ class ArchitectureQueriesOverviewTest {
     @Test
     @DisplayName("refuses an arbitrary outcome code in NotFound and Unattributed")
     void refusesAnArbitraryOutcomeCode() {
-        var provenance = List.of(new QueryResult.Provenance("fact", "source"));
+        var fact = Generators.letterStrings(4, 8).next();
+        var source = Generators.letterStrings(4, 8).next();
+        var subject = Generators.letterStrings(4, 8).next();
+        var path = Generators.letterStrings(4, 8).next();
+        var provenance = List.of(new QueryResult.Provenance(fact, source));
 
         assertAll("The closed outcome codes are enforced",
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new QueryResult.NotFound<>("subject", provenance, "arbitrary"),
+                        () -> new QueryResult.NotFound<>(subject, provenance, "arbitrary"),
                         "NotFound refuses an arbitrary code"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new QueryResult.Unattributed<>("path", provenance, "arbitrary"),
+                        () -> new QueryResult.Unattributed<>(path, provenance, "arbitrary"),
                         "Unattributed refuses an arbitrary code"),
                 () -> assertEquals("module_not_found",
-                        new QueryResult.NotFound<>("subject", provenance).code(),
+                        new QueryResult.NotFound<>(subject, provenance).code(),
                         "NotFound answers its closed code"),
                 () -> assertEquals("path_unattributed",
-                        new QueryResult.Unattributed<>("path", provenance).code(),
+                        new QueryResult.Unattributed<>(path, provenance).code(),
                         "Unattributed answers its closed code"));
     }
 
@@ -317,11 +321,12 @@ class ArchitectureQueriesOverviewTest {
         void serialisesTheOverviewByteIdentically(@TempDir Path root) throws Exception {
             var firstId = moduleId();
             var secondId = moduleId();
+            var responsibility = Generators.letterStrings(4, 10).next();
             for (var id : List.of(firstId, secondId)) {
                 var file = root.resolve(".marshall/project-architecture").resolve(id).resolve("enriched.json");
                 Files.createDirectories(file.getParent());
                 Files.writeString(file, "{\"format_version\": 1, \"module_path\": \"" + id
-                        + "\", \"responsibility\": \"x\", \"unexpected\": true}");
+                        + "\", \"responsibility\": \"" + responsibility + "\", \"unexpected\": true}");
             }
             var firstSystems = new LinkedHashSet<String>();
             firstSystems.add("npm");

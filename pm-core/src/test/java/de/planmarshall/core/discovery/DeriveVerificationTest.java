@@ -374,6 +374,20 @@ class DeriveVerificationTest {
         }
 
         @Test
+        @DisplayName("keeps significant whitespace in module roots and paths")
+        void keepsSignificantWhitespaceInModuleRoots() {
+            var spaced = "spaced-" + APP;
+            var tight = "tight-" + APP;
+            var owner = OwningModule.of(Map.of(" app", spaced, "app", tight), claims());
+
+            assertAll("A module root with a leading space stays distinct",
+                    () -> assertEquals(Optional.of(spaced), owner.owner(" app/src/main/X.java"),
+                            "The spaced root owns its own path"),
+                    () -> assertEquals(Optional.of(tight), owner.owner("app/src/main/X.java"),
+                            "The tight root owns the tight path"));
+        }
+
+        @Test
         @DisplayName("keeps the interior // and the case variant as distinct spellings")
         void keepsUnnormalisedSpellings() {
             var auth = "auth-" + APP;

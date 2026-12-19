@@ -247,12 +247,12 @@ public final class PathAttributionMerge {
 
     /**
      * @param raw the path or prefix as the caller spells it
-     * @return the spelling-normalized form: trimmed, backslashes folded to {@code /}, leading {@code ./} runs and trailing
-     *         slashes removed, with the leading slash of an absolute spelling kept; no filesystem access, no {@code ..}
-     *         collapse, no {@code //} collapse
+     * @return the spelling-normalized form: backslashes folded to {@code /}, leading {@code ./} runs and trailing
+     *         slashes removed, with the leading slash of an absolute spelling kept and significant whitespace preserved;
+     *         no filesystem access, no {@code ..} collapse, no {@code //} collapse
      */
     public static String normalizeSpelling(String raw) {
-        var spelling = Objects.requireNonNull(raw, "raw").strip().replace('\\', '/');
+        var spelling = Objects.requireNonNull(raw, "raw").replace('\\', '/');
         var start = 0;
         while (spelling.startsWith("./", start)) {
             start += 2;

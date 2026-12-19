@@ -139,8 +139,7 @@ class EnrichmentFileSchemaParityTest {
     private static void assertBothAgree(Path root, String module, String label, String document) throws IOException {
         var acceptedBySchema = schemaAccepts(document);
         var acceptedByReader = readerAccepts(root, module, document);
-        assertEquals(acceptedBySchema, acceptedByReader,
-                label + " must agree between schema and reader: " + document);
+        assertAll(label, () -> assertEquals(acceptedBySchema, acceptedByReader, "Schema and reader agree"));
     }
 
     private static Object wrongTypedValue(Map<?, ?> property) {

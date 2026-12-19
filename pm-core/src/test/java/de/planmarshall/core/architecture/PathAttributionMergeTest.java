@@ -147,7 +147,7 @@ class PathAttributionMergeTest {
 
         @ParameterizedTest(name = "{0} normalizes to {1}")
         @CsvSource(delimiter = '|', textBlock = """
-                '  a/b  '   | a/b
+                '  a/b  '   | '  a/b  '
                 '././a'     | a
                 'a\\b'      | a/b
                 'a/b///'    | a/b
@@ -160,7 +160,7 @@ class PathAttributionMergeTest {
                 '\\'        | /
                 'a//b'      | a//b
                 """)
-        @DisplayName("trims, folds backslashes, strips leading ./ runs and trailing slashes only")
+        @DisplayName("preserves whitespace, folds backslashes, strips leading ./ runs and trailing slashes only")
         void normalizesTheSpellingOnly(String raw, String expected) {
             assertEquals(expected, PathAttributionMerge.normalizeSpelling(raw),
                     "The normalizer is spelling-only");
@@ -394,7 +394,7 @@ class PathAttributionMergeTest {
 
             var deepest = table.claimsByDescendingLength().getFirst();
             assertAll("The longest-prefix lookup",
-                    () -> assertEquals(inner, table.attributePath(" ./" + deepest.normalizedPrefix() + "\\" + file + "/")
+                    () -> assertEquals(inner, table.attributePath("./" + deepest.normalizedPrefix() + "\\" + file + "/")
                             .orElseThrow().targetModule(), "The longest prefix wins and the path is normalized"),
                     () -> assertEquals(outer, table.attributePath(folder + "/" + file).orElseThrow().targetModule(),
                             "The shorter prefix still resolves its own files"),

@@ -79,7 +79,7 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
         var owning = owningModuleOf(modules);
         var prefix = modulePathPrefix(module);
         for (var path : trackedPaths) {
-            var normalized = OwningModule.normalizeSpellingPreservingWhitespace(path);
+            var normalized = PathAttributionMerge.normalizeSpelling(path);
             var owner = owning.owner(normalized);
             if (owner.isEmpty() || !owner.get().equals(module.moduleId())) {
                 continue;
@@ -158,7 +158,7 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
     private static Map<String, List<String>> pathsByOwner(Set<String> trackedPaths, OwningModule owningModule) {
         var pathsByOwner = new HashMap<String, List<String>>();
         for (var tracked : trackedPaths) {
-            var normalized = OwningModule.normalizeSpellingPreservingWhitespace(tracked);
+            var normalized = PathAttributionMerge.normalizeSpelling(tracked);
             owningModule.owner(normalized).ifPresent(owner ->
                     pathsByOwner.computeIfAbsent(owner, ignored -> new ArrayList<>()).add(normalized));
         }

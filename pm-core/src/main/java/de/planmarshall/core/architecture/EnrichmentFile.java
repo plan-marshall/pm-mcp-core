@@ -295,7 +295,7 @@ public final class EnrichmentFile {
         Objects.requireNonNull(projectRoot);
         Objects.requireNonNull(module);
         Objects.requireNonNull(modulePath);
-        if (!MODULE_ID.matcher(module).matches() || module.contains("..")) {
+        if (!MODULE_ID.matcher(module).matches()) {
             return refused(RELATIVE_DIRECTORY, Refusal.INVALID_MODULE_ID,
                     "the module id '" + module + "' is outside the identifier grammar");
         }

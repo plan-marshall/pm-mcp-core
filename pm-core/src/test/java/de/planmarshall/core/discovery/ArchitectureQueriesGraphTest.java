@@ -237,11 +237,12 @@ class ArchitectureQueriesGraphTest {
             var core = moduleId();
             var app = moduleId();
             var modules = List.of(module(core), module(app));
+            var diagnostic = Generators.letterStrings(10, 20).next();
             var failed = ResolverExecutionResult.builder()
                     .resolverId("project-script")
                     .status(ResolverStatus.ERROR)
                     .nonRunReason(NonRunReason.NONE)
-                    .diagnosticMessage("the enrolled edge resolver failed")
+                    .diagnosticMessage(diagnostic)
                     .edges(List.of())
                     .notes(List.of())
                     .build();
@@ -353,11 +354,12 @@ class ArchitectureQueriesGraphTest {
             var core = moduleId();
             var app = moduleId();
             var modules = List.of(module(core), module(app));
+            var diagnostic = Generators.letterStrings(10, 20).next();
             var failed = ResolverExecutionResult.builder()
                     .resolverId("project-script")
                     .status(ResolverStatus.ERROR)
                     .nonRunReason(NonRunReason.NONE)
-                    .diagnosticMessage("the enrolled edge resolver failed")
+                    .diagnosticMessage(diagnostic)
                     .edges(List.of())
                     .notes(List.of())
                     .build();

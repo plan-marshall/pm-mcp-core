@@ -167,7 +167,7 @@ class EnrichmentFileSecureReadTest {
     }
 
     @ParameterizedTest(name = "module id [{0}]")
-    @ValueSource(strings = {"../escape", "a/b", "a..b", "bad char", "", "-leading"})
+    @ValueSource(strings = {"../escape", "a/b", "bad char", "", "-leading", ".."})
     @DisplayName("refuses a module id outside the identifier grammar before building a path")
     void refusesAnInvalidModuleId(String invalidModule, @TempDir Path root) {
         var reading = EnrichmentFile.read(root, invalidModule, invalidModule);
@@ -176,6 +176,18 @@ class EnrichmentFileSecureReadTest {
                 "The invalid module id is refused");
         assertEquals("invalid_module_id", refused.refusal().rule(),
                 "The refusal names invalid_module_id");
+    }
+
+    @Test
+    @DisplayName("accepts a module id with consecutive dots inside a component")
+    void acceptsConsecutiveDotsInsideAModuleId(@TempDir Path root) throws Exception {
+        var module = module() + ".." + module();
+        write(root, module);
+
+        var reading = EnrichmentFile.read(root, module, module);
+
+        assertInstanceOf(EnrichmentFile.Reading.Present.class, reading,
+                "The dotted module id is accepted");
     }
 
     @Test

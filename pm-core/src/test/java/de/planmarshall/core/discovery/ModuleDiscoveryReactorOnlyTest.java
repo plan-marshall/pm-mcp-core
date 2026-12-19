@@ -579,4 +579,19 @@ class ModuleDiscoveryReactorOnlyTest {
                 () -> assertFalse(hasModuleAt(snapshot, "fixtures/r/child"),
                         "The included child is no module"));
     }
+
+    @Test
+    @DisplayName("a descriptorless Gradle include survives an excluded descriptor of another build system")
+    void descriptorlessGradleIncludeSurvives(@TempDir Path root) throws Exception {
+        DiscoveryFixtures.file(root, "settings.gradle", "rootProject.name = 'root'\ninclude 'service'\n");
+        DiscoveryFixtures.file(root, "package.json", "{ \"name\": \"root\" }");
+        DiscoveryFixtures.file(root, "service/package.json", "{ \"name\": \"service\" }");
+
+        var snapshot = discover(root, List.of());
+
+        assertAll("The Gradle include keeps the service module",
+                () -> assertTrue(hasModuleAt(snapshot, "service"), "The service module is discovered"),
+                () -> assertTrue(snapshot.module("service").orElseThrow().hasBuildSystem("gradle"),
+                        "The service module carries the Gradle attribution"));
+    }
 }

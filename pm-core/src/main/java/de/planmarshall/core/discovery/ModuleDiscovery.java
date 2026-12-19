@@ -193,7 +193,7 @@ public final class ModuleDiscovery {
             treeDescriptors.put(entry.getKey(), entry.getValue());
             parse(root, descriptor.file(), descriptor.path(), entry.getValue(), ignored, modules, diagnostics);
         }
-        removeExcludedModuleEntries(root, descriptors, modulePaths, modules);
+        removeExcludedModuleEntries(root, descriptors, modulePaths, reactor, readable, modules);
         for (var descriptor : descriptors.values()) {
             if (!modulePaths.contains(descriptor.path()) || readable.contents().containsKey(descriptor.path())) {
                 continue;
@@ -359,17 +359,45 @@ public final class ModuleDiscovery {
     }
 
     private static void removeExcludedModuleEntries(Path root, Map<String, Descriptor> descriptors,
-            Set<String> modulePaths, Map<String, Facts> modules) {
+            Set<String> modulePaths, Reactor reactor, Readable readable, Map<String, Facts> modules) {
         var eligibleDirectories = new HashSet<String>();
         for (var path : modulePaths) {
             eligibleDirectories.add(repositoryPath(root, descriptors.get(path).file().getParent()));
         }
         for (var descriptor : descriptors.values()) {
-            var directoryPath = repositoryPath(root, descriptor.file().getParent());
-            if (!modulePaths.contains(descriptor.path()) && !eligibleDirectories.contains(directoryPath)) {
+            var directory = descriptor.file().getParent();
+            var directoryPath = repositoryPath(root, directory);
+            if (!modulePaths.contains(descriptor.path()) && !eligibleDirectories.contains(directoryPath)
+                    && !namedByEligibleReactor(root, directory, reactor, descriptors, readable)) {
                 modules.remove(directoryPath);
             }
         }
+    }
+
+    private static boolean namedByEligibleReactor(Path root, Path directory, Reactor reactor,
+            Map<String, Descriptor> descriptors, Readable readable) {
+        var directoryPath = repositoryPath(root, directory);
+        var reactorOnly = reactorOnlyTree(root, directory, descriptors, readable, reactor);
+        for (var entry : reactor.members().entrySet()) {
+            var namers = entry.getValue().getOrDefault(directoryPath, Set.of());
+            if (namers.isEmpty()) {
+                continue;
+            }
+            if (reactorOnly.isEmpty()) {
+                return true;
+            }
+            for (var reactorPath : namers) {
+                var namingReactor = descriptors.get(reactorPath);
+                if (namingReactor != null
+                        && reactorOnlyTree(root, namingReactor.file().getParent(), descriptors, readable, reactor)
+                        .isEmpty()
+                        && isModuleDescriptor(root, namingReactor, entry.getKey(), reactor, descriptors, readable,
+                        new HashSet<>())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

@@ -36,8 +36,9 @@ import de.planmarshall.core.architecture.PathAttributionMerge;
  * leading {@code /} or a drive letter, a bare slash or backslash included) is refused before the lookup, by the one
  * policy {@link PathAttributionMerge#isRepositoryRelative(String)} shared with the claim admission and the attribution
  * lookup ({@link PathAttributionMerge.AttributionTable#attributePath(String)}). {@code ..} is never collapsed. The lookup
- * normalises the spelling only as {@link PathAttributionMerge#normalizeSpelling(String)} does: an interior {@code //}
- * and a case variant of a module root are kept as distinct spellings and are not collapsed or folded. A {@code //}
+ * normalises the spelling only as {@link PathAttributionMerge#normalizeSpelling(String)} does: significant whitespace,
+ * an interior {@code //} and a case variant of a module root are kept as distinct spellings and are not trimmed,
+ * collapsed or folded; a blank path is refused before the lookup. A {@code //}
  * inside the root's spelling, or a case variant of the root, is not owned by that root (it may be owned by another root
  * that bounds it, or by nothing); a {@code //} that follows the complete root spelling still matches, because the
  * segment test accepts the {@code /} after the root.
@@ -108,28 +109,6 @@ public final class OwningModule {
     }
 
     /**
-     * Applies the spelling normalization of the owning-module lookup without trimming whitespace, so a module root
-     * whose name carries a leading or trailing space stays a distinct prefix; a blank path is refused by {@link #owner}.
-     *
-     * @param raw the repository-relative path
-     * @return the path with backslashes folded, leading {@code ./} runs and trailing slashes removed
-     */
-    static String normalizeSpellingPreservingWhitespace(String raw) {
-        var spelling = Objects.requireNonNull(raw, "raw").replace('\\', '/');
-        var start = 0;
-        while (spelling.startsWith("./", start)) {
-            start += 2;
-        }
-        var leadingSlash = spelling.startsWith("/", start);
-        var end = spelling.length();
-        var minimumEnd = start + (leadingSlash ? 1 : 0);
-        while (end > minimumEnd && spelling.charAt(end - 1) == '/') {
-            end--;
-        }
-        return spelling.substring(start, end);
-    }
-
-    /**
      * @param path the worktree path as the caller spells it
      * @return the module that owns the path; empty when no module root and no claim bounds it, or when the path leaves
      *         the repository (a {@code ..} segment or an absolute spelling)
@@ -140,7 +119,7 @@ public final class OwningModule {
         if (path.isBlank()) {
             return Optional.empty();
         }
-        var normalized = normalizeSpellingPreservingWhitespace(path);
+        var normalized = PathAttributionMerge.normalizeSpelling(path);
         if (normalized.isEmpty() || !PathAttributionMerge.isRepositoryRelative(normalized)) {
             return Optional.empty();
         }
