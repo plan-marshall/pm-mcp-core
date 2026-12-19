@@ -20,8 +20,9 @@ findings, and the watch-restart budget bounds `watch_restarts` (PM-WATCH-PHASE-2
 == Decision
 
 `CompositeWaitEvaluator` in `de.planmarshall.workflow.finalize` is a `@UtilityClass` holding the closed enums
-`CiStatus`, `AnalysisStatus`, `BotStatus`, `BotState`, `RefusalMode`, `RateLimitClass`, `Constituent`,
-`CompositeOutcome` and `RemediationClass`, the input and decision records, the compiled `WATCH_RESTART_BUDGET` (2) and
+`CiStatus`, `BotStatus`, `BotState`, `RefusalMode`, `RateLimitClass`, `Constituent`, `CompositeOutcome` and
+`RemediationClass` beside the core `de.planmarshall.core.analysis.AnalysisStatus`, the input and decision records, the
+compiled `WATCH_RESTART_BUDGET` (2) and
 the fixed `REMEDIATION_ORDER` (CI, analysis, review findings). `evaluate(Input)` applies the matrix rows top to bottom:
 interruption/cancellation, CI failure with its classes (`failed`, `not_triggered`, `no_checks`, `cancelled`), the
 green-CI rows, and the bot rows; keep-waiting is the absence of an outcome targeting `finalize.concurrent-wait`.

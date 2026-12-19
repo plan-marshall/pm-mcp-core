@@ -13,9 +13,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -141,13 +143,27 @@ public final class StepCompletion {
         var firings = new ArrayList<>(stepRecord.firings());
         var last = firings.remove(firings.size() - 1);
         var completed = last.withOutcome(outcome);
-        firings.add(completed);
-        var builder = stepRecord.toBuilder().firings(List.copyOf(firings)).outcome(mapOutcome(outcome))
-                .waiverRef(waiverRef);
-        if (outcome != Firing.Outcome.WAIVED) {
-            builder.headAtCompletion(completed.headAtCompletion());
+        if (outcome == Firing.Outcome.WAIVED) {
+            var historicalHead = historicalHead(stepRecord, firings);
+            if (historicalHead.isPresent()) {
+                completed = completed.withHeadAtCompletion(historicalHead.get());
+            }
         }
-        return builder.build();
+        firings.add(completed);
+        return stepRecord.toBuilder().firings(List.copyOf(firings)).outcome(mapOutcome(outcome))
+                .waiverRef(waiverRef).headAtCompletion(completed.headAtCompletion()).build();
+    }
+
+    private static Optional<String> historicalHead(StepRecord stepRecord, List<Firing> previousFirings) {
+        if (stepRecord.headAtCompletion() != null) {
+            return Optional.of(stepRecord.headAtCompletion());
+        }
+        for (var previous : previousFirings.reversed()) {
+            if (previous.headAtCompletion() != null) {
+                return Optional.of(previous.headAtCompletion());
+            }
+        }
+        return Optional.empty();
     }
 
     /**
@@ -299,18 +315,20 @@ public final class StepCompletion {
     }
 
     /**
-     * The values the positional check reads to evaluate the currency of a head-dependent lower-order step.
+     * The values the positional check reads to evaluate the currency of a head-dependent lower-order step. The changed
+     * paths are keyed by the step's recorded head, so each step is evaluated against the tree diff from its own anchor
+     * to the current head rather than a single plan-wide diff.
      *
-     * @param currentHeadSha            the current worktree head
-     * @param rebaseReplayedCommits     whether a replaying rebase intervened
-     * @param changedRepoRelativePaths  the changed paths since the recorded head
-     * @param realizedFootprint         the realized footprint, or unresolvable
-     * @param evaluator                 the currency evaluator
+     * @param currentHeadSha                 the current worktree head
+     * @param rebaseReplayedCommits          whether a replaying rebase intervened
+     * @param changedRepoRelativePathsByHead the changed paths per recorded head, keyed by the recorded head
+     * @param realizedFootprint              the realized footprint, or unresolvable
+     * @param evaluator                      the currency evaluator
      * @since 0.1
      */
     @Builder
     public record CurrencyContext(String currentHeadSha, boolean rebaseReplayedCommits,
-    Set<String> changedRepoRelativePaths, RealizedFootprint realizedFootprint,
+    Map<String, Set<String>> changedRepoRelativePathsByHead, RealizedFootprint realizedFootprint,
     VerdictCurrencyEvaluator evaluator) {
 
         /**
@@ -318,10 +336,20 @@ public final class StepCompletion {
          */
         public CurrencyContext {
             Objects.requireNonNull(currentHeadSha, "currentHeadSha");
-            changedRepoRelativePaths = Set.copyOf(Objects.requireNonNull(changedRepoRelativePaths,
-                    "changedRepoRelativePaths"));
+            var changed = new LinkedHashMap<String, Set<String>>();
+            Objects.requireNonNull(changedRepoRelativePathsByHead, "changedRepoRelativePathsByHead")
+                    .forEach((head, paths) -> changed.put(Objects.requireNonNull(head, "recordedHead"),
+                            Set.copyOf(Objects.requireNonNull(paths, "paths"))));
+            changedRepoRelativePathsByHead = Map.copyOf(changed);
             Objects.requireNonNull(realizedFootprint, "realizedFootprint");
             Objects.requireNonNull(evaluator, "evaluator");
+        }
+
+        Optional<Set<String>> changedPathsFor(@Nullable String recordedHead) {
+            if (recordedHead == null) {
+                return Optional.of(Set.of());
+            }
+            return Optional.ofNullable(changedRepoRelativePathsByHead.get(recordedHead));
         }
     }
 
@@ -415,10 +443,14 @@ public final class StepCompletion {
         if (!step.headDependent()) {
             return true;
         }
-        var decision = context.evaluator().evaluate(step, stepRecord.headAtCompletion(), context.currentHeadSha(),
-                context.rebaseReplayedCommits(), context.changedRepoRelativePaths(), context.realizedFootprint());
-        return decision.verdict() == CurrencyVerdict.CURRENT_SAME_HEAD
-                || decision.verdict() == CurrencyVerdict.PRESERVED_INPUTS_UNAFFECTED;
+        var recordedHead = stepRecord.headAtCompletion();
+        var changed = context.changedPathsFor(recordedHead);
+        if (changed.isEmpty()) {
+            return false;
+        }
+        var decision = context.evaluator().evaluate(step, recordedHead, context.currentHeadSha(),
+                context.rebaseReplayedCommits(), changed.get(), context.realizedFootprint());
+        return decision.preserves();
     }
 
     private static StepRecord.Outcome mapOutcome(Firing.Outcome outcome) {

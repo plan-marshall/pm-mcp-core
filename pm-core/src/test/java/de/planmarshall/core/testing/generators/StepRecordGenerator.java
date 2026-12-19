@@ -14,7 +14,9 @@ import de.cuioss.test.generator.TypedGenerator;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
+import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.store.Firing;
 import de.planmarshall.core.store.StepRecord;
 import de.planmarshall.core.store.StepRecord.Outcome;
@@ -28,11 +30,15 @@ import de.planmarshall.core.store.StepRecord.Outcome;
  */
 public final class StepRecordGenerator implements TypedGenerator<StepRecord> {
 
-    private static final List<String> VERDICTS = List.of("CURRENT_SAME_HEAD", "PRESERVED_INPUTS_UNAFFECTED",
-            "STALE_MISSING_ANCHOR", "STALE_REBASE_ADVANCED", "STALE_UNSCOPED_HEAD_CHANGE", "STALE_INPUTS_MODIFIED");
-    private static final List<String> LANDING_DELIVERIES = List.of("verified", "incomplete", "failed", "pending");
-    private static final List<String> ASSURANCE_VERDICTS = List.of("checked", "degraded", "not_reached",
-            "never_performed", "attempted_over_empty_scope");
+    private static final String SCHEMA = "de/planmarshall/core/store/status.schema.json";
+    private static final Map<?, ?> STEP_PROPERTIES = SchemaResource.object(SchemaResource.object(
+            SchemaResource.object(SchemaResource.object(SchemaResource.load(SCHEMA).get("properties"))
+                    .get("steps")).get("additionalProperties")).get("properties"));
+    private static final Map<?, ?> SKIP_BASIS_PROPERTIES = SchemaResource.object(
+            SchemaResource.object(STEP_PROPERTIES.get("skip_basis")).get("properties"));
+    private static final List<String> VERDICTS = enumValues(SKIP_BASIS_PROPERTIES.get("verdict"));
+    private static final List<String> LANDING_DELIVERIES = enumValues(STEP_PROPERTIES.get("landing_delivery"));
+    private static final List<String> ASSURANCE_VERDICTS = enumValues(STEP_PROPERTIES.get("assurance_verdict"));
 
     @Override
     public StepRecord next() {
@@ -101,6 +107,16 @@ public final class StepRecordGenerator implements TypedGenerator<StepRecord> {
 
     private static String pick(List<String> values) {
         return values.get(Generators.integers(0, values.size() - 1).next());
+    }
+
+    private static List<String> enumValues(Object schema) {
+        var values = new ArrayList<String>();
+        for (var value : SchemaResource.array(SchemaResource.object(schema).get("enum"))) {
+            if (value != null) {
+                values.add(String.valueOf(value));
+            }
+        }
+        return List.copyOf(values);
     }
 
     @Override

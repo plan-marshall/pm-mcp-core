@@ -107,7 +107,8 @@ records `classpath:/catalogues/review-bots.json`, the descriptor and the validat
 |link:{src}/ReviewBotRemedy.java[`ReviewBotRemedy`]
 |The no-new-commits remedy over the shared reader (`ReviewBotCatalogue.require`): a bot whose record declares a `full`
 trigger verb answers `FullReviewRemedy(botKind, trigger)`, and a bot without one resolves `refused` with mode
-`no_unreviewed_commit`; this remedy is the only production selector of the full verb in the module (ADR 007).
+`no_unreviewed_commit`; a bot whose effective `trigger_semantics` is `auto_on_push` has no trigger remedy either and
+resolves the same refusal. This remedy is the only production selector of the full verb in the module (ADR 007).
 |===
 
 [#scope-and-key]

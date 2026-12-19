@@ -44,7 +44,7 @@ class LandingMessageTest {
 
     private static DiffSummary summary() {
         return new DiffSummary(Generators.integers(0, 200).next(),
-                Generators.booleans().next() ? word() : null, Set.of("feat", word()));
+                Generators.booleans().next() ? word() : null, Set.of("feat", word() + "-" + word()));
     }
 
     @Nested

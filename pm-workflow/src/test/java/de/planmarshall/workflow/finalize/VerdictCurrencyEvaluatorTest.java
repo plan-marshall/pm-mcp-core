@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.finalize;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.store.StepRecord;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.InputScope;
 import de.planmarshall.workflow.finalize.VerdictCurrencyEvaluator.AnchorRefused;
 import de.planmarshall.workflow.finalize.VerdictCurrencyEvaluator.Anchored;
@@ -429,6 +431,18 @@ class VerdictCurrencyEvaluatorTest {
         }
 
         @Test
+        @DisplayName("a leading literal bracket in a class matches directly or under negation")
+        void leadingLiteralBracketMatches() {
+            assertAll("Leading bracket in a class",
+                    () -> assertTrue(VerdictCurrencyEvaluator.fnmatch("src/]file.java", "src/[]]file.java"),
+                            "a bracket class matches a leading literal bracket"),
+                    () -> assertTrue(VerdictCurrencyEvaluator.fnmatch("src/a.java", "src/[!]]*.java"),
+                            "a negated bracket class matches another character"),
+                    () -> assertFalse(VerdictCurrencyEvaluator.fnmatch("src/]a.java", "src/[!]]*.java"),
+                            "a negated bracket class rejects its literal bracket"));
+        }
+
+        @Test
         @DisplayName("refuses a blank or unclosed glob")
         void refusesMalformedGlob() {
             assertAll("Malformed glob",
@@ -436,6 +450,16 @@ class VerdictCurrencyEvaluatorTest {
                             () -> VerdictCurrencyEvaluator.fnmatch("a", " "), "a blank glob is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> VerdictCurrencyEvaluator.fnmatch("a", "a/[bc"), "an unclosed class is refused"));
+        }
+    }
+
+    @Test
+    @DisplayName("every currency verdict name is accepted by the persisted skip basis")
+    void verdictNamesMatchPersistedVocabulary() {
+        var current = head();
+        for (var verdict : CurrencyVerdict.values()) {
+            assertDoesNotThrow(() -> new StepRecord.SkipBasis(verdict.name(), null, current, 0, List.of()),
+                    "the persisted skip basis accepts every currency verdict");
         }
     }
 

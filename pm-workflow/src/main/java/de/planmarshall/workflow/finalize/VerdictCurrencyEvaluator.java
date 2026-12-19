@@ -427,7 +427,14 @@ public final class VerdictCurrencyEvaluator {
     }
 
     private static int bracketClose(String glob, int index) {
-        var close = glob.indexOf(']', index + 1);
+        var at = index + 1;
+        if (at < glob.length() && (glob.charAt(at) == '!' || glob.charAt(at) == '^')) {
+            at++;
+        }
+        if (at < glob.length() && glob.charAt(at) == ']') {
+            at++;
+        }
+        var close = glob.indexOf(']', at);
         if (close < 0) {
             throw new IllegalArgumentException("unclosed character class in glob: " + glob);
         }

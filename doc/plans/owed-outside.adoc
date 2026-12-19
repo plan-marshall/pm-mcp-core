@@ -1098,6 +1098,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The assembly invokes `LanguageServerProposal` and verifies the enrolment binding before every launch; the runtime client today starts the supplied command directly.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
+
+|The production call of the five-argument `ConfigHash.compute` with the catalogue digests
+|PLAN-CL-54 deliverable 6
+|The assembly's production call of the five-argument `ConfigHash.compute` with the effective catalogue digests (the four-argument overload is the one the configuration reader uses; the catalogue digests enter `config_hash` through the wider call).
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The population of `EffectiveConfiguration.catalogues`
+|PLAN-CL-54 deliverable 6
+|The assembly populates `EffectiveConfiguration.catalogues` beside its served `catalogues[]`, so the published view names every effective catalogue and its findings.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 |===
 
 == To `pm-mcp-clients`
@@ -1220,18 +1232,6 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |PLAN-CL-73 deliverable 5(c) (package `job-confinement-and-environment`)
 |The CLI variant of the git identity contract: `pm-provider-git` carries only `JGitOperations` and `GitIdentity` resolves against a JGit `Repository`; the CLI half lives with the CLI-variant package.
 |`pm-mcp-clients` (`exec-hardening`)
-|none
-
-|The production call of the five-argument `ConfigHash.compute` with the catalogue digests
-|PLAN-CL-54 deliverable 6
-|The assembly's production call of the five-argument `ConfigHash.compute` with the effective catalogue digests (the four-argument overload is the one the configuration reader uses; the catalogue digests enter `config_hash` through the wider call).
-|`plan-marshall-mcp` (`pm-mcp-server`)
-|none
-
-|The population of `EffectiveConfiguration.catalogues`
-|PLAN-CL-54 deliverable 6
-|The assembly populates `EffectiveConfiguration.catalogues` beside its served `catalogues[]`, so the published view names every effective catalogue and its findings.
-|`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 |===
 

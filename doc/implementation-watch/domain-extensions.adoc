@@ -550,7 +550,9 @@ leaves the published view unable to say where a value comes from.
 Guard:: Property test over generated level stacks: arrays and objects are replaced whole, members a level does not
 name keep the lower value, a `replace` catalogue takes a level's record as a whole, a switch-off holds at its level and
 above until a higher level sets `enabled: true`, and every effective member carries its level (`release`, `machine`,
-`project`). An incomplete entry of an unknown key is refused `unknown_catalogue_record`; an entry of a retired key is ignored with `retired_catalogue_record`. The named test `CatalogueLoaderTest` covers each of these behaviours (shallow patch and provenance, whole replace, switch-off and switch-on, retired key, unknown key and invalid merged patch).
+`project`). An incomplete entry of an unknown key is refused `unknown_catalogue_record`; an entry of a retired key is ignored with `retired_catalogue_record`. The named test `CatalogueLoaderTest` covers example cases on fixed fixtures (shallow patch and provenance, whole replace, switch-off and switch-on, retired key, unknown key and invalid merged patch).
+Remaining:: The generated-stack property test and the object-replacement case of a shallow patch remain open in
+`CatalogueLoaderTest`; the fixed-fixture examples cover the other merge and validation categories named above.
 Source:: design review.
 
 [#PM-WATCH-EXT-46]
@@ -588,6 +590,10 @@ each hand-written validator to its schema file, with the bounds read from `Revie
 (`shippedRecordImplementationsEqualRegistryIds`), `ReviewBotCatalogueTest.SchemaParity` (member set, required set,
 closed sets, mention patterns and the `ReviewBotWindows` bounds), and the 64/65-character mention boundary test in
 `ReviewBotCatalogueTest`.
+Remaining:: The publication of the effective catalogue findings into `catalogues[]` of `pm://project/config` and its
+resource-level fixture are owed to `plan-marshall-mcp` / `pm-mcp-server` (`doc/plans/owed-outside.adoc`); the named
+tests cover the in-memory findings, degraded lower record, shipped-implementation equality, schema parity and mention
+bound.
 Source:: design review.
 
 [#PM-WATCH-EXT-48]

@@ -26,7 +26,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import de.planmarshall.workflow.finalize.CompositeWaitEvaluator.AnalysisStatus;
+import de.planmarshall.core.analysis.AnalysisStatus;
 import de.planmarshall.workflow.finalize.CompositeWaitEvaluator.BotObservation;
 import de.planmarshall.workflow.finalize.CompositeWaitEvaluator.BotState;
 import de.planmarshall.workflow.finalize.CompositeWaitEvaluator.BotStatus;

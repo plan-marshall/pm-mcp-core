@@ -19,6 +19,8 @@ import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.analysis.AnalysisStatus;
+
 /**
  * The deterministic evaluation and immediate short-circuit matrix of the composite wait {@code finalize.concurrent-wait}
  * and the closed per-bot state table (Hypermedia Format § Per-Bot State to {@code bot_status} Mapping and §
@@ -98,39 +100,6 @@ public class CompositeWaitEvaluator {
         private final String wireName;
 
         CiStatus(String wireName) {
-            this.wireName = wireName;
-        }
-
-        /** @return the wire name of the status */
-        public String wireName() {
-            return wireName;
-        }
-    }
-
-    /** The closed values of {@code analysis_status}. */
-    public enum AnalysisStatus {
-
-        /** A provider analysis has not settled. */
-        RUNNING("running"),
-
-        /** Every provider passed. */
-        PASSED("passed"),
-
-        /** A provider's quality gate failed. */
-        GATE_FAILED("gate_failed"),
-
-        /** A provider opened new findings. */
-        FINDINGS("findings"),
-
-        /** A provider's result cannot be established. */
-        UNDECIDABLE("undecidable"),
-
-        /** No provider analyses this change. */
-        NOT_RUN("not_run");
-
-        private final String wireName;
-
-        AnalysisStatus(String wireName) {
             this.wireName = wireName;
         }
 
@@ -655,22 +624,18 @@ public class CompositeWaitEvaluator {
 
     private static Map<BotState, BotStateMapping> botStateTable() {
         var table = new EnumMap<BotState, BotStateMapping>(BotState.class);
-        table.put(BotState.PARTICIPATED, BotStateMapping.SATISFIED);
-        table.put(BotState.PARTICIPATED_BUT_EMPTY, BotStateMapping.SATISFIED);
-        table.put(BotState.IN_PROGRESS, BotStateMapping.RUNNING);
-        table.put(BotState.ABSENT, BotStateMapping.PENDING);
-        table.put(BotState.NOT_TRIGGERED, BotStateMapping.PENDING);
-        table.put(BotState.PARTICIPATED_STALE, BotStateMapping.PENDING);
-        table.put(BotState.REREVIEW_SILENT_FAILURE, BotStateMapping.PENDING);
-        table.put(BotState.RUN_STUCK, BotStateMapping.PENDING);
-        table.put(BotState.SILENT, BotStateMapping.PENDING);
-        table.put(BotState.UNREADABLE, BotStateMapping.PENDING);
-        table.put(BotState.DECLINED, BotStateMapping.FAIL_FAST_UNPROVEN);
-        table.put(BotState.NOT_WIRED, BotStateMapping.FAIL_FAST_UNPROVEN);
-        table.put(BotState.UNSATISFIABLE, BotStateMapping.FAIL_FAST_UNPROVEN);
-        table.put(BotState.UNREGISTERED_KIND, BotStateMapping.FAIL_FAST_UNPROVEN);
-        table.put(BotState.REFUSED, BotStateMapping.REFUSED);
-        table.put(BotState.UNPROVEN, BotStateMapping.UNPROVEN);
+        for (var state : BotState.values()) {
+            table.put(state, switch (state) {
+                case PARTICIPATED, PARTICIPATED_BUT_EMPTY -> BotStateMapping.SATISFIED;
+                case IN_PROGRESS -> BotStateMapping.RUNNING;
+                case ABSENT, NOT_TRIGGERED, PARTICIPATED_STALE, REREVIEW_SILENT_FAILURE, RUN_STUCK, SILENT,
+                        UNREADABLE -> BotStateMapping.PENDING;
+                case DECLINED, NOT_WIRED, UNSATISFIABLE, UNREGISTERED_KIND ->
+                    BotStateMapping.FAIL_FAST_UNPROVEN;
+                case REFUSED -> BotStateMapping.REFUSED;
+                case UNPROVEN -> BotStateMapping.UNPROVEN;
+            });
+        }
         return table;
     }
 }

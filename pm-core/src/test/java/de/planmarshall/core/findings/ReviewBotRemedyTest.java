@@ -92,6 +92,24 @@ class ReviewBotRemedyTest {
     }
 
     @Test
+    @DisplayName("an auto_on_push override with a stored full verb is refused no_unreviewed_commit")
+    void autoOnPushRefusesTriggerRemedy(@TempDir Path base) throws Exception {
+        var directory = Files.createDirectories(base.resolve("catalogues"));
+        Files.writeString(directory.resolve("review-bots.json"),
+                "{\"format_version\":1,\"revision\":1,\"records\":[{\"bot_kind\":\"coderabbit\","
+                        + "\"trigger_semantics\":\"auto_on_push\"}]}",
+                StandardCharsets.UTF_8);
+        var catalogue = ReviewBotCatalogue.load(base, null, null, null);
+
+        var resolution = ReviewBotRemedy.noNewCommitsRemedy(catalogue, "coderabbit");
+
+        var refused = assertInstanceOf(Refused.class, resolution,
+                "an auto_on_push bot has no trigger remedy");
+        assertEquals(ReviewBotRemedy.NO_UNREVIEWED_COMMIT, refused.mode(),
+                "the refusal mode is no_unreviewed_commit");
+    }
+
+    @Test
     @DisplayName("an unregistered or switched-off token fails loud through the shared reader")
     void unregisteredTokenFailsLoud(@TempDir Path base) {
         var catalogue = ReviewBotCatalogue.load(base, null, null, null);

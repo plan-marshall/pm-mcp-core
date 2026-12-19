@@ -59,8 +59,13 @@ class StepCompletionTest {
     }
 
     private static CurrencyContext context(String currentHead, Set<String> changed) {
+        return context(currentHead, currentHead, changed);
+    }
+
+    private static CurrencyContext context(String currentHead, String recordedHead, Set<String> changed) {
         return CurrencyContext.builder().currentHeadSha(currentHead).rebaseReplayedCommits(false)
-                .changedRepoRelativePaths(changed).realizedFootprint(RealizedFootprint.unresolvable())
+                .changedRepoRelativePathsByHead(Map.of(recordedHead, changed))
+                .realizedFootprint(RealizedFootprint.unresolvable())
                 .evaluator(new VerdictCurrencyEvaluator(path -> false)).build();
     }
 
@@ -214,6 +219,29 @@ class StepCompletionTest {
         }
 
         @Test
+        @DisplayName("a waived completion restores the historical stale anchor")
+        void waivedCompletionRestoresHistoricalAnchor() {
+            var step = remoteState("default:ci-verify", 22);
+            var firstHead = head();
+            var done = assertInstanceOf(Completed.class,
+                    StepCompletion.complete(open(), step, Firing.Outcome.DONE, () -> firstHead),
+                    "a valid server head admits the done").stepRecord();
+            var reFired = StepCompletion.refire(done);
+            var opened = StepCompletion.openFiring(reFired, instant(), Firing.Cause.INPUT_CHANGED, 1, null,
+                    List.of());
+            var waived = assertInstanceOf(Completed.class,
+                    StepCompletion.complete(opened, step, Firing.Outcome.WAIVED, "W-12", () -> null),
+                    "a waived completion with its id is admitted").stepRecord();
+
+            assertAll("Waived historical anchor",
+                    () -> assertNull(opened.headAtCompletion(), "the running re-fired step has no head"),
+                    () -> assertEquals(firstHead, waived.headAtCompletion(),
+                            "the waived record restores the stale anchor"),
+                    () -> assertEquals(firstHead, waived.currentFiring().orElseThrow().headAtCompletion(),
+                            "the waived firing carries the same anchor"));
+        }
+
+        @Test
         @DisplayName("a waived completion keeps its waiver id")
         void waivedCompletionKeepsWaiver() {
             var opened = StepCompletion.openFiring(null, instant(), Firing.Cause.FIRST, 0, null, List.of());
@@ -268,15 +296,47 @@ class StepCompletionTest {
             var changed = Set.of(input);
 
             var stale = StepCompletion.shared().evaluatePosition(70, List.of(step), Map.of(step.name(), done),
-                    context(head(), changed));
+                    context(head(), recorded, changed));
             var current = StepCompletion.shared().evaluatePosition(70, List.of(step), Map.of(step.name(), done),
-                    context(recorded, Set.of()));
+                    context(recorded, recorded, Set.of()));
 
             assertAll("Stale lower-order step",
                     () -> assertFalse(stale.complete(), "the stale lower-order step blocks the entry"),
                     () -> assertTrue(stale.missingSteps().contains(step.name()),
                             "the result names the missing step"),
                     () -> assertTrue(current.complete(), "the same head satisfies the position"));
+        }
+
+        @Test
+        @DisplayName("each lower-order step is evaluated with the diff from its own anchor")
+        void perAnchorDiffsResolveSeparately() {
+            var first = FinalizeFixtures.step("default:first", 5).headDependent(InputScope.DECLARED, "x.java")
+                    .build();
+            var second = FinalizeFixtures.step("default:second", 6).headDependent(InputScope.DECLARED, "x.java")
+                    .build();
+            var firstHead = head();
+            var secondHead = head();
+            var currentHead = head();
+            var firstDone = assertInstanceOf(Completed.class,
+                    StepCompletion.complete(open(), first, Firing.Outcome.DONE, () -> firstHead),
+                    "the first step is anchored at its head").stepRecord();
+            var secondDone = assertInstanceOf(Completed.class,
+                    StepCompletion.complete(open(), second, Firing.Outcome.DONE, () -> secondHead),
+                    "the second step is anchored at its head").stepRecord();
+            var context = CurrencyContext.builder().currentHeadSha(currentHead).rebaseReplayedCommits(false)
+                    .changedRepoRelativePathsByHead(Map.of(
+                            firstHead, Set.of("x.java", "y.java"),
+                            secondHead, Set.of("y.java")))
+                    .realizedFootprint(RealizedFootprint.unresolvable())
+                    .evaluator(new VerdictCurrencyEvaluator(path -> false)).build();
+
+            var result = StepCompletion.shared().evaluatePosition(70, List.of(first, second),
+                    Map.of(first.name(), firstDone, second.name(), secondDone), context);
+
+            assertAll("Per-anchor diffs",
+                    () -> assertFalse(result.complete(), "the earlier anchored step is stale at its head"),
+                    () -> assertEquals(List.of(first.name()), result.missingSteps(),
+                            "only the stale earlier step is missing"));
         }
 
         @Test

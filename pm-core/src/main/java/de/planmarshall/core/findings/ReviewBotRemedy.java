@@ -36,7 +36,9 @@ public final class ReviewBotRemedy {
     public static final String NO_UNREVIEWED_COMMIT = "no_unreviewed_commit";
 
     private static final String TRIGGER_VERBS = "trigger_verbs";
+    private static final String TRIGGER_SEMANTICS = "trigger_semantics";
     private static final String FULL = "full";
+    private static final String AUTO_ON_PUSH = "auto_on_push";
 
     /**
      * The resolution of a no-new-commits notice for one bot.
@@ -109,6 +111,10 @@ public final class ReviewBotRemedy {
     }
 
     private static Optional<String> fullVerb(EffectiveRecord effectiveRecord) {
+        var semantics = effectiveRecord.members().get(TRIGGER_SEMANTICS);
+        if (semantics != null && semantics.text().filter(AUTO_ON_PUSH::equals).isPresent()) {
+            return Optional.empty();
+        }
         var verbs = effectiveRecord.members().get(TRIGGER_VERBS);
         if (verbs == null || !verbs.isObject()) {
             return Optional.empty();
