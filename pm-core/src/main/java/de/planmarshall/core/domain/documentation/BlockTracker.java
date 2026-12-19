@@ -46,6 +46,91 @@ final class BlockTracker {
     private record ColumnStyle(char style, int repeat) {
     }
 
+    private record CellSpec(int colspan, int rowspan, char explicitStyle) {
+    }
+
+    /** The column layout of one table, with O(1) amortized style lookup and rowspan occupancy. */
+    private static final class TableLayout {
+
+        private final List<ColumnStyle> columns;
+        private final long totalColumns;
+        private final Map<Long, Integer> occupied = new HashMap<>();
+        private final Map<Long, Integer> pendingSpans = new HashMap<>();
+        private int columnIndex;
+        private long withinColumn;
+        private long position;
+
+        private TableLayout(List<ColumnStyle> columns) {
+            this.columns = columns;
+            var total = 0L;
+            for (var column : columns) {
+                total += column.repeat();
+            }
+            this.totalColumns = Math.max(1L, total);
+        }
+
+        private boolean asciiDocCell(CellSpec spec) {
+            skipOccupied();
+            var style = spec.explicitStyle() == '\0' ? currentStyle() : spec.explicitStyle();
+            var colspan = Math.min(totalColumns, Math.max(1L, spec.colspan()));
+            if (spec.rowspan() > 1) {
+                for (long offset = 0; offset < colspan; offset++) {
+                    var slot = (position + offset) % totalColumns;
+                    pendingSpans.merge(slot, spec.rowspan() - 1, Integer::sum);
+                }
+            }
+            advance(colspan);
+            return style == 'a';
+        }
+
+        private void skipOccupied() {
+            var skipped = 0L;
+            while (occupied.getOrDefault(position, 0) > 0 && skipped < totalColumns) {
+                advance(1);
+                skipped++;
+            }
+        }
+
+        private char currentStyle() {
+            return columns.isEmpty() ? 'd' : columns.get(columnIndex).style();
+        }
+
+        private void advance(long steps) {
+            for (long step = 0; step < steps; step++) {
+                position++;
+                if (!columns.isEmpty()) {
+                    withinColumn++;
+                    if (withinColumn >= columns.get(columnIndex).repeat()) {
+                        withinColumn = 0;
+                        columnIndex = (columnIndex + 1) % columns.size();
+                    }
+                }
+                if (position >= totalColumns) {
+                    position = 0;
+                    finishRow();
+                }
+            }
+        }
+
+        private void finishRow() {
+            var iterator = occupied.entrySet().iterator();
+            while (iterator.hasNext()) {
+                var entry = iterator.next();
+                if (entry.getValue() <= 1) {
+                    iterator.remove();
+                } else {
+                    entry.setValue(entry.getValue() - 1);
+                }
+            }
+            for (var entry : pendingSpans.entrySet()) {
+                occupied.merge(entry.getKey(), entry.getValue(), Integer::sum);
+            }
+            pendingSpans.clear();
+            columnIndex = 0;
+            withinColumn = 0;
+        }
+    }
+
     private static final String REPEATED_DELIMITER_CHARACTERS = "-.+/";
     private static final String COMPOUND_DELIMITER_CHARACTERS = "=*_";
     private static final String TABLE_DELIMITER_SEPARATORS = "|,:!";
@@ -62,8 +147,7 @@ final class BlockTracker {
     private final Deque<Boolean> tableCellAsciiDoc = new ArrayDeque<>();
     private final Deque<Boolean> tableCsv = new ArrayDeque<>();
     private final Deque<Separator> tableCellSeparators = new ArrayDeque<>();
-    private final Deque<List<ColumnStyle>> tableColumns = new ArrayDeque<>();
-    private final Deque<long[]> tableCellPositions = new ArrayDeque<>();
+    private final Deque<TableLayout> tableLayouts = new ArrayDeque<>();
     private final Map<String, Separator> separators = new HashMap<>();
     private String pendingTableSeparator = "";
     private char pendingTableFormat = FORMAT_NONE;
@@ -382,8 +466,7 @@ final class BlockTracker {
             tableCellAsciiDoc.push(false);
             tableCsv.push(csv);
             tableCellSeparators.push(separators.computeIfAbsent(cellSeparator, Separator::of));
-            tableColumns.push(columns);
-            tableCellPositions.push(new long[]{0});
+            tableLayouts.push(new TableLayout(columns));
         }
     }
 
@@ -393,8 +476,7 @@ final class BlockTracker {
             tableCellAsciiDoc.pop();
             tableCsv.pop();
             tableCellSeparators.pop();
-            tableColumns.pop();
-            tableCellPositions.pop();
+            tableLayouts.pop();
         }
     }
 
@@ -406,45 +488,61 @@ final class BlockTracker {
         if (separator.value().isEmpty()) {
             return;
         }
-        var columns = tableColumns.peek();
-        var position = tableCellPositions.peek();
-        var totalColumns = totalColumns(columns);
+        var layout = tableLayouts.peek();
         var start = 0;
         var separatorIndex = separator.indexOf(stripped, start);
         while (separatorIndex >= 0) {
-            var tokenStart = separatorIndex;
-            while (tokenStart > 0 && !Character.isWhitespace(stripped.charAt(tokenStart - 1))
-                    && stripped.charAt(tokenStart - 1) != separator.value().charAt(0)) {
-                tokenStart--;
+            if (!isEscaped(stripped, separatorIndex)) {
+                var tokenStart = separatorIndex;
+                while (tokenStart > 0 && !Character.isWhitespace(stripped.charAt(tokenStart - 1))
+                        && stripped.charAt(tokenStart - 1) != separator.value().charAt(0)) {
+                    tokenStart--;
+                }
+                var spec = cellSpec(stripped.substring(tokenStart, separatorIndex));
+                tableCellAsciiDoc.pop();
+                tableCellAsciiDoc.push(layout.asciiDocCell(spec));
             }
-            var explicit = explicitCellStyle(stripped.substring(tokenStart, separatorIndex));
-            var columnStyle = columnStyle(columns, position[0]);
-            var style = explicit == '\0' ? columnStyle : explicit;
-            tableCellAsciiDoc.pop();
-            tableCellAsciiDoc.push(style == 'a');
-            position[0] = totalColumns == 0 ? 0 : (position[0] + 1) % totalColumns;
             start = separatorIndex + separator.value().length();
             separatorIndex = separator.indexOf(stripped, start);
         }
     }
 
-    private static char columnStyle(List<ColumnStyle> columns, long position) {
-        var remaining = position;
-        for (var column : columns) {
-            if (remaining < column.repeat()) {
-                return column.style();
-            }
-            remaining -= column.repeat();
+    private static boolean isEscaped(String text, int index) {
+        var backslashes = 0;
+        for (int position = index - 1; position >= 0 && text.charAt(position) == '\\'; position--) {
+            backslashes++;
         }
-        return 'd';
+        return backslashes % 2 == 1;
     }
 
-    private static long totalColumns(List<ColumnStyle> columns) {
-        var total = 0L;
-        for (var column : columns) {
-            total += column.repeat();
+    private static CellSpec cellSpec(String token) {
+        var colspan = 1;
+        var rowspan = 1;
+        var star = token.indexOf('*');
+        if (star > 0) {
+            colspan = positiveInt(token.substring(0, star), 1);
+        } else {
+            var plus = token.indexOf('+');
+            if (plus > 0) {
+                var span = token.substring(0, plus);
+                var dot = span.indexOf('.');
+                if (dot >= 0) {
+                    colspan = positiveInt(span.substring(0, dot), 1);
+                    rowspan = positiveInt(span.substring(dot + 1), 1);
+                } else {
+                    colspan = positiveInt(span, 1);
+                }
+            }
         }
-        return total;
+        return new CellSpec(colspan, rowspan, explicitCellStyle(token));
+    }
+
+    private static int positiveInt(String text, int fallback) {
+        try {
+            return Math.max(1, Math.min(1_000_000, Integer.parseInt(text.strip())));
+        } catch (NumberFormatException _) {
+            return fallback;
+        }
     }
 
     /** @return the explicit style letter of a cell specifier token, or {@code 0} when none is present */

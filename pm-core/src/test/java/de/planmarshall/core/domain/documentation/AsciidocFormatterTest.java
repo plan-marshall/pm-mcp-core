@@ -504,6 +504,59 @@ class AsciidocFormatterTest {
         }
 
         @Test
+        @DisplayName("keeps the active cell style across an escaped separator")
+        void escapedSeparatorDoesNotChangeCellStyle() {
+            var source = "|===\na|Intro\nread \\| write\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "escaped-separator.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The escaped separator",
+                    () -> assertEquals(1, blanks.size(), "The AsciiDoc cell reports its list blank line"),
+                    () -> assertTrue(result.text().contains("read \\| write\n\n* item"),
+                            "The escaped separator leaves the active style unchanged"));
+        }
+
+        @ParameterizedTest(name = "span {0}")
+        @ValueSource(strings = {"2+|wide |last", "2*|wide |last"})
+        @DisplayName("advances the column position by the cell span")
+        void cellSpanAdvancesColumnPosition(String firstRow) {
+            var source = "[cols=\"a,1,1\"]\n|===\n" + firstRow + "\n|next\nparagraph\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "cell-span.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The cell span",
+                    () -> assertEquals(1, blanks.size(), "The next row's first column is AsciiDoc"),
+                    () -> assertTrue(result.text().contains("paragraph\n\n* item"),
+                            "The blank line is inserted in the AsciiDoc column"));
+        }
+
+        @Test
+        @DisplayName("skips columns occupied by an earlier rowspan")
+        void rowspanSkipsOccupiedColumn() {
+            var source = "[cols=\"1,a\"]\n|===\n.2+|x |y\n|Cell\nparagraph\n* item\n|===\n";
+            var result = AsciidocFormatter.format(source, "rowspan.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The rowspan",
+                    () -> assertEquals(1, blanks.size(), "The cell lands in the remaining AsciiDoc column"),
+                    () -> assertTrue(result.text().contains("paragraph\n\n* item"),
+                            "The blank line is inserted in the AsciiDoc column"));
+        }
+
+        @Test
+        @DisplayName("scans many columns and cells in linear time")
+        void manyColumnsAndCellsAreLinear() {
+            var columns = "d,".repeat(50_000) + "d";
+            var source = "[cols=\"" + columns + "\"]\n|===\n" + "|x\n".repeat(50_000) + "|===\n";
+
+            var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                    () -> AsciidocFormatter.format(source, "many-columns.adoc"),
+                    "The many-column table finishes within the bound");
+
+            assertTrue(result.text().contains("|x\n"), "The table rows are kept in the formatted text");
+        }
+
+        @Test
         @DisplayName("scans a one-mebibyte line once with a hostile table separator")
         void hostileTableSeparatorIsLinear() {
             var separator = "a".repeat(5_000) + "b";
