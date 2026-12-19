@@ -396,7 +396,7 @@ class EpicWorktreeTest {
                 merge.setTreeId(a.getTree().getId());
                 merge.setParentIds(a.getId(), ObjectId.fromString(headB));
                 var ident = new PersonIdent(Generators.letterStrings(3, 12).next(),
-                        new EmailGenerator().next().toString());
+                        new EmailGenerator().next());
                 merge.setAuthor(ident);
                 merge.setCommitter(ident);
                 merge.setMessage("merge -s ours");
