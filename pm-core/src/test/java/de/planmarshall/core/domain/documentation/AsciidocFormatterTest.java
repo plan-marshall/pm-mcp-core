@@ -491,6 +491,19 @@ class AsciidocFormatterTest {
         }
 
         @Test
+        @DisplayName("expands a column style multiplier on a multi-cell row")
+        void columnStyleMultiplierExpandsColumns() {
+            var source = "[cols=\"2*a,1\"]\n|===\n|first |second\nparagraph\n* item\n|third\n|===\n";
+            var result = AsciidocFormatter.format(source, "cols-multiplier.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The repeated column style",
+                    () -> assertEquals(1, blanks.size(), "The second AsciiDoc column reports a blank line"),
+                    () -> assertTrue(result.text().contains("paragraph\n\n* item"),
+                            "The blank line is inserted in the AsciiDoc column"));
+        }
+
+        @Test
         @DisplayName("scans a one-mebibyte line once with a hostile table separator")
         void hostileTableSeparatorIsLinear() {
             var separator = "a".repeat(5_000) + "b";

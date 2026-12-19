@@ -43,6 +43,9 @@ final class BlockTracker {
     private record Delimiter(char marker, int length, Kind kind) {
     }
 
+    private record ColumnStyle(char style, int repeat) {
+    }
+
     private static final String REPEATED_DELIMITER_CHARACTERS = "-.+/";
     private static final String COMPOUND_DELIMITER_CHARACTERS = "=*_";
     private static final String TABLE_DELIMITER_SEPARATORS = "|,:!";
@@ -59,12 +62,12 @@ final class BlockTracker {
     private final Deque<Boolean> tableCellAsciiDoc = new ArrayDeque<>();
     private final Deque<Boolean> tableCsv = new ArrayDeque<>();
     private final Deque<Separator> tableCellSeparators = new ArrayDeque<>();
-    private final Deque<List<Character>> tableColumns = new ArrayDeque<>();
-    private final Deque<int[]> tableCellPositions = new ArrayDeque<>();
+    private final Deque<List<ColumnStyle>> tableColumns = new ArrayDeque<>();
+    private final Deque<long[]> tableCellPositions = new ArrayDeque<>();
     private final Map<String, Separator> separators = new HashMap<>();
     private String pendingTableSeparator = "";
     private char pendingTableFormat = FORMAT_NONE;
-    private List<Character> pendingTableColumns = List.of();
+    private List<ColumnStyle> pendingTableColumns = List.of();
 
     /** One table separator with its KMP failure table, so every line is scanned once. */
     private record Separator(String value, int[] failure) {
@@ -373,14 +376,14 @@ final class BlockTracker {
         return format == FORMAT_CSV || format == FORMAT_DSV;
     }
 
-    private void pushBlock(Delimiter delimiter, String cellSeparator, boolean csv, List<Character> columns) {
+    private void pushBlock(Delimiter delimiter, String cellSeparator, boolean csv, List<ColumnStyle> columns) {
         stack.push(delimiter);
         if (delimiter.kind() == Kind.TABLE) {
             tableCellAsciiDoc.push(false);
             tableCsv.push(csv);
             tableCellSeparators.push(separators.computeIfAbsent(cellSeparator, Separator::of));
             tableColumns.push(columns);
-            tableCellPositions.push(new int[]{0});
+            tableCellPositions.push(new long[]{0});
         }
     }
 
@@ -405,6 +408,7 @@ final class BlockTracker {
         }
         var columns = tableColumns.peek();
         var position = tableCellPositions.peek();
+        var totalColumns = totalColumns(columns);
         var start = 0;
         var separatorIndex = separator.indexOf(stripped, start);
         while (separatorIndex >= 0) {
@@ -414,14 +418,33 @@ final class BlockTracker {
                 tokenStart--;
             }
             var explicit = explicitCellStyle(stripped.substring(tokenStart, separatorIndex));
-            var columnStyle = position[0] < columns.size() ? columns.get(position[0]) : 'd';
+            var columnStyle = columnStyle(columns, position[0]);
             var style = explicit != '\0' ? explicit : columnStyle;
             tableCellAsciiDoc.pop();
             tableCellAsciiDoc.push(style == 'a');
-            position[0] = columns.isEmpty() ? 0 : (position[0] + 1) % columns.size();
+            position[0] = totalColumns == 0 ? 0 : (position[0] + 1) % totalColumns;
             start = separatorIndex + separator.value().length();
             separatorIndex = separator.indexOf(stripped, start);
         }
+    }
+
+    private static char columnStyle(List<ColumnStyle> columns, long position) {
+        var remaining = position;
+        for (var column : columns) {
+            if (remaining < column.repeat()) {
+                return column.style();
+            }
+            remaining -= column.repeat();
+        }
+        return 'd';
+    }
+
+    private static long totalColumns(List<ColumnStyle> columns) {
+        var total = 0L;
+        for (var column : columns) {
+            total += column.repeat();
+        }
+        return total;
     }
 
     /** @return the explicit style letter of a cell specifier token, or {@code 0} when none is present */
@@ -468,23 +491,34 @@ final class BlockTracker {
         return attributeValue(stripped, TABLE_SEPARATOR_ATTRIBUTE);
     }
 
-    private static List<Character> tableColumnsAttribute(String stripped) {
+    private static List<ColumnStyle> tableColumnsAttribute(String stripped) {
         var value = attributeValue(stripped, TABLE_COLS_ATTRIBUTE);
         if (value.isBlank()) {
             return List.of();
         }
-        var styles = new ArrayList<Character>();
+        var styles = new ArrayList<ColumnStyle>();
         for (var entry : value.split(",", -1)) {
             var token = entry.strip();
+            var repeat = 1;
+            var expression = token;
+            var star = token.indexOf('*');
+            if (star > 0) {
+                try {
+                    repeat = Math.max(1, Integer.parseInt(token.substring(0, star).strip()));
+                } catch (NumberFormatException _) {
+                    repeat = 1;
+                }
+                expression = token.substring(star + 1).strip();
+            }
             var style = 'd';
-            for (int index = 0; index < token.length(); index++) {
-                var character = token.charAt(index);
+            for (int index = 0; index < expression.length(); index++) {
+                var character = expression.charAt(index);
                 if (CELL_STYLE_LETTERS.indexOf(character) >= 0) {
                     style = character;
                     break;
                 }
             }
-            styles.add(style);
+            styles.add(new ColumnStyle(style, repeat));
         }
         return List.copyOf(styles);
     }
