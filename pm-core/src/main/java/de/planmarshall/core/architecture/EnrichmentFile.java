@@ -218,6 +218,8 @@ public final class EnrichmentFile {
 
     private static final String MODULE_PATH_MEMBER = "module_path";
 
+    private static final String REPOSITORY_WIDE_TEST_MODULE_MEMBER = "repository_wide_test_module";
+
     private static final String EMPTY_DETAIL = "the document is empty";
 
     private static final String OVERSIZED_DETAIL = "the document exceeds " + MAX_BYTES + " bytes";
@@ -248,6 +250,34 @@ public final class EnrichmentFile {
     public static String relativePath(String module) {
         Objects.requireNonNull(module);
         return RELATIVE_DIRECTORY + "/" + module + "/enriched.json";
+    }
+
+    /**
+     * Reads one module's repository-wide test-module override from its persisted enrichment file.
+     *
+     * @param projectRoot the confined project root
+     * @param module      the module id the enrichment file belongs to
+     * @param modulePath  the stable repository-relative path of that module
+     * @return the declared override; empty when the file is absent or refused or declares no override
+     */
+    public static Optional<Boolean> repositoryWideTestModuleOverride(Path projectRoot, String module,
+            String modulePath) {
+        return switch (read(projectRoot, module, modulePath)) {
+            case Reading.Present(_, var document) -> repositoryWideTestModuleOverride(document);
+            case Reading.Absent _, Reading.Refused _ -> Optional.empty();
+        };
+    }
+
+    /**
+     * @param document the parsed enrichment document
+     * @return the declared repository-wide test-module override; empty when the document declares none
+     */
+    public static Optional<Boolean> repositoryWideTestModuleOverride(JsonValue document) {
+        if (document instanceof JsonObject(var members)
+                && members.get(REPOSITORY_WIDE_TEST_MODULE_MEMBER) instanceof JsonBoolean(var value)) {
+            return Optional.of(value);
+        }
+        return Optional.empty();
     }
 
     /**

@@ -15,19 +15,24 @@ The architecture enrichment `.marshall/project-architecture/<module>/enriched.js
 Domain Extensions § Configuration File Kinds with the `degrade` consequence class (PM-WATCH-EXT-43): an invalid file
 leaves the module read without its enrichment and the architecture query names the refused file. The file is written by
 the enrichment skill outside the Java modules; no Java module writes it, and no reader of the file existed. The
-specification names the kind and its consequence, and the orchestrator settled the placement through handle-open on
-2026-12-16: the schema and the reader live in `pm-core` `core.architecture`, and the refusal travels in the query result
-as a typed member of the module answer rather than only as a diagnostics line.
+specification names the kind and its consequence. The handle-open of 2026-12-16 settled the placement and the refusal
+shape only: the schema and the reader live in `pm-core` `core.architecture`, and the refusal travels in the query
+result as a typed member of the module answer rather than only as a diagnostics line. The required members were
+settled separately by the operator decision of 2026-12-19 (PLAN-AR-18 deliverable 2(a)): the schema requires
+`module_path` and `responsibility` beside `format_version`, because a module without a `responsibility` is unenriched
+and a file without the stable `module_path` cannot carry the subject binding.
 
 == Decision
 
 **A closed schema file in `pm-core`.** `pm-core/src/main/resources/de/planmarshall/core/architecture/enriched.schema.json`
 is closed (`additionalProperties: false` at the document level and at every `key_packages` entry), requires
 `format_version` (the integer 1; R13), the stable `module_path` of the described module and `responsibility`, and admits
-`responsibility_reasoning`, `purpose` (the closed eight-value enumeration), `purpose_reasoning`, `reasoning` and
-`key_packages` (`{package, description, components}`). The stable subject binding keeps an old enrichment file from
-being attributed to another module when discovery reassigns an id: the reader compares `module_path` with the queried
-module's discovered path and refuses a mismatch as `subject_mismatch`.
+`responsibility_reasoning`, `purpose` (the closed eight-value enumeration), `purpose_reasoning`, `reasoning`,
+`repository_wide_test_module` (the optional boolean that overrides the repository-wide test-module suffix convention
+in either direction; ADR core-discovery/011) and `key_packages` (`{package, description, components}`). The stable
+subject binding keeps an old enrichment file from being attributed to another module when discovery reassigns an id:
+the reader compares `module_path` with the queried module's discovered path and refuses a mismatch as
+`subject_mismatch`.
 
 **A degrading reader that names the file and the rule.** `de.planmarshall.core.architecture.EnrichmentFile.read(projectRoot,
 module, modulePath)` answers a closed `Reading`: `Present(file, JsonValue)`, `Absent(file)` or
@@ -79,4 +84,6 @@ the fixture set in `EnrichmentFileTest`.
 PLAN-AR-08 of the epic `pm-mcp-core-architecture`; work package
 link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]; specification
 link:../../../../doc/specification/domain-extensions/06-configuration.adoc#config-file-kinds[Domain Extensions §
-Configuration File Kinds]; PM-WATCH-EXT-43; handle-open decisions of 2026-12-16.
+Configuration File Kinds]; PM-WATCH-EXT-43; handle-open decisions of 2026-12-16 (placement and typed member) and of
+2026-12-19 (required members, PLAN-AR-18 deliverable 2(a)); PLAN-AR-18 deliverable 1 (secure read and schema-derived
+validation) and deliverable 2(b) (the repository-wide test override).

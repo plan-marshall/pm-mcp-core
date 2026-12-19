@@ -299,6 +299,15 @@ class EnrichmentFileTest {
         }
 
         @Test
+        @DisplayName("refuses a repository-wide test override of the wrong type")
+        void refusesARepositoryWideOverrideOfWrongType(@TempDir Path root) throws Exception {
+            var module = module();
+            assertRefusal(root, module, document(module,
+                            "\"responsibility\": \"x\", \"repository_wide_test_module\": \"yes\""),
+                    EnrichmentFile.Refusal.WRONG_MEMBER_TYPE);
+        }
+
+        @Test
         @DisplayName("refuses a top level that is not an object")
         void refusesANonObjectTopLevel(@TempDir Path root) throws Exception {
             assertRefusal(root, module(), "[]", EnrichmentFile.Refusal.WRONG_MEMBER_TYPE);

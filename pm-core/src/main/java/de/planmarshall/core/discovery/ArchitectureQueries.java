@@ -224,6 +224,9 @@ public final class ArchitectureQueries {
     /** The reason stated when a query needs the tracked listing and the source marks it incomplete or unavailable. */
     public static final String FILE_LISTING_INCOMPLETE_REASON = "file_listing_incomplete";
 
+    /** The refusal code of an impact request that names no module. */
+    public static final String EMPTY_IMPACT_REQUEST = "empty_impact_request";
+
     private static final String MODULE_DISCOVERY = "module_discovery";
 
     private static final String FILE_LISTING = "file_listing";
@@ -420,8 +423,9 @@ public final class ArchitectureQueries {
      * every repository-wide test module and the {@code derive-verification} set.
      *
      * @param moduleIds the module ids to analyse
-     * @return the impact closure, the closed not-found outcome for an unknown module id, the indeterminate answer over
-     *         an empty graph of two or more modules, or the refusal of a read of an unenrolled project
+     * @return the impact closure, the refusal of an empty request, the closed not-found outcome for an unknown module
+     *         id, the indeterminate answer over an empty graph of two or more modules, or the refusal of a read of an
+     *         unenrolled project
      */
     public QueryResult<ImpactClosure> impact(List<String> moduleIds) {
         Objects.requireNonNull(moduleIds);
@@ -431,6 +435,10 @@ public final class ArchitectureQueries {
         }
         if (!enrolled()) {
             return notEnrolled();
+        }
+        if (requested.isEmpty()) {
+            return new QueryResult.Refused<>(EMPTY_IMPACT_REQUEST, "the impact request names no module",
+                    provenance(MODULES_FACT, MODULE_DISCOVERY));
         }
         var known = modulesById();
         for (var moduleId : requested) {
@@ -500,7 +508,7 @@ public final class ArchitectureQueries {
         }
         var reverseDependents = new TreeSet<>(moduleGraph.transitiveReverseDependents(seeds));
         var repositoryWide = ImpactClosure.repositoryWideTestModules(inputs.modules(),
-                inputs.fileInventorySource().tracked());
+                inputs.fileInventorySource().tracked(), inputs.projectRoot());
         var closure = new TreeSet<>(seeds);
         closure.addAll(reverseDependents);
         closure.addAll(repositoryWide);

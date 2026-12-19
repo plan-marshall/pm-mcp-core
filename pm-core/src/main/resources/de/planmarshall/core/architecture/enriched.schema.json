@@ -17,6 +17,7 @@
     },
     "purpose_reasoning": { "type": "string", "description": "Signal the purpose was derived from." },
     "reasoning": { "type": "string", "description": "Shared rationale of the enrichment." },
+    "repository_wide_test_module": { "type": "boolean", "description": "Overrides the repository-wide test-module suffix convention: true selects the module, false excludes it; absent applies the suffix convention." },
     "key_packages": {
       "type": "array",
       "items": {

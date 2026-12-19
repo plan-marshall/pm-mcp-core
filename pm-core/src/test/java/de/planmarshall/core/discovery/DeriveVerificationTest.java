@@ -19,6 +19,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -553,6 +557,49 @@ class DeriveVerificationTest {
                             "The order is domain, scope, module, verb and kind"),
                     () -> assertEquals("module-tests", commands.get(3).verb(),
                             "module-tests sorts before test-compile alphabetically"));
+        }
+
+        @Test
+        @DisplayName("the guide's command order table is in the comparator's order")
+        void guideOrderTableMatchesComparator() throws IOException {
+            var guide = Path.of("doc", "developer", "core-discovery.adoc");
+            var lines = Files.readAllLines(guide, StandardCharsets.UTF_8);
+            var rows = new ArrayList<VerificationPlan.Command>();
+            var inTable = false;
+            var seenMarker = false;
+            for (var line : lines) {
+                if (line.contains("[[derived-command-order]]")) {
+                    seenMarker = true;
+                    continue;
+                }
+                if (!seenMarker) {
+                    continue;
+                }
+                if (line.startsWith("|===")) {
+                    if (inTable) {
+                        break;
+                    }
+                    inTable = true;
+                    continue;
+                }
+                if (!inTable || !line.startsWith("|") || line.startsWith("|Domain")) {
+                    continue;
+                }
+                var cells = line.substring(1).split("\\|", -1);
+                rows.add(new VerificationPlan.Command(cells[0].strip(), VerificationPlan.Scope.valueOf(cells[1].strip()),
+                        cells[2].isBlank() ? null : cells[2].strip(), cells[3].strip(),
+                        VerificationPlan.Kind.valueOf(cells[4].strip())));
+            }
+            var sorted = new ArrayList<>(rows);
+            sorted.sort(DeriveVerification.COMMAND_ORDER);
+
+            assertAll("The guide table follows the comparator",
+                    () -> assertTrue(rows.size() >= 6, "The guide table carries the sample commands"),
+                    () -> assertTrue(rows.stream().anyMatch(row -> row.scope() == VerificationPlan.Scope.WHOLE_TREE),
+                            "The guide table shows a whole-tree command"),
+                    () -> assertTrue(rows.stream().anyMatch(row -> row.scope() == VerificationPlan.Scope.MODULE),
+                            "The guide table shows a module command"),
+                    () -> assertEquals(rows, sorted, "The guide table is sorted by the comparator"));
         }
 
         @Test

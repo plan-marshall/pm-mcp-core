@@ -17,6 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -542,6 +545,91 @@ class ArchitectureQueriesImpactDriftTest {
                             "Without tracked test file it is not closure"),
                     () -> assertFalse(withoutDependentEdge.verification().commands().contains(dependentCommand),
                             "Without dependent edge its command is absent"));
+        }
+
+        @Test
+        @DisplayName("refuses an impact request that names no module")
+        void refusesAnEmptyImpactRequest(@TempDir Path root) {
+            var id = moduleId();
+            var modules = List.of(module(id, "services/" + id, Set.of("pom.xml", "src/main/java"),
+                    "a".repeat(64)));
+            var source = FileInventorySource.of(Set.of("services/" + id + "/src/main/java/Core.java"), Set.of());
+
+            var result = queries(root, modules, List.of(ResolverExecutionResult.ran("maven", List.of())),
+                    EMPTY_SNAPSHOT, () -> true, source).impact(List.of());
+
+            var refused = assertInstanceOf(QueryResult.Refused.class, result,
+                    "An empty impact request is refused");
+            assertEquals("empty_impact_request", refused.code(),
+                    "The refusal names empty_impact_request");
+        }
+
+        @Test
+        @DisplayName("honours the repository-wide test override in both directions")
+        void honoursTheRepositoryWideTestOverride(@TempDir Path root) throws IOException {
+            var seedId = moduleId();
+            var forcedId = moduleId();
+            var excludedId = moduleId();
+            var conventionId = moduleId();
+            var seedPath = "services/" + seedId;
+            var forcedPath = "services/" + forcedId;
+            var excludedPath = "services/" + excludedId;
+            var conventionPath = "services/" + conventionId;
+            var modules = List.of(
+                    module(seedId, seedPath, Set.of("pom.xml", "src/main/java"), "a".repeat(64)),
+                    module(forcedId, forcedPath, Set.of("pom.xml", "src/main/java"), "a".repeat(64)),
+                    module(excludedId, excludedPath, Set.of("pom.xml", "src/test/java"), "a".repeat(64)),
+                    module(conventionId, conventionPath, Set.of("pom.xml", "src/test/java"), "a".repeat(64)));
+            writeEnrichment(root, forcedId, forcedPath, ",\n  \"repository_wide_test_module\": true");
+            writeEnrichment(root, excludedId, excludedPath, ",\n  \"repository_wide_test_module\": false");
+            var results = List.of(ResolverExecutionResult.ran("maven",
+                    List.of(new RawEdge(conventionId, seedId, null))));
+            var source = FileInventorySource.of(Set.of(
+                    seedPath + "/src/main/java/Seed.java",
+                    excludedPath + "/src/test/java/NamingTest.java",
+                    conventionPath + "/src/test/java/ArchTest.java"), Set.of());
+
+            var closure = answered(queries(root, modules, results,
+                    EMPTY_SNAPSHOT, () -> true, source).impact(List.of(seedId))).value();
+
+            assertAll("The enrichment override decides the repository-wide test module",
+                    () -> assertTrue(closure.repositoryWideTestModules().contains(forcedId),
+                            "The override true selects a module without a suffix test"),
+                    () -> assertFalse(closure.repositoryWideTestModules().contains(excludedId),
+                            "The override false excludes a module with a suffix test"),
+                    () -> assertTrue(closure.repositoryWideTestModules().contains(conventionId),
+                            "An absent override keeps the suffix convention"));
+        }
+
+        @Test
+        @DisplayName("selects the module carrying the test, not the module holding the standard (PM-WATCH-EXT-10)")
+        void selectsTheModuleCarryingTheTest(@TempDir Path root) {
+            var standardId = moduleId();
+            var checkerId = moduleId();
+            var standardPath = "services/" + standardId;
+            var checkerPath = "services/" + checkerId;
+            var modules = List.of(
+                    module(standardId, standardPath, Set.of("pom.xml", "src/main/java"), "a".repeat(64)),
+                    module(checkerId, checkerPath, Set.of("pom.xml", "src/test/java"), "a".repeat(64)));
+            var tracked = Set.of(
+                    standardPath + "/src/main/java/NamingStandard.java",
+                    checkerPath + "/src/test/java/NamingTest.java");
+
+            var repositoryWide = ImpactClosure.repositoryWideTestModules(modules, tracked);
+
+            assertAll("The module with the checking test is selected",
+                    () -> assertEquals(List.of(checkerId), repositoryWide,
+                            "The module carrying the test is the repository-wide module"),
+                    () -> assertFalse(repositoryWide.contains(standardId),
+                            "The module holding the standard is not selected"));
+        }
+
+        private static void writeEnrichment(Path root, String moduleId, String modulePath, String extra)
+                throws IOException {
+            var file = root.resolve(".marshall/project-architecture").resolve(moduleId).resolve("enriched.json");
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, "{\n  \"format_version\": 1,\n  \"module_path\": \"" + modulePath
+                    + "\",\n  \"responsibility\": \"does things\"" + extra + "\n}", StandardCharsets.UTF_8);
         }
 
         private static VerificationPlan.Command command(String domain, String module, String verb) {

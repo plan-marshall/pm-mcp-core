@@ -16,7 +16,8 @@ link:../adr/core-discovery/005-the-module-set-rule-and-the-digest-coverage.adoc[
 link:../adr/core-discovery/007-the-build-map-is-read-fail-closed.adoc[ADR core-discovery/007],
 link:../adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008],
 link:../adr/core-discovery/009-the-queries-answer-a-closed-result-type.adoc[ADR core-discovery/009],
-link:../adr/core-discovery/010-the-file-inventory-arrives-through-a-seam.adoc[ADR core-discovery/010]
+link:../adr/core-discovery/010-the-file-inventory-arrives-through-a-seam.adoc[ADR core-discovery/010],
+link:../adr/core-discovery/011-the-repository-wide-test-module-is-a-suffix-convention-with-an-enrichment-override.adoc[ADR core-discovery/011]
 |===
 
 == Purpose
@@ -269,6 +270,27 @@ over the union of the paths, ordered by domain, scope (whole tree before module)
 reading's refusal is returned unchanged, so an unseeded or invalid map refuses the derivation instead of returning an
 empty verification set.
 
+[[derived-command-order]]
+.The derived command order (from `DeriveVerification.COMMAND_ORDER`)
+
+[cols="2,2,1,2,1"]
+|===
+|Domain |Scope |Module |Verb |Kind
+
+|documentation |WHOLE_TREE | |asciidoc.validate |DOMAIN
+|documentation |WHOLE_TREE | |asciidoc.verify-links |DOMAIN
+|maven |WHOLE_TREE | |compile |BUILD
+|maven |MODULE |mod |compile |BUILD
+|maven |MODULE |mod |module-tests |BUILD
+|maven |MODULE |mod |test-compile |BUILD
+|===
+
+`DeriveVerificationTest.guideOrderTableMatchesComparator` reads this table and requires it to be sorted by
+`DeriveVerification.COMMAND_ORDER`, so a comparator change fails the build until the guide follows. The whole-tree-first
+scope order is a change of the returned value against the PLAN-AR-08 lane's base comparator (`MODULE` before
+`WHOLE_TREE`), decided by the orchestrator on 2026-12-19 at confidence 80 (PLAN-AR-18 deliverable 2(c); ADR
+core-discovery/008).
+
 == The Architecture Queries
 
 `ArchitectureQueries` is the read-only service behind the `pm://architecture/*` resources (Domain Extensions §
@@ -325,9 +347,13 @@ name `module_discovery`.
   module the discovery facts (`module_discovery`); a listing the source marks incomplete answers `Indeterminate` with
   `file_listing_incomplete`.
 * `impact(moduleIds)` and `impactFootprint(paths)` — the impact closure: the given modules (or the owning modules of
-  the plan footprint), their transitive reverse dependents, every repository-wide test module (a module carrying a
-  test source whose name ends with `ArchTest.java`, `ArchitectureTest.java`, `NamingTest.java`, `WholeTreeTest.java`
-  or `RepositoryTest.java`, matched in the tracked listing) and the `VerificationPlan` `derive-verification` derives.
+  the plan footprint), their transitive reverse dependents, every repository-wide test module and the `VerificationPlan`
+  `derive-verification` derives. A repository-wide test module is a module carrying a test source whose class name ends
+  with `ArchTest.java`, `ArchitectureTest.java`, `NamingTest.java`, `WholeTreeTest.java` or `RepositoryTest.java`
+  under `src/test/` or `test/` in the tracked listing, unless the module's persisted enrichment declares the boolean
+  `repository_wide_test_module` — `true` selects the module without such a test and `false` excludes a module that
+  carries one (ADR core-discovery/011). An impact request that names no module is refused with `empty_impact_request`,
+  never answered with a closure made of the repository-wide test modules.
   For `impact(moduleIds)` the verification paths are the closure modules' discovered `files()` (`module_discovery`)
   plus the tracked paths owned by the closure (`file_listing`); for `impactFootprint(paths)` they are the supplied
   footprint paths. The repository-wide tests and tracked paths read the listing (`file_listing`), the kinds, module

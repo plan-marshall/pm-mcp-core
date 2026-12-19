@@ -9,13 +9,16 @@
  */
 package de.planmarshall.core.discovery;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.architecture.EnrichmentFile;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 
 /**
@@ -23,9 +26,12 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
  * {@code impact?modules={csv}}): the given modules, their transitive reverse dependents, every repository-wide test
  * module and the {@code derive-verification} set those modules resolve.
  * <p>
- * A repository-wide test module is a module that carries at least one test source whose class name states a whole-tree
- * check: a file under a test source root whose simple name ends with {@code ArchTest.java},
- * {@code ArchitectureTest.java}, {@code NamingTest.java}, {@code WholeTreeTest.java} or {@code RepositoryTest.java}.
+ * A repository-wide test module is, by the suffix convention, a module that carries at least one test source whose
+ * class name states a whole-tree check: a file under a test source root whose simple name ends with
+ * {@code ArchTest.java}, {@code ArchitectureTest.java}, {@code NamingTest.java}, {@code WholeTreeTest.java} or
+ * {@code RepositoryTest.java}. A module's persisted enrichment may declare the boolean
+ * {@code repository_wide_test_module} to override the convention in either direction: {@code true} selects the module
+ * without such a test and {@code false} excludes a module that carries one; an absent member keeps the convention.
  * Such a module verifies the whole tree, so the closure includes it whether or not it depends on the given modules.
  *
  * @param modules                   the given modules, sorted
@@ -39,7 +45,8 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
 public record ImpactClosure(List<String> modules, List<String> reverseDependents,
 List<String> repositoryWideTestModules, List<String> closure, VerificationPlan verification) {
 
-    private static final List<String> WHOLE_TREE_TEST_SUFFIXES = List.of("ArchTest.java", "ArchitectureTest.java",
+    /** The default suffix convention of a repository-wide test source, in class-name ending order. */
+    public static final List<String> WHOLE_TREE_TEST_SUFFIXES = List.of("ArchTest.java", "ArchitectureTest.java",
             "NamingTest.java", "WholeTreeTest.java", "RepositoryTest.java");
 
     /**
@@ -129,15 +136,33 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
     /**
      * @param modules      the discovered modules
      * @param trackedPaths the tracked repository-relative paths behind the file-inventory seam
-     * @return the ids of the repository-wide test modules whose tracked paths carry a matching test source, sorted
+     * @return the ids of the repository-wide test modules under the suffix convention alone, sorted
      */
     public static List<String> repositoryWideTestModules(List<DiscoveredModuleFacts> modules,
             Set<String> trackedPaths) {
+        return repositoryWideTestModules(modules, trackedPaths, null);
+    }
+
+    /**
+     * @param modules      the discovered modules
+     * @param trackedPaths the tracked repository-relative paths behind the file-inventory seam
+     * @param projectRoot  the project root whose persisted enrichment overrides the suffix convention, or
+     *                     {@code null} to apply the convention alone
+     * @return the ids of the repository-wide test modules, sorted
+     */
+    public static List<String> repositoryWideTestModules(List<DiscoveredModuleFacts> modules,
+            Set<String> trackedPaths, @Nullable Path projectRoot) {
         Objects.requireNonNull(modules);
         Objects.requireNonNull(trackedPaths);
         var ids = new TreeSet<String>();
         for (var module : modules) {
-            if (isRepositoryWideTestModule(module, modules, trackedPaths)) {
+            var override = projectRoot == null ? Optional.<Boolean>empty()
+                    : EnrichmentFile.repositoryWideTestModuleOverride(projectRoot, module.moduleId(), module.path());
+            if (override.isPresent()) {
+                if (override.get()) {
+                    ids.add(module.moduleId());
+                }
+            } else if (isRepositoryWideTestModule(module, modules, trackedPaths)) {
                 ids.add(module.moduleId());
             }
         }

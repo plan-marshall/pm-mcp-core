@@ -1,0 +1,66 @@
+= ADR core-discovery/011: A repository-wide test module is a suffix convention with an enrichment override
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-19.
+
+== Context
+
+The impact closure includes every repository-wide test module whether or not it depends on the specified modules
+(Domain Extensions § Architecture Query Resources, `impact?modules={csv}`): a module whose tests check the whole tree,
+such as a naming or architecture test. The specification names the concept but not how a module is recognized, and the
+PLAN-AR-08 lane chose a list of class-name suffixes silently (PLAN-AR-08 landing L1-5, L3-11). A suffix convention alone
+is wrong in both directions: a project may name its whole-tree test differently, and a module may carry a matching test
+class that is not a whole-tree check. The operator decided on 2026-12-19 (PLAN-AR-18 deliverable 2(b), proposal 3) that
+the definition is both a stated suffix convention as the default and a declared field that overrides it in either
+direction.
+
+== Decision
+
+**The suffix convention.** A module is a repository-wide test module by default when the tracked listing carries a
+test source under `src/test/` or `test/` (a path containing `src/test/` or starting with `test/`) whose class name ends
+with one of `ArchTest.java`, `ArchitectureTest.java`, `NamingTest.java`, `WholeTreeTest.java` or `RepositoryTest.java`.
+The list lives in `ImpactClosure.WHOLE_TREE_TEST_SUFFIXES`. The module that carries the test is selected, never the
+module that holds the standard the test checks (the guard of PM-WATCH-EXT-10: a standard in A checked by a test in B
+selects B), and a parent or root module is not selected only because a nested module carries such a test — the longest
+module path owns the test path.
+
+**The declared override.** The persisted enrichment file of a module
+(`.marshall/project-architecture/<module>/enriched.json`, ADR core-architecture/007) may declare the optional boolean
+member `repository_wide_test_module`: `true` selects the module even without a matching suffix test, `false` excludes a
+module that carries one, and an absent member keeps the suffix convention. The field lives in the enrichment file
+because it is the one per-module persisted record whose writer is outside the Java modules; the domain descriptor and
+the derived module record have no per-module declaration place. The writer of the field is owed outside to
+`plan-marshall/plan-marshall-mcp` (R24), like the rest of the enrichment writer; the schema of the file carries the
+member and the reader validates it.
+
+== Alternatives Considered
+
+* *The suffix convention alone.* Rejected by the operator: a project whose whole-tree test is named differently could
+  not select it, and a non-whole-tree test matching a suffix could not be excluded.
+* *A field in the domain descriptor.* Rejected: a domain descriptor is per-domain, not per-module, and a new member
+  would change the `core.domain` descriptor schema without giving a per-module override.
+* *A new field in the derived module record (`DiscoveredModuleFacts`).* Rejected: the record is a derived fact written
+  by discovery, not a declared input, so an override written there would be overwritten by the next crawl.
+* *A hard-coded list in `ImpactClosure`.* Rejected: it is the silent decision this ADR replaces; a list in the code is
+  not a stated convention an operator can rely on.
+
+== Consequences
+
+`ImpactClosure.repositoryWideTestModules(modules, trackedPaths, projectRoot)` applies the override when the module's
+enrichment file is present and valid and the suffix convention otherwise; an absent or refused enrichment file leaves
+the convention in force. A module selected by the override is included in the impact closure and its verification
+paths, exactly as a suffix-selected module is. The convention and the override are stated in
+`doc/specification/domain-extensions/03-module-discovery.adoc` and the `core-discovery` developer guide.
+
+== Source
+
+PLAN-AR-18 deliverable 2(b) of the epic `pm-mcp-core-architecture`; PLAN-AR-08 landing L1-5 and L3-11; operator
+decision through handle-open of 2026-12-19; specification
+link:../../../../doc/specification/domain-extensions/03-module-discovery.adoc#_architecture_query_resources_pmarchitecture[Domain
+Extensions § Architecture Query Resources]; PM-WATCH-EXT-10; ADR core-architecture/007.
