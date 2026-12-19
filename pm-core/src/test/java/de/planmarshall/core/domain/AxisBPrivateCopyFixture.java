@@ -34,7 +34,7 @@ final class AxisBPrivateCopyFixture {
             }
             if (best == null || route.glob().length() > best.glob().length()
                     || route.glob().length() == best.glob().length()
-                            && route.glob().compareTo(best.glob()) < 0) {
+                    && route.glob().compareTo(best.glob()) < 0) {
                 best = route;
             }
         }

@@ -213,6 +213,8 @@ public final class ModuleDiscovery {
         List<String> paths;
         try {
             paths = source.ignoredPaths();
+            // An unchecked source failure becomes the unreadable diagnostic, as the seam documents.
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (IOException e) {
             diagnostics.add(new DiscoveryDiagnostic(ROOT,
                     "the ignored paths cannot be read: " + failureText(e)));
@@ -380,9 +382,9 @@ public final class ModuleDiscovery {
                 var namingReactor = descriptors.get(reactorPath);
                 if (namingReactor != null
                         && reactorOnlyTree(root, namingReactor.file().getParent(), descriptors, readable, reactor)
-                                .isEmpty()
+                        .isEmpty()
                         && isModuleDescriptor(root, namingReactor, buildSystem, reactor, descriptors, readable,
-                                visiting)) {
+                        visiting)) {
                     return Optional.empty();
                 }
             }

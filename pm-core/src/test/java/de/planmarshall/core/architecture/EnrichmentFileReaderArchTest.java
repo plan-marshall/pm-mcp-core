@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchCondition;
@@ -67,7 +68,7 @@ class EnrichmentFileReaderArchTest {
                 }
             };
 
-    private static com.tngtech.archunit.core.domain.JavaClasses mainClasses;
+    private static JavaClasses mainClasses;
 
     @BeforeAll
     static void importMainClasses() {

@@ -28,6 +28,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -398,6 +399,7 @@ public final class EnrichmentFile {
      * {@code enum} values, whether additional properties are refused, the required members and the nested property and
      * item nodes. Every rule the validator applies is read from this tree, never restated in Java.
      */
+    @Builder
     private record SchemaNode(@Nullable String type, @Nullable JsonValue constValue, Set<String> enumValues,
     boolean additionalProperties, List<String> required, Map<String, SchemaNode> properties,
     @Nullable SchemaNode items) {

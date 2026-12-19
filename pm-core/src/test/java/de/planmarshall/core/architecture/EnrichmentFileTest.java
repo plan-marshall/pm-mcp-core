@@ -259,7 +259,7 @@ class EnrichmentFileTest {
         void refusesAKeyPackagesEntryWithAnUndeclaredMember(@TempDir Path root) throws Exception {
             var module = module();
             assertRefusal(root, module, document(module, "\"responsibility\": \"x\", \"key_packages\": ["
-                            + "{\"package\": \"p\", \"description\": \"d\", \"unexpected\": true}]"),
+                    + "{\"package\": \"p\", \"description\": \"d\", \"unexpected\": true}]"),
                     EnrichmentFile.Refusal.UNDECLARED_MEMBER);
         }
 
@@ -268,7 +268,7 @@ class EnrichmentFileTest {
         void refusesAKeyPackagesEntryWithoutPackage(@TempDir Path root) throws Exception {
             var module = module();
             assertRefusal(root, module, document(module, "\"responsibility\": \"x\", \"key_packages\": ["
-                            + "{\"description\": \"d\"}]"),
+                    + "{\"description\": \"d\"}]"),
                     EnrichmentFile.Refusal.MISSING_MEMBER);
         }
 
@@ -277,7 +277,7 @@ class EnrichmentFileTest {
         void refusesAKeyPackagesEntryWithoutDescription(@TempDir Path root) throws Exception {
             var module = module();
             assertRefusal(root, module, document(module, "\"responsibility\": \"x\", \"key_packages\": ["
-                            + "{\"package\": \"p\"}]"),
+                    + "{\"package\": \"p\"}]"),
                     EnrichmentFile.Refusal.MISSING_MEMBER);
         }
 
@@ -286,7 +286,7 @@ class EnrichmentFileTest {
         void refusesANonStringKeyPackagesComponent(@TempDir Path root) throws Exception {
             var module = module();
             assertRefusal(root, module, document(module, "\"responsibility\": \"x\", \"key_packages\": ["
-                            + "{\"package\": \"p\", \"description\": \"d\", \"components\": [42]}]"),
+                    + "{\"package\": \"p\", \"description\": \"d\", \"components\": [42]}]"),
                     EnrichmentFile.Refusal.WRONG_MEMBER_TYPE);
         }
 
@@ -303,7 +303,7 @@ class EnrichmentFileTest {
         void refusesARepositoryWideOverrideOfWrongType(@TempDir Path root) throws Exception {
             var module = module();
             assertRefusal(root, module, document(module,
-                            "\"responsibility\": \"x\", \"repository_wide_test_module\": \"yes\""),
+                    "\"responsibility\": \"x\", \"repository_wide_test_module\": \"yes\""),
                     EnrichmentFile.Refusal.WRONG_MEMBER_TYPE);
         }
 

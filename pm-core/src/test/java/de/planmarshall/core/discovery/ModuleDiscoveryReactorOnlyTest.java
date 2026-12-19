@@ -67,6 +67,28 @@ class ModuleDiscoveryReactorOnlyTest {
         return source;
     }
 
+    private static IgnoredPathSource throwingSource(RuntimeException failure) {
+        IgnoredPathSource source = createMock(IgnoredPathSource.class);
+        try {
+            expect(source.ignoredPaths()).andThrow(failure);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        replay(source);
+        return source;
+    }
+
+    private static IgnoredPathSource nullSource() {
+        IgnoredPathSource source = createMock(IgnoredPathSource.class);
+        try {
+            expect(source.ignoredPaths()).andReturn(null);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        replay(source);
+        return source;
+    }
+
     private static ModuleDiscoverySnapshot discover(Path root, List<String> ignoredPaths) {
         var source = sourceOf(ignoredPaths);
         var outcome = ModuleDiscovery.discover(new WorkspaceRoots(root, Set.of()), root, source);
@@ -419,9 +441,7 @@ class ModuleDiscoveryReactorOnlyTest {
     @DisplayName("a source that throws an unchecked exception yields the unreadable diagnostic")
     void throwingSourceIsDiagnosed(@TempDir Path root) throws Exception {
         DiscoveryFixtures.file(root, "pyproject.toml", "[project]\nname = \"root\"\n");
-        IgnoredPathSource throwing = () -> {
-            throw new IllegalStateException("git status exploded");
-        };
+        var throwing = throwingSource(new IllegalStateException("git status exploded"));
 
         var outcome = ModuleDiscovery.discover(new WorkspaceRoots(root, Set.of()), root, throwing);
         var snapshot = ((DiscoveryOutcome.Discovered) outcome).snapshot();
@@ -438,7 +458,7 @@ class ModuleDiscoveryReactorOnlyTest {
     @DisplayName("a source that returns null yields the unreadable diagnostic")
     void nullSourceIsDiagnosed(@TempDir Path root) throws Exception {
         DiscoveryFixtures.file(root, "pyproject.toml", "[project]\nname = \"root\"\n");
-        IgnoredPathSource returningNull = () -> null;
+        var returningNull = nullSource();
 
         var outcome = ModuleDiscovery.discover(new WorkspaceRoots(root, Set.of()), root, returningNull);
         var snapshot = ((DiscoveryOutcome.Discovered) outcome).snapshot();
@@ -519,8 +539,8 @@ class ModuleDiscoveryReactorOnlyTest {
         var snapshot = discover(root, List.of());
 
         assertAll("The segment names match case-insensitively",
-                () -> assertFalse(hasModuleAt(snapshot, "Fixtures"), "Fixtures is no module"),
-                () -> assertFalse(hasModuleAt(snapshot, "Target"), "Target is no module"),
-                () -> assertFalse(hasModuleAt(snapshot, "Out"), "Out is no module"));
+                () -> assertFalse(hasModuleAt(snapshot, "Fixtures"), "The Fixtures directory is no module"),
+                () -> assertFalse(hasModuleAt(snapshot, "Target"), "The Target directory is no module"),
+                () -> assertFalse(hasModuleAt(snapshot, "Out"), "The Out directory is no module"));
     }
 }

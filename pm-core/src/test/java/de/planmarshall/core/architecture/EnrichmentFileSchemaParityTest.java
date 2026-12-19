@@ -160,7 +160,7 @@ class EnrichmentFileSchemaParityTest {
 
     @Test
     @DisplayName("agrees on a valid document and on every schema-derived refusal")
-    void agreesOnDerivedDocuments(@TempDir Path root) throws IOException {
+    void agreesOnDerivedDocuments(@TempDir Path root) throws Exception {
         var module = module();
         var valid = validDocument(module);
 
@@ -203,7 +203,7 @@ class EnrichmentFileSchemaParityTest {
 
     @Test
     @DisplayName("agrees on every schema-derived key_packages refusal")
-    void agreesOnKeyPackagesRefusals(@TempDir Path root) throws IOException {
+    void agreesOnKeyPackagesRefusals(@TempDir Path root) throws Exception {
         var module = module();
         var valid = validDocument(module);
         @SuppressWarnings("unchecked")
@@ -252,7 +252,7 @@ class EnrichmentFileSchemaParityTest {
 
     @Test
     @DisplayName("the valid schema-derived document is accepted by both")
-    void validDocumentIsAccepted(@TempDir Path root) throws IOException {
+    void validDocumentIsAccepted(@TempDir Path root) throws Exception {
         var module = module();
         var document = json(validDocument(module));
 

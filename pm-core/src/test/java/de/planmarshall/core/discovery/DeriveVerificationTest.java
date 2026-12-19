@@ -19,7 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -621,7 +620,7 @@ class DeriveVerificationTest {
 
         @Test
         @DisplayName("the guide's command order table is in the comparator's order")
-        void guideOrderTableMatchesComparator() throws IOException {
+        void guideOrderTableMatchesComparator() throws Exception {
             var guide = Path.of("doc", "developer", "core-discovery.adoc");
             var lines = Files.readAllLines(guide, StandardCharsets.UTF_8);
             var rows = new ArrayList<VerificationPlan.Command>();
@@ -666,7 +665,7 @@ class DeriveVerificationTest {
         @DisplayName("orders the derived plan's commands from a HashSet input deterministically")
         void ordersTheDerivedPlan() {
             var plan = derive(List.of("doc/guide.adoc", "services/" + APP + "/pom.xml",
-                    "services/" + APP + "/src/main/java/X.java", "services/" + APP + "/src/test/java/XTest.java"),
+                            "services/" + APP + "/src/main/java/X.java", "services/" + APP + "/src/test/java/XTest.java"),
                     Set.of(MAVEN, DOCUMENTATION));
 
             var expected = List.of(

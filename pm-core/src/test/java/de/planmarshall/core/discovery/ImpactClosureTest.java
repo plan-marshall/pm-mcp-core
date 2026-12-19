@@ -79,7 +79,7 @@ class ImpactClosureTest {
 
         var repositoryWide = assertTimeoutPreemptively(Duration.ofSeconds(3),
                 () -> ImpactClosure.repositoryWideTestModules(List.copyOf(modules), Set.copyOf(tracked)),
-                "The repository-wide selection must be linear in modules and paths");
+                "Selection must be linear in modules and paths");
 
         assertEquals(List.of("m" + (moduleCount - 1)), repositoryWide,
                 "The module carrying the suffix test is the sentinel");

@@ -645,7 +645,7 @@ class ArchitectureQueriesImpactDriftTest {
 
         @Test
         @DisplayName("honours the repository-wide test override in both directions")
-        void honoursTheRepositoryWideTestOverride(@TempDir Path root) throws IOException {
+        void honoursTheRepositoryWideTestOverride(@TempDir Path root) throws Exception {
             var seedId = moduleId();
             var forcedId = moduleId();
             var excludedId = moduleId();

@@ -21,8 +21,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -55,7 +58,7 @@ class StepCompletionTest {
     }
 
     private static String path() {
-        return Generators.letterStrings(4, 12).next().toLowerCase(java.util.Locale.ROOT);
+        return Generators.letterStrings(4, 12).next().toLowerCase(Locale.ROOT);
     }
 
     private static CurrencyContext context(String currentHead, Set<String> changed) {
@@ -410,8 +413,8 @@ class StepCompletionTest {
                     "a valid server head admits the recorded done").stepRecord();
             var reFired = StepCompletion.refire(done);
             var failed = assertInstanceOf(Completed.class, StepCompletion.complete(
-                    StepCompletion.openFiring(reFired, instant(), Firing.Cause.INPUT_CHANGED, 1, null, List.of()),
-                    step, Firing.Outcome.FAILED, () -> null),
+                            StepCompletion.openFiring(reFired, instant(), Firing.Cause.INPUT_CHANGED, 1, null, List.of()),
+                            step, Firing.Outcome.FAILED, () -> null),
                     "a failed completion of a re-fired step is admitted").stepRecord();
             var failedPosition = StepCompletion.shared().evaluatePosition(70, List.of(step),
                     Map.of(step.name(), failed), context(recorded, Set.of()));

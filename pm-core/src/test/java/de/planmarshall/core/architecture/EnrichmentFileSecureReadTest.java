@@ -32,9 +32,9 @@ import java.util.Map;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -67,7 +67,7 @@ class EnrichmentFileSecureReadTest {
 
     @Test
     @DisplayName("a symlink to a file inside the root reads like the same file unlinked")
-    void readsASymlinkInsideTheRoot(@TempDir Path root) throws IOException {
+    void readsASymlinkInsideTheRoot(@TempDir Path root) throws Exception {
         var realModule = module();
         var linkedModule = module();
         var controlModule = module();
@@ -96,7 +96,7 @@ class EnrichmentFileSecureReadTest {
 
     @Test
     @DisplayName("a symlink to a file outside the root is refused outside_project_root")
-    void refusesASymlinkOutsideTheRoot(@TempDir Path root, @TempDir Path outside) throws IOException {
+    void refusesASymlinkOutsideTheRoot(@TempDir Path root, @TempDir Path outside) throws Exception {
         var module = module();
         var target = outside.resolve("enriched.json");
         Files.writeString(target, document(module), StandardCharsets.UTF_8);
@@ -115,7 +115,7 @@ class EnrichmentFileSecureReadTest {
     @Test
     @DisplayName("a symlinked .marshall directory outside the root is refused outside_project_root")
     void refusesASymlinkedMarshallDirectoryOutsideTheRoot(@TempDir Path root, @TempDir Path outside)
-            throws IOException {
+            throws Exception {
         var module = module();
         var target = outside.resolve(EnrichmentFile.RELATIVE_DIRECTORY).resolve(module).resolve("enriched.json");
         Files.createDirectories(target.getParent());
@@ -133,7 +133,7 @@ class EnrichmentFileSecureReadTest {
     @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("an unreadable document is refused unreadable_document")
-    void refusesAnUnreadableDocument(@TempDir Path root) throws IOException {
+    void refusesAnUnreadableDocument(@TempDir Path root) throws Exception {
         Assumptions.assumeFalse("root".equals(System.getProperty("user.name")),
                 "root reads a mode-000 file");
         var module = module();
@@ -154,7 +154,7 @@ class EnrichmentFileSecureReadTest {
 
     @Test
     @DisplayName("a filesystem without a SecureDirectoryStream refuses unreadable_document")
-    void refusesWithoutASecureDirectoryStream(@TempDir Path temp) throws IOException {
+    void refusesWithoutASecureDirectoryStream(@TempDir Path temp) throws Exception {
         var module = module();
         var zip = temp.resolve("project.zip");
         try (var fileSystem = FileSystems.newFileSystem(URI.create("jar:" + zip.toUri()), Map.of("create", "true"))) {
