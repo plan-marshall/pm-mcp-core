@@ -75,10 +75,10 @@ class CallGraphExpansionTest {
 
         assertAll(
                 () -> assertEquals(Set.of(FINALIZE_REAL_KEY), graph.successors(PLAN_CALL_KEY),
-                        "the call state enters the finalize entry state of the same name"),
+                        "the call state enters the finalize entry of the same name"),
                 () -> assertEquals(Set.of("phase-6-finalize/finalize.archive-plan"),
                         graph.successors(FINALIZE_REAL_KEY),
-                        "the real state keeps its transition into finalize.archive-plan"),
+                        "the real state keeps its transition into archive-plan"),
                 () -> assertTrue(graph.predecessors(FINALIZE_REAL_KEY).contains(PLAN_CALL_KEY),
                         "the callee entry is reached from the call state"),
                 () -> assertTrue(graph.predecessors("phase-6-finalize/finalize.archive-plan")
