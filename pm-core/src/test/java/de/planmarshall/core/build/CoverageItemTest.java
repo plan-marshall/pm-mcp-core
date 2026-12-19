@@ -35,7 +35,7 @@ class CoverageItemTest {
     void freezesTheMissedMethods() {
         List<String> missedMethods = new ArrayList<>(List.of("run"));
         CoverageItem item = CoverageItem.builder()
-                .name(Generators.nonEmptyStrings().next())
+                .name(Generators.nonBlankStrings().next())
                 .line(50)
                 .missedMethods(missedMethods)
                 .build();
@@ -49,7 +49,7 @@ class CoverageItemTest {
     @DisplayName("keeps an absent file and branch absent")
     void keepsAnAbsentFileAndBranch() {
         CoverageItem item = CoverageItem.builder()
-                .name(Generators.nonEmptyStrings().next())
+                .name(Generators.nonBlankStrings().next())
                 .line(Generators.integers(0, 100).next().doubleValue())
                 .missedMethods(List.of())
                 .build();
