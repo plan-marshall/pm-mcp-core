@@ -85,7 +85,7 @@ class EnrichmentFileSecureReadTest {
                         "The unlinked control file is read"),
                 () -> assertEquals(((EnrichmentFile.Reading.Present) controlReading).enrichment(),
                         ((EnrichmentFile.Reading.Present) linkedReading).enrichment(),
-                        "The linked file yields the same enrichment as the unlinked control"));
+                        "The linked file yields the same enrichment"));
     }
 
     @Test
