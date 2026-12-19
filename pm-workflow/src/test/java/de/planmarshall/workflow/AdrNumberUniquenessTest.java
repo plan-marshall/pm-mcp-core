@@ -11,13 +11,14 @@ package de.planmarshall.workflow;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -29,7 +30,7 @@ class AdrNumberUniquenessTest {
 
     @Test
     @DisplayName("no ADR directory of pm-workflow holds two files with one number")
-    void noDuplicateAdrNumbers() throws IOException {
+    void noDuplicateAdrNumbers() throws Exception {
         var adrRoot = Path.of("doc", "adr");
         var directories = new ArrayList<Path>();
         try (var paths = Files.walk(adrRoot)) {

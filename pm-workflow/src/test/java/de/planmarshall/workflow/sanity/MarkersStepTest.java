@@ -33,6 +33,7 @@ import de.planmarshall.workflow.sanity.SanityRun.FileAdditions;
 import de.planmarshall.workflow.sanity.SanityRun.GitInput;
 import de.planmarshall.workflow.sanity.SanityRun.Input;
 import de.planmarshall.workflow.sanity.SanityRun.LedgerInput;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The {@code markers} step (Phase Workflows § Sanity Check, Steps, {@code markers}): every marker literal of the
@@ -191,7 +192,7 @@ class MarkersStepTest {
     @DisplayName("a dotted skip call raises one item and no overlapping test.skip item")
     void dottedSkipCallRaisesOneItem(String call) {
         var path = "src/"
-                + de.planmarshall.workflow.testing.generators.WorkflowGenerators.identifiers(3, 10).next() + ".java";
+                + WorkflowGenerators.identifiers(3, 10).next() + ".java";
         var result = new MarkersStep().run(input(path, "    " + call, SanityTeamFiles.Markers.empty()));
 
         assertAll("A dotted skip call gives one item",
