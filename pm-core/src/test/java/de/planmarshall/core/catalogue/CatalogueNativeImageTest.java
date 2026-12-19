@@ -86,6 +86,31 @@ class CatalogueNativeImageTest {
         return missing;
     }
 
+    @Test
+    @DisplayName("the server-template catalogue resource is named in the resource configuration")
+    void serverTemplateCatalogueIsRegistered() throws Exception {
+        var included = includes();
+
+        assertTrue(included.stream().anyMatch(pattern -> Pattern.compile(pattern)
+                        .matcher("catalogues/server-templates.json").matches()),
+                "server-templates.json is named in the resource config");
+    }
+
+    @Test
+    @DisplayName("every resource include names an existing shipped catalogue or schema resource")
+    void everyIncludeNamesAShippedResource() throws Exception {
+        var resources = new ArrayList<String>();
+        try (var entries = Files.list(Path.of(CATALOGUES))) {
+            entries.filter(path -> path.toString().endsWith(".json")).sorted()
+                    .forEach(path -> resources.add("catalogues/" + path.getFileName()));
+        }
+        resources.addAll(SCHEMAS);
+        var stale = includes().stream().filter(pattern -> resources.stream()
+                .noneMatch(Pattern.compile(pattern).asMatchPredicate())).toList();
+
+        assertTrue(stale.isEmpty(), "Every include matches a shipped catalogue or schema");
+    }
+
     private static List<String> includes() throws IOException {
         var config = SchemaResource.object(SchemaResource.parse(
                 Files.readString(Path.of(RESOURCE_CONFIG), StandardCharsets.UTF_8)));

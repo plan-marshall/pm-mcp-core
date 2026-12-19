@@ -65,8 +65,8 @@ class CatalogueLoaderTest {
         return CatalogueDescriptor.builder().catalogue("demo").keyMember(KEY_MEMBER)
                 .teamSettableMembers(Set.of()).sealedMembers(sealed).mergeMode(mode)
                 .levels(Set.of(CatalogueLevel.RELEASE, CatalogueLevel.MACHINE, CatalogueLevel.PROJECT))
-                .implementationMember(IMPLEMENTATION).implementations(Set.of("one-impl", "two-impl"))
-                .validator(CatalogueLoaderTest::validate).build();
+                .refuseDuplicateKeys(true).implementationMember(IMPLEMENTATION)
+                .implementations(Set.of("one-impl", "two-impl")).validator(CatalogueLoaderTest::validate).build();
     }
 
     private static CatalogueDescriptor patch() {
@@ -373,6 +373,53 @@ class CatalogueLoaderTest {
                 () -> assertEquals(CatalogueLevel.MACHINE, catalogue.records().getFirst().memberLevels().get("count"),
                         "the member level is published"),
                 () -> assertFalse(catalogue.refused().isEmpty(), "the refused entries are published"));
+    }
+
+    @Test
+    @DisplayName("a key repeated within one level is refused and the level's first entry stays in force")
+    void duplicateKeyWithinALevelIsRefused(@TempDir Path base) throws Exception {
+        var key = Generators.letterStrings(3, 8).next();
+        writeLevel(base, null, "demo",
+                json("{\"bot_kind\":\"%s\",\"implementation\":\"one-impl\",\"name\":\"first\",\"count\":1}"
+                        .formatted(key)),
+                json("{\"bot_kind\":\"%s\",\"implementation\":\"one-impl\",\"name\":\"second\",\"count\":2}"
+                        .formatted(key)));
+
+        var catalogue = CatalogueLoader.load(request(base, null, patch(), List.of(), Set.of()));
+
+        assertAll("The duplicate key at one level is refused",
+                () -> assertEquals("first",
+                        catalogue.record(key).orElseThrow().members().get("name").text().orElseThrow(),
+                        "the first entry of the level stays in force"),
+                () -> assertEquals(1, catalogue.refused().size(), "one finding is reported for the duplicate"),
+                () -> assertEquals(Code.CATALOGUE_RECORD_INVALID, catalogue.refused().getFirst().code(),
+                        "the duplicate is catalogue_record_invalid"),
+                () -> assertTrue(catalogue.refused().getFirst().pointer() != null
+                        && catalogue.refused().getFirst().pointer().endsWith("/bot_kind"),
+                        "the duplicate pointer names the key member"));
+    }
+
+    @Test
+    @DisplayName("a valid entry after an invalid entry of one key is refused as a duplicate")
+    void validEntryAfterInvalidEntryOfTheSameKeyIsRefused(@TempDir Path base) throws Exception {
+        var key = Generators.letterStrings(3, 8).next();
+        writeLevel(base, null, "demo",
+                json("{\"bot_kind\":\"%s\",\"implementation\":\"one-impl\",\"name\":\"first\",\"count\":\"bad\"}"
+                        .formatted(key)),
+                json("{\"bot_kind\":\"%s\",\"implementation\":\"one-impl\",\"name\":\"second\",\"count\":2}"
+                        .formatted(key)));
+
+        var catalogue = CatalogueLoader.load(request(base, null, patch(),
+                List.of(releaseRecord(key, "release-name", 1)), Set.of()));
+
+        assertAll("The later valid entry is refused as a duplicate",
+                () -> assertEquals("release-name",
+                        catalogue.record(key).orElseThrow().members().get("name").text().orElseThrow(),
+                        "the release record stays in force"),
+                () -> assertTrue(catalogue.refused().stream().anyMatch(finding ->
+                                finding.pointer() != null && finding.pointer().endsWith("/records/1/bot_kind")),
+                        "the duplicate pointer names the second key"),
+                () -> assertEquals(2, catalogue.refused().size(), "the invalid entry and the duplicate are reported"));
     }
 
     @Nested

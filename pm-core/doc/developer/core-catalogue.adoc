@@ -47,6 +47,14 @@ members, the level of every member and the levels that changed it, and the refus
 
 |link:{src}/CatalogueRequest.java[`CatalogueRequest`], link:{src}/CatalogueAudit.java[`CatalogueAudit`]
 |The inputs of one load and the sink of the `security` audit record of a tampered file.
+
+|link:{src}/ServerTemplate.java[`ServerTemplate`], link:{src}/ServerTemplateCatalogue.java[`ServerTemplateCatalogue`]
+|The local MCP server template record, its descriptor (release and machine levels only, every member sealed), its
+closed schema `server-template-v1.schema.json`, its validator and its shipped `catalogues/server-templates.json`.
+
+|link:{src}/TemplateRef.java[`TemplateRef`], link:{src}/TemplateVerdict.java[`TemplateVerdict`]
+|The kit item reference `template_id@version` and its verdict (`current`, `update_available`, `template_unknown`,
+`catalogue_unreadable`) against the effective catalogue.
 |===
 
 == Levels, Merge and Provenance
@@ -78,6 +86,19 @@ members, the level of every member and the levels that changed it, and the refus
 * *Review bots* (`core.findings`): `classpath:/catalogues/review-bots.json` of `pm-core`, keyed by `bot_kind`, on the
   implementation `pr-comment-bot`; the reader is `ReviewBotCatalogue`, and an unregistered token fails loud with
   `UnregisteredKindException` (`unregistered_kind`).
+* *Local MCP server templates*: `classpath:/catalogues/server-templates.json` of `pm-core`, keyed by `template_id` at
+  the release and machine levels only, every member operator-only and sealed; the reader is `ServerTemplateCatalogue`.
+  The shipped release holds no record because the specification names none. Its descriptor declares
+  `refuseDuplicateKeys`, so a duplicate `template_id` inside one level's `records[]` is refused
+  `catalogue_record_invalid` at the pointer of the key member, and only the first entry of that key is considered (the
+  lower-level record stays in force when that entry fails validation); the loader tracks the keys encountered per level,
+  independently of whether the first entry validated. Its `egress_hosts`
+  entries are the `host:port` destinations the server is intended to reach; the pool-process egress proxy that enforces
+  them remains owed to PLAN-KIT-02 (watch `PM-WATCH-JOB-52`). The kit item reference `template_id@version` parses through
+  `TemplateRef`, and `TemplateVerdict.evaluate` compares the effective record's version and record pin with the item's
+  recorded pin. When the effective catalogue holds no record for the id and the loader refused an entry, so the absence
+  cannot be trusted, the result is the separate `catalogue_unreadable` verdict, never `template_unknown`; a present
+  effective record is judged against its own version and pin (ADR 004).
 * *Providers* (`runtime.config`): `classpath:/catalogues/providers.json` of `pm-runtime`, keyed by `provider_id`, with
   the closed compiled set `git`, `github`, `gitlab`, `forgejo`, `sonar`; the reader is `ProviderCatalogue`.
 * *Harness profiles*: the shipped profiles are found through `META-INF/pm-api/profiles.index` and never by listing a
@@ -99,3 +120,4 @@ in `plan-marshall-mcp` against the deployed `SNAPSHOT` is the verification owed 
 * link:../adr/core-catalogue/001-the-catalogue-mechanism-is-one-package.adoc[ADR core-catalogue/001]
 * link:../adr/core-catalogue/002-the-sealed-catalogue-file-reuses-the-enrolment-sidecar.adoc[ADR core-catalogue/002]
 * link:../adr/core-catalogue/003-the-effective-catalogue-digest-enters-config-hash.adoc[ADR core-catalogue/003]
+* link:../adr/core-catalogue/004-the-server-templates-live-in-pm-core.adoc[ADR core-catalogue/004]

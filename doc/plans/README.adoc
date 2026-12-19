@@ -28,6 +28,13 @@ and the labels check over the shipped descriptors; owed outside to `plan-marshal
 |`done`
 |nothing
 |Milestone 6
+|`server-template-catalogue`
+|The local MCP server template records: the closed schema `server-template-v1`, the validator with its refusing
+fixtures, the shipped `server-templates.json` and the kit item reference `TemplateRef` with `TemplateVerdict`; owed
+outside to `plan-marshall-mcp`
+|`done`
+|nothing
+|Milestone 6
 |`z3-deferred-code-removal`
 |The code of the deferred mechanisms removed (capability specs and EARS, interfaces and key links, the protocol `system_one` and the judgment vote, the qualification and decision members beyond the baseline, the navigation figures; link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-36[L-36] to link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-41[L-41]), and stale class documentation corrected
 |`done`

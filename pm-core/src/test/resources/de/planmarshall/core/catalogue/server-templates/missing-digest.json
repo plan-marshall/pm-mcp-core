@@ -1,0 +1,20 @@
+{
+  "format_version": 1,
+  "revision": 1,
+  "records": [
+    {
+      "template_id": "sample-server",
+      "version": "2.0.0",
+      "package": {
+        "kind": "package",
+        "name": "sample-mcp-server",
+        "version": "2.0.0"
+      },
+      "argv": ["--stdio"],
+      "env": ["PATH"],
+      "egress_hosts": ["api.example.com:443"],
+      "state": "per_worker",
+      "tools_by_role_class": {}
+    }
+  ]
+}
