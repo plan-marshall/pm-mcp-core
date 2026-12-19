@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -168,9 +167,7 @@ class UpstreamServerInstanceTest {
         assertAll("The state member",
                 () -> assertEquals(UpstreamServerInstance.State.RUNNING, before, "the instance runs while alive"),
                 () -> assertEquals(UpstreamServerInstance.State.ENDED, instance.state(),
-                        "the instance is ended after its owner ended"),
-                () -> assertNotSame(instance.state(), UpstreamServerInstance.State.STARTING,
-                        "the live handle is past the starting state"));
+                        "the instance is ended after its owner ended"));
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
                 RuntimeLogMessages.INFO.UPSTREAM_SERVER_ENDED.resolveIdentifierString());
     }
