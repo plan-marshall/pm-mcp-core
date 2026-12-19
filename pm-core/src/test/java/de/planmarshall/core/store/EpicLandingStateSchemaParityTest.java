@@ -172,7 +172,37 @@ class EpicLandingStateSchemaParityTest {
                 () -> assertBothRefuse(document.replace("\"branch\":\"pm-mcp/epics\"", "\"branch\":\"\"")),
                 () -> assertBothRefuse(document.replace("\"cause\":\"timed_out\"",
                         "\"cause\":\"" + "x".repeat(EpicLandingState.CAUSE_MAX_LENGTH + 1) + "\"")),
+                () -> assertBothRefuse(document.replace("\"updated_at\":\"" + AT + "\"",
+                        "\"updated_at\":\"2026-12-18T13:00:00+01:00\"")),
+                () -> assertBothRefuse(document.replace("\"updated_at\":\"" + AT + "\"",
+                        "\"updated_at\":\"2026-12-18T12:00:00.000Z\"")),
                 () -> assertBothRefuse(document.replace("\"format_version\":1", "\"format_version\":2")));
+    }
+
+    @Test
+    @DisplayName("canonical fractional instants validate and round-trip, while offsets and redundant fractions refuse")
+    void canonicalInstantFractions() {
+        var millis = Instant.parse("2026-12-18T12:00:00.123Z");
+        var nanos = Instant.parse("2026-12-18T12:00:00.123456789Z");
+        var validator = validator();
+
+        assertAll("the canonical instants",
+                () -> assertEquals(millis, EpicLandingStateCodec.read(FILE,
+                        EpicLandingStateCodec.write(stateAt(millis))).updatedAt(),
+                        "the millisecond instant round-trips"),
+                () -> assertEquals(nanos, EpicLandingStateCodec.read(FILE,
+                        EpicLandingStateCodec.write(stateAt(nanos))).updatedAt(),
+                        "the nanosecond instant round-trips"),
+                () -> assertEquals(List.of(), SchemaValidation.validate(validator,
+                        new String(EpicLandingStateCodec.write(stateAt(millis)), UTF_8)),
+                        "the millisecond instant validates"),
+                () -> assertEquals(List.of(), SchemaValidation.validate(validator,
+                        new String(EpicLandingStateCodec.write(stateAt(nanos)), UTF_8)),
+                        "the nanosecond instant validates"));
+    }
+
+    private static EpicLandingState stateAt(Instant at) {
+        return new EpicLandingState(EpicLandingState.FORMAT_VERSION, HEAD, Outcome.LANDED, null, null, false, at);
     }
 
     @Test

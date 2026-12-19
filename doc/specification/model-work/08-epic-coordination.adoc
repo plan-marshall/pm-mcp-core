@@ -375,11 +375,13 @@ The pull-request landing holds the repository-wide epics-worktree lock, stages a
 (`.marshall/epics/**`, and `.marshall/archived-epics/**` while the epic archives), is gated by the required CI checks
 only (no plan pre-merge barrier and no review bot), reuses the open pull request of the branch, composes its title and
 body from the landing snapshot, and lands through the dispatch bound to the snapshot's head: `ci.merge`, or
-`ci.enqueue` when the pull request requires the merge queue. A pull-request landing is stamped `landed` only from the
+`ci.enqueue` when the pull request requires the merge queue; the assembly's dispatch adapter runs the bounded enqueue
+retry when `ci.merge` answers `queue_required`. A pull-request landing is stamped `landed` only from the
 provider's observed pull request (`merged`, with the merge commit on the base branch), never from a merge command's
 return value or exit code; a failure (`ejected`, `closed`, `timed_out`, `cancelled`) leaves worktree and branch as they
-were, holds the landing as `landing_failed`, lands the same head again only on `retry`, and resumes on the next ledger
-commit or advance of the default branch. A merged landing is followed by the epic branch resync of the new default
+were, holds the landing as `landing_failed`, and lands the same epic-branch head again only on `retry`; the next ledger
+commit (a new head) or an advance of the default branch wakes the workflow to re-evaluate, while the same epic-branch
+head remains blocked until a new head or the operator's `retry`. A merged landing is followed by the epic branch resync of the new default
 branch as a merge commit inside the worktree, keeping the worktree and the post-snapshot ledger writes; a reset, a
 rebase and a recreation are refused. The server never moves the primary checkout: when the primary checkout has the
 default branch checked out and is behind the merged landing, the fact `primary_checkout_behind` names `git pull` for

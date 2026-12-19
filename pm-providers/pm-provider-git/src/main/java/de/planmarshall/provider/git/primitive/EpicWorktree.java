@@ -24,6 +24,7 @@ import de.planmarshall.core.spi.EpicWorktreeUnpushedPort;
 import de.planmarshall.core.store.LedgerPaths;
 import de.planmarshall.core.store.ProjectResolution;
 import de.planmarshall.provider.git.GitOperations;
+import de.planmarshall.provider.git.GitOperations.DiffInput;
 import de.planmarshall.provider.git.GitOperations.LogRangeInput;
 import de.planmarshall.provider.git.GitOperations.StatusInput;
 import de.planmarshall.provider.git.GitOperations.WorktreeAddInput;
@@ -197,7 +198,9 @@ public final class EpicWorktree {
 
     /**
      * The adapter of the unpushed read over the git contract: the path-limited log of the commits reachable from
-     * {@code HEAD} and not from {@code refs/remotes/origin/<default branch>}, restricted to {@code .marshall/epics/**}.
+     * {@code HEAD} and not from {@code refs/remotes/origin/<default branch>}, supplemented by the path-limited diff of
+     * {@code HEAD} against that remote default-branch ref so a local merge whose history simplification drops its path
+     * still reports the divergent ledger path; both restricted to {@code .marshall/epics/**}.
      *
      * @param git           the git contract
      * @param defaultBranch the project's default branch
@@ -207,10 +210,11 @@ public final class EpicWorktree {
         Objects.requireNonNull(git, "git");
         Objects.requireNonNull(defaultBranch, "defaultBranch");
         return primaryCheckout -> {
+            var base = REFS_REMOTES_ORIGIN + defaultBranch;
             var result = git.logRange(LogRangeInput.builder()
                     .root(primaryCheckout)
                     .head(HEAD)
-                    .base(REFS_REMOTES_ORIGIN + defaultBranch)
+                    .base(base)
                     .prefixes(EPIC_PATH_PREFIXES)
                     .maxCount(Integer.MAX_VALUE)
                     .build());
@@ -220,6 +224,18 @@ public final class EpicWorktree {
             var paths = new TreeSet<String>();
             for (var commit : result.value()) {
                 paths.addAll(commit.changedPaths());
+            }
+            var diff = git.diff(DiffInput.builder()
+                    .root(primaryCheckout)
+                    .oldRevision(base)
+                    .newRevision(HEAD)
+                    .paths(List.of(LedgerPaths.ACTIVE_DIRECTORY))
+                    .build());
+            if (!diff.isOk()) {
+                throw new IllegalStateException("The ledger divergence cannot be read: " + diff.outcome());
+            }
+            for (var changed : diff.value()) {
+                paths.add(changed.path());
             }
             paths.removeIf(path -> !path.startsWith(EPICS_PREFIX));
             return Collections.unmodifiableSortedSet(paths);

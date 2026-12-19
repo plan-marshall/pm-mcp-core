@@ -34,6 +34,9 @@ import java.util.List;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.lib.CommitBuilder;
+import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.lib.RefUpdate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -367,6 +370,46 @@ class EpicWorktreeTest {
             var found = EpicWorktree.unpushedPort(git, defaultBranch).unpushedPaths(repo);
 
             assertEquals(paths(ledger), found, "the adapter reports the unpushed path");
+        }
+
+        @Test
+        @DisplayName("the unpushed adapter finds ledger divergence retained by a merge whose path log is empty")
+        void unpushedAdapterFindsMergeDivergence() throws Exception {
+            var ledger = EPICS + names.next() + "/epic.json";
+            write(repo, ledger, Generators.letterStrings(1, 40).next());
+            commit(repo, List.of(ledger));
+            var headA = git.open(repo).value().head();
+            try (var jgit = Git.open(repo.toFile())) {
+                jgit.checkout().setName("upstream-base").setCreateBranch(true).setStartPoint(headA).call();
+            }
+            write(repo, ledger, Generators.letterStrings(1, 40).next());
+            commit(repo, List.of(ledger));
+            var headB = git.open(repo).value().head();
+            assertTrue(markOrigin(defaultBranch, headB), "the origin base moves to the child commit");
+            try (var jgit = Git.open(repo.toFile())) {
+                jgit.checkout().setName(defaultBranch).call();
+                var repository = jgit.getRepository();
+                var a = repository.parseCommit(ObjectId.fromString(headA));
+                var inserter = repository.newObjectInserter();
+                var merge = new CommitBuilder();
+                merge.setTreeId(a.getTree().getId());
+                merge.setParentIds(a.getId(), ObjectId.fromString(headB));
+                var ident = new PersonIdent(Generators.letterStrings(3, 12).next(),
+                        new EmailGenerator().next().toString());
+                merge.setAuthor(ident);
+                merge.setCommitter(ident);
+                merge.setMessage("merge -s ours");
+                var mergeId = inserter.insert(merge);
+                inserter.flush();
+                var update = repository.updateRef("refs/heads/" + defaultBranch);
+                update.setNewObjectId(mergeId);
+                update.setForceUpdate(true);
+                assertTrue(update.update() == RefUpdate.Result.FORCED, "the local branch points at the merge");
+            }
+
+            var found = EpicWorktree.unpushedPort(git, defaultBranch).unpushedPaths(repo);
+
+            assertTrue(found.contains(ledger), "the merge divergence names the ledger path");
         }
     }
 }

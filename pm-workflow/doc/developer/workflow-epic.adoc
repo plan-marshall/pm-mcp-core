@@ -357,7 +357,8 @@ workflow-epic/015].
 [#_the_landing_outcome_the_resync_and_the_primary_checkout_fact]
 == The landing outcome, the resync and the primary checkout fact
 
-`LandingOutcome` (in link:workflow-land.adoc[`workflow.land`]) stamps a landing `landed` only from the provider's
+`LandingOutcome` (in link:workflow-land.adoc[`workflow.land`]) defines the landing stamping rule (its production
+wiring to the epic landing job and `PLAN-CL-82` is owed to the assembly): it stamps a landing `landed` only from the provider's
 observed pull-request state (`merged`, with the merge commit on the base branch), never from a merge command's return
 value or exit code: `merged` maps to the exit `succeeded`, `ejected`, `closed` and `timed_out` to `failed`, and an
 open observation has no exit yet. The landing-state record `EpicLandingState`, its strict codec and its store live in

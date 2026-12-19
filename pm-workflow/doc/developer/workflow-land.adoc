@@ -2,8 +2,9 @@
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-15[PM-WF-15]_
 :nofooter:
 
-Package `de.planmarshall.workflow.land` holds the landing outcome shared by the epic landing and the short landings of
-`PLAN-CL-82`, so both are stamped by one rule.
+Package `de.planmarshall.workflow.land` holds the landing outcome intended as the shared stamping rule for the epic
+landing job and the short landings of `PLAN-CL-82`. The production wiring to those consumers is owed to the assembly
+(`plan-marshall-mcp`); this repository currently has no production caller of `LandingOutcome.stamp`.
 
 == The landing outcome
 
