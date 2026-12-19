@@ -80,7 +80,7 @@ class CatchAuditAdrTest {
         assertAll("the restored audit sites",
                 () -> assertTrue(adr.contains("SubprocessJobRunner.java:1809 auditSurvivors` | NECESSARY by contract text"),
                         "the survivor audit row is NECESSARY by contract text"),
-                () -> assertTrue(adr.contains("SubprocessJobRunner.java:2298 reportChange` | NECESSARY by contract text"),
+                () -> assertTrue(adr.contains("SubprocessJobRunner.java:2299 reportChange` | NECESSARY by contract text"),
                         "the change report row is NECESSARY by contract text"),
                 () -> assertFalse(adr.contains("narrowed to `UncheckedIOException"), "no audit site stays narrowed"));
     }
