@@ -1,0 +1,47 @@
+= ADR 015: Unit Names Are Confined and Refused Before Any Write
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+Placing and removing a unit at the machine or project level takes a name from the caller and writes or deletes a file
+below `<PM_MCP_BASE>/workflows/`, `<PM_MCP_BASE>/recipes/`, `.marshall/config/` or `.marshall/recipes/`. A name with a
+separator, `..` or an absolute path, a symbolic link whose target leaves the target directory or the workspace, or a
+well-formed name that is not designable must be refused before anything is touched. The canonical `state_id` grammar of
+the identifier registry and the recipe key grammar differ.
+
+== Decision
+
+`UnitNames` in `workflow.unit` accepts only the canonical grammar of its kind — `state_id` for a workflow unit (max 64
+characters, dot-separated segments `[a-z][a-z0-9_-]{0,31}`, as `UnitNames.STATE_ID`) and `RecipeDescriptor`'s
+recipe-key grammar for a recipe — and only a designable name (`DesignableUnits.isDesignable` for a workflow unit,
+`DesignableUnits.recipeVerdict` for a recipe key against the built-in and domain keys). It confines the target directory
+and file with `PathConfinement` to `<PM_MCP_BASE>` or the project root after normalisation and link resolution, and
+checks that the canonical file lies below the canonical target directory. A malformed or escaping name is refused
+`unit_name_invalid`; a well-formed non-designable name `unit_not_designable`; an I/O failure of an accepted placement or
+removal `unit_store_io_failed`. Outcomes are values (`Accepted`, `Refused`); a refusal is returned before any directory
+is created, file written or file removed. `place` and `remove` write/delete only the confined path.
+
+== Alternatives Considered
+
+1. *Validate the name and join strings.* Rejected: a symlinked `.marshall`, `config` or `recipes` directory leaves the
+   checkout without the file name looking wrong.
+2. *Throw on refusal.* Rejected: every refusal in the workflow API is a value with a code the route can return.
+
+== Consequences
+
+The placing and removing routes of the assembly map the two refusal codes to their API errors and never need their own
+name checks. `UnitNamesTest` covers malformed names, over-long names, built-in recipe keys, non-designable workflow
+names, symlinked directories and files leaving the roots, and the designable control at both levels.
+
+== Source
+
+* Plan `PLAN-CL-63`, Deliverable 4.
+* Workflow DSL § Designing a Process, items 4 and 5; Identifier Registry, `state_id`; PM-SEC-6.
