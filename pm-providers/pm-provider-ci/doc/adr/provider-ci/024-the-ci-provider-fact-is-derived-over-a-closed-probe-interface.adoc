@@ -58,11 +58,12 @@ answers are undetermined (fail closed, never decided by order), that each probe 
     `X-Forgejo-Version`/`X-Gitea-Version` header or the `/api/swagger` `url` (message alone is not a signature, ADR
     `provider-forgejo/002`).
 * *The trust assumption of a probe.* A probe sends one unauthenticated `https` request to the host and port the caller
-  names — any DNS-shaped name or IP literal, any port from 1 to 65535, the port ignored by the host-table lookup — and
-  the answer is reduced to `Detected`, `NotThisProvider` or `Undetermined`; no response body leaves the probe. Private
-  addresses and ports are allowed, because self-hosted forges live there. The caller (the assembly) must take the host
-  only from the operator's own configuration, never from a remote of an untrusted clone. The assembly-side check is an
-  open note for its intake (`plan-marshall-mcp`).
+  names — any DNS-shaped name or IPv4 literal, any port from 1 to 65535, the port ignored by the host-table lookup —
+  and the shared base may follow a same-origin redirect hop of that request, never a cross-origin redirect. The answer
+  is reduced to `Detected`, `NotThisProvider` or `Undetermined`; no response body leaves the probe. Private addresses
+  and ports are allowed, because self-hosted forges live there. The caller (the assembly) must take the host only
+  from the operator's own configuration, never from a remote of an untrusted clone. The assembly-side check is an open
+  note for its intake (`plan-marshall-mcp`).
 * The derivation reads no project override and takes no credential; wiring the effective catalogue and registering the
   kind and the derivation's call are the assembly's (owed outside, `plan-marshall-mcp`).
 * `ForgeUrl.BUILT_IN_HOSTS` stays the shipped table's default and the test fixtures' source; it is not retired.

@@ -145,11 +145,12 @@ anything is sent (ADR 016), not from a row: GitLab's endpoint carries no method.
 
 == Consequences
 
-* Every refusal status a client answers has a row except GitLab's `422` and GitLab's merge-train enqueue `409`, which
-  take the follow-up read with no row unless the moved-head fast path matches (Forgejo's `409` has a conflict row and
-  also takes the follow-up head read when no text classifies it). A new status is a change of the table and of the
-  client together, caught by the table-walk test. A reworded message at a covered status is not caught: it falls to
-  `unknown` (or to the `409` follow-up read) until the row is corrected.
+* Every refusal status a client answers has a row except the moved-head outcomes without a row — GitHub's REST merge
+  `409` and GitLab's merge `409` — and the follow-up-read-only statuses: GitLab's `422` and GitLab's merge-train
+  enqueue `409`, which take the follow-up read with no row unless the moved-head fast path matches. Forgejo's `409`
+  has a conflict row and also takes the follow-up head read when no text classifies it. A new status is a change of
+  the table and of the client together, caught by the table-walk test. A reworded message at a covered status is not
+  caught: it falls to `unknown` (or to the `409` follow-up read) until the row is corrected.
 * The rows whose text no recorded response shows are assumptions: every GitHub row — `is failing`, `required status
   check`, `is expected`, `review required`, `approving review`, `draft`, `merge queue` and `not allowed` at `405`, and
   `not allowed` at `422` —, GitLab's `405` disabled merge train, its `405` `not allowed to merge`, its `406` `cannot be

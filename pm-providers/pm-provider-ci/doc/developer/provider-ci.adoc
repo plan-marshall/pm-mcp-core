@@ -448,12 +448,13 @@ unauthenticated, HTTPS only, never follows a cross-origin redirect, and needs a 
 `WWW-Authenticate` naming GitLab, the presence of an `X-Gitlab-Meta` header (a stock GitLab's `401`; its value is not
 parsed and no front-proxy header is a signature) or its version document, Forgejo's version header or `/api/swagger`
 `url`. Forgejo's version document is matched by shape alone (a JSON object whose `version` is a version string, no
-forge name checked), so a marker-free Gitea document is detected. A probe sends one unauthenticated `https` request to
-the host and port the caller names (any DNS-shaped name or IP literal, any port 1 to 65535, the port ignored by the
-host-table lookup); the answer is reduced to `Detected`, `NotThisProvider` or `Undetermined` and no response body
-leaves the probe; private addresses and ports are allowed because self-hosted forges live there, and the caller (the
-assembly) must take the host only from the operator's own configuration, never from a remote of an untrusted clone
-(module ADR 024). The assembly registers the kind and calls the derivation (owed outside this repository).
+forge name checked), so a marker-free Gitea document is detected. A probe sends one unauthenticated `https` request
+to the host and port the caller names (any DNS-shaped name or IPv4 literal, any port 1 to 65535, the port ignored by
+the host-table lookup); the shared base may follow a same-origin redirect hop of that request, and never a cross-origin
+redirect. The answer is reduced to `Detected`, `NotThisProvider` or `Undetermined` and no response body leaves the
+probe; private addresses and ports are allowed because self-hosted forges live there, and the caller (the assembly)
+must take the host only from the operator's own configuration, never from a remote of an untrusted clone (module ADR
+024). The assembly registers the kind and calls the derivation (owed outside this repository).
 
 *A rate limit is its own outcome.* A read the forge refuses for its rate limit is `RATE_LIMITED` with the reset
 instant of the forge's answer, and the read is not retried by itself: the consumer decides whether to wait.
@@ -711,10 +712,12 @@ request itself); `merge_commit_sha` is optional. Forgejo has no merge queue: `ci
 
 A refusal is classified by a status-and-text table per forge plus one follow-up read on an ambiguous refusal (module ADR
 `provider-ci/017`). The table is data (`MergeRefusal.rows()`) and a test walks it: a refusal status a client answers
-without a row fails the walk — except GitLab's follow-up-only `422` and merge-train `409` (Forgejo's `409` has a conflict
-row) — and so does a row whose status no client answers. A forge message reworded at a covered status is not caught by
-the walk; it falls to `unknown` (or to a `409` follow-up read) until its row is corrected. The order of a forge's rows
-is part of the table, because the first matching row wins.
+without a row fails the walk — except the moved-head outcomes without a row (GitHub's REST merge `409` and GitLab's
+merge `409`) and the follow-up-read-only statuses (GitLab's `422` and merge-train enqueue `409`; Forgejo's `409` has a
+conflict row and also takes the follow-up head read when no text classifies it) — and so does a row whose status no
+client answers. A forge message reworded at a covered status is not caught by the walk; it falls to `unknown` (or to a
+`409` follow-up read) until its row is corrected. The order of a forge's rows is part of the table, because the first
+matching row wins.
 
 [cols="1,1,2,1",options="header"]
 |===
