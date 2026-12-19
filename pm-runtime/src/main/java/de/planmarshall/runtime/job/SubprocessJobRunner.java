@@ -1690,21 +1690,20 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      *
      * @return whether the wait for the process was interrupted
      */
-    private boolean terminateAndSettle(RunningJob job, Launched launched, Instant spawnedAt, long observedLength) {
+    boolean terminateAndSettle(RunningJob job, Launched launched, Instant spawnedAt, long observedLength) {
         var cancelBeforeGroup = terminateByHandle(job.latest.jobId(), launched);
         var exit = waitFor(launched.process());
         var endedAt = clock.instant();
-        try {
+        // the end of the process is observed: the cancel door closes here and the cause it returns is the one read;
+        // the settlement runs in close(), so an error of the audit stays primary and a settlement fault is suppressed
+        try (CloseAction settlement = () -> settleEnded(job, Ended.builder()
+                .spawnedAt(spawnedAt)
+                .endedAt(endedAt)
+                .exitValue(exit.value())
+                .termination(job.closeCancelDoor().orElse(null))
+                .cancelBeforeGroup(cancelBeforeGroup)
+                .build(), observedLength)) {
             auditSurvivors(job, job.sweepTree());
-        } finally {
-            // the end of the process is observed: the cancel door closes here and the cause it returns is the one read
-            settleEnded(job, Ended.builder()
-                    .spawnedAt(spawnedAt)
-                    .endedAt(endedAt)
-                    .exitValue(exit.value())
-                    .termination(job.closeCancelDoor().orElse(null))
-                    .cancelBeforeGroup(cancelBeforeGroup)
-                    .build(), observedLength);
         }
         return exit.interrupted();
     }
@@ -1737,9 +1736,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException | Error e) {
             // The failure can be a PID the protocol refuses, a failed signal call (ProcessGroupSignals), or an error of
-            // the primitive; this last-resort catch is recorded in ADR 035 class (c). The descendant audit below is
-            // not this catch's pair: its catch is narrowed to UncheckedIOException because AuditSink.append declares
-            // that failure only (ADR 035, PLAN-CL-52).
+            // the primitive; this last-resort catch is recorded in ADR 035 class (c). The descendant audit's catch is
+            // its own site in ADR 035 class (c), NECESSARY by contract text (LockManager.openTransaction).
             LOGGER.warn(e, WARN.JOB_TERMINATION_FAILED, jobId, e.getMessage());
         } finally {
             if (!reached) {
@@ -1786,11 +1784,15 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /**
      * Writes the security audit record {@value #JOB_DESCENDANT_SURVIVED} of every descendant that outlived the sweep of
-     * a job's process tree, with its PID and executable. A record the sink refuses with the {@link UncheckedIOException}
-     * of its contract, or the anchored log refuses with {@link StoreRefusal} while repairing its intent, is logged and
-     * does not stop the settlement; any other runtime fault of a sink outside those refuses propagates (ADR 035 class
-     * (c), narrowed).
+     * a job's process tree, with its PID and executable. A runtime fault of the sink is logged with {@code
+     * PM_RUNTIME-137} and does not stop the settlement or the survivors after it; the error of a sink is not contained
+     * and propagates to the settlement that follows (ADR 035 class (c), NECESSARY by contract text: the production
+     * {@link de.planmarshall.core.store.AuditLogSink} opens a {@link LockManager} transaction whose contract allows any
+     * runtime exception).
      */
+    // java:S112 does not apply: the audit sink is the caller's and a runtime fault of it must not stop the survivors or
+    // the settlement (ADR 035 class (c)); LockManager.openTransaction states "any runtime exception".
+    @SuppressWarnings("java:S112") // last-resort handler recorded in ADR 035 class (c); Job Runtime § Process Termination & Cancellation Protocol is context only
     void auditSurvivors(RunningJob job, List<ProcessTreeTracker.Survivor> survivors) {
         for (var survivor : survivors) {
             var details = new HashMap<String, Object>();
@@ -1803,8 +1805,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 audit.append(AuditEvent.builder().event(JOB_DESCENDANT_SURVIVED)
                         .category(AuditEvent.CATEGORY_SECURITY).outcome(AuditEvent.OUTCOME_FAILED).details(details)
                         .build());
-            } catch (UncheckedIOException | StoreRefusal e) {
-                // UncheckedIOException is the sink contract; the anchored log's repair may refuse with StoreRefusal
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
+            } catch (RuntimeException e) {
                 LOGGER.warn(e, WARN.JOB_DESCENDANT_AUDIT_FAILED, job.latest.jobId(), e.getMessage());
             }
         }
@@ -1823,6 +1825,17 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (interrupted) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    /**
+     * An action that runs at the end of a try-with-resources block and declares no checked exception. A failure of the
+     * body stays the primary one and a failure of the close is attached to it as suppressed.
+     */
+    @FunctionalInterface
+    private interface CloseAction extends AutoCloseable {
+
+        @Override
+        void close();
     }
 
     /** The launch report and how much of the log was read for it. */
@@ -1918,17 +1931,18 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             var exit = waitFor(process);
             interrupted |= exit.interrupted();
             var endedAt = clock.instant();
-            try {
+            ended = true;
+            @Nullable Termination endedCause = cause;
+            TerminationProtocol.@Nullable Report endedReport = report;
+            // the settlement runs in close(), so an error of the audit stays primary and a settlement fault is suppressed
+            try (CloseAction settlement = () -> settleEnded(job, Ended.builder()
+                    .spawnedAt(spawnedAt)
+                    .endedAt(endedAt)
+                    .exitValue(exit.value())
+                    .termination(endedCause)
+                    .cancelBeforeGroup(endedReport != null && endedReport.cancelBeforeGroup())
+                    .build(), observedLength)) {
                 auditSurvivors(job, job.sweepTree());
-            } finally {
-                ended = true;
-                settleEnded(job, Ended.builder()
-                        .spawnedAt(spawnedAt)
-                        .endedAt(endedAt)
-                        .exitValue(exit.value())
-                        .termination(cause)
-                        .cancelBeforeGroup(report != null && report.cancelBeforeGroup())
-                        .build(), observedLength);
             }
         } finally {
             try {
@@ -2256,10 +2270,11 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /**
      * Reports a difference of a project's git metadata: the security audit record, the WARN, the sink and the
-     * {@code git_metadata_changed} breach on every plan of the project. A refusal of the audit sink ({@link
-     * UncheckedIOException} or the anchored log's {@link StoreRefusal}), a failure of the change sink or a failure of
-     * the raise is logged and never stops the settlement or the refusal; an undeclared runtime fault of the audit sink
-     * propagates (ADR 035).
+     * {@code git_metadata_changed} breach on every plan of the project. A runtime fault of any part — the audit
+     * record, the sink or the raise — is logged and never stops the settlement or the refusal; an error of the audit
+     * sink, the change sink or the raise propagates (ADR 035 class (c); the audit catch is NECESSARY by contract text:
+     * the production {@link de.planmarshall.core.store.AuditLogSink} opens a {@link LockManager} transaction whose
+     * contract allows any runtime exception).
      *
      * @param projectRoot the project whose metadata differed
      * @param point       where the comparison found it
@@ -2279,8 +2294,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         try {
             audit.append(AuditEvent.builder().event(GIT_METADATA_CHANGED).category(AuditEvent.CATEGORY_SECURITY)
                     .outcome(AuditEvent.OUTCOME_FAILED).details(details).build());
-        } catch (UncheckedIOException | StoreRefusal e) {
-            // UncheckedIOException is the sink contract; the anchored log's repair may refuse with StoreRefusal
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException e) {
             LOGGER.warn(e, WARN.GIT_METADATA_CHANGE_NOT_REPORTED, projectRoot, e.getMessage());
         }
         LOGGER.warn(WARN.GIT_METADATA_CHANGED, projectRoot, point.wireName(), parts.size());

@@ -762,8 +762,10 @@ anchors nothing and serves the tests of the chain alone. The implementation of t
 scope (`scope_type` with a type of the audit log, and `scope_id`) carries that scope; every other one is a
 machine-level record without a scope id. The details are kept as given, `transaction_id` included. Each record is
 appended in a transaction of its own that acquires the audit lock; two sinks of one runtime serialize on its
-in-process lock. An append that fails throws `UncheckedIOException`, as the `AuditSink` contract states, and the
-producer of a store mutation keeps its intent.
+in-process lock. An append that fails with `UncheckedIOException` throws it, as the `AuditSink` contract states, and the
+producer of a store mutation keeps its intent; a runtime fault of the lock transaction (`LockManager.openTransaction`
+allows any runtime exception) propagates as that runtime exception, and a caller that must not lose its record or its
+report (the runner's `git_metadata_changed` and survivor audit sites) logs it and continues.
 
 === One Transaction Id per Record
 
