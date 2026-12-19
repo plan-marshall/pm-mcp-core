@@ -49,8 +49,9 @@ directories are walked, so a descriptor there can be reported as a diagnostic.
 Ignored paths are read once per crawl through `IgnoredPathSource` (the existing seam of `core.build`, whose
 implementation in the assembly is the git contract's `git.status` with ignored paths). The public two-argument
 `discover` overload is removed: every crawl reads through the source. The source lists **repository-relative** paths
-(the seam's Javadoc and `IgnoredPathSource.ignoredPaths() throws IOException`, which is a compile-level change for the
-assembly's adapter, R24); the crawl rebases them to a nested project root and drops a path outside that root, so a
+(the seam's Javadoc and `IgnoredPathSource.ignoredPaths() throws IOException`); the production factories `of` and
+`unreadable` are removed, a compile-level change for the assembly's adapter (R24). The crawl rebases them to a nested
+project root and drops a path outside that root, so a
 repository-relative `sub/.opencode/` ignores `.opencode/` under a project root `sub`, while a root-level `build/` does
 not skip `sub/build`. The crawl does not descend into an ignored path: an ignored `.opencode/package.json` is no
 descriptor. A tracked path a `.gitignore` matches and an untracked path git does not ignore are still crawled, because
@@ -317,17 +318,24 @@ closed code of the refusal: `project_not_enrolled` for any read of a project tha
 `build_map_unseeded` or `build_map_invalid` when `impact`/`impactFootprint` reach a build-map reading that
 `derive-verification` refuses. A read of a project that is not enrolled answers `Refused` and never an empty payload.
 The capability vocabularies (`derivable`/`not_derivable` and `available`/`unavailable`) are never mixed in one answer.
-The provenance vocabulary is one rule: a fact read from the tracked listing of the `FileInventorySource` seam names its
-fact and has the source `file_listing` (the incomplete-listing answer carries `fact=file_listing, source=file_listing`
-and the reason `file_listing_incomplete: the tracked file listing is incomplete or unavailable`); a fact read from the
-discovery facts names `module_discovery`, a persisted enrichment override names `enrichment_files`, and the build-map
-routes name `build_map`. The listing-sourced queries are
+The provenance vocabulary is one rule with two stated exceptions: a fact read from the tracked listing of the
+`FileInventorySource` seam names its fact and has the source `file_listing`; a fact read from the discovery facts names
+`module_discovery`, a persisted enrichment override names `enrichment_files`, and the build-map routes name `build_map`.
+The two exceptions are that the incomplete-listing answer carries `fact=file_listing, source=file_listing` and a reason
+that fuses the closed id with prose (`file_listing_incomplete: the tracked file listing is incomplete or unavailable`)
+instead of the id alone, and that `whichModule` under a refused build map carries the refusal's free-text diagnostic in
+the `source` slot of its `build_map_refusal` provenance row (the refusal object itself remains on `buildMapRefusal`).
+The listing-sourced queries are
 `files`, `fileNeighbours`, `impact` and `impactFootprint`; `fileNeighbours` and `impactFootprint` answer the whole
 `Indeterminate` on an incomplete listing because their paired-file answer and their repository-wide test modules and
 verification paths are listing-sourced, so a partial answer could not certify them. The outcome codes of
 `QueryResult.NotFound` and `QueryResult.Unattributed` are closed (`module_not_found` and `path_unattributed`): a
 constructor refuses any other string. The repository-wide test selection of `ImpactClosure` uses the one
-`OwningModule` lookup, path claims included, so an ownership rule is stated once.
+`OwningModule` lookup, path claims included, so an ownership rule is stated once: the four-argument
+`repositoryWideTestModules(modules, trackedPaths, projectRoot, owningModule)` takes the caller's `OwningModule`
+(`ArchitectureQueries` passes its own), while the two- and three-argument `repositoryWideTestModules` overloads and
+`isRepositoryWideTestModule` rebuild an `OwningModule` from the module roots with an empty attribution table and answer
+without path claims.
 
 * `overview()` — the project-wide module inventory (id, path, build systems), the active domains (always-on or
   applicable to a discovered module), the resolver status reports and the enrichment completion status. A resolver that

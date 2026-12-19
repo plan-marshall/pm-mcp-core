@@ -28,8 +28,12 @@ with one of `ArchTest.java`, `ArchitectureTest.java`, `NamingTest.java`, `WholeT
 The list lives in `ImpactClosure.WHOLE_TREE_TEST_SUFFIXES`. The owning-module rule of the specification
 (`OwningModule`, the module roots and the surviving path claims, longest prefix with a module root winning a tie)
 selects the module that carries the test, never the module that holds the standard the test checks (the guard of
-PM-WATCH-EXT-10: a standard in A checked by a test in B selects B); a path claim can therefore move a whole-tree test to
-the claimed module, and a parent or root module is not selected only because a nested module carries such a test.
+PM-WATCH-EXT-10: a standard in A checked by a test in B selects B). The four-argument
+`repositoryWideTestModules(modules, trackedPaths, projectRoot, owningModule)` takes the caller's `OwningModule`, so a
+path claim can move a whole-tree test to the claimed module; the two- and three-argument `repositoryWideTestModules`
+overloads and `isRepositoryWideTestModule` rebuild an `OwningModule` from the module roots with an empty attribution
+table and answer without path claims. A parent or root module is not selected only because a nested module carries such
+a test.
 
 **The declared override.** The persisted enrichment file of a module
 (`.marshall/project-architecture/<module>/enriched.json`, ADR core-architecture/007) may declare the optional boolean
@@ -55,9 +59,9 @@ readers of the shared files.
 
 == Consequences
 
-`ImpactClosure.repositoryWideTestModules(modules, trackedPaths, projectRoot)` applies the override when the module's
-enrichment file is present and valid and the suffix convention otherwise; an absent or refused enrichment file leaves
-the convention in force. A module selected by the override is included in the impact closure and its verification
+`ImpactClosure.repositoryWideTestModules(modules, trackedPaths, projectRoot, owningModule)` applies the override when
+the module's enrichment file is present and valid and the suffix convention otherwise; an absent or refused enrichment
+file leaves the convention in force. A module selected by the override is included in the impact closure and its verification
 paths, exactly as a suffix-selected module is; `impactFootprint` derives commands from the supplied footprint paths
 alone, while `impact` derives them from the closure modules' discovered files and the tracked paths owned by the
 closure. The convention and the override are stated in
