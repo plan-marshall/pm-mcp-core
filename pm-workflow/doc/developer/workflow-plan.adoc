@@ -759,6 +759,29 @@ tokens and step firings) and passes it to the next read; the class keeps no stor
 `ProcessEventsTest` proves the ordered history events with their node ids, the single activity change including the
 pausing to paused step, the coalesced token burst and the closed-name refusal.
 
+== The Plan's Timeline
+
+`PlanTimeline` merges the plan's sources into one ordered list, paged by a stable cursor (Runtime &amp; Interaction
+Model § The Plan's Timeline). It derives on read, keeps no store and never reads the audit log. Each `Entry` carries
+its stable sequence, instant, kind, `node_id` where it has one and the correlation ids (`transaction_id`, `job_id`,
+`queue_task_id`, `generation_id`) where the source carries them:
+
+* the entries of `PlanHistoryLine` (`history.entered`, `history.left`, `history.called`, `history.returned`,
+  `history.instance`), with the duration from a state's entry to its left line;
+* the step firings read through the plan-declared `StepFirings` port (`step.firing`), which the assembly wires from
+  PLAN-CL-54's step records;
+* the `JobRecord`s (`job`) with outcome, elapsed time and `budget_seconds`;
+* the attempts of the plan's `QueueTaskRecord`s (`queue_attempt`) with end, elapsed time and re-offer count;
+* the `WaitRow`s (`wait`) with their reason and duration;
+* the opened and closed intervals read through the `pm-core` `core.spi` `HoldIntervals` port (`hold.opened`,
+  `hold.closed`, `condition.opened`, `condition.closed`), which the assembly wires from the records of PLAN-CL-17 and
+  PLAN-CL-19.
+
+`PlanTimeline.page(cursor, limit)` returns the entries after the cursor and whether the page reaches the end. The
+`HoldIntervals` and `StepFirings` ports are declared and tested with EasyMock doubles; their production wiring is owed
+to the assembly (`plan-marshall-mcp`) and is listed as not built here. `PlanTimelineTest` proves the merged order,
+each source's fields, stable and complete pages, the same list after a reload and that no file is written.
+
 * Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-1[PM-WF-1], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-25[PM-WF-25], link:../../../../plan-marshall-documentation/doc/requirements/15-extensions-and-recipes.adoc#PM-EXT-7[PM-EXT-7], link:../../../../plan-marshall-documentation/doc/requirements/16-model-work.adoc#PM-WORK-1[PM-WORK-1], link:../../../../plan-marshall-documentation/doc/requirements/03-skills.adoc#PM-SKILL-5[PM-SKILL-5]
 * Specification: link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#plan-instance[Workflow DSL § Plan Instance], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#_versions_composition_events[§ Versions & Composition Events], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#composition-rules[§ Composition Rules], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#plan-axes[§ Plan Behaviour Axes], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#_display[§ Display]; link:../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#static-verification-rules[Workflow DSL § Static AST Verification Rules]; link:../../../doc/specification/model-work/01-roles-and-configuration.adoc#role-sets[Model Work § Role Sets & Precedence], link:../../../doc/specification/model-work/10-decision-quorum.adoc#model-identity[§ Model Identity]; link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#plan-instance[Store Schemas § Plan Instance]; link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#composition-rules[Store Schemas § Composition Rules]; link:../../../doc/specification/identifiers/02-registry-stores-to-web.adoc#id-prune-reason[Identifier Registry § Prune reason]
 * Decisions: `pm-workflow/doc/adr/workflow-plan/` ADRs 001 to 036; ADR 007 is superseded by
