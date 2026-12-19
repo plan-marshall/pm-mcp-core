@@ -223,7 +223,11 @@ the merge request's `detailed_merge_status` and `state`.
 *The enqueue.* `POST .../merge_trains/merge_requests/{iid}` with the expected `sha`. The accepted call is never the
 answer on its own: the adapter reads the target branch's active cars (`GET .../merge_trains/{branch}?scope=active`, the
 same read as `ci.queue-membership`) and answers `ENQUEUED` only when a car names the merge request; an empty or failed
-read is `ENQUEUED_INDETERMINATE`, and a moved head reads no membership.
+read is `ENQUEUED_INDETERMINATE`, and a moved head reads no membership. A `409` of the merge-train add is never
+`head_moved` by status alone: a moved-head marker text or a table row decides first, and an unclassified `409` takes
+one follow-up read of the merge request whose head against the expected head decides `head_moved` (another head) or
+`unknown` (an unchanged head or a failed read). The merge call keeps its documented `409` reading (`head_moved` with
+no follow-up read).
 
 *The membership.* The target branch's active cars, page-capped at 50; a merge request outside a complete list is a
 confirmed absence, a cut list `complete=false`. A `404` of the train read is an **incomplete** membership
@@ -346,8 +350,9 @@ it:
 `GitLabHostProbe` implements the shared `HostProbe` of `pm-provider-ci`: the built-in `gitlab.com` answers from the
 host table without a request; another host is asked at `GET https://<host>/api/v4/version` unauthenticated, HTTPS only,
 without following a cross-origin redirect. A `200` or `401` counts only on the GitLab version document (a JSON object
-carrying non-blank `version` and `revision` strings) or, on a `401`, a `WWW-Authenticate` header naming GitLab; a bare
-`200` or `401` is `NotThisProvider`.
+carrying non-blank `version` and `revision` strings) or, on a `401`, a `WWW-Authenticate` header naming GitLab or the
+presence of the `X-Gitlab-Meta` header a stock GitLab sends on API errors (the header's presence alone; its value is
+not parsed and no front-proxy header is a signature); a bare `200` or `401` is `NotThisProvider`.
 
 `ci.pr-close` reads the merge-request notes newest-first (`GET .../notes?sort=desc&order_by=created_at&per_page=100`,
 bounded by the page cap) so the marker comment is found on the newest page on a retry; a cut newest-first read that

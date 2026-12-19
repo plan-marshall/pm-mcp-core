@@ -961,7 +961,8 @@ modules carry it: the merge `ci.merge`, the enqueue `ci.enqueue` and the queue m
 bound to the expected head SHA, the closed `MergeOutcome` whose `accepted`, `enqueued`, `enqueued_indeterminate`,
 `head_moved` and `not_mergeable` members are all `OK` values and whose merge commit is optional, the `MergeMethod` of the
 project key `merge_method`, the queue membership's finding with its completeness, the closed `MergeRefusal` of the twelve
-members with its status-and-text table per forge and its one follow-up read on an ambiguous refusal, the GitHub
+members with its status-and-text table per forge, its one follow-up read on an ambiguous refusal and its one
+follow-up head read for a Forgejo `409` and a GitLab merge-train add `409` (never `head_moved` by status alone), the GitHub
 enqueue's moved head read from the observation's head comparison beside the marker fast path and the GitHub `BLOCKED`
 merge state read from the review decision and the required checks of the head check rollup (each context's
 `isRequired(pullRequestNumber:)` flag), GitLab's `422` classified from the merge request's
@@ -1041,8 +1042,7 @@ Forgejo pull-request reviews is not built — operator decision of 2026-12-11. T
 `ci_provider` is the module's too): module link:../pm-providers/pm-provider-forgejo/pom.xml[pm-provider-forgejo] with
 link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoClient.java[ForgejoClient],
 link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoCiProvider.java[ForgejoCiProvider],
-link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoHostProbe.java[ForgejoHostProbe],
-link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/HostProbeResult.java[HostProbeResult]
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoHostProbe.java[ForgejoHostProbe]
 
 Verified by: link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoClientTest.java[ForgejoClientTest],
 link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoCiProviderTest.java[ForgejoCiProviderTest]
@@ -3117,8 +3117,7 @@ not built — operator decision of 2026-12-11): module
 link:../pm-providers/pm-provider-forgejo/pom.xml[pm-provider-forgejo] with
 link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoClient.java[ForgejoClient],
 link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoCiProvider.java[ForgejoCiProvider],
-link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoHostProbe.java[ForgejoHostProbe],
-link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/HostProbeResult.java[HostProbeResult]
+link:../pm-providers/pm-provider-forgejo/src/main/java/de/planmarshall/provider/forgejo/ForgejoHostProbe.java[ForgejoHostProbe]
 
 Verified by: link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoClientTest.java[ForgejoClientTest],
 link:../pm-providers/pm-provider-forgejo/src/test/java/de/planmarshall/provider/forgejo/ForgejoCiProviderTest.java[ForgejoCiProviderTest],

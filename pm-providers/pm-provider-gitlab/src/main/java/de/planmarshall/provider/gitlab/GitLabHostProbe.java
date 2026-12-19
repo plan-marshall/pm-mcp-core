@@ -36,8 +36,10 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * A {@code 200} whose body is the GitLab version document (a JSON object carrying the non-blank string members
  * {@code version} and {@code revision}) is {@code DETECTED}; a bare {@code 200} is {@code NOT_THIS_PROVIDER}. A
- * {@code 401} counts only on a GitLab signature (the {@code WWW-Authenticate} header naming GitLab, or the version
- * document), otherwise it is {@code NOT_THIS_PROVIDER}; other {@code 4xx} answers and {@code 404} are
+ * {@code 401} counts only on a GitLab signature (the {@code WWW-Authenticate} header naming GitLab, the presence of
+ * the {@code X-Gitlab-Meta} header a stock GitLab sends on API errors — its value is not parsed and no front-proxy
+ * header is a signature — or the version document), otherwise it is {@code NOT_THIS_PROVIDER}; other {@code 4xx}
+ * answers and {@code 404} are
  * {@code NOT_THIS_PROVIDER}, and a transport failure, a rate limit, a server error or a refused redirect is
  * {@code UNDETERMINED}.
  *
@@ -52,6 +54,7 @@ public final class GitLabHostProbe implements HostProbe {
     private static final int NOT_FOUND = 404;
     private static final int SERVER_ERROR = 500;
     private static final String AUTHENTICATE_HEADER = "www-authenticate";
+    private static final String GITLAB_META_HEADER = "x-gitlab-meta";
 
     /**
      * A factory of the unauthenticated client of one host.
@@ -157,6 +160,9 @@ public final class GitLabHostProbe implements HostProbe {
     private static boolean refusalSignature(ResponseWithHeaders answer) {
         if (answer.header(AUTHENTICATE_HEADER).filter(value -> value.toLowerCase(Locale.ROOT).contains("gitlab"))
                 .isPresent()) {
+            return true;
+        }
+        if (answer.header(GITLAB_META_HEADER).isPresent()) {
             return true;
         }
         return versionDocument(answer.response().body());

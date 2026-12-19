@@ -205,7 +205,7 @@ public final class ForgejoCiProvider implements CiProvider {
                 .build());
     }
 
-    /** The statuses with which Forgejo refuses a merge and whose body the follow-up read decides. */
+    /** The refusal states of the pull request the follow-up read decides when no text classifies them (`405`, `422`). */
     private static final Set<Integer> AMBIGUOUS_REFUSAL_STATUSES = Set.of(405, 422);
     /** The refusal texts with which Forgejo answers that the head moved since the barrier evaluated it. */
     private static final List<String> HEAD_MOVED_MARKERS =
@@ -229,33 +229,61 @@ public final class ForgejoCiProvider implements CiProvider {
         if (value.accepted()) {
             return Result.ok(MergeOutcome.accepted(value.mergeCommitSha()));
         }
-        if (headMoved(value.status(), value.reason())) {
-            return Result.ok(MergeOutcome.headMoved());
-        }
-        Optional<MergeRefusal> row = MergeRefusal.bySignature(PROVIDER_ID, value.status(), value.reason());
-        if (row.isPresent()) {
-            return Result.ok(MergeOutcome.notMergeable(row.get()));
-        }
-        if (AMBIGUOUS_REFUSAL_STATUSES.contains(value.status())) {
-            Result<ForgejoClient.PullRequestPayload> reread = client(pullRequest.repository())
-                    .pullRequest(pullRequest.number());
-            if (reread.isOk()) {
-                PullRequest.State state = Objects.requireNonNull(reread.value()).state();
-                if (state == PullRequest.State.CLOSED) {
-                    return Result.ok(MergeOutcome.notMergeable(MergeRefusal.CLOSED));
-                }
-                if (state == PullRequest.State.MERGED) {
-                    return Result.ok(MergeOutcome.notMergeable(MergeRefusal.MERGED));
-                }
-            }
-        }
-        return Result.ok(MergeOutcome.notMergeable(MergeRefusal.UNKNOWN));
+        return Result.ok(refusalOutcome(client(pullRequest.repository()), pullRequest, value, expectedHeadSha));
     }
 
-    private static boolean headMoved(int status, String reason) {
-        if (status == 409) {
-            return true;
+    /**
+     * Classifies a refused merge: a moved-head text decides without a read, the table comes next, and an unclassified
+     * {@code 409} takes one follow-up read of the pull request whose head against the expected head decides
+     * {@code head_moved}, {@code conflict} or {@code unknown} — never {@code head_moved} by status alone. An unclassified
+     * {@code 405}/{@code 422} re-reads the pull request's state, as before.
+     */
+    private static MergeOutcome refusalOutcome(ForgejoClient client, PullRequestRef pullRequest,
+            ForgejoClient.MergeAnswer answer, String expectedHeadSha) {
+        if (movedHeadText(answer.reason())) {
+            return MergeOutcome.headMoved();
         }
+        Optional<MergeRefusal> row = MergeRefusal.bySignature(PROVIDER_ID, answer.status(), answer.reason());
+        if (row.isPresent()) {
+            return MergeOutcome.notMergeable(row.get());
+        }
+        if (answer.status() == 409) {
+            return refusalOfHead(client, pullRequest.number(), expectedHeadSha);
+        }
+        if (AMBIGUOUS_REFUSAL_STATUSES.contains(answer.status())) {
+            return refusalOfState(client, pullRequest.number());
+        }
+        return MergeOutcome.notMergeable(MergeRefusal.UNKNOWN);
+    }
+
+    private static MergeOutcome refusalOfHead(ForgejoClient client, int number, String expectedHeadSha) {
+        Optional<ForgejoClient.PullRequestPayload> payload = reread(client, number);
+        if (payload.isEmpty()) {
+            return MergeOutcome.notMergeable(MergeRefusal.UNKNOWN);
+        }
+        return payload.get().headSha().equals(expectedHeadSha)
+                ? MergeOutcome.notMergeable(MergeRefusal.CONFLICT)
+                : MergeOutcome.headMoved();
+    }
+
+    private static MergeOutcome refusalOfState(ForgejoClient client, int number) {
+        Optional<ForgejoClient.PullRequestPayload> payload = reread(client, number);
+        if (payload.isEmpty()) {
+            return MergeOutcome.notMergeable(MergeRefusal.UNKNOWN);
+        }
+        return switch (payload.get().state()) {
+            case CLOSED -> MergeOutcome.notMergeable(MergeRefusal.CLOSED);
+            case MERGED -> MergeOutcome.notMergeable(MergeRefusal.MERGED);
+            case OPEN -> MergeOutcome.notMergeable(MergeRefusal.UNKNOWN);
+        };
+    }
+
+    private static Optional<ForgejoClient.PullRequestPayload> reread(ForgejoClient client, int number) {
+        Result<ForgejoClient.PullRequestPayload> read = client.pullRequest(number);
+        return read.isOk() ? Optional.of(Objects.requireNonNull(read.value())) : Optional.empty();
+    }
+
+    private static boolean movedHeadText(String reason) {
         String lowered = reason.toLowerCase(Locale.ROOT);
         return HEAD_MOVED_MARKERS.stream().anyMatch(lowered::contains);
     }
@@ -336,14 +364,14 @@ public final class ForgejoCiProvider implements CiProvider {
         }
         RepositoryRef repository = creation.repository();
         ForgejoClient client = client(repository);
-        Result<ForgejoClient.PullRequestRowsRead> existing = client.pullRequests();
+        Result<ForgejoClient.PullRequestRowsRead> existing = client.pullRequests("open");
         if (!existing.isOk()) {
             return existing.asFailure();
         }
         ForgejoClient.PullRequestRowsRead rows = Objects.requireNonNull(existing.value());
         if (!rows.complete()) {
             return Result.of(Result.Outcome.FAILED,
-                    "the existing-pull-request read reached its page cap");
+                    "the open-pull-request read reached its page cap");
         }
         String owner = repository.ownerOrPath();
         boolean openExists = rows.rows().stream()
@@ -390,7 +418,7 @@ public final class ForgejoCiProvider implements CiProvider {
             return Result.of(Result.Outcome.REJECTED, "the head branch is never blank");
         }
         String owner = headOwner == null || headOwner.isBlank() ? repository.ownerOrPath() : headOwner;
-        Result<ForgejoClient.PullRequestRowsRead> read = client(repository).pullRequests();
+        Result<ForgejoClient.PullRequestRowsRead> read = client(repository).pullRequests("all");
         if (!read.isOk()) {
             return read.asFailure();
         }

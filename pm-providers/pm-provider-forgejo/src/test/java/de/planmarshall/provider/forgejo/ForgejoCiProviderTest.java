@@ -55,6 +55,7 @@ import de.planmarshall.provider.ci.IssueRef;
 import de.planmarshall.provider.ci.MergeMethod;
 import de.planmarshall.provider.ci.PullRequest;
 import de.planmarshall.provider.ci.PullRequestCreation;
+import de.planmarshall.provider.ci.PullRequestLookup;
 import de.planmarshall.provider.ci.PullRequestObservation;
 import de.planmarshall.provider.ci.PullRequestRef;
 import de.planmarshall.provider.ci.RepositoryRef;
@@ -671,6 +672,50 @@ class ForgejoCiProviderTest {
                 () -> assertEquals(PullRequestObservation.QueueState.NOT_QUEUED, observation.queueState(),
                         "Forgejo has no merge queue, so no row is queued"),
                 () -> assertNull(observation.mergeQueueRequired(), "Forgejo requires no merge queue"));
+    }
+
+    @Test
+    @DisplayName("ci.pr-create reads only the open pull requests and sends state=open")
+    void createReadsOnlyOpenPullRequests() {
+        int created = number();
+        String url = "https://codeberg.org/" + owner + "/" + name + "/pulls/" + created;
+        String otherRow = "{\"number\":" + number() + ",\"state\":\"open\",\"merged\":false,"
+                + "\"head\":{\"ref\":\"other\",\"repo\":{\"full_name\":\"" + owner + "/" + name + "\"}}}";
+        for (int page = 1; page <= ForgejoClient.MAX_LIST_PAGES; page++) {
+            on("GET", "/api/v1/repos/" + owner + "/" + name + "/pulls?state=all&limit=50&page=" + page,
+                    Routing.response(200, "[" + otherRow + "]", Map.of("X-HasMore", "true")));
+        }
+        on("GET", "/api/v1/repos/" + owner + "/" + name + "/pulls?state=open&limit=50&page=1",
+                json(200, "[" + otherRow + "]"));
+        on("POST", "/api/v1/repos/" + owner + "/" + name + "/pulls",
+                json(201, "{\"number\":" + created + ",\"html_url\":\"" + url + "\"}"));
+
+        Result<PullRequestCreation.Created> result = provider.createPullRequest(new PullRequestCreation(repository,
+                "feature", "main", "a title", "", false));
+
+        var requests = routing.requests();
+        assertAll("the open pull-request read",
+                () -> assertTrue(result.isOk(), "the pull request is created"),
+                () -> assertEquals(created, result.value().reference().number(), "the new number is returned"),
+                () -> assertEquals("/api/v1/repos/" + owner + "/" + name + "/pulls?state=open&limit=50&page=1",
+                        requests.getFirst().getTarget(), "the duplicate rule reads only open pull requests"),
+                () -> assertEquals("POST", requests.getLast().getMethod(), "the creation follows the lookup"));
+    }
+
+    @Test
+    @DisplayName("ci.pr-find still reads every state")
+    void findReadsEveryState() {
+        String row = "{\"number\":" + number() + ",\"state\":\"open\",\"merged\":false,"
+                + "\"head\":{\"ref\":\"feature\",\"repo\":{\"full_name\":\"" + owner + "/" + name + "\"}}}";
+        on("GET", "/api/v1/repos/" + owner + "/" + name + "/pulls?state=all&limit=50&page=1", json(200, "[" + row + "]"));
+
+        Result<PullRequestLookup> result = provider.findPullRequests(repository, "feature",
+                null);
+
+        assertAll("the find read",
+                () -> assertTrue(result.isOk(), "the find read succeeds"),
+                () -> assertEquals("/api/v1/repos/" + owner + "/" + name + "/pulls?state=all&limit=50&page=1",
+                        routing.requests().getFirst().getTarget(), "the find reads every state"));
     }
 
     @Test
