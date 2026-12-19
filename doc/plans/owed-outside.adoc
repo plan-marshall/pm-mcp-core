@@ -1140,6 +1140,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The assembly populates `EffectiveConfiguration.catalogues` beside its served `catalogues[]`, so the published view names every effective catalogue and its findings.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
+
+|The assembly wiring of the decision unit's five classes
+|PLAN-CL-34 deliverable 4 (the PLAN-CL-33 landing, findings F3 and F8)
+|The assembly wires `OwnWordsInterpretation`, `ReadBack`, `DecisionConfirmation`, `NoneFitsAndLater` and `WaiverRequestAnswer` from the states the state catalogue names; the five classes are pure engine logic with no production caller in this repository.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`decision-engine`
 |===
 
 == To `pm-mcp-clients`

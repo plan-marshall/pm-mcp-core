@@ -88,13 +88,65 @@ class ReadBackTest {
         var part = part(option, branchKey());
         var words = option;
         var reading = Generators.letterStrings(5, 25).next();
+        var ownResult = result(ResultKind.OWN_OPTION, null, reading);
 
-        var prompt = ReadBack.show(words, result(ResultKind.OWN_OPTION, null, reading));
+        var prompt = ReadBack.show(words, ownResult);
+        var transition = ReadBack.act(part, prompt, ownResult, Act.CONFIRM, null, null);
 
-        assertAll("Own words become the operator's own option verbatim",
+        assertAll("Own words become the operator's own option verbatim from the production code",
                 () -> assertEquals(words, prompt.ownOption(), "the own option is the operator words"),
-                () -> assertTrue(part.optionKeys().contains(option),
-                        "the option key is one the part offers"));
+                () -> assertEquals(words, transition.value(),
+                        "confirm keeps words equal to an offered option key"),
+                () -> assertEquals(AnswerKind.OWN_OPTION, ReadBack.answerKind(ownResult.kind()),
+                        "the answer is recorded as the operator's own option"));
+    }
+
+    @Test
+    @DisplayName("confirming an option with a condition keeps the condition")
+    void optionWithConditionKeepsItsCondition() {
+        var option = branchKey();
+        var part = part(option, branchKey());
+        var words = Generators.letterStrings(20, 50).next();
+        var condition = Generators.letterStrings(10, 30).next();
+        var reading = Generators.letterStrings(5, 25).next();
+        var result = Result.builder().kind(ResultKind.OPTION_WITH_CONDITION).branchKey(option).condition(condition)
+                .passages(List.of(words.substring(0, 5))).reading(reading)
+                .confidence(Generators.integers(0, 100).next()).build();
+
+        var transition = ReadBack.act(part, ReadBack.show(words, result), result, Act.CONFIRM, null, null);
+
+        assertAll("Confirm keeps the option and its condition",
+                () -> assertEquals(option, transition.value(), "confirm keeps the interpreted option"),
+                () -> assertEquals(condition, transition.condition(), "confirm keeps the condition"));
+    }
+
+    @Test
+    @DisplayName("a prompt that does not show the result and an own option without words are refused")
+    void promptAndResultMustMatch() {
+        var option = branchKey();
+        var part = part(option, branchKey());
+        var words = Generators.letterStrings(20, 50).next();
+        var reading = Generators.letterStrings(5, 25).next();
+        var ownResult = result(ResultKind.OWN_OPTION, null, reading);
+        var optionResult = result(ResultKind.OPTION, option, reading);
+        var unclear = result(ResultKind.UNCLEAR, null, reading);
+
+        assertAll("The read-back checks its prompt against the result",
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> ReadBack.act(part, new ReadBack.Prompt(words, "other reading", null), ownResult,
+                                Act.CONFIRM, null, null),
+                        "a prompt with another reading is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> ReadBack.act(part, new ReadBack.Prompt(words, reading, null), ownResult, Act.CONFIRM,
+                                null, null),
+                        "an own-option result without an own option is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> ReadBack.act(part, new ReadBack.Prompt(words, reading, option), optionResult,
+                                Act.CONFIRM, null, null),
+                        "an option result with an own option is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> ReadBack.act(part, ReadBack.show(words, unclear), unclear, Act.CHOOSE, null, option),
+                        "an unclear result has no read-back action"));
     }
 
     @Test
