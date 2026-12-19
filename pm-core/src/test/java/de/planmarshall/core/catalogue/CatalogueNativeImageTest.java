@@ -63,6 +63,16 @@ class CatalogueNativeImageTest {
         assertTrue(missing.isEmpty(), "Every shipped catalogue resource is registered: " + missing);
     }
 
+    @Test
+    @DisplayName("the server-template catalogue resource is named in the resource configuration")
+    void serverTemplateCatalogueIsRegistered() throws Exception {
+        var included = includes();
+
+        assertTrue(included.stream().anyMatch(pattern -> Pattern.compile(pattern)
+                        .matcher("catalogues/server-templates.json").matches()),
+                "server-templates.json is named in the resource config");
+    }
+
     private static List<String> includes() throws IOException {
         var config = SchemaResource.object(SchemaResource.parse(
                 Files.readString(Path.of(RESOURCE_CONFIG), StandardCharsets.UTF_8)));
