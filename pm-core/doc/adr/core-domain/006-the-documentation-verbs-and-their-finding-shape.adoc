@@ -77,8 +77,9 @@ repository, so a reason may be added or reordered; consumers outside this reposi
 `plan-marshall/plan-marshall-mcp` are owed a recompile only as a courtesy (R24).
 
 `PathConfinement.Detailed` carries the classification of a refused path — the canonical deepest resolvable ancestor
-and whether it lies under the roots — derived through the same probe seam the confinement uses, by binary search
-over the path's components (O(log N) probes rather than one filesystem call per ancestor). The classification never
+and whether it lies under the roots — computed by the confinement itself with its probe's attribute reads and the
+platform real-path resolution, by binary search over the path's components (O(log N) probes rather than one
+filesystem call per ancestor). The classification never
 normalises the refused path before the roots test, so a symlink followed by `..` is classified where the operating
 system resolves it, and the checker never walks or existence-checks a refused path again (PLAN-AR-21). A refused
 probe or canonicalization failure whose location cannot be established is the error `asciidoc.target` saying that

@@ -145,14 +145,14 @@ public final class AsciidocLinkChecker {
     private record AttributeEntry(String name, String value, boolean unset) {
     }
 
-    private enum Location {INSIDE_ROOTS, OUTSIDE_ROOTS, UNLOCATED}
+    private enum Location {CONFINED, INSIDE_ROOTS, OUTSIDE_ROOTS, UNLOCATED}
 
     @Builder
     private record Resolution(@Nullable Path path, @Nullable Reason reason, Location location,
     @Nullable CanonicalizationFailure failure) {
 
         private static Resolution confined(Path path) {
-            return new Resolution(path, null, Location.UNLOCATED, null);
+            return new Resolution(path, null, Location.CONFINED, null);
         }
 
         private static Resolution rejected(Reason reason, Location location,

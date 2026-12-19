@@ -499,7 +499,20 @@ class AsciidocLinkCheckerTest {
                                     component -> component.getType().isPrimitive()),
                             "Every nullable member is a reference type"),
                     () -> assertTrue(nullableComponents.stream().allMatch(Conformance::accessorIsNullable),
-                            "Every nullable member marks its accessor"));
+                            "Every nullable member marks its accessor"),
+                    () -> assertEquals(Path.class, componentNamed(components, "path").getType(),
+                            "The resolution path is a Path, not an Optional"),
+                    () -> assertEquals(String.class, componentNamed(components, "failure").getType(),
+                            "The anchor failure is a String"),
+                    () -> assertTrue(isNullable(componentNamed(components, "macro")),
+                            "The inline macro component carries @Nullable"),
+                    () -> assertTrue(isNullable(componentNamed(components, "target")),
+                            "The macro step target carries @Nullable"));
+        }
+
+        private static RecordComponent componentNamed(List<RecordComponent> components, String name) {
+            return components.stream().filter(component -> name.equals(component.getName())).findFirst()
+                    .orElseThrow();
         }
 
         private static boolean isNullable(RecordComponent component) {

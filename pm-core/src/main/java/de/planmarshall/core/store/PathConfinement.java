@@ -190,13 +190,13 @@ public final class PathConfinement {
         } catch (InvalidPathException _) {
             return rejected(Reason.UNPARSEABLE_PATH);
         } catch (AccessDeniedException denied) {
-            var refused = refusedPath(denied, root).orElse(null);
-            return new Detailed(new Rejected(Reason.PROBE_DENIED), refused, null,
-                    classify(refused, roots, root, probe));
+            var refused = refusedPath(denied, root);
+            return new Detailed(new Rejected(Reason.PROBE_DENIED), refused.orElse(null), null,
+                    classify(refused.orElse(null), roots, root, probe).orElse(null));
         } catch (IOException failure) {
-            var refused = refusedPath(failure, root).orElse(null);
-            return new Detailed(new Rejected(Reason.CANONICALIZATION_FAILED), refused,
-                    canonicalizationFailure(failure), classify(refused, roots, root, probe));
+            var refused = refusedPath(failure, root);
+            return new Detailed(new Rejected(Reason.CANONICALIZATION_FAILED), refused.orElse(null),
+                    canonicalizationFailure(failure), classify(refused.orElse(null), roots, root, probe).orElse(null));
         }
     }
 
@@ -205,24 +205,25 @@ public final class PathConfinement {
     }
 
     /**
-     * Locates a refused path through the same probe seam the confinement uses: the canonical path of the deepest
-     * prefix that the probe reads and that canonicalizes, found by binary search over the path's components, and
-     * whether that canonical path lies under the workspace roots. A prefix whose probe is denied or cannot
-     * canonicalize is not resolvable, and every longer prefix is not either; the search therefore makes O(log N)
-     * probes rather than one per ancestor.
+     * Locates a refused path with the confinement's own probes: the canonical path of the deepest prefix whose
+     * attribute read succeeds through {@code ProbeAccess} and which the platform resolves with
+     * {@link Path#toRealPath()}, found by binary search over the path's components, and whether that canonical path
+     * lies under the workspace roots. The search assumes prefix resolvability is monotonic (a prefix that cannot be
+     * read or canonicalized makes every longer prefix unresolvable), which holds for the platform filesystem and for
+     * a seam that refuses a path and everything below it; it makes O(log N) probes rather than one per ancestor.
      *
-     * @return the classification, or {@code null} when no location can be established
+     * @return the classification, or empty when no location can be established
      */
-    private static @Nullable Classification classify(@Nullable Path refused, WorkspaceRoots roots,
+    private static Optional<Classification> classify(@Nullable Path refused, WorkspaceRoots roots,
             @Nullable Path root, ProbeAccess probe) {
         if (refused == null || root == null) {
-            return null;
+            return Optional.empty();
         }
         try {
             var absolute = refused.isAbsolute() ? refused : root.resolve(refused);
             var filesystemRoot = absolute.getRoot();
             if (filesystemRoot == null) {
-                return null;
+                return Optional.empty();
             }
             var low = 0;
             var high = absolute.getNameCount();
@@ -231,29 +232,29 @@ public final class PathConfinement {
                 var middle = (low + high) >>> 1;
                 var prefix = middle == 0 ? filesystemRoot : filesystemRoot.resolve(absolute.subpath(0, middle));
                 var canonical = resolvePrefix(prefix, probe);
-                if (canonical != null) {
-                    deepest = canonical;
+                if (canonical.isPresent()) {
+                    deepest = canonical.get();
                     low = middle + 1;
                 } else {
                     high = middle - 1;
                 }
             }
             if (deepest == null) {
-                return null;
+                return Optional.empty();
             }
-            return new Classification(deepest,
-                    deepest.startsWith(root) || insideLinkedWorktree(deepest, roots, root));
+            return Optional.of(new Classification(deepest,
+                    deepest.startsWith(root) || insideLinkedWorktree(deepest, roots, root)));
         } catch (InvalidPathException _) {
-            return null;
+            return Optional.empty();
         }
     }
 
-    private static @Nullable Path resolvePrefix(Path prefix, ProbeAccess probe) {
+    private static Optional<Path> resolvePrefix(Path prefix, ProbeAccess probe) {
         try {
             probe.readAttributes(prefix);
-            return prefix.toRealPath();
+            return Optional.of(prefix.toRealPath());
         } catch (IOException | InvalidPathException _) {
-            return null;
+            return Optional.empty();
         }
     }
 

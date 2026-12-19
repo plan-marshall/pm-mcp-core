@@ -523,7 +523,11 @@ class AsciidocFormatterTest {
         @MethodSource("de.planmarshall.core.domain.documentation.AsciidocFormatterTest#asciidoctorBlockCases")
         @DisplayName("classifies the recorded Asciidoctor block line cases")
         void asciidoctorBlockLineCases(String line, String asciidoctorClass, String classification) {
-            var expectedClassification = "paragraph".equals(asciidoctorClass) ? "paragraph" : "nonparagraph";
+            var expectedClassification = switch (asciidoctorClass) {
+                case "paragraph" -> "paragraph";
+                case "description-list-term", "block-macro", "conditional" -> "nonparagraph";
+                default -> throw new IllegalArgumentException("unknown recorded class: " + asciidoctorClass);
+            };
             var source = line + "\n----\ncode\n----\n";
             var result = AsciidocFormatter.format(source, "asciidoctor-block.adoc");
             var blanks = findingsWithRule(result.findings(), "format.blank-line");
