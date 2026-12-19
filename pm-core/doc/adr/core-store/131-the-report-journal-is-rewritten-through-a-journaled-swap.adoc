@@ -1,0 +1,56 @@
+= ADR 131: The Report Journal Is Rewritten Through a Journaled Swap
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+The cleanup deletes read reports from the append-only report journal `state/reports.jsonl` (Timeouts &amp; Budgets §
+One Cleanup; Store Schemas § Report Journal). `JsonlStoreFile` states that a JSONL store is never rewritten, and the
+report journal is one append-only journal whose remaining reports, read events and one `deleted` event carrying
+`last_report_id` must survive a stop at any point of the deletion without a report lost or an id reused. The deletion
+runs under the report journal's leaf lock, and a concurrent append waits on that lock.
+
+== Decision
+
+`ReportJournal.removeRead(job, reportIds)` writes the surviving events — every report not named, every read event
+filtered to the surviving ids, and one `deleted` event at the end carrying the cleanup job id, the removed report ids
+and `last_report_id` as the highest id the journal has ever carried — to a new file `reports.jsonl.rewrite` beside the
+journal, forces it to disk, writes the rewrite marker `reports.jsonl.rewrite-journal`, replaces the journal by one atomic
+rename, forces the directory and removes the marker. An unread report is never removed.
+
+`ReportJournal.recoverRewrite` runs under the same leaf lock: a marker with the new file completes the rename and removes
+the marker; a marker whose new file is gone only removes the marker; a new file without a marker is an incomplete write
+and is discarded. `append`, `markRead` and `removeRead` run the recovery first, and the runtime's start hook calls it on
+its own.
+
+== Alternatives Considered
+
+* *Rewriting the journal in place.* Refused: a stop mid-write truncates the journal and loses reports that were not
+  being deleted.
+* *A fourth event kind marking reports deleted one by one.* Refused: the journal grows without bound and the report
+  lines stay, so the space the cleanup frees is not freed.
+* *A separate store beside the journal.* Refused: one journal is the source of the report state and the fold; a second
+  store would split the identity sequence and the state.
+
+== Consequences
+
+* The journal stays one file; its only rewrite is the journaled swap of the cleanup, and the new file and marker are
+  beside it in `state/` while a rewrite runs.
+* A stop at any step of the rewrite leaves the old journal or the new one, never a partial file, and the next start
+  completes or rolls it back with no report lost and no id reused.
+* `ReportJournalRewriteTest` pins the removal, the id after `last_report_id`, the three crash states and the waiting
+  append.
+
+== Source
+
+* Work package link:../../../../doc/plans/cleanup.adoc[`cleanup`]
+* link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#report-journal[Store Schemas § Report Journal]
+* link:110-the-report-journal-is-one-leaf-locked-journal.adoc[ADR core-store/110]
+* `pm-core/src/main/java/de/planmarshall/core/store/ReportJournal.java`

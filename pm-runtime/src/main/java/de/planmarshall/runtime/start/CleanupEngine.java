@@ -42,6 +42,7 @@ import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.ReportId;
 import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.UsageAggregateRowStore;
@@ -154,7 +155,7 @@ public final class CleanupEngine {
                 case UNENROLLED_PROJECT -> deleteUnenrolled(transaction, currentJob, item, at);
                 case PLAN -> apply(transaction, currentJob, item, plans.delete(transaction, currentJob, item, at));
                 case EPIC -> apply(transaction, currentJob, item, epics.delete(transaction, currentJob, item, at));
-                case REPORT -> recordFailed(transaction, currentJob, item, NOT_BUILT);
+                case REPORT -> deleteReport(transaction, currentJob, item);
             }
         }
     }
@@ -247,6 +248,29 @@ public final class CleanupEngine {
             return;
         }
         recordDeleted(transaction, job, item, null, size);
+    }
+
+    private void deleteReport(LockTransaction transaction, CleanupJournal.Job job, Item item) {
+        ReportId id;
+        try {
+            id = new ReportId(item.ref().id());
+        } catch (IllegalArgumentException _) {
+            recordDeleted(transaction, job, item, NO_LONGER_DUE, 0);
+            return;
+        }
+        ReportJournal.Removed removed;
+        try (var inner = locks.openTransaction()) {
+            inner.acquire(reports.lockKey());
+            removed = reports.removeRead(inner, auditSink, job.jobId(), List.of(id));
+        } catch (RuntimeException e) {
+            recordFailed(transaction, job, item, reasonOf(e));
+            return;
+        }
+        if (removed.reportIds().isEmpty()) {
+            recordDeleted(transaction, job, item, NO_LONGER_DUE, 0);
+        } else {
+            recordDeleted(transaction, job, item, null, item.sizeBytes());
+        }
     }
 
     private void deleteUnenrolled(LockTransaction transaction, CleanupJournal.Job job, Item item, Instant at) {

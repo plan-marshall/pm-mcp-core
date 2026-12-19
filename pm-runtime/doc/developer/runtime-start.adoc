@@ -852,7 +852,9 @@ var driveLoop = selfWatch.heartbeat(HeartbeatName.DRIVE_LOOP);
 // on every pass of the drive loop:
 driveLoop.stamp();
 List<SweepStep> steps = List.of(
-        new PendingEntryRecordsSweep(base, lockManager, auditSink, clock));
+        new PendingEntryRecordsSweep(base, lockManager, auditSink, clock),
+        /* the store, filesystem and rotated-audit residue steps, then: */
+        new CleanupCheck(base, lockManager, auditSink, clock, reportSink));
 var sweep = new PeriodicSweep(enrolledProjects, projectRecovery::isRecovered, steps, clock, selfWatch);
 sweep.start(executor);      // a tick every TICK, the first run one SWEEP_PERIOD from now; stop() for the drain
 ----
@@ -1246,6 +1248,38 @@ _Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-7[PM-ARCH-7]
 9. **The marker decides, the copy says what**: a start restores only when the marker is present, and the copy only
    names the bytes; an absent copy with a present marker means "there was no unit", never "nothing to do".
 10. **Uninstall drops the pair first**: a unit the operator removed must not come back at the next start.
+
+== The Cleanup's Due Check and Deletion
+
+`CleanupCheck` is the sweep step `CLEANUP_CHECK`, after the residue steps. In the first pass after the start and the
+first pass of each new UTC day it computes the work history that is due — an item is due when its end (an archived
+plan's or epic's last status write, a report's reading, a job's end, a project's unenrolment) is older than its
+duration from `CleanupSettings` (the project's own value for plans, epics and logs; the machine's for reports and
+unenrolled projects) — and, when there are due items not yet in a job and no job is open, postponed or deleting, forms
+one job fixed from then on with `CleanupJournal.openJob` and writes one report `system.cleanup_due` from the machine
+whose subject and body carry the counts per kind and whose detail is the cleanup endpoint. Never due are live work, a
+pending entry, an unread report, an archived plan with an undischarged owed item (a retained capture ref), a kept item
+and an item of an open or postponed job; items that become due while a job is open wait for the next job; a remind
+whose `remind_at` has passed reopens as a new job of the same items with a new report; `never` is never due. An open job
+is contributed to the needs-operator summary as the kind `cleanup_due` through `NeedsOperatorSource` (`CleanupCheck`),
+and a decided job contributes none. `CleanupItemKind` maps the runtime kinds to the cleanup journal's kinds.
+`CleanupCheckTest` pins the rules.
+
+`CleanupEngine` deletes the checked items of a job in state `deleting`, one by one, each in a transaction holding the
+item's scope lock and the cleanup journal's leaf lock: the item's `deleted` or `delete_failed` event is appended and a
+removed item hands one `cleanup_deleted` audit record over (category `store`; kind, id, project where it has one,
+`job_id`, channel and size). An item no longer due when its turn comes is skipped as `deleted` with reason
+`no_longer_due`; a failure records `delete_failed` with its reason and the next item is processed; a resume after a stop
+processes only the remaining items. `CleanupItemKind` and `CleanupEngineTest` pin the engine.
+
+`PlanDeletion` replaces an archived plan's directory with the tombstone `archive/<plan_id>/deleted.json` and
+`EpicDeletion` replaces an archived epic's machine store with `epics/<epic_id>/deleted.json` (`ArchiveTombstone` in
+`core.store`): before the first file is removed, the metrics rows' usage is appended as `UsageAggregateRowStore` rows
+with `plan_id` or `epic_id` (existing rows of the same scope are not written again, so a cut between the aggregate and
+the deletion leaves the item deletable without changing the figures); an archived plan with an undischarged owed item
+is skipped `no_longer_due`. Read reports are removed through `ReportJournal.removeRead`'s journaled rewrite; an unread
+report is never removed. `PlanDeletionTest` and `EpicDeletionTest` pin the tombstones, the aggregate rows and the
+resumable cut.
 
 == The Residue Sweeps and the Sweep Run
 
