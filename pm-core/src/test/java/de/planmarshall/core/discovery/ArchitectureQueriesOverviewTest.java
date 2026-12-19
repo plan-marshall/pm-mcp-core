@@ -22,12 +22,15 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -260,6 +263,56 @@ class ArchitectureQueriesOverviewTest {
                             "The refusal carries the closed code"),
                     () -> assertTrue(refused.reason().contains("not enrolled"),
                             "The refusal states the project is not enrolled"));
+        }
+
+        @Test
+        @DisplayName("serialises the overview of two differently ordered inputs to equal bytes")
+        void serialisesTheOverviewByteIdentically(@TempDir Path root) throws Exception {
+            var firstId = moduleId();
+            var secondId = moduleId();
+            for (var id : List.of(firstId, secondId)) {
+                var file = root.resolve(".marshall/project-architecture").resolve(id).resolve("enriched.json");
+                Files.createDirectories(file.getParent());
+                Files.writeString(file, "{\"format_version\": 1, \"module_path\": \"" + id
+                        + "\", \"responsibility\": \"x\", \"unexpected\": true}");
+            }
+            var firstSystems = new LinkedHashSet<String>();
+            firstSystems.add("npm");
+            firstSystems.add("maven");
+            firstSystems.add("gradle");
+            var secondSystems = new LinkedHashSet<String>();
+            secondSystems.add("gradle");
+            secondSystems.add("npm");
+            secondSystems.add("maven");
+            var first = module(firstId, firstId, firstSystems, Set.of());
+            var second = module(secondId, secondId, secondSystems, Set.of());
+            var firstQueries = queries(root, List.of(first, second), FileInventorySource.of(Set.of(), Set.of()),
+                    () -> true);
+            var secondQueries = queries(root, List.of(second, first), FileInventorySource.of(Set.of(), Set.of()),
+                    () -> true);
+
+            var firstOverview = answered(firstQueries.overview()).value();
+            var secondOverview = answered(secondQueries.overview()).value();
+
+            var expectedRefused = Stream.of(EnrichmentFile.relativePath(firstId),
+                    EnrichmentFile.relativePath(secondId)).sorted().collect(Collectors.joining(","));
+
+            assertAll("The overview is byte-stable over input order",
+                    () -> assertEquals(render(firstOverview), render(secondOverview),
+                            "Both input orders serialise to equal bytes"),
+                    () -> assertTrue(render(firstOverview).contains("gradle,maven,npm"),
+                            "The build systems are rendered in sorted order"),
+                    () -> assertTrue(render(firstOverview).contains(expectedRefused),
+                            "The refused files are rendered in sorted order"));
+        }
+
+        private static String render(ArchitectureQueries.Overview overview) {
+            var modules = new ArrayList<String>();
+            for (var module : overview.modules()) {
+                modules.add(module.moduleId() + "|" + module.path() + "|"
+                        + String.join(",", module.buildSystems()));
+            }
+            return String.join(";", modules) + "||" + String.join(",", overview.enrichment().refusedFiles());
         }
     }
 
@@ -545,11 +598,17 @@ class ArchitectureQueriesOverviewTest {
             var which = assertInstanceOf(ArchitectureQueries.WhichModule.class, answered.value(),
                     "The answer carries owner and claim");
 
-            assertAll("A refused build map supplies no claim",
+            assertAll("A refused build map supplies no claim and names its refusal",
                     () -> assertNull(which.buildMapClaim(), "A refused build map claims no route"),
+                    () -> assertEquals(refusal, which.buildMapRefusal(),
+                            "The answer carries the build map refusal"),
                     () -> assertTrue(answered.provenance().contains(
                                     new QueryResult.Provenance("build_map_route", "build_map_unavailable")),
-                            "The provenance names the unavailable build map"));
+                            "The provenance names the unavailable build map"),
+                    () -> assertTrue(answered.provenance().stream()
+                                    .anyMatch(entry -> "build_map_refusal".equals(entry.fact())
+                                            && entry.source().contains("the build map is absent")),
+                            "The provenance carries the refusal reason"));
         }
 
         @Test

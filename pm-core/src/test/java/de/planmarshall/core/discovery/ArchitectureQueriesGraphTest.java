@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -34,6 +35,7 @@ import de.planmarshall.core.architecture.DerivationMerge;
 import de.planmarshall.core.architecture.PathAttributionMerge;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.domain.DomainCatalog;
+import de.planmarshall.core.domain.EdgeDerivationAxis;
 import de.planmarshall.core.domain.NonRunReason;
 import de.planmarshall.core.domain.RawEdge;
 import de.planmarshall.core.domain.ResolverExecutionResult;
@@ -72,10 +74,21 @@ class ArchitectureQueriesGraphTest {
                 .build();
     }
 
+    private static List<ResolverExecutionResult> withDefaultResolvers(List<ResolverExecutionResult> results) {
+        var present = results.stream().map(ResolverExecutionResult::resolverId).collect(Collectors.toSet());
+        var completed = new ArrayList<>(results);
+        for (var resolver : EdgeDerivationAxis.all()) {
+            if (!present.contains(resolver.resolverId())) {
+                completed.add(ResolverExecutionResult.ran(resolver.resolverId(), List.of()));
+            }
+        }
+        return List.copyOf(completed);
+    }
+
     private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
             List<ResolverExecutionResult> results) {
         var ids = modules.stream().map(DiscoveredModuleFacts::moduleId).collect(Collectors.toSet());
-        var derivation = new DerivationMerge().merge(ids, results);
+        var derivation = new DerivationMerge().merge(ids, withDefaultResolvers(results));
         var roots = new LinkedHashMap<String, String>();
         modules.forEach(module -> roots.put(module.path(), module.moduleId()));
         return new ArchitectureQueries(ArchitectureQueries.Inputs.builder()
@@ -187,6 +200,67 @@ class ArchitectureQueriesGraphTest {
         }
 
         @Test
+        @DisplayName("answers graph_edges_unknown when a resolver failed and a clean graph otherwise")
+        void answersIndeterminateForAFailedResolver(@TempDir Path root) {
+            var core = moduleId();
+            var app = moduleId();
+            var modules = List.of(module(core), module(app));
+            var failed = ResolverExecutionResult.builder()
+                    .resolverId("project-script")
+                    .status(ResolverStatus.ERROR)
+                    .nonRunReason(NonRunReason.NONE)
+                    .diagnosticMessage("the enrolled edge resolver failed")
+                    .edges(List.of())
+                    .notes(List.of())
+                    .build();
+            var withFailure = queries(root, modules, List.of(
+                    ResolverExecutionResult.ran("maven", List.of(new RawEdge(app, core, null))), failed));
+            var clean = queries(root, modules, List.of(
+                    ResolverExecutionResult.ran("maven", List.of(new RawEdge(app, core, null))),
+                    ResolverExecutionResult.ran("project-script", List.of())));
+
+            var indeterminate = indeterminate(withFailure.graph());
+            var answered = answered(clean.graph());
+            assertAll("A failed resolver makes the graph indeterminate",
+                    () -> assertEquals(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON, indeterminate.reason(),
+                            "The graph names the unknown-edges reason"),
+                    () -> assertTrue(indeterminate.resolverReports().stream()
+                                    .anyMatch(report -> "project-script".equals(report.resolverId())
+                                            && report.status() == ResolverStatus.ERROR),
+                            "The graph carries the failed resolver report"),
+                    () -> assertFalse(answered.value().edges().isEmpty(),
+                            "The clean matched control answers the graph"));
+        }
+
+        @Test
+        @DisplayName("reports an adjacent module whose facts are unknown instead of dropping it")
+        void reportsAnUnknownAdjacentModule(@TempDir Path root) {
+            var ownerId = moduleId();
+            var ghostId = moduleId();
+            var owner = module(ownerId);
+            var edge = DerivationMerge.MergedDependencyEdge.builder()
+                    .fromModule(ownerId)
+                    .toModule(ghostId)
+                    .resolverIds(List.of("maven"))
+                    .detailsByResolver(Map.of())
+                    .build();
+            var derivation = new DerivationMerge().merge(Set.of(ownerId),
+                    withDefaultResolvers(List.of(ResolverExecutionResult.ran("maven", List.of()))));
+            var graph = ModuleGraph.of(Set.of(ownerId), List.of(edge), derivation.resolverReports());
+
+            var resolved = assertInstanceOf(QueryResult.Answered.class,
+                    FileNeighbours.resolve(ownerId + "/src/main/java/X.java", owner, graph,
+                            Map.of(ownerId, owner), derivation.resolverReports(), Set.of()),
+                    "The file neighbours are answered");
+            var fileNeighbours = assertInstanceOf(FileNeighbours.class, resolved.value(),
+                    "The answer carries the file neighbours");
+
+            var indeterminate = indeterminate(fileNeighbours.adjacentModules());
+            assertTrue(indeterminate.reason().startsWith("adjacent_module_unknown"),
+                    "The unknown adjacent module is reported, not dropped");
+        }
+
+        @Test
         @DisplayName("refuses a read of an unenrolled project")
         void refusesAnUnenrolledProject(@TempDir Path root) {
             var only = moduleId();
@@ -239,6 +313,39 @@ class ArchitectureQueriesGraphTest {
                     () -> assertTrue(neighbours.downstream().stream()
                                     .allMatch(neighbour -> neighbour.resolverIds().equals(List.of("maven"))),
                             "Each neighbour carries its resolver provenance"));
+        }
+
+        @Test
+        @DisplayName("answers graph_edges_unknown for neighbours when a resolver failed and clean neighbours otherwise")
+        void answersIndeterminateForAFailedResolver(@TempDir Path root) {
+            var core = moduleId();
+            var app = moduleId();
+            var modules = List.of(module(core), module(app));
+            var failed = ResolverExecutionResult.builder()
+                    .resolverId("project-script")
+                    .status(ResolverStatus.ERROR)
+                    .nonRunReason(NonRunReason.NONE)
+                    .diagnosticMessage("the enrolled edge resolver failed")
+                    .edges(List.of())
+                    .notes(List.of())
+                    .build();
+            var withFailure = queries(root, modules, List.of(
+                    ResolverExecutionResult.ran("maven", List.of(new RawEdge(app, core, null))), failed));
+            var clean = queries(root, modules, List.of(
+                    ResolverExecutionResult.ran("maven", List.of(new RawEdge(app, core, null))),
+                    ResolverExecutionResult.ran("project-script", List.of())));
+
+            var indeterminate = indeterminate(withFailure.neighbours(core));
+            var answered = answered(clean.neighbours(core));
+            assertAll("A failed resolver makes the neighbours indeterminate",
+                    () -> assertEquals(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON, indeterminate.reason(),
+                            "The neighbours name the unknown-edges reason"),
+                    () -> assertTrue(indeterminate.resolverReports().stream()
+                                    .anyMatch(report -> "project-script".equals(report.resolverId())
+                                            && report.status() == ResolverStatus.ERROR),
+                            "The neighbours carry the failed resolver report"),
+                    () -> assertEquals(1, answered.value().downstream().size(),
+                            "The clean matched control answers the neighbours"));
         }
 
         @Test

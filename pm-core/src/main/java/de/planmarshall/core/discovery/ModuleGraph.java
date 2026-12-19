@@ -257,6 +257,18 @@ public final class ModuleGraph {
         if (isEmptyOverMultipleModules()) {
             return new QueryResult.Indeterminate<>(EMPTY_GRAPH_REASON, provenance(), resolverReports);
         }
+        return new QueryResult.Answered<>(adjacentTo(moduleId), provenance());
+    }
+
+    /**
+     * @param moduleId the module id
+     * @return the adjacent modules of one known module, each once with the union of the resolver ids, ordered by
+     *         module id; empty for a module the graph does not know
+     */
+    List<Neighbour> adjacentTo(String moduleId) {
+        if (!moduleIds.contains(moduleId)) {
+            return List.of();
+        }
         Map<String, Set<String>> producers = new TreeMap<>();
         for (var edge : edges) {
             if (edge.fromModule().equals(moduleId)) {
@@ -266,9 +278,8 @@ public final class ModuleGraph {
                 producers.computeIfAbsent(edge.fromModule(), ignored -> new TreeSet<>()).addAll(edge.resolverIds());
             }
         }
-        var adjacent = producers.entrySet().stream().map(entry -> new Neighbour(entry.getKey(), List.copyOf(entry.getValue())))
-                .toList();
-        return new QueryResult.Answered<>(adjacent, provenance());
+        return producers.entrySet().stream()
+                .map(entry -> new Neighbour(entry.getKey(), List.copyOf(entry.getValue()))).toList();
     }
 
     /**

@@ -141,7 +141,7 @@ public final class ArchitectureQueries {
         public ModuleSummary {
             Objects.requireNonNull(moduleId);
             Objects.requireNonNull(path);
-            buildSystems = Set.copyOf(Objects.requireNonNull(buildSystems));
+            buildSystems = Collections.unmodifiableSortedSet(new TreeSet<>(Objects.requireNonNull(buildSystems)));
         }
     }
 
@@ -166,7 +166,7 @@ public final class ArchitectureQueries {
             if (enriched < 0 || unenriched < 0 || refused < 0) {
                 throw new IllegalArgumentException("An enrichment count is not negative");
             }
-            refusedFiles = List.copyOf(Objects.requireNonNull(refusedFiles));
+            refusedFiles = List.copyOf(new TreeSet<>(Objects.requireNonNull(refusedFiles)));
         }
     }
 
@@ -204,13 +204,16 @@ public final class ArchitectureQueries {
      * The answer of the {@code which-module} query (Domain Extensions § Architecture Query Resources,
      * {@code files?path=}): the owning module and the matching build-map route.
      *
-     * @param path         the repository-relative path as the query received it
-     * @param moduleId     the owning module id
-     * @param buildMapClaim the build-map route that claims the path, or {@code null} when none does or the map was
-     *                     refused
+     * @param path             the repository-relative path as the query received it
+     * @param moduleId         the owning module id
+     * @param buildMapClaim    the build-map route that claims the path, or {@code null} when none does or the map was
+     *                         refused
+     * @param buildMapRefusal  the refusal of the build-map read, or {@code null} when the map was read
      * @since 0.1
      */
-    public record WhichModule(String path, String moduleId, RoutePrecedence.@Nullable Claim buildMapClaim) {
+    @Builder
+    public record WhichModule(String path, String moduleId, RoutePrecedence.@Nullable Claim buildMapClaim,
+    @Nullable BuildMapRefusal buildMapRefusal) {
 
         /**
          * @throws NullPointerException if the path or the module id is {@code null}
@@ -269,6 +272,13 @@ public final class ArchitectureQueries {
         if (!enrolled()) {
             return notEnrolled();
         }
+        if (!moduleGraph.isEmptyOverMultipleModules()
+                && !ModuleGraph.allEdgesKnown(inputs.modules(), inputs.derivation().resolverReports())) {
+            return new QueryResult.Indeterminate<>(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON,
+                    provenance("edges", DERIVATION_MERGE, RESOLVER_STATUS, DERIVATION_MERGE,
+                            MODULES_FACT, MODULE_DISCOVERY),
+                    moduleGraph.resolverReports());
+        }
         return moduleGraph.graph();
     }
 
@@ -283,6 +293,15 @@ public final class ArchitectureQueries {
         Objects.requireNonNull(moduleId);
         if (!enrolled()) {
             return notEnrolled();
+        }
+        var module = inputs.modules().stream().filter(candidate -> candidate.moduleId().equals(moduleId))
+                .findFirst();
+        if (module.isPresent() && !moduleGraph.isEmptyOverMultipleModules()
+                && !ModuleGraph.edgesKnownFor(module.get(), inputs.derivation().resolverReports())) {
+            return new QueryResult.Indeterminate<>(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON,
+                    provenance("edges", DERIVATION_MERGE, RESOLVER_STATUS, DERIVATION_MERGE,
+                            MODULES_FACT, MODULE_DISCOVERY),
+                    moduleGraph.resolverReports());
         }
         return moduleGraph.neighbours(moduleId);
     }
@@ -590,17 +609,24 @@ public final class ArchitectureQueries {
                     provenance(OWNER_FACT, PATH_ATTRIBUTION_MERGE, MODULE_ROOTS, MODULE_DISCOVERY));
         }
         RoutePrecedence.Claim claim = null;
+        BuildMapRefusal refusal = null;
         var provenance = new ArrayList<QueryResult.Provenance>();
         provenance.add(new QueryResult.Provenance(OWNER_FACT, PATH_ATTRIBUTION_MERGE));
         provenance.add(new QueryResult.Provenance(OWNER_FACT, MODULE_ROOTS));
         if (inputs.buildMapReading() instanceof BuildMapReader.Reading.Read(var map)) {
             claim = new RoutePrecedence(map).classify(PathAttributionMerge.normalizeSpelling(path)).orElse(null);
             provenance.add(new QueryResult.Provenance("build_map_route", BUILD_MAP));
-        } else {
+        } else if (inputs.buildMapReading() instanceof BuildMapReader.Reading.Refused(var readRefusal)) {
+            refusal = readRefusal;
             provenance.add(new QueryResult.Provenance("build_map_route", "build_map_unavailable"));
+            provenance.add(new QueryResult.Provenance("build_map_refusal", readRefusal.diagnostic()));
         }
-        return new QueryResult.Answered<>(new WhichModule(path, owner.get(), claim),
-                List.copyOf(provenance));
+        return new QueryResult.Answered<>(WhichModule.builder()
+                .path(path)
+                .moduleId(owner.get())
+                .buildMapClaim(claim)
+                .buildMapRefusal(refusal)
+                .build(), List.copyOf(provenance));
     }
 
     /**

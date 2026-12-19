@@ -65,10 +65,12 @@ The eight Axis-C resolvers live in `de.planmarshall.core.domain`, implement the 
 directed module dependency edges as pure functions over `WorkspaceDiscoveryContext` (Domain Extensions § Sealed Java
 Interfaces for Axes A–D; § Edge Derivation Merge). A resolver is invoked by its `resolverId`, never by a file pattern,
 and the merge decides admissibility: a non-`RAN` result carries zero edges, and a candidate naming an unknown module is
-dropped with a `merge: ` note. Each resolver also states its own edge scope through `mayDeriveEdgesFor(module)` (the
-build-system resolvers by their build system, `markdown` over every module, `project-script` over every module with
-its absent script clean), and the architecture queries derive from that metadata which resolver reports must be clean
-before adjacency or impact is answered.
+dropped with a `merge: ` note. Each resolver implements `mayDeriveEdgesFor(module)` explicitly — the build-system
+resolvers by their own build-system constant, `markdown` and `project-script` over every module with the script's
+absent state clean, `lsp` over none until its milestone — never from the resolver id equalling a build-system name;
+the architecture queries derive from that metadata which resolver reports must be clean before adjacency or impact is
+answered. `EdgeDerivationAxis.all()` is derived from the sealed permits by reflection and ordered by resolver id, so a
+permitted resolver cannot be omitted (`EdgeDerivationAxisTest`).
 
 `WorkspaceDiscoveryContext(repositoryRoot, modules, jobFacts, edgeResolverJobs)` is widened by PLAN-AR-06 with the
 per-module parsed discovery job facts (`jobFacts`, module id to job-fact key to `DiscoveryJobOutput`) and the recorded

@@ -30,11 +30,18 @@ public final class PyprojectEdgeResolver implements EdgeDerivationAxis {
     /** The stable resolver id of this resolver. */
     public static final String RESOLVER_ID = "pyproject";
 
+    private static final String BUILD_SYSTEM = "pyproject";
+
     private static final Pattern PEP_503_SEPARATORS = Pattern.compile("[-_.]+");
 
     @Override
     public String resolverId() {
         return RESOLVER_ID;
+    }
+
+    @Override
+    public boolean mayDeriveEdgesFor(DiscoveredModuleFacts module) {
+        return module.hasBuildSystem(BUILD_SYSTEM);
     }
 
     @Override
