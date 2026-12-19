@@ -68,7 +68,7 @@ class CatchAuditAdrTest {
         }
         assertAll("ADR 035 catch table rows",
                 () -> assertTrue(rows.size() >= 20, "the table has a substantial row population"),
-                () -> assertTrue(failures.isEmpty(), "every row names a real catch: " + failures));
+                () -> assertTrue(failures.isEmpty(), "every ADR row names a real catch line"));
     }
 
     @Test
