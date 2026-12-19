@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
@@ -27,7 +28,6 @@ import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.dsl.ParseResult;
 import de.planmarshall.workflow.dsl.WorkflowParser;
 import de.planmarshall.workflow.dsl.WorkflowPrinter;
-import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.unit.InstalledUnits.InstalledUnit;
 import de.planmarshall.workflow.verify.InvariantFixtures;
 
@@ -128,8 +128,8 @@ class InstalledUnitsTest {
                 () -> assertEquals(WorkflowPrinter.print(machineCopy),
                         replan.copyAt(UnitResolver.Level.MACHINE).orElseThrow().text(),
                         "the machine row carries its own text"),
-                () -> assertFalse(replan.copyAt(UnitResolver.Level.PROJECT).orElseThrow().digest()
-                                .equals(replan.copyAt(UnitResolver.Level.MACHINE).orElseThrow().digest()),
+                () -> assertNotEquals(replan.copyAt(UnitResolver.Level.PROJECT).orElseThrow().digest(),
+                        replan.copyAt(UnitResolver.Level.MACHINE).orElseThrow().digest(),
                         "distinct copies have distinct digests"),
                 () -> assertEquals(resolver.resolvedAt(UnitResolver.Level.PROJECT).get("replan").digest(),
                         replan.copyAt(UnitResolver.Level.PROJECT).orElseThrow().digest(),

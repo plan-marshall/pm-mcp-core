@@ -181,10 +181,7 @@ public class InstalledUnits {
         var recipeKeys = Set.copyOf(designableRecipeKeys);
         var rows = new ArrayList<InstalledUnit>();
         for (var unitId : resolver.resolved().keySet()) {
-            if (!DesignableUnits.isDesignable(unitId) && !recipeKeys.contains(unitId)) {
-                continue;
-            }
-            if (levels.stream().noneMatch(level -> resolver.resolvedAt(level).containsKey(unitId))) {
+            if (!isInstalled(resolver, levels, recipeKeys, unitId)) {
                 continue;
             }
             var copies = new LinkedHashMap<UnitResolver.Level, Copy>();
@@ -198,5 +195,11 @@ public class InstalledUnits {
             rows.add(new InstalledUnit(unitId, copies, inForce));
         }
         return new View(rows);
+    }
+
+    private static boolean isInstalled(UnitResolver resolver, List<UnitResolver.Level> levels, Set<String> recipeKeys,
+            String unitId) {
+        return (DesignableUnits.isDesignable(unitId) || recipeKeys.contains(unitId))
+                && levels.stream().anyMatch(level -> resolver.resolvedAt(level).containsKey(unitId));
     }
 }
