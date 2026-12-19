@@ -298,7 +298,7 @@ int instanceVersion) {
         private ProcessNode expandState(WorkflowDefinition unit, StateNode state, List<PlanHistoryLine> branchHistory,
                 Map<String, PlanProcessStates.NodeState> derived, List<String> callSitePath,
                 List<String> unitCallPath, String nodeId) {
-            var pathSegments = pathSegments(callSitePath, state.id());
+            var currentNodePath = nodePath(callSitePath, state.id());
             var nodeState = nodeStateFor(state, derived);
             if (ended && nodeState.state() == PlanProcessStates.State.PLANNED) {
                 nodeState = notTaken(state.id());
@@ -306,7 +306,7 @@ int instanceVersion) {
             var entered = historyLines(branchHistory, state.id(), PlanHistoryLine.Event.ENTERED);
             var left = historyLines(branchHistory, state.id(), PlanHistoryLine.Event.LEFT);
             var runs = entered.size();
-            var current = isCurrent(pathSegments, nodeState);
+            var current = isCurrent(currentNodePath, nodeState);
             var call = callOf(state);
             var children = childrenOf(state, call, callSitePath, unitCallPath);
             return ProcessNode.builder()
@@ -324,15 +324,20 @@ int instanceVersion) {
                     .lastEnteredAt(entered.isEmpty() ? null : entered.getLast().at())
                     .firstExitedAt(left.isEmpty() ? null : left.getFirst().at())
                     .lastExitedAt(left.isEmpty() ? null : left.getLast().at())
-                    .jobId(leafJobId(state, pathSegments))
-                    .tasks(leafTasks(state, pathSegments))
+                    .jobId(leafJobId(state, currentNodePath))
+                    .tasks(leafTasks(state, currentNodePath))
                     .children(children)
                     .build();
         }
 
-        private static List<String> pathSegments(List<String> callSitePath, String stateId) {
-            var path = new ArrayList<>(callSitePath);
-            path.add(stateId);
+        private static List<String> nodePath(List<String> callSitePath, String stateId) {
+            var path = new ArrayList<String>();
+            var prefix = "";
+            for (var segment : callSitePath) {
+                prefix = PlanProcessTree.nodeId(prefix, segment);
+                path.add(prefix);
+            }
+            path.add(PlanProcessTree.nodeId(prefix, stateId));
             return List.copyOf(path);
         }
 
@@ -393,10 +398,11 @@ int instanceVersion) {
             if (callee == null) {
                 return List.of();
             }
-            var calleeCallPath = pathSegments(callSitePath, state.id());
+            var calleeCallPath = new ArrayList<>(callSitePath);
+            calleeCallPath.add(state.id());
             var calleeUnitPath = new ArrayList<>(unitCallPath);
             calleeUnitPath.add(call.subWorkflowId());
-            return expand(callee, calleeCallPath, List.copyOf(calleeUnitPath));
+            return expand(callee, List.copyOf(calleeCallPath), List.copyOf(calleeUnitPath));
         }
 
         private @Nullable ProcessNode prunedNode(PrunedElement pruned) {

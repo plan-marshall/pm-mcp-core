@@ -208,15 +208,10 @@ public record PlanCounters(List<Counter> counters) {
     }
 
     private static boolean isActivePolicyCall(PolicyCall call, WorkflowStatus status, String unit) {
-        if (status.callStack().isEmpty()) {
-            return false;
-        }
-        var top = status.callStack().getLast();
-        if (!top.subworkflowId().equals(unit) || !top.callerStateId().equals(call.callSite())) {
-            return false;
-        }
-        return call.inUnit() == null ? "plan".equals(top.callerWorkflowId())
-                : call.inUnit().equals(top.callerWorkflowId());
+        return status.callStack().stream().anyMatch(frame -> frame.subworkflowId().equals(unit)
+                && frame.callerStateId().equals(call.callSite())
+                && (call.inUnit() == null ? "plan".equals(frame.callerWorkflowId())
+                : call.inUnit().equals(frame.callerWorkflowId())));
     }
 
     private static long chargedReplans(@Nullable String raw) {

@@ -288,6 +288,8 @@ class PlanProcessTreeTest {
                 () -> assertTrue(tree.context().tokens().byPopulation().size() > 0, "the tokens are carried"),
                 () -> assertEquals(1, find(tree, "phases.plan/phase-plan.begin").runCount(),
                         "the child state path is counted from the input history"),
+                () -> assertEquals(1, find(tree, "phases.plan/phase-plan.begin").currentRun(),
+                        "the current child state is on the cumulative current path"),
                 () -> assertNull(tree.nodes().get(0).jobId(), "a non-job state carries no job id"));
     }
 

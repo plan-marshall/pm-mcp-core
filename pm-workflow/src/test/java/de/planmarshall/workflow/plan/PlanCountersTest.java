@@ -226,7 +226,18 @@ class PlanCountersTest {
                 .correlationId(new CorrelationId("cor-0000000000000001"))
                 .pushedAt(T0)
                 .build();
-        var activeStatus = status().toBuilder().callStack(List.of(frame)).build();
+        var inner = WorkflowStatus.CallFrame.builder()
+                .callerWorkflowId("remediation.ci-failure")
+                .callerStateId("remediate.commit")
+                .subworkflowId("git.commit_and_push")
+                .entry("start")
+                .boundArgs(Map.of())
+                .argSources(Map.of())
+                .commandId(new CommandId("cmd-0000000000000002"))
+                .correlationId(new CorrelationId("cor-0000000000000002"))
+                .pushedAt(T0)
+                .build();
+        var activeStatus = status().toBuilder().callStack(List.of(frame, inner)).build();
 
         var active = PlanCounters.of(instance, activeStatus, List.of(), null);
         var inactive = PlanCounters.of(instance, status(), List.of(), null);
