@@ -4,16 +4,16 @@
   "records": [
     {
       "template_id": "sample-server",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "package": {
         "kind": "package",
         "name": "sample-mcp-server",
-        "version": "1.0.0",
+        "version": "2.0.0",
         "sha256": "not-a-sha256-digest"
       },
       "argv": ["--stdio"],
       "env": ["PATH"],
-      "egress_hosts": ["api.example.com"],
+      "egress_hosts": ["api.example.com:443"],
       "state": "per_worker",
       "tools_by_role_class": {}
     }

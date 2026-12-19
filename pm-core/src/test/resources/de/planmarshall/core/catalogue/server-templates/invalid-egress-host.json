@@ -4,11 +4,11 @@
   "records": [
     {
       "template_id": "sample-server",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "package": {
         "kind": "package",
         "name": "sample-mcp-server",
-        "version": "1.0.0",
+        "version": "2.0.0",
         "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
       },
       "argv": ["--stdio"],

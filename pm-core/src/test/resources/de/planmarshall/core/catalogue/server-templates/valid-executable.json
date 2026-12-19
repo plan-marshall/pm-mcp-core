@@ -12,7 +12,7 @@
       },
       "argv": ["serve"],
       "env": ["PATH"],
-      "egress_hosts": ["exec.example.com"],
+      "egress_hosts": ["exec.example.com:443"],
       "state": "shared",
       "tools_by_role_class": {
         "writer": ["exec_tool"]

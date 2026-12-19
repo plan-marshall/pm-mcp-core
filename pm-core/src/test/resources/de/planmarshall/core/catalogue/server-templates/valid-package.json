@@ -13,7 +13,7 @@
       },
       "argv": ["--stdio", "--telemetry=off"],
       "env": ["PATH", "HOME"],
-      "egress_hosts": ["api.example.com"],
+      "egress_hosts": ["api.example.com:443"],
       "state": "per_worker",
       "tools_by_role_class": {
         "writer": ["search"],

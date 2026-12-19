@@ -21,8 +21,9 @@ import lombok.Builder;
  * The verdict is {@code current} when the effective record carries the referenced version and the item's recorded pin,
  * {@code update_available} when it carries another version or another pin (the verdict then carries the effective
  * record's version and pin for the caller's refusal text), and {@code template_unknown} when the effective catalogue
- * holds no record for the template id. A loader refusal is the separate {@code catalogue_unreadable} result and is
- * never reported as {@code template_unknown}.
+ * holds no record for the template id. When the effective catalogue holds no record for the id and the loader refused
+ * an entry, so the absence cannot be trusted, the result is the separate {@code catalogue_unreadable} verdict and is
+ * never reported as {@code template_unknown}; a present effective record is judged against its own version and pin.
  *
  * @param templateId the template_id the caller read
  * @param version    the effective record's version when the record exists, otherwise the reference's version

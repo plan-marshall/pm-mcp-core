@@ -126,14 +126,26 @@ boolean enabled) {
      */
     public static ServerTemplate from(EffectiveRecord record) {
         Objects.requireNonNull(record, "record");
-        var kind = text(record.members().get("package"), "kind");
-        var name = text(record.members().get("package"), "name");
-        var packageVersion = record.members().get("package").member("version").flatMap(JsonNode::text).orElse(null);
-        var sha256 = text(record.members().get("package"), "sha256");
+        var packageNode = record.members().get("package");
+        if (packageNode == null || !packageNode.isObject()) {
+            throw new IllegalArgumentException("the record carries no package object");
+        }
+        var kind = text(packageNode, "kind");
+        var name = text(packageNode, "name");
+        var packageVersion = packageNode.member("version").flatMap(JsonNode::text).orElse(null);
+        if (packageNode.member("version").isPresent() && !packageNode.member("version").get().isNull()
+                && packageVersion == null) {
+            throw new IllegalArgumentException("the member version is not a string");
+        }
+        var sha256 = text(packageNode, "sha256");
         var state = State.fromWireName(text(record.members().get("state")))
                 .orElseThrow(() -> new IllegalArgumentException("unknown server-template state"));
+        var toolsNode = record.members().get("tools_by_role_class");
+        if (toolsNode == null || !toolsNode.isObject()) {
+            throw new IllegalArgumentException("the record carries no tools_by_role_class object");
+        }
         var tools = new LinkedHashMap<RoleClass, List<String>>();
-        for (var entry : record.members().get("tools_by_role_class").members().entrySet()) {
+        for (var entry : toolsNode.members().entrySet()) {
             var roleClass = RoleClass.fromWireName(entry.getKey())
                     .orElseThrow(() -> new IllegalArgumentException("unknown role class: " + entry.getKey()));
             tools.put(roleClass, texts(entry.getValue()));
@@ -158,7 +170,10 @@ boolean enabled) {
         return text(object.member(member).orElse(null));
     }
 
-    private static List<String> texts(JsonNode array) {
+    private static List<String> texts(@Nullable JsonNode array) {
+        if (array == null || !array.isArray()) {
+            throw new IllegalArgumentException("the record carries no array");
+        }
         return array.elements().stream().map(element -> element.text()
                 .orElseThrow(() -> new IllegalArgumentException("an array entry is not a string"))).toList();
     }

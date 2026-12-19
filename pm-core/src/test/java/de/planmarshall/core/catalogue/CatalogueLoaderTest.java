@@ -375,6 +375,30 @@ class CatalogueLoaderTest {
                 () -> assertFalse(catalogue.refused().isEmpty(), "the refused entries are published"));
     }
 
+    @Test
+    @DisplayName("a key repeated within one level is refused and the level's first entry stays in force")
+    void duplicateKeyWithinALevelIsRefused(@TempDir Path base) throws Exception {
+        var key = Generators.letterStrings(3, 8).next();
+        writeLevel(base, null, "demo",
+                json("{\"bot_kind\":\"%s\",\"implementation\":\"one-impl\",\"name\":\"first\",\"count\":1}"
+                        .formatted(key)),
+                json("{\"bot_kind\":\"%s\",\"implementation\":\"one-impl\",\"name\":\"second\",\"count\":2}"
+                        .formatted(key)));
+
+        var catalogue = CatalogueLoader.load(request(base, null, patch(), List.of(), Set.of()));
+
+        assertAll("The duplicate key at one level is refused",
+                () -> assertEquals("first",
+                        catalogue.record(key).orElseThrow().members().get("name").text().orElseThrow(),
+                        "the first entry of the level stays in force"),
+                () -> assertEquals(1, catalogue.refused().size(), "one finding is reported for the duplicate"),
+                () -> assertEquals(Code.CATALOGUE_RECORD_INVALID, catalogue.refused().getFirst().code(),
+                        "the duplicate is catalogue_record_invalid"),
+                () -> assertTrue(catalogue.refused().getFirst().pointer() != null
+                        && catalogue.refused().getFirst().pointer().endsWith("/bot_kind"),
+                        "the duplicate pointer names the key member"));
+    }
+
     @Nested
     @DisplayName("The level file shape")
     class LevelFileShape {

@@ -105,7 +105,9 @@ The effective record of a key is computed from the release upwards, level by lev
   object is replaced whole; no list is merged element by element, so a level that wants one more pattern restates the
   array. Members the entry does not name keep the lower level's value.
 . *Adding*: an entry whose key no lower level holds adds a record and must be complete against the record schema;
-  an incomplete entry of an unknown key is refused with `unknown_catalogue_record`.
+  an incomplete entry of an unknown key is refused with `unknown_catalogue_record`. A key repeated inside one level's
+  `records[]` is refused with `catalogue_record_invalid` at the pointer of the key member, and the level's first entry
+  stays in force.
 . *Switch-off*: the reserved member `enabled` (default `true`) switches a record off at its level and every level above
   it until a higher operator level sets it `true` again; a record switched off is absent from the effective catalogue.
 . *Merge mode `replace`*: a catalogue whose records are bound to a content digest by verification or qualification
@@ -397,7 +399,7 @@ after its idle timeout (link:../timeouts/02-runtime-leases-operator-web.adoc#run
 |`package` |The pin of what is started: a package with its version and SHA-256 digest, or an executable with its SHA-256 digest.
 |`argv` |The launch arguments, telemetry switched off.
 |`env` |The allowlist of environment variable names passed to the server.
-|`egress_hosts` |The hosts the server may reach.
+|`egress_hosts` |The `host:port` destinations the server may reach, as for a build job's egress proxy.
 |`state` |`per_worker` or `shared`.
 |`tools_by_role_class` |The tools allowed per role class.
 |`enabled` |The reserved switch.

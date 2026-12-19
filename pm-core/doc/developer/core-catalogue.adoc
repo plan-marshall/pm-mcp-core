@@ -64,7 +64,9 @@ against the effective catalogue.
 * *Member patch*: a level entry replaces the top-level members it names; an array or an object is replaced whole, never
   merged element by element. A `replace` catalogue takes a level record as a whole.
 * *Adding*: an entry whose key no lower level holds adds a complete record; an incomplete entry of an unknown key is
-  refused `unknown_catalogue_record`. An entry of a retired key is ignored with `retired_catalogue_record`.
+  refused `unknown_catalogue_record`. A key repeated inside one level's `records[]` is refused `catalogue_record_invalid`
+  at the pointer of the key member and the level's first entry stays in force. An entry of a retired key is ignored with
+  `retired_catalogue_record`.
 * *Switch-off*: the reserved member `enabled` (default `true`) switches a record off at its level and above until a
   higher level sets it `true` again. A switched-off record is absent from the effective catalogue.
 * *Provenance*: every effective member carries its level (`release`, `machine`, `project`) and every record the levels
@@ -88,10 +90,12 @@ against the effective catalogue.
   `UnregisteredKindException` (`unregistered_kind`).
 * *Local MCP server templates*: `classpath:/catalogues/server-templates.json` of `pm-core`, keyed by `template_id` at
   the release and machine levels only, every member operator-only and sealed; the reader is `ServerTemplateCatalogue`.
-  The shipped release holds no record because the specification names none. The kit item reference `template_id@version`
-  parses through `TemplateRef`, and `TemplateVerdict.evaluate` compares the effective record's version and record pin
-  with the item's recorded pin and reports `catalogue_unreadable` apart from the three verdicts when the loader refused
-  an entry (ADR 004).
+  The shipped release holds no record because the specification names none. Its `egress_hosts` entries are the
+  `host:port` destinations the build egress proxy admits. The kit item reference `template_id@version` parses through
+  `TemplateRef`, and `TemplateVerdict.evaluate` compares the effective record's version and record pin with the item's
+  recorded pin. When the effective catalogue holds no record for the id and the loader refused an entry, so the absence
+  cannot be trusted, the result is the separate `catalogue_unreadable` verdict, never `template_unknown`; a present
+  effective record is judged against its own version and pin (ADR 004).
 * *Providers* (`runtime.config`): `classpath:/catalogues/providers.json` of `pm-runtime`, keyed by `provider_id`, with
   the closed compiled set `git`, `github`, `gitlab`, `forgejo`, `sonar`; the reader is `ProviderCatalogue`.
 * *Harness profiles*: the shipped profiles are found through `META-INF/pm-api/profiles.index` and never by listing a

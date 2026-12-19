@@ -15,7 +15,7 @@
       "additionalProperties": false,
       "properties": {
         "kind": { "type": "string", "enum": ["package", "executable"], "description": "A package with its version and SHA-256 digest, or an executable with its SHA-256 digest." },
-        "name": { "type": "string", "minLength": 1, "maxLength": 256, "description": "The package name or the executable name." },
+        "name": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "\\S", "description": "The package name or the executable name." },
         "version": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", "description": "The version of the package; absent for an executable." },
         "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The lowercase hexadecimal SHA-256 digest of the package or executable." }
       },
@@ -44,8 +44,8 @@
       "type": "array",
       "uniqueItems": true,
       "maxItems": 128,
-      "items": { "type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$" },
-      "description": "The hosts the server may reach."
+      "items": { "type": "string", "maxLength": 259, "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+:[1-9][0-9]{0,4}$" },
+      "description": "The host:port destinations the server may reach, as for a build job's egress proxy."
     },
     "state": { "type": "string", "enum": ["per_worker", "shared"], "description": "per_worker ends with the worker it serves; shared ends when its worktree is removed or after its idle timeout." },
     "tools_by_role_class": {
@@ -65,7 +65,7 @@
       "type": "array",
       "uniqueItems": true,
       "maxItems": 256,
-      "items": { "type": "string", "minLength": 1, "maxLength": 256 }
+      "items": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "\\S" }
     }
   }
 }

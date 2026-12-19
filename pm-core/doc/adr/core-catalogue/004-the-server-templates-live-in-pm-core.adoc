@@ -28,17 +28,17 @@ The server-template record family lives in `pm-core`, package `de.planmarshall.c
 typed record and its package pin and state), `ServerTemplateCatalogue` (the descriptor, the validator, the shipped
 resource reader, the duplicate-key check through the catalogue loader, and the typed lookup), `TemplateRef` and
 `TemplateVerdict`, the closed schema `de/planmarshall/core/catalogue/server-template-v1.schema.json` and the shipped
-`catalogues/server-templates.json` with its entry in `pm-core`'s native-image resource configuration. The catalogue
-table of Domain Extensions § Local MCP Server Templates and the module listing of `domain-extensions.adoc` name
-`pm-core` for this catalogue. The shipped release holds no record, because the specification names no shipped server
-template.
+`catalogues/server-templates.json` with its entry in `pm-core`'s native-image resource configuration, beside the
+review-bot catalogue's entry. The catalogue table of Domain Extensions § The Catalogues and the module listing of
+`domain-extensions.adoc` name `pm-core` for this catalogue. The shipped release holds no record, because the
+specification names no shipped server template.
 
 == Alternatives Considered
 
 Placing the records beside `ProviderCatalogue` in `pm-runtime` was not taken: nothing in the validator or the record
 family needs a `pm-runtime` type, and the catalogue mechanism, the role classes and the shipped review-bot catalogue
-already live in `pm-core`. Every shipped catalogue of `pm-core` is registered in the same native-image resource
-configuration, so the registration needs no entry elsewhere.
+already live in `pm-core`, whose native-image resource configuration already carries the review-bot catalogue; the
+registration of the build-system catalogue remains owed outside as `CatalogueNativeImageTest` records.
 
 == Consequences
 

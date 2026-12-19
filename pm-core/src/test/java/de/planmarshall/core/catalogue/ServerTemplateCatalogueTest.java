@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -116,7 +117,7 @@ class ServerTemplateCatalogueTest {
                         "the launch arguments are projected in order"),
                 () -> assertEquals(List.of("PATH", "HOME"), template.env(),
                         "the environment allowlist is projected"),
-                () -> assertEquals(List.of("api.example.com"), template.egressHosts(),
+                () -> assertEquals(List.of("api.example.com:443"), template.egressHosts(),
                         "the egress hosts are projected"),
                 () -> assertEquals(State.PER_WORKER, template.state(), "the state is per_worker"),
                 () -> assertEquals(Map.of(RoleClass.WRITER, List.of("search"), RoleClass.READ_ONLY, List.of("search"),
@@ -140,7 +141,8 @@ class ServerTemplateCatalogueTest {
                 () -> assertNull(template.packagePin().version(), "the executable pin version is absent"),
                 () -> assertEquals(State.SHARED, template.state(), "the executable state is shared"),
                 () -> assertEquals(List.of("serve"), template.argv(), "the executable argv is projected"),
-                () -> assertEquals(List.of("exec.example.com"), template.egressHosts(), "the egress host is projected"));
+                () -> assertEquals(List.of("exec.example.com:443"), template.egressHosts(),
+                        "the egress host is projected"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -179,8 +181,30 @@ class ServerTemplateCatalogueTest {
                 Arguments.of("invalid-egress-host.json", "/egress_hosts", "egress_hosts"),
                 Arguments.of("invalid-env-name.json", "/env", "env"),
                 Arguments.of("invalid-state.json", "/state", "state"),
-                Arguments.of("invalid-role-class.json", "/tools_by_role_class/admin", "tools_by_role_class"),
-                Arguments.of("duplicate-template-id.json", "/template_id", "template_id"));
+                Arguments.of("invalid-role-class.json", "/tools_by_role_class/admin", "tools_by_role_class"));
+    }
+
+    @Test
+    @DisplayName("a duplicate template_id within a level is refused and the first entry stays in force")
+    void duplicateTemplateIdIsRefused(@TempDir Path base) throws Exception {
+        var key = secret();
+        writeSidecar(writeLevel(base, fixture("duplicate-template-id.json")), key);
+
+        var catalogue = ServerTemplateCatalogue.loadFrom(base, null, releaseFrom("valid-package.json"), key, null,
+                CatalogueAudit.NONE);
+
+        assertAll("The duplicate template_id is refused",
+                () -> assertEquals(1, catalogue.refused().size(), "one finding is reported for the duplicate"),
+                () -> assertEquals(Code.CATALOGUE_RECORD_INVALID, catalogue.refused().getFirst().code(),
+                        "the duplicate is catalogue_record_invalid"),
+                () -> assertTrue(catalogue.refused().getFirst().pointer() != null
+                        && catalogue.refused().getFirst().pointer().endsWith("/template_id"),
+                        "the duplicate pointer names template_id"),
+                () -> assertTrue(catalogue.refused().getFirst().reason().contains("template_id"),
+                        "the duplicate reason names template_id"),
+                () -> assertEquals("2.0.0",
+                        catalogue.record(TEMPLATE_ID).orElseThrow().members().get("version").text().orElseThrow(),
+                        "the first machine entry stays in force"));
     }
 
     @Test
@@ -206,6 +230,18 @@ class ServerTemplateCatalogueTest {
                 () -> assertTrue(record.memberLevels().values().stream()
                                 .allMatch(level -> level == CatalogueLevel.MACHINE),
                         "every member comes from the machine level"));
+    }
+
+    @Test
+    @DisplayName("a malformed effective record is refused by the typed projection")
+    void malformedEffectiveRecordIsRefusedByProjection() {
+        var record = EffectiveRecord.builder().key("broken").enabled(true).members(Map.of())
+                .memberLevels(Map.of()).changedLevels(Set.of()).build();
+
+        var exception = assertThrows(IllegalArgumentException.class, () -> ServerTemplate.from(record),
+                "the malformed record is refused");
+
+        assertTrue(exception.getMessage().contains("package"), "the refusal names the missing package");
     }
 
     @Test
@@ -278,6 +314,105 @@ class ServerTemplateCatalogueTest {
     }
 
     @Nested
+    @DisplayName("The validator record shapes")
+    class ValidatorShapes {
+
+        private static final String PACKAGE_OK = "{\"kind\":\"package\",\"name\":\"sample-mcp-server\","
+                + "\"version\":\"1.0.0\",\"sha256\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}";
+        private static final String SHA256_OK = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+        @ParameterizedTest(name = "{index}")
+        @MethodSource("malformedRecords")
+        @DisplayName("the validator refuses every malformed record shape and names the member")
+        void validatorRefusesMalformedRecord(String record, String expectedPointer) {
+            var violation = ServerTemplateCatalogue.validate(
+                    JsonDocument.parse(record.getBytes(StandardCharsets.UTF_8), "record"));
+
+            assertAll("The malformed record is refused by the validator",
+                    () -> assertTrue(violation.isPresent(), "the validator reports a violation"),
+                    () -> assertTrue(violation.orElseThrow().pointer().endsWith(expectedPointer),
+                            "the violation pointer names the member"),
+                    () -> assertTrue(violation.orElseThrow().detail().length() > 0,
+                            "the violation detail is not empty"));
+        }
+
+        static Stream<Arguments> malformedRecords() {
+            return Stream.of(
+                    Arguments.of("[]", ""),
+                    Arguments.of(record(PACKAGE_OK, "[]", "[]", "[]", "shared", "{}", ",\"extra\":1"), "/extra"),
+                    Arguments.of("{\"template_id\":\"sample-server\"}", ""),
+                    Arguments.of("{\"template_id\":\"BAD\",\"version\":\"1.0.0\",\"package\":" + PACKAGE_OK
+                            + ",\"argv\":[],\"env\":[],\"egress_hosts\":[],\"state\":\"shared\","
+                            + "\"tools_by_role_class\":{}}", "/template_id"),
+                    Arguments.of("{\"template_id\":\"sample-server\",\"version\":\"bad version!\",\"package\":"
+                            + PACKAGE_OK + ",\"argv\":[],\"env\":[],\"egress_hosts\":[],\"state\":\"shared\","
+                            + "\"tools_by_role_class\":{}}", "/version"),
+                    Arguments.of(record("\"x\"", "[]", "[]", "[]", "shared", "{}", ""), "/package"),
+                    Arguments.of(record("{\"kind\":\"package\",\"name\":\"sample-mcp-server\",\"version\":\"1.0.0\","
+                            + "\"sha256\":\"" + SHA256_OK + "\",\"extra\":1}", "[]", "[]", "[]", "shared", "{}",
+                            ""), "/package/extra"),
+                    Arguments.of(record("{\"kind\":\"zip\",\"name\":\"sample-mcp-server\",\"version\":\"1.0.0\","
+                            + "\"sha256\":\"" + SHA256_OK + "\"}", "[]", "[]", "[]", "shared", "{}", ""),
+                            "/package/kind"),
+                    Arguments.of(record("{\"kind\":\"package\",\"name\":\"   \",\"version\":\"1.0.0\","
+                            + "\"sha256\":\"" + SHA256_OK + "\"}", "[]", "[]", "[]", "shared", "{}", ""),
+                            "/package/name"),
+                    Arguments.of(record("{\"kind\":\"package\",\"name\":\"" + "a".repeat(257)
+                            + "\",\"version\":\"1.0.0\",\"sha256\":\"" + SHA256_OK + "\"}", "[]", "[]", "[]",
+                            "shared", "{}", ""), "/package/name"),
+                    Arguments.of(record("{\"kind\":\"package\",\"name\":\"sample-mcp-server\","
+                            + "\"sha256\":\"" + SHA256_OK + "\"}", "[]", "[]", "[]", "shared", "{}", ""),
+                            "/package/version"),
+                    Arguments.of(record("{\"kind\":\"package\",\"name\":\"sample-mcp-server\","
+                            + "\"version\":\"bad version!\",\"sha256\":\"" + SHA256_OK + "\"}", "[]", "[]", "[]",
+                            "shared", "{}", ""), "/package/version"),
+                    Arguments.of(record("{\"kind\":\"executable\",\"name\":\"sample-server\","
+                            + "\"version\":\"1.0.0\",\"sha256\":\"" + SHA256_OK + "\"}", "[]", "[]", "[]", "shared",
+                            "{}", ""), "/package/version"),
+                    Arguments.of(record(PACKAGE_OK, "\"x\"", "[]", "[]", "shared", "{}", ""), "/argv"),
+                    Arguments.of(record(PACKAGE_OK, array(129, "a"), "[]", "[]", "shared", "{}", ""), "/argv"),
+                    Arguments.of(record(PACKAGE_OK, "[1]", "[]", "[]", "shared", "{}", ""), "/argv"),
+                    Arguments.of(record(PACKAGE_OK, "[\"" + "a".repeat(1025) + "\"]", "[]", "[]", "shared", "{}", ""),
+                            "/argv"),
+                    Arguments.of(record(PACKAGE_OK, "[]", "\"PATH\"", "[]", "shared", "{}", ""), "/env"),
+                    Arguments.of(record(PACKAGE_OK, "[]", array(129, "PATH"), "[]", "shared", "{}", ""), "/env"),
+                    Arguments.of(record(PACKAGE_OK, "[]", "[\"PATH\",\"PATH\"]", "[]", "shared", "{}", ""), "/env"),
+                    Arguments.of(record(PACKAGE_OK, "[]", "[]", "\"x\"", "shared", "{}", ""), "/egress_hosts"),
+                    Arguments.of(record(PACKAGE_OK, "[]", "[]", array(129, "api.example.com:443"), "shared", "{}", ""),
+                            "/egress_hosts"),
+                    Arguments.of(record(PACKAGE_OK, "[]", "[]", "[\"api.example.com:70000\"]", "shared", "{}", ""),
+                            "/egress_hosts"),
+                    Arguments.of(record(PACKAGE_OK, "[]", "[]",
+                            "[\"api.example.com:443\",\"api.example.com:443\"]", "shared", "{}", ""),
+                            "/egress_hosts"),
+                    Arguments.of(record(PACKAGE_OK, "[]", "[]", "[]", "shared", "[]", ""), "/tools_by_role_class"),
+                    Arguments.of(record(PACKAGE_OK, "[]", "[]", "[]", "shared", "{\"writer\":\"search\"}", ""),
+                            "/tools_by_role_class/writer"),
+                    Arguments.of(record(PACKAGE_OK, "[]", "[]", "[]", "shared",
+                            "{\"writer\":" + array(257, "tool") + "}", ""), "/tools_by_role_class/writer"),
+                    Arguments.of(record(PACKAGE_OK, "[]", "[]", "[]", "shared", "{\"writer\":[\"   \"]}", ""),
+                            "/tools_by_role_class/writer"),
+                    Arguments.of(record(PACKAGE_OK, "[]", "[]", "[]", "shared",
+                            "{\"writer\":[\"" + "a".repeat(257) + "\"]}", ""), "/tools_by_role_class/writer"),
+                    Arguments.of(record(PACKAGE_OK, "[]", "[]", "[]", "shared", "{\"writer\":[\"a\",\"a\"]}", ""),
+                            "/tools_by_role_class/writer"),
+                    Arguments.of(record(PACKAGE_OK, "[]", "[]", "[]", "shared", "{}", ",\"enabled\":\"yes\""),
+                            "/enabled"));
+        }
+
+        private static String record(String packageJson, String argv, String env, String hosts, String state,
+                String tools, String suffix) {
+            return "{\"template_id\":\"sample-server\",\"version\":\"1.0.0\",\"package\":" + packageJson
+                    + ",\"argv\":" + argv + ",\"env\":" + env + ",\"egress_hosts\":" + hosts + ",\"state\":\""
+                    + state + "\",\"tools_by_role_class\":" + tools + suffix + "}";
+        }
+
+        private static String array(int count, String value) {
+            return "[" + String.join(",", Collections.nCopies(count, "\"" + value + "\"")) + "]";
+        }
+    }
+
+    @Nested
     @DisplayName("The validator parity with server-template-v1.schema.json")
     class SchemaParity {
 
@@ -339,11 +474,48 @@ class ServerTemplateCatalogueTest {
                             strings(SchemaResource.array(
                                     SchemaResource.object(packageProperties.get("kind")).get("enum"))),
                             "the package kinds equal the schema enum"),
+                    () -> assertEquals(ServerTemplateCatalogue.NON_BLANK.pattern(),
+                            SchemaResource.object(packageProperties.get("name")).get("pattern"),
+                            "the package name pattern equals the schema pattern"),
+                    () -> assertEquals(ServerTemplateCatalogue.MAX_NAME_LENGTH,
+                            ((Number) SchemaResource.object(packageProperties.get("name")).get("maxLength"))
+                                    .intValue(),
+                            "the package name bound equals the validator bound"),
                     () -> assertEquals(Boolean.FALSE, toolsSchema.get("additionalProperties"),
                             "the tools by role class map is closed"),
                     () -> assertEquals(roleClasses, new HashSet<>(
                                     SchemaResource.object(toolsSchema.get("properties")).keySet()),
-                            "the tool map keys equal the RoleClass wire names"));
+                            "the tool map keys equal the RoleClass wire names"),
+                    () -> assertEquals(ServerTemplateCatalogue.MAX_ARGV,
+                            ((Number) SchemaResource.object(properties.get("argv")).get("maxItems")).intValue(),
+                            "the argv bound equals the validator bound"),
+                    () -> assertEquals(ServerTemplateCatalogue.MAX_ARGV_LENGTH,
+                            ((Number) SchemaResource.object(SchemaResource.object(properties.get("argv"))
+                                    .get("items")).get("maxLength")).intValue(),
+                            "the argv entry bound equals the validator bound"),
+                    () -> assertEquals(ServerTemplateCatalogue.MAX_ENV,
+                            ((Number) SchemaResource.object(properties.get("env")).get("maxItems")).intValue(),
+                            "the env bound equals the validator bound"),
+                    () -> assertEquals(ServerTemplateCatalogue.MAX_HOSTS,
+                            ((Number) SchemaResource.object(properties.get("egress_hosts")).get("maxItems"))
+                                    .intValue(),
+                            "the egress hosts bound equals the validator bound"),
+                    () -> assertEquals(ServerTemplateCatalogue.MAX_HOST_LENGTH,
+                            ((Number) SchemaResource.object(SchemaResource.object(properties.get("egress_hosts"))
+                                    .get("items")).get("maxLength")).intValue(),
+                            "the egress host bound equals the validator bound"),
+                    () -> assertEquals(ServerTemplateCatalogue.MAX_TOOLS,
+                            ((Number) SchemaResource.object(SchemaResource.object(schema.get("$defs"))
+                                    .get("tools")).get("maxItems")).intValue(),
+                            "the tools bound equals the validator bound"),
+                    () -> assertEquals(Boolean.TRUE, SchemaResource.object(properties.get("env"))
+                            .get("uniqueItems"), "env entries are unique"),
+                    () -> assertEquals(Boolean.TRUE, SchemaResource.object(properties.get("egress_hosts"))
+                            .get("uniqueItems"), "egress host entries are unique"),
+                    () -> assertEquals(ServerTemplateCatalogue.NON_BLANK.pattern(),
+                            SchemaResource.object(SchemaResource.object(SchemaResource.object(schema.get("$defs"))
+                                    .get("tools")).get("items")).get("pattern"),
+                            "the tool name pattern equals the schema pattern"));
         }
 
         private static Set<String> strings(List<?> values) {

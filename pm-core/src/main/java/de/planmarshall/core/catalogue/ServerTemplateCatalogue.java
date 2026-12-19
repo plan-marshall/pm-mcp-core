@@ -62,7 +62,8 @@ public final class ServerTemplateCatalogue {
     static final Pattern SHA256 = Pattern.compile("^[0-9a-f]{64}$");
     static final Pattern ENV_NAME = Pattern.compile("^[A-Za-z_][A-Za-z0-9_]{0,127}$");
     static final Pattern HOST = Pattern
-            .compile("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$");
+            .compile("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+:[1-9][0-9]{0,4}$");
+    static final Pattern NON_BLANK = Pattern.compile("\\S");
 
     static final Set<String> MEMBERS = Set.of(KEY_MEMBER, "version", "package", "argv", "env", "egress_hosts", "state",
             "tools_by_role_class", "enabled");
@@ -73,14 +74,14 @@ public final class ServerTemplateCatalogue {
     static final Set<String> PACKAGE_KINDS = Set.of("package", "executable");
     static final Set<String> STATES = Set.of("per_worker", "shared");
 
-    private static final int MAX_ARGV = 128;
-    private static final int MAX_ARGV_LENGTH = 1024;
-    private static final int MAX_ENV = 128;
-    private static final int MAX_HOSTS = 128;
-    private static final int MAX_HOST_LENGTH = 253;
-    private static final int MAX_NAME_LENGTH = 256;
-    private static final int MAX_TOOLS = 256;
-    private static final int MAX_TOOL_LENGTH = 256;
+    static final int MAX_ARGV = 128;
+    static final int MAX_ARGV_LENGTH = 1024;
+    static final int MAX_ENV = 128;
+    static final int MAX_HOSTS = 128;
+    static final int MAX_HOST_LENGTH = 259;
+    static final int MAX_NAME_LENGTH = 256;
+    static final int MAX_TOOLS = 256;
+    static final int MAX_TOOL_LENGTH = 256;
 
     /** The shipped records as parsed from the resource. */
     public record Release(List<JsonNode> records, Set<String> retired) {
@@ -274,9 +275,10 @@ public final class ServerTemplateCatalogue {
                     "package kind is neither package nor executable"));
         }
         var name = node.member("name").flatMap(JsonNode::text);
-        if (name.isEmpty() || name.get().isBlank() || name.get().length() > MAX_NAME_LENGTH) {
+        if (name.isEmpty() || name.get().length() > MAX_NAME_LENGTH
+                || !NON_BLANK.matcher(name.get()).find()) {
             return Optional.of(CatalogueValidator.Violation.at("/package/name",
-                    "package name must be 1 to 256 characters"));
+                    "package name must be a non-blank string of 1 to 256 characters"));
         }
         var sha256 = node.member("sha256").flatMap(JsonNode::text);
         if (sha256.isEmpty() || !SHA256.matcher(sha256.get()).matches()) {
@@ -330,7 +332,12 @@ public final class ServerTemplateCatalogue {
             var host = entry.text();
             if (host.isEmpty() || host.get().length() > MAX_HOST_LENGTH || !HOST.matcher(host.get()).matches()) {
                 return Optional.of(CatalogueValidator.Violation.at("/egress_hosts",
-                        "egress_hosts entry is not a host"));
+                        "egress_hosts entry is not a host:port"));
+            }
+            var port = Integer.parseInt(host.get().substring(host.get().lastIndexOf(':') + 1));
+            if (port > 65535) {
+                return Optional.of(CatalogueValidator.Violation.at("/egress_hosts",
+                        "egress_hosts entry port is outside 1 to 65535"));
             }
             if (!seenHosts.add(host.get())) {
                 return Optional.of(CatalogueValidator.Violation.at("/egress_hosts", "egress_hosts entry is repeated"));
@@ -362,7 +369,8 @@ public final class ServerTemplateCatalogue {
             var seen = new HashSet<String>();
             for (var tool : entry.getValue().elements()) {
                 var name = tool.text();
-                if (name.isEmpty() || name.get().isBlank() || name.get().length() > MAX_TOOL_LENGTH) {
+                if (name.isEmpty() || name.get().length() > MAX_TOOL_LENGTH
+                        || !NON_BLANK.matcher(name.get()).find()) {
                     return Optional.of(CatalogueValidator.Violation.at(pointer,
                             "an allowed tool must be a non-blank bounded string"));
                 }
