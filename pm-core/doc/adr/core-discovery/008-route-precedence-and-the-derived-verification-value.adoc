@@ -42,11 +42,11 @@ attributed to no claim and owned by no module, and `..` is never collapsed. A re
 `derive-verification` in its `unverified` list, never as passed and never verified on a module guessed from the spelling
 (PLAN-AR-08 deliverable 5(a), (d)).
 
-**The spelling the normalizer does not touch is kept.** `normalizeSpelling` folds backslashes, trims and removes
-leading `./` runs and trailing slashes only. An interior `//` and a case variant of a module root are kept as distinct
-spellings: the lookup does not collapse `//` and does not fold case. A `//` inside the root's spelling, or a case variant
-of the root, does not match that root (PLAN-AR-08 deliverable 5(b)). A `//` that follows the complete root spelling
-still matches, because the segment test accepts the `/` after the root.
+**The spelling the normalizer does not touch is kept.** `normalizeSpelling` folds backslashes, removes leading `./`
+runs and trailing slashes only, and preserves significant whitespace. An interior `//` and a case variant of a module
+root are kept as distinct spellings: the lookup does not collapse `//` and does not fold case. A `//` inside the root's
+spelling, or a case variant of the root, does not match that root (PLAN-AR-08 deliverable 5(b)). A `//` that follows the
+complete root spelling still matches, because the segment test accepts the `/` after the root.
 
 **The derived plan's spelling and inputs are pinned.** The `unverified` list holds the normalized spelling of each
 path, so `./x` and `x` yield one entry; a `null` path element raises `NullPointerException` and a blank domain key or
@@ -68,11 +68,11 @@ paths to the whole tree through the caller's list of domains, and a path with no
 because a module-scoped command without a module would run nowhere; a `none` path in a widened domain routes to the
 whole-tree validating verbs of its domain and builds nothing. The command list is deduplicated and ordered by domain,
 scope (whole tree before module), module (nulls first), verb (alphabetical: `compile`, `module-tests`, `test-compile`,
-`verify`) and kind. The scope order is a change of the returned value against the base comparator of PLAN-AR-08,
-which sorted `MODULE` before `WHOLE_TREE`: the lane's own comment, the guide and this record already stated the
-whole-tree-first order, and the orchestrator settled it on 2026-12-19 at confidence 80 (PLAN-AR-18 deliverable 2(c)),
-so the comparator was kept and the change of the returned order is recorded here; the guide's table is pinned to the
-comparator by `DeriveVerificationTest.guideOrderTableMatchesComparator`.
+`verify`) and kind. The scope order changed against the pre-PLAN-AR-08 comparator (`MODULE` before `WHOLE_TREE`) when
+PLAN-AR-08's lane flipped it to whole-tree-first; at the PLAN-AR-18 base (`3521338fc`) the comparator already returns that
+order, so this plan keeps it and changes no returned value. The lane's own comment, the guide and this record state the
+whole-tree-first order, and the orchestrator settled it on 2026-12-19 at confidence 80 (PLAN-AR-18 deliverable 2(c)); the
+guide's table is pinned to the comparator by `DeriveVerificationTest.guideOrderTableMatchesComparator`.
 
 == Alternatives Considered
 
