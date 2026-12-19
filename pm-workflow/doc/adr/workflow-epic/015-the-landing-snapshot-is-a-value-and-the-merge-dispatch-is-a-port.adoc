@@ -1,0 +1,63 @@
+= ADR 013: The Landing Snapshot Is a Value and the Merge Dispatch Is a Port
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+The epic landing covers every pending ledger change of the shared epic worktree in one pull request, never one per
+epic, reuses the open pull request of the epic branch and composes its title and body from what the branch holds
+(Model Work § Epic Landing). `PLAN-CL-55`'s `merge.dispatch` has not landed, so the choice
+between `ci.merge` and `ci.enqueue` cannot be called as a type here; and `ci.checks` carries no requiredness, so the
+required CI checks the landing is gated by must enter as an input. The per-file diff of `GitOperations` is the
+adapter of the changed-path observation.
+
+== Decision
+
+`EpicLandingSnapshot` (in `de.planmarshall.workflow.epic`) is a pure value derived from
+`EpicLandingPort.BranchObservation` (in `pm-core` `core.spi`): the head, the base branch and commit, the commits, the
+changed paths grouped by the epic they touch, the queue rows changed and the landings and inbox records added. It
+answers the changed paths that are not a ledger path (`LedgerPaths`) and the `ledger_unlanded` predicate, which is
+true when the snapshot is non-empty and the last landing did not fail on the same head.
+
+`EpicLandingPlan.compose` composes one landing from the snapshot, the project's landing variant, the required CI
+checks and the merge-queue flag through `EpicLandingPort`: a stray path or an unknown landing variant is a refusal
+naming it, an empty snapshot is nothing to land, every pending epic lands in one pull request, an open pull request of
+the branch is reused and no duplicate opened, the title and body are composed from the snapshot and never from plan
+artifacts, the gate is the required CI checks alone, `landing.pull-request` and `landing.files` compose one pull
+request, `landing.main` composes a push of the branch commits onto the base branch, and the dispatch bound to the
+snapshot's head is called through `EpicLandingPort.dispatch` and never copied here.
+
+== Alternatives Considered
+
+* Deciding `ci.merge` or `ci.enqueue` in `pm-workflow`. Rejected: that is `PLAN-CL-55`'s `merge.dispatch`, and a copy
+  would drift from its queue and refusal rules; the port is filled by the assembly when `PLAN-CL-55` lands.
+* One pull request per epic. Rejected by the specification: one landing covers every pending change whatever epic made
+  it.
+* Reading the required CI checks from `ci.checks`' result. Rejected: `CheckRuns.Check` carries no requiredness member;
+  the required set enters as an input.
+* Composing the title and body from plan artifacts. Rejected: the landing's body is composed from the landing snapshot
+  (epics touched, queue rows changed, landings and inbox records added), and plan artifacts are not the branch's
+  content.
+
+== Consequences
+
+* The landing composition is pure and pinned by `EpicLandingSnapshotTest` and `EpicLandingPlanTest` with EasyMock over
+  the port.
+* The adapters — the branch observation over `GitOperations.diff`, opening/reusing the pull request and the real
+  `merge.dispatch` — are wired by the assembly and are owed outside.
+* The `ledger_unlanded` predicate is handed to `EpicNextWork` as a value for its `ledger_unlanded` outcome.
+
+== Source
+
+* PLAN-CL-84 deliverable 3
+* link:../../../../doc/specification/model-work/08-epic-coordination.adoc#epic-landing[Model Work § Epic Landing]
+* link:../../../../doc/specification/filesystem-layout/01-repository-workspace.adoc#shared-epic-worktree[Filesystem Layout § Shared Epic Worktree]
+* `pm-core/src/main/java/de/planmarshall/core/spi/EpicLandingPort.java`
+* `pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicLandingSnapshot.java`, `EpicLandingPlan.java`

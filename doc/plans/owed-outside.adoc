@@ -693,7 +693,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The epic worktree and the landing job
 |staged `PLAN-CL-84` (epic-worktree-and-landing-job)
-|The unit text of `epic.commit-ledger`, `epic.landing` and `epic.next-work`'s `ledger_unlanded` branch, the registration of the primitives, `pm-operator epic-worktree adopt` and `teardown` with their routes, the rendering of the hold and of `primary_checkout_behind`, the assembly's choice of the worktree location, and the CLI variant of the worktree and fetch operations.
+|The unit text of `epic.commit-ledger`, `epic.landing` and `epic.next-work`'s `ledger_unlanded` branch, the registration of the primitives, `pm-operator epic-worktree adopt` and `teardown` with their routes, the rendering of the hold and of `primary_checkout_behind`, the assembly's choice of the worktree location, the CLI variant of the worktree and fetch operations, and the caller loop that reports a refused `LandingDelivery.reconcile` and goes on (the refusal itself stays fail-closed).
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`epic-ledger-records`
 
@@ -1073,6 +1073,36 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |PLAN-CL-73 deliverable 4 (package `job-confinement-and-environment`)
 |`SupervisorEnvironment.egressActivity` defaults to a no-op; the assembly must pass a sink that appends each shaped `ActivityEntry.Egress` to the worker's `ActivityJournal`.
 |`plan-marshall-mcp` (the assembly, `pm-mcp-server`)
+|none
+
+|The `GateInputs` adapter of the change-ledger row step
+|PLAN-AR-19 deliverable 4(a) (package `build-parsers-and-gate-honesty`, closed)
+|The production `ChangeLedgerRowStep.GateInputs` adapter that reads the job's parsed build, footprint modules, coverage line records and their modification time, changed lines, the ignored-path listing, base diagnostics and `baseCommit`, and hands them to the step.
+|`plan-marshall-mcp` (the assembly)
+|none
+
+|The registration of `ChangeLedgerRowStep`
+|PLAN-AR-19 deliverable 4(a) (package `build-parsers-and-gate-honesty`, closed)
+|The assembly's registration of the `CHANGE_LEDGER_ROW` step through `JobSettlement.of(store, lockManager, Map.of(Name.CHANGE_LEDGER_ROW, step))`; the step has no production caller in this repository.
+|`plan-marshall-mcp` (the assembly)
+|none
+
+|The failure-gathering wiring of the settlement
+|PLAN-AR-19 deliverable 4(a) (package `build-parsers-and-gate-honesty`, closed)
+|The production failure-gathering wiring that feeds the settlement step from the job's failure evidence (the parsed build, base proof and coverage facts the step reads through `GateInputs`).
+|`plan-marshall-mcp` (the assembly)
+|none
+
+|The `changed_lines` capture at job start
+|PLAN-AR-19 deliverable 4(a) (package `build-parsers-and-gate-honesty`, closed)
+|The diff-based capture of `changed_lines` at job start that the settlement join consumes; the pure `ChangedLineSet` and `UncoveredChanges.join` are built here and nothing records the capture yet.
+|`plan-marshall-mcp` (the assembly, job start)
+|none
+
+|The port implementations of the baseline and proof seam
+|PLAN-AR-19 deliverable 4(a) (package `build-parsers-and-gate-honesty`, closed)
+|The git worktree operations (`git.worktree-add`, worktree removal and `git.status`) that implement `BaselineWorktrees.Port`, owned by PLAN-PV-01, and the provider CI read of the same check at a base commit that implements `BaseResultSource`, owned by PLAN-PV-04 (`ci.checks`); the pure engines and seams are built here.
+|PLAN-PV-01 and PLAN-PV-04 (provider plans), assembled by `plan-marshall-mcp`
 |none
 
 |The shipped domain records and assembly label check

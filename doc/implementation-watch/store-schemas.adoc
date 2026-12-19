@@ -281,7 +281,7 @@ link:../specification/filesystem-layout/01-repository-workspace.adoc#shared-epic
 Hazard:: The epic store moved without a redirect; plans whose request had captured the old path lost their
 epic attribution.
 Guard:: A test archives, and one aborts, an epic through its acts (its ledger moves to
-`.marshall/archived-epics/<epic_id>-<YY-MM-DD>/`) while a plan whose `origin.epic_id` names it is in flight: the plan
+`.marshall/archived-epics/<epic_id>-<YYYY-MM-DD>/`) while a plan whose `origin.epic_id` names it is in flight: the plan
 keeps `origin.epic_id`, and the assembly's reads resolve its `epic_linkage` through the one epic-ledger resolver to
 `detached`, never `not_orchestrated`; the machine-side end of a released epic leaves the same linkage.
 Source:: plan-marshall orchestrator-refactor PLAN-03 D6.

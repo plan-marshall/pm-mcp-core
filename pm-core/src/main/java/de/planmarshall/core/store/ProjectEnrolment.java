@@ -81,6 +81,8 @@ import de.planmarshall.core.profile.CredentialLocations;
  * @param sshAgentSocket       the SSH agent socket `ssh -G` resolved for the remote's host at enrolment, read from its
  *                             output run as a job: the `IdentityAgent` socket where the operator's SSH configuration names
  *                             one, `SSH_AUTH_SOCK` otherwise; {@code null} where none was resolved
+ * @param mark                 the project's identity mark (letters, colour and optional glyph); {@code null} for a
+ *                             record written before the mark existed
  * @since 0.1
  */
 @Builder(toBuilder = true)
@@ -103,7 +105,8 @@ List<String> egressHosts,
 @Nullable BuildNetwork buildNetwork,
 List<String> buildCredentialFiles,
 SortedMap<String, String> buildEnvironment,
-@Nullable String sshAgentSocket) {
+@Nullable String sshAgentSocket,
+@Nullable ProjectMark mark) {
 
     /**
      * The enrolment without a recorded SSH agent socket.
@@ -132,7 +135,7 @@ SortedMap<String, String> buildEnvironment,
             SortedMap<String, String> buildEnvironment) {
         this(projectId, projectRoot, enrolledAt, pilot, containerEngine, releasedAt, wrappers, hostTools, build,
                 providers, projectScripts, languageServers, commandBudgets, writePaths, List.of(), null, List.of(),
-                buildEnvironment, null);
+                buildEnvironment, null, null);
     }
 
     /**
@@ -163,7 +166,7 @@ SortedMap<String, String> buildEnvironment,
             SortedMap<String, String> buildEnvironment, @Nullable String sshAgentSocket) {
         this(projectId, projectRoot, enrolledAt, pilot, containerEngine, releasedAt, wrappers, hostTools, build,
                 providers, projectScripts, languageServers, commandBudgets, writePaths, List.of(), null, List.of(),
-                buildEnvironment, sshAgentSocket);
+                buildEnvironment, sshAgentSocket, null);
     }
 
     /** The format version of an enrolment file that is read and written. */

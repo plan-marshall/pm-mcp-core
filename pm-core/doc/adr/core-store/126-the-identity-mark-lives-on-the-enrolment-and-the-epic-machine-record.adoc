@@ -1,0 +1,70 @@
+= ADR core-store/126: The Identity Mark Lives on the Enrolment and the Epic Machine Record
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-18.
+
+== Context
+
+A project's mark (`letters`, `colour`, `glyph`) and an epic's mark (`letters`, `colour`) belong to this machine's
+records, never to the committed project configuration or the git-tracked epic ledger (the operator's decision of
+2026-12-14; Provenance item 3). The project's record is its enrolment record. The plan asked to verify which existing
+record is the epic's machine-side record among `EpicSettingsCodec`, `EpicSettingsStore`, `EpicSettings`,
+`EpicSettingsActs` and `EpicIntent`.
+
+At the head of `main` none of them is a per-epic machine-side record: `EpicSettingsCodec` and `EpicSettingsStore` hold
+a project's `epic` defaults (`parallelization_scope`, `auto_start`, `overlap_max_files`) in `local-config.json`;
+`EpicSettings` is that value object; `EpicSettingsActs` writes the git-tracked epic header; and `EpicIntent` is a
+block of that git-tracked header (`epic.json`). Writing the mark into any of them would put it into the committed
+project configuration or the epic ledger, which the operator excluded.
+
+== Decision
+
+* *Project record*: the project's mark is the optional members `letters`, `colour` and `glyph` of `ProjectEnrolment`,
+  read and written by `EnrolmentCodec`. They are written only when the record carries a mark, so an enrolment written
+  before the mark existed reads with no mark and writes back byte for byte; `letters` and `colour` are written
+  together and `glyph` only when set. The format version stays 1 and no compatibility shim or constructor is added
+  (R13). `ProjectMark` and the two enums validate themselves; a partial or invalid mark is refused as unreadable.
+* *Epic record*: the epic's mark is the epic's machine-side record `epics/<epic_id>/identity.json` in the per-project
+  machine store, not in the git-tracked `.marshall/epics/<epic_id>/` ledger. It is `EpicIdentity` (an optional
+  `EpicMark`), its strict codec `EpicIdentityCodec` (format version 1, closed members `letters` and `colour`, both
+  present or both absent) and `EpicIdentityStore`, which reads the record lock-free through the snapshot read and
+  writes it through the epic scope transaction (`JournalScope.epic`), covered by its digest sidecar. A record without
+  the mark members (an older record) reads with no mark. `EpicMark` validates the pair and the colour (`EpicColour`:
+  ten hue names or `tone:1` to `tone:6`).
+
+== Alternatives Considered
+
+* `EpicSettingsStore`'s `epic` block in `local-config.json`: not taken, it is one project-level set of defaults, not a
+  record per epic.
+* `epic.json` (the `EpicHeader` and its `EpicIntent` block or a new member): not taken, the ledger is git-tracked and
+  the operator decided the mark is machine-local.
+* `status.json` (the workflow state store): not taken, it is the scope's FSM state with its own closed schema, not an
+  identity record.
+* A new column in the epic queue row: not taken, rows are staged plans and end with the plan, while the epic mark lasts
+  as long as the epic's machine store.
+
+== Consequences
+
+* `EnrolmentCodecTest` pins the marked round trip, the older unmarked record, the glyph omission and the partial/invalid
+  refusals; `ProjectMarkTest` and `EpicMarkTest` pin the closed sets and the pair grammar.
+* `EpicIdentityStoreTest` pins the epic record round trip, the older record, the closed schema and the digest coverage of
+  `identity.json`.
+* The epic scope's recovery and cleanup already treat `epics/<epic_id>/` as its machine store; no new lock or path
+  outside it is introduced. The ledger and `local-config.json` stay free of the marks.
+* The acts that write the records and announce the events are `ProjectMarkActs` and `EpicIdentityActs` in `pm-workflow`
+  (ADR workflow-setup/004, ADR workflow-epic/013).
+* Pre-1.0 and no shim (R13): the optional members keep format version 1; a reader compiled before the mark existed
+  refuses a marked enrolment record, while the guaranteed direction is that the current reader reads every older
+  record. The mark is written only when the operator sets one, so an existing machine's unmarked records stay valid.
+
+== Source
+
+The pull request of PLAN-CL-97 (`.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-97-identity-marks.md`);
+`doc/specification/store-schemas/11-enrolment-store.adoc`; `doc/specification/store-schemas/04-epic-and-change-ledger.adoc`;
+`doc/specification/credentials-and-enrolment/02-enrolment-and-project-lifecycle.adoc`.

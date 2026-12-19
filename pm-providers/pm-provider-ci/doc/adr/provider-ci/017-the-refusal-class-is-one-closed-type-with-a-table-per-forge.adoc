@@ -42,11 +42,13 @@ classification is a status-and-text table per forge plus **one** follow-up read 
 * The not-mergeable members of `ci.merge` and of `ci.enqueue` carry the member (ADR 016).
 
 The table is data, so a test walks it: every row maps to its member through its forge's adapter, and the statuses a
-client answers as refusals — less `409` (the moved head) and GitLab's `422` (the follow-up read alone) — equal the
-forge's table statuses. A refusal status a client adds without a row fails that test, and so does a row whose status no
-client answers. GitLab's `422` follow-up read is pinned by `GitLabCiProviderTest.merge422CannotBeMergedFromDetailedMergeStatus`
-and `merge422FailedFollowUpReadIsUnknown`, not by the table walk. A forge message reworded at a covered status is not
-caught by the walk; it falls to `unknown` until its row is corrected.
+client answers as row-decided refusals — less the follow-up-read-only statuses (GitLab's `422`, GitLab's merge-train
+enqueue `409`; Forgejo's `409` has a conflict row and still takes the follow-up read when no text classifies it) —
+equal the forge's table statuses. A refusal status a client adds without a row fails that test, and so does a row whose
+status no client answers. GitLab's `422` follow-up read is pinned by
+`GitLabCiProviderTest.merge422CannotBeMergedFromDetailedMergeStatus` and `merge422FailedFollowUpReadIsUnknown`, not by
+the table walk. A forge message reworded at a covered status is not caught by the walk; it falls to `unknown` (or to
+the `409` follow-up read) until its row is corrected.
 
 === The Table
 
@@ -69,6 +71,16 @@ caught by the walk; it falls to `unknown` until its row is corrected.
 |`gitlab` |406 |`cannot be merged` |`conflict`
 |`gitlab` |406 |`conflict` |`conflict`
 |`gitlab` |400 |`not mergeable` |`blocked`
+|`forgejo` |405 |`" is failing` (a required check that is red) |`checks_failed`
+|`forgejo` |405 |`required status check` |`checks_pending`
+|`forgejo` |405 |`is expected` |`checks_pending`
+|`forgejo` |405 |`review required` |`review_required`
+|`forgejo` |405 |`approving review` |`review_required`
+|`forgejo` |405, 422 |`draft` |`draft`
+|`forgejo` |405, 409, 422 |`conflict` |`conflict`
+|`forgejo` |405 |`behind` |`behind`
+|`forgejo` |405, 422 |`not allowed` |`method_not_allowed`
+|`forgejo` |405 |`blocked` |`blocked`
 |===
 
 The order of a forge's rows is part of the table: the first matching row wins. The `is failing` row precedes the
@@ -77,9 +89,13 @@ The order of a forge's rows is part of the table: the first matching row wins. T
 The table's one recorded row is GitLab's `400` disabled merge train, which `GitLabClientTest` records on the merge
 train's add. Every other row is an assumption, listed under Consequences.
 
-`409` is not a row of either forge's table: a moved head is the `head_moved` member of the outcome, not a refusal of
-the class. GitLab documents the merge call's `409` as `SHA does not match HEAD of source branch`, which is that
-moved-head outcome.
+A `409` is never `head_moved` by status alone on a forge whose `409` may name another cause: Forgejo's merge `409` takes
+the table first (its `conflict` row) and otherwise takes one follow-up read of the pull request, whose head against the
+expected head decides `head_moved` (another head), `conflict` (the same head) or `unknown` (a failed read); GitLab's
+merge-train add `409` takes the table first and otherwise takes one follow-up read, whose head against the expected head
+decides `head_moved` or leaves `unknown`. GitLab's merge call keeps its documented `409` reading: `SHA does not match
+HEAD of source branch` is the moved-head outcome without a follow-up read. A moved-head marker text on any `409` is
+`head_moved` without a read.
 
 GitLab's `422` carries no row either: a `422` that does not match the moved-head fast path takes the one follow-up read
 of the merge request and is classified by its detailed merge status, so a conflict is `conflict` only when GitLab says
@@ -129,10 +145,12 @@ anything is sent (ADR 016), not from a row: GitLab's endpoint carries no method.
 
 == Consequences
 
-* Every refusal status a client answers has a row except GitLab's `422`, which takes the follow-up read with no row
-  unless the moved-head fast path matches. A new status is a change of the table and of the client together, caught by
-  the table-walk test. A reworded message at a covered status is not caught: it falls to `unknown` until the row is
-  corrected.
+* Every refusal status a client answers has a row except the moved-head outcomes without a row — GitHub's REST merge
+  `409` and GitLab's merge `409` — and the follow-up-read-only statuses: GitLab's `422` and GitLab's merge-train
+  enqueue `409`, which take the follow-up read with no row unless the moved-head fast path matches. Forgejo's `409`
+  has a conflict row and also takes the follow-up head read when no text classifies it. A new status is a change of
+  the table and of the client together, caught by the table-walk test. A reworded message at a covered status is not
+  caught: it falls to `unknown` (or to the `409` follow-up read) until the row is corrected.
 * The rows whose text no recorded response shows are assumptions: every GitHub row — `is failing`, `required status
   check`, `is expected`, `review required`, `approving review`, `draft`, `merge queue` and `not allowed` at `405`, and
   `not allowed` at `422` —, GitLab's `405` disabled merge train, its `405` `not allowed to merge`, its `406` `cannot be
@@ -150,6 +168,9 @@ anything is sent (ADR 016), not from a row: GitLab's endpoint carries no method.
 * For a GitHub enqueue refusal with status `0` the two markers stay the fast path and assumptions: a text that carries
   one is `head_moved` without a read, and otherwise the observation's `headSha` is compared with the expected head, so a
   different head is `head_moved` and the expected head leaves the observation to classify the refusal.
+* Forgejo's `409` conflict row and the two follow-up reads of a `409` (Forgejo's merge, GitLab's merge-train add) rest
+  on the forges' possibility of a non-moved-head `409`; no recorded response shows one, so the conflict text is an
+  assumption and the head comparison is the deciding evidence.
 * A follow-up read that fails leaves the refusal `unknown`, never a guessed member.
 
 == Source

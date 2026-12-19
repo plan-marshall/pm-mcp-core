@@ -61,6 +61,7 @@ public class GateFactsWriter {
             writeUncovered(generator, facts.uncovered());
             writeParity(generator, facts);
             writeUncoveredChanges(generator, facts.uncoveredChanges());
+            generator.writeNumberField("diagnostic_paths_outside_root", facts.diagnosticPathsOutsideRoot());
             generator.writeEndObject();
         } catch (IOException e) {
             throw new UncheckedIOException("the gate facts cannot be written", e);

@@ -20,6 +20,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.build.BaselineVerdict.BaselineDebt;
 import de.planmarshall.core.build.BaselineVerdictEngine.BaselineInput;
 import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
 
@@ -148,19 +149,25 @@ class BaselineVerdictMatchTest {
     }
 
     @Test
-    @DisplayName("an unobtainable base reports no debt and attributes every failure to the plan")
+    @DisplayName("an unobtainable base attributes diagnostics to the plan and keeps unchanged coverage as debt")
     void unobtainableBaseAttributesEverything() {
         var plan = diagnostic(MESSAGE, 12, Severity.ERROR);
-        var coverage = new CoverageFailure("pm-core", false);
+        var changed = new CoverageFailure("pm-core", true);
+        var unchanged = new CoverageFailure("pm-other", false);
 
-        var verdict = BaselineVerdictEngine.evaluate(new BaselineInput(List.of(plan), null, List.of(coverage)));
+        var verdict = BaselineVerdictEngine.evaluate(
+                new BaselineInput(List.of(plan), null, List.of(changed, unchanged)));
 
         assertAll("the fail-closed verdict",
                 () -> assertTrue(verdict.failClosed(), "the verdict is fail-closed"),
                 () -> assertTrue(verdict.baseline().isEmpty(), "the base holds nothing"),
                 () -> assertEquals(List.of(plan), verdict.planCaused(), "the diagnostic is the plan's"),
-                () -> assertTrue(verdict.baselineDebt().isEmpty(), "an unobtainable base is no debt"),
+                () -> assertEquals(List.of(changed), verdict.planCausedCoverageFailures(),
+                        "changed coverage stays the plan's"),
+                () -> assertEquals(List.of("pm-other"),
+                        verdict.baselineDebt().stream().map(BaselineDebt::module).toList(),
+                        "unchanged coverage is baseline debt"),
                 () -> assertTrue(verdict.facts().getFirst().contains("coverage failures attributed to the plan: 1"),
-                        "the coverage failure is the plan's"));
+                        "the coverage fact counts only the plan-caused failure"));
     }
 }

@@ -30,8 +30,9 @@ structural limits, the uncovered split and the parity population, and renders th
   `parity_population`.
 * `GateFactsWriter` writes the object in the schema's property order, and `GateFactsSchemaParityTest` validates the
   written text against the `gate_facts` block through `SchemaResource` and `SchemaValidation`.
-* `skipped_tests` and `side_state` are typed here although this plan does not produce them; they are filled through the
-  public constructor (`withSkippedTests`, `withSideState`).
+* `skipped_tests`, `side_state`, `uncovered_changes` and `diagnostic_paths_outside_root` are typed here although the
+  first two and the outside-root count are produced by the settlement step; they are filled through the public
+  constructor (`withSkippedTests`, `withSideState`, `withUncoveredChanges`, `withDiagnosticPathsOutsideRoot`).
 * `CanonicalBuildVerb` is not widened: `coverage` and `arch-gate` are not verbs a build system declares a template for,
   so the whole-tree gate set lives in `GateScope.WholeTreeGateVerb`.
 
@@ -54,12 +55,12 @@ structural limits, the uncovered split and the parity population, and renders th
 * A consumer that renders only `gate_coverage`, `degraded` and `uncovered` can rely on the record's invariants rather
   than re-checking the object.
 * PLAN-AR-09 adds `uncovered_changes` as a ninth schema member; the record grows with the schema there, never ahead of
-  it.
+  it. PLAN-AR-19 adds `diagnostic_paths_outside_root` as the tenth member, in place at format version 1 (R13).
 
 == Source
 
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, item 2]
 * Schema: link:../../../src/main/resources/de/planmarshall/core/store/job-record.schema.json[`job-record.schema.json` § `gate_facts`]
 * Developer guide: link:../../developer/core-build.adoc[`core.build`]
-* Work package: link:https://github.com/plan-marshall/pm-mcp-core/blob/a9f1006a02f157a510b8dbe8d792dae4532c83ec/doc/plans/build-parsers-and-gate-honesty.adoc[`build-parsers-and-gate-honesty`], task 1
+* Work package: link:../../../../doc/plans/README.adoc[the closed `build-parsers-and-gate-honesty` package], task 1
 * Original: `plan-marshall` `script-shared/scripts/build/_gate_coverage.py` at `88fcfc9ef`

@@ -73,7 +73,7 @@ lifetime.
 
 == Source
 
-* Work package link:../../../../doc/plans/epic-ledger-records.adoc[`epic-ledger-records`]
+* Work package link:https://github.com/plan-marshall/pm-mcp-core/blob/d78007655/doc/plans/epic-ledger-records.adoc[`epic-ledger-records`]
 * link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-ledger-records[Store Schemas § Epic Ledger Records]
 * link:../../../../doc/specification/filesystem-layout/01-repository-workspace.adoc#shared-epic-worktree[Filesystem Layout § Shared Epic Worktree]
 * `pm-core/src/main/java/de/planmarshall/core/store/EpicHeaderStore.java`, `AtomicStoreFile.java`, `LockKey.java`

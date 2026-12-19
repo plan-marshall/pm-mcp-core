@@ -456,6 +456,31 @@ covers every key of the table from its own single chain, `ConfigHashTest` covers
 `ConfigCheckTest` covers the checkout check including the dangling and escaping shapes, `ConfigConsequenceClassTest`
 covers the consequence rows, and the three `ConfigFileKindPinTest` classes pin the schemas per kind.
 
+[#_the_identity_mark_proposals]
+== The Identity Mark Proposals
+
+`ProjectMarkProposal` and `EpicMarkProposal` are the pure reads the clients' forms call before the operator confirms or
+changes a mark; they announce nothing. `ActiveIdentity` is one active project (or active epic) as the reads take it:
+its id (or title) and the letters pair its record currently holds, or `null` when it carries no mark. The letters of
+the proposal follow `IdentityLetters`: split the id (an epic's title) into words of upper-case ASCII letters and digits,
+drop the leading words shared with the other active ids; a digit-only word carries no initial and is ignored when
+counting the remaining words, so a digit-only remainder after the shared prefix gives the fallback `XX`; one word with
+letters left gives its first letter and its next consonant, two or more give their initials, and when no word is left
+the initials of the whole id are used. When a pair is taken
+the candidates follow the stated order: the next consonant, then the next letter, then the first letter with a digit
+(`2` to `9`), and finally every other valid pair in a fixed order, so a free pair always exists while the pair space has
+room. The project's colour is the least-used `IdentityColour` among the active projects of the machine, a tie broken by
+the declaration order of the enum; the epic's colour is the first of the six `EpicColour` tones no active epic of the
+project uses, a hue colour counting toward no tone, and the least-used tone from the seventh active epic.
+
+`IdentityMarkRules.pairInUse(targetId, requestedLetters, activeIdentities)` is the one refusal rule of the letters
+uniqueness: it answers the holder, the pair and the three free alternatives (`IdentityMarkRefusal`) or empty when the
+pair is free. The glue between the mark values and the other rules is the acts of `pm-workflow`; the colour and the
+glyph of a mark are not unique.
+
+Tests: `ProjectMarkProposalTest`, `EpicMarkProposalTest`, `IdentityMarkRulesTest`; design decision
+link:../adr/core-config/015-the-identity-mark-proposal-and-its-closed-sets.adoc[ADR core-config/015].
+
 == The Null Contract of This Package
 
 A field, a parameter and a record component of this package carry `@Nullable` where the state may be absent; `Optional`

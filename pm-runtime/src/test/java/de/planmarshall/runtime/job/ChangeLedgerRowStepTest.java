@@ -9,8 +9,14 @@
  */
 package de.planmarshall.runtime.job;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -18,6 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -28,10 +36,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
 import de.planmarshall.core.build.BuildRowMembers;
@@ -50,6 +66,9 @@ import de.planmarshall.core.build.TestCounts;
 import de.planmarshall.core.discovery.BuildMap;
 import de.planmarshall.core.discovery.RoutePrecedence;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.InternalFaultException;
+import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Baseline.ProofSource;
@@ -242,6 +261,487 @@ class ChangeLedgerRowStepTest {
                 () -> assertTrue(stored.gateFacts().contains("\"side_state\""), "gate_facts carries side_state"),
                 () -> assertTrue(stored.gateFacts().contains("\"uncovered_changes\""),
                         "gate_facts carries uncovered_changes"));
+    }
+
+    @Test
+    @DisplayName("a warnings-only baseline does not explain a red and records a failed build row")
+    void warningsOnlyBaselineWritesFailedRow() {
+        var warning = new Diagnostic("src/App.java", 10, null, "deprecated api", Category.DEPRECATION_WARNING,
+                Severity.WARNING, null);
+        var input = inputBuilder(failingBuild(List.of(warning))).baseDiagnostics(List.of(warning)).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("warnings-only baseline",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"));
+    }
+
+    @Test
+    @DisplayName("a baseline-debt-only red stamps its baseline_red row and names the proof it rests on")
+    void debtOnlyRedStampsBaselineRedRow() {
+        var input = inputBuilder(failingBuild(List.of())).baseDiagnostics(List.of())
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("debt-only red",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one baseline_red row is written"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"),
+                () -> assertEquals(input.mergeBase(), rows.getFirst().baseline().mergeBase(),
+                        "the row names its merge base"),
+                () -> assertEquals(input.baseCommit(), rows.getFirst().baseline().baseCommit(),
+                        "the row names its base commit"),
+                () -> assertEquals(ProofSource.CI_BASE_RESULT, rows.getFirst().baseline().proofSource(),
+                        "the row names its proof source"));
+    }
+
+    @Test
+    @DisplayName("a second settlement for the same baseline_red row does not stamp it twice")
+    void baselineRedAlreadyStampedIsSuppressed() {
+        var failure = diagnostic();
+        var sha = digest();
+        var input = inputBuilder(failingBuild(List.of(failure))).worktreeSha(sha).derived(derived())
+                .baseDiagnostics(List.of(failure)).build();
+        settle(step(input), Fate.FAILED);
+
+        var rerun = step(input).run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var rows = rows();
+        assertAll("baseline_red already stamped",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, rerun, "the rerun completes done"),
+                () -> assertEquals(1, rows.size(), "the baseline_red row is stamped only once"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) rerun).report().contains("already present"),
+                        "the report says the row was already present"));
+    }
+
+    @Test
+    @DisplayName("a second settlement for the same module-scoped red does not stamp its failed row twice")
+    void moduleScopedRedAlreadyStampedIsSuppressed() {
+        var planOnly = new Diagnostic("src/Other.java", 5, null, "new failure", Category.COMPILATION_ERROR,
+                Severity.ERROR, null);
+        var scoped = BuildRowMembers.Derived.builder().head(derived().head()).dirtyPaths(List.of())
+                .testFiles(List.of()).failedTests(List.of()).modules(List.of("mod/core")).build();
+        var input = inputBuilder(failingBuild(List.of(planOnly))).derived(scoped).baseDiagnostics(null).build();
+        var first = settle(step(input), Fate.FAILED);
+
+        var rerun = step(input).run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var rows = rows();
+        assertAll("module-scoped red already stamped",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, first, "the first settle completes done"),
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, rerun, "the rerun completes done"),
+                () -> assertEquals(1, rows.size(), "the failed row is stamped only once"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) rerun).report().contains("already present"),
+                        "the report says the row was already present"));
+    }
+
+    @Test
+    @DisplayName("a diagnostic file with a NUL character still records the red failed row")
+    void nulPathDiagnosticStillRecordsFailedRow() {
+        var nulFile = "/outside-root/A\u0000B.java";
+        var diagnostic = new Diagnostic(nulFile, 1, null, "cannot find symbol", Category.COMPILATION_ERROR,
+                Severity.ERROR, null);
+        var input = inputBuilder(failingBuild(List.of(diagnostic))).baseDiagnostics(null).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("NUL diagnostic path",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"));
+    }
+
+    @Test
+    @DisplayName("a diagnostic path outside the worktree root is counted in the gate facts")
+    void outsideRootDiagnosticIsCountedInGateFacts() {
+        var diagnostic = new Diagnostic("/outside-root/Other.java", 3, null, "cannot find symbol",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+        var input = inputBuilder(failingBuild(List.of(diagnostic))).baseDiagnostics(null).build();
+
+        settle(step(input), Fate.FAILED);
+
+        var facts = records.read(job).orElseThrow().gateFacts();
+        assertTrue(facts.contains("\"diagnostic_paths_outside_root\":1"),
+                "the gate facts count the outside-root diagnostic");
+    }
+
+    @Test
+    @DisplayName("a relative diagnostic path counts zero outside-root diagnostics")
+    void insideRootDiagnosticCountsZero() {
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
+
+        settle(step(input), Fate.FAILED);
+
+        var facts = records.read(job).orElseThrow().gateFacts();
+        assertTrue(facts.contains("\"diagnostic_paths_outside_root\":0"),
+                "the gate facts count zero outside-root diagnostics");
+    }
+
+    static Stream<Arguments> moduleFamilies() {
+        return Stream.of(
+                Arguments.of("maven", ModuleInput.maven("mod/core", "Core Engine"), "mod/core/build/out.txt"),
+                Arguments.of("gradle", ModuleInput.gradle("subprojects/app-core", ":subprojects:app-core"),
+                        "subprojects/app-core/build/out.txt"),
+                Arguments.of("jest", ModuleInput.jest("packages/web", "packages/web/web.test.ts"),
+                        "packages/web/build/out.txt"),
+                Arguments.of("pytest", ModuleInput.pytest("services/api", "tests/test_api.py"),
+                        "services/api/build/out.txt"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("moduleFamilies")
+    @DisplayName("the side-state filter drops a module build output directory per build system")
+    void sideStateDropsBuildOutputPerModuleFamily(String family, ModuleInput module, String ignoredBuildOutput) {
+        var input = inputBuilder(passingBuild()).footprintModules(List.of(module))
+                .ignoredPaths(List.of(ignoredBuildOutput)).build();
+
+        var outcome = settle(step(input), Fate.TIMED_OUT);
+
+        var facts = records.read(job).orElseThrow().gateFacts();
+        assertAll("module build output dropped",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertFalse(facts.contains(ignoredBuildOutput),
+                        "module build output is not recorded as side state"));
+    }
+
+    @Test
+    @DisplayName("a build output of a module outside the footprint stays side state")
+    void moduleOutsideFootprintBuildOutputIsSideState() {
+        var input = inputBuilder(passingBuild())
+                .ignoredPaths(List.of("outside/build/secret.txt", "mod/core/build/dropped.txt")).build();
+
+        settle(step(input), Fate.TIMED_OUT);
+
+        var facts = records.read(job).orElseThrow().gateFacts();
+        assertAll("outside module side state",
+                () -> assertTrue(facts.contains("outside/build/secret.txt"),
+                        "outside module build output is recorded"),
+                () -> assertFalse(facts.contains("mod/core/build/dropped.txt"),
+                        "footprint module build output is dropped"));
+    }
+
+    @Test
+    @DisplayName("two concurrent settlements for the same gate tree and head stamp one row")
+    void concurrentSettlementsStampOnce() throws Exception {
+        var input = inputBuilder(passingBuild()).build();
+        seedRunningJob();
+        var firstEnteredAppend = new CountDownLatch(1);
+        var secondFinished = new CountDownLatch(1);
+        var calls = new AtomicInteger();
+        LockManager coordinated = createMock(LockManager.class);
+        expect(coordinated.openTransaction()).andAnswer(() -> {
+            if ("first-settlement".equals(Thread.currentThread().getName()) && calls.getAndIncrement() == 1) {
+                firstEnteredAppend.countDown();
+                try {
+                    secondFinished.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException _) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return lockManager.openTransaction();
+        }).times(2);
+        replay(coordinated);
+        var first = new ChangeLedgerRowStep(records, coordinated, ledger, ledgerScope, auditSink, clock,
+                jobRecord -> Optional.of(input));
+        var second = new ChangeLedgerRowStep(records, lockManager, ledger, ledgerScope, auditSink, clock,
+                jobRecord -> Optional.of(input));
+        var firstOutcome = new AtomicReference<Outcome>();
+        var secondOutcome = new AtomicReference<Outcome>();
+        var firstThread = new Thread(
+                () -> firstOutcome.set(first.run(new SettlementStep.Settled(settled(Fate.SUCCEEDED), null))),
+                "first-settlement");
+        firstThread.start();
+        var reached = firstEnteredAppend.await(10, TimeUnit.SECONDS);
+        secondOutcome.set(second.run(new SettlementStep.Settled(settled(Fate.SUCCEEDED), null)));
+        secondFinished.countDown();
+        firstThread.join(10_000);
+
+        var rows = rows();
+        assertAll("concurrent settlements",
+                () -> assertTrue(reached, "the first settlement reached its append"),
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, secondOutcome.get(),
+                        "the second settlement completes done"),
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, firstOutcome.get(),
+                        "the first settlement completes done"),
+                () -> assertEquals(1, rows.size(), "one fresh row is stamped for the same gate tree and head"));
+    }
+
+    @Test
+    @DisplayName("an unreadable ledger tail is reported instead of read as a partial view")
+    void unreadableLedgerTailIsReported() throws Exception {
+        Files.createDirectories(ledger.store().getParent());
+        Files.writeString(ledger.store(), "{broken\n");
+        var input = inputBuilder(passingBuild()).build();
+
+        var outcome = settle(step(input), Fate.SUCCEEDED);
+
+        assertAll("unreadable ledger tail",
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome,
+                        "the step reports the unreadable ledger"),
+                () -> assertTrue(((SettlementStep.Outcome.Failed) outcome).reason().contains("refused"),
+                        "the report names the refused ledger row"));
+    }
+
+    @Test
+    @DisplayName("a red run with an unreadable ledger tail still records its failed build row")
+    void redRunWithUnreadableLedgerTailRecordsFailedRow() throws Exception {
+        Files.createDirectories(ledger.store().getParent());
+        Files.writeString(ledger.store(), "{broken\n");
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("red run with unreadable ledger tail",
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome,
+                        "the step reports the refused ledger row"),
+                () -> assertEquals(1, rows.size(), "the failed build row is still recorded"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the recorded row carries the failed outcome"));
+    }
+
+    @Test
+    @DisplayName("an adapter NullPointerException returns a failed outcome instead of escaping")
+    void adapterFaultIsReported() {
+        var failing = new ChangeLedgerRowStep(records, lockManager, ledger, ledgerScope, auditSink, clock,
+                jobRecord -> {
+                    throw new NullPointerException("adapter fault");
+                });
+
+        var outcome = failing.run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        assertAll("adapter fault",
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step reports failed"),
+                () -> assertTrue(((SettlementStep.Outcome.Failed) outcome).reason().contains("adapter fault"),
+                        "the report names the adapter fault"));
+    }
+
+    @Test
+    @DisplayName("an InternalFaultException on gate facts still records the red failed row")
+    void internalFaultRecordsFailedRow() {
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
+        seedRunningJob();
+        var calls = new AtomicInteger();
+        LockManager flaky = createMock(LockManager.class);
+        expect(flaky.openTransaction()).andAnswer(() -> {
+            if (calls.getAndIncrement() == 0) {
+                throw new InternalFaultException(InternalFaultException.Reason.UNRESOLVED_NAME, "lock fault",
+                        Map.of());
+            }
+            return lockManager.openTransaction();
+        }).times(2);
+        replay(flaky);
+        var step = new ChangeLedgerRowStep(records, flaky, ledger, ledgerScope, auditSink, clock,
+                jobRecord -> Optional.of(input));
+
+        var outcome = step.run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var rows = rows();
+        assertAll("internal fault",
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step reports failed"),
+                () -> assertEquals(1, rows.size(), "the failed build row is recorded"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"));
+    }
+
+    @Test
+    @DisplayName("a lock manager fault on the append still records the red failed row")
+    void lockManagerFaultOnAppendRecordsFailedRow() {
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
+        seedRunningJob();
+        var calls = new AtomicInteger();
+        LockManager flaky = createMock(LockManager.class);
+        expect(flaky.openTransaction()).andAnswer(() -> {
+            if (calls.getAndIncrement() == 1) {
+                throw new IllegalStateException("lock manager fault");
+            }
+            return lockManager.openTransaction();
+        }).times(3);
+        replay(flaky);
+        var step = new ChangeLedgerRowStep(records, flaky, ledger, ledgerScope, auditSink, clock,
+                jobRecord -> Optional.of(input));
+
+        var outcome = step.run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var rows = rows();
+        assertAll("lock manager fault",
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step reports failed"),
+                () -> assertEquals(1, rows.size(), "the failed build row is recorded"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"));
+    }
+
+    @Test
+    @DisplayName("an unclaimed changed source file makes the uncovered-changes join degraded")
+    void unclaimedChangedFileIsDegraded() {
+        var input = inputBuilder(passingBuild())
+                .changedLines(ChangedLineSet.of(Map.of("scripts/tool.sh", Set.of(3)))).build();
+
+        settle(step(input), Fate.TIMED_OUT);
+
+        var facts = records.read(job).orElseThrow().gateFacts();
+        assertAll("unclaimed changed file",
+                () -> assertTrue(facts.contains("\"status\":\"not_derived\""),
+                        "unclaimed changed file makes the join not_derived"),
+                () -> assertTrue(facts.contains("scripts/tool.sh"),
+                        "the unclaimed file is named as unresolved"),
+                () -> assertTrue(facts.contains("\"reason\":\"file_not_reported\""),
+                        "the reason is file_not_reported"));
+    }
+
+    @Test
+    @DisplayName("an unclaimed documentation change requires no coverage entry")
+    void unclaimedDocumentationNeedsNoCoverage() {
+        var input = inputBuilder(passingBuild())
+                .changedLines(ChangedLineSet.of(Map.of("README.md", Set.of(1), "docs/README.md", Set.of(2))))
+                .build();
+
+        settle(step(input), Fate.TIMED_OUT);
+
+        var facts = records.read(job).orElseThrow().gateFacts();
+        assertAll("unclaimed documentation",
+                () -> assertTrue(facts.contains("\"status\":\"derived\""),
+                        "documentation-only changes derive no uncovered lines"),
+                () -> assertFalse(facts.contains("file_not_reported"),
+                        "documentation is no report requirement"));
+    }
+
+    @Test
+    @DisplayName("an interrupted fate with a refused ledger tail still records its outcome row")
+    void interruptedFateWithRefusedLedgerTailRecordsRow() throws Exception {
+        Files.createDirectories(ledger.store().getParent());
+        Files.writeString(ledger.store(), "{broken\n");
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
+
+        var outcome = settle(step(input), Fate.TIMED_OUT);
+
+        var rows = rows();
+        assertAll("interrupted with refused ledger tail",
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome,
+                        "the step reports the refused ledger row"),
+                () -> assertEquals(1, rows.size(), "the timed-out build row is recorded"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.TIMED_OUT, rows.getFirst().outcome(),
+                        "the row carries the timed-out outcome"));
+    }
+
+    @Test
+    @DisplayName("a repeated red run with a refused ledger tail stamps its failed row once")
+    void repeatedRedRunWithRefusedLedgerTailStampsOnce() throws Exception {
+        Files.createDirectories(ledger.store().getParent());
+        Files.writeString(ledger.store(), "{broken\n");
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
+        seedRunningJob();
+
+        var first = step(input).run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+        var second = step(input).run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var rows = rows();
+        assertAll("repeated red with refused ledger tail",
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, first, "the first run reports refused"),
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, second, "the second run reports refused"),
+                () -> assertEquals(1, rows.size(), "the failed row is stamped only once"),
+                () -> assertTrue(((SettlementStep.Outcome.Failed) second).reason().contains("already present"),
+                        "the second run reports the row already present"));
+    }
+
+    @Test
+    @DisplayName("a fail-closed debt-only red stamps a baseline_red row with debt-only provenance")
+    void failClosedDebtOnlyRedStampsBaselineRedRow() {
+        var input = inputBuilder(failingBuild(List.of())).baseDiagnostics(null)
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("fail-closed debt-only red",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one baseline_red row is written"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"),
+                () -> assertEquals(ProofSource.BASELINE_DEBT_ONLY, rows.getFirst().baseline().proofSource(),
+                        "the row names debt-only provenance"));
+    }
+
+    @Test
+    @DisplayName("a lock-release fault after baseline_red commits keeps the baseline proof authoritative")
+    void lockReleaseFaultAfterBaselineRedKeepsProof() {
+        var failure = diagnostic();
+        var input = inputBuilder(failingBuild(List.of(failure))).baseDiagnostics(List.of(failure)).build();
+        seedRunningJob();
+        var calls = new AtomicInteger();
+        LockTransaction stampTransaction = createMock(LockTransaction.class);
+        stampTransaction.acquire(ledgerScope.lockKey());
+        expectLastCall().once();
+        expect(stampTransaction.holds(ledgerScope.lockKey())).andReturn(true).anyTimes();
+        stampTransaction.close();
+        expectLastCall().andThrow(new UncheckedIOException("release fault", new IOException("release fault")));
+        replay(stampTransaction);
+        LockManager flaky = createMock(LockManager.class);
+        expect(flaky.openTransaction()).andAnswer(() -> {
+            if (calls.getAndIncrement() == 0) {
+                return lockManager.openTransaction();
+            }
+            return stampTransaction;
+        }).times(2);
+        replay(flaky);
+        var step = new ChangeLedgerRowStep(records, flaky, ledger, ledgerScope, auditSink, clock,
+                jobRecord -> Optional.of(input));
+
+        var outcome = step.run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var rows = rows();
+        assertAll("release fault after baseline_red",
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step reports failed"),
+                () -> assertTrue(((SettlementStep.Outcome.Failed) outcome).reason().contains("release fault"),
+                        "the report names the release fault"),
+                () -> assertTrue(((SettlementStep.Outcome.Failed) outcome).reason().contains("baseline_red"),
+                        "the report keeps the baseline proof authoritative"),
+                () -> assertEquals(1, rows.size(), "one baseline_red row is recorded"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the baseline_red row stays authoritative"),
+                () -> verify(flaky, stampTransaction));
+    }
+
+    @Test
+    @DisplayName("a gate-facts fault with a refused ledger tail reports the refused line during recovery")
+    void factsFailureWithRefusedLedgerTailReportsRefusal() throws Exception {
+        Files.createDirectories(ledger.store().getParent());
+        Files.writeString(ledger.store(), "{broken\n");
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
+        seedRunningJob();
+        var calls = new AtomicInteger();
+        LockManager flaky = createMock(LockManager.class);
+        expect(flaky.openTransaction()).andAnswer(() -> {
+            if (calls.getAndIncrement() == 0) {
+                throw new InternalFaultException(InternalFaultException.Reason.UNRESOLVED_NAME, "lock fault",
+                        Map.of());
+            }
+            return lockManager.openTransaction();
+        }).times(2);
+        replay(flaky);
+        var step = new ChangeLedgerRowStep(records, flaky, ledger, ledgerScope, auditSink, clock,
+                jobRecord -> Optional.of(input));
+
+        var outcome = step.run(new SettlementStep.Settled(settled(Fate.TIMED_OUT), null));
+
+        var rows = rows();
+        assertAll("facts fault with refused ledger tail",
+                () -> assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step reports failed"),
+                () -> assertTrue(((SettlementStep.Outcome.Failed) outcome).reason().contains("gate_facts"),
+                        "the report keeps the facts error"),
+                () -> assertTrue(((SettlementStep.Outcome.Failed) outcome).reason().contains("refused row at line 1"),
+                        "the report names the refused line"),
+                () -> assertEquals(1, rows.size(), "the timed-out row is recorded"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.TIMED_OUT, rows.getFirst().outcome(),
+                        "the row carries the timed-out outcome"));
     }
 
     @Test

@@ -1,0 +1,120 @@
+= The Decision Engine (`workflow.decision`) Developer Guide
+:spec: ../../../doc/specification
+:toc:
+:toclevels: 3
+:nofooter:
+
+:docs: ../../../../plan-marshall-documentation/doc
+
+== Purpose
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-12[PM-WF-12], link:{docs}/Requirements.adoc#PM-WF-18[PM-WF-18], link:{docs}/Requirements.adoc#PM-WF-20[PM-WF-20]_
+
+Package `de.planmarshall.workflow.decision` of `pm-workflow` holds the engine logic behind the states of the unit
+`decision`: the interpretation of the operator's own words and its clarification bound, the read-back and the
+confirmation, _none fits_ and _later_, and the answer to a waiver request. The logic is pinned to the state ids of the
+state catalogue (link:{spec}/state-catalogue/16-decision.adoc[State Catalogue § Unit `decision`]); the unit text
+`decision.pmwf`, the role artifact `interpret`, the routes and the clients are the assembly's and `pm-mcp-clients`'.
+
+The specification is link:{spec}/state-catalogue/16-decision.adoc[State Catalogue § Unit `decision`] and
+link:{spec}/model-work/06-envelopes-questions-deadlines.adoc#own-words[Model Work § Answers in the Operator's Own
+Words]. The decision record, the revisions and the answer endpoint live beside it in `pm-core` (`core.store`) and
+`pm-runtime` (`runtime.question`) and are read here, not rebuilt.
+
+== Main Types
+
+[horizontal]
+`OwnWordsInterpretation`:: The states `decision.interpret` and `decision.clarify`. `taskFacts(part, words)` builds the
+facts the interpreting task receives — the question, the options with their labels, descriptions and consequences, and
+the operator's words, never the recommendation or the votes. `Result` is the closed result of the task (`option`,
+`option_with_condition`, `own_option`, `delegation`, `unclear`) with its passages, reading and confidence.
+`check(part, words, result)` validates that the option exists, a delegation is allowed, an own option is allowed on a
+part of the answer type other than `value` and every passage occurs verbatim in the words; a result that fails counts
+as `unclear`, and the checks ride as decision-log measurements. `next(checked, used, bound)` answers the next state:
+the read-back for an understood result, `decision.clarify` with one question of the role (its wording is role content,
+owed outside) while the bound allows one, and `decision.answer` with `unclear_bound` once the bound (shipped `2`,
+bounds `0` to `3`) is reached; `taskEnded(INFEASIBLE|LOST)` returns the part unanswered with the reason shown.
+`decidedLine(...)` builds the one `decided` line of the decision point `decision.interpret` for every checked result,
+whether or not the operator later confirms it, carrying the question's decision kind and the task's harness, model and
+effort beside its queue task; the assembly appends it in the transaction that ends the interpreting task.
+`ReadBack`:: The state `decision.read-back`. `show(words, result)` returns the prompt "I understood: ..." beside the
+operator's words; a result that is the operator's own option carries the words verbatim and never the closest option.
+`act(part, prompt, result, CONFIRM|EDIT|CHOOSE, newWords, branchKey)` answers the transition: `confirm` enters
+`decision.answer` and records the answer, `edit` returns to `decision.interpret` with the new words and records
+nothing, `choose` enters `decision.answer` with an offered option instead.
+`DecisionConfirmation`:: The states `decision.confirm`, `decision.answer` and `decision.record`.
+`requiresConfirmation(reversibility, partCount)` is true for more than one part or a reversibility other than
+`reversible`; `stateAfterAnswer` answers `decision.confirm` or `decision.record`. `show(parts)` carries the whole
+answer part by part with the consequences the runtime supplied for each; `act(CONFIRM|BACK)` records the answer on
+confirm and returns to the answer unrecorded on back.
+`NoneFitsAndLater`:: The states `decision.answer`, `decision.record` and `decision.announce`. `noneFitsOffered` is true
+only where a role can ask anew or a declared quorum can vote again and has not voted again yet. `workerContinues`
+builds the `none_fits` answer fact the continuing task carries in `facts.answers`, with `askOfferedAgain` answering
+whether the question bound still offers the `ask` link; `quorumRevision` prepares the new revision's revised lines for
+the open parts, the decision on the first part's line only; `later` returns to `decision.announce`, leaves the
+decision open and writes no line.
+`WaiverRequestAnswer`:: A waiver request is answered only by `waive` or `decline`, both operator overrides with no
+preselection, no interpretation and no chat; `offeredLinks()` answers that closed set. `answer(request, attempt)` takes
+an `Attempt` (`Waive`, `Decline`, `OwnWords` or `Chat`) and answers the updated `WaiverRequest` (outcome `waived` or
+`raised` with its waiver id, or `declined`) or a refusal; `remediationContinues` is true only for a `raised` budget,
+which returns to the budget check, and false for `waived` (ends waived) and `declined` (ends exhausted). An own-words
+answer, a chat and an answer to an answered request are refused. The outcome never carries a decision-log line because a
+waiver request is never a decision.
+
+== How to Use It
+
+The assembly's compiled unit calls these pure functions from the states the state ids name: the interpreting task
+submits its closed result to `OwnWordsInterpretation.check`, the result of a successful check enters `ReadBack.show`,
+the operator's act calls `ReadBack.act`, a completed answer goes through `DecisionConfirmation.stateAfterAnswer` and
+`DecisionConfirmation.act`, and the assembly appends `OwnWordsInterpretation.decidedLine` in the transaction that ends
+the interpreting task, before the read-back. `NoneFitsAndLater.later()` and `NoneFitsAndLater.workerContinues(...)` answer the
+whole-decision links; `WaiverRequestAnswer` is the override wait's answer rule. No class here reads a clock, a store or
+a model request; the caller supplies the instants, the ids and the facts digest.
+
+== Invariants and Failure Modes
+
+* The state ids, decision point, act names and wire names are the catalogue's contract and are constants here; the
+  logic is pinned to them (link:../adr/workflow-decision/001-the-engine-logic-is-pinned-to-the-catalogue-state-ids.adoc[ADR 001]).
+* The unit text and the assembly wiring stay outside this module
+  (link:../adr/workflow-decision/002-the-unit-text-and-wiring-are-the-assemblies.adoc[ADR 002]).
+* The interpreting task's facts carry no recommendation and no vote; the check refuses an option the part does not
+  offer, a delegation where the part allows none, an own option where the part allows no own words or is of the answer
+  type `value` and a passage that does not occur verbatim in the words, each as `unclear`.
+* The clarification bound is the unit's declaration; this package validates `0` to `3` and the shipped default `2`. A
+  negative used count and a bound outside the range are refused with an exception.
+* The read-back records nothing before the operator acts; `edit` records nothing and `back` leaves the answer
+  unrecorded.
+* A single reversible part is recorded without `decision.confirm`; a second part or a non-reversible decision needs it.
+* _Later_ changes no record; _none fits_ is offered only by its two conditions and a quorum revision is a new revision,
+  never a vote.
+* A waiver request is no decision and writes no decision-log line; own words and chat are refused.
+
+== Tests
+
+* `OwnWordsInterpretationTest` — the task facts carry options with descriptions and consequences and exclude the
+  recommendation; the server check (unknown option, absent passage, delegation, own words, own option on a `value`
+  part); the clarification bound; the task ends; the decided line per result and for a failed check recorded as
+  `unclear`.
+* `ReadBackTest` — "I understood:" beside the words, the own-option rule (including words matching an option key), the
+  three acts and their recording (own option and delegation included), and the refusals.
+* `DecisionConfirmationTest` — the confirmation rule for every part count and reversibility, the composed parts, the
+  empty-parts refusal and the confirm/back outcomes.
+* `NoneFitsAndLaterTest` — the two offer conditions, the `none_fits` fact and `ask` link within the question bound (both
+  axes), the new revision written through `QuestionLog`, and `later` changing no record.
+* `WaiverRequestAnswerTest` — `waive` and `decline` with their outcomes, own words and chat refused, `offeredLinks()`
+  and no decision-log line.
+
+== Decisions
+
+* link:../adr/workflow-decision/001-the-engine-logic-is-pinned-to-the-catalogue-state-ids.adoc[ADR 001]: the engine
+  logic is pinned to the catalogue's state ids.
+* link:../adr/workflow-decision/002-the-unit-text-and-wiring-are-the-assemblies.adoc[ADR 002]: the unit text and the
+  wiring are the assembly's.
+
+== Specification
+
+* link:{spec}/state-catalogue/16-decision.adoc[State Catalogue § Unit `decision`]
+* link:{spec}/model-work/06-envelopes-questions-deadlines.adoc#own-words[Model Work § Answers in the Operator's Own
+  Words]
+* link:{spec}/model-work/06-envelopes-questions-deadlines.adoc#decision-structure[Model Work § The Decision Structure]
+* link:{spec}/store-schemas/14-plan-instance-waivers-questions.adoc#waiver-request-record[Store Schemas § Waiver
+  Request Record]
