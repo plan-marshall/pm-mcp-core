@@ -7,7 +7,9 @@ The in-repository share of the catalogues of the document review of 2026-12-15 (
 domain descriptors as whole-validated records with `language_servers`, `enabled` and the kit members; the build
 systems as records with the parsers they name looked up in registries; the language servers as records with the
 proposal of an executable from the login `PATH`; and the build check that every optional skill of a descriptor carries
-a technology. The generic catalogue mechanism is `core.catalogue` (`link:catalogues.adoc[catalogues]`).
+a technology — the descriptor's own when the descriptor is a technology (`kit.technology`, whose applicability rules are
+that technology's detection rule), otherwise a narrower technology its `kit.skills.<name>` record declares. The generic
+catalogue mechanism is `core.catalogue` (`link:catalogues.adoc[catalogues]`).
 
 == Deliverable
 

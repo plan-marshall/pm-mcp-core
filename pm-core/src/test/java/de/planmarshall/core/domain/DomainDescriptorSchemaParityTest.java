@@ -235,6 +235,7 @@ class DomainDescriptorSchemaParityTest {
                 "rule_id");
         var technique = member(member(member(member(properties(), "technique_preconditions"), "items"), "properties"),
                 "technique");
+        var kitSkills = member(member(member(properties(), "kit"), "properties"), "skills");
 
         assertAll(
                 () -> assertEquals(DomainDescriptorValidator.DOMAIN_ID_PATTERN,
@@ -244,6 +245,9 @@ class DomainDescriptorSchemaParityTest {
                         "The parent-id grammar is the domain's"),
                 () -> assertEquals(DomainDescriptorValidator.SKILL_REF_PATTERN,
                         member(definition("skillRef"), "pattern"), "The skill grammar is the schema's"),
+                () -> assertEquals("^" + DomainDescriptorValidator.SKILL_SHORT_NAME_PATTERN + "$",
+                        member(member(kitSkills, "propertyNames"), "pattern"),
+                        "The kit.skills key grammar is the skill short-name grammar"),
                 () -> assertEquals(DomainDescriptorValidator.TRIAGE_SKILL_PATTERN,
                         member(member(properties(), "triage_skill"), "pattern"), "The triage grammar is the schema's"),
                 () -> assertEquals(DomainDescriptorValidator.RULE_ID_PATTERN, member(rule, "pattern"),

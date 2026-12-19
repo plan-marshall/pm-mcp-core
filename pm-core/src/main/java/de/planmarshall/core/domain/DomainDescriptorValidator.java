@@ -181,9 +181,15 @@ public class DomainDescriptorValidator {
     /** The technique-id grammar, the schema's {@code technique_preconditions.items.technique.pattern}. */
     static final String TECHNIQUE_PATTERN = "^[a-z][a-z0-9-]{0,63}$";
 
+    /**
+     * The skill short-name grammar shared by a domain skill URI's last segment and a {@code kit.skills} key: it starts
+     * with a letter or a digit and continues with lower-case letters, digits and hyphens.
+     */
+    static final String SKILL_SHORT_NAME_PATTERN = "[a-z0-9][a-z0-9-]{0,63}";
+
     /** The domain skill grammar, the schema's {@code $defs.skillRef.pattern}; its domain segment is the name grammar. */
-    static final String SKILL_REF_PATTERN = "^skill://pm/domain/" + unanchoredNameGrammar()
-            + "/[a-z0-9][a-z0-9-]*$";
+    static final String SKILL_REF_PATTERN = "^skill://pm/domain/" + unanchoredNameGrammar() + "/"
+            + SKILL_SHORT_NAME_PATTERN + "$";
 
     /** The triage skill grammar, the schema's {@code triage_skill.pattern}. */
     static final String TRIAGE_SKILL_PATTERN = "^skill://pm/triage/[a-z0-9][a-z0-9-]*$";
@@ -192,6 +198,7 @@ public class DomainDescriptorValidator {
     private static final Pattern RULE_ID = Pattern.compile(RULE_ID_PATTERN);
     private static final Pattern TECHNIQUE = Pattern.compile(TECHNIQUE_PATTERN);
     private static final Pattern SKILL_REF = Pattern.compile(SKILL_REF_PATTERN);
+    private static final Pattern SKILL_SHORT_NAME = Pattern.compile("^" + SKILL_SHORT_NAME_PATTERN + "$");
     private static final Pattern TRIAGE_SKILL = Pattern.compile(TRIAGE_SKILL_PATTERN);
 
     private static final Map<String, ArchGateEngine> ARCH_GATE_ENGINE_BY_WIRE = archGateEngines();
@@ -283,6 +290,8 @@ public class DomainDescriptorValidator {
             var languageServers = implementationArray(root, NAME_LANGUAGE_SERVERS, registries.languageServers());
             var kit = kit(root);
             checkOptionalSkillTechnologies(skillsByProfile, applicabilityRules, kit);
+            checkTechnologyDetectionRule(kit, applicabilityRules);
+            checkKitSkillsListed(skillsByProfile, applicabilityRules, techniquePreconditions, kit);
             return DomainDescriptor.builder()
                     .formatVersion(FORMAT_VERSION)
                     .domainId(domainId)
@@ -460,10 +469,58 @@ public class DomainDescriptorValidator {
                 var declaredTechnology = declared == null ? null : declared.technology();
                 if (descriptorTechnology == null && declaredTechnology == null) {
                     throw DomainDescriptorRefusal.invalid(document, optional.getValue(),
+                            DomainDescriptorRefusal.Reason.OPTIONAL_SKILL_WITHOUT_TECHNOLOGY,
                             ("the optional skill '%s' of '%s' has no technology: the descriptor's rules detect none"
                                     + " and kit.skills.%s declares none").formatted(skill, document, name));
                 }
             }
+        }
+
+        /** A descriptor that is a technology carries its detection rule in its applicability rules. */
+        private void checkTechnologyDetectionRule(@Nullable KitDeclaration kit, List<ApplicabilityRule> rules) {
+            if (kit == null || kit.technology() == null || !rules.isEmpty()) {
+                return;
+            }
+            throw DomainDescriptorRefusal.invalid(document, pointer("", NAME_APPLICABILITY_RULES),
+                    DomainDescriptorRefusal.Reason.TECHNOLOGY_DETECTION_RULE,
+                    "the technology '%s' has no applicability rule (its detection rule)"
+                            .formatted(kit.technology().name()));
+        }
+
+        /** Every {@code kit.skills} record names a skill the descriptor lists. */
+        private void checkKitSkillsListed(Map<String, ProfileSkills> skillsByProfile, List<ApplicabilityRule> rules,
+                List<TechniquePrecondition> preconditions, @Nullable KitDeclaration kit) {
+            if (kit == null || kit.skills().isEmpty()) {
+                return;
+            }
+            var listed = new LinkedHashSet<String>();
+            for (var profileSkills : skillsByProfile.values()) {
+                addShortNames(listed, profileSkills.defaults());
+                addShortNames(listed, profileSkills.optionals());
+            }
+            for (var rule : rules) {
+                addShortNames(listed, rule.promoteOptionalSkillsToDefault());
+            }
+            for (var precondition : preconditions) {
+                listed.add(shortName(precondition.skill()));
+            }
+            for (var name : kit.skills().keySet()) {
+                if (!listed.contains(name)) {
+                    throw DomainDescriptorRefusal.invalid(document, pointer(pointer("", NAME_KIT), NAME_SKILLS)
+                            + "/" + name, DomainDescriptorRefusal.Reason.ORPHAN_KIT_SKILL,
+                            "the kit.skills record '%s' names no skill the descriptor lists".formatted(name));
+                }
+            }
+        }
+
+        private static void addShortNames(Set<String> names, Iterable<String> skills) {
+            for (var skill : skills) {
+                names.add(shortName(skill));
+            }
+        }
+
+        private static String shortName(String skill) {
+            return skill.substring(skill.lastIndexOf('/') + 1);
         }
 
         private @Nullable String triageSkill(JsonNode root) {
@@ -753,7 +810,7 @@ public class DomainDescriptorValidator {
             var skills = new LinkedHashMap<String, KitDeclaration.KitSkill>();
             for (var member : node.members().entrySet()) {
                 var name = member.getKey();
-                if (!IMPLEMENTATION_ID.matcher(name).matches()) {
+                if (!SKILL_SHORT_NAME.matcher(name).matches()) {
                     throw DomainDescriptorRefusal.invalid(document, pointer + "/" + name,
                             "not a skill name: '%s'".formatted(name));
                 }

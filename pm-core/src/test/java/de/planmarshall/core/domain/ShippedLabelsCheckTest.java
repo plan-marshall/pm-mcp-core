@@ -14,13 +14,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -32,6 +35,9 @@ import org.junit.jupiter.api.io.TempDir;
 @DisplayName("Shipped labels check")
 class ShippedLabelsCheckTest {
 
+    private static final Pattern SKILL_URI = Pattern.compile(
+            "skill://pm/domain/[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*");
+
     private static Path fixtures() {
         try {
             return Path.of(ShippedLabelsCheckTest.class.getClassLoader().getResource("labels").toURI());
@@ -40,20 +46,37 @@ class ShippedLabelsCheckTest {
         }
     }
 
+    private static List<ShippedLabelsCheck.Violation> check(Path directory) throws IOException {
+        return ShippedLabelsCheck.check(directory, skillsIn(directory), Set.of());
+    }
+
+    private static Set<String> skillsIn(Path directory) throws IOException {
+        var skills = new TreeSet<String>();
+        try (var files = Files.list(directory)) {
+            for (var file : files.filter(path -> path.toString().endsWith(".json")).toList()) {
+                var matcher = SKILL_URI.matcher(Files.readString(file).replace("\\/", "/"));
+                while (matcher.find()) {
+                    skills.add(matcher.group());
+                }
+            }
+        }
+        return Set.copyOf(skills);
+    }
+
     @Test
     @DisplayName("the clean descriptor alone reports no violation")
     void cleanDescriptorReportsNoViolation(@TempDir Path directory) throws Exception {
         Files.copy(fixtures().resolve("clean.json"), directory.resolve("clean.json"));
 
-        var violations = ShippedLabelsCheck.check(directory);
+        var violations = check(directory);
 
         assertTrue(violations.isEmpty(), "The clean descriptor has no label violation: " + violations);
     }
 
     @Test
     @DisplayName("the fixture directory reports one violation per violating descriptor and none for the clean one")
-    void fixtureDirectoryReportsEveryViolation() {
-        var violations = ShippedLabelsCheck.check(fixtures());
+    void fixtureDirectoryReportsEveryViolation() throws Exception {
+        var violations = check(fixtures());
         var byDescriptor = new LinkedHashMap<String, Set<String>>();
         for (var violation : violations) {
             byDescriptor.computeIfAbsent(violation.descriptor(), key -> new TreeSet<>()).add(violation.rule());
@@ -78,8 +101,8 @@ class ShippedLabelsCheckTest {
 
     @Test
     @DisplayName("an optional-skill violation names the skill and the descriptor")
-    void optionalSkillViolationNamesTheSkillAndDescriptor() {
-        var violations = ShippedLabelsCheck.check(fixtures()).stream()
+    void optionalSkillViolationNamesTheSkillAndDescriptor() throws Exception {
+        var violations = check(fixtures()).stream()
                 .filter(violation -> ShippedLabelsCheck.RULE_OPTIONAL_SKILL_WITHOUT_TECHNOLOGY.equals(violation.rule()))
                 .toList();
 
@@ -97,7 +120,7 @@ class ShippedLabelsCheckTest {
         var escaped = Files.readString(fixtures().resolve("clean.json")).replace("skill://", "skill:\\/\\/");
         Files.writeString(directory.resolve("clean.json"), escaped);
 
-        var violations = ShippedLabelsCheck.check(directory);
+        var violations = check(directory);
 
         assertTrue(violations.isEmpty(), "The escaped clean descriptor has no violation: " + violations);
     }
@@ -109,7 +132,7 @@ class ShippedLabelsCheckTest {
                 .replace("\"parent\": \"java\"", "\"parent\": \"docs\"");
         Files.writeString(directory.resolve("clean.json"), wrongParent);
 
-        var violations = ShippedLabelsCheck.check(directory);
+        var violations = check(directory);
 
         assertTrue(violations.stream().anyMatch(violation -> ShippedLabelsCheck.RULE_TECHNOLOGY_ECOSYSTEM
                         .equals(violation.rule()) && violation.detail().contains("parent")),
@@ -126,10 +149,93 @@ class ShippedLabelsCheckTest {
                 .replace("\"parent\": \"java\"", "\"parent\": \"javascript\"");
         Files.writeString(directory.resolve("clean-two.json"), conflicting);
 
-        var violations = ShippedLabelsCheck.check(directory);
+        var violations = check(directory);
 
         assertTrue(violations.stream().anyMatch(violation -> ShippedLabelsCheck.RULE_TECHNOLOGY_ECOSYSTEM
                         .equals(violation.rule()) && violation.detail().contains("belongs to ecosystem")),
                 "The conflicting technology ecosystem is reported: " + violations);
+    }
+
+    @Test
+    @DisplayName("a skill technology that is not narrower than the descriptor's is reported")
+    void skillTechnologyNotNarrowerThanDescriptorTechnologyIsReported(@TempDir Path directory) throws Exception {
+        var other = Files.readString(fixtures().resolve("clean.json"))
+                .replace("\"domain_id\": \"clean\"", "\"domain_id\": \"other\"")
+                .replace("skill://pm/domain/clean/", "skill://pm/domain/other/")
+                .replace("\"name\": \"label-demo\"", "\"name\": \"other-tech\"")
+                .replace("\"technology\": \"label-demo\"", "\"technology\": \"other-tech\"")
+                .replace("practice:base", "practice:other-base")
+                .replace("practice:opt", "practice:other-opt")
+                .replace("practice:test", "practice:other-test");
+        Files.writeString(directory.resolve("other.json"), other);
+        var clean = Files.readString(fixtures().resolve("clean.json"))
+                .replace("\"core-base\": {\"technology\": \"label-demo\"",
+                        "\"core-base\": {\"technology\": \"other-tech\"");
+        Files.writeString(directory.resolve("clean.json"), clean);
+
+        var violations = check(directory);
+
+        assertTrue(violations.stream().anyMatch(violation -> ShippedLabelsCheck.RULE_TECHNOLOGY_ECOSYSTEM
+                        .equals(violation.rule()) && violation.descriptor().equals("clean.json")
+                        && violation.detail().contains("narrower")),
+                "The skill technology outside the descriptor is reported: " + violations);
+    }
+
+    @Test
+    @DisplayName("matched control: a skill technology equal to the descriptor's is accepted")
+    void skillTechnologyEqualToDescriptorTechnologyIsAccepted(@TempDir Path directory) throws Exception {
+        Files.copy(fixtures().resolve("clean.json"), directory.resolve("clean.json"));
+
+        var violations = check(directory);
+
+        assertTrue(violations.isEmpty(), "A skill carrying the descriptor technology is clean: " + violations);
+    }
+
+    @Test
+    @DisplayName("the same skill short name in two domains does not collide")
+    void sameShortNameInTwoDomainsDoesNotCollide(@TempDir Path directory) throws Exception {
+        var base = Files.readString(fixtures().resolve("clean.json"));
+        Files.writeString(directory.resolve("clean.json"), base);
+        var two = base.replace("\"domain_id\": \"clean\"", "\"domain_id\": \"clean-two\"")
+                .replace("skill://pm/domain/clean/", "skill://pm/domain/clean-two/")
+                .replace("practice:base", "practice:two-base")
+                .replace("practice:opt", "practice:two-opt")
+                .replace("practice:test", "practice:two-test");
+        Files.writeString(directory.resolve("clean-two.json"), two);
+
+        var violations = check(directory);
+
+        assertTrue(violations.isEmpty(), "The same short name in two domains does not collide: " + violations);
+    }
+
+    @Test
+    @DisplayName("a violated rule is classified by the typed refusal reason, not its detail")
+    void ruleClassificationUsesTheTypedReason() {
+        var optional = DomainDescriptorRefusal.invalid("x.json", "/opt",
+                DomainDescriptorRefusal.Reason.OPTIONAL_SKILL_WITHOUT_TECHNOLOGY, "renamed detail");
+        var detection = DomainDescriptorRefusal.invalid("x.json", "/rules",
+                DomainDescriptorRefusal.Reason.TECHNOLOGY_DETECTION_RULE, "renamed detail");
+
+        assertAll(
+                () -> assertEquals(ShippedLabelsCheck.RULE_OPTIONAL_SKILL_WITHOUT_TECHNOLOGY,
+                        ShippedLabelsCheck.ruleOf(optional), "The optional-skill reason maps to its rule"),
+                () -> assertEquals(ShippedLabelsCheck.RULE_TECHNOLOGY_DETECTION_RULE,
+                        ShippedLabelsCheck.ruleOf(detection), "The detection reason maps to its rule"));
+    }
+
+    @Test
+    @DisplayName("the registries come from the caller, not from the descriptors under check")
+    void registriesComeFromTheCaller(@TempDir Path directory) throws Exception {
+        Files.copy(fixtures().resolve("clean.json"), directory.resolve("clean.json"));
+
+        var withoutRegistries = ShippedLabelsCheck.check(directory, Set.of(), Set.of());
+        var withRegistries = check(directory);
+
+        assertAll(
+                () -> assertTrue(withoutRegistries.stream().anyMatch(violation -> violation.descriptor()
+                        .equals("clean.json") && violation.detail().contains("unknown implementation")),
+                        "An absent skill registry reports the unknown skill: " + withoutRegistries),
+                () -> assertTrue(withRegistries.isEmpty(),
+                        "The caller's registries validate the descriptor: " + withRegistries));
     }
 }

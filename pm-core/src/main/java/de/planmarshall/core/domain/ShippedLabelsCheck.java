@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.profile.JsonDocument;
@@ -71,9 +70,6 @@ public class ShippedLabelsCheck {
     /** Rule id: a descriptor technology has no detection rule. */
     public static final String RULE_TECHNOLOGY_DETECTION_RULE = "technology_detection_rule";
 
-    private static final Pattern SKILL_URI = Pattern.compile(
-            DomainDescriptorValidator.SKILL_REF_PATTERN.replace("^", "").replace("$", ""));
-
     /**
      * One violation of the shipped label rules.
      *
@@ -95,43 +91,49 @@ public class ShippedLabelsCheck {
     }
 
     /**
-     * @param directory the directory of descriptor files to check
+     * @param directory       the directory of descriptor files to check
+     * @param skills          the skill ids of the shipped skill registry
+     * @param languageServers the language-server ids of the language-server catalogue
      * @return every violation of the directory, in descriptor-name order; empty when every descriptor is clean
      * @throws UncheckedIOException if the directory or a descriptor file cannot be read
      */
-    public static List<Violation> check(Path directory) {
+    public static List<Violation> check(Path directory, Set<String> skills, Set<String> languageServers) {
         Objects.requireNonNull(directory, "directory");
+        Objects.requireNonNull(skills, "skills");
+        Objects.requireNonNull(languageServers, "languageServers");
         var trees = new LinkedHashMap<String, JsonNode>();
-        var skills = new LinkedHashSet<String>();
-        var languageServers = new LinkedHashSet<String>();
         var violations = new ArrayList<Violation>();
-        scanFiles(directory, trees, skills, languageServers, violations);
-        var descriptors = validateDescriptors(trees, skills, languageServers, violations);
+        scanFiles(directory, trees, violations);
+        var registries = DomainDescriptorRegistries.compiled(skills, languageServers);
+        var descriptors = validateDescriptors(trees, registries, violations);
         var technologies = technologies(descriptors, violations);
+        var technologyParents = technologyParents(descriptors);
         var owners = owningSkills(descriptors);
         var checkedSkills = new LinkedHashSet<String>();
         var provides = new LinkedHashMap<String, String>();
         var refines = new ArrayList<Refines>();
-        checkDescriptors(descriptors, technologies, owners, checkedSkills, provides, refines, violations);
+        checkDescriptors(descriptors, technologies, technologyParents, owners, checkedSkills, provides, refines,
+                violations);
         checkRefines(refines, provides, violations);
         violations.sort(Comparator.comparing(Violation::descriptor));
         return List.copyOf(violations);
     }
 
-    private static void scanFiles(Path directory, Map<String, JsonNode> trees, Set<String> skills,
-            Set<String> languageServers, List<Violation> violations) {
+    /** The typed rule of a validation refusal, independent of the wording of its detail. */
+    static String ruleOf(DomainDescriptorRefusal refusal) {
+        return switch (refusal.reason()) {
+            case OPTIONAL_SKILL_WITHOUT_TECHNOLOGY -> RULE_OPTIONAL_SKILL_WITHOUT_TECHNOLOGY;
+            case TECHNOLOGY_DETECTION_RULE -> RULE_TECHNOLOGY_DETECTION_RULE;
+            default -> RULE_DESCRIPTOR_INVALID;
+        };
+    }
+
+    private static void scanFiles(Path directory, Map<String, JsonNode> trees, List<Violation> violations) {
         for (var file : descriptorFiles(directory)) {
             var name = file.getFileName().toString();
             try {
                 var content = Files.readAllBytes(file);
-                var tree = JsonDocument.parse(content, name);
-                trees.put(name, tree);
-                collectSkillRefs(tree, skills);
-                tree.member("language_servers").ifPresent(node -> {
-                    for (var element : node.elements()) {
-                        element.text().ifPresent(languageServers::add);
-                    }
-                });
+                trees.put(name, JsonDocument.parse(content, name));
             } catch (IOException e) {
                 throw new UncheckedIOException("The descriptor cannot be read: " + file, e);
             } catch (ProfileRefusal refusal) {
@@ -140,34 +142,39 @@ public class ShippedLabelsCheck {
         }
     }
 
-    private static void collectSkillRefs(JsonNode node, Set<String> skills) {
-        if (node.isString()) {
-            var matcher = SKILL_URI.matcher(node.text().orElseThrow());
-            while (matcher.find()) {
-                skills.add(matcher.group());
-            }
-        } else if (node.isObject()) {
-            node.members().values().forEach(member -> collectSkillRefs(member, skills));
-        } else if (node.isArray()) {
-            node.elements().forEach(element -> collectSkillRefs(element, skills));
-        }
-    }
-
     private static Map<String, DomainDescriptor> validateDescriptors(Map<String, JsonNode> trees,
-            Set<String> skills, Set<String> languageServers, List<Violation> violations) {
-        var registries = DomainDescriptorRegistries.compiled(skills, languageServers);
+            DomainDescriptorRegistries registries, List<Violation> violations) {
         var descriptors = new LinkedHashMap<String, DomainDescriptor>();
         for (var entry : trees.entrySet()) {
             try {
                 descriptors.put(entry.getKey(), DomainDescriptorValidator.validate(entry.getValue(), entry.getKey(),
                         registries));
             } catch (DomainDescriptorRefusal refusal) {
-                var rule = refusal.detail().contains("the optional skill")
-                        ? RULE_OPTIONAL_SKILL_WITHOUT_TECHNOLOGY : RULE_DESCRIPTOR_INVALID;
-                violations.add(new Violation(entry.getKey(), rule, refusal.detail()));
+                violations.add(new Violation(entry.getKey(), ruleOf(refusal), refusal.detail()));
             }
         }
         return descriptors;
+    }
+
+    private static Map<String, String> technologyParents(Map<String, DomainDescriptor> descriptors) {
+        var parents = new LinkedHashMap<String, String>();
+        for (var descriptor : descriptors.values()) {
+            var kit = descriptor.kit();
+            if (kit != null && kit.technology() != null) {
+                parents.putIfAbsent(kit.technology().name(), kit.technology().parent());
+            }
+        }
+        return parents;
+    }
+
+    private static boolean descendsFrom(String technology, String ancestor, Map<String, String> parents) {
+        var visited = new LinkedHashSet<String>();
+        for (var current = technology; current != null && visited.add(current); current = parents.get(current)) {
+            if (current.equals(ancestor)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Map<String, String> technologies(Map<String, DomainDescriptor> descriptors,
@@ -206,8 +213,8 @@ public class ShippedLabelsCheck {
     }
 
     private static void checkDescriptors(Map<String, DomainDescriptor> descriptors, Map<String, String> technologies,
-            Map<String, SkillOwner> owners, Set<String> checkedSkills, Map<String, String> provides,
-            List<Refines> refines, List<Violation> violations) {
+            Map<String, String> technologyParents, Map<String, SkillOwner> owners, Set<String> checkedSkills,
+            Map<String, String> provides, List<Refines> refines, List<Violation> violations) {
         for (var entry : descriptors.entrySet()) {
             var name = entry.getKey();
             var descriptor = entry.getValue();
@@ -217,7 +224,7 @@ public class ShippedLabelsCheck {
                 continue;
             }
             checkProvides(name, descriptor, owners, checkedSkills, provides, violations);
-            checkTechnologies(name, kit, technologies, violations);
+            checkTechnologies(name, kit, technologies, technologyParents, violations);
             checkTechnologyParent(name, kit, technologies, violations);
             checkDocsActivity(name, descriptor, kit, violations);
             if (kit.technology() != null && descriptor.applicabilityRules().isEmpty()) {
@@ -293,7 +300,8 @@ public class ShippedLabelsCheck {
     }
 
     private static void checkTechnologies(String descriptor, KitDeclaration kit, Map<String, String> technologies,
-            List<Violation> violations) {
+            Map<String, String> technologyParents, List<Violation> violations) {
+        var descriptorTechnology = kit.technology() == null ? null : kit.technology().name();
         kit.skills().forEach((skill, declaration) -> {
             if (declaration.technology() == null) {
                 return;
@@ -304,6 +312,13 @@ public class ShippedLabelsCheck {
                         "the technology '%s' of skill '%s' belongs to ecosystem '%s', not '%s'"
                                 .formatted(declaration.technology(), skill, ecosystem,
                                         kit.ecosystem())));
+                return;
+            }
+            if (descriptorTechnology != null && !descendsFrom(declaration.technology(), descriptorTechnology,
+                    technologyParents)) {
+                violations.add(new Violation(descriptor, RULE_TECHNOLOGY_ECOSYSTEM,
+                        "the technology '%s' of skill '%s' is not narrower than the descriptor's '%s'"
+                                .formatted(declaration.technology(), skill, descriptorTechnology)));
             }
         });
     }

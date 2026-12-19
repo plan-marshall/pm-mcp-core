@@ -67,6 +67,11 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code pm-core/doc/adr/core-findings/009-the-finding-type-member-and-the-in-place-version-1-rollback.adoc} and
  * {@code pm-core/doc/adr/core-findings/010-the-reproduced-test-binding-and-the-held-seam-rules.adoc}, for
  * PLAN-CL-96 deliverables 2 and 6(a).</li>
+ * <li>{@code de/planmarshall/core/domain/domain-descriptor-v1.schema.json}: aligns the {@code kit.skills} key grammar
+ * and the skill short-name grammar on {@code [a-z0-9][a-z0-9-]{0,63}} in place under {@code format_version: 1} per R13
+ * — decided by ADR
+ * {@code pm-core/doc/adr/core-domain/009-the-optional-skill-technology-follows-the-placement-and-the-label-rules-are-typed.adoc},
+ * for PLAN-AR-22 deliverable 2.</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -101,7 +106,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/config/role-assignments.schema.json",
                 p("2f00d61f8cdd487eea43659759ecba71992aba375de7079d9bfd3b630c473207"));
         pins.put("de/planmarshall/core/domain/domain-descriptor-v1.schema.json",
-                p("c7471ea9894b02c86be7fd3db5df003d307f666673e16c492b30e88f6a36fc65"));
+                a("pm-core/doc/adr/core-domain/009-the-optional-skill-technology-follows-the-placement-and-the-label-rules-are-typed.adoc",
+                        "7fe9f1da2db55bd55f5902a5de47db72e0b27f5d0cf997676df8b9db51b118db"));
         pins.put("de/planmarshall/core/findings/finding-record.schema.json",
                 a("pm-core/doc/adr/core-findings/010-the-reproduced-test-binding-and-the-held-seam-rules.adoc",
                         "f33975b626eee209ce4729d6f36d740f9a3c5d740c964d3b979dbf7be4b6e2aa"));
