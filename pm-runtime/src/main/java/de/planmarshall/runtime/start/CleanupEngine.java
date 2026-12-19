@@ -328,9 +328,9 @@ public final class CleanupEngine {
         return failure;
     }
 
-    // java:S135 does not apply: one flat scan over the archived plans or epics; a non-metrics entry or empty aggregate
-    // skips its entry.
-    @SuppressWarnings("java:S135")
+    // java:S135 and java:S3776 do not apply: one flat scan over the archived plans or epics; a non-metrics entry or
+    // empty aggregate skips its entry and each unreadable input returns its refusal.
+    @SuppressWarnings({"java:S135", "java:S3776"})
     private @Nullable String aggregateDirectory(ProjectStore store, Path root, String projectId, boolean plan) {
         if (Files.notExists(root, LinkOption.NOFOLLOW_LINKS)) {
             return null;
