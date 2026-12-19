@@ -56,8 +56,9 @@ _Rejected_: the journal is machine-wide, and the reports of every project are on
 would make the journal's order depend on which project wrote first and would put a project lock into a transition that
 reports on the machine scope.
 2. *A fourth event for the owed report.*
-_Rejected_: the schema file `report-event.schema.json` declares exactly three events and stays byte-stable; an owed report
-is not an event of the journal but the same `report` event waiting for its append.
+_Rejected_: the schema file `report-event.schema.json` declares exactly three events (its digest is pinned by
+`ConfigFileKindPinTest`; the `created_at` description was clarified in place under version 1 by PLAN-CL-31); an owed
+report is not an event of the journal but the same `report` event waiting for its append.
 3. *Rewriting the journal to mark reports read.*
 _Rejected_: the specification says the journal is never rewritten and the one rewrite is the cleanup's. A read is one
 more append, and the fold is the state.

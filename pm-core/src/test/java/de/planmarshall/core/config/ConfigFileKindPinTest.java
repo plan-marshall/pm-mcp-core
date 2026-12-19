@@ -62,6 +62,9 @@ import org.junit.jupiter.api.io.TempDir;
  * <li>{@code de/planmarshall/core/store/change-ledger-record.schema.json}: adds {@code baseline_debt_only} to the closed
  * proof-source enumeration in place under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc} and PLAN-AR-19.</li>
+ * <li>{@code de/planmarshall/core/store/report-event.schema.json}: clarifies the {@code created_at} description as the
+ * sink-call instant in place under {@code format_version: 1} — decided by ADR
+ * {@code pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc} and PLAN-CL-31.</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
