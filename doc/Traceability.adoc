@@ -725,6 +725,17 @@ link:../pm-providers/pm-provider-github/doc/adr/provider-github/007-the-dismissa
 link:../pm-core/doc/developer/core-config.adoc#_the_github_code_scanning_integration_key[`core.config` Developer Guide § The GitHub Code Scanning Integration Key],
 link:../pm-core/doc/adr/core-config/015-the-github-code-scanning-key-is-an-integration.adoc[ADR core-config/015]
 
+Implementation (PLAN-CL-54's share of PM-WF-9: the composite wait's short-circuit matrix and closed per-bot state
+table as one pure evaluator, with the fixed remediation order CI, analysis, review findings and the watch-restart
+budget on the typed `watch_restarts` member):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/CompositeWaitEvaluator.java[CompositeWaitEvaluator],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec]
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/CompositeWaitEvaluatorTest.java[CompositeWaitEvaluatorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest]
+Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_composite_wait_evaluator[Finalize Pipeline Developer Guide § The Composite Wait Evaluator],
+link:../pm-workflow/doc/adr/workflow-finalize/011-the-composite-wait-matrix-is-total.adoc[ADR workflow-finalize/011]
+
 [#PM-WF-10]
 === PM-WF-10: Phase 1–4 Planning Invariants, Lane Ratchet & Artifact Gates
 
@@ -1151,6 +1162,28 @@ link:../pm-workflow/doc/developer/workflow-finalize.adoc[Finalize Pipeline Devel
 link:../pm-core/doc/developer/core-store.adoc#_the_sanity_team_files[Scope Stores Developer Guide § The Sanity Team Files],
 link:../pm-workflow/doc/adr/workflow-finalize/006-a-sanity-step-reads-only-values.adoc[ADR workflow-finalize/006],
 link:../pm-core/doc/adr/core-store/125-the-sanity-team-files.adoc[ADR core-store/125]
+
+Implementation (PLAN-CL-54's share of PM-WF-13: the deterministic verdict-currency algorithm over a build-neutrality
+port with its six verdicts and every-decision `skip_basis`, the server-derived `head_at_completion` anchor obligation
+with `missing_head_at_completion`, the typed step records and firings over the existing status member, the firing
+rules and the one shared Phase-Exit Completeness evaluator with the waived position and barrier distinction):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/CurrencyVerdict.java[CurrencyVerdict],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/VerdictCurrencyEvaluator.java[VerdictCurrencyEvaluator],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/StepCompletion.java[StepCompletion],
+link:../pm-core/src/main/java/de/planmarshall/core/store/StepRecord.java[StepRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/Firing.java[Firing],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec]
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/VerdictCurrencyEvaluatorTest.java[VerdictCurrencyEvaluatorTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/StepCompletionTest.java[StepCompletionTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/StepRecordTest.java[StepRecordTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest]
+Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_verdict_currency_and_the_anchor_obligation[Finalize Pipeline Developer Guide § Verdict Currency and the Anchor Obligation],
+link:../pm-workflow/doc/developer/workflow-finalize.adoc#_step_completion_and_phase_exit_completeness[§ Step Completion and Phase-Exit Completeness],
+link:../pm-core/doc/developer/core-store.adoc#_typed_step_records[Scope Stores Developer Guide § Typed Step Records],
+link:../pm-workflow/doc/adr/workflow-finalize/009-verdict-currency-is-a-pure-evaluator.adoc[ADR workflow-finalize/009],
+link:../pm-workflow/doc/adr/workflow-finalize/010-the-shared-phase-exit-completeness-evaluator.adoc[ADR workflow-finalize/010],
+link:../pm-core/doc/adr/core-store/130-step-records-are-typed-over-the-status-member.adoc[ADR core-store/130]
 
 [#PM-WF-14]
 === PM-WF-14: Task Envelopes, Model Slots & Usage per Task
@@ -2431,6 +2464,15 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/LandingVariantVa
 
 Documentation: link:../pm-runtime/doc/developer/runtime-config.adoc#_the_machines_own_check_of_its_plan_defaults[Developer Guide § The Machine's Own Check of its Plan Defaults (`runtime.config`)],
 link:../pm-workflow/doc/developer/workflow-plan.adoc#_the_landing_variant_of_the_project[Plan Instance Developer Guide § The Landing Variant of the Project]
+
+Implementation (PLAN-CL-54's share of PM-WF-25: the landing message's facts built from the merge-base diff summary
+value and the recorded `pr_title` kept verbatim, and the submission validated as `commit_message[1..2000]` with the
+`landing_message` slot filled only by a valid message and `invalid_link_args` otherwise; the title bound is the
+status member `metadata.pr_title` with `maxLength` 72, reported met by form with the submit's parameter owed outside):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/LandingMessage.java[LandingMessage]
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/LandingMessageTest.java[LandingMessageTest]
+Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_landing_message[Finalize Pipeline Developer Guide § The Landing Message],
+link:../pm-workflow/doc/adr/workflow-finalize/012-the-landing-message-facts-enter-as-values.adoc[ADR workflow-finalize/012]
 
 [#PM-WF-26]
 === PM-WF-26: Machine Onboarding & the Machine Scope
@@ -6069,6 +6111,16 @@ link:../pm-core/doc/developer/core-buildsystem.adoc[Build-System Records Develop
 link:../pm-core/doc/adr/core-buildsystem/001-the-build-system-is-a-record-and-its-parsers-are-looked-up-by-id.adoc[ADR core-buildsystem/001],
 link:../pm-runtime/doc/adr/runtime-lsp/003-the-language-server-is-a-record-and-its-executable-is-proposed-not-resolved.adoc[ADR runtime-lsp/003],
 link:../pm-runtime/doc/adr/runtime-config/010-the-providers-are-catalogue-records.adoc[ADR runtime-config/010]
+
+Implementation (PLAN-CL-54's share of PM-EXT-9: the review-bot no-new-commits remedy over the shared reader, a bot
+with a `full` trigger verb answering that verb and a bot without one resolving `refused` with mode
+`no_unreviewed_commit`, and the catalogue guards of the shipped review-bot records restored by tests):
+link:../pm-core/src/main/java/de/planmarshall/core/findings/ReviewBotRemedy.java[ReviewBotRemedy],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/ReviewBotCatalogue.java[ReviewBotCatalogue]
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewBotRemedyTest.java[ReviewBotRemedyTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewBotCatalogueTest.java[ReviewBotCatalogueTest]
+Documentation: link:../pm-core/doc/developer/core-findings.adoc[The Findings Contract Developer Guide],
+link:../pm-core/doc/adr/core-findings/008-the-full-verb-is-selected-only-as-the-no-new-commits-remedy.adoc[ADR core-findings/008]
 
 == link:../../plan-marshall-documentation/doc/requirements/16-model-work.adoc[Model Work]
 

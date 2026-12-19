@@ -382,7 +382,7 @@
         "additionalProperties": false,
         "properties": {
           "outcome": { "type": "string", "enum": ["unverified", "running", "done", "failed", "skipped", "waived"], "description": "running while a firing is open; waived when a remediation policy's waived terminal completed the step; an outcome of class INDETERMINATE completes the step failed." },
-          "head_at_completion": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
+          "head_at_completion": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$" },
           "work_performed": { "type": ["boolean", "null"] },
           "landing_delivery": { "type": ["string", "null"], "enum": ["verified", "incomplete", "failed", "pending", null], "description": "emit-landing only: read-back verification of the appended landing envelope; pending when the envelope is kept in the plan directory as landing-envelope.json (Kept Landing Envelope), for one of two causes: the epic linkage is indeterminate, or the append retry budget was spent while the linkage is orchestrated (a read-back incomplete or failed is retried like a failed append and counts against the same budget); null when the linkage is not_orchestrated or detached, where no envelope is appended." },
           "skip_reason": { "type": ["string", "null"] },
@@ -394,8 +394,8 @@
             "additionalProperties": false,
             "properties": {
               "verdict": { "type": "string", "enum": ["CURRENT_SAME_HEAD", "PRESERVED_INPUTS_UNAFFECTED", "STALE_MISSING_ANCHOR", "STALE_REBASE_ADVANCED", "STALE_UNSCOPED_HEAD_CHANGE", "STALE_INPUTS_MODIFIED"] },
-              "h_rec": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
-              "h_cur": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+              "h_rec": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$" },
+              "h_cur": { "type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$" },
               "changed_paths_count": { "type": "integer", "minimum": 0 },
               "inputs_touched": { "type": "array", "items": { "type": "string" } }
             }
@@ -415,7 +415,7 @@
                 "job_id": { "type": ["string", "null"], "pattern": "^[bcgp]-[0-9a-f]{16}$", "description": "The job of the firing (build, ci, git, project_script), when the step runs one; null otherwise." },
                 "queue_task_ids": { "type": "array", "items": { "type": "string", "pattern": "^qt-[0-9a-f]{16}$" }, "description": "The queue tasks of the firing's model states (Queue Task Record), in creation order; empty when the step runs none." },
                 "outcome": { "type": "string", "enum": ["running", "done", "failed", "skipped", "waived"], "description": "running from the firing's opening until its single completion (Rule 9 per firing); re-entry continues an open firing." },
-                "head_at_completion": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
+                "head_at_completion": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$" },
                 "productive": { "type": ["boolean", "null"], "description": "The firing produced a commit or filed a finding (server-derived); null while the firing runs." },
                 "refused": { "type": ["string", "null"], "description": "Reason when a requested outcome change was refused." },
                 "proposals": { "type": "array", "description": "simplify only: the proposal records of the firing's submit:simplify (schema simplify-proposal); disposition open until the apply link of the finalize.simplify-apply task records accepted or declined. Never applied by the server.",

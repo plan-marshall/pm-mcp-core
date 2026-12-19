@@ -9,7 +9,8 @@
  */
 /**
  * The finalize steps: the descriptor of a step, the checks over the pipeline of steps, the currency of a recorded
- * verdict, and the size of a plan's change.
+ * verdict, the step completion and Phase-Exit Completeness rules, the composite wait's short-circuit matrix, the
+ * landing message's facts and submission, and the size of a plan's change.
  * <p>
  * {@link de.planmarshall.workflow.finalize.FinalizeStepDescriptor} holds the facts of one step, and
  * {@link de.planmarshall.workflow.finalize.FinalizePipelineValidator} checks a roster of them against the
@@ -17,6 +18,14 @@
  * {@link de.planmarshall.workflow.finalize.PipelineViolation} as a value. The input of the validator is a roster: a
  * project's roster is the default descriptors of the steps its finalize unit contains plus its project step
  * descriptors. The default roster lives in the assembly; this package holds no table of the default steps.
+ * <p>
+ * {@link de.planmarshall.workflow.finalize.VerdictCurrencyEvaluator} decides with
+ * {@link de.planmarshall.workflow.finalize.CurrencyVerdict} whether a recorded verdict is current and writes one
+ * {@code SkipBasis} for every decision; {@link de.planmarshall.workflow.finalize.StepCompletion} holds the firing
+ * rules and the shared Phase-Exit Completeness evaluator; {@link de.planmarshall.workflow.finalize.CompositeWaitEvaluator}
+ * settles the composite wait's short-circuit matrix and its closed per-bot state table; and
+ * {@link de.planmarshall.workflow.finalize.LandingMessage} builds the landing-message facts and validates its
+ * submission into the {@code landing_message} slot.
  * <p>
  * {@link de.planmarshall.workflow.finalize.ChangeSize} is the writer of the change-size capture: it parses the
  * {@code git diff --numstat -M} output a caller hands over into the files, inserted and deleted lines and the commit it

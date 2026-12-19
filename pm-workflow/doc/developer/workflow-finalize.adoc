@@ -231,3 +231,88 @@ stays the surfacer's. `DispositionSeam` refuses `SUPPRESS` and `ACCEPT` of a `se
 `invalid_link_args` naming the finding; only `FIX` is accepted, and the seam does not restore the guard or mark the
 finding fixed: it returns resolution `PENDING` for a newly filed finding, and restoring the guard and recording the
 finding's later `fixed` resolution are separate steps.
+
+== Verdict Currency and the Anchor Obligation
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
+
+`CurrencyVerdict` holds the six closed currency verdicts; only `CURRENT_SAME_HEAD` and
+`PRESERVED_INPUTS_UNAFFECTED` preserve a verdict. `VerdictCurrencyEvaluator` is a pure instance class whose constructor
+takes the `BuildNeutralPort` functional interface behind the `open_ended` exception (the build-neutral derivation of
+`PLAN-AR-09` D1 implements it; `pm-workflow` reads no build map). Its `evaluate(step, recordedHeadSha, currentHeadSha,
+rebaseReplayedCommits, changedRepoRelativePaths, realizedFootprint)` returns a `Decision` with the verdict and one
+`SkipBasis` record for every decision: a missing or malformed anchor is `STALE_MISSING_ANCHOR`; an equal head without a
+replaying rebase is `CURRENT_SAME_HEAD`; `remote_state` is stale on every change; `open_ended` is stale except when
+every changed path is build-neutral through the port; `declared` matches the step's verdict-input globs and
+`plan_footprint` matches the resolved `RealizedFootprint` (an `Unresolvable` footprint is stale fail-closed). A preserved
+verdict never re-stamps `head_at_completion`; the caller keeps the recorded anchor.
+
+The anchor obligation is `VerdictCurrencyEvaluator.requireCompletionAnchor(step, outcome, serverHead)`: a `done` of a
+head-dependent step derives the head from the server supplier - never from a parameter - accepts only forty or
+sixty-four lowercase hex digits (the status schema's pattern), and refuses an absent or malformed value as
+`missing_head_at_completion`.
+`plan_footprint` compares the changed paths literally with the resolved footprint paths; `declared` matches the globs
+with `fnmatch`, including backslash escapes. `VerdictCurrencyEvaluatorTest` covers one case per verdict, one fixture per
+input scope, the replaying rebase in both directions, the `open_ended` exception over an EasyMock port, the skip basis
+and the anchor refusals (link:../adr/workflow-finalize/009-verdict-currency-is-a-pure-evaluator.adoc[ADR 009]).
+
+== Step Completion and Phase-Exit Completeness
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
+
+`StepCompletion` carries the firing rules over the typed step records: `openFiring` opens a firing on the entry of a
+beginning state when none is open and continues the open one on re-entry; the package-private `completeFiring`
+completes the open firing exactly once; an outcome in `UNSETTLED_OUTCOMES` (`fix_requested`, `loop_back`, `reentered`,
+`reauthor`, `asked`) emits no completion; `refire` sets the outcome `unverified` so a prior `done` never survives; the
+public `complete` overloads apply the server-derived anchor obligation and carry the waiver id of a `waived`
+completion. A re-fire, a new open firing and a non-waived completion clear or move the step-level head with the last
+firing; a head-dependent `skipped` completion records the server-derived head when it is a valid full commit id,
+so the positional currency check can evaluate it and a missing anchor keeps it missing. Reopening normalizes a
+step-only historical anchor onto the last firing before clearing the step's running head, so a later `waived`
+completion restores that stale anchor even after a restart. One shared instance,
+`StepCompletion.shared()`, is the Phase-Exit Completeness evaluator: `evaluatePosition(targetOrder, steps, records,
+currencyContext)` requires every lower-order step to be satisfied - `done` or `skipped` with a preserving currency
+verdict at the current head (or the current settled firing when the step is not head-dependent), or `waived` with its
+waiver id kept; an open firing or a stale lower-order `done` counts as missing. The currency context maps each
+recorded head to its tree diff to the current head, so each head-dependent step is evaluated against the diff from
+its own anchor; a missing map entry fails closed as missing. A `waived` completion restores the historical anchor of
+its earlier firing while the new firing runs without a head, and a preserved verdict never re-stamps the anchor.
+`satisfiesBarrierPredicate` is false for a waived record, so a waiver still needs its barrier lookup.
+`StepCompletionTest` covers single completion, the unsettled outcome, the re-fire outcome, the head propagation, the
+waived completion and historical anchor, the per-anchor diffs, the anchor, the skipped completion, the stale
+lower-order block, the open-firing block and the shared instance
+(link:../adr/workflow-finalize/010-the-shared-phase-exit-completeness-evaluator.adoc[ADR 010]).
+
+== The Composite Wait Evaluator
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
+
+`CompositeWaitEvaluator` evaluates the short-circuit matrix of `finalize.concurrent-wait` over the closed `CiStatus`,
+the core `AnalysisStatus`, `BotStatus` and per-bot `BotState` enumerations, an `Input` record and a `Decision` record. Rows are
+evaluated top to bottom and the first match wins; a `watch_interrupted` decision carries the interrupted constituent
+and its fate; an interruption or a deliberate cancel restarts the watch within the
+compiled `WATCH_RESTART_BUDGET` (2) of `watch_restarts` and a spent budget enters `finalize.hand-back`; a CI failure
+carries its class (`failed`, `not_triggered`, `no_checks`, `cancelled`) and cancels the other waits; a failed analysis
+cancels the review-bot wait and routes to analysis remediation; the bot rows route to the window wait, review
+remediation, evidence missing or the full-trigger state as the matrix states; a failing class is remediated in the
+fixed `REMEDIATION_ORDER` CI, analysis, review findings. The closed per-bot table is an `EnumMap` literal and
+`singleBotStatus`/`aggregateBotStatus` map one observation and the required roster through it (the precedence
+`refused_structural`, `refused_hard`, `running`, `pending`, `unproven`, `no_unreviewed_commit`, `refused_awaitable`,
+`completed`; an empty roster answers `not_configured` or `unestablished`). `CompositeWaitEvaluatorTest` covers every
+row, an interrupted constituent, a spent restart budget, the mapping table, each refusal mode and every cross-product
+combination against the matrix row's expected outcome and target state
+(link:../adr/workflow-finalize/011-the-composite-wait-matrix-is-total.adoc[ADR 011]).
+
+== The Landing Message
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
+
+`LandingMessage` builds the `finalize.land-message` facts from the value `DiffSummary(changedFileCount, moduleScope,
+suggestedTypes)` and the recorded `pr_title` kept verbatim, and checks a submission through `InputValidator` as
+`commit_message[1..2000]` (which uses `ConventionalCommitValidator`, so a `Co-Authored-By:` line is refused). A valid
+submission fills the `landing_message` slot with the message verbatim; any refusal names `invalid_link_args` and fills
+no slot. `pm-workflow` never calls `GitOperations`; the read adapter over `PLAN-PV-01`'s merge-base that hands the diff
+summary and merge base is owed to `plan-marshall-mcp` (`plan-marshall-mcp`), and the title's `pr_title:text[1..72]`
+submit parameter is owed outside; the status schema carries `metadata.pr_title` with `maxLength` 72.
+`LandingMessageTest` covers the facts, the refusals, the bounds and the verbatim recorded title
+(link:../adr/workflow-finalize/012-the-landing-message-facts-enter-as-values.adoc[ADR 012]).

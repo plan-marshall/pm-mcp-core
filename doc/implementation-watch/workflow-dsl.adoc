@@ -119,6 +119,10 @@ completions of `default:ci-verify`, `default:analysis-roundtrip`, `default:autom
 the shipped default units of `pm-mcp-server`); the guard is the static check only, since the `waived` route of
 `finalize.remediate-security-audit` is a route the engine never takes (link:../specification/workflow-dsl/03-reference-excerpt.adoc#_reference_workflow_dsl_excerpt_finalize_pmwf[Workflow DSL § Reference Excerpt]); the operator surface offers no skip or force-complete verb (closed verb table
 test); a `waived` completion never satisfies a barrier predicate without its own waiver lookup.
+Remaining:: `StepCompletionTest` covers that a waived completion keeps its waiver id, satisfies the position and is
+false for `satisfiesBarrierPredicate`, and that a waived completion without its waiver id is refused; the static rule
+9 check over the shipped default units of `pm-mcp-server`, the closed operator-verb table test and the engine's waiver
+lookup consumption are owed to the assembly and the default units.
 Source:: design review.
 
 [#PM-WATCH-DSL-16]

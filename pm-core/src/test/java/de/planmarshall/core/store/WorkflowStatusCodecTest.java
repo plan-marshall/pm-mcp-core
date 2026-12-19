@@ -149,6 +149,22 @@ class WorkflowStatusCodecTest {
             + "\"updated_at\":\"2026-10-12T10:04:00Z\"}";
 
     @Test
+    @DisplayName("watch_restarts is typed and round-trips when non-zero")
+    void watchRestartsRoundTrips() {
+        var status = read(DOCUMENT).withWatchRestarts(2);
+
+        var bytes = WorkflowStatusCodec.write(status);
+        var read = WorkflowStatusCodec.read(FILE, bytes);
+
+        assertAll("Watch restarts",
+                () -> assertEquals(2, read.watchRestarts(), "the typed watch restarts round-trip"),
+                () -> assertFalse(read.retained().containsKey("watch_restarts"),
+                        "watch_restarts is no retained member"),
+                () -> assertTrue(new String(bytes, UTF_8).contains("\"watch_restarts\":2"),
+                        "a non-zero count is written"));
+    }
+
+    @Test
     @DisplayName("the ended plan's outcome is read typed and round-trips")
     void endedOutcomeRoundTrips() {
         var read = WorkflowStatusCodec.read(Path.of("status.json"), ENDED.getBytes(UTF_8));
@@ -445,15 +461,15 @@ class WorkflowStatusCodecTest {
         void retainedVerbatim() {
             var status = read(DOCUMENT);
 
-            assertEquals(List.of("main_sha", "metadata", "steps", "facts"),
+            assertEquals(List.of("main_sha", "metadata", "facts"),
                     List.copyOf(status.retained().keySet()), "the retained members should keep schema order");
             assertAll(
                     () -> assertEquals(7, status.counters().counter(IdentifierCounters.Kind.FINDING_ID),
                             "the counters should be read typed"),
                     () -> assertEquals(METADATA, "\"metadata\":" + status.retained().get("metadata"),
                             "the metadata should be kept as their text"),
-                    () -> assertEquals(STEPS, "\"steps\":" + status.retained().get("steps"),
-                            "the steps should be kept as their text"),
+                    () -> assertEquals("done", status.steps().get("default:verify").outcome().wireName(),
+                            "the steps should be read as typed records"),
                     () -> assertEquals(FACTS, "\"facts\":" + status.retained().get("facts"),
                             "the facts should be kept as their text"));
         }

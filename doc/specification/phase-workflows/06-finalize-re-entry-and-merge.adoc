@@ -24,7 +24,7 @@ _Implementation watch: link:../../implementation-watch/phase-workflows.adoc#PM-W
 * On re-entry, if a step's persisted record lacks `head_at_completion`, the engine reports the prior record as `unverified` and unconditionally re-fires the step.
 
 === Deterministic Verdict Currency Algorithm (`VerdictCurrencyEvaluator`)
-_Implementation watch: link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-23[PM-WATCH-PHASE-23], link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-62[PM-WATCH-PHASE-62]_
+_Implementation watch: link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-23[PM-WATCH-PHASE-23]_
 
 [[verdict-input-scope]]*Verdict Input Scope (`input_scope`)*: Every `headDependent == true` step descriptor declares `input_scope` from a closed enum, validated by `FinalizePipelineValidator` rule 6 (a missing value is a validation error, never a default):
 

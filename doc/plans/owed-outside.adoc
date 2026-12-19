@@ -487,7 +487,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The finalize records
 |staged `PLAN-CL-54` (finalize-pipeline-records)
-|The units `finalize.create-pr` (`pr-author`, `pr_title`), `finalize.land-message` and the wait region's states and routes; the wiring of the head read into the transition that records `done`; the read adapter that hands the merge base and the diff summary over `PLAN-PV-01`'s merge-base operation.
+|The units `finalize.create-pr` (`pr-author`, `pr_title`), `finalize.land-message` and the wait region's states and routes; the adapter that implements `VerdictCurrencyEvaluator.BuildNeutralPort` over `core.build.FreshnessGate.isBuildNeutral`; the wiring of the head read into the transition that records `done`; the read adapter that hands the merge base and the diff summary over `PLAN-PV-01`'s merge-base operation.
 |`plan-marshall-mcp` (`default-units-and-drift-tests`)
 |`finalize-pipeline-and-merge`
 
@@ -1126,6 +1126,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The language-server proposal wiring and binding verification
 |PLAN-AR-15 deliverable 5 (package `catalogue-records`; ADR `runtime-lsp/003`)
 |The assembly invokes `LanguageServerProposal` and verifies the enrolment binding before every launch; the runtime client today starts the supplied command directly.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The production call of the five-argument `ConfigHash.compute` with the catalogue digests
+|PLAN-CL-54 deliverable 6
+|The assembly's production call of the five-argument `ConfigHash.compute` with the effective catalogue digests (the four-argument overload is the one the configuration reader uses; the catalogue digests enter `config_hash` through the wider call).
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The population of `EffectiveConfiguration.catalogues`
+|PLAN-CL-54 deliverable 6
+|The assembly populates `EffectiveConfiguration.catalogues` beside its served `catalogues[]`, so the published view names every effective catalogue and its findings.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 |===
