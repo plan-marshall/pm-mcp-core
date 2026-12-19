@@ -272,13 +272,13 @@ member and its value. Team-settable members stay in their team files and are not
 
 |Local MCP server templates (<<catalogue-server-templates>>)
 |`template_id`
-|`classpath:/catalogues/server-templates.json` of `pm-runtime`
+|`classpath:/catalogues/server-templates.json` of `pm-core`
 |release, machine
 |none
 |every member
 |patch
 |none: the pool-process launcher
-|`server-template-v1.schema.json` of `pm-runtime`, to be created
+|`server-template-v1.schema.json` of `pm-core`
 
 |Providers (<<catalogue-providers>>)
 |`provider_id`

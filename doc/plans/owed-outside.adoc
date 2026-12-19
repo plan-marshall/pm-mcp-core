@@ -35,6 +35,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-e2e`)
 |none
 
+|The server-template catalogue in the assembly
+|PLAN-KIT-01 (Standing Constraints; ADR `core-catalogue/004`)
+|The shipped server-template records' content of the assembly's build test and the native-image registration of `catalogues/server-templates.json` in `pm-mcpd`; the registration of the catalogue's digest in `config_hash` and its entry in `EffectiveConfiguration.catalogues` have no production caller for any catalogue (closure Open Defect M2) and this plan adds no caller.
+|`plan-marshall-mcp` (`pm-mcp-server`, `pm-e2e`)
+|none
+
 |The local-config integrations membership check
 |PLAN-CL-93 (deliverable 3, review finding)
 |Wiring `ProviderCatalogue.checkIntegrations` into the local-config read path: `pm-core`'s `ConfigFileReader` cannot depend on `pm-runtime`, so the assembly's local-config read must reject an `integrations` key naming no effective provider record with `unknown_catalogue_record` (the helper is in `pm-runtime`).

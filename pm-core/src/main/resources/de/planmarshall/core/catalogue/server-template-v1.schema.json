@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/server-template-v1.json",
+  "title": "ServerTemplateRecord",
+  "description": "One record of the effective local MCP server template catalogue: a template_id, the server version, the pinned package or executable, the launch arguments, the environment allowlist, the egress hosts, the state and the allowed tools per role class.",
+  "type": "object",
+  "required": ["template_id", "version", "package", "argv", "env", "egress_hosts", "state", "tools_by_role_class"],
+  "additionalProperties": false,
+  "properties": {
+    "template_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$", "description": "The key; a kit item names a template as template_id@version." },
+    "version": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", "description": "The version of the server the record starts; a kit item names it as template_id@version." },
+    "package": {
+      "type": "object",
+      "required": ["kind", "name", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "enum": ["package", "executable"], "description": "A package with its version and SHA-256 digest, or an executable with its SHA-256 digest." },
+        "name": { "type": "string", "minLength": 1, "maxLength": 256, "description": "The package name or the executable name." },
+        "version": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", "description": "The version of the package; absent for an executable." },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The lowercase hexadecimal SHA-256 digest of the package or executable." }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "package" } }, "required": ["kind"] },
+          "then": { "required": ["version"] },
+          "else": { "not": { "required": ["version"] } }
+        }
+      ]
+    },
+    "argv": {
+      "type": "array",
+      "maxItems": 128,
+      "items": { "type": "string", "maxLength": 1024 },
+      "description": "The launch arguments, telemetry switched off."
+    },
+    "env": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 128,
+      "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$" },
+      "description": "The allowlist of environment variable names passed to the server."
+    },
+    "egress_hosts": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 128,
+      "items": { "type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$" },
+      "description": "The hosts the server may reach."
+    },
+    "state": { "type": "string", "enum": ["per_worker", "shared"], "description": "per_worker ends with the worker it serves; shared ends when its worktree is removed or after its idle timeout." },
+    "tools_by_role_class": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "writer": { "$ref": "#/$defs/tools" },
+        "read_only": { "$ref": "#/$defs/tools" },
+        "zero_tool": { "$ref": "#/$defs/tools" }
+      },
+      "description": "The tools allowed per role class."
+    },
+    "enabled": { "type": "boolean", "default": true, "description": "The reserved switch of the record contract; absent = true." }
+  },
+  "$defs": {
+    "tools": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 256,
+      "items": { "type": "string", "minLength": 1, "maxLength": 256 }
+    }
+  }
+}

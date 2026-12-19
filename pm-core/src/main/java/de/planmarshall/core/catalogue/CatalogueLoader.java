@@ -253,6 +253,12 @@ public final class CatalogueLoader {
             return;
         }
         var lower = effective.get(key.get());
+        if (lower != null && lower.changedLevels().contains(level)) {
+            refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName,
+                    pointer + "/" + descriptor.keyMember(), "the member " + descriptor.keyMember()
+                            + " repeats the key " + key.get() + " at level " + level.wireName()));
+            return;
+        }
         var candidate = new LinkedHashMap<String, JsonNode>();
         var levels = new LinkedHashMap<String, CatalogueLevel>();
         var changed = new LinkedHashSet<CatalogueLevel>();

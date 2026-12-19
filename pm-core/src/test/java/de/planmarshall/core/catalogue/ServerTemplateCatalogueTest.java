@@ -139,7 +139,7 @@ class ServerTemplateCatalogueTest {
                         "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"),
                         template.packagePin(), "the executable pin carries no version"),
                 () -> assertNull(template.packagePin().version(), "the executable pin version is absent"),
-                () -> assertEquals(State.SHARED, template.state(), "the state is shared"),
+                () -> assertEquals(State.SHARED, template.state(), "the executable state is shared"),
                 () -> assertEquals(List.of("serve"), template.argv(), "the executable argv is projected"),
                 () -> assertEquals(List.of("exec.example.com"), template.egressHosts(), "the egress host is projected"));
     }
