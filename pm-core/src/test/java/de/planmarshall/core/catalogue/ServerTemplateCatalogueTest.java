@@ -11,6 +11,8 @@ package de.planmarshall.core.catalogue;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -84,7 +86,7 @@ class ServerTemplateCatalogueTest {
                         "the descriptor carries no implementation member"),
                 () -> assertTrue(descriptor.implementations().isEmpty(),
                         "the descriptor publishes no implementation ids"),
-                () -> assertTrue(descriptor.validator() != null, "the descriptor carries a validator"));
+                () -> assertNotNull(descriptor.validator(), "the descriptor carries a validator"));
     }
 
     @Test
@@ -287,9 +289,11 @@ class ServerTemplateCatalogueTest {
     @Test
     @DisplayName("a shipped release of another format_version is refused as R13 requires")
     void otherShippedFormatVersionIsRefused() {
+        var document = "{\"format_version\":2,\"records\":[],\"retired\":[]}"
+                .getBytes(StandardCharsets.UTF_8);
+
         var exception = assertThrows(IllegalArgumentException.class,
-                () -> ServerTemplateCatalogue.parseRelease(
-                        "{\"format_version\":2,\"records\":[],\"retired\":[]}".getBytes(StandardCharsets.UTF_8)),
+                () -> ServerTemplateCatalogue.parseRelease(document),
                 "the other format_version is refused");
 
         assertTrue(exception.getMessage().contains("format_version"), "the refusal names format_version");
@@ -332,7 +336,7 @@ class ServerTemplateCatalogueTest {
                     () -> assertTrue(violation.isPresent(), "the validator reports a violation"),
                     () -> assertTrue(violation.orElseThrow().pointer().endsWith(expectedPointer),
                             "the violation pointer names the member"),
-                    () -> assertTrue(violation.orElseThrow().detail().length() > 0,
+                    () -> assertFalse(violation.orElseThrow().detail().isEmpty(),
                             "the violation detail is not empty"));
         }
 
@@ -433,8 +437,8 @@ class ServerTemplateCatalogueTest {
         }
 
         @Test
-        @DisplayName("the schema patterns, closed sets and types match the validator")
-        void patternsClosedSetsAndTypesMatch() {
+        @DisplayName("the schema patterns and closed sets match the validator")
+        void patternsAndClosedSetsMatch() {
             var schema = SchemaResource.load(SCHEMA);
             var properties = SchemaResource.object(schema.get("properties"));
             var packageSchema = SchemaResource.object(properties.get("package"));
@@ -477,6 +481,27 @@ class ServerTemplateCatalogueTest {
                     () -> assertEquals(ServerTemplateCatalogue.NON_BLANK.pattern(),
                             SchemaResource.object(packageProperties.get("name")).get("pattern"),
                             "the package name pattern equals the schema pattern"),
+                    () -> assertEquals(Boolean.FALSE, toolsSchema.get("additionalProperties"),
+                            "the tools by role class map is closed"),
+                    () -> assertEquals(roleClasses, new HashSet<>(
+                                    SchemaResource.object(toolsSchema.get("properties")).keySet()),
+                            "the tool map keys equal the RoleClass wire names"),
+                    () -> assertEquals(ServerTemplateCatalogue.NON_BLANK.pattern(),
+                            SchemaResource.object(SchemaResource.object(SchemaResource.object(schema.get("$defs"))
+                                    .get("tools")).get("items")).get("pattern"),
+                            "the tool name pattern equals the schema pattern"));
+        }
+
+        @Test
+        @DisplayName("the schema bounds and uniqueness flags match the validator")
+        void boundsAndUniquenessMatch() {
+            var schema = SchemaResource.load(SCHEMA);
+            var properties = SchemaResource.object(schema.get("properties"));
+            var packageProperties = SchemaResource.object(
+                    SchemaResource.object(properties.get("package")).get("properties"));
+            var tools = SchemaResource.object(SchemaResource.object(schema.get("$defs")).get("tools"));
+
+            assertAll("Bounds and uniqueness of the server-template schema",
                     () -> assertEquals(1L,
                             ((Number) SchemaResource.object(packageProperties.get("name")).get("minLength"))
                                     .longValue(),
@@ -485,11 +510,6 @@ class ServerTemplateCatalogueTest {
                             ((Number) SchemaResource.object(packageProperties.get("name")).get("maxLength"))
                                     .intValue(),
                             "the package name bound equals the validator bound"),
-                    () -> assertEquals(Boolean.FALSE, toolsSchema.get("additionalProperties"),
-                            "the tools by role class map is closed"),
-                    () -> assertEquals(roleClasses, new HashSet<>(
-                                    SchemaResource.object(toolsSchema.get("properties")).keySet()),
-                            "the tool map keys equal the RoleClass wire names"),
                     () -> assertEquals(ServerTemplateCatalogue.MAX_ARGV,
                             ((Number) SchemaResource.object(properties.get("argv")).get("maxItems")).intValue(),
                             "the argv bound equals the validator bound"),
@@ -509,28 +529,19 @@ class ServerTemplateCatalogueTest {
                                     .get("items")).get("maxLength")).intValue(),
                             "the egress host bound equals the validator bound"),
                     () -> assertEquals(ServerTemplateCatalogue.MAX_TOOLS,
-                            ((Number) SchemaResource.object(SchemaResource.object(schema.get("$defs"))
-                                    .get("tools")).get("maxItems")).intValue(),
+                            ((Number) tools.get("maxItems")).intValue(),
                             "the tools bound equals the validator bound"),
                     () -> assertEquals(Boolean.TRUE, SchemaResource.object(properties.get("env"))
                             .get("uniqueItems"), "env entries are unique"),
                     () -> assertEquals(Boolean.TRUE, SchemaResource.object(properties.get("egress_hosts"))
                             .get("uniqueItems"), "egress host entries are unique"),
-                    () -> assertEquals(ServerTemplateCatalogue.NON_BLANK.pattern(),
-                            SchemaResource.object(SchemaResource.object(SchemaResource.object(schema.get("$defs"))
-                                    .get("tools")).get("items")).get("pattern"),
-                            "the tool name pattern equals the schema pattern"),
-                    () -> assertEquals(Boolean.TRUE,
-                            SchemaResource.object(SchemaResource.object(schema.get("$defs")).get("tools"))
-                                    .get("uniqueItems"),
+                    () -> assertEquals(Boolean.TRUE, tools.get("uniqueItems"),
                             "the allowed tools are unique"),
                     () -> assertEquals(1L,
-                            ((Number) SchemaResource.object(SchemaResource.object(SchemaResource.object(
-                                    schema.get("$defs")).get("tools")).get("items")).get("minLength")).longValue(),
+                            ((Number) SchemaResource.object(tools.get("items")).get("minLength")).longValue(),
                             "the tool name minimum equals the validator bound"),
                     () -> assertEquals(ServerTemplateCatalogue.MAX_TOOL_LENGTH,
-                            ((Number) SchemaResource.object(SchemaResource.object(SchemaResource.object(
-                                    schema.get("$defs")).get("tools")).get("items")).get("maxLength")).intValue(),
+                            ((Number) SchemaResource.object(tools.get("items")).get("maxLength")).intValue(),
                             "the tool name bound equals the validator bound"));
         }
 

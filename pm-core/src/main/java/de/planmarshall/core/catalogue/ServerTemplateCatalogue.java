@@ -60,7 +60,10 @@ public final class ServerTemplateCatalogue {
     static final Pattern TEMPLATE_ID = Pattern.compile("^[a-z][a-z0-9-]{0,31}$");
     static final Pattern VERSION = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$");
     static final Pattern SHA256 = Pattern.compile("^[0-9a-f]{64}$");
+    @SuppressWarnings("java:S6353") // the schema file's pattern character for character; the parity test pins it
     static final Pattern ENV_NAME = Pattern.compile("^[A-Za-z_][A-Za-z0-9_]{0,127}$");
+    @SuppressWarnings({"java:S5843", "java:S5998", "java:S6353"})
+    // the schema file's host:port pattern character for character; the parity test pins it
     static final Pattern HOST = Pattern.compile("^[a-z0-9]([a-z0-9-]*[a-z0-9])?"
             + "(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+:(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}"
             + "|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$");

@@ -39,8 +39,8 @@ import de.planmarshall.core.role.RoleClass;
  * @since 0.1
  */
 @Builder
-@SuppressWarnings({"java:S6213", "java:S107"})
-// the specification calls every catalogue entry a record; the typed projection carries the record's members
+@SuppressWarnings({"java:S6213", "java:S107", "java:S1192"})
+// the specification calls every catalogue entry a record; the typed projection carries the record's member names
 public record ServerTemplate(String templateId, String version, PackagePin packagePin, List<String> argv,
 List<String> env, List<String> egressHosts, State state, Map<RoleClass, List<String>> toolsByRoleClass,
 boolean enabled) {
@@ -156,6 +156,9 @@ boolean enabled) {
                 Collections.unmodifiableMap(tools), record.enabled());
     }
 
+    // javabugs:S6416 does not apply: the typed projection refuses a malformed effective record with
+    // IllegalArgumentException by contract, and the test covers the missing-member path.
+    @SuppressWarnings("javabugs:S6416")
     private static String text(@Nullable JsonNode node) {
         if (node == null) {
             throw new IllegalArgumentException("the record carries no string value");
