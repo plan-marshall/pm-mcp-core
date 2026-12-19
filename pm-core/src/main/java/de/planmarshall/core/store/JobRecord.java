@@ -128,8 +128,14 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
     /** The longest host:port entry the schema admits in {@code egress_hosts}. */
     private static final int MAX_EGRESS_HOST = 259;
 
-    private static final Pattern BUDGET_KEY = Pattern.compile(
-            "[a-z][a-z0-9_]{0,31}:[a-z][a-z0-9.-]{0,63}(@[A-Za-z0-9][A-Za-z0-9_.-]{0,56})?");
+    /**
+     * The budget-key grammar: a build-system id of the build-system record grammar ({@code [a-z][a-z0-9_-]{0,31}}),
+     * a verb and an optional module id.
+     */
+    public static final String BUDGET_KEY_PATTERN =
+            "[a-z][a-z0-9_-]{0,31}:[a-z][a-z0-9.-]{0,63}(@[A-Za-z0-9][A-Za-z0-9_.-]{0,56})?";
+
+    private static final Pattern BUDGET_KEY = Pattern.compile(BUDGET_KEY_PATTERN);
     private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern REASON = Pattern.compile("[a-z][a-z0-9_]*");
     private static final Pattern SCOPE_ID = Pattern.compile("[a-z0-9][a-z0-9-]{1,62}[a-z0-9]");
@@ -675,6 +681,9 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
         requireRawObject(gateFacts, "gate_facts");
         requireKindRules(jobId.kind(), execution, scope, worker, selfReportContradiction, gateFacts, egress,
                 egressHosts, gitMetadata);
+        if (templateSource != null && jobId.kind() != JobId.Kind.BUILD) {
+            throw new IllegalArgumentException("Only a build job records a template source");
+        }
         requireSettlement(status, fate, outcomeRow, refusalReason);
         requireProcessFields(execution, argvDigest, pid, processStartedAt, spawnedAt, exitCode, signal, confinement);
         if ((pid == null) != (processStartedAt == null)) {

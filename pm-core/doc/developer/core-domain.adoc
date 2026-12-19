@@ -18,7 +18,9 @@ link:../adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-desc
 link:../adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004],
 link:../adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.adoc[ADR core-domain/005],
 link:../adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006],
-link:../adr/core-domain/007-resolver-reads-are-bounded-and-sanitised.adoc[ADR core-domain/007]
+link:../adr/core-domain/007-resolver-reads-are-bounded-and-sanitised.adoc[ADR core-domain/007],
+link:../adr/core-domain/008-the-descriptor-is-validated-whole-against-the-registries-handed-in.adoc[ADR core-domain/008],
+link:../adr/core-domain/009-the-optional-skill-technology-follows-the-placement-and-the-label-rules-are-typed.adoc[ADR core-domain/009]
 |===
 
 == Purpose
@@ -52,7 +54,8 @@ Validation happens in two layers:
   resolvers and arch-gate engines, the build systems and the language servers); an id outside the handed set refuses the
   descriptor as `unknown_implementation` naming the member and the id. The schema carries the implementation id grammar
   and the build-system-id grammar for these members, not a closed enumeration. The record carries `enabled` (default
-  true, `active()` false reports the descriptor as switched off) and the `kit` labels (`KitDeclaration`: ecosystem,
+  true, `active()` false reports the descriptor as switched off; the builder sets the same default and
+  `DomainCatalog.of` omits a switched-off descriptor) and the `kit` labels (`KitDeclaration`: ecosystem,
   technology with parent and concerns, per-skill labels). The same call validates one document's cross-member rules: a
   listed profile names at least one skill, a profile is never both listed and in `minimal_profiles`, `implementation`
   and `module_testing` are each listed or minimal, a `when` predicate value is not empty and names a declared build
@@ -331,21 +334,32 @@ the package.
 
 == Shipped Labels and Delivery
 
-Every optional skill of a descriptor carries a technology (Kits § Labels of the Shipped Skills): the technology the
-descriptor's applicability rules detect when the descriptor is a technology (`kit.technology`), or a narrower technology
-its `kit.skills.<name>` record declares. `DomainDescriptorValidator` refuses an optional skill listed in
-`skills_by_profile.<profile>.optionals` or named in `promote_optional_skills_to_default` that carries neither, naming
-the descriptor and the skill.
+Every optional skill of a descriptor carries a technology by the placement rule of Kits § Labels of the Shipped
+Skills: the descriptor's own technology when the descriptor is a technology (`kit.technology`, whose applicability
+rules are that technology's detection rule) — for example an optional skill of `java-cui` (`kit.technology.name:
+java-cui`) carries `java-cui` — and otherwise a narrower technology its `kit.skills.<name>` record declares — for
+example `java-cdi` declares `technology: java-cdi` beside the `java` ecosystem descriptor. `DomainDescriptorValidator`
+refuses an optional skill listed in `skills_by_profile.<profile>.optionals` or named in
+`promote_optional_skills_to_default` that carries neither, naming the descriptor and the skill, and uses the typed
+`DomainDescriptorRefusal.Reason.OPTIONAL_SKILL_WITHOUT_TECHNOLOGY` so a caller classifies the refusal without reading
+its detail text. The same paragraph's other clauses are enforced: a descriptor that is a technology carries at least
+one applicability rule (`Reason.TECHNOLOGY_DETECTION_RULE`), every `kit.skills` record names a listed skill of the
+descriptor (`Reason.ORPHAN_KIT_SKILL`), a skill's technology belongs to the descriptor's ecosystem and, where the
+descriptor is a technology, is that technology or a narrower one (checked over the whole directory by
+`ShippedLabelsCheck`), and the `kit.skills` key grammar equals the skill short-name grammar `[a-z0-9][a-z0-9-]{0,63}`,
+so a short name starting with a digit can carry a record.
 
-`ShippedLabelsCheck.check(Path)` is the reusable check over a directory of descriptor files. For each readable
-descriptor it runs `DomainDescriptorValidator` and then reports the label violations of the descriptors that
-validated: `provides` present and unique, `refines` naming a shipped `provides`, a technology of its skill's
-ecosystem, a non-empty applicability-rule list for every descriptor technology (the check does not inspect a rule's
-predicate for that technology), and no `docs` skill with a testing activity. A descriptor that fails validation is
-reported with that refusal (stopping at its first invalid member, for example a missing optional-skill technology
-before a later `provides` check) and does not undergo the later label checks. The fixture directory
-`src/test/resources/labels/` holds the clean matched control and one violating descriptor per rule, exercised by
-`ShippedLabelsCheckTest`; the assembly's build test that points this check at the shipped descriptors and its fixture
+`ShippedLabelsCheck.check(Path directory, Set<String> skills, Set<String> languageServers)` is the reusable check over a
+directory of descriptor files. It takes the skill and language-server registries from its caller — the assembly's build
+test hands the shipped skill index and the language-server catalogue — never from the descriptors under check, so
+`unknown_implementation` fires on a descriptor that names a skill or language server outside the handed registries. For
+each readable descriptor it runs `DomainDescriptorValidator` and then reports the label violations of the descriptors
+that validated: `provides` present and unique, `refines` naming a shipped `provides`, a technology of its skill's
+ecosystem that is narrower than the descriptor's technology, and no `docs` skill with a testing activity. A descriptor
+that fails validation is reported with that refusal classified by its typed reason (for example a missing
+optional-skill technology before a later `provides` check) and does not undergo the later label checks. The fixture
+directory `src/test/resources/labels/` holds the clean matched control and one violating descriptor per rule, exercised
+by `ShippedLabelsCheckTest`; the assembly's build test that points this check at the shipped descriptors and its fixture
 projects is still owed to `plan-marshall/plan-marshall-mcp` (R24), not delivered here. The delivery of a skill where
 its technology is detected on a module or introduced by a deliverable is Phase 3's and the assembly's; no code of
 `core.domain` delivers a skill.
@@ -382,8 +396,10 @@ its technology is detected on a module or introduced by a deliverable is Phase 3
   unknown profile key, neither-listed-nor-minimal profile, empty profile, duplicate skill, foreign skill URI, missing
   required member, foreign format version, foreign arch gate, diverging technique, unknown parent and cycle.
 * `DomainDescriptorSchemaParityTest` — the validator's member set, required members, profile keys, `when` members, closed
-  enumerations, format version and string grammars are the schema's; each fixture descriptor validates against the
-  schema, and a shape violation is refused by both.
+  enumerations, format version, string grammars and the `kit.skills` short-name grammar are the schema's; the closed
+  build-system set is tied to `BuildSystemRecords.ids()` plus the file-tree systems and the resolver set to
+  `DiscoveryParsers.ids()` plus the compiled extras; each fixture descriptor validates against the schema, and a shape
+  violation is refused by both.
 * `DiscoveredModuleFactsTest` — the predicate accessors, `none` for an empty build-system set, the module record's
   `build_systems` array, and the carried coordinate, reactor parent, component references and descriptor hash.
 * `MavenDiscoveryOutputParserTest` and `GradleDiscoveryOutputParserTest` — the recorded job outputs of the two build

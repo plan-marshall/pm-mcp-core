@@ -66,8 +66,15 @@ public class LanguageServerRecordValidator {
     /** The greatest length of one argument or one file glob. */
     public static final int MAX_TEXT = 1024;
 
+    /** The install-hint grammar: no control or BMP format character, in a pattern portable across regex engines. */
+    public static final String INSTALL_HINT_PATTERN =
+            "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891"
+                    + "\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF"
+                    + "\\uFFF9-\\uFFFB]*$";
+
     private static final Pattern LANGUAGE_ID = Pattern.compile(LANGUAGE_ID_PATTERN);
     private static final Pattern EXECUTABLE = Pattern.compile(EXECUTABLE_PATTERN);
+    private static final Pattern INSTALL_HINT = Pattern.compile(INSTALL_HINT_PATTERN);
 
     /**
      * @param document the record document, UTF-8 encoded
@@ -117,6 +124,10 @@ public class LanguageServerRecordValidator {
             if (installHint.isEmpty()) {
                 throw LanguageServerRecordRefusal.invalid(document, pointer("", NAME_INSTALL_HINT),
                         "'install_hint' is not empty");
+            }
+            if (!INSTALL_HINT.matcher(installHint).matches()) {
+                throw LanguageServerRecordRefusal.invalid(document, pointer("", NAME_INSTALL_HINT),
+                        "'install_hint' carries no control or escape character");
             }
             var fileGlobs = strings(required(root, NAME_FILE_GLOBS), NAME_FILE_GLOBS, MAX_FILE_GLOBS, true);
             var enabled = root.member(NAME_ENABLED).map(node -> bool(node, pointer("", NAME_ENABLED), NAME_ENABLED))

@@ -2,7 +2,11 @@
   "resources": {
     "includes": [
       { "pattern": "\\Qcatalogues/review-bots.json\\E" },
-      { "pattern": "\\Qcatalogues/server-templates.json\\E" }
+      { "pattern": "\\Qcatalogues/server-templates.json\\E" },
+      { "pattern": "\\Qcatalogues/build-systems.json\\E" },
+      { "pattern": "\\Qde/planmarshall/core/buildsystem/build-system-v1.schema.json\\E" },
+      { "pattern": "\\Qde/planmarshall/core/domain/domain-descriptor-v1.schema.json\\E" },
+      { "pattern": "\\Qde/planmarshall/core/store/job-record.schema.json\\E" }
     ]
   }
 }

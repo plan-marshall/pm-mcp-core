@@ -67,6 +67,23 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code pm-core/doc/adr/core-findings/009-the-finding-type-member-and-the-in-place-version-1-rollback.adoc} and
  * {@code pm-core/doc/adr/core-findings/010-the-reproduced-test-binding-and-the-held-seam-rules.adoc}, for
  * PLAN-CL-96 deliverables 2 and 6(a).</li>
+ * <li>{@code de/planmarshall/core/domain/domain-descriptor-v1.schema.json}: aligns the {@code kit.skills} key grammar
+ * and the skill short-name grammar on {@code [a-z0-9][a-z0-9-]{0,63}} in place under {@code format_version: 1} per R13
+ * — decided by ADR
+ * {@code pm-core/doc/adr/core-domain/009-the-optional-skill-technology-follows-the-placement-and-the-label-rules-are-typed.adoc},
+ * for PLAN-AR-22 deliverable 2.</li>
+ * <li>{@code de/planmarshall/core/store/job-record.schema.json}: aligns the budget-key prefix with the build-system
+ * id grammar (a hyphen is admitted) in place under {@code format_version: 1} per R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/132-the-job-record-budget-key-accepts-the-build-system-id-grammar.adoc}, for
+ * PLAN-AR-22 deliverable 3(c); and ties {@code template_source} to {@code kind=build} (a non-build job carries null)
+ * — decided by ADR
+ * {@code pm-runtime/doc/adr/runtime-job/034-the-default-template-level-and-the-template-source-kind-tie.adoc}, for
+ * PLAN-AR-22 deliverable 4(a).</li>
+ * <li>{@code de/planmarshall/core/store/build-timings.schema.json}: aligns the budget-key prefix with the build-system
+ * id grammar (a hyphen is admitted), sharing {@code JobRecord.BUDGET_KEY_PATTERN} in place under
+ * {@code format_version: 1} per R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/132-the-job-record-budget-key-accepts-the-build-system-id-grammar.adoc}, for
+ * PLAN-AR-22 deliverable 3(c).</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -105,7 +122,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/config/role-assignments.schema.json",
                 p("2f00d61f8cdd487eea43659759ecba71992aba375de7079d9bfd3b630c473207"));
         pins.put("de/planmarshall/core/domain/domain-descriptor-v1.schema.json",
-                p("c7471ea9894b02c86be7fd3db5df003d307f666673e16c492b30e88f6a36fc65"));
+                a("pm-core/doc/adr/core-domain/009-the-optional-skill-technology-follows-the-placement-and-the-label-rules-are-typed.adoc",
+                        "7fe9f1da2db55bd55f5902a5de47db72e0b27f5d0cf997676df8b9db51b118db"));
         pins.put("de/planmarshall/core/findings/finding-record.schema.json",
                 a("pm-core/doc/adr/core-findings/010-the-reproduced-test-binding-and-the-held-seam-rules.adoc",
                         "f33975b626eee209ce4729d6f36d740f9a3c5d740c964d3b979dbf7be4b6e2aa"));
@@ -156,7 +174,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/audit-record.schema.json",
                 p("c7f2215ad8dae2540215872e94adc04b0732e17454bb1f7cd72620e360780489"));
         pins.put("de/planmarshall/core/store/build-timings.schema.json",
-                p("f20e3183fe26def50e5ba5a902dec1b5850e360bb6c2be48e141dfee92f6666a"));
+                a("pm-core/doc/adr/core-store/132-the-job-record-budget-key-accepts-the-build-system-id-grammar.adoc",
+                        "c0e94cc54d6019fe929a66f5dba8297d7fd3fad3a454aaba392fa308f00a0356"));
         pins.put("de/planmarshall/core/store/change-ledger-record.schema.json",
                 a("pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc",
                         "afebe75095b1ac17ee4e0a930d314a640c9e394bac71101e03aed3979baedc3b"));
@@ -207,8 +226,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/intent.schema.json",
                 p("2ee188725d4423b4cc7342faa20d13ae6a6a5c32db8014a8863f6556c0447b56"));
         pins.put("de/planmarshall/core/store/job-record.schema.json",
-                a("pm-core/doc/adr/core-store/072-the-job-record-egress-is-a-nullable-enumeration.adoc",
-                        "24e999edcec2be11dc734de60a0746a60142b24ce0bd5fe30594f1e29835e2f1"));
+                a("pm-runtime/doc/adr/runtime-job/034-the-default-template-level-and-the-template-source-kind-tie.adoc",
+                        "c467dbed300c3d7525f56e44c6fddb8e91643887162f883b8a129a6e5005a280"));
         pins.put("de/planmarshall/core/store/landing-envelope.schema.json",
                 n("a landing envelope is a type plus codec, not a versioned file kind",
                         "7b12bc4c1491827304e32bf49fdcf153aefcebd463a2ed8b7d0880dc08ef1ba5"));

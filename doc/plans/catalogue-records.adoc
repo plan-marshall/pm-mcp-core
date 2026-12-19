@@ -7,7 +7,9 @@ The in-repository share of the catalogues of the document review of 2026-12-15 (
 domain descriptors as whole-validated records with `language_servers`, `enabled` and the kit members; the build
 systems as records with the parsers they name looked up in registries; the language servers as records with the
 proposal of an executable from the login `PATH`; and the build check that every optional skill of a descriptor carries
-a technology. The generic catalogue mechanism is `core.catalogue` (`link:catalogues.adoc[catalogues]`).
+a technology — the descriptor's own when the descriptor is a technology (`kit.technology`, whose applicability rules are
+that technology's detection rule), otherwise a narrower technology its `kit.skills.<name>` record declares. The generic
+catalogue mechanism is `core.catalogue` (`link:catalogues.adoc[catalogues]`).
 
 == Deliverable
 
@@ -26,9 +28,10 @@ To `plan-marshall-mcp`:
 * the shipped domain records with `domains.index`, the assembly-side `ShippedLabelsCheck` build test with fixture
   projects, and the delivery of optional skills where their technology is detected on a module or introduced by a
   deliverable;
-* the native-image registration of `catalogues/build-systems.json` and `catalogues/language-servers.json` (the
-  registration of `catalogues/review-bots.json` is already in `pm-core`), the `pm-e2e` load of both catalogues, and
-  the discovery job wiring that calls the module discovery crawl and writes its facts;
+* the `pm-e2e` load of both catalogues, and the discovery job wiring that calls the module discovery crawl and
+  writes its facts; the native-image registration of `catalogues/build-systems.json` and
+  `catalogues/language-servers.json` travels with its module (PLAN-AR-22 deliverable 1(d)), and the native build of
+  `pm-mcpd` in `plan-marshall-mcp` against the deployed `SNAPSHOT` is the verification owed outside;
 * the assembly's `IgnoredPathSource` over `git.status` with ignored paths once per crawl (rebased to the project root
   for a nested project), the CLI variant's `git status --porcelain --ignored`, and the real-repository
   ignored-descriptor check;

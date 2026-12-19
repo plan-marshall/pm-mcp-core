@@ -25,8 +25,9 @@ import org.junit.jupiter.api.Test;
 import de.planmarshall.core.SchemaResource;
 
 /**
- * Domain Extensions § One Mechanism: every shipped catalogue resource of this module is named in the module's
- * native-image resource configuration, so the native binary can read it in place.
+ * Domain Extensions § One Mechanism: every shipped catalogue resource of this module and every schema the module's
+ * validators read by class path name is named in the module's native-image resource configuration, so the native binary
+ * can read it in place.
  */
 @DisplayName("Catalogue native-image registration")
 class CatalogueNativeImageTest {
@@ -34,8 +35,10 @@ class CatalogueNativeImageTest {
     private static final String CATALOGUES = "src/main/resources/catalogues";
     private static final String RESOURCE_CONFIG = "src/main/resources/META-INF/native-image/de.planmarshall/"
             + "pm-core-catalogues/resource-config.json";
-    /** PLAN-AR-15 deliverable 2(d): this catalogue's registration is owed to plan-marshall-mcp. */
-    private static final List<String> OWED_OUTSIDE = List.of("catalogues/build-systems.json");
+    private static final List<String> SCHEMAS = List.of(
+            "de/planmarshall/core/buildsystem/build-system-v1.schema.json",
+            "de/planmarshall/core/domain/domain-descriptor-v1.schema.json",
+            "de/planmarshall/core/store/job-record.schema.json");
 
     @Test
     @DisplayName("every shipped catalogue resource is named in the native-image resource configuration")
@@ -47,20 +50,40 @@ class CatalogueNativeImageTest {
             entries.filter(path -> path.toString().endsWith(".json")).sorted()
                     .forEach(path -> resources.add("catalogues/" + path.getFileName()));
         }
-        var included = includes();
+        var missing = unregistered(resources, includes());
+
+        assertFalse(resources.isEmpty(), "The shipped catalogue population is not empty");
+        assertTrue(missing.isEmpty(), "Every shipped catalogue resource is registered");
+    }
+
+    @Test
+    @DisplayName("every schema the module's validators read is named in the native-image resource configuration")
+    void everySchemaIsRegistered() throws Exception {
+        var missing = unregistered(SCHEMAS, includes());
+
+        assertTrue(missing.isEmpty(), "Every schema the module's validators read is registered");
+    }
+
+    @Test
+    @DisplayName("matched control: a registered resource passes and an unregistered one is reported")
+    void registeredResourcePassesAndUnregisteredIsReported() throws Exception {
+        var includes = includes();
+        var registered = unregistered(List.of("catalogues/review-bots.json"), includes);
+        var unregistered = unregistered(List.of("catalogues/not-shipped.json"), includes);
+
+        assertTrue(registered.isEmpty(), "A registered resource is not reported missing");
+        assertTrue(unregistered.contains("catalogues/not-shipped.json"),
+                "An unregistered resource is reported missing");
+    }
+
+    private static List<String> unregistered(List<String> resources, List<String> includes) {
         var missing = new ArrayList<String>();
         for (var resource : resources) {
-            if (OWED_OUTSIDE.contains(resource)) {
-                continue;
-            }
-            if (included.stream().noneMatch(pattern -> Pattern.compile(pattern).matcher(resource)
-                    .matches())) {
+            if (includes.stream().noneMatch(pattern -> Pattern.compile(pattern).matcher(resource).matches())) {
                 missing.add(resource);
             }
         }
-
-        assertFalse(resources.isEmpty(), "The shipped catalogue population is not empty");
-        assertTrue(missing.isEmpty(), "Every shipped catalogue resource is registered: " + missing);
+        return missing;
     }
 
     @Test
@@ -74,17 +97,18 @@ class CatalogueNativeImageTest {
     }
 
     @Test
-    @DisplayName("every resource include names an existing shipped catalogue")
-    void everyIncludeNamesAShippedCatalogue() throws Exception {
+    @DisplayName("every resource include names an existing shipped catalogue or schema resource")
+    void everyIncludeNamesAShippedResource() throws Exception {
         var resources = new ArrayList<String>();
         try (var entries = Files.list(Path.of(CATALOGUES))) {
             entries.filter(path -> path.toString().endsWith(".json")).sorted()
                     .forEach(path -> resources.add("catalogues/" + path.getFileName()));
         }
+        resources.addAll(SCHEMAS);
         var stale = includes().stream().filter(pattern -> resources.stream()
                 .noneMatch(Pattern.compile(pattern).asMatchPredicate())).toList();
 
-        assertTrue(stale.isEmpty(), "Every resource include matches a shipped catalogue: " + stale);
+        assertTrue(stale.isEmpty(), "Every include matches a shipped catalogue or schema");
     }
 
     private static List<String> includes() throws IOException {

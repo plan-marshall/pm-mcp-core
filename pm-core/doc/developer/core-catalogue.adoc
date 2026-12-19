@@ -104,9 +104,12 @@ closed schema `server-template-v1.schema.json`, its validator and its shipped `c
 * *Harness profiles*: the shipped profiles are found through `META-INF/pm-api/profiles.index` and never by listing a
   resource directory.
 
-Every module that ships a catalogue resource registers it in its native-image resource configuration
-(`META-INF/native-image/de.planmarshall/<module>-catalogues/resource-config.json`); `CatalogueNativeImageTest` and the
-runtime's catalogue test assert the registration.
+Every module that ships a catalogue resource, or a schema a catalogue validator reads by class path name, registers it
+in its native-image resource configuration (`META-INF/native-image/de.planmarshall/<module>-catalogues/resource-config.json`).
+`CatalogueNativeImageTest` of `pm-core` and of `pm-runtime` assert the registration with a matched control: the guard
+fails when a shipped catalogue resource or one of the schemas (`build-system-v1`, `domain-descriptor-v1`,
+`job-record`, `language-server-v1`) is not named, and passes on the registered resource. The native build of `pm-mcpd`
+in `plan-marshall-mcp` against the deployed `SNAPSHOT` is the verification owed outside.
 
 == Specification and Decisions
 
