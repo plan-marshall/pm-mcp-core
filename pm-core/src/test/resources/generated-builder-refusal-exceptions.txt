@@ -148,6 +148,7 @@ de.planmarshall.core.store.ProjectEnrolment=validated
 de.planmarshall.core.store.ProjectStoreIdentity=validated
 de.planmarshall.core.store.QualificationSettings=validated
 de.planmarshall.core.store.QuestionRecord$Answer=validated
+de.planmarshall.core.store.QuestionRecord$Decision=validated
 de.planmarshall.core.store.QuestionRecord$Interpretation=validated
 de.planmarshall.core.store.QuestionRecord=validated
 de.planmarshall.core.store.DecompositionDraft=validated

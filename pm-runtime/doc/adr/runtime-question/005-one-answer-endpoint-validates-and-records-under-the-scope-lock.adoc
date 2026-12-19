@@ -27,8 +27,12 @@ The validation reads the current revision and each part's persisted envelope: an
 current revision, a closed decision `already_answered`, a part the part does not allow `invalid_answer`, and a part whose
 dependency is unanswered or answered with an option the dependency does not name `dependency_unanswered`. Every part the
 answer offers must be answered and a part it does not offer must be omitted. A refusal returns before anything is added,
-so the record does not change. The caller commits, and appends the decision-log record of the answer to the same
-transaction.
+so the record does not change. The endpoint itself appends the decision-log line of an operator's answer in the same
+transaction — one `decided` line of the decision point `question.answer` under the identifier the scope's decision log
+allocates, a `corrected` line of cause `answered_differently` when the decision revisits a standing decision and picks
+another option, and an intent amendment of source `operator` where the answer changes the plan's intent — so the record
+of the decision taken, the amendment and the answered lines are one write (`runtime-question/007`). The caller commits
+the transaction.
 
 The scope is resolved once, by `QuestionScope.resolve`: the workspace for an empty id, a pending entry for an entry id,
 else the plan or the epic whose store directory exists; an id that names a plan and an epic is refused rather than
@@ -37,10 +41,11 @@ guessed, as the reader of ADR 001 refuses it.
 == Alternatives Considered
 
 An endpoint that opens its own lock and commits its own transaction was rejected: the decision-log record must be part
-of the same write, and only the caller's transaction can carry both stores of one decision. Validating in the client was
-rejected: both clients would have to repeat the check, and a check outside the lock could pass twice. Treating the
-store's two refusals as exceptions was rejected: everything the specification names is a value of the answer, and the
-clients map the codes directly.
+of the same write, and only the caller's transaction can carry both stores of one decision; the endpoint composes the
+decision-log line, the correction and the amendment into that transaction itself (amended by `runtime-question/007`).
+Validating in the client was rejected: both clients would have to repeat the check, and a check outside the lock could
+pass twice. Treating the store's two refusals as exceptions was rejected: everything the specification names is a value
+of the answer, and the clients map the codes directly.
 
 == Consequences
 
@@ -49,7 +54,8 @@ A caller that wants to answer must already hold the scope lock, which the transa
 dependency the answer does not take is not offered; the decision unit closes it `withdrawn` with the reason
 `dependency_not_taken` in the same transaction as the answered lines (`DecisionAnswerEndpoint.withdrawnNotTaken`), so no
 part stays open and unanswerable. The endpoint stays in `pm-runtime`; the routes that expose it on the local API are
-the assembly's, and the decision-log record stays with the plan that writes it.
+the assembly's. The endpoint writes the decision-log line of the answer in the answer transaction
+(`runtime-question/007`), not a state of the decision unit and not the caller.
 
 == Source
 
