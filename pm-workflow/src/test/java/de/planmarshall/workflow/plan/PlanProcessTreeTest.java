@@ -1,0 +1,348 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.plan;
+
+import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.store.EpicHeader;
+import de.planmarshall.core.store.HarnessUsage;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.Measurement;
+import de.planmarshall.core.store.MetricsRow;
+import de.planmarshall.core.store.MetricsStore;
+import de.planmarshall.core.store.PlanHistory;
+import de.planmarshall.core.store.PlanHistoryLine;
+import de.planmarshall.core.store.PlanHistoryLine.Event;
+import de.planmarshall.core.store.PlanPauseRecord;
+import de.planmarshall.core.store.ProjectStoreIdentity;
+import de.planmarshall.core.store.RetryCounters;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.ServedModels;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.workflow.ast.WorkflowDefinition;
+import de.planmarshall.workflow.plan.PlanProcessStates.State;
+import de.planmarshall.workflow.plan.ProcessNode.Kind;
+import de.planmarshall.workflow.testing.LockDoubles;
+
+/**
+ * The process tree of a plan (Runtime &amp; Interaction Model § The Plan's Process as a Structure): every derived state
+ * appears, with its path, run count, times and context; equal after a restart; every {@code node_id} is unique.
+ */
+@EnableGeneratorController
+@DisplayName("Plan process tree")
+class PlanProcessTreeTest {
+
+    private static final Instant T0 = Instant.parse("2026-10-29T08:00:00Z");
+    private static final String PROJECT_ID = "project-fixture";
+    private static final String EPIC_ID = "epic-fixture";
+    private static final String EPIC_TITLE = "Fixture epic";
+    private static final String DISPLAY_NAME = "Fixture Project";
+    private static final String ACTIVITY_URI_PREFIX = "pm://task/";
+    private static final String ACTIVITY_URI_SUFFIX = "/activity";
+
+    private static PlanInstance outline(PlanInstanceHeader.Lane lane) {
+        var start = PlanFixtures.perLaneComposer().compose(PlanFixtures.perLaneRequest(CompositionEvent.START,
+                PlanFixtures.facts().lane(lane).build(), null, InstancePosition.at("init.ready")));
+        var first = assertInstanceOf(CompositionResult.Composed.class, start, "the start yields version 1")
+                .instance();
+        var outline = PlanFixtures.perLaneComposer().compose(PlanFixtures.perLaneRequest(CompositionEvent.OUTLINE,
+                PlanFixtures.facts().lane(lane).build(), first,
+                InstancePosition.at(lane == PlanInstanceHeader.Lane.DEEP ? "outline.deep" : "outline.light")));
+        return assertInstanceOf(CompositionResult.Composed.class, outline, "the outline yields version 2")
+                .instance();
+    }
+
+    private static PlanHistoryLine line(long seq, Event event, String node, String outcome) {
+        return line(seq, event, node, List.of(), outcome);
+    }
+
+    private static PlanHistoryLine line(long seq, Event event, String node, List<String> callPath, String outcome) {
+        return PlanHistoryLine.of(seq, event, node, callPath, "phase-3-outline", outcome, 2, T0.plusSeconds(seq));
+    }
+
+    private static WorkflowStatus status(String state, List<WorkflowStatus.CallFrame> stack,
+            PlanPauseRecord pause) {
+        var builder = WorkflowStatus.builder()
+                .scopeType(de.planmarshall.core.store.JournalScopeType.PLAN)
+                .scopeId(PlanFixtures.PLAN_ID)
+                .title("Fixture plan")
+                .phase("phase-4-plan")
+                .state(state)
+                .callStack(stack)
+                .instanceVersion(2)
+                .policyCounters(Map.of())
+                .waiverRequests(List.of())
+                .retryCounters(RetryCounters.empty())
+                .activeJobs(Map.of())
+                .activeTasks(Map.of())
+                .createdAt(T0)
+                .phaseEnteredAt(T0)
+                .updatedAt(T0)
+                .retained(Map.of());
+        if (pause != null) {
+            builder.pause(pause);
+        }
+        return builder.build();
+    }
+
+    private static ProjectStoreIdentity project() {
+        return ProjectStoreIdentity.builder()
+                .projectId(PROJECT_ID)
+                .projectRoot("/project-fixture")
+                .displayName(DISPLAY_NAME)
+                .createdAt(T0)
+                .build();
+    }
+
+    private static EpicHeader epic() {
+        return EpicHeader.builder()
+                .formatVersion(EpicHeader.FORMAT_VERSION)
+                .epicId(EPIC_ID)
+                .title(EPIC_TITLE)
+                .createdAt(T0)
+                .sources(List.of())
+                .workstreams(List.of())
+                .parallelizationScope(1)
+                .autoStart(false)
+                .overlapMaxFiles(0)
+                .lifecycle(EpicHeader.Lifecycle.ACTIVE)
+                .build();
+    }
+
+    private static MetricsRow metricsRow(long tokens) {
+        var usage = new HarnessUsage(Measurement.measured(tokens), Measurement.measured(0),
+                Measurement.measured(0), Measurement.measured(0), Measurement.measured(0),
+                Measurement.measured(0), null, null);
+        return MetricsRow.builder()
+                .queueTaskId("qt-%016x".formatted(tokens + 1))
+                .attempt(1)
+                .role(Generators.letterStrings(4, 10).next().toLowerCase(Locale.ROOT))
+                .jobId("l-0000000000000001")
+                .generationId("l-0000000000000001")
+                .harness("opencode")
+                .harnessVersion("1.0")
+                .model(Generators.letterStrings(4, 10).next().toLowerCase(Locale.ROOT))
+                .effort(null)
+                .servedModels(ServedModels.unmeasured())
+                .form(MetricsRow.Form.FRESH)
+                .phase(MetricsRow.Phase.PHASE_5_EXECUTE)
+                .stepId(null)
+                .envelopeId(null)
+                .predictedCost(null)
+                .yieldReason(null)
+                .outcome(MetricsRow.Outcome.SUBMITTED)
+                .continuation(null)
+                .causeClass(MetricsRow.CauseClass.BENIGN)
+                .spendClass(MetricsRow.SpendClass.SUBMITTED)
+                .population(MetricsRow.Population.MODEL_JOB)
+                .usage(usage)
+                .durationMs(null)
+                .durationBasis(MetricsRow.DurationBasis.PROCESS)
+                .queuedMs(null)
+                .consultationOf(null)
+                .recordedAt(T0)
+                .build();
+    }
+
+    private static PlanProcessTree build(PlanInstance instance, List<PlanHistoryLine> history,
+            WorkflowStatus status, List<MetricsRow> metrics) {
+        var records = PlanProcessTree.Records.builder()
+                .status(status)
+                .jobs(List.of())
+                .queueTasks(List.of())
+                .metricsRows(metrics)
+                .build();
+        return PlanProcessTree.build(instance, history, records, project(), epic(),
+                taskId -> ACTIVITY_URI_PREFIX + taskId + ACTIVITY_URI_SUFFIX);
+    }
+
+    private static List<ProcessNode> flatten(PlanProcessTree tree) {
+        var all = new ArrayList<ProcessNode>();
+        tree.nodes().forEach(node -> add(all, node));
+        return List.copyOf(all);
+    }
+
+    private static void add(List<ProcessNode> all, ProcessNode node) {
+        all.add(node);
+        node.children().forEach(child -> add(all, child));
+    }
+
+    private static ProcessNode find(PlanProcessTree tree, String nodeId) {
+        return flatten(tree).stream().filter(node -> node.nodeId().equals(nodeId)).findFirst().orElseThrow();
+    }
+
+    @Test
+    @DisplayName("a fixture plan yields every derived state including not_in_plan with its reason")
+    void everyDerivedState() {
+        var deep = outline(PlanInstanceHeader.Lane.DEEP);
+        var done = build(deep, List.of(
+                line(1, Event.ENTERED, "init.ready", null),
+                line(2, Event.LEFT, "init.ready", "deep"),
+                line(3, Event.ENTERED, "phases.plan", null)),
+                status("phases.plan", List.of(), null), List.of());
+        var light = outline(PlanInstanceHeader.Lane.LIGHT);
+        var waiting = build(light, List.of(
+                line(1, Event.ENTERED, "outline.light-approve", null)),
+                status("outline.light-approve", List.of(), null), List.of());
+        var failed = build(deep, List.of(
+                line(1, Event.ENTERED, "handed_back", null)),
+                status("handed_back", List.of(), null), List.of());
+
+        assertAll(
+                () -> assertEquals(State.DONE, find(done, "init.ready").state(), "a left state is done"),
+                () -> assertEquals("deep", find(done, "init.ready").outcome(), "a left state carries its outcome"),
+                () -> assertEquals(State.RUNNING, find(done, "phases.plan").state(), "an entered state is running"),
+                () -> assertEquals(State.WAITING_FOR_OPERATOR, find(waiting, "outline.light-approve").state(),
+                        "a resting question state waits for the operator"),
+                () -> assertEquals(State.FAILED, find(failed, "handed_back").state(),
+                        "a terminal failure entered is failed"),
+                () -> assertEquals(State.NOT_TAKEN, find(failed, "finalize.create-pr").state(),
+                        "a state never entered after the plan ended is not taken"),
+                () -> assertEquals(State.PLANNED, find(done, "finalize.create-pr").state(),
+                        "a state never entered while the plan runs is planned"),
+                () -> assertTrue(flatten(done).stream().anyMatch(node -> node.state() == State.NOT_IN_PLAN),
+                        "a pruned element is listed as not_in_plan"),
+                () -> assertTrue(flatten(done).stream().filter(node -> node.state() == State.NOT_IN_PLAN)
+                        .allMatch(node -> node.reason() != null && !node.reason().isBlank()),
+                        "every not_in_plan node carries its prune reason"));
+    }
+
+    @Test
+    @DisplayName("the tree carries the current path and the context with project, epic, activity, tokens and version")
+    void pathAndContext() throws Exception {
+        var instance = outline(PlanInstanceHeader.Lane.DEEP);
+        var pause = PlanPauseRecord.builder()
+                .point(PlanPauseRecord.NOW)
+                .requestedAt(T0.plusSeconds(1))
+                .reachedAt(T0.plusSeconds(2))
+                .channel(PlanPauseRecord.CLI)
+                .build();
+        var frame = WorkflowStatus.CallFrame.builder()
+                .callerWorkflowId("plan")
+                .callerStateId("phases.plan")
+                .subworkflowId("phase-plan")
+                .entry("begin")
+                .boundArgs(Map.of())
+                .argSources(Map.of())
+                .commandId(de.planmarshall.core.id.CommandId.random())
+                .correlationId(de.planmarshall.core.id.CorrelationId.random())
+                .pushedAt(T0)
+                .build();
+        var status = status("phase-plan.begin", List.of(frame), pause);
+        var history = List.of(
+                line(1, Event.ENTERED, "phases.plan", null),
+                line(2, Event.ENTERED, "phase-plan.begin", List.of("phase-plan"), null));
+        var tokenCount = Generators.longs(100, 1000).next();
+        var tree = build(instance, history, status, List.of(metricsRow(tokenCount)));
+
+        assertAll(
+                () -> assertEquals(List.of("phases.plan", "phase-plan.begin"), tree.path(),
+                        "the path names the call state and the current state"),
+                () -> assertEquals(PROJECT_ID, tree.context().project().id(), "the project id is carried"),
+                () -> assertEquals(DISPLAY_NAME, tree.context().project().displayName(),
+                        "the project display name is carried"),
+                () -> assertNotNull(tree.context().epic(), "the epic is carried when supplied"),
+                () -> assertEquals(EPIC_TITLE, tree.context().epic().title(), "the epic title is carried"),
+                () -> assertEquals("paused", tree.context().activity(), "the activity derives from the pause record"),
+                () -> assertEquals(2, tree.context().instanceVersion(), "the instance version is carried"),
+                () -> assertTrue(tree.context().tokens().byPopulation().size() > 0, "the tokens are carried"),
+                () -> assertEquals(1, find(tree, "phases.plan/phase-plan.begin").runCount(),
+                        "the child state path is counted from the input history"),
+                () -> assertNull(tree.nodes().get(0).jobId(), "a non-job state carries no job id"));
+    }
+
+    @Test
+    @DisplayName("the tree built from reloaded stores equals the tree built before")
+    void afterRestart(@TempDir Path base) throws Exception {
+        var instance = outline(PlanInstanceHeader.Lane.DEEP);
+        var status = status("phases.plan", List.of(), null);
+        var history = List.of(
+                line(1, Event.ENTERED, "init.ready", null),
+                line(2, Event.LEFT, "init.ready", "deep"),
+                line(3, Event.ENTERED, "phases.plan", null));
+        var rows = List.of(metricsRow(42L));
+        var first = build(instance, history, status, rows);
+        var scope = JournalScope.plan(base, PROJECT_ID, PlanFixtures.PLAN_ID);
+        Files.createDirectories(scope.journalFile().getParent());
+        AuditSink audit = createNiceMock(AuditSink.class);
+        replay(audit);
+        LockDoubles.holdingEverything();
+        committed(scope, audit, tx -> {
+            new PlanHistory(scope).append(tx, history);
+            rows.forEach(row -> new MetricsStore(scope).append(tx, row));
+        });
+        var reloadedHistory = new PlanHistory(scope).read().records();
+        var reloadedRows = new MetricsStore(scope).snapshot().taskRows();
+        var second = build(instance, reloadedHistory, status, reloadedRows);
+
+        assertAll(
+                () -> assertEquals(first, second, "reloading the stores yields the same tree"),
+                () -> assertEquals(history, reloadedHistory, "the history reloads unchanged"));
+    }
+
+    @Test
+    @DisplayName("every node_id in the tree is unique")
+    void nodeIdsUnique() {
+        var instance = outline(PlanInstanceHeader.Lane.DEEP);
+        var tree = build(instance, List.of(line(1, Event.ENTERED, "init.ready", null)),
+                status("init.ready", List.of(), null), List.of());
+        var ids = flatten(tree).stream().map(ProcessNode::nodeId).toList();
+        var unique = new HashSet<>(ids);
+
+        assertAll(
+                () -> assertEquals(ids.size(), unique.size(), "every node id is unique"),
+                () -> assertEquals("a/b/c", PlanProcessTree.nodeId("a/b", "c"),
+                        "the node id joins the call-site path with a slash"),
+                () -> assertEquals("state", PlanProcessTree.nodeId("", "state"),
+                        "the plan unit state has the bare id"),
+                () -> assertTrue(unique.contains("phases.plan/phase-plan.begin"),
+                        "a nested state is prefixed by its call-site path"),
+                () -> assertFalse(ids.isEmpty(), "the fixture tree has nodes"));
+    }
+
+    private static void committed(JournalScope scope, AuditSink audit, Consumer<ScopeTransaction> writing)
+            throws IOException {
+        var lock = LockDoubles.holdingEverything();
+        var transaction = ScopeTransaction.open(lock, scope, audit, Clock.fixed(T0, ZoneOffset.UTC));
+        writing.accept(transaction);
+        transaction.commit();
+        lock.close();
+    }
+}

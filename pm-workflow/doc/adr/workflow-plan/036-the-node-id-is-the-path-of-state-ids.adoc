@@ -1,0 +1,45 @@
+= ADR workflow-plan/036: The Node Id Is the Path of State Ids
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-19.
+
+== Context
+
+The process tree has to give every node a stable identity that a client addresses, that the positioned layout of
+PLAN-CL-25 uses as its node id, and that remains unique when the same sub-workflow is called from two call sites or
+two units declare the same state id. State ids are unique only within a unit; a bare id is therefore not an identity
+of the composed process.
+
+== Decision
+
+A node's `node_id` is the path of state ids from the plan unit. A state of the plan unit carries its bare id
+(`phases.plan`); a state of a called unit is prefixed by the call-site state ids from the plan unit, joined by `/`
+(`phases.plan/phase-plan.begin`). `PlanProcessTree.nodeId` is the one function that builds the id and
+`PlanProcessTree.nodeIds(prefix)` supplies the `UnaryOperator` the positioned layout takes. The current position path
+uses the same ids, and every node of the tree has a unique id.
+
+== Alternatives Considered
+
+* *A random or sequence identity*: refused. It would not be derivable on read after a restart and would make history
+  replay unstable.
+* *The unit id and the state id joined verbatim*: refused. Two call sites of one unit would share one identity, and
+  the path of the process would not be readable from the id.
+* *The bare state id*: refused. The composed process can repeat state ids across units and calls.
+
+== Consequences
+
+* Every node carries its stable path identity; the tree, the current position path and the layout adapter share one
+  function.
+* A pruned element is listed as a `not_in_plan` node with its prune reason and has its own unique id.
+* The persisted history keeps its existing line schema: the node id is derived from the instance version and the
+  history's call path, never written as a new member.
+
+== Source
+
+The plan of the closure epic `pm-mcp-core-closure`: PLAN-CL-23 deliverable 1.

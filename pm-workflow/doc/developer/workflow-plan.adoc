@@ -716,18 +716,41 @@ durable, so a runtime that restarts derives the same states.
 
 link:../adr/workflow-plan/020-a-version-is-a-set-of-composed-files.adoc[ADR 020], link:../../../pm-core/doc/adr/core-store/051-the-plan-history-in-core-store.adoc[ADR core-store 051].
 
-== Specification Tracing
+== The Plan's Process Tree
+
+`PlanProcessTree` builds the plan's process as a tree from the instance version in force, the plan's history and the
+plan's records (Runtime &amp; Interaction Model § The Plan's Process as a Structure). The roots are the states of the
+plan unit in declaration order. A state that calls a phase sub-workflow has kind `phase`; a state that calls any other
+sub-workflow has kind `sub_workflow`; every other state has kind `state` and carries its state kind (`auto`, `job`,
+`composite_job`, `auto`, `link`, `terminal` or `awaiting_user`). A call node's children are the states of the called
+unit that the instance version composes or binds by digest.
+
+A node's `node_id` is the path of state ids from the plan unit, built by `PlanProcessTree.nodeId`. A state of the plan
+unit carries its bare id (`phases.plan`); a state in a called unit is prefixed by the call-site state ids joined by `/`
+(`phases.plan/phase-plan.begin`). The path makes the id unique even when two call sites call the same unit or a state
+id repeats across units; the adapter of the positioned layout passes the same path function to `UnitLayoutGraph`.
+
+Each node carries the state `PlanProcessStates.derive` derives (`done`, `running`, `waiting_for_operator`, `failed`,
+`planned`, `not_taken` or `not_in_plan` with its prune reason), the number of times the history entered it, the 1-based
+run in which the plan stands when the node lies on the current path, and its first and last entry and exit instants.
+A leaf job state carries the bound job id; a leaf task state carries its queue tasks, each with the activity URI the
+caller's link function answers. The tree also carries the `node_id` path to the current position and the context: the
+project with its display name, the epic with its title, the activity derived from the operator's pause record, the
+tokens from `PlanTokens`, and the instance version. It keeps no store and carries no DSL text.
+
+`PlanProcessTreeTest` proves the states, path, context, uniqueness and the same tree after reloading the stores.
 
 * Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-1[PM-WF-1], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-25[PM-WF-25], link:../../../../plan-marshall-documentation/doc/requirements/15-extensions-and-recipes.adoc#PM-EXT-7[PM-EXT-7], link:../../../../plan-marshall-documentation/doc/requirements/16-model-work.adoc#PM-WORK-1[PM-WORK-1], link:../../../../plan-marshall-documentation/doc/requirements/03-skills.adoc#PM-SKILL-5[PM-SKILL-5]
 * Specification: link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#plan-instance[Workflow DSL § Plan Instance], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#_versions_composition_events[§ Versions & Composition Events], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#composition-rules[§ Composition Rules], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#plan-axes[§ Plan Behaviour Axes], link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#_display[§ Display]; link:../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#static-verification-rules[Workflow DSL § Static AST Verification Rules]; link:../../../doc/specification/model-work/01-roles-and-configuration.adoc#role-sets[Model Work § Role Sets & Precedence], link:../../../doc/specification/model-work/10-decision-quorum.adoc#model-identity[§ Model Identity]; link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#plan-instance[Store Schemas § Plan Instance]; link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#composition-rules[Store Schemas § Composition Rules]; link:../../../doc/specification/identifiers/02-registry-stores-to-web.adoc#id-prune-reason[Identifier Registry § Prune reason]
-* Decisions: `pm-workflow/doc/adr/workflow-plan/` ADRs 001 to 028; ADR 007 is superseded by
+* Decisions: `pm-workflow/doc/adr/workflow-plan/` ADRs 001 to 036; ADR 007 is superseded by
   link:../adr/workflow-model/003-the-model-identity-of-a-quorum.adoc[workflow-model ADR 003] and the
   composer's `CompositionChecks`; ADR 011 is superseded by ADR 012; ADR 019 places the
   phase set's composition, and the lane pruning over it, outside this package; ADR 020 delivers it as the set of composed files;
   ADRs 024 to 027 record the per-unit position, the composed-set guards, the nested policy calls and the history read whole;
   ADR 028 records the store's provenance guard;
   link:../adr/workflow-plan/030-a-lane-prunes-the-phases-it-does-not-call.adoc[ADR 030] makes a lane its choice of phases and admits the zero budget binding of the `land` lane;
-  link:../adr/workflow-plan/031-the-plan-change-type-is-derived-from-the-deliverables.adoc[ADR 031] derives the plan's `change_type` from its deliverables and declares the recorder port
+  link:../adr/workflow-plan/031-the-plan-change-type-is-derived-from-the-deliverables.adoc[ADR 031] derives the plan's `change_type` from its deliverables and declares the recorder port;
+  link:../adr/workflow-plan/036-the-node-id-is-the-path-of-state-ids.adoc[ADR 036] makes the process tree's `node_id` the path of state ids from the plan unit
 
 == A Plan's Settings
 
