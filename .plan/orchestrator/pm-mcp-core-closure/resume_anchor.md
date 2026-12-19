@@ -10,4 +10,4 @@ OWED: whether to pull the CL-78 masking fixes (CL-80 D5) forward into a fix plan
 
 Earlier passes (nineteenth to twenty-first, 2026-12-18) are in landings/PLAN-CL-62.md, -32.md, -78.md, -73.md and epic.md Open Defects; the CL-78 security majors (ChatReply.flushMasked, the credential-quote hold) were reported to the operator and are placed in CL-80 D5 and D6.
 
-The handle-open and cleanup edits of 2026-12-19 are in the land PR that follows this anchor; check `land status` first.
+Inbox: empty (the providers epic's leads of 2026-12-19 are an Open Defects entry in epic.md, unverified, archived). RESTART 2026-12-19: nothing running, nothing pending after the last land; resume with `status`, then offer an emit: all four slots are free and every admitted plan has current verdicts. Check `land status` first.
