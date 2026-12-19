@@ -347,7 +347,7 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 |`language_servers` link:../store-schemas/11-enrolment-store.adoc#enrolment-store[Store Schemas]; LSP pool link:../job-runtime.adoc[Job Runtime]; the language servers a domain names; link:../domain-extensions/07-catalogues.adoc#catalogue-language-servers[Domain Extensions, Language Servers]
 
 |[[id-build-system-id]]`build_system_id`
-|`^[a-z][a-z0-9_]{0,31}$`, 1–32 (shipped: `maven`, `gradle`, `npm`, `pyproject`); the `<build_system>` of a budget key and of `build.canonical_templates.<build_system>`.
+|`^[a-z][a-z0-9_-]{0,31}$`, 1–32 (shipped: `maven`, `gradle`, `npm`, `pyproject`); the `<build_system>` of a budget key and of `build.canonical_templates.<build_system>`.
 |build or operator (a record of the effective build-system catalogue)
 |Effective build-system catalogue
 |Immutable; a retired id is listed in the shipped file's `retired[]`

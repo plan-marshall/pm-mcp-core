@@ -177,8 +177,7 @@ SortedMap<String, String> buildEnvironment,
     private static final Pattern PROJECT_SCRIPT_ID = Pattern.compile("[a-z][a-z0-9-]{0,63}");
     private static final Pattern LANGUAGE_ID = Pattern.compile("[a-z][a-z0-9-]{0,31}");
     /** The grammar of a budget key; its longest match has the 155 characters the schema allows at most. */
-    private static final Pattern BUDGET_KEY = Pattern
-            .compile("[a-z][a-z0-9_]{0,31}:[a-z][a-z0-9.-]{0,63}(@[A-Za-z0-9][A-Za-z0-9_.-]{0,56})?");
+    private static final Pattern BUDGET_KEY = Pattern.compile(JobRecord.BUDGET_KEY_PATTERN);
     private static final Pattern ENVIRONMENT_NAME = Pattern.compile("[A-Z_][A-Z0-9_]{0,127}");
     private static final long MIN_SCRIPT_TIMEOUT_SECONDS = 10;
     private static final String FIELD_SHA256 = "sha256";

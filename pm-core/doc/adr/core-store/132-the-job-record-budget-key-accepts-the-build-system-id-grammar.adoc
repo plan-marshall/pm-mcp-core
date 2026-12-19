@@ -19,8 +19,10 @@ validated but could not name a job, so the two grammars disagreed.
 == Decision
 
 The prefix of `JobRecord.BUDGET_KEY_PATTERN` is the build-system id grammar; the schema changes in place under
-`format_version: 1` per standing rule R13, and `JobRecordSchemaParityTest` pins the pattern. The decision is recorded
-with the record-side decisions in ADR `core-buildsystem/002`.
+`format_version: 1` per standing rule R13, and `JobRecordSchemaParityTest` pins the pattern. The build-timings store
+(`BuildTimings.BUDGET_KEY` and `build-timings.schema.json`) and `ProjectEnrolment`'s `command_budgets` share the same
+pattern so a hyphenated record id is accepted wherever a budget key is stored. The decision is recorded with the
+record-side decisions in ADR `core-buildsystem/002`.
 
 == Alternatives considered
 
@@ -29,8 +31,8 @@ with the record-side decisions in ADR `core-buildsystem/002`.
 
 == Consequences
 
-A record that validates can be recorded as a job; the schema digest changes and is pinned by `ConfigFileKindPinTest`
-with this ADR.
+A record that validates can be recorded as a job, observed in the build timings and set in an enrolment's command
+budgets; the schema digests change and are pinned by `ConfigFileKindPinTest` with this ADR.
 
 == Source
 

@@ -11,6 +11,7 @@ package de.planmarshall.core.discovery;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -46,11 +47,9 @@ class ModuleDiscoveryCatalogueTest {
                   <packaging>jar</packaging>
                 </project>
                 """);
-        var record = SchemaResource.text("buildsystem/build-system.json")
+        var entry = SchemaResource.text("buildsystem/build-system.json")
                 .replace("\"build_system_id\": \"maven\"", "\"build_system_id\": \"mvnd\"");
-        var catalogue = "{\"format_version\":1,\"records\":[" + record + "],\"retired\":[]}";
-        var records = BuildSystemRecords.parse(catalogue.getBytes(UTF_8), "build-systems.json",
-                BuildSystemRecords.compiledRegistries());
+        var records = records(entry);
 
         var outcome = ModuleDiscovery.discover(new WorkspaceRoots(root, Set.of()), root, List::of, records);
 
@@ -59,5 +58,47 @@ class ModuleDiscoveryCatalogueTest {
         assertAll(
                 () -> assertTrue(module.hasBuildSystem("mvnd"), "The module carries the record id"),
                 () -> assertFalse(module.hasBuildSystem("maven"), "The module carries no compiled parser id"));
+    }
+
+    @Test
+    @DisplayName("a launcher record id still excludes a descriptor below a test root")
+    void launcherRecordIdHonoursTestRoots(@TempDir Path root) throws Exception {
+        DiscoveryFixtures.file(root, "pom.xml", """
+                <project>
+                  <groupId>de.planmarshall</groupId>
+                  <artifactId>app</artifactId>
+                  <version>0.1.0</version>
+                  <packaging>jar</packaging>
+                </project>
+                """);
+        DiscoveryFixtures.file(root, "src/test/resources/pom.xml", """
+                <project>
+                  <groupId>de.planmarshall</groupId>
+                  <artifactId>fixture</artifactId>
+                  <version>0.1.0</version>
+                </project>
+                """);
+        var entry = SchemaResource.text("buildsystem/build-system.json")
+                .replace("\"build_system_id\": \"maven\"", "\"build_system_id\": \"mvnd\"");
+        var records = records(entry);
+
+        var outcome = ModuleDiscovery.discover(new WorkspaceRoots(root, Set.of()), root, List::of, records);
+
+        assertInstanceOf(DiscoveryOutcome.Discovered.class, outcome, "The enrolled root is discovered");
+        var snapshot = ((DiscoveryOutcome.Discovered) outcome).snapshot();
+        assertAll(
+                () -> assertEquals(1, snapshot.modules().size(), "The test-root descriptor is excluded"),
+                () -> assertTrue(snapshot.module("app").isPresent(), "The root module is discovered"),
+                () -> assertFalse(snapshot.module("fixture").isPresent(), "The fixture module is not discovered"),
+                () -> assertTrue(snapshot.diagnostics().stream()
+                                .anyMatch(diagnostic -> "src/test/resources/pom.xml".equals(diagnostic.path())
+                                        && diagnostic.message().contains("test root")),
+                        "The excluded descriptor names its test root"));
+    }
+
+    private static BuildSystemRecords records(String entry) {
+        var catalogue = "{\"format_version\":1,\"records\":[" + entry + "],\"retired\":[]}";
+        return BuildSystemRecords.parse(catalogue.getBytes(UTF_8), "build-systems.json",
+                BuildSystemRecords.compiledRegistries());
     }
 }

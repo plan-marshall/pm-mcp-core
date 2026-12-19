@@ -79,6 +79,11 @@ import org.junit.jupiter.api.io.TempDir;
  * — decided by ADR
  * {@code pm-runtime/doc/adr/runtime-job/034-the-default-template-level-and-the-template-source-kind-tie.adoc}, for
  * PLAN-AR-22 deliverable 4(a).</li>
+ * <li>{@code de/planmarshall/core/store/build-timings.schema.json}: aligns the budget-key prefix with the build-system
+ * id grammar (a hyphen is admitted), sharing {@code JobRecord.BUDGET_KEY_PATTERN} in place under
+ * {@code format_version: 1} per R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/132-the-job-record-budget-key-accepts-the-build-system-id-grammar.adoc}, for
+ * PLAN-AR-22 deliverable 3(c).</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -169,7 +174,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/audit-record.schema.json",
                 p("c7f2215ad8dae2540215872e94adc04b0732e17454bb1f7cd72620e360780489"));
         pins.put("de/planmarshall/core/store/build-timings.schema.json",
-                p("f20e3183fe26def50e5ba5a902dec1b5850e360bb6c2be48e141dfee92f6666a"));
+                a("pm-core/doc/adr/core-store/132-the-job-record-budget-key-accepts-the-build-system-id-grammar.adoc",
+                        "c0e94cc54d6019fe929a66f5dba8297d7fd3fad3a454aaba392fa308f00a0356"));
         pins.put("de/planmarshall/core/store/change-ledger-record.schema.json",
                 a("pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc",
                         "afebe75095b1ac17ee4e0a930d314a640c9e394bac71101e03aed3979baedc3b"));

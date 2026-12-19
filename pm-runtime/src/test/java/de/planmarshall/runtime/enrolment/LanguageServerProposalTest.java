@@ -147,9 +147,9 @@ class LanguageServerProposalTest {
         var bin = Files.createDirectory(root.resolve("bin"));
         executable(bin, "jdtls");
         var relative = Path.of("").toAbsolutePath().relativize(bin.toAbsolutePath()).toString();
-        var record = LanguageServerRecords.compiled().find("java").orElseThrow();
+        var languageServer = LanguageServerRecords.compiled().find("java").orElseThrow();
 
-        var proposal = LanguageServerProposal.propose(record, List.of(relative));
+        var proposal = LanguageServerProposal.propose(languageServer, List.of(relative));
 
         assertInstanceOf(NotFound.class, proposal, "A relative PATH entry is not searched");
     }

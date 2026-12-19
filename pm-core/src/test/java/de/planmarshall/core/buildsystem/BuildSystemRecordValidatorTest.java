@@ -137,16 +137,16 @@ class BuildSystemRecordValidatorTest {
             discovery.put("z-template", Argv.of("z"));
             discovery.put("a-template", Argv.of("a"));
             discovery.put("m-template", Argv.of("m"));
-            var record = BuildSystemRecord.builder().buildSystemId("maven").servedDomain("maven")
+            var buildSystem = BuildSystemRecord.builder().buildSystemId("maven").servedDomain("maven")
                     .classifyGlobs(List.of()).wrappers(List.of()).canonicalTemplates(canonical)
                     .discoveryTemplates(discovery).discovery("maven").logParser("maven").enabled(true).build();
 
             assertAll(
                     () -> assertEquals(List.of("a-verb", "m-verb", "z-verb"),
-                            List.copyOf(record.canonicalTemplates().keySet()),
+                            List.copyOf(buildSystem.canonicalTemplates().keySet()),
                             "Canonical templates are in sorted key order"),
                     () -> assertEquals(List.of("a-template", "m-template", "z-template"),
-                            List.copyOf(record.discoveryTemplates().keySet()),
+                            List.copyOf(buildSystem.discoveryTemplates().keySet()),
                             "Discovery templates are in sorted key order"));
         }
 
@@ -155,11 +155,11 @@ class BuildSystemRecordValidatorTest {
         void hyphenatedRecordIdValidates() {
             var document = mutated("\"build_system_id\": \"maven\"", "\"build_system_id\": \"mvnd-tool\"");
 
-            var record = validate(document);
+            var buildSystem = validate(document);
             var idGrammar = BuildSystemRecordValidator.BUILD_SYSTEM_ID_PATTERN.replace("^", "").replace("$", "");
 
             assertAll(
-                    () -> assertEquals("mvnd-tool", record.buildSystemId(),
+                    () -> assertEquals("mvnd-tool", buildSystem.buildSystemId(),
                             "The hyphenated record id is carried"),
                     () -> assertTrue(JobRecord.BUDGET_KEY_PATTERN.startsWith(idGrammar + ":"),
                             "The budget-key prefix is the record id grammar"));
@@ -412,11 +412,11 @@ class BuildSystemRecordValidatorTest {
         @DisplayName("two records claiming one glob are refused")
         void duplicateGlobAcrossRecordsRefused() {
             var second = fixture().replace("\"build_system_id\": \"maven\"", "\"build_system_id\": \"second\"");
-            var catalogue = "{\"format_version\":1,\"records\":[" + fixture() + "," + second
-                    + "],\"retired\":[]}";
+            var catalogue = ("{\"format_version\":1,\"records\":[" + fixture() + "," + second
+                    + "],\"retired\":[]}").getBytes(UTF_8);
 
             var refusal = assertThrows(BuildSystemRecordRefusal.class,
-                    () -> BuildSystemRecords.parse(catalogue.getBytes(UTF_8), "build-systems.json", REGISTRIES),
+                    () -> BuildSystemRecords.parse(catalogue, "build-systems.json", REGISTRIES),
                     "The duplicate glob across records is refused");
             assertAll(
                     () -> assertEquals(Outcome.BUILD_SYSTEM_RECORD_INVALID, refusal.outcome(),
@@ -453,9 +453,9 @@ class BuildSystemRecordValidatorTest {
         void allowedFlagInCanonicalTemplateAccepted() {
             var document = mutated("\"verify\": [\"verify\"]", "\"verify\": [\"verify\", \"-Past\"]");
 
-            var record = validate(document);
+            var buildSystem = validate(document);
 
-            assertEquals(Argv.of("verify", "-Past"), record.canonicalTemplates().get("verify"),
+            assertEquals(Argv.of("verify", "-Past"), buildSystem.canonicalTemplates().get("verify"),
                     "The non-forbidden flag is accepted");
         }
     }

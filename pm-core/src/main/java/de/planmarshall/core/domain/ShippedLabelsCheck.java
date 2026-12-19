@@ -213,6 +213,7 @@ public class ShippedLabelsCheck {
     private record SkillOwner(String descriptor, String shortName, KitDeclaration.KitSkill declaration) {
     }
 
+    @SuppressWarnings("java:S107") // the per-descriptor checks share the resolved indexes and the violation list
     private static void checkDescriptors(Map<String, DomainDescriptor> descriptors, Map<String, String> technologies,
             Map<String, String> technologyParents, Map<String, SkillOwner> owners, Set<String> checkedSkills,
             Map<String, String> provides, List<Refines> refines, List<Violation> violations) {

@@ -40,6 +40,7 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.build.IgnoredPathSource;
+import de.planmarshall.core.buildsystem.BuildSystemRecord;
 import de.planmarshall.core.buildsystem.BuildSystemRecords;
 import de.planmarshall.core.discovery.DocumentationScan.DocumentedModule;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
@@ -132,6 +133,14 @@ public final class ModuleDiscovery {
                     .filter(entry -> entry.getValue().equals(buildSystem))
                     .map(Map.Entry::getKey)
                     .toList();
+        }
+
+        private String idForFamily(String family) {
+            return records.records().stream()
+                    .filter(buildSystem -> buildSystem.discovery().equals(family))
+                    .map(BuildSystemRecord::buildSystemId)
+                    .findFirst()
+                    .orElse(family);
         }
 
         private Optional<DiscoveryParsers.Parser> parserFor(String buildSystemId) {
@@ -454,6 +463,7 @@ public final class ModuleDiscovery {
      *
      * @return the diagnostic message when the descriptor is excluded, empty when it is a module
      */
+    @SuppressWarnings("java:S107") // the exclusion recursion carries the crawl context and the visiting guard
     private static Optional<String> exclusion(Path root, Path descriptor, String buildSystem, Reactor reactor,
             Map<String, Descriptor> descriptors, Readable readable, Catalog catalog, Set<String> visiting) {
         var directory = descriptor.getParent();
@@ -490,6 +500,7 @@ public final class ModuleDiscovery {
         return Optional.empty();
     }
 
+    @SuppressWarnings("java:S107") // the descriptor recursion carries the crawl context and the visiting guard
     private static boolean isModuleDescriptor(Path root, Descriptor descriptor, String buildSystem, Reactor reactor,
             Map<String, Descriptor> descriptors, Readable readable, Catalog catalog, Set<String> visiting) {
         if (!visiting.add(descriptor.path())) {
@@ -552,7 +563,7 @@ public final class ModuleDiscovery {
 
     private static boolean isPyprojectModule(Path root, Path moduleRoot, Map<String, Descriptor> descriptors,
             Readable readable, Reactor reactor, Catalog catalog) {
-        if (reactor.names("pyproject", repositoryPath(root, moduleRoot))) {
+        if (reactor.names(catalog.idForFamily(PYPROJECT), repositoryPath(root, moduleRoot))) {
             return true;
         }
         var path = repositoryPath(root, moduleRoot.resolve(PYPROJECT));
@@ -588,8 +599,8 @@ public final class ModuleDiscovery {
 
     private static boolean isBelowModuleTestRoot(Path root, Path moduleRoot, Path directory, Reactor reactor,
             Map<String, Descriptor> descriptors, Catalog catalog) {
-        if (!isModuleRoot(root, moduleRoot, MAVEN, reactor, descriptors, catalog)
-                && !isModuleRoot(root, moduleRoot, GRADLE, reactor, descriptors, catalog)) {
+        if (!isModuleRoot(root, moduleRoot, catalog.idForFamily(MAVEN), reactor, descriptors, catalog)
+                && !isModuleRoot(root, moduleRoot, catalog.idForFamily(GRADLE), reactor, descriptors, catalog)) {
             return false;
         }
         var segments = moduleRoot.relativize(directory);
@@ -741,6 +752,7 @@ public final class ModuleDiscovery {
         return patternIndex == pattern.length();
     }
 
+    @SuppressWarnings("java:S107") // the per-descriptor parse carries the crawl's shared read accumulators
     private static void parse(Path root, Path descriptor, String path, byte[] content, Set<String> ignored,
             Map<String, Facts> modules, List<DiscoveryDiagnostic> diagnostics, Catalog catalog) {
         var name = descriptor.getFileName().toString();

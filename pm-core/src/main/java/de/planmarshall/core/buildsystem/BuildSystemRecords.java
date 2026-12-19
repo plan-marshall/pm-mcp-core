@@ -181,9 +181,9 @@ public final class BuildSystemRecords {
     /** @return the enabled build system ids, in the catalogue's order */
     public Set<String> ids() {
         var ids = new LinkedHashSet<String>();
-        for (var record : records.values()) {
-            if (record.enabled()) {
-                ids.add(record.buildSystemId());
+        for (var buildSystem : records.values()) {
+            if (buildSystem.enabled()) {
+                ids.add(buildSystem.buildSystemId());
             }
         }
         return Collections.unmodifiableSet(ids);

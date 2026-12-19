@@ -59,7 +59,7 @@ public final class CoverageParsers {
     }
 
     private static Parser parser(CoverageFormat format) {
-        return () -> format.id();
+        return format::id;
     }
 
     /**

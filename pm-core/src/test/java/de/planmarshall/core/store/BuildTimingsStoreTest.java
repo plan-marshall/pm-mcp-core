@@ -64,6 +64,15 @@ class BuildTimingsStoreTest {
         return store.observe(KEY, Duration.ofSeconds(seconds), Residue.CLEAN, observedAt);
     }
 
+    @Test
+    @DisplayName("a hyphenated build-system budget key is observed under its own key")
+    void hyphenatedBudgetKey() {
+        var timings = store.observe("mvnd-tool:compile", Duration.ofSeconds(45), Residue.CLEAN, observedAt);
+
+        assertEquals(new Baseline(45L, 1), timings.clean(),
+                "The hyphenated key's observation is stored");
+    }
+
     @Nested
     @DisplayName("a finished run")
     class FinishedRun {

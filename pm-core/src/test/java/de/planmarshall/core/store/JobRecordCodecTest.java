@@ -70,9 +70,9 @@ class JobRecordCodecTest {
     @DisplayName("a non-build job carrying a template source is refused")
     void nonBuildJobWithTemplateSourceRefused() {
         var ci = new JobId("c-0123456789abcdef");
+        var builder = base(ci, PLAN_SCOPE).templateSource(JobRecord.TemplateSource.RELEASE);
 
-        assertThrows(IllegalArgumentException.class,
-                () -> base(ci, PLAN_SCOPE).templateSource(JobRecord.TemplateSource.RELEASE).build(),
+        assertThrows(IllegalArgumentException.class, builder::build,
                 "A non-build job carries no template source");
     }
 

@@ -107,6 +107,7 @@ public final class DiscoveryParsers {
         return parsers.keySet();
     }
 
+    @SuppressWarnings("java:S107") // the reactor seam carries the record id, crawl context and member sink
     private static void mavenMembers(String buildSystemId, Path root, ModuleDiscovery.Descriptor descriptor,
             byte[] content, Map<String, Map<String, Set<String>>> members,
             Collection<ModuleDiscovery.Descriptor> descriptors, List<DiscoveryDiagnostic> diagnostics,
@@ -130,6 +131,7 @@ public final class DiscoveryParsers {
         }
     }
 
+    @SuppressWarnings("java:S107") // the reactor seam carries the record id, crawl context and member sink
     private static void gradleMembers(String buildSystemId, Path root, ModuleDiscovery.Descriptor descriptor,
             byte[] content, Map<String, Map<String, Set<String>>> members,
             Collection<ModuleDiscovery.Descriptor> descriptors, List<DiscoveryDiagnostic> diagnostics,
@@ -155,6 +157,7 @@ public final class DiscoveryParsers {
         }
     }
 
+    @SuppressWarnings("java:S107") // the reactor seam carries the record id, crawl context and member sink
     private static void npmMembers(String buildSystemId, Path root, ModuleDiscovery.Descriptor descriptor,
             byte[] content, Map<String, Map<String, Set<String>>> members,
             Collection<ModuleDiscovery.Descriptor> descriptors, List<DiscoveryDiagnostic> diagnostics,
@@ -177,6 +180,7 @@ public final class DiscoveryParsers {
         }
     }
 
+    @SuppressWarnings("java:S107") // the reactor seam carries the record id, crawl context and member sink
     private static void pyprojectMembers(String buildSystemId, Path root, ModuleDiscovery.Descriptor descriptor,
             byte[] content, Map<String, Map<String, Set<String>>> members,
             Collection<ModuleDiscovery.Descriptor> descriptors, List<DiscoveryDiagnostic> diagnostics,
@@ -328,6 +332,7 @@ public final class DiscoveryParsers {
          * @param diagnostics   the crawl's diagnostics
          * @param ignored       the git-ignored paths of the project, never module roots
          */
+        @SuppressWarnings("java:S107") // the reactor seam carries the record id, crawl context and member sink
         void reactorMembers(String buildSystemId, Path root, ModuleDiscovery.Descriptor descriptor, byte[] content,
                 Map<String, Map<String, Set<String>>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
                 List<DiscoveryDiagnostic> diagnostics, Set<String> ignored);
@@ -349,6 +354,7 @@ public final class DiscoveryParsers {
 
     @FunctionalInterface
     private interface ReactorMembers {
+        @SuppressWarnings("java:S107") // the reactor seam carries the record id, crawl context and member sink
         void read(String buildSystemId, Path root, ModuleDiscovery.Descriptor descriptor, byte[] content,
                 Map<String, Map<String, Set<String>>> members, Collection<ModuleDiscovery.Descriptor> descriptors,
                 List<DiscoveryDiagnostic> diagnostics, Set<String> ignored);

@@ -44,6 +44,8 @@ import de.planmarshall.runtime.lsp.LanguageServerRecords;
 @UtilityClass
 public final class LanguageServerProposal {
 
+    private static final String LANGUAGE_ID = "languageId";
+
     /**
      * One proposal for one active language.
      *
@@ -69,7 +71,7 @@ public final class LanguageServerProposal {
          * @throws NullPointerException if a component is {@code null}
          */
         public Found {
-            Objects.requireNonNull(languageId, "languageId");
+            Objects.requireNonNull(languageId, LANGUAGE_ID);
             Objects.requireNonNull(executablePath, "executablePath");
             args = List.copyOf(Objects.requireNonNull(args, "args"));
         }
@@ -96,7 +98,7 @@ public final class LanguageServerProposal {
          * @throws NullPointerException if a component is {@code null}
          */
         public NotFound {
-            Objects.requireNonNull(languageId, "languageId");
+            Objects.requireNonNull(languageId, LANGUAGE_ID);
             Objects.requireNonNull(installHint, "installHint");
         }
     }
@@ -113,7 +115,7 @@ public final class LanguageServerProposal {
          * @throws NullPointerException if the language id is {@code null}
          */
         public Disabled {
-            Objects.requireNonNull(languageId, "languageId");
+            Objects.requireNonNull(languageId, LANGUAGE_ID);
         }
     }
 
@@ -129,7 +131,7 @@ public final class LanguageServerProposal {
          * @throws NullPointerException if the language id is {@code null}
          */
         public MissingRecord {
-            Objects.requireNonNull(languageId, "languageId");
+            Objects.requireNonNull(languageId, LANGUAGE_ID);
         }
     }
 

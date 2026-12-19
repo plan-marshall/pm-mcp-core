@@ -66,8 +66,11 @@ public class LanguageServerRecordValidator {
     /** The greatest length of one argument or one file glob. */
     public static final int MAX_TEXT = 1024;
 
-    /** The install-hint grammar: no control or format/escape character. */
-    public static final String INSTALL_HINT_PATTERN = "^[^\\p{Cc}\\p{Cf}]*$";
+    /** The install-hint grammar: no control or BMP format character, in a pattern portable across regex engines. */
+    public static final String INSTALL_HINT_PATTERN =
+            "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891"
+                    + "\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF"
+                    + "\\uFFF9-\\uFFFB]*$";
 
     private static final Pattern LANGUAGE_ID = Pattern.compile(LANGUAGE_ID_PATTERN);
     private static final Pattern EXECUTABLE = Pattern.compile(EXECUTABLE_PATTERN);
