@@ -2067,8 +2067,10 @@ the closed kind of detail each carries and the transition that owns it, the jour
 identity above the highest id ever allocated — the `last_report_id` of a `deleted` event included — and the read acts that
 mark reports read for every device of the machine; the writer seam a transition calls after its own transaction
 committed, with the durable intent that carries an owed report across a stop between the intent write and the journal
-append, and the sources that exist at this head, `plan.hold_released` for a stall that clears by itself and
-`system.cleanup_due` from the cleanup's check; the journal's journaled rewrite of read reports; the endpoints, the list,
+append (the window between the committed transition and the sink call is owed outside to `plan-marshall-mcp`, the
+caller-side durable record and start hook, link:plans/owed-outside.adoc[`owed-outside`]), and the sources that exist at
+this head, `plan.hold_released` for a stall that clears by itself and `system.cleanup_due` from the cleanup's check;
+the journal's journaled rewrite of read reports; the endpoints, the list,
 the routes, the completion report and the sources of the other thirteen kinds are not built here):
 link:../pm-core/src/main/java/de/planmarshall/core/store/ReportEvent.java[ReportEvent],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ReportEventCodec.java[ReportEventCodec],
@@ -2084,7 +2086,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/ReportEventSchemaParity
 link:../pm-core/src/test/java/de/planmarshall/core/store/ReportKindTest.java[ReportKindTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/ReportJournalTest.java[ReportJournalTest] (the fold and its
 reload, the id after a `deleted` event, two concurrent appends, a torn tail, the owed report written once at the next
-start, the read acts, the unknown report's own refusal),
+append, the window before the sink call that leaves no owed report, the retry that writes two reports, the read acts,
+the unknown report's own refusal),
 link:../pm-core/src/test/java/de/planmarshall/core/store/ReportJournalRewriteTest.java[ReportJournalRewriteTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/HoldReleasedReportTest.java[HoldReleasedReportTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/CleanupCheckTest.java[CleanupCheckTest]

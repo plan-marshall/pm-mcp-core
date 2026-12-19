@@ -144,8 +144,8 @@ class PeriodicSweepKilledRuntimeIT {
     /** The next instance's run of the real step, in this JVM. */
     private PeriodicSweep.Summary sweep() {
         return new PeriodicSweep(() -> List.of(RecoveryStepFixtures.PROJECT_A), _ -> true,
-                List.of(RuntimeChildProcess.realStep(base, auditSink, lockManager)), Clock.systemUTC())
-                .runOnce(now);
+                List.of(RuntimeChildProcess.realStep(base, auditSink, lockManager)), Clock.systemUTC(),
+                new DiskUse(base, Clock.systemUTC())).runOnce(now);
     }
 
     @Test

@@ -53,7 +53,8 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  * The run surface of the periodic sweep (Runtime Lifecycle § Periodic Sweep): the listing names what the next pass would
  * remove and removes nothing, the run at once calls the quiet-window retirement exactly once and measures the machine
  * store with a real {@link DiskUse}, every step reports its count with the instant of the run, and a pass over a filled
- * store and filesystem removes exactly the ids the listing named while a kept candidate is counted in the report.
+ * store and filesystem removes exactly the ids the listing named while the job record whose private directory remained
+ * is reported as skipped.
  */
 @EnableGeneratorController
 @DisplayName("Sweep run")
@@ -117,9 +118,11 @@ class SweepRunTest {
         verify(retirement, diskUse);
         assertAll(
                 () -> assertEquals(NOW, listing.at(), "the listing carries the instant it would run at"),
-                () -> assertEquals(Arrays.stream(SweepStep.Name.values()).map(Enum::name).toList(),
+                () -> assertEquals(Arrays.stream(SweepStep.Name.values())
+                        .filter(name -> name != SweepStep.Name.CLEANUP_CHECK)
+                        .map(Enum::name).toList(),
                         listing.steps().stream().map(step -> step.step().name()).toList(),
-                        "the listing names every sweep step"),
+                        "the listing names every residue-lister step"),
                 () -> assertTrue(listing.steps().stream().allMatch(step -> step.candidates().isEmpty()),
                         "an empty base has no candidate"));
     }
@@ -182,7 +185,7 @@ class SweepRunTest {
     }
 
     @Test
-    @DisplayName("apply removes exactly the ids the listing names and counts a kept candidate")
+    @DisplayName("apply removes exactly the ids the listing names and reports the skipped job record")
     void applyRemovesExactlyListedItems() throws Exception {
         var workspace = JournalScope.workspace(base, projectId);
         Files.createDirectories(workspace.journalFile().getParent());
@@ -234,7 +237,7 @@ class SweepRunTest {
                         "the listing names the pending and job directories"),
                 () -> assertEquals(listedIds, removedIds, "apply removes exactly the listed ids"),
                 () -> assertTrue(endedReport.contains(jobId.value()) && endedReport.contains("job-private directory"),
-                        "the kept job record candidate is counted in the report"),
+                        "the skipped job record is reported by its directory"),
                 () -> assertTrue(Files.exists(store.recordPath(jobId)),
                         "the job record stays while its private directory remained"),
                 () -> assertFalse(Files.exists(jobDirectory), "the job-private directory is removed"),

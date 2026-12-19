@@ -859,13 +859,16 @@ List<SweepStep> steps = List.of(
         new PendingEntryRecordsSweep(base, lockManager, auditSink, clock),
         /* the store, filesystem and rotated-audit residue steps, then: */
         new CleanupCheck(base, lockManager, auditSink, clock, reportSink));
-var sweep = new PeriodicSweep(enrolledProjects, projectRecovery::isRecovered, steps, clock, selfWatch);
+var diskUse = new DiskUse(base, clock);
+var sweep = new PeriodicSweep(enrolledProjects, projectRecovery::isRecovered, steps, clock, selfWatch, diskUse);
 sweep.start(executor);      // a tick every TICK, the first run one SWEEP_PERIOD from now; stop() for the drain
 ----
 
-The four-argument constructor of `PeriodicSweep` stays for a caller without a registry and ticks and runs the same way;
-it stamps no heartbeat because it has none. `selfWatch.start()` is the assembly's call: the sweep never starts the
-registry, so a drain that stops the sweep leaves the watchdog to the assembly's `stop()`.
+The five-argument constructor of `PeriodicSweep` stays for a caller without a registry and ticks and runs the same way;
+it stamps no heartbeat because it has none. Both constructors require the `MachineStoreSize` port, which the sweep
+calls once on every pass to record `runtime.disk.machine_store` (`DiskUse` implements it). `selfWatch.start()` is the
+assembly's call: the sweep never starts the registry, so a drain that stops the sweep leaves the watchdog to the
+assembly's `stop()`.
 
 Two wiring rules bind the assembly's follow-up (`owner-register` E34): register `DRIVE_LOOP` at the drive loop's first
 pass and not at construction, because a registered, never-stamped heartbeat is judged from its registration and would
@@ -1318,8 +1321,9 @@ the record file is deleted, so a failing audit sink leaves the record in place.
 project's and with no recorded live daemon, the job-private directories of ended jobs, and the disposable temporary
 files of `.marshall/local/temp/`, each by the end evidence the item itself carries, with no age window) and
 `ROTATED_AUDIT_FILES` (the whole rotated audit files older than `audit_rotation.retain_days`, their index entries kept,
-`0` keeping them). The cache kinds the specification names are not built here; they are owed to a follow-up plan of the
-closure epic. `logs/audit-index.jsonl` is excluded by name: it is never listed, removed or reported as skipped. A removal
+`0` keeping them). The cache kinds the specification names are not built here; they are recorded as unowned in
+`doc/plans/owed-outside.adoc` (§ Unowned) until the operator names the plan that carries them.
+`logs/audit-index.jsonl` is excluded by name: it is never listed, removed or reported as skipped. A removal
 never follows a link: no component of the path from the trusted root to the removed entry may be a symbolic link, and a
 link inside a removed directory is unlinked with its target untouched. The daemon-process check is the port
 `DaemonProcesses`; this runtime records no daemon process yet, so `DaemonProcesses.NONE` answers that none is recorded,
@@ -1333,15 +1337,15 @@ and its removal: the four `StoreResidueSweep` selections (workspace rows, decisi
 one filesystem selection (daemon stores, job directories, temporary files, rotated audit files) and the pending-entry
 selection. `SweepRun` is the run surface: `list` asks every `ResidueLister` step what it would remove, and `apply` runs
 the same steps, so `--apply` removes exactly the ids `list` names while the evidence stays as it was read; a
-`StoreResidueSweep` candidate whose evidence changed is re-judged by its selection and counted in the report, a
-pending-entry entry whose locked verification finds it intact is silently kept, and a filesystem candidate whose
-evidence changed is omitted by the fresh selection. An unreadable job-record store is skipped evidence and does not
-discard removals selected from other stores. `apply` calls the `QuietWindowRetirement` port once
-(`arch-constraint`
-lessons are a verdict, not residue) and measures the machine store through `MachineStoreSize`. `DiskUse` measures once
-per sweep pass and records the size with its instant; the port's `last()` answers that measurement without walking the
-store again. An absent machine store measures `0`, while an unreadable parent or a symlinked machine directory answers
-`unavailable`, never `0`. link:../adr/runtime-start/027-a-retention-step-selects-by-end-evidence-and-age.adoc[ADR
+`StoreResidueSweep` candidate whose evidence changed is re-judged by its selection and counted in the report as
+`(kept: evidence changed)`, a pending-entry entry whose locked verification finds it intact is silently kept, and a
+filesystem candidate whose evidence changed is omitted by the fresh selection. An unreadable job-record store is
+skipped evidence and does not discard removals selected from other stores. `apply` calls the
+`QuietWindowRetirement` port once (`arch-constraint` lessons are a verdict, not residue) and measures the machine store
+through `MachineStoreSize`; the periodic pass (`PeriodicSweep`) calls the same port's `measure()` once on every pass.
+`DiskUse` measures once per pass and records the size with its instant; the port's `last()` answers that measurement
+without walking the store again. An absent machine store measures `0`, while an unreadable parent or a symlinked machine
+directory answers `unavailable`, never `0`. link:../adr/runtime-start/027-a-retention-step-selects-by-end-evidence-and-age.adoc[ADR
 runtime-start/027] and link:../adr/runtime-start/028-the-sweep-lists-and-applies-one-evidence-pass.adoc[ADR
 runtime-start/028] record the retention and one-pass decisions.
 

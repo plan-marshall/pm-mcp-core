@@ -51,8 +51,8 @@ import de.planmarshall.runtime.job.BuildDaemonStore;
  * the project's ({@link BuildDaemonStore}), the job-private directories {@code run/jobs/<job_id>/} of ended jobs, and
  * the disposable temporary files of the project's {@code .marshall/local/temp/}, each under its own evidence: the
  * digest measurement and the absence of a recorded live daemon, the job record's settled fate, and the directory's
- * disposable nature. The cache kinds the specification names are not built here; they are owed to a follow-up plan of
- * the closure epic.</li>
+ * disposable nature. The cache kinds the specification names are not built here; they are recorded as unowned in
+ * {@code doc/plans/owed-outside.adoc} (§ Unowned) until the operator names the plan that carries them.</li>
  * <li>{@link SweepStep.Name#ROTATED_AUDIT_FILES} removes the rotated audit files {@code logs/audit-*.jsonl} older
  * than {@code audit_rotation.retain_days}, as whole files, one audit record each; {@code 0} keeps them, and the entries
  * of {@code audit-index.jsonl} are never removed (the index is excluded by name and is neither listed nor reported as

@@ -75,7 +75,8 @@ public interface SweepStep {
          * The filesystem's residue is removed: daemon store directories of a write-set digest no longer the project's,
          * the job-private directories of ended jobs, and the disposable temporary files of `.marshall/local/temp/`,
          * one audit record per removed item ({@link FilesystemResidueSweep}). The cache kinds are not built here; they
-         * are owed to a follow-up plan of the closure epic.
+         * are recorded as unowned in {@code doc/plans/owed-outside.adoc} (§ Unowned) until the operator names the plan
+         * that carries them.
          */
         FILESYSTEM_RESIDUE,
         /**
