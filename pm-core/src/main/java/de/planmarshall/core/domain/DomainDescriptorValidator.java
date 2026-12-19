@@ -470,8 +470,8 @@ public class DomainDescriptorValidator {
                 if (descriptorTechnology == null && declaredTechnology == null) {
                     throw DomainDescriptorRefusal.invalid(document, optional.getValue(),
                             DomainDescriptorRefusal.Reason.OPTIONAL_SKILL_WITHOUT_TECHNOLOGY,
-                            ("the optional skill '%s' of '%s' has no technology: the descriptor's rules detect none"
-                                    + " and kit.skills.%s declares none").formatted(skill, document, name));
+                            ("skill '%s' of '%s' is optional and carries no technology: the descriptor's rules"
+                                    + " detect none and kit.skills.%s declares none").formatted(skill, document, name));
                 }
             }
         }

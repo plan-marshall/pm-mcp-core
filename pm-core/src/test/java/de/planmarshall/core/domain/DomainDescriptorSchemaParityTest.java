@@ -178,6 +178,10 @@ class DomainDescriptorSchemaParityTest {
         expectedBuildSystems.addAll(Set.of("documentation", "marshall-plugin", "none"));
         var expectedResolvers = new TreeSet<String>(DiscoveryParsers.compiled().ids());
         expectedResolvers.addAll(Set.of("markdown", "documentation", "lsp", "project-script"));
+        var compiledEngines = new TreeSet<String>();
+        for (var engine : ArchGateEngine.values()) {
+            compiledEngines.add(engine.wire());
+        }
 
         assertAll(
                 () -> assertTrue(registry.skills().containsAll(fixtureSkills),
@@ -186,6 +190,12 @@ class DomainDescriptorSchemaParityTest {
                         "The build-system set is the catalogue plus file-tree systems"),
                 () -> assertEquals(expectedResolvers, new TreeSet<>(DomainDescriptorValidator.EDGE_RESOLVERS),
                         "The resolver set is discovery plus compiled extras"),
+                () -> assertEquals(DomainDescriptorValidator.DOMAIN_VERBS, registry.domainVerbs(),
+                        "The handed verb registry is the validator's closed set"),
+                () -> assertEquals(compiledEngines, new TreeSet<>(registry.archGateEngines()),
+                        "The arch-gate registry is the compiled enum's set"),
+                () -> assertEquals(Set.of("java", "javascript", "python"), registry.languageServers(),
+                        "The language-server registry is the handed fixture set"),
                 () -> assertEquals(expectedBuildSystems, new TreeSet<>(registry.buildSystems()),
                         "The handed build-system registry is the closed set"),
                 () -> assertEquals(expectedResolvers, new TreeSet<>(registry.edgeResolvers()),

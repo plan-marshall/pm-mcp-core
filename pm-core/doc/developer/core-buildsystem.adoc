@@ -69,7 +69,11 @@ The shipped records carry the values compiled before the catalogue existed: the 
 -DoutputType=text` and `properties dependencies tasks --console=plain`), the descriptor file names `ModuleDiscovery`
 reads (`pom.xml`, `settings.gradle`, `settings.gradle.kts`, `package.json`, `pyproject.toml`), and the parser each
 build system uses (`maven`, `gradle`, `npm`, `pyproject`; coverage `jacoco` for Maven and Gradle, `istanbul` for npm,
-`cobertura` for pyproject). `BuildSystemRecordsParityTest` pins that parity.
+`cobertura` for pyproject). `DiscoveryTemplatesTest` pins the specification's discovery-template table,
+`BuildSystemRecordsParityTest` ties the wrappers to `WrapperName`, the catalogue ids to the discovery registry, the
+classify globs to bare config file names and each parser id to its compiled registry, and `BuildLogParsersTest` ties
+the log-parser ids to `BuildSystemRecords.COMPILED_LOG_PARSERS`. The per-build-system coverage assignment is catalogue
+data and is not duplicated in a compiled test table.
 
 The consumers read the records: `ModuleDiscovery` takes its descriptor names from `classify_globs` (skipping a
 disabled record) and its parser from the record's `discovery` id; `DiscoveryTemplates` takes the record's

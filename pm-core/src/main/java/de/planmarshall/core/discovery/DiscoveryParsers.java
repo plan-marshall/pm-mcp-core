@@ -27,9 +27,10 @@ import lombok.Builder;
  * The compiled discovery parsers of a runtime, each found by its id (Domain Extensions § Catalogues as Data, Build
  * Systems; § Validation).
  * <p>
- * The registry holds the compiled descriptor parser and discovery-job output parser of each build system under the
- * build system's wire name: {@code maven}, {@code gradle}, {@code npm} and {@code pyproject}. An id that is not
- * registered is answered as empty, and a caller refuses it naming the id; there is no default parser.
+ * The registry holds the compiled descriptor parser of each build system under the build system's wire name:
+ * {@code maven}, {@code gradle}, {@code npm} and {@code pyproject}. An id that is not registered is answered as empty,
+ * and a caller refuses it naming the id; there is no default parser. The parser attributes the module facts and
+ * reactor members to the build-system record id the crawl looks the module up under.
  *
  * @since 0.1
  */

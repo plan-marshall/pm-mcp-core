@@ -35,7 +35,7 @@ import de.planmarshall.core.store.ProjectEnrolment.Argv;
  * @param wrappers           the wrapper names an enrolment may pin at the tree's root
  * @param canonicalTemplates the default argument template per canonical verb
  * @param discoveryTemplates the default discovery job templates by name
- * @param discovery          the implementation id of the descriptor parser and of the discovery job output parser
+ * @param discovery          the implementation id of the descriptor parser
  * @param logParser          the implementation id of the build-log parser, or {@code project-script}
  * @param coverageParser     the implementation id of the coverage report parser; {@code null} when none applies
  * @param enabled            the reserved catalogue switch

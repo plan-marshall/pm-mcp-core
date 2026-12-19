@@ -34,10 +34,10 @@ import de.planmarshall.core.store.ProjectEnrolment.Argv;
 import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
 
 /**
- * The shipped build-system records keep parity with the values compiled before the catalogue existed (Domain
- * Extensions § Catalogues as Data, Build Systems): the wrappers of {@code ProjectEnrolment}, the default discovery
- * templates of {@code DiscoveryTemplates}, the descriptor file names of {@code ModuleDiscovery} and the parser of each
- * build system.
+ * The shipped build-system records keep parity with the compiled catalogues and registries (Domain Extensions §
+ * Catalogues as Data, Build Systems): the wrappers of {@code ProjectEnrolment}, the discovery-template resolution of
+ * {@code DiscoveryTemplates}, the discovery-parser ids of {@code DiscoveryParsers} and the parser-registry membership
+ * of each catalogue record.
  */
 @DisplayName("Shipped build-system records parity")
 class BuildSystemRecordsParityTest {
@@ -82,17 +82,17 @@ class BuildSystemRecordsParityTest {
     }
 
     @Test
-    @DisplayName("the discovery templates are resolved from the records by DiscoveryTemplates")
+    @DisplayName("the discovery templates are the specification table's through DiscoveryTemplates")
     void discoveryTemplatesAreResolvedFromTheRecords() {
         var parsed = DiscoveryParsers.compiled();
 
         assertAll(
-                () -> assertEquals(RECORDS.require("maven").discoveryTemplates().get(DiscoveryTemplates.TEMPLATE),
-                        DiscoveryTemplates.compiledDefault(ProjectEnrolment.BuildSystem.MAVEN).orElseThrow(),
-                        "Maven's template is the record's"),
-                () -> assertEquals(RECORDS.require("gradle").discoveryTemplates().get(DiscoveryTemplates.TEMPLATE),
-                        DiscoveryTemplates.compiledDefault(ProjectEnrolment.BuildSystem.GRADLE).orElseThrow(),
-                        "Gradle's template is the record's"),
+                () -> assertEquals(List.of("help:all-profiles", "dependency:tree", "-DoutputType=text"),
+                        arguments(DiscoveryTemplates.compiledDefault(ProjectEnrolment.BuildSystem.MAVEN)
+                                .orElseThrow()), "Maven's template is the specification table's"),
+                () -> assertEquals(List.of("properties", "dependencies", "tasks", "--console=plain"),
+                        arguments(DiscoveryTemplates.compiledDefault(ProjectEnrolment.BuildSystem.GRADLE)
+                                .orElseThrow()), "Gradle's template is the specification table's"),
                 () -> assertTrue(DiscoveryTemplates.compiledDefault(ProjectEnrolment.BuildSystem.NPM).isEmpty(),
                         "npm ships no discovery template"),
                 () -> assertTrue(DiscoveryTemplates.compiledDefault(ProjectEnrolment.BuildSystem.PYPROJECT).isEmpty(),

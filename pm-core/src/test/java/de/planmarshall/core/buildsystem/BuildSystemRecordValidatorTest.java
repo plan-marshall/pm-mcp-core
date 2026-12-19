@@ -35,6 +35,7 @@ import de.planmarshall.core.config.ConfigValueDomain;
 import de.planmarshall.core.config.EffectiveConfigKeys;
 import de.planmarshall.core.domain.BuildClass;
 import de.planmarshall.core.domain.BuildMapRole;
+import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
 
 /**
@@ -147,6 +148,21 @@ class BuildSystemRecordValidatorTest {
                     () -> assertEquals(List.of("a-template", "m-template", "z-template"),
                             List.copyOf(record.discoveryTemplates().keySet()),
                             "Discovery templates are in sorted key order"));
+        }
+
+        @Test
+        @DisplayName("a hyphenated record id validates as the budget-key prefix grammar")
+        void hyphenatedRecordIdValidates() {
+            var document = mutated("\"build_system_id\": \"maven\"", "\"build_system_id\": \"mvnd-tool\"");
+
+            var record = validate(document);
+            var idGrammar = BuildSystemRecordValidator.BUILD_SYSTEM_ID_PATTERN.replace("^", "").replace("$", "");
+
+            assertAll(
+                    () -> assertEquals("mvnd-tool", record.buildSystemId(),
+                            "The hyphenated record id is carried"),
+                    () -> assertTrue(JobRecord.BUDGET_KEY_PATTERN.startsWith(idGrammar + ":"),
+                            "The budget-key prefix is the record id grammar"));
         }
 
         @Test

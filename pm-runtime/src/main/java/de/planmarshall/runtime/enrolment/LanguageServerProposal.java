@@ -159,7 +159,7 @@ public final class LanguageServerProposal {
     /**
      * @param record     the language-server record
      * @param pathEntries the entries of the operator's login {@code PATH}
-     * @return the found executable or the record's install hint
+     * @return the found executable, the record's install hint or {@link Disabled} when the record is switched off
      */
     public static Proposal propose(LanguageServerRecord languageServer, List<String> pathEntries) {
         Objects.requireNonNull(languageServer, "languageServer");

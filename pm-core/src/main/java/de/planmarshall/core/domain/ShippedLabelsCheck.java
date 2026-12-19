@@ -32,9 +32,10 @@ import de.planmarshall.core.profile.ProfileRefusal;
  * Labels of the Shipped Skills and Technologies).
  * <p>
  * The check takes a directory of domain descriptor files and reports every violation it finds over the whole set: a
- * descriptor outside its closed schema, an optional skill without a technology, a missing or duplicate {@code
- * provides}, an unknown {@code refines}, a technology outside its skill's ecosystem, a descriptor technology without a
- * detection rule and a {@code docs} skill with a testing activity. The assembly's build test points it at the shipped
+ * descriptor outside its closed schema (including a technology descriptor without a detection rule, an orphan
+ * {@code kit.skills} record and an optional skill without a technology), a missing or duplicate {@code
+ * provides}, an unknown {@code refines}, a technology outside its skill's ecosystem or not narrower than its
+ * descriptor's technology, and a {@code docs} skill with a testing activity. The assembly's build test points it at the shipped
  * records; a non-empty report fails the build. The delivery of a skill where its technology is detected on a module or
  * introduced by a deliverable is Phase 3's and the assembly's, never this check's.
  *
