@@ -206,8 +206,8 @@ and builds no writer; the writer that opens and observes it is `PLAN-CL-55` deli
 === Typed Step Records
 
 `steps` is the typed top-level member of the workflow state store holding one `StepRecord` per step id (Phase Workflows
-§ Step Records, Re-Fire & Loop-Back Rules; link:../adr/core-store/128-step-records-are-typed-over-the-status-member.adoc[ADR
-core-store/128]). A `StepRecord` carries the current outcome, `head_at_completion`, `work_performed`,
+§ Step Records, Re-Fire & Loop-Back Rules; link:../adr/core-store/130-step-records-are-typed-over-the-status-member.adoc[ADR
+core-store/130]). A `StepRecord` carries the current outcome, `head_at_completion`, `work_performed`,
 `landing_delivery`, `skip_reason`, `waiver_ref` (required exactly for a `waived` outcome), the last currency decision
 `skip_basis` (`verdict`, `h_rec`, `h_cur`, `changed_paths_count`, `inputs_touched`), the assurance verdict and the
 non-empty `firings[]` list. A `Firing` carries `fired_at`, `cause` (`first`, `loop_back`, `failure`, `error`,

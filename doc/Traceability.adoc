@@ -1183,7 +1183,7 @@ link:../pm-workflow/doc/developer/workflow-finalize.adoc#_step_completion_and_ph
 link:../pm-core/doc/developer/core-store.adoc#_typed_step_records[Scope Stores Developer Guide § Typed Step Records],
 link:../pm-workflow/doc/adr/workflow-finalize/009-verdict-currency-is-a-pure-evaluator.adoc[ADR workflow-finalize/009],
 link:../pm-workflow/doc/adr/workflow-finalize/010-the-shared-phase-exit-completeness-evaluator.adoc[ADR workflow-finalize/010],
-link:../pm-core/doc/adr/core-store/128-step-records-are-typed-over-the-status-member.adoc[ADR core-store/128]
+link:../pm-core/doc/adr/core-store/130-step-records-are-typed-over-the-status-member.adoc[ADR core-store/130]
 
 [#PM-WF-14]
 === PM-WF-14: Task Envelopes, Model Slots & Usage per Task

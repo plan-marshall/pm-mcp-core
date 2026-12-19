@@ -1,4 +1,4 @@
-= ADR core-store 128: Step Records and Firings Are Typed Over the Existing Status Member
+= ADR core-store 130: Step Records and Firings Are Typed Over the Existing Status Member
 :nofooter:
 
 == Status
