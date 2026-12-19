@@ -199,26 +199,32 @@ class UsageAggregateRowStoreTest {
         var valid = row("plan-" + CoreGenerators.lowerCaseWords(3, 8).next(), null);
         var longModel = "m".repeat(UsageAggregateRow.MAX_MODEL_LENGTH + 1);
         var longRole = "r".repeat(UsageAggregateRow.MAX_ROLE_LENGTH + 1);
+        var badVersion = baseBuilder(valid).formatVersion(2);
+        var unmeasuredOverTasks = baseBuilder(valid).tasks(1).tasksUnmeasured(2).totalIsFloor(true);
+        var wrongFloor = baseBuilder(valid).tasksUnmeasured(1).totalIsFloor(false);
+        var blankModel = baseBuilder(valid).model("   ");
+        var modelTooLong = baseBuilder(valid).model(longModel);
+        var roleTooLong = baseBuilder(valid).role(longRole);
+        var negativeCalls = baseBuilder(valid).calls(-1);
+        var negativeTokens = baseBuilder(valid).tokensIn(-1L);
 
         assertAll("the row refusals",
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> baseBuilder(valid).formatVersion(2).build(), "another format version is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> baseBuilder(valid).tasks(1).tasksUnmeasured(2).totalIsFloor(true).build(),
+                () -> assertThrows(IllegalArgumentException.class, badVersion::build,
+                        "another format version is refused"),
+                () -> assertThrows(IllegalArgumentException.class, unmeasuredOverTasks::build,
                         "unmeasured above tasks is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> baseBuilder(valid).tasksUnmeasured(1).totalIsFloor(false).build(),
+                () -> assertThrows(IllegalArgumentException.class, wrongFloor::build,
                         "a wrong floor marker is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> baseBuilder(valid).model("   ").build(), "a blank model is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> baseBuilder(valid).model(longModel).build(), "a model over 128 chars is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> baseBuilder(valid).role(longRole).build(), "a role over 64 chars is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> baseBuilder(valid).calls(-1).build(), "negative calls are refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> baseBuilder(valid).tokensIn(-1L).build(), "negative tokens_in is refused"));
+                () -> assertThrows(IllegalArgumentException.class, blankModel::build,
+                        "a blank model is refused"),
+                () -> assertThrows(IllegalArgumentException.class, modelTooLong::build,
+                        "a model over 128 chars is refused"),
+                () -> assertThrows(IllegalArgumentException.class, roleTooLong::build,
+                        "a role over 64 chars is refused"),
+                () -> assertThrows(IllegalArgumentException.class, negativeCalls::build,
+                        "negative calls are refused"),
+                () -> assertThrows(IllegalArgumentException.class, negativeTokens::build,
+                        "negative tokens_in is refused"));
     }
 
     @Test

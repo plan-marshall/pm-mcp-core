@@ -619,7 +619,9 @@ class CleanupCheckTest {
             throw new UncheckedIOException(e);
         }
 
-        assertThrows(IllegalStateException.class, () -> check(30, 30).run(project, NOW),
+        var faultyCheck = check(30, 30);
+
+        assertThrows(IllegalStateException.class, () -> faultyCheck.run(project, NOW),
                 "an unreadable report journal fails the check");
     }
 
@@ -669,10 +671,10 @@ class CleanupCheckTest {
             throw new UncheckedIOException(e);
         }
 
-        assertThrows(IllegalStateException.class,
-                () -> new CleanupCheck(base, locks, audit::add, clock,
-                        (kind, from, subject, body, detail) -> null)
-                        .run(project, NOW),
+        var faultyCheck = new CleanupCheck(base, locks, audit::add, clock,
+                (kind, from, subject, body, detail) -> null);
+
+        assertThrows(IllegalStateException.class, () -> faultyCheck.run(project, NOW),
                 "a non-object configuration root is refused");
     }
 
