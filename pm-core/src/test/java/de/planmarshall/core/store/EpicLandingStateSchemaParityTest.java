@@ -193,10 +193,10 @@ class EpicLandingStateSchemaParityTest {
         for (var instant : instants) {
             assertAll("the canonical instant " + instant,
                     () -> assertEquals(instant, EpicLandingStateCodec.read(FILE,
-                            EpicLandingStateCodec.write(stateAt(instant))).updatedAt(),
+                                    EpicLandingStateCodec.write(stateAt(instant))).updatedAt(),
                             "the instant round-trips"),
                     () -> assertEquals(List.of(), SchemaValidation.validate(validator,
-                            new String(EpicLandingStateCodec.write(stateAt(instant)), UTF_8)),
+                                    new String(EpicLandingStateCodec.write(stateAt(instant)), UTF_8)),
                             "the instant validates"));
         }
     }
