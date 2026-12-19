@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonToken;
@@ -225,6 +226,107 @@ class FindingCodecTest {
                         "the schema accepts an offset instant"),
                 () -> assertEquals(finding, FindingCodec.read(withOffset.getBytes(UTF_8)),
                         "the codec reads an offset instant as the same instant"));
+    }
+
+    /** The golden record of a non-mutation finding, every optional member absent (contract: the record's bytes). */
+    private static Finding goldenNonMutationFinding() {
+        return Finding.builder()
+                .formatVersion(Finding.FORMAT_VERSION)
+                .findingId("F-1")
+                .source(FindingSourceKind.QGATE)
+                .phase(FindingPhase.PHASE_5_EXECUTE)
+                .severity(Severity.MAJOR)
+                .blocking(true)
+                .status(FindingStatus.OPEN)
+                .resolution(Resolution.PENDING)
+                .summary("golden summary")
+                .raisedAtHead("0000000000000000000000000000000000000000")
+                .transmitOutcome(TransmitOutcome.PENDING)
+                .resolveState(ResolveState.NOT_APPLICABLE)
+                .createdAt(Instant.parse("2026-01-02T03:04:05Z"))
+                .build();
+    }
+
+    @Test
+    @DisplayName("the golden bytes of a non-mutation finding omit finding_type")
+    void goldenBytesOfNonMutationFindingOmitFindingType() {
+        // contract: the golden JSON of a finding record without finding_type
+        var expected = "{\"format_version\":1,\"finding_id\":\"F-1\",\"source\":\"qgate\",\"provider\":null,"
+                + "\"ci_failure\":null,\"phase\":\"phase-5-execute\",\"queue_task_id\":null,\"batch_id\":null,"
+                + "\"screen\":null,\"requirement_refs\":null,\"severity\":\"major\",\"submitted_severity\":null,"
+                + "\"security\":null,\"blocking\":true,\"status\":\"open\",\"rule_id\":null,\"domain\":null,"
+                + "\"disposition\":null,\"suppress_reason\":null,\"introduced_by\":null,\"resolution\":\"pending\","
+                + "\"scope_class\":null,\"carried_to\":null,\"file_path\":null,\"line\":null,"
+                + "\"summary\":\"golden summary\",\"body\":null,\"author\":null,\"bot_kind\":null,"
+                + "\"raised_at_head\":\"0000000000000000000000000000000000000000\",\"reading\":null,"
+                + "\"reviewed_commit_sha\":null,\"edit_marker\":null,\"evidence\":null,\"provider_ref\":null,"
+                + "\"disposition_rationale\":null,\"transmit_outcome\":\"pending\",\"transmit_reason\":null,"
+                + "\"transmit_disposition\":null,\"responded_at\":null,\"resolve_state\":\"not_applicable\","
+                + "\"created_at\":\"2026-01-02T03:04:05Z\",\"updated_at\":null}";
+        var written = new String(FindingCodec.write(goldenNonMutationFinding()), UTF_8);
+
+        assertAll(
+                () -> assertEquals(expected, written, "the golden bytes omit finding_type"),
+                () -> assertFalse(written.contains("finding_type"), "no finding_type member is written"),
+                () -> assertEquals(goldenNonMutationFinding(), FindingCodec.read(written.getBytes(UTF_8)),
+                        "the golden bytes read back to the finding"));
+    }
+
+    @Test
+    @DisplayName("the constructor refuses a mutation without type and a code_review with surviving_mutant")
+    void constructorTiesFindingTypeToSource() {
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> goldenNonMutationFinding().toBuilder().source(FindingSourceKind.MUTATION).build(),
+                        "a mutation without finding_type is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> goldenNonMutationFinding().toBuilder().source(FindingSourceKind.CODE_REVIEW)
+                                .findingType(FindingType.SURVIVING_MUTANT).build(),
+                        "a code_review with surviving_mutant is refused"));
+    }
+
+    @Test
+    @DisplayName("the codec and the schema refuse a mutation without type and a code_review with surviving_mutant")
+    void codecAndSchemaTieFindingTypeToSource() {
+        var mutation = goldenNonMutationFinding().toBuilder().source(FindingSourceKind.MUTATION)
+                .findingType(FindingType.SURVIVING_MUTANT).build();
+        var mutationDocument = new String(FindingCodec.write(mutation), UTF_8);
+        var mutationWithoutType = mutationDocument.replace("\"finding_type\":\"surviving_mutant\",", "");
+        var review = goldenNonMutationFinding().toBuilder().source(FindingSourceKind.CODE_REVIEW).build();
+        var reviewWithType = new String(FindingCodec.write(review), UTF_8)
+                .replace("\"source\":\"code_review\",", "\"source\":\"code_review\",\"finding_type\":\"surviving_mutant\",");
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> FindingCodec.read(mutationWithoutType.getBytes(UTF_8)),
+                        "the codec refuses a mutation without finding_type"),
+                () -> assertFalse(violations(schema, mutationWithoutType).isEmpty(),
+                        "the schema refuses a mutation without finding_type"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> FindingCodec.read(reviewWithType.getBytes(UTF_8)),
+                        "the codec refuses a code_review with surviving_mutant"),
+                () -> assertFalse(violations(schema, reviewWithType).isEmpty(),
+                        "the schema refuses a code_review with surviving_mutant"));
+    }
+
+    @Test
+    @DisplayName("a mutation-step-shaped finding without path, rule id or head round-trips and validates")
+    void mutationStepShapeRoundTripsAndValidates() {
+        var finding = goldenNonMutationFinding().toBuilder().source(FindingSourceKind.MUTATION)
+                .findingType(FindingType.SURVIVING_MUTANT).blocking(false).severity(Severity.MINOR)
+                .raisedAtHead(null).line(42).build();
+        var document = new String(FindingCodec.write(finding), UTF_8);
+
+        assertAll(
+                () -> assertEquals(List.of(), violations(schema, document),
+                        "the mutation-shaped finding validates against the schema"),
+                () -> assertEquals(finding, FindingCodec.read(document.getBytes(UTF_8)),
+                        "the mutation-shaped finding round-trips"),
+                () -> assertTrue(document.contains("\"finding_type\":\"surviving_mutant\""),
+                        "the mutation finding writes its finding_type"),
+                () -> assertTrue(finding.filePath() == null && finding.ruleId() == null
+                        && finding.raisedAtHead() == null,
+                        "the mutation-shaped finding has no path, rule id or head"));
     }
 
     @Test

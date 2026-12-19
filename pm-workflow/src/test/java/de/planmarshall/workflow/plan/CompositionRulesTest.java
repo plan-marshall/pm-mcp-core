@@ -88,7 +88,7 @@ class CompositionRulesTest {
             }
 
             assertAll(
-                    () -> assertEquals("6", rules.revision(), "the shipped file declares revision six"),
+                    () -> assertEquals("7", rules.revision(), "the shipped file declares revision seven"),
                     () -> assertTrue(rules.digest().matches("[0-9a-f]{64}"),
                             "the digest is 64 lower-case hex digits"),
                     () -> assertEquals(PlanFacts.sha256(bytes), rules.digest(),

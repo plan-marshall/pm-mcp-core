@@ -35,10 +35,9 @@ import org.jspecify.annotations.Nullable;
  * listed test files, the file's diff digest unchanged between the red run and the green one. A compile error, a
  * {@code failed_unparsed} run, a red run only in other files, a red run of another criterion's deliverable or a test
  * changed between the two runs proves nothing: the step yields a {@code fix_red_missing} item keyed by the criterion.
- * The step declares the ordering and commit facts of the fix task the assembly creates for the items: `TASK_ORDER`
- * (the task runs first) and `COMMITS_NOTHING` (it commits nothing). The task creation that consumes them is owed to
- * `plan-marshall-mcp`. The step itself is read-only over the ledger. An unreadable ledger, a missing intent
- * record or a missing outline record is {@code indeterminate}, never clean.
+ * The task the assembly creates for the items (a task of its own that runs first and commits nothing) is owed to
+ * `plan-marshall-mcp`; the step itself is read-only over the ledger. An unreadable ledger, a missing intent record or a
+ * missing outline record is {@code indeterminate}, never clean.
  *
  * @since 0.1
  */
@@ -49,12 +48,6 @@ public final class FixProofStep implements SanityStep {
 
     /** The item kind of a fix criterion without a proving red run. */
     public static final String KIND_FIX_RED_MISSING = "fix_red_missing";
-
-    /** The order of the task the {@code fix_red_missing} items go in: it runs first. */
-    public static final int TASK_ORDER = 0;
-
-    /** The {@code fix_red_missing} task commits nothing; its revert of the production change stays uncommitted. */
-    public static final boolean COMMITS_NOTHING = true;
 
     private static final Pattern DELIVERABLE_ID = Pattern.compile("^(?:D-?)?(\\d{1,2})$");
 

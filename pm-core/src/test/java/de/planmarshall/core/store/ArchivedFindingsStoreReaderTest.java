@@ -15,9 +15,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -160,6 +165,64 @@ class ArchivedFindingsStoreReaderTest {
                             "the readable plan keeps its findings"),
                     () -> assertEquals(List.of(refusedPlan, blockedPlan, tornPlan), archive.unreadable(),
                             "each unreadable or torn plan is named by its id"));
+        }
+
+        @Test
+        @DisplayName("a symbolic link or an oversized findings ledger names the plan and reads nothing")
+        void linkedOrOversizedLedgerIsRefused() throws Exception {
+            var outside = Files.createTempFile(base, "outside-findings", ".jsonl");
+            var line = new String(FindingCodec.write(CoreGenerators.findings().next()), StandardCharsets.UTF_8)
+                    + "\n";
+            Files.writeString(outside, line, StandardCharsets.UTF_8);
+            var linkedPlan = planId(1);
+            var linkedDirectory = planDirectory(linkedPlan);
+            Files.createSymbolicLink(linkedDirectory.resolve(FindingLedger.FILE_NAME), outside);
+            var oversizedPlan = planId(2);
+            var ledger = planDirectory(oversizedPlan).resolve(FindingLedger.FILE_NAME);
+            try (var file = new RandomAccessFile(ledger.toFile(), "rw")) {
+                file.setLength(ArchivedFindingsStoreReader.MAX_LEDGER_BYTES + 1);
+            }
+
+            var archive = new ArchivedFindingsStoreReader(store).readArchive();
+
+            assertAll(
+                    () -> assertTrue(archive.plans().isEmpty(), "neither ledger is read"),
+                    () -> assertEquals(List.of(linkedPlan, oversizedPlan), archive.unreadable(),
+                            "both plans are named unreadable"));
+        }
+
+        @Test
+        @DisplayName("attribute-read and directory-iteration faults name the archive or the plan unreadable")
+        void attributeAndIterationFaultsAreUnreadable() throws Exception {
+            var archiveDirectory = Files.createDirectories(archiveDirectory());
+            var plan = planDirectory(planId(1));
+            var archiveUnreadable = new ArrayList<String>();
+            var planUnreadable = new ArrayList<String>();
+
+            var failedAttributes = ArchivedFindingsStoreReader.entries(archiveDirectory, archiveUnreadable,
+                    path -> {
+                        throw new IOException("attribute read failed");
+                    }, path -> List.of());
+            var failedIteration = ArchivedFindingsStoreReader.entries(archiveDirectory, archiveUnreadable,
+                    path -> Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS),
+                    path -> {
+                        throw new DirectoryIteratorException(new IOException("iteration failed"));
+                    });
+            var failedPlanAttributes = new ArchivedFindingsStoreReader(store).readPlan(plan, planUnreadable,
+                    path -> {
+                        throw new IOException("plan attribute read failed");
+                    });
+
+            assertAll(
+                    () -> assertTrue(failedAttributes.isEmpty(), "a failed attribute read lists no entry"),
+                    () -> assertTrue(failedIteration.isEmpty(), "a failed directory iteration lists no entry"),
+                    () -> assertTrue(failedPlanAttributes.isEmpty(), "a failed plan attribute read reads no plan"),
+                    () -> assertEquals(
+                            List.of(ArchivedFindingsStoreReader.ARCHIVE_NAME,
+                                    ArchivedFindingsStoreReader.ARCHIVE_NAME),
+                            archiveUnreadable, "each archive fault names the archive unreadable"),
+                    () -> assertEquals(List.of(plan.getFileName().toString()), planUnreadable,
+                            "a failed plan attribute read names the plan"));
         }
     }
 

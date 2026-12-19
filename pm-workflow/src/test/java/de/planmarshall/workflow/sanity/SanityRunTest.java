@@ -26,6 +26,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.sanity.SanityRun.AddedLine;
 import de.planmarshall.workflow.sanity.SanityRun.Answer;
 import de.planmarshall.workflow.sanity.SanityRun.FileAdditions;
@@ -54,6 +55,7 @@ class SanityRunTest {
 
     private static SanityStep stepReturning(Input expectedInput, SanityItem item) {
         SanityStep step = createMock(SanityStep.class);
+        expect(step.id()).andReturn(item.step()).anyTimes();
         expect(step.run(expectedInput)).andReturn(SanityStepResult.items(item.step(), List.of(item)));
         replay(step);
         return step;
@@ -145,6 +147,7 @@ class SanityRunTest {
         replay(decisions);
         var input = baseInput.toBuilder().decisions(decisions).build();
         SanityStep step = createMock(SanityStep.class);
+        expect(step.id()).andReturn("markers").anyTimes();
         expect(step.run(input)).andReturn(SanityStepResult.items("markers", List.of(undecided, fixed)));
         replay(step);
 
@@ -182,6 +185,7 @@ class SanityRunTest {
     void retriesWithinBudgetThenClean() {
         var input = input(new GitInput(List.of(), List.of(), null));
         SanityStep step = createMock(SanityStep.class);
+        expect(step.id()).andReturn("ext-step").anyTimes();
         expect(step.run(input)).andReturn(SanityStepResult.indeterminate("ext-step", "unreadable")).once();
         expect(step.run(input)).andReturn(SanityStepResult.clean("ext-step")).once();
         replay(step);
@@ -200,6 +204,7 @@ class SanityRunTest {
     void retryBudgetIsSpent() {
         var input = input(new GitInput(List.of(), List.of(), null));
         SanityStep step = createMock(SanityStep.class);
+        expect(step.id()).andReturn("ext-step").anyTimes();
         expect(step.run(input)).andReturn(SanityStepResult.indeterminate("ext-step", "still unreadable"))
                 .times(1 + SanityRun.SERVER_RULE_RETRY_BUDGET);
         replay(step);
@@ -269,6 +274,58 @@ class SanityRunTest {
                         "an unknown step id is refused at registration"),
                 () -> assertThrows(IllegalArgumentException.class, () -> registry.ordered(unregisteredStepIds),
                         "an unregistered step id is refused"));
+    }
+
+    @Test
+    @DisplayName("an accept_kind decision does not filter an item whose step supports no accept_kind")
+    void acceptKindNotHonouredWhenNotSupported() {
+        var identity = "marker:" + WorkflowGenerators.identifiers(4, 12).next();
+        var item = SanityItem.of("markers", identity, MarkersStep.KIND, "src/Main.java:1 TODO", false);
+        var input = withDecision(input(new GitInput(List.of(), List.of(), null)), item.key(), Answer.ACCEPT_KIND);
+
+        var result = SanityRun.run(List.of(stepReturning(input, item)), input);
+
+        assertAll("An unsupported accept_kind does not filter the item",
+                () -> assertEquals(SanityRun.State.ITEMS, result.state(),
+                        "the item stays undecided when accept_kind is unsupported"),
+                () -> assertEquals(1, result.question().size(), "the item is asked in the question"));
+    }
+
+    @Test
+    @DisplayName("a step result with a key outside its step prefix is refused")
+    void keyOutsideStepPrefixIsRefused() {
+        var input = input(new GitInput(List.of(), List.of(), null));
+        var foreign = SanityItem.builder().step("markers")
+                .key(WorkflowGenerators.identifiers(4, 12).next())
+                .kind(MarkersStep.KIND).evidence("src/Main.java:1 TODO").acceptKind(true).build();
+        var step = stepReturning(input, foreign);
+        var steps = List.of(step);
+
+        var thrown = assertThrows(IllegalArgumentException.class,
+                () -> SanityRun.run(steps, input), "a key without the step prefix is refused");
+
+        assertTrue(thrown.getMessage().contains("prefixed"),
+                "the refusal names the missing step prefix");
+    }
+
+    @Test
+    @DisplayName("two steps returning one key are refused as not unique across steps")
+    void duplicateKeyAcrossStepsIsRefused() {
+        var input = input(new GitInput(List.of(), List.of(), null));
+        var identity = "marker:" + WorkflowGenerators.identifiers(4, 12).next();
+        var first = SanityItem.of("ext-a", identity, MarkersStep.KIND, "a:1 TODO", true);
+        var second = SanityItem.of("ext-a", identity, MarkersStep.KIND, "b:1 TODO", true);
+        SanityStep a = createMock(SanityStep.class);
+        expect(a.id()).andReturn("ext-a").anyTimes();
+        expect(a.run(input)).andReturn(SanityStepResult.items("ext-a", List.of(first, second)));
+        replay(a);
+        var steps = List.of(a);
+
+        var thrown = assertThrows(IllegalArgumentException.class,
+                () -> SanityRun.run(steps, input), "a repeated key is refused");
+
+        assertTrue(thrown.getMessage().contains("unique"),
+                "the refusal names the uniqueness rule");
     }
 
     private static SanityStep stepWithId(String id) {

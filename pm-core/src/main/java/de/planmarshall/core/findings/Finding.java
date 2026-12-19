@@ -33,7 +33,10 @@ import org.jspecify.annotations.Nullable;
  * @param formatVersion        the version of the record format; always 1
  * @param findingId            the id of the finding, {@code F-} followed by digits
  * @param source               the kind of producer that filed the finding
- * @param findingType          the type of a finding whose producer declares one; nullable
+ * @param findingType          the type of a finding whose producer declares one: a {@code mutation} finding carries
+ *                             {@code surviving_mutant} or {@code not_mutated}; {@code security_guard_removed} is
+ *                             carried by a {@code self_review} or {@code security_audit} source; every other finding
+ *                             carries {@code null}
  * @param provider             the id of the code analysis provider iff {@code source} is
  *                             {@link FindingSourceKind#ANALYSIS}; {@code null} otherwise
  * @param ciFailure            the failed check iff {@code source} is {@link FindingSourceKind#CI}; {@code null}
@@ -164,6 +167,7 @@ Instant createdAt,
         requireThat(formatVersion == FORMAT_VERSION, "format_version must be " + FORMAT_VERSION);
         requireMatch(FINDING_ID, findingId, "finding_id");
         checkSourceMembers(source, provider, ciFailure, phase, raisedAtHead, providerRef);
+        checkFindingType(source, findingType);
         requireThat((source == FindingSourceKind.SECURITY_AUDIT) == (security != null),
                 "security is required iff source is security_audit");
         requireThat(source == FindingSourceKind.SECURITY_AUDIT || submittedSeverity == null,
@@ -210,6 +214,18 @@ Instant createdAt,
                 "provider_ref.issue_key is set only for source analysis");
     }
 
+    private static void checkFindingType(FindingSourceKind source, @Nullable FindingType findingType) {
+        if (source == FindingSourceKind.MUTATION) {
+            requireThat(findingType == FindingType.SURVIVING_MUTANT || findingType == FindingType.NOT_MUTATED,
+                    "finding_type must be surviving_mutant or not_mutated for source mutation");
+        } else if (findingType == FindingType.SECURITY_GUARD_REMOVED) {
+            requireThat(source == FindingSourceKind.SELF_REVIEW || source == FindingSourceKind.SECURITY_AUDIT,
+                    "finding_type security_guard_removed is limited to self_review or security_audit");
+        } else {
+            requireThat(findingType == null, "finding_type is null for a source other than mutation");
+        }
+    }
+
     private static void requireMatchIfSet(Pattern pattern, @Nullable String value, String member) {
         if (value != null) {
             requireMatch(pattern, value, member);
@@ -220,6 +236,9 @@ Instant createdAt,
         requireThat(pattern.matcher(value).matches(), member + " must match " + pattern.pattern());
     }
 
+    // javabugs:S6416 does not apply: the dataflow read the reproduced-test tie refusal as always throwing, but both
+    // arms (`test_reproduced` with a test identity and `reasoned` without one) are reachable and tested.
+    @SuppressWarnings("javabugs:S6416")
     private static void requireThat(boolean rule, String message) {
         if (!rule) {
             throw new IllegalArgumentException(message);
@@ -361,21 +380,29 @@ Instant createdAt,
      * @param attackerPosition   the position of the attacker relative to the system
      * @param privilegesRequired the privileges the attacker needs
      * @param evidenceLevel      the strength of the evidence the finding rests on
+     * @param reproducedTest     the failing test that reproduces the weakness; required exactly when
+     *                           {@code evidenceLevel} is {@code test_reproduced}, else {@code null}
      * @param capRule            the server-written cap-table rule that lowered the severity; {@code null} when none
      *                           applied
      */
     @Builder
     public record Security(Ingress ingress, AttackerPosition attackerPosition,
-    PrivilegesRequired privilegesRequired, EvidenceLevel evidenceLevel, @Nullable String capRule) {
+    PrivilegesRequired privilegesRequired, EvidenceLevel evidenceLevel, @Nullable String reproducedTest,
+    @Nullable String capRule) {
 
         /**
-         * @throws NullPointerException if a required component is {@code null}
+         * @throws NullPointerException     if a required component is {@code null}
+         * @throws IllegalArgumentException if {@code reproducedTest} is blank or not tied to {@code test_reproduced}
          */
         public Security {
             Objects.requireNonNull(ingress, "security.ingress");
             Objects.requireNonNull(attackerPosition, "security.attacker_position");
             Objects.requireNonNull(privilegesRequired, "security.privileges_required");
             Objects.requireNonNull(evidenceLevel, "security.evidence_level");
+            requireThat((evidenceLevel == EvidenceLevel.TEST_REPRODUCED) == (reproducedTest != null),
+                    "reproduced_test is required iff evidence_level is test_reproduced");
+            requireThat(reproducedTest == null || !reproducedTest.isBlank(),
+                    "reproduced_test must not be blank");
         }
 
         /**

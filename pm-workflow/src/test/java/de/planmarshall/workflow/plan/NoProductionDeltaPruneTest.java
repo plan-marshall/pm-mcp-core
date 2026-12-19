@@ -24,6 +24,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;
@@ -154,6 +156,22 @@ class NoProductionDeltaPruneTest {
                         "an unknown suffix does not hold the rule"),
                 () -> assertEquals(List.of(), noProductionDelta(instance),
                         "an unknown suffix prunes no mutation step"),
+                () -> assertTrue(instance.header().steps().phase6().contains(MUTATION),
+                        "the mutation step stays among the Phase 6 steps"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"pom.xml", "package.json", "pyproject.toml", "Dockerfile", "Containerfile"})
+    @DisplayName("a realized footprint with one build file keeps the mutation step")
+    void keepsWithBuildFile(String buildFile) {
+        var facts = unpostured().realizedFootprint(List.of(buildFile)).build();
+        var instance = realizedWithMutation(facts, startWithMutation(unpostured().build()));
+
+        assertAll(
+                () -> assertFalse(noProductionDeltaRule().when().holds(facts),
+                        "a build file is production source and does not hold the rule"),
+                () -> assertEquals(List.of(), noProductionDelta(instance),
+                        "a build file prunes no mutation step"),
                 () -> assertTrue(instance.header().steps().phase6().contains(MUTATION),
                         "the mutation step stays among the Phase 6 steps"));
     }

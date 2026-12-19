@@ -436,7 +436,7 @@ Its shape is closed: `format_version` 1, a non-empty `revision` and the list `ru
 A registered fact is a name of one of the sets `CompositionRules` checks a `when` against: the plan facts `PlanFacts.PLAN_FACT_NAMES`, the axis facts `PlanFacts.AXIS_FACT_NAMES` (the bound variant of each axis and the declarations of the compiled schemas of its variants, derived from those schemas), and the configuration keys `CompositionRules.CONFIGURATION_FACTS` and those starting with `CompositionRules.PROVIDER_FACT_PREFIX`.
 A rule over any other name, the former `merge.auto_merge` and `recipe_id` among them, is refused as `MALFORMED`.
 
-The shipped rules, revision `6`, in file order:
+The shipped rules, revision `7`, in file order:
 
 [cols="2,3,3"]
 |===
@@ -451,7 +451,7 @@ The shipped rules, revision `6`, in file order:
 |`posture-default-off` |`posture` in `minimal`, `standard`, `full` |prune `default:adr-propose`, `default:plan-retrospective` (`posture`)
 |`analysis-provider-unconfigured` |`integrations.sonar` unset |prune `default:analysis-roundtrip` (`provider_unconfigured`)
 |`no-code-delta` |`realized_footprint` disjoint from the code and build globs |prune `default:finalize-step-simplify`, `default:adr-propose` (`no_code_delta`)
-|`no-production-delta` |`realized_footprint` fully matched by the known non-production globs: test trees and listed test suffixes, build files, document and configuration files |prune `default:mutation` (`no_production_delta`)
+|`no-production-delta` |`realized_footprint` fully matched by the known non-production globs: test trees, listed test-suffix conventions, document and configuration files |prune `default:mutation` (`no_production_delta`); a build file, a production test-named path and a path with a line terminator keep the step only when no exception glob matches them
 |`post-run-returned`, `post-run-handed-back`, `post-run-empty-harvest` |`post_run` = the form |prune `order<900` (the form's reason)
 |===
 
@@ -459,12 +459,17 @@ The targets of the provider and code-delta rules are derived from the step catal
 `no-production-delta` read the realized footprint, which only the event `realized` reads and the later carrying events
 carry (<<_the_realized_footprint>>, link:../adr/workflow-plan/029-the-composition-reads-the-realized-change.adoc[ADR 029],
 which amends link:../adr/workflow-plan/008-rule-family-targets-derived.adoc[ADR 008] in its `no-code-delta` and
-`report-change-type` families). A realized path is known non-production when it lies under a test tree, carries one of
-the listed test suffixes, is one of the build files (`pom.xml`, `package.json`, `pyproject.toml`, `Dockerfile`,
-`Containerfile`), is a document (`.adoc`, `.md`, `.txt`, `.rst`) or is a configuration or data file (`.yml`, `.yaml`,
-`.json`, `.toml`, `.xml`, `.properties`); every other path — a production source of a supported
-language, a Gradle or Kotlin build script (`.gradle`, `.kts`) and an unknown suffix — keeps the mutation step
-(link:../adr/workflow-plan/034-production-source-is-what-the-mutation-prune-reads.adoc[ADR 034]).
+`report-change-type` families). A realized path is known non-production when it lies under a test tree (`src/test/**`,
+`**/src/test/**`, `__tests__/**`, `**/__tests__/**`), carries one of the listed test-suffix conventions (`.test.js`,
+`.test.mjs`, `.test.ts`, `.spec.js`, `.spec.ts`, `test_*.py`, `*_test.py`), is a document (`.adoc`, `.md`, `.txt`,
+`.rst`) or is a configuration or data file (`.yml`, `.yaml`, `.properties`); every other
+path — a production source of a supported language, a build file (`pom.xml`, `package.json`, `pyproject.toml`,
+`Dockerfile`, `Containerfile`), a JSON, TOML or XML file (the broad globs were removed with the build-file entries), a
+Gradle or Kotlin build script (`.gradle`, `.kts`) and an unknown suffix — keeps the
+mutation step (link:../adr/workflow-plan/034-production-source-is-what-the-mutation-prune-reads.adoc[ADR 034]). The
+Java test-suffix and `test`/`tests` segment globs are not in the list: a production path may carry a `test` package or
+a `*Test`/`*IT` file name, and Java test files are recognised below `src/test` trees. `**` is compiled with
+`Pattern.DOTALL`, so a path with a line terminator matches it and blocks the prune.
 No rule reads a change type: the rule `report-change-type` and the prune reasons `footprint_disjoint` and `change_type_exempt` are gone, and neither the facts nor the header's inputs carry `change_type`.
 The `plan_default` prunes of the axis variants and the `other_lane` prunes are not rules of the file: the composer derives them from the bound variants and the lane (<<_the_plan_behaviour_axes>>, <<_lane_pruning>>).
 
@@ -583,7 +588,7 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/12-
 
 * `PlanInstanceHeaderTest`: canonical JSON (sorted members, byte-identical re-serialisation and digest), round trip, reading refusals, wire names and value semantics; the enumerations derived from the types at run time and compared with the lists of the specification.
 * `HeaderSchemaCheckTest`: a valid header, one violation per constraint, the element `call` and the event `override`, the removed reasons refused, malformed text.
-* `CompositionRulesTest`: the shipped file (one rule per family, the `merge-by-operator` rule, revision `6`, no rule over `merge.auto_merge` or `recipe_id`, floor immunity), the rule shape and each refusal, a rule over an unregistered fact, a binding of every budget parameter `CompiledInvariants.remediationBudgetParameters()` names included.
+* `CompositionRulesTest`: the shipped file (one rule per family, the `merge-by-operator` rule, revision `7`, no rule over `merge.auto_merge` or `recipe_id`, floor immunity), the rule shape and each refusal, a rule over an unregistered fact, a binding of every budget parameter `CompiledInvariants.remediationBudgetParameters()` names included.
 * `CompositionRuleEvaluatorTest`: lanes, configuration, posture, the families with a matched negative control each, the axis facts and the declarations of a bound variant, `self_merge` `false` against `true`, the post-run forms, evaluation order and the plan facts.
 * `DiffSummaryTest`: added and removed prunes, a changed ceiling, a waived and an unwaived gate, an identical pair giving five empty arrays, and the JSON.
 * `InstancePrunerTest`: the pruner arms the composer tests leave open, calling `InstancePruner.prune` directly with explicit `RuleEffects`: the adopt rule's `default:create-pr` prune reaching the pruner and leaving the step out of the kept list while its siblings stay, a `link` selector leaving the link out of the kept question state and listed once, and the empty lane together with the `land` and `adopt` lanes pruning no state.

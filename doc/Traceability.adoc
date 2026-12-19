@@ -1160,7 +1160,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/SanityTeamFilesTest.jav
 Documentation: link:../pm-workflow/doc/developer/workflow-sanity.adoc[Sanity Check Developer Guide],
 link:../pm-workflow/doc/developer/workflow-finalize.adoc[Finalize Pipeline Developer Guide],
 link:../pm-core/doc/developer/core-store.adoc#_the_sanity_team_files[Scope Stores Developer Guide § The Sanity Team Files],
-link:../pm-workflow/doc/adr/workflow-finalize/006-a-sanity-step-reads-only-values.adoc[ADR workflow-finalize/006],
+link:../pm-workflow/doc/adr/workflow-finalize/013-a-sanity-step-reads-only-values.adoc[ADR workflow-finalize/013],
 link:../pm-core/doc/adr/core-store/125-the-sanity-team-files.adoc[ADR core-store/125]
 
 Implementation (PLAN-CL-54's share of PM-WF-13: the deterministic verdict-currency algorithm over a build-neutrality
@@ -2377,12 +2377,15 @@ to the shipped default with no landing call stays unpinned until the merge has a
 variant the composition bound from a recorded signal; the tripwire of PLAN-V2-288 fails when a production caller appears
 in this module (`PlanInstanceComposer`, ADR workflow-plan/021 as amended 2026-12-10); the realized footprint the event `realized` reads and the later carrying
 events carry, absent where it could not be read and masked at `start`, `outline`, `plan` and `replan`, with the request
-refusing a carrying event that supplies none or another one; the rule `no-production-delta` of revision 6, which prunes `default:mutation` with reason `no_production_delta` for a
-realized footprint made only of known non-production paths (paths under test trees and with the listed test suffixes,
-the build files `pom.xml`, `package.json`, `pyproject.toml`, `Dockerfile` and `Containerfile`, document files and
-YAML/JSON/TOML/XML/properties configuration files), while a supported source file, a Gradle or Kotlin build script or
+refusing a carrying event that supplies none or another one; the rule `no-production-delta` of revision 7, which prunes `default:mutation` with reason `no_production_delta` for a
+realized footprint made only of known non-production paths (paths under `src/test`-style test trees and `__tests__`,
+with the listed JS/TS/Python test-suffix conventions, document files and YAML/properties configuration files), while a
+supported source file, a build file (`pom.xml`, `package.json`, `pyproject.toml`, `Dockerfile`, `Containerfile`), a
+JSON/TOML/XML file, a Gradle or Kotlin build script, a production test-named path or
 an unknown suffix keeps the
-step, expressed by the `**` glob and the `except` list of `CompositionRule.Disjoint` (ADR workflow-plan/034);
+step, expressed by the `**` glob (compiled with `Pattern.DOTALL`, so a non-exempt path with a line terminator matches
+and blocks the prune) and the `except` list of `CompositionRule.Disjoint` (ADR workflow-plan/034; build files and
+line-terminator paths keep the step only when no exception matches them);
 the reading and writing of the plan's own values,
 `overrides.json`, under the
 plan's transaction and revision rule. Not implemented yet: the writing of the project's and the machine's other axis-level documents and the operator's acts that set them, the `phase-6-finalize` and landing-variant units of the assembly (the composition is delivered as an algorithm, proved over the fixtures), and the qualification of an override): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanFacts.java[PlanFacts],

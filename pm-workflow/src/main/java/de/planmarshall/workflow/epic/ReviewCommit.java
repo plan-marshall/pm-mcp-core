@@ -41,7 +41,7 @@ import de.planmarshall.core.store.ReviewDraft.DraftedRow;
 import de.planmarshall.core.store.ReviewDraft.Item;
 import de.planmarshall.core.store.ReviewDraftStore;
 import de.planmarshall.core.store.StoreRefusal;
-import de.planmarshall.core.text.HiddenCharacters;
+import de.planmarshall.core.text.LedgerTextCheck;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -67,7 +67,6 @@ public final class ReviewCommit {
     private static final String DUPLICATE_PLAN_ID = "duplicate_plan_id";
     private static final String SPEC_SECTION_IN_USE = "spec_section_in_use";
     private static final String UNREADABLE_QUEUE_ROW = "unreadable_queue_row";
-    private static final String HIDDEN_CHARACTERS = "hidden_characters";
 
     /** The writes of the commit, in their crash-resumable order. */
     public enum Step {
@@ -499,8 +498,9 @@ public final class ReviewCommit {
             case MOVE_TO_WATCHES -> registers.moveToWatches(item.itemId(), disposition.trigger(), now, auditSink);
             case PROMOTE -> registers.promote(item.itemId(), desired.promotedTo(), now, auditSink);
         };
-        if (result instanceof EpicRegisters.Refused(var code, var reason)) {
-            throw new IllegalStateException("The disposition is refused: " + code + "/" + reason);
+        if (result instanceof EpicRegisters.Refused(var code, var reason, var characterClass)) {
+            throw new IllegalStateException("The disposition is refused: " + code + "/" + reason
+                    + (characterClass == null ? "" : "/" + characterClass));
         }
         after(Step.REGISTER_RECORD);
     }
@@ -623,8 +623,8 @@ public final class ReviewCommit {
     }
 
     private static void checkHidden(String field, @Nullable String value) {
-        if (value != null && HiddenCharacters.isHidden(value)) {
-            throw new IllegalArgumentException(HIDDEN_CHARACTERS + " in " + field);
+        if (value != null) {
+            LedgerTextCheck.requireClean(field, value);
         }
     }
 

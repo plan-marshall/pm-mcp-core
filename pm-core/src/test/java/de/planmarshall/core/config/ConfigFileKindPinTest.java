@@ -62,6 +62,11 @@ import org.junit.jupiter.api.io.TempDir;
  * <li>{@code de/planmarshall/core/store/change-ledger-record.schema.json}: adds {@code baseline_debt_only} to the closed
  * proof-source enumeration in place under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc} and PLAN-AR-19.</li>
+ * <li>{@code de/planmarshall/core/findings/finding-record.schema.json}: ties {@code finding_type} to {@code source} and
+ * adds {@code security.reproduced_test}, in place under {@code format_version: 1} per standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-findings/009-the-finding-type-member-and-the-in-place-version-1-rollback.adoc} and
+ * {@code pm-core/doc/adr/core-findings/010-the-reproduced-test-binding-and-the-held-seam-rules.adoc}, for
+ * PLAN-CL-96 deliverables 2 and 6(a).</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -99,7 +104,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/domain/domain-descriptor-v1.schema.json",
                 p("c7471ea9894b02c86be7fd3db5df003d307f666673e16c492b30e88f6a36fc65"));
         pins.put("de/planmarshall/core/findings/finding-record.schema.json",
-                p("edf3891dac33d8fa345260f6e940f1d2f3c7bb0ca272425466cd773ff4f532fb"));
+                a("pm-core/doc/adr/core-findings/010-the-reproduced-test-binding-and-the-held-seam-rules.adoc",
+                        "f33975b626eee209ce4729d6f36d740f9a3c5d740c964d3b979dbf7be4b6e2aa"));
         pins.put("de/planmarshall/core/findings/review-bot-registry.schema.json",
                 n("the registry is a shipped reference list, a type plus codec without format_version",
                         "e0b1262ad4aa3e37a2b0516816dff9b8d849a07dd71c51f68891ef991707cc66"));

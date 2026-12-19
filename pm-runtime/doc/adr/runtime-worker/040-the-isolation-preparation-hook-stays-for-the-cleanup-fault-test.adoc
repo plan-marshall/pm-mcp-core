@@ -1,0 +1,59 @@
+= ADR runtime-worker 040: The Isolation Preparation Hook Stays for the Cleanup-Fault Test
+
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+`IsolationStage.prepare` places the decoy below the operator's home and then writes the launch settings, the project
+instruction file and the canary directory. A fault of that body must close the decoy placement before it is rethrown or
+the decoy stays in the operator's home. PLAN-CL-52 added a package-private `prepare` overload with a `Runnable
+afterLaunches` hook, run after the launches and before the resource is returned, so a test can inject a fault there; the
+production four-argument `prepare` delegates to it with a no-op. PLAN-CL-96 deliverable 4(e) asks that the hook be
+replaced by a constructor or fixture seam the test owns, or that this ADR records why it stays, and that the catch
+cover `Error` or a `finally` release the decoys on every path.
+
+== Decision
+
+* The package-private `Runnable afterLaunches` overload stays. `IsolationStage` is a Lombok `@UtilityClass` of static
+  methods with no instance constructor to inject a fixture into; `ProbeWorkspace` and `DecoyServers` are final classes
+  and `prepare` is its package-private entry, so a test-owned fixture would need a new production seam on one of those
+  types or would make the stage an instance. The overload is reachable only from the package (tests), the production
+  four-argument `prepare` passes a no-op, and it is the one deterministic way to fail after the placement is open but
+  before the resource is returned.
+* The catch covers `IOException | RuntimeException | Error` (with the suppression reason of ADR 035 class (c)):
+  `placement.close()` runs before the fault is rethrown, so a `Error` of the body (for example `StackOverflowError`)
+  releases the decoy on every path. `IsolationStageTest.Placement.closedWhenPreparationBodyThrowsError` throws an
+  `Error` through the hook and asserts the decoy is removed; the runtime-fault test stays.
+
+== Alternatives Considered
+
+* *A constructor or fixture seam on `ProbeWorkspace` or `DecoyServers`.* Rejected: both are final value-like classes
+  of the probe verification; adding a test-only seam there moves the test hook into a wider production type instead of
+  removing it.
+* *Fail through the file system (a read-only workspace or a pre-existing file where a directory is created).* Rejected:
+  a file-system failure is an `IOException` or a runtime exception of the provider, never a deterministic `Error`, and
+  the plan asks for a test with an `Error` in the body.
+* *Keep the catch at `IOException | RuntimeException` and rely on `finally`.* Rejected: the catch with `Error` plus
+  the existing close before rethrow is the smaller change and covers the tested error path; the placement is closed
+  once by the catch and the resource's close owns later cleanup.
+
+== Consequences
+
+* The hook is documented here as the one accepted test-only overload in `IsolationStage`; no other test-only overload
+  is added there.
+* A fault of any kind after the decoy placement closes the decoy before propagating; the `Error` test fails if the
+  catch is narrowed below `Error` or the close is removed.
+
+== Source
+
+* The plan `PLAN-CL-52` (`cl-52-finalize-prune-and-step-order`), deliverable 5
+* The plan `PLAN-CL-96` (`cl-96-finalize-prune-and-mutation-completion`), deliverable 4(e)
+* ADR `doc/adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc` class (c)

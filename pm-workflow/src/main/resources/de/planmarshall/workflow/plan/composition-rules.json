@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "revision": "6",
+  "revision": "7",
   "rules": [
     {
       "id": "land-lane",
@@ -119,15 +119,10 @@
         "disjoint": {
           "globs": ["**"],
           "except": [
-            "pom.xml", "**/pom.xml", "package.json", "**/package.json",
-            "pyproject.toml", "**/pyproject.toml",
-            "Dockerfile", "**/Dockerfile", "Containerfile", "**/Containerfile",
             "**.adoc", "**.md", "**.txt", "**.rst",
-            "**.yml", "**.yaml", "**.json", "**.toml", "**.xml", "**.properties",
-            "src/test/**", "**/src/test/**", "test/**", "**/test/**",
-            "tests/**", "**/tests/**", "__tests__/**", "**/__tests__/**",
-            "*Test.java", "**/*Test.java", "*Tests.java", "**/*Tests.java",
-            "*IT.java", "**/*IT.java", "*Test.kt", "**/*Test.kt",
+            "**.yml", "**.yaml", "**.properties",
+            "src/test/**", "**/src/test/**",
+            "__tests__/**", "**/__tests__/**",
             "*.test.js", "**/*.test.js", "*.test.mjs", "**/*.test.mjs",
             "*.test.ts", "**/*.test.ts", "*.spec.js", "**/*.spec.js",
             "*.spec.ts", "**/*.spec.ts", "test_*.py", "**/test_*.py", "*_test.py", "**/*_test.py"

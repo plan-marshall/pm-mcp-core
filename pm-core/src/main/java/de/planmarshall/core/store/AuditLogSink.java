@@ -58,6 +58,7 @@ public final class AuditLogSink implements AuditSink {
      * @throws IllegalArgumentException if the category or the outcome of the event is not one of the audit log
      * @throws UncheckedIOException     if the record cannot be appended; a producer of a store mutation keeps its
      *                                  intent then
+     * @throws RuntimeException         if the lock transaction or the append fails in another runtime way
      */
     @Override
     public void append(AuditEvent event) {

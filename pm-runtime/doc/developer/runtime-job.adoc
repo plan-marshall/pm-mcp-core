@@ -616,7 +616,9 @@ pre-check read `Changed`.
 
 A difference at a worker's end writes a `security` audit record `git_metadata_changed` (the project, the point
 `worker_end` or `git_job`, the job id and the parts, never their contents), a WARN record and one call of
-`GitMetadataChangeSink`, whose default records nothing. A difference before a `git` job refuses the job with
+`GitMetadataChangeSink`, whose default records nothing. A runtime fault of the audit append — the production
+`AuditLogSink` opens a `LockManager` transaction whose contract allows any runtime exception — is logged with the change
+report's own WARN and the change sink and `raiseGitMetadataChanged` still run. A difference before a `git` job refuses the job with
 `git_metadata_changed` and records it `refused`, so every `git` job of the project is refused while the baseline differs.
 The runtime never repairs a file. The sink's wiring to the plan's hold, the native variant's call of `verify` and the
 operator's act are the assembly's and the engine's.

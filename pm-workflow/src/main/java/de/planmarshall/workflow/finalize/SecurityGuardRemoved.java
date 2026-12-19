@@ -14,7 +14,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -92,11 +91,15 @@ public final class SecurityGuardRemoved {
     public Outcome file(Candidate candidate, BlamePort blame) {
         Objects.requireNonNull(candidate, "candidate");
         Objects.requireNonNull(blame, "blame");
-        var blamed = Objects.requireNonNull(blame.blame(candidate.baseCommit(), candidate.filePath()), "blamed");
+        var blamed = Objects.requireNonNull(blame.blame(candidate.baseCommit(), candidate.blamePath()), "blamed");
         if (blamed instanceof BlameRead.Unreadable(var reason)) {
             return new Unreadable(reason);
         }
         var lines = ((BlameRead.Lines) blamed).lines();
+        var coverage = coverageProblem(candidate, lines);
+        if (coverage.isPresent()) {
+            return new Unreadable(coverage.get());
+        }
         var archiveRead = Objects.requireNonNull(archive.readArchive(), "archive");
         var earlierFixes = earlierFixes(archiveRead);
         var match = match(candidate, lines, earlierFixes);
@@ -131,23 +134,35 @@ public final class SecurityGuardRemoved {
                 .build();
     }
 
+    private static Optional<String> coverageProblem(Candidate candidate, List<BlamedLine> lines) {
+        if (lines.isEmpty()) {
+            return Optional.of("the blame returned no lines");
+        }
+        var blamedLines = new HashMap<Integer, String>();
+        for (var line : lines) {
+            blamedLines.putIfAbsent(line.line(), line.commit());
+        }
+        for (var removed : candidate.removedLines()) {
+            if (!blamedLines.containsKey(removed.line())) {
+                return Optional.of("the blame does not cover the removed line " + removed.line());
+            }
+        }
+        return Optional.empty();
+    }
+
     private static Optional<EarlierFix> match(Candidate candidate, List<BlamedLine> lines,
             List<EarlierFix> earlierFixes) {
         var commitByLine = new HashMap<Integer, String>();
         for (var line : lines) {
             commitByLine.putIfAbsent(line.line(), line.commit());
         }
+        var matches = new ArrayList<EarlierFix>();
         for (var removed : candidate.removedLines()) {
             var commit = commitByLine.get(removed.line());
-            if (commit == null) {
-                continue;
-            }
-            var match = earlierFixes.stream().filter(fix -> fix.fixCommit().equals(commit)).findFirst();
-            if (match.isPresent()) {
-                return match;
-            }
+            earlierFixes.stream().filter(fix -> fix.fixCommit().equals(commit)).forEach(matches::add);
         }
-        return Optional.empty();
+        return matches.stream().min(Comparator.comparingInt((EarlierFix fix) -> fix.finding().severity().ordinal())
+                .thenComparing(EarlierFix::planId).thenComparing(fix -> fix.finding().findingId()));
     }
 
     private static List<EarlierFix> earlierFixes(Archive archive) {
@@ -165,20 +180,22 @@ public final class SecurityGuardRemoved {
         for (var finding : plan.findings()) {
             findingsById.put(finding.findingId(), finding);
         }
+        var fixingRounds = new HashMap<String, RoundRecord>();
         for (var round : plan.roundRecords()) {
-            addRoundFixes(plan, round, findingsById, fixes);
+            for (var findingId : round.findingIds()) {
+                fixingRounds.merge(findingId, round,
+                        (first, second) -> second.round() > first.round() ? second : first);
+            }
         }
-    }
-
-    private static void addRoundFixes(Plan plan, RoundRecord round, Map<String, Finding> findingsById,
-            List<EarlierFix> fixes) {
-        if (round.fixCommit() == null) {
-            return;
-        }
-        for (var findingId : round.findingIds()) {
-            var finding = findingsById.get(findingId);
+        for (var entry : fixingRounds.entrySet()) {
+            var round = entry.getValue();
+            if (round.fixCommit() == null) {
+                continue;
+            }
+            var finding = findingsById.get(entry.getKey());
             if (isEarlierSecurityFix(finding)) {
-                fixes.add(new EarlierFix(round.fixCommit(), plan.planId(), Objects.requireNonNull(finding, "finding")));
+                fixes.add(new EarlierFix(round.fixCommit(), plan.planId(),
+                        Objects.requireNonNull(finding, "finding")));
             }
         }
     }
@@ -210,22 +227,25 @@ public final class SecurityGuardRemoved {
     }
 
     /**
-     * A self-review surfacer's removed-guard candidate: the file, the plan's base commit the removed lines are
-     * blamed at, the head the finding is raised at, and the removed lines.
+     * A self-review surfacer's removed-guard candidate: the file at the head, the base path (a rename's earlier path;
+     * {@code null} when unchanged), the plan's base commit the removed lines are blamed at, the head the finding is
+     * raised at, and the removed lines.
      *
-     * @param filePath     the file the removed guard lies in; non-blank
+     * @param filePath     the file the removed guard lies in at the head, where the finding is filed; non-blank
+     * @param baseFilePath the file's path at the base commit; {@code null} when it is the same as {@code filePath}
      * @param baseCommit   the plan's base commit, the revision the blame is taken at; 40 lower-case hexadecimal digits
      * @param headCommit   the head the finding is raised at; 40 lower-case hexadecimal digits
      * @param removedLines the removed lines, at their line numbers at the base commit; non-empty
      * @since 0.1
      */
     @Builder
-    public record Candidate(String filePath, String baseCommit, String headCommit, List<RemovedLine> removedLines) {
+    public record Candidate(String filePath, @Nullable String baseFilePath, String baseCommit, String headCommit,
+    List<RemovedLine> removedLines) {
 
         /**
-         * @throws NullPointerException     if a component or a removed line is {@code null}
-         * @throws IllegalArgumentException if the file is blank, a commit is not a 40-digit SHA, or no removed line
-         *                                  is listed
+         * @throws NullPointerException     if a required component or a removed line is {@code null}
+         * @throws IllegalArgumentException if the file or base path is blank, a commit is not a 40-digit SHA, or no
+         *                                  removed line is listed
          */
         public Candidate {
             Objects.requireNonNull(filePath, "filePath");
@@ -234,6 +254,9 @@ public final class SecurityGuardRemoved {
             removedLines = List.copyOf(Objects.requireNonNull(removedLines, "removedLines"));
             if (filePath.isBlank()) {
                 throw new IllegalArgumentException("filePath must not be blank");
+            }
+            if (baseFilePath != null && baseFilePath.isBlank()) {
+                throw new IllegalArgumentException("baseFilePath must not be blank");
             }
             if (!COMMIT_SHA.matcher(baseCommit).matches()) {
                 throw new IllegalArgumentException("baseCommit must be a 40-digit lower-case SHA");
@@ -244,6 +267,13 @@ public final class SecurityGuardRemoved {
             if (removedLines.isEmpty()) {
                 throw new IllegalArgumentException("removedLines must not be empty");
             }
+        }
+
+        /**
+         * @return the path blamed at the base commit: {@code baseFilePath} when set, else {@code filePath}
+         */
+        public String blamePath() {
+            return baseFilePath == null ? filePath : baseFilePath;
         }
     }
 
