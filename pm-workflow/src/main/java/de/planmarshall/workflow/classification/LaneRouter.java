@@ -33,10 +33,11 @@ import org.jspecify.annotations.Nullable;
  * it is never written directly.
  * <p>
  * The request text is the original input of {@code request.md} (its title line excluded) together with the stored
- * text of every source: a description, an issue's title and body, a lesson, an epic row's staged section, and the text
- * files of a documents source. No section is selected, so a heading inside an ingested document never shortens the read
- * text. The scan is bounded: a line longer than {@value #MAX_LINE_LENGTH} characters is skipped, and the scan stops
- * after {@value #MAX_SCAN_CHARS} characters.
+ * text of every source, handed in that form by the caller: a description, an issue's title and body, a lesson, an epic
+ * row's staged section, and the text files of a documents source. The router scans exactly the pieces it receives. No
+ * section is selected, so a heading inside an ingested document never shortens the read text. The scan is bounded: a
+ * line longer than {@value #MAX_LINE_LENGTH} characters is skipped, and the scan stops after {@value #MAX_SCAN_CHARS}
+ * characters.
  * <p>
  * The signals are the specification's three: {@code S1} source (no source is pre-specified, a lesson, an epic row or
  * a recipe's plan counting as pre-specified, and the request is not concrete), {@code S4} compatibility (the effective
@@ -151,6 +152,12 @@ public final class LaneRouter {
      * @param texts         the request text pieces: the original input of {@code request.md} without its title line,
      *                      and the stored text of every source
      * @param compatibility the effective compatibility
+     * @param sources       the kinds of the plan's sources; empty for a recipe's plan without sources
+     * @param recipeKey     the recipe key of a recipe's plan, which counts as a pre-specified source; {@code null}
+     *                      for every other plan
+     * @param texts         the request text pieces the caller supplies in the specification's form: the original
+     *                      input of {@code request.md} with its title line already excluded, and the stored text of
+     *                      every source; the router scans exactly the pieces it receives
      * @param minimumLane   the team's minimum lane
      * @since 0.1
      */
@@ -159,8 +166,8 @@ public final class LaneRouter {
     Compatibility compatibility, Lane minimumLane) {
 
         /**
-         * @throws NullPointerException     if a required component, a source kind or a text is {@code null}
-         * @throws IllegalArgumentException if a recipe key is blank, or sources or texts are absent
+         * @throws NullPointerException if a required component, a source kind or a text is {@code null}
+         * @throws IllegalArgumentException if a recipe key is blank
          */
         public Input {
             sources = List.copyOf(Objects.requireNonNull(sources, "sources"));

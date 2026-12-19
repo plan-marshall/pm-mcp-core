@@ -68,7 +68,7 @@ Deep-lane plans only (including a plan ratcheted from `light`).
 |`phase-2-refine`
 |`call`
 |`refine.analyze` (at most once); `refine.builder-check` (`ask`, while the relaunch is unused).
-|As xref:01-conventions-generic-conditions.adoc#state-phase.awaiting_answers[`<phase>.awaiting_answers`]; at most 4 questions in one batch. An answer the operator gave here (channel `web` or `cli`, not the quorum) makes the server record the evidence class `operator_answered` for the plan's later refine passes.
+|As xref:01-conventions-generic-conditions.adoc#state-phase.awaiting_answers[`<phase>.awaiting_answers`]; at most 4 questions in one batch. An answer the operator gave here (channel `web` or `cli`, not the quorum) makes the server derive the evidence class `operator_answered` on read for the plan's later refine passes.
 |`refine.analyze` (writes `## Clarifications` and records `all_recommended`, increments `refine_relaunch_count`; the second task carries the answers).
 |link:../phase-workflows/01-planning-phases-1-2.adoc#_single_batch_clarification_relaunch_ceiling[Phase Workflows Specification, Single-Batch Clarification]
 

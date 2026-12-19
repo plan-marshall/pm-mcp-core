@@ -525,8 +525,7 @@ breached store, and a status that carries a condition already.
 == Budgets
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-7[PM-WF-7]_
 
-`LoopBackBudget` keeps three counts of a plan's status, each only ever raised, beside the outline review revisions of a
-light plan:
+`LoopBackBudget` keeps the plan's counts, each only ever raised:
 
 * `loop_back_iteration`, raised by every loop-back begun (an outline loop-back and a policy's `fix`); it bounds
   nothing;

@@ -53,8 +53,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 /**
  * The closed lists of the status codec keep parity with the schema of the workflow state store (PM-ARCH-6, PM-WF-7):
  * the members {@link WorkflowStatusCodec#MEMBERS} the codec reads and writes are the schema's members in schema
- * order — the last member a later plan added, {@code outline_review_revisions}, is typed here, so no listed member is
- * owed — the
+ * order — the last member a later plan added, {@code outline_review_revisions}, is typed here, so no member is
+ * excluded — the
  * {@link RetryRule}s are the property names the schema admits for {@code retry_counters}, the
  * {@link WorkflowStatus#PHASES} are the values of the schema's {@code phase} enum, and the scope types of
  * {@link JournalScopeType} the status can carry are the values of its {@code scope_type} enum, and the members, the
@@ -92,7 +92,7 @@ class WorkflowStatusSchemaParityTest {
     private static final List<String> OWED_MEMBERS = List.of();
 
     @Test
-    @DisplayName("the members of the codec are the members of the schema in schema order, minus the only owed members")
+    @DisplayName("the members of the codec are the members of the schema in schema order")
     void membersEqualSchema() {
         var schemaMembers = properties.keySet().stream().map(String::valueOf).toList();
         var expected = schemaMembers.stream()
@@ -103,8 +103,7 @@ class WorkflowStatusSchemaParityTest {
         assertAll(
                 () -> assertFalse(expected.isEmpty(), "the schema declares members"),
                 () -> assertEquals(WorkflowStatusCodec.MEMBERS, expected, "the codec members should equal the schema"),
-                () -> assertTrue(OWED_MEMBERS.containsAll(missing),
-                        "only the owed members may be missing"));
+                () -> assertTrue(OWED_MEMBERS.containsAll(missing), "no schema member may be missing"));
     }
 
     @Test

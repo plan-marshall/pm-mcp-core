@@ -149,7 +149,10 @@ class OutlineReviewRevisionsTest {
                             "a negative budget should be refused"),
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> LoopBackBudget.outlineReviewRevision(epic),
-                            "a non-plan status should be refused"));
+                            "a non-plan status should be refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new Charge.Exhausted(0, 0, "unknown"),
+                            "an unknown exhaustion outcome should be refused"));
         }
     }
 }

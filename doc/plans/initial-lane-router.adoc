@@ -32,6 +32,4 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 == Done When
 
-* The light gate at its cap and at its band, a language-neutral neighbour, `neighbours_indeterminate`, and the ratchet to `deep` on a failed gate.
-* An ambiguous detection over-providing the union of the tied top candidates and asking no question.
 * Tests: the light gate at its cap and at its band, a language-neutral neighbour, `neighbours_indeterminate`, and the ratchet to `deep` on a failed gate; an ambiguous detection over-providing the union of the tied top candidates and asking no question.

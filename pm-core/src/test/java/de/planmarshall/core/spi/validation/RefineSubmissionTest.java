@@ -18,8 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -28,10 +26,10 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.spi.validation.RefineSubmission.Accepted;
 import de.planmarshall.core.spi.validation.RefineSubmission.ClarificationRound;
 import de.planmarshall.core.spi.validation.RefineSubmission.Continue;
@@ -52,7 +50,13 @@ import de.planmarshall.core.store.IntentAcceptance.EvidenceClass;
 @DisplayName("The refine submission and its clarification routing")
 class RefineSubmissionTest {
 
-    private static final String PLAN_ID = "plan-refine";
+    // static: generated plan id in the plan-id grammar; only compared as a record key.
+    private static final String PLAN_ID = Generators.letterStrings(3, 20).next().toLowerCase(Locale.ROOT);
+    // static: generated plan id of another plan; only compared as a foreign record key.
+    private static final String OTHER_PLAN_ID = Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT)
+            + "-other";
+    // Contract path: the status schema the store reads; checks it declares no evidence_class member.
+    private static final String STATUS_SCHEMA = "de/planmarshall/core/store/status.schema.json";
 
     private static DecisionPart part() {
         return DecisionPart.builder()
@@ -201,7 +205,8 @@ class RefineSubmissionTest {
         @Test
         @DisplayName("A submission naming an evidence class is refused")
         void submissionNamingEvidenceClassIsRefused() {
-            var submission = new RefineSubmission(scores(100), List.of(), "operator_answered");
+            var submission = new RefineSubmission(scores(100), List.of(),
+                    EvidenceClass.OPERATOR_ANSWERED.wireName());
 
             var refused = assertInstanceOf(Refused.class, RefineSubmission.route(submission, 0),
                     "a submitted evidence class should be refused");
@@ -293,7 +298,8 @@ class RefineSubmissionTest {
                             "an unanswered round should derive self-assessment"),
                     () -> assertEquals(100, submission.scores().confidence(),
                             "the submission's scores are still all 100"),
-                    () -> assertEquals(Map.of(IntentAcceptance.EVIDENCE_CLASS_FACT, "self_assessment"),
+                    () -> assertEquals(Map.of(IntentAcceptance.EVIDENCE_CLASS_FACT,
+                                    EvidenceClass.SELF_ASSESSMENT.wireName()),
                             IntentAcceptance.evidenceClassFact(PLAN_ID, List.of()),
                             "the facts should show the derived class"));
         }
@@ -318,28 +324,29 @@ class RefineSubmissionTest {
         @Test
         @DisplayName("An answer of another plan never counts for this plan")
         void answerOfAnotherPlanNeverCounts() {
-            var answers = List.of(new AnsweredPart("other-plan", AnswerChannel.WEB));
+            var answers = List.of(new AnsweredPart(OTHER_PLAN_ID, AnswerChannel.WEB));
 
             assertEquals(EvidenceClass.SELF_ASSESSMENT, IntentAcceptance.evidenceClass(PLAN_ID, answers),
                     "another plan's answer should not derive operator-answered");
         }
 
         @Test
-        @DisplayName("The class read twice over the same records is the same and no store is written")
-        void classReadTwiceIsStableAndWritesNothing(@TempDir Path tempDir) throws Exception {
+        @DisplayName("The class read twice over the same records is the same and the status schema stores no class")
+        void classReadTwiceIsStableAndNotStored() {
             var answers = List.of(new AnsweredPart(PLAN_ID, AnswerChannel.WEB), new AnsweredPart(PLAN_ID,
                     AnswerChannel.QUORUM));
+            var schema = SchemaResource.load(STATUS_SCHEMA);
+            var properties = SchemaResource.object(schema.get("properties"));
 
             var first = IntentAcceptance.evidenceClass(PLAN_ID, answers);
             var second = IntentAcceptance.evidenceClass(PLAN_ID, answers);
 
-            try (var files = Files.list(tempDir)) {
-                assertAll(
-                        () -> assertEquals(first, second, "reading the same records should be stable"),
-                        () -> assertEquals(EvidenceClass.OPERATOR_ANSWERED, first,
-                                "the operator answer should decide the class"),
-                        () -> assertEquals(0, files.count(), "reading the class should write no store"));
-            }
+            assertAll(
+                    () -> assertEquals(first, second, "reading the same records should be stable"),
+                    () -> assertEquals(EvidenceClass.OPERATOR_ANSWERED, first,
+                            "the operator answer should decide the class"),
+                    () -> assertFalse(properties.containsKey(IntentAcceptance.EVIDENCE_CLASS_FACT),
+                            "the status schema stores no evidence_class member"));
         }
 
         @Test
@@ -355,7 +362,11 @@ class RefineSubmissionTest {
                     () -> assertThrows(NullPointerException.class,
                             () -> IntentAcceptance.evidenceClass(PLAN_ID,
                                     Arrays.asList((AnsweredPart) null)),
-                            "a derivation with a null answer is refused"));
+                            "a derivation with a null answer is refused"),
+                    () -> assertThrows(NullPointerException.class,
+                            () -> IntentAcceptance.evidenceClass(PLAN_ID,
+                                    Arrays.asList(new AnsweredPart(PLAN_ID, AnswerChannel.WEB), null)),
+                            "a null answer after a matching one is refused"));
         }
     }
 

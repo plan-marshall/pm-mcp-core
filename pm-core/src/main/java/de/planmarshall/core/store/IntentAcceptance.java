@@ -97,6 +97,8 @@ public final class IntentAcceptance {
         Objects.requireNonNull(roundAnswers, "roundAnswers");
         for (var answer : roundAnswers) {
             Objects.requireNonNull(answer, "answer");
+        }
+        for (var answer : roundAnswers) {
             if (planId.equals(answer.planId())
                     && (answer.channel() == AnswerChannel.WEB || answer.channel() == AnswerChannel.CLI)) {
                 return EvidenceClass.OPERATOR_ANSWERED;

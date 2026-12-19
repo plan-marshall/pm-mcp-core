@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -102,8 +103,11 @@ class LaneRouterTest {
             var route = LaneRouter.route(input(SourceKind.EPIC_ROW, freeText(), Compatibility.SMART_AND_ASK,
                     Lane.LIGHT)).orElseThrow();
 
-            assertEquals(LaneRouter.PRE_SPECIFIED, signal(route, SignalName.S1_SOURCE).value(),
-                    "the S1 signal should name the epic row source");
+            var s1 = signal(route, SignalName.S1_SOURCE);
+            assertAll(
+                    () -> assertFalse(s1.fired(), "the S1 signal should not fire"),
+                    () -> assertEquals(LaneRouter.PRE_SPECIFIED, s1.value(),
+                            "the S1 signal should name the epic row source"));
         }
 
         @Test
@@ -308,19 +312,29 @@ class LaneRouterTest {
                                     SignalName.S5_CONCRETENESS), route.signals().stream().map(Signal::name).toList(),
                             "the signals keep specification order"),
                     () -> assertEquals(Map.ofEntries(
-                                    Map.entry("S1", LaneRouter.NOT_PRE_SPECIFIED), Map.entry("S1_fired", false),
-                                    Map.entry("S4", "breaking"), Map.entry("S4_fired", true),
-                                    Map.entry("S5", LaneRouter.CONCRETE), Map.entry("S5_fired", false),
-                                    Map.entry("minimum_lane", "deep"), Map.entry("lane", "deep")),
+                                    Map.entry(SignalName.S1_SOURCE.wireName(), LaneRouter.NOT_PRE_SPECIFIED),
+                                    Map.entry(recordFiredKey(SignalName.S1_SOURCE), false),
+                                    Map.entry(SignalName.S4_COMPATIBILITY.wireName(),
+                                            Compatibility.BREAKING.wireName()),
+                                    Map.entry(recordFiredKey(SignalName.S4_COMPATIBILITY), true),
+                                    Map.entry(SignalName.S5_CONCRETENESS.wireName(), LaneRouter.CONCRETE),
+                                    Map.entry(recordFiredKey(SignalName.S5_CONCRETENESS), false),
+                                    Map.entry(LaneRoute.DETAIL_MINIMUM_LANE, Lane.DEEP.wireName()),
+                                    Map.entry(LaneRoute.DETAIL_LANE, Lane.DEEP.wireName())),
                             event.details(), "the record carries every signal and both lanes"),
                     () -> verify(audit));
         }
 
+        private static String recordFiredKey(SignalName name) {
+            return name.wireName() + LaneRoute.FIRED_SUFFIX;
+        }
+
         @Test
-        @DisplayName("The record requires every signal exactly once")
+        @DisplayName("The record requires every signal exactly once in specification order")
         void recordRequiresEverySignal() {
             var one = new Signal(SignalName.S1_SOURCE, LaneRouter.NOT_PRE_SPECIFIED, false);
-            var three = List.of(one, new Signal(SignalName.S4_COMPATIBILITY, "smart_and_ask", false),
+            var three = List.of(one, new Signal(SignalName.S4_COMPATIBILITY,
+                    Compatibility.SMART_AND_ASK.wireName(), false),
                     new Signal(SignalName.S5_CONCRETENESS, LaneRouter.CONCRETE, false));
 
             assertAll(
@@ -330,6 +344,13 @@ class LaneRouterTest {
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> new LaneRoute(new ArrayList<>(List.of(one, one, one)), Lane.LIGHT, Lane.LIGHT),
                             "duplicate signals are refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new LaneRoute(new ArrayList<>(List.of(three.get(1), one, three.get(2))),
+                                    Lane.LIGHT, Lane.LIGHT),
+                            "signals out of order are refused"),
+                    () -> assertThrows(NullPointerException.class,
+                            () -> new LaneRoute(Arrays.asList(one, null, three.get(2)), Lane.LIGHT, Lane.LIGHT),
+                            "a null signal is refused"),
                     () -> assertThrows(NullPointerException.class,
                             () -> new LaneRoute(three, null, Lane.LIGHT),
                             "a route without a minimum lane is refused"),
@@ -361,7 +382,20 @@ class LaneRouterTest {
                             "a blank recipe key is refused"),
                     () -> assertThrows(NullPointerException.class,
                             () -> Input.builder().sources(List.of()).texts(List.of()).minimumLane(Lane.LIGHT).build(),
-                            "an input without compatibility is refused"));
+                            "an input without compatibility is refused"),
+                    () -> assertThrows(NullPointerException.class,
+                            () -> Input.builder().sources(List.of()).texts(List.of())
+                                    .compatibility(Compatibility.SMART_AND_ASK).build(),
+                            "an input without a minimum lane is refused"),
+                    () -> assertThrows(NullPointerException.class,
+                            () -> Input.builder().sources(Arrays.asList((SourceKind) null))
+                                    .texts(List.of()).compatibility(Compatibility.SMART_AND_ASK)
+                                    .minimumLane(Lane.LIGHT).build(),
+                            "a null source kind is refused"),
+                    () -> assertThrows(NullPointerException.class,
+                            () -> Input.builder().sources(List.of()).texts(Arrays.asList((String) null))
+                                    .compatibility(Compatibility.SMART_AND_ASK).minimumLane(Lane.LIGHT).build(),
+                            "a null request text is refused"));
         }
     }
 }

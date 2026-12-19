@@ -206,8 +206,8 @@ class BuilderCheckTest {
 
         private static List<Question> operatorQuestions(int count) {
             var questions = new ArrayList<Question>();
-            for (var index = 1; index <= count; index++) {
-                questions.add(new Question(Sort.OPERATOR, "Operator question number " + index, List.of("AC-1"),
+            for (var index = 0; index < count; index++) {
+                questions.add(new Question(Sort.OPERATOR, Generators.letterStrings(10, 40).next(), List.of("AC-1"),
                         null));
             }
             return questions;

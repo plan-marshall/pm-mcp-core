@@ -164,9 +164,6 @@ public final class BuilderCheck {
     /** The highest decision identifier the schema admits. */
     private static final int MAX_DECISION_NUMBER = 9999;
 
-    /** The most operator questions the one clarification round asks in its batch. */
-    public static final int MAX_BATCH_PARTS = 4;
-
     /** Where the builder check continues once the submission was accepted (Phase Workflows § Builder Check, Routing). */
     public sealed interface Routing permits AwaitingAnswers, Continue {
 
@@ -179,8 +176,9 @@ public final class BuilderCheck {
     /**
      * The operator questions open the plan's clarification round while the refine relaunch is unused.
      *
-     * @param batch         the parts of the round's batch: the first {@value #MAX_BATCH_PARTS} operator questions, in
-     *                      the order the task submitted them
+     * @param batch         the parts of the round's batch: the first
+     *                      {@value RefineSubmission#MAX_PROMPT_PARTS} operator questions, in the order the task submitted
+     *                      them
      * @param openQuestions the operator questions beyond the batch, kept as {@code facts.builder_open_questions}
      * @since 0.1
      */
@@ -188,14 +186,15 @@ public final class BuilderCheck {
 
         /**
          * @throws NullPointerException     if a list, a question or an item is {@code null}
-         * @throws IllegalArgumentException if the batch is empty or holds more than {@value #MAX_BATCH_PARTS} parts
+         * @throws IllegalArgumentException if the batch is empty or holds more than
+         *                                  {@value RefineSubmission#MAX_PROMPT_PARTS} parts
          */
         public AwaitingAnswers {
             batch = List.copyOf(Objects.requireNonNull(batch, "batch"));
             openQuestions = List.copyOf(Objects.requireNonNull(openQuestions, "openQuestions"));
-            if (batch.isEmpty() || batch.size() > MAX_BATCH_PARTS) {
+            if (batch.isEmpty() || batch.size() > RefineSubmission.MAX_PROMPT_PARTS) {
                 throw new IllegalArgumentException("a clarification batch holds one to %d questions"
-                        .formatted(MAX_BATCH_PARTS));
+                        .formatted(RefineSubmission.MAX_PROMPT_PARTS));
             }
         }
 
@@ -235,7 +234,8 @@ public final class BuilderCheck {
 
     /**
      * Routes the accepted check's operator questions (Phase Workflows § Builder Check, Routing): while the refine
-     * relaunch is unused, the first {@value #MAX_BATCH_PARTS} operator questions open the plan's clarification round
+     * relaunch is unused, the first {@value RefineSubmission#MAX_PROMPT_PARTS} operator questions open the plan's
+     * clarification round
      * and the questions beyond them are kept as {@code facts.builder_open_questions}; once the relaunch is used every
      * operator question is kept in the facts and the check continues.
      *
@@ -254,7 +254,7 @@ public final class BuilderCheck {
         }
         var questions = accepted.operatorQuestions();
         if (refineRelaunchCount == 0 && !questions.isEmpty()) {
-            var batchSize = Math.min(MAX_BATCH_PARTS, questions.size());
+            var batchSize = Math.min(RefineSubmission.MAX_PROMPT_PARTS, questions.size());
             return new AwaitingAnswers(List.copyOf(questions.subList(0, batchSize)),
                     List.copyOf(questions.subList(batchSize, questions.size())));
         }

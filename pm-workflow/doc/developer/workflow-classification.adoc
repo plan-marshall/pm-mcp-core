@@ -110,7 +110,8 @@ signal's name, value and whether it fired; the record also holds the minimum lan
 |===
 |Name |Rule
 
-|Request text |The original input of `request.md` without its title line plus the stored text of every source. No
+|Request text |The original input of `request.md` without its title line plus the stored text of every source,
+handed in by the caller in that form (`LaneRouter.Input.texts`); the router scans exactly the pieces it receives. No
 section is selected, so a heading inside an ingested document never shortens the read text.
 
 |Scan bounds |A line longer than `2,000` characters (`LaneRouter.MAX_LINE_LENGTH`) is skipped; the scan stops after

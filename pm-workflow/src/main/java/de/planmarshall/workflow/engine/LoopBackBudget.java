@@ -104,6 +104,9 @@ public final class LoopBackBudget {
             /** @throws NullPointerException if the outcome is {@code null} */
             public Exhausted {
                 Objects.requireNonNull(outcome, "outcome");
+                if (!EXHAUSTED.equals(outcome) && !RETURNED.equals(outcome)) {
+                    throw new IllegalArgumentException("unknown exhaustion outcome '%s'".formatted(outcome));
+                }
             }
         }
     }

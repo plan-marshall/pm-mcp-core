@@ -139,12 +139,13 @@ public record LaneRoute(List<Signal> signals, Lane minimumLane, Lane lane) {
      */
     public LaneRoute {
         signals = List.copyOf(Objects.requireNonNull(signals, "signals"));
-        if (signals.stream().anyMatch(Objects::isNull)) {
-            throw new IllegalArgumentException("'signals' holds a null signal");
-        }
-        if (signals.stream().map(Signal::name).distinct().count() != SignalName.values().length
-                || signals.size() != SignalName.values().length) {
+        if (signals.size() != SignalName.values().length) {
             throw new IllegalArgumentException("'signals' holds every signal exactly once");
+        }
+        for (var index = 0; index < signals.size(); index++) {
+            if (signals.get(index).name() != SignalName.values()[index]) {
+                throw new IllegalArgumentException("'signals' keeps the specification order S1, S4, S5");
+            }
         }
         Objects.requireNonNull(minimumLane, "minimumLane");
         Objects.requireNonNull(lane, "lane");
