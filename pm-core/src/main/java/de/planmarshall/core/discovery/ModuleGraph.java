@@ -12,6 +12,7 @@ package de.planmarshall.core.discovery;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -185,28 +186,54 @@ public final class ModuleGraph {
      *         final layer with the remaining modules sorted
      */
     public List<Layer> layers() {
+        var dependents = new HashMap<String, List<String>>();
+        var remainingDependencies = dependencyCounts(moduleIds, edges, dependents);
+        var ready = new TreeSet<String>();
+        for (var moduleId : moduleIds) {
+            if (remainingDependencies.get(moduleId) == 0) {
+                ready.add(moduleId);
+            }
+        }
         var remaining = new TreeSet<>(moduleIds);
         var layers = new ArrayList<Layer>();
-        while (!remaining.isEmpty()) {
-            var ready = new ArrayList<String>();
-            for (var candidate : remaining) {
-                if (dependenciesOf(candidate).stream().noneMatch(remaining::contains)) {
-                    ready.add(candidate);
-                }
-            }
-            if (ready.isEmpty()) {
-                layers.add(new Layer(List.copyOf(remaining)));
-                break;
-            }
-            layers.add(new Layer(ready));
-            remaining.removeAll(ready);
+        while (!ready.isEmpty()) {
+            var layer = List.copyOf(ready);
+            layers.add(new Layer(layer));
+            ready.clear();
+            releaseLayer(layer, dependents, remainingDependencies, ready, remaining);
+        }
+        if (!remaining.isEmpty()) {
+            layers.add(new Layer(List.copyOf(remaining)));
         }
         return List.copyOf(layers);
     }
 
-    private List<String> dependenciesOf(String moduleId) {
-        return edges.stream().filter(edge -> edge.fromModule().equals(moduleId))
-                .map(MergedDependencyEdge::toModule).toList();
+    private static Map<String, Integer> dependencyCounts(List<String> moduleIds, List<MergedDependencyEdge> edges,
+            Map<String, List<String>> dependents) {
+        var remainingDependencies = new HashMap<String, Integer>();
+        for (var moduleId : moduleIds) {
+            remainingDependencies.put(moduleId, 0);
+        }
+        for (var edge : edges) {
+            if (remainingDependencies.containsKey(edge.fromModule())
+                    && remainingDependencies.containsKey(edge.toModule())) {
+                remainingDependencies.merge(edge.fromModule(), 1, Integer::sum);
+                dependents.computeIfAbsent(edge.toModule(), ignored -> new ArrayList<>()).add(edge.fromModule());
+            }
+        }
+        return remainingDependencies;
+    }
+
+    private static void releaseLayer(List<String> layer, Map<String, List<String>> dependents,
+            Map<String, Integer> remainingDependencies, Set<String> ready, Set<String> remaining) {
+        for (var moduleId : layer) {
+            remaining.remove(moduleId);
+            for (var dependent : dependents.getOrDefault(moduleId, List.of())) {
+                if (remainingDependencies.merge(dependent, -1, Integer::sum) == 0) {
+                    ready.add(dependent);
+                }
+            }
+        }
     }
 
     /**
@@ -257,6 +284,18 @@ public final class ModuleGraph {
         if (isEmptyOverMultipleModules()) {
             return new QueryResult.Indeterminate<>(EMPTY_GRAPH_REASON, provenance(), resolverReports);
         }
+        return new QueryResult.Answered<>(adjacentTo(moduleId), provenance());
+    }
+
+    /**
+     * @param moduleId the module id
+     * @return the adjacent modules of one known module, each once with the union of the resolver ids, ordered by
+     *         module id; empty for a module the graph does not know
+     */
+    List<Neighbour> adjacentTo(String moduleId) {
+        if (!moduleIds.contains(moduleId)) {
+            return List.of();
+        }
         Map<String, Set<String>> producers = new TreeMap<>();
         for (var edge : edges) {
             if (edge.fromModule().equals(moduleId)) {
@@ -266,9 +305,8 @@ public final class ModuleGraph {
                 producers.computeIfAbsent(edge.fromModule(), ignored -> new TreeSet<>()).addAll(edge.resolverIds());
             }
         }
-        var adjacent = producers.entrySet().stream().map(entry -> new Neighbour(entry.getKey(), List.copyOf(entry.getValue())))
-                .toList();
-        return new QueryResult.Answered<>(adjacent, provenance());
+        return producers.entrySet().stream()
+                .map(entry -> new Neighbour(entry.getKey(), List.copyOf(entry.getValue()))).toList();
     }
 
     /**

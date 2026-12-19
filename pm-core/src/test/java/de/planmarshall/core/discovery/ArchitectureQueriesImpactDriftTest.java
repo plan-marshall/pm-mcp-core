@@ -13,13 +13,19 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -324,11 +330,87 @@ class ArchitectureQueriesImpactDriftTest {
 
             var indeterminate = indeterminate(result);
             assertAll("An incomplete listing is indeterminate with its cause",
-                    () -> assertEquals(ArchitectureQueries.FILE_LISTING_INCOMPLETE_REASON, indeterminate.reason(),
+                    () -> assertTrue(indeterminate.reason().startsWith(
+                                    ArchitectureQueries.FILE_LISTING_INCOMPLETE_REASON),
                             "The answer names the incomplete-listing cause"),
+                    () -> assertTrue(indeterminate.reason().contains("tracked file listing"),
+                            "The reason carries the incomplete listing's cause"),
                     () -> assertTrue(indeterminate.provenance().stream()
-                                    .anyMatch(entry -> "file_listing".equals(entry.fact())),
-                            "The answer names the tracked listing source"));
+                                    .anyMatch(entry -> "file_listing".equals(entry.fact())
+                                            && "file_listing".equals(entry.source())),
+                            "The answer names the tracked listing fact and source"));
+        }
+
+        @Test
+        @DisplayName("answers indeterminate for the impact footprint over an incomplete listing")
+        void impactFootprintIndeterminateForIncompleteListing(@TempDir Path root) {
+            var coreId = moduleId();
+            var path = "services/" + coreId;
+            var modules = List.of(module(coreId, path, Set.of("pom.xml", "src/main/java"), "a".repeat(64)));
+            var incomplete = new FileInventorySource(Set.of(path + "/src/main/java/Core.java"), Set.of(), false);
+
+            var indeterminate = indeterminate(queries(root, modules,
+                    List.of(ResolverExecutionResult.ran("maven", List.of())), EMPTY_SNAPSHOT, () -> true, incomplete)
+                    .impactFootprint(List.of(path + "/src/main/java/Core.java")));
+
+            assertTrue(indeterminate.reason().startsWith(ArchitectureQueries.FILE_LISTING_INCOMPLETE_REASON),
+                    "The footprint over an incomplete listing is indeterminate");
+        }
+
+        @Test
+        @DisplayName("derives the verification from the tracked listing for a module without probe files")
+        void derivesVerificationFromTheTrackedListing(@TempDir Path root) {
+            var coreId = moduleId();
+            var corePath = "services/" + coreId;
+            var modules = List.of(module(coreId, corePath, Set.of(), "a".repeat(64)));
+            var source = FileInventorySource.of(Set.of(corePath + "/src/main/java/Core.java"), Set.of());
+
+            var closure = answered(queries(root, modules,
+                    List.of(ResolverExecutionResult.ran("maven", List.of())), EMPTY_SNAPSHOT, () -> true, source,
+                    verificationReading()).impact(List.of(coreId))).value();
+
+            assertTrue(closure.verification().commands().contains(command("java", coreId, "compile")),
+                    "The tracked listing supplies the verification path");
+        }
+
+        @Test
+        @DisplayName("answers the sentinel over a generated large listing within the time bound")
+        void answersLargeListingWithinTimeBound(@TempDir Path root) {
+            var moduleCount = 1_500;
+            var pathCount = 250_000;
+            var modules = new ArrayList<DiscoveredModuleFacts>(moduleCount);
+            for (var index = 0; index < moduleCount; index++) {
+                modules.add(module("m" + index, "services/m" + index, Set.of("pom.xml", "src/main/java"),
+                        "a".repeat(64)));
+            }
+            var tracked = new LinkedHashSet<String>(pathCount + 1);
+            for (var index = 0; index < pathCount; index++) {
+                tracked.add("services/m" + (index % moduleCount) + "/src/main/java/File" + index + ".java");
+            }
+            var sentinel = "services/m" + (moduleCount - 1) + "/src/test/java/ArchTest.java";
+            tracked.add(sentinel);
+            var source = FileInventorySource.of(Set.copyOf(tracked), Set.of());
+            var withoutSentinel = new LinkedHashSet<>(tracked);
+            withoutSentinel.remove(sentinel);
+            var controlSource = FileInventorySource.of(Set.copyOf(withoutSentinel), Set.of());
+            var results = List.of(ResolverExecutionResult.ran("maven",
+                    List.of(new RawEdge("m1", "m0", null))));
+            var withSentinel = queries(root, List.copyOf(modules), results, EMPTY_SNAPSHOT, () -> true, source);
+            var withoutSentinelQueries = queries(root, List.copyOf(modules), results, EMPTY_SNAPSHOT, () -> true,
+                    controlSource);
+
+            var closure = assertTimeoutPreemptively(Duration.ofSeconds(3),
+                    () -> answered(withSentinel.impact(List.of("m0"))).value(),
+                    "The impact closure must be linear in the tracked listing");
+            var control = assertTimeoutPreemptively(Duration.ofSeconds(3),
+                    () -> answered(withoutSentinelQueries.impact(List.of("m0"))).value(),
+                    "The control impact closure must be linear too");
+
+            assertAll("The large listing yields the sentinel",
+                    () -> assertTrue(closure.repositoryWideTestModules().contains("m" + (moduleCount - 1)),
+                            "The sentinel test module is in the closure"),
+                    () -> assertFalse(control.repositoryWideTestModules().contains("m" + (moduleCount - 1)),
+                            "Without the sentinel file the module is not selected"));
         }
 
         @Test
@@ -544,6 +626,96 @@ class ArchitectureQueriesImpactDriftTest {
                             "Without dependent edge its command is absent"));
         }
 
+        @Test
+        @DisplayName("refuses an impact request that names no module")
+        void refusesAnEmptyImpactRequest(@TempDir Path root) {
+            var id = moduleId();
+            var modules = List.of(module(id, "services/" + id, Set.of("pom.xml", "src/main/java"),
+                    "a".repeat(64)));
+            var source = FileInventorySource.of(Set.of("services/" + id + "/src/main/java/Core.java"), Set.of());
+
+            var result = queries(root, modules, List.of(ResolverExecutionResult.ran("maven", List.of())),
+                    EMPTY_SNAPSHOT, () -> true, source).impact(List.of());
+
+            var refused = assertInstanceOf(QueryResult.Refused.class, result,
+                    "An empty impact request is refused");
+            assertEquals("empty_impact_request", refused.code(),
+                    "The refusal names empty_impact_request");
+        }
+
+        @Test
+        @DisplayName("honours the repository-wide test override in both directions")
+        void honoursTheRepositoryWideTestOverride(@TempDir Path root) throws Exception {
+            var seedId = moduleId();
+            var forcedId = moduleId();
+            var excludedId = moduleId();
+            var conventionId = moduleId();
+            var seedPath = "services/" + seedId;
+            var forcedPath = "services/" + forcedId;
+            var excludedPath = "services/" + excludedId;
+            var conventionPath = "services/" + conventionId;
+            var modules = List.of(
+                    module(seedId, seedPath, Set.of("pom.xml", "src/main/java"), "a".repeat(64)),
+                    module(forcedId, forcedPath, Set.of("pom.xml", "src/main/java"), "a".repeat(64)),
+                    module(excludedId, excludedPath, Set.of("pom.xml", "src/test/java"), "a".repeat(64)),
+                    module(conventionId, conventionPath, Set.of("pom.xml", "src/test/java"), "a".repeat(64)));
+            writeEnrichment(root, forcedId, forcedPath, ",\n  \"repository_wide_test_module\": true");
+            writeEnrichment(root, excludedId, excludedPath, ",\n  \"repository_wide_test_module\": false");
+            var results = List.of(ResolverExecutionResult.ran("maven",
+                    List.of(new RawEdge(conventionId, seedId, null))));
+            var source = FileInventorySource.of(Set.of(
+                    seedPath + "/src/main/java/Seed.java",
+                    excludedPath + "/src/test/java/NamingTest.java",
+                    conventionPath + "/src/test/java/ArchTest.java"), Set.of());
+
+            var answer = answered(queries(root, modules, results,
+                    EMPTY_SNAPSHOT, () -> true, source).impact(List.of(seedId)));
+            var closure = answer.value();
+
+            assertAll("The enrichment override decides the repository-wide test module",
+                    () -> assertTrue(closure.repositoryWideTestModules().contains(forcedId),
+                            "The override true selects a module without a suffix test"),
+                    () -> assertFalse(closure.repositoryWideTestModules().contains(excludedId),
+                            "The override false excludes a module with a suffix test"),
+                    () -> assertTrue(closure.repositoryWideTestModules().contains(conventionId),
+                            "An absent override keeps the suffix convention"),
+                    () -> assertTrue(answer.provenance().stream()
+                                    .anyMatch(entry -> "repository_wide_override".equals(entry.fact())
+                                            && "enrichment_files".equals(entry.source())),
+                            "The impact answer names the enrichment source"));
+        }
+
+        @Test
+        @DisplayName("selects the module carrying the test, not the module holding the standard (PM-WATCH-EXT-10)")
+        void selectsTheModuleCarryingTheTest() {
+            var standardId = moduleId();
+            var checkerId = moduleId();
+            var standardPath = "services/" + standardId;
+            var checkerPath = "services/" + checkerId;
+            var modules = List.of(
+                    module(standardId, standardPath, Set.of("pom.xml", "src/main/java"), "a".repeat(64)),
+                    module(checkerId, checkerPath, Set.of("pom.xml", "src/test/java"), "a".repeat(64)));
+            var tracked = Set.of(
+                    standardPath + "/src/main/java/NamingStandard.java",
+                    checkerPath + "/src/test/java/NamingTest.java");
+
+            var repositoryWide = ImpactClosure.repositoryWideTestModules(modules, tracked);
+
+            assertAll("The module with the checking test is selected",
+                    () -> assertEquals(List.of(checkerId), repositoryWide,
+                            "The module carrying the test is the repository-wide module"),
+                    () -> assertFalse(repositoryWide.contains(standardId),
+                            "The module holding the standard is not selected"));
+        }
+
+        private static void writeEnrichment(Path root, String moduleId, String modulePath, String extra)
+                throws IOException {
+            var file = root.resolve(".marshall/project-architecture").resolve(moduleId).resolve("enriched.json");
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, "{\n  \"format_version\": 1,\n  \"module_path\": \"" + modulePath
+                    + "\",\n  \"responsibility\": \"does things\"" + extra + "\n}", StandardCharsets.UTF_8);
+        }
+
         private static VerificationPlan.Command command(String domain, String module, String verb) {
             return VerificationPlan.Command.builder()
                     .domain(domain)
@@ -615,10 +787,9 @@ class ArchitectureQueriesImpactDriftTest {
                             "The module is not certified changed on job facts"),
                     () -> assertEquals(1, report.indeterminate().size(),
                             "The module lands in the indeterminate list"),
-                    () -> assertTrue(report.indeterminate().getFirst().reason().contains("job_facts"),
-                            "The reason names the uncertified job facts"),
-                    () -> assertFalse(report.indeterminate().getFirst().reason().toLowerCase().contains("changed"),
-                            "The reason does not read as a changed digest"));
+                    () -> assertEquals("the snapshot carries job_facts beyond the descriptor digest",
+                            report.indeterminate().getFirst().reason(),
+                            "The reason states the job_facts wording"));
         }
 
         @Test
