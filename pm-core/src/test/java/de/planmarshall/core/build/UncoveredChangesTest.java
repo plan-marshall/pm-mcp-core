@@ -188,6 +188,23 @@ class UncoveredChangesTest {
     }
 
     @Test
+    @DisplayName("docs/README.md beside README.md stays ambiguous and not derived")
+    void readmeAndDocsReadmeStayAmbiguous() {
+        var records = new CoverageLineRecords(Map.of("README.md",
+                new CoverageLineRecords.FileLines(new TreeSet<>(Set.of(1)), new TreeSet<>(List.of(4)))));
+        var changed = ChangedLineSet.of(Map.of("README.md", Set.of(4), "docs/README.md", Set.of(4)));
+
+        var joined = UncoveredChanges.join(records, changed, false);
+
+        assertAll("README sibling paths",
+                () -> assertEquals(Status.NOT_DERIVED, joined.status(), "competing README paths fail closed"),
+                () -> assertEquals(NotDerivedReason.FILE_NOT_REPORTED, joined.reason(),
+                        "the reason is file_not_reported"),
+                () -> assertEquals(List.of("README.md", "docs/README.md"), joined.unresolvedFiles(),
+                        "both README paths are unresolved"));
+    }
+
+    @Test
     @DisplayName("rejects shared suffix match across two distinct changed files and merges aliased paths")
     void rejectsSharedSuffixAndMergesAliasedPaths() {
         var lcov = LcovReportParser.parse("""

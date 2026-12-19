@@ -20,6 +20,10 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.build.Category;
+import de.planmarshall.core.build.Diagnostic;
+import de.planmarshall.core.build.Severity;
+
 /**
  * The build-log parser registry holds the four compiled parsers by id and refuses an unknown id without a default.
  */
@@ -27,6 +31,42 @@ import org.junit.jupiter.api.Test;
 class BuildLogParsersTest {
 
     private static final BuildLogParsers PARSERS = BuildLogParsers.compiled();
+
+    @Test
+    @DisplayName("each parser recognises its own test-count summary diagnostic")
+    void parserRecognisesTestCountSummary() {
+        var maven = PARSERS.require("maven");
+        var gradle = PARSERS.require("gradle");
+        var npm = PARSERS.require("npm");
+        var pyproject = PARSERS.require("pyproject");
+
+        assertAll("test-count summaries",
+                () -> assertTrue(maven.isTestCountSummary(summary(
+                                "Tests run: 5, Failures: 1, Errors: 0, Skipped: 0")),
+                        "the Maven summary is recognised"),
+                () -> assertTrue(gradle.isTestCountSummary(summary("5 tests completed, 2 failed")),
+                        "the Gradle summary is recognised"),
+                () -> assertTrue(npm.isTestCountSummary(summary("Tests: 1 failed, 2 total")),
+                        "the npm summary is recognised"),
+                () -> assertTrue(pyproject.isTestCountSummary(summary("1 failed in 2.00s")),
+                        "the pytest summary is recognised"),
+                () -> assertTrue(pyproject.isTestCountSummary(summary("2 passed, 1 warning in 0.12s")),
+                        "a combined pytest summary is recognised"),
+                () -> assertTrue(pyproject.isTestCountSummary(summary("1 failed in 120.00s (0:02:00)")),
+                        "a parenthesized pytest duration is recognised"),
+                () -> assertTrue(pyproject.isTestCountSummary(summary("no tests ran in 0.01s")),
+                        "a no-tests pytest summary is recognised"),
+                () -> assertFalse(pyproject.isTestCountSummary(summary(
+                                "Connection pool exhausted: 1 failed acquisition in 2s")),
+                        "prose mentioning a pytest count is no summary"),
+                () -> assertFalse(gradle.isTestCountSummary(new Diagnostic("A.java", 1, null,
+                                "5 tests completed, 2 failed", Category.TEST_FAILURE, Severity.ERROR, null)),
+                        "a located diagnostic is not a summary"));
+    }
+
+    private static Diagnostic summary(String message) {
+        return new Diagnostic(null, null, null, message, Category.TEST_FAILURE, Severity.ERROR, null);
+    }
 
     @Test
     @DisplayName("the registry holds the four compiled build-log parsers by id")

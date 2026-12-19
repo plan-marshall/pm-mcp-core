@@ -245,6 +245,21 @@ class FootprintLabelsTest {
     }
 
     @Test
+    @DisplayName("discovery keeps the repository-relative module directory as modulePath")
+    void discoveryKeepsModuleDirectoryAsModulePath() {
+        var gradle = moduleFacts("subprojects/app-core", "gradle",
+                Map.of("gradle", ":subprojects:app-core"), "build.gradle.kts");
+
+        var input = ModuleInput.fromDiscovery(gradle, BuildFamily.GRADLE, null, null).orElseThrow();
+
+        assertAll("discovered module path",
+                () -> assertEquals("subprojects/app-core", input.modulePath(),
+                        "Gradle modulePath is its directory"),
+                () -> assertEquals(":subprojects:app-core", input.labelSource(),
+                        "Gradle label source is the coordinate"));
+    }
+
+    @Test
     @DisplayName("rejects literal '.' as derived label even when module path is '.'")
     void rejectsLiteralDotAsDerivedLabel() {
         assertAll(

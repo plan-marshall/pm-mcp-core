@@ -20,9 +20,11 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.build.Diagnostic;
 import de.planmarshall.core.build.EslintOutputParser;
 import de.planmarshall.core.build.EslintResult;
 import de.planmarshall.core.build.GradleOutputParser;
+import de.planmarshall.core.build.TestCountSummaries;
 import de.planmarshall.core.build.JestOutputParser;
 import de.planmarshall.core.build.MavenOutputParser;
 import de.planmarshall.core.build.NpmErrorParser;
@@ -83,13 +85,16 @@ public final class BuildLogParsers {
     /** @return the registry of the four compiled build-log parsers */
     public static BuildLogParsers compiled() {
         return new BuildLogParsers(List.of(
-                parser("maven", (verb, output, cut) -> Optional.of(result(MavenOutputParser.parse(output, cut)))),
-                parser("gradle", (verb, output, cut) -> Optional.of(result(GradleOutputParser.parse(output)))),
-                parser("npm", BuildLogParsers::npm),
-                parser("pyproject", (verb, output, cut) -> Optional.of(result(PyprojectOutputParser.parse(output))))));
+                parser("maven", (verb, output, cut) -> Optional.of(result(MavenOutputParser.parse(output, cut))),
+                        TestCountSummaries::isMavenSummary),
+                parser("gradle", (verb, output, cut) -> Optional.of(result(GradleOutputParser.parse(output))),
+                        TestCountSummaries::isGradleSummary),
+                parser("npm", BuildLogParsers::npm, TestCountSummaries::isNpmSummary),
+                parser("pyproject", (verb, output, cut) -> Optional.of(result(PyprojectOutputParser.parse(output))),
+                        TestCountSummaries::isPyprojectSummary)));
     }
 
-    private static Parser parser(String id, Parse parse) {
+    private static Parser parser(String id, Parse parse, java.util.function.Predicate<Diagnostic> summary) {
         return new Parser() {
             @Override
             public String id() {
@@ -100,7 +105,25 @@ public final class BuildLogParsers {
             public Optional<JobEvidence.ParseResult> parse(String verb, String output, boolean outputCut) {
                 return parse.parse(verb, output, outputCut);
             }
+
+            @Override
+            public boolean isTestCountSummary(Diagnostic diagnostic) {
+                return summary.test(diagnostic);
+            }
         };
+    }
+
+    /**
+     * Whether a diagnostic is a test-count summary line of any registered parser rather than a located failure. The
+     * rule belongs to the parser registry, so a Maven {@code Tests run:} line, a Gradle
+     * {@code N tests completed, M failed} line and a Jest {@code Tests: ... total} line are all recognised.
+     *
+     * @param diagnostic the diagnostic to classify
+     * @return whether any registered parser counts the diagnostic as its test-count summary
+     */
+    public boolean isTestCountSummary(Diagnostic diagnostic) {
+        Objects.requireNonNull(diagnostic, "diagnostic");
+        return parsers.values().stream().anyMatch(parser -> parser.isTestCountSummary(diagnostic));
     }
 
     /**
@@ -188,6 +211,12 @@ public final class BuildLogParsers {
          * @return what the parser found, or empty when the log carries no marker of any tool of the parser
          */
         Optional<JobEvidence.ParseResult> parse(String verb, String output, boolean outputCut);
+
+        /**
+         * @param diagnostic a diagnostic parsed from this parser's log
+         * @return whether the diagnostic is this parser's test-count summary line, not a located failure
+         */
+        boolean isTestCountSummary(Diagnostic diagnostic);
     }
 
     @FunctionalInterface

@@ -3275,7 +3275,10 @@ link:../pm-core/src/test/java/de/planmarshall/core/build/FailureEnvelopeFingerpr
 link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineRedRowTest.java[BaselineRedRowTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineWorktreePlanTest.java[BaselineWorktreePlanTest],
 link:../pm-core/src/test/java/de/planmarshall/core/build/DiagnosticPathsTest.java[DiagnosticPathsTest],
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ChangeLedgerRowStepTest.java[ChangeLedgerRowStepTest]
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ChangeLedgerRowStepTest.java[ChangeLedgerRowStepTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/BuildLogParsersTest.java[BuildLogParsersTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/JobSettlementTest.java[JobSettlementTest],
+link:../pm-core/src/test/java/de/planmarshall/core/AdrLinkTargetsTest.java[AdrLinkTargetsTest]
 
 Documentation: link:../pm-core/doc/developer/core-build.adoc#_the_gate_facts_the_test_scope_divergence_and_the_baseline_verdict[Build Output Parsers Developer Guide § The Gate Facts, the Test-Scope Divergence and the Baseline Verdict],
 link:../pm-core/doc/adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc[ADR core-build/014],
@@ -3284,7 +3287,9 @@ link:../pm-core/doc/adr/core-build/016-the-failure-fingerprint-normalises-the-me
 link:../pm-core/doc/adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR core-build/017],
 link:../pm-core/doc/adr/core-build/018-the-skipped-test-record-drops-an-unlabelled-line-and-the-parsers-derive-one-module.adoc[ADR core-build/018],
 link:../pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc[ADR core-build/022],
-link:../pm-runtime/doc/adr/runtime-job/030-the-change-ledger-row-step-is-the-single-row-writer.adoc[ADR runtime-job/030]
+link:../pm-core/doc/adr/core-build/023-the-module-scope-of-a-build-row-is-closed-by-default.adoc[ADR core-build/023],
+link:../pm-runtime/doc/adr/runtime-job/030-the-change-ledger-row-step-is-the-single-row-writer.adoc[ADR runtime-job/030],
+link:../pm-runtime/doc/adr/runtime-job/033-the-change-ledger-rows-are-read-inside-the-append-transaction.adoc[ADR runtime-job/033]
 
 Implementation (the examined population and the untracked side state of `pm-core` package `core.build`: the modules a
 parsed build says it compiled and tested, carried on `ParsedBuild` and read from each family's own log lines, with the
@@ -3380,7 +3385,9 @@ Documentation: link:../pm-core/doc/developer/core-store.adoc[Scope Stores Develo
 link:../pm-runtime/doc/developer/runtime-job.adoc[Job Runtime Developer Guide],
 link:../pm-core/doc/adr/core-store/121-the-build-only-members-of-the-ledger-record.adoc[ADR core-store/121],
 link:../pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc[ADR core-build/022],
-link:../pm-runtime/doc/adr/runtime-job/030-the-change-ledger-row-step-is-the-single-row-writer.adoc[ADR runtime-job/030]
+link:../pm-core/doc/adr/core-build/023-the-module-scope-of-a-build-row-is-closed-by-default.adoc[ADR core-build/023],
+link:../pm-runtime/doc/adr/runtime-job/030-the-change-ledger-row-step-is-the-single-row-writer.adoc[ADR runtime-job/030],
+link:../pm-runtime/doc/adr/runtime-job/033-the-change-ledger-rows-are-read-inside-the-append-transaction.adoc[ADR runtime-job/033]
 
 == link:../../plan-marshall-documentation/doc/requirements/07-credentials.adoc[Credentials]
 
