@@ -17,6 +17,7 @@ import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
+import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.verify.CompiledInvariants.Check;
 import de.planmarshall.workflow.verify.CompiledInvariants.Context;
 import lombok.experimental.UtilityClass;
@@ -37,7 +38,9 @@ import lombok.experimental.UtilityClass;
  * and every transition from a state of an earlier phase into a state of phase {@code finalize} leaves an exit
  * barrier or a post-run-only route ({@code plan.return}, {@code outline.empty-harvest}), is the {@code adopt} lane's
  * {@code init.ready -> finalize.adopt-pr}, enters a fallback state, or is a transition of the default unit. The task
- * footprint check of a {@code submit} runs in the task's return evaluation, which Rule 1 binds.</li>
+ * footprint check of a {@code submit} runs in the task's return evaluation, which Rule 1 binds. The expanded call graph
+ * of the unit must hold the {@code phase-5-execute} phase: a plan or recipe replacement that omits it is refused, never
+ * excused by the early return. (<code>INV-FIN-4</code> likewise requires {@code phase-6-finalize}).</li>
  * <li>{@link InvariantId#INV_EXEC_3}: the envelope task states are the {@code job llm} states of Phase 5 with a
  * transition into {@code execute.evaluate-envelope-return}; there is at most one, it fans out to no list and no roles,
  * and every transition of it enters {@code execute.evaluate-envelope-return}; and the unit has no {@code job llm} state
@@ -170,6 +173,11 @@ final class ExecuteInvariants {
             }
         }
         if (!context.expandedUnits().containsKey(Phase.EXECUTE.unitId())) {
+            if (context.reference().frontmatter().type() == UnitType.RECIPE
+                    || context.referenceExpandedUnits().containsKey(Phase.EXECUTE.unitId())) {
+                context.reportUnit(id, "the expanded call graph has no '%s' phase, where the deliverable builds, the"
+                        .formatted(Phase.EXECUTE.unitId()) + " verify sweep and the exit barrier live");
+            }
             return;
         }
         context.requirePresent(id, DELIVERABLE_BUILD);

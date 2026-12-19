@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.store.MachineUnitStore;
 import de.planmarshall.workflow.ast.OutcomeTransition;
 import de.planmarshall.workflow.ast.Phase;
@@ -31,6 +32,8 @@ import de.planmarshall.workflow.dsl.WorkflowParser;
 import de.planmarshall.workflow.finalize.FinalizePipelineValidator;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
 import de.planmarshall.workflow.finalize.PipelineViolation;
+import de.planmarshall.workflow.log.WorkflowLogMessages.INFO;
+import de.planmarshall.workflow.log.WorkflowLogMessages.WARN;
 import de.planmarshall.workflow.verify.CompiledInvariants;
 import de.planmarshall.workflow.verify.DeclarationBounds;
 
@@ -50,6 +53,8 @@ public final class MachineUnitLoader {
 
     /** The directory of the machine unit files, relative to {@code <PM_MCP_BASE>}. */
     public static final String DIRECTORY = MachineUnitStore.DIRECTORY;
+
+    private static final CuiLogger LOGGER = new CuiLogger(MachineUnitLoader.class);
 
     private final VerificationContext context;
 
@@ -94,9 +99,11 @@ public final class MachineUnitLoader {
                     // absent machine copy defers to the compiled default
                 }
                 case MachineUnitStore.Refused(var kind, var reason) -> {
-                    var confinement = switch (kind) {
-                        case INVALID_NAME, SYMBOLIC_LINK, LEAVES_STORE -> true;
-                        case NOT_REGULAR, TOO_LARGE, UNREADABLE, NOT_UTF8 -> false;
+                    var findingKind = switch (kind) {
+                        case INVALID_NAME, SYMBOLIC_LINK, LEAVES_STORE -> UnitFinding.Kind.CONFINEMENT;
+                        case NOT_REGULAR -> UnitFinding.Kind.NOT_REGULAR;
+                        case TOO_LARGE -> UnitFinding.Kind.TOO_LARGE;
+                        case UNREADABLE, NOT_UTF8 -> UnitFinding.Kind.UNREADABLE;
                     };
                     var code = switch (kind) {
                         case INVALID_NAME, SYMBOLIC_LINK, LEAVES_STORE -> "path_traversal_rejected";
@@ -104,7 +111,7 @@ public final class MachineUnitLoader {
                         case NOT_REGULAR, UNREADABLE, NOT_UTF8 -> UnitFinding.UNIT_UNREADABLE;
                     };
                     findings.add(UnitFinding.builder()
-                            .kind(confinement ? UnitFinding.Kind.CONFINEMENT : UnitFinding.Kind.MISSING)
+                            .kind(findingKind)
                             .code(code)
                             .file(path)
                             .line(0)
@@ -144,7 +151,13 @@ public final class MachineUnitLoader {
                     .forEach(violation -> findings.add(UnitFinding.at(UnitFinding.Kind.INVARIANT,
                             violation.id().wireId(), violation.location(), violation.message())));
         }
-        return findings.isEmpty() ? UnitLoadResult.verified(ordered) : UnitLoadResult.refused(findings);
+        if (findings.isEmpty()) {
+            LOGGER.info(INFO.MACHINE_UNITS_VERIFIED, ordered.size());
+            return UnitLoadResult.verified(ordered);
+        }
+        findings.forEach(finding -> LOGGER.warn(WARN.MACHINE_UNIT_REFUSED, finding.file(), finding.line(),
+                finding.code()));
+        return UnitLoadResult.refused(findings);
     }
 
     private static Optional<WorkflowDefinition> parse(String path, String source, List<UnitFinding> findings) {

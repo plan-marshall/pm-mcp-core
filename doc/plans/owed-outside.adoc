@@ -1194,6 +1194,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The `BlamePort` adapter over `PLAN-PV-01` D4's `git.blame` in the assembly; it maps a binary-file answer to `BlameRead.Unreadable`, never to an empty `BlameRead.Lines`, because an empty or partial blame leaves the removed-guard candidate reported unreadable instead of unchanged.
 |`plan-marshall-mcp` (the git-blame adapter)
 |none
+
+|The assembly wiring of the unit levels, recipe registry and recipe start
+|PLAN-CL-63 deliverable 6(g) (landing of PLAN-CL-62)
+|The assembly builds `MachineUnitStore` and `MachineUnitLoader`, `ProjectUnitLoader` and `UnitResolver.of` from their loads and passes the resolver into `PlanInstanceComposer`; builds `RecipeRegistry.of` over the compiled, machine and project recipes; wires `RecipeStart` (the recipe choice, parameter validation and creation re-check) behind the start routes; and implements `RecipePlanCreationPort` over `CreateScopeSequence`. No production caller of these types exists in this repository.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 |===
 
 == To `pm-mcp-clients`

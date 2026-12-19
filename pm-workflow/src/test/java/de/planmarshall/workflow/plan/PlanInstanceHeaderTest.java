@@ -459,6 +459,16 @@ class PlanInstanceHeaderTest {
         }
 
         @Test
+        @DisplayName("an undeclared origin string is refused naming the origin")
+        void unknownOriginRefused() {
+            var direct = assertThrows(IllegalArgumentException.class, () -> HeaderJson.origin("unknown"),
+                    "an undeclared origin string is refused");
+
+            assertTrue(direct.getMessage().contains("unknown"),
+                    "the refusal names the undeclared origin");
+        }
+
+        @Test
         @DisplayName("an argument value that is no literal of the DSL is refused")
         void nonLiteralValue() {
             var json = HeaderJson.write(fullHeader("plan-24", 1, "lane")).replace("\"value\":4", "\"value\":{}");

@@ -29,6 +29,7 @@ import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.plan.PlanInstanceHeader.Posture;
+import de.planmarshall.workflow.unit.UnitLoadResult;
 import de.planmarshall.workflow.unit.UnitResolver;
 import de.planmarshall.workflow.unit.VerificationContext;
 import de.planmarshall.workflow.verify.InvariantFixtures;
@@ -183,6 +184,12 @@ class RecipeCompositionTest {
             PlanInstance previous, String recipeText) {
         var texts = unitTexts();
         texts.put(RECIPE_FILE, recipeText);
+        return request(event, facts, previous, texts);
+    }
+
+    private static CompositionRequest request(CompositionEvent event, PlanFacts facts,
+            PlanInstance previous, Map<String, String> texts) {
+        var recipeText = texts.get(RECIPE_FILE);
         var template = parse(RECIPE_FILE, recipeText);
         var subUnits = new ArrayList<CompositionRequest.SubUnit>();
         texts.forEach((file, text) -> {
@@ -198,14 +205,17 @@ class RecipeCompositionTest {
                 InstancePosition.at("recipe.harvest"), previous, List.of(), PlanFixtures.FINALIZE_STEPS);
     }
 
-    private static PlanInstanceComposer composer() {
-        var texts = unitTexts();
+    private static FixtureComposer composer() {
+        return composer(unitTexts());
+    }
+
+    private static FixtureComposer composer(Map<String, String> texts) {
         var defaults = new ArrayList<WorkflowDefinition>();
         texts.values().forEach(text -> defaults.add(parse("fixture.pmwf", text)));
         VerificationContext context = PlanFixtures.context();
-        return new PlanInstanceComposer(context, defaults, InvariantFixtures.defaultRoster(),
+        return new FixtureComposer(new PlanInstanceComposer(context, defaults, InvariantFixtures.defaultRoster(),
                 ((CompositionRules.Loaded) CompositionRules.shipped()).rules(), CompositionChecks.NONE,
-                Clock.fixed(PlanFixtures.COMPOSED_AT, ZoneOffset.UTC));
+                Clock.fixed(PlanFixtures.COMPOSED_AT, ZoneOffset.UTC)));
     }
 
     private static PlanFacts facts(CompositionEvent event) {
@@ -274,6 +284,13 @@ class RecipeCompositionTest {
                         "the post-run band of steps is kept"));
     }
 
+    private static UnitResolver resolver(Map<String, WorkflowDefinition> compiled,
+            Map<String, WorkflowDefinition> machine, Map<String, WorkflowDefinition> project) {
+        return assertInstanceOf(UnitResolver.Accepted.class, UnitResolver.of(compiled,
+                UnitLoadResult.verified(machine), UnitLoadResult.verified(project)), "the recipe fixture levels verify")
+                .resolver();
+    }
+
     @Test
     @DisplayName("a resolved recipe template carries its level origin into the plan template reference")
     void recipeTemplateOriginFromResolver() {
@@ -285,12 +302,12 @@ class RecipeCompositionTest {
         });
         var recipe = compiled.get("recipe-sample");
         var request = request(CompositionEvent.START, facts(CompositionEvent.START), null);
-        var project = composed(composer().compose(request,
-                new UnitResolver(compiled, Map.of(), Map.of("recipe-sample", recipe))));
-        var machine = composed(composer().compose(request,
-                new UnitResolver(compiled, Map.of("recipe-sample", recipe), Map.of())));
-        var compiledUnit = composed(composer().compose(request,
-                new UnitResolver(compiled, Map.of(), Map.of())));
+        var projectResolver = resolver(compiled, Map.of(), Map.of("recipe-sample", recipe));
+        var machineResolver = resolver(compiled, Map.of("recipe-sample", recipe), Map.of());
+        var compiledResolver = resolver(compiled, Map.of(), Map.of());
+        var project = composed(composer().compose(request, projectResolver));
+        var machine = composed(composer().compose(request, machineResolver));
+        var compiledUnit = composed(composer().compose(request, compiledResolver));
 
         assertAll(
                 () -> assertEquals(UnitOrigin.PROJECT, templateOrigin(project),
@@ -299,6 +316,15 @@ class RecipeCompositionTest {
                         "the machine recipe template origin is in the header"),
                 () -> assertEquals(UnitOrigin.DEFAULT, templateOrigin(compiledUnit),
                         "the compiled recipe template origin is in the header"),
+                () -> assertEquals(projectResolver.resolve("recipe-sample").orElseThrow().digest(),
+                        project.header().inputs().templates().getFirst().digest(),
+                        "the header records the project recipe copy's digest"),
+                () -> assertEquals(machineResolver.resolve("recipe-sample").orElseThrow().digest(),
+                        machine.header().inputs().templates().getFirst().digest(),
+                        "the header records the machine recipe copy's digest"),
+                () -> assertEquals(compiledResolver.resolve("recipe-sample").orElseThrow().digest(),
+                        compiledUnit.header().inputs().templates().getFirst().digest(),
+                        "the header records the compiled recipe copy's digest"),
                 () -> assertEquals("plan", project.header().inputs().templates().getFirst().unit(),
                         "the template reference keeps the plan unit name"));
     }
@@ -328,7 +354,7 @@ class RecipeCompositionTest {
     }
 
     @Test
-    @DisplayName("a recipe without execute still refuses a direct commit through the graph-wide invariant")
+    @DisplayName("a recipe that omits the shared execute phase is refused, not accepted through an early return")
     void recipeWithoutExecuteKeepsDirectCommitProhibition() {
         var withoutExecute = RECIPE_TEXT.replace("""
                 state phases.plan
@@ -345,20 +371,76 @@ class RecipeCompositionTest {
                     call phase-4-plan entry start
                         done -> phases.sanity
                         stepped_out -> plan.return
-                """).replace("""
-                state recipe.harvest
-                    call recipe-harvest entry start
-                        done -> recipe.outline
-                        stepped_out -> plan.return""", """
-                state recipe.harvest
-                    auto git.stage-and-commit
-                        committed -> recipe.outline""");
+                """);
         var result = composer().compose(request(CompositionEvent.START, facts(CompositionEvent.START), null,
                 withoutExecute));
 
         var refused = assertInstanceOf(CompositionResult.Refused.class,
-                result, "a direct commit is refused without an execute phase");
-        assertTrue(refused.violations().stream().anyMatch(violation -> violation.contains("INV-EXEC-2")),
-                "the refusal names INV-EXEC-2 without the execute phase");
+                result, "a recipe without the shared execute phase is refused");
+        assertTrue(refused.violations().stream().anyMatch(violation -> violation.contains("INV-EXEC-2")
+                        && violation.contains("phase-5-execute")),
+                "the refusal names INV-EXEC-2 and the missing execute phase");
+    }
+
+    @Test
+    @DisplayName("a recipe composition binds its asking call site to the plan axes")
+    void recipeBindsPlanAxes() {
+        var recipe = RECIPE_TEXT.replace("""
+                state recipe.outline
+                    call recipe-outline entry start
+                        done -> phases.plan
+                        stepped_out -> plan.return""", """
+                state recipe.outline
+                    call recipe-outline entry start
+                        done -> recipe.ask
+                        stepped_out -> plan.return
+
+                state recipe.ask
+                    call ask.questions-only
+                        continue -> phases.plan
+                        stepped_out -> plan.return""");
+        var texts = unitTexts();
+        texts.put(RECIPE_FILE, recipe);
+        PlanFixtures.subUnits().stream()
+                .filter(subUnit -> subUnit.definition().id().startsWith("ask."))
+                .forEach(subUnit -> texts.put(subUnit.definition().id().replace('.', '-') + ".pmwf",
+                        PlanFixtures.subUnitText(subUnit.definition().id().replace('.', '-') + ".pmwf")));
+        var facts = facts(CompositionEvent.START).withBoundVariant(PlanFacts.Axis.ASKING,
+                PlanFixtures.KEY_POINTS);
+        var instance = composed(composer(texts).compose(request(CompositionEvent.START, facts, null, texts)));
+        var ask = assertInstanceOf(StateBehavior.SubWorkflowCall.class,
+                instance.unit().states().get("recipe.ask").behavior(),
+                "the recipe asking state composes as a call");
+        var pruned = instance.header().pruned().stream()
+                .filter(prune -> prune.reason() == PruneReason.PLAN_DEFAULT).toList();
+
+        assertAll(
+                () -> assertEquals(PlanFixtures.KEY_POINTS, ask.subWorkflowId(),
+                        "the plan level binds the recipe call's variant"),
+                () -> assertEquals(List.of(new PrunedElement(PrunedElement.Kind.CALL,
+                                "recipe.ask/" + PlanFixtures.EVERY_PHASE, PruneReason.PLAN_DEFAULT, "plan.axes.asking"),
+                        new PrunedElement(PrunedElement.Kind.CALL, "recipe.ask/" + PlanFixtures.QUESTIONS_ONLY,
+                                PruneReason.PLAN_DEFAULT, "plan.axes.asking")), pruned,
+                        "the other variants are pruned with the plan source fact"),
+                () -> assertTrue(instance.header().inputs().templates().stream()
+                                .anyMatch(reference -> PlanFixtures.KEY_POINTS.equals(reference.unit())),
+                        "the bound variant is among the composed templates"));
+    }
+
+    @Test
+    @DisplayName("a recipe that omits the shared finalize phase is refused, not accepted through an early return")
+    void recipeWithoutFinalizeIsRefused() {
+        var withoutFinalize = RECIPE_TEXT.replace(
+                "state phases.finalize\n    call phase-6-finalize entry start\n        done -> completed\n"
+                        + "        stepped_out -> plan.return",
+                "state phases.finalize\n    auto test.proceed\n        done -> completed");
+        var result = composer().compose(request(CompositionEvent.START, facts(CompositionEvent.START), null,
+                withoutFinalize));
+
+        var refused = assertInstanceOf(CompositionResult.Refused.class,
+                result, "a recipe without the shared finalize phase is refused");
+        assertTrue(refused.violations().stream().anyMatch(violation -> violation.contains("INV-FIN-4")
+                        && violation.contains("phase-6-finalize")),
+                "the refusal names INV-FIN-4 and the missing finalize phase");
     }
 }

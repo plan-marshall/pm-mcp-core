@@ -23,6 +23,7 @@ import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.StepCompletionStatus;
+import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.LaneClass;
 import de.planmarshall.workflow.verify.CompiledInvariants.Check;
@@ -45,7 +46,8 @@ import org.jspecify.annotations.Nullable;
  * {@code push_mode} as the default unit does at the same state, and a call the default unit does not have either lies
  * after {@code finalize.create-pr} or binds a {@code push_mode} that a call of the default unit before the pull
  * request binds; {@code finalize.create-pr} is a state of the unit and lies on every path into
- * {@code finalize.merge-gate} where it does so in the default unit.</li>
+ * {@code finalize.merge-gate} where it does so in the default unit. The expanded call graph of the unit must hold the
+ * {@code phase-6-finalize} phase: a plan or recipe replacement that omits it is refused.</li>
  * <li>{@link InvariantId#INV_FIN_5}: {@code finalize.merge-gate} is a state of the unit and lies on every path into a
  * state that routes the outcome {@code merged} (other than {@code finalize.archive-plan}).</li>
  * <li>{@link InvariantId#INV_FIN_6}: every transition on {@code merged} or {@code pr_merged} (other than that of
@@ -160,6 +162,11 @@ final class FinalizeInvariants {
         var id = InvariantId.INV_FIN_4;
         reportSelfPushes(context);
         if (!context.expandedUnits().containsKey(Phase.FINALIZE.unitId())) {
+            if (context.reference().frontmatter().type() == UnitType.RECIPE
+                    || context.referenceExpandedUnits().containsKey(Phase.FINALIZE.unitId())) {
+                context.reportUnit(id, "the expanded call graph has no '%s' phase, where the landing and the merge path"
+                        .formatted(Phase.FINALIZE.unitId()) + " live");
+            }
             return;
         }
         var prePullRequestModes = prePullRequestModes(context);

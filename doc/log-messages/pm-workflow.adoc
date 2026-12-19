@@ -7,6 +7,7 @@
 |ID |Message
 |PM_WORKFLOW-1 |Units of project '%s' verified: %s units
 |PM_WORKFLOW-2 |Plan instance version %s of plan '%s' recorded for the event '%s'
+|PM_WORKFLOW-3 |Machine units verified: %s units
 |===
 
 === WARN Level (100-199)
@@ -17,6 +18,7 @@
 |PM_WORKFLOW-100 |Project unit '%s' refused at line %s by '%s', the plan lifecycle is refused with 'config_invalid'
 |PM_WORKFLOW-101 |Composition '%s' of plan '%s' refused with '%s', the version in force is kept
 |PM_WORKFLOW-102 |The grading harness could not be closed, the run's outcome stands: %s
+|PM_WORKFLOW-103 |Machine unit '%s' refused at line %s by '%s', the plan lifecycle is refused with 'config_invalid'
 |===
 
 === ERROR Level (200-299)

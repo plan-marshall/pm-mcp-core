@@ -144,36 +144,26 @@ public final class ProjectUnitLoader {
 
     private final Map<String, WorkflowDefinition> machineUnits;
 
-    /**
-     * @param context       the inputs of the static verifier
-     * @param defaultUnits  the verified default units by identifier, the reference of the invariants
-     * @param defaultRoster the descriptors of the default finalize steps
-     * @param unitFiles     the names of the project-ownable unit files; the plan unit is
-     *                      {@value DefaultUnitLoader#PLAN_FILE}, its phase sub-workflows are further files
-     *                      is a part of the plan unit
-     * @throws NullPointerException if an argument or an element is {@code null}
-     */
-    public ProjectUnitLoader(VerificationContext context, Map<String, WorkflowDefinition> defaultUnits,
-            List<FinalizeStepDescriptor> defaultRoster, List<String> unitFiles) {
-        this(context, defaultUnits, defaultRoster, unitFiles, Map.of());
-    }
+    private final List<UnitFinding> machineFindings;
 
     /**
      * @param context       the inputs of the static verifier
      * @param defaultUnits  the verified default units by identifier, the reference of the invariants
      * @param defaultRoster the descriptors of the default finalize steps
      * @param unitFiles     the names of the project-ownable unit files
-     * @param machineUnits  the verified machine units by identifier, the level below the project
+     * @param machine       the result of the machine-level load; a refused result refuses every project load, never
+     *                      falling back to the compiled level
      * @throws NullPointerException if an argument or an element is {@code null}
      */
     public ProjectUnitLoader(VerificationContext context, Map<String, WorkflowDefinition> defaultUnits,
-            List<FinalizeStepDescriptor> defaultRoster, List<String> unitFiles,
-            Map<String, WorkflowDefinition> machineUnits) {
+            List<FinalizeStepDescriptor> defaultRoster, List<String> unitFiles, UnitLoadResult machine) {
         this.context = Objects.requireNonNull(context, "context");
         this.defaultUnits = Map.copyOf(defaultUnits);
         this.defaultRoster = List.copyOf(defaultRoster);
         this.unitFiles = List.copyOf(unitFiles);
-        this.machineUnits = Map.copyOf(machineUnits);
+        var machineResult = Objects.requireNonNull(machine, "machine");
+        this.machineFindings = machineResult.isVerified() ? List.of() : List.copyOf(machineResult.findings());
+        this.machineUnits = machineResult.isVerified() ? Map.copyOf(machineResult.units()) : Map.of();
     }
 
     /**
@@ -193,7 +183,7 @@ public final class ProjectUnitLoader {
         Objects.requireNonNull(roots, "roots");
         var steps = List.copyOf(projectSteps);
         var bound = Set.copyOf(boundStepIds);
-        var findings = new ArrayList<UnitFinding>();
+        var findings = new ArrayList<UnitFinding>(machineFindings);
         var units = parseUnits(roots, findings);
         var resolved = new LinkedHashMap<String, WorkflowDefinition>(defaultUnits);
         resolved.putAll(machineUnits);

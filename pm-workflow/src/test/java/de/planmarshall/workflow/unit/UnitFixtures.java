@@ -245,6 +245,7 @@ final class UnitFixtures {
         files.add(InvariantFixtures.PLAN_FILE);
         files.addAll(InvariantFixtures.PLAN_FILES);
         files.addAll(InvariantFixtures.SUB_UNIT_FILES);
+        files.addAll(InvariantFixtures.AXIS_FILES);
         return List.copyOf(files);
     }
 
@@ -279,7 +280,8 @@ final class UnitFixtures {
      *         invariant tests
      */
     static ProjectUnitLoader projectLoader() {
-        return new ProjectUnitLoader(context(), defaultUnits(), InvariantFixtures.defaultRoster(), UNIT_FILES);
+        return new ProjectUnitLoader(context(), defaultUnits(), InvariantFixtures.defaultRoster(), UNIT_FILES,
+                UnitLoadResult.verified(Map.of()));
     }
 
     /**

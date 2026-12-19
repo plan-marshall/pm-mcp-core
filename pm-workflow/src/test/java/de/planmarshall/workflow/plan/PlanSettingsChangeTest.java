@@ -193,7 +193,7 @@ class PlanSettingsChangeTest {
     }
 
     private PlanSettingsChange.EngineComposition realComposition(PlanInstance previous, Lane lane) {
-        return new PlanSettingsChange.EngineComposition(PlanFixtures.composer(), PlanFixtures.request(PLAN,
+        return new PlanSettingsChange.EngineComposition(PlanFixtures.composer().composer(), PlanFixtures.request(PLAN,
                 CompositionEvent.OVERRIDE, PlanFixtures.facts().lane(lane).build(), previous, List.of(),
                 InstancePosition.at("finalize.merge-queue-wait")), validation.project(), PlanInstanceHeader.Posture.FULL);
     }
@@ -348,7 +348,7 @@ class PlanSettingsChangeTest {
                 () -> assertTrue(events.stream().anyMatch(event -> AuditEvent.PLAN_SETTINGS_CHANGED
                         .equals(event.event())), "the change is audited"),
                 () -> assertThrows(IllegalArgumentException.class, () -> new PlanSettingsChange.EngineComposition(
-                                PlanFixtures.composer(), PlanFixtures.request(PLAN, CompositionEvent.WAIVER,
+                                PlanFixtures.composer().composer(), PlanFixtures.request(PLAN, CompositionEvent.WAIVER,
                                         PlanFixtures.facts().build(), previous, List.of(),
                                         InstancePosition.at("finalize.push-barrier")),
                                 validation.project(), PlanInstanceHeader.Posture.FULL),

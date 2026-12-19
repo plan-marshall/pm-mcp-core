@@ -45,6 +45,18 @@ public final class WorkflowLogMessages {
                 .build();
 
         /**
+         * Logged when a load of the machine's units from {@code <PM_MCP_BASE>/workflows/} found no finding
+         * ({@code PM-IMPL-5}); names the number of verified units.
+         * <p>
+         * The component is {@code MachineUnitLoader}.
+         */
+        public static final LogRecord MACHINE_UNITS_VERIFIED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(3)
+                .template("Machine units verified: %s units")
+                .build();
+
+        /**
          * Logged when a composed version of a plan instance is staged in the caller's scope transaction
          * ({@code PM-IMPL-5}), together with its line of {@code instance/composition.jsonl} and the texts of the
          * sub-units it is the first version to name; names the version, the plan id and the composition event. The
@@ -102,6 +114,22 @@ public final class WorkflowLogMessages {
                 .prefix(PREFIX)
                 .identifier(102)
                 .template("The grading harness could not be closed, the run's outcome stands: %s")
+                .build();
+
+        /**
+         * Logged once for every finding of a load of the machine's units ({@code PM-IMPL-5}); names the file below
+         * {@code workflows/} (for example {@code workflows/finalize.pmwf}), the line ({@code 0} for a file that could
+         * not be read) and the code of the finding (the parser refusal or verification rule, the wire id of an
+         * invariant such as {@code INV-GEN-1}, {@code format_newer}, {@code declaration_invalid}, a pipeline rule,
+         * {@code unit_unreadable}, {@code unit_too_large} or {@code path_traversal_rejected}). The load returns no
+         * unit; no compiled default stands in for the refused one.
+         * <p>
+         * The component is {@code MachineUnitLoader}.
+         */
+        public static final LogRecord MACHINE_UNIT_REFUSED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(103)
+                .template("Machine unit '%s' refused at line %s by '%s', the plan lifecycle is refused with 'config_invalid'")
                 .build();
     }
 

@@ -126,6 +126,41 @@ class RecipeRegistryTest {
     }
 
     @Test
+    @DisplayName("refuses a symlinked .marshall or recipes directory that leaves the checkout or machine base")
+    void refusesEscapingSymlink() throws Exception {
+        var outside = Files.createDirectories(temp.resolve("outside"));
+        write(outside.resolve("recipes"), "outside-recipe", null, "outside workflow");
+        var machineBase = Files.createDirectories(temp.resolve("symlink-machine"));
+        var projectLinkedMarshall = Files.createDirectories(temp.resolve("project-linked-marshall"));
+        Files.createSymbolicLink(projectLinkedMarshall.resolve(".marshall"), outside);
+        var projectLinkedRecipes = temp.resolve("project-linked-recipes");
+        Files.createDirectories(projectLinkedRecipes.resolve(".marshall"));
+        Files.createSymbolicLink(projectLinkedRecipes.resolve(RecipeRegistry.PROJECT_DIRECTORY),
+                outside.resolve("recipes"));
+        var machineLinkedRecipes = Files.createDirectories(temp.resolve("machine-linked-recipes"));
+        Files.createSymbolicLink(machineLinkedRecipes.resolve(RecipeRegistry.MACHINE_DIRECTORY),
+                outside.resolve("recipes"));
+
+        var linkedMarshall = assertThrows(IllegalArgumentException.class,
+                () -> RecipeRegistry.of(List.of(), machineBase, projectLinkedMarshall),
+                "a symlinked .marshall leaving the checkout is refused");
+        var linkedRecipes = assertThrows(IllegalArgumentException.class,
+                () -> RecipeRegistry.of(List.of(), machineBase, projectLinkedRecipes),
+                "a linked recipes directory is refused");
+        var linkedMachine = assertThrows(IllegalArgumentException.class,
+                () -> RecipeRegistry.of(List.of(), machineLinkedRecipes, temp.resolve("project-absent")),
+                "a linked machine recipes directory is refused");
+
+        assertAll(
+                () -> assertTrue(linkedMarshall.getMessage().contains("refused"),
+                        "the .marshall link refusal names the refusal"),
+                () -> assertTrue(linkedRecipes.getMessage().contains("refused"),
+                        "the recipes link refusal names the refusal"),
+                () -> assertTrue(linkedMachine.getMessage().contains("refused"),
+                        "the machine recipes link refusal names the refusal"));
+    }
+
+    @Test
     @DisplayName("refuses a blank compiled workflow, a mismatched key and unreadable directories")
     void refusesMalformedRegistrySources() throws Exception {
         var blankDescriptor = descriptor("blank-workflow", null);
@@ -227,6 +262,23 @@ class RecipeRegistryTest {
                         "the refusal names the missing workflow"),
                 () -> assertTrue(missingDescriptor.getMessage().contains("descriptor"),
                         "the refusal names the missing descriptor"));
+    }
+
+    @Test
+    @DisplayName("a built-in's workflow is never resolved by level")
+    void builtInWorkflowNeverResolvedByLevel() throws Exception {
+        var machineBase = Files.createDirectories(temp.resolve("built-in-machine"));
+        var projectRoot = Files.createDirectories(temp.resolve("built-in-project"));
+        write(machineBase.resolve(RecipeRegistry.MACHINE_DIRECTORY), "machine-only", null, "machine workflow");
+        write(projectRoot.resolve(RecipeRegistry.PROJECT_DIRECTORY), "project-only", null, "project workflow");
+        var registry = RecipeRegistry.of(List.of(compiled("built-in", null)), machineBase, projectRoot);
+        var builtIn = registry.find("built-in").orElseThrow();
+
+        assertAll(
+                () -> assertEquals(Origin.COMPILED, builtIn.origin(),
+                        "the built-in workflow keeps the compiled origin"),
+                () -> assertEquals("compiled workflow built-in", builtIn.workflowText(),
+                        "the built-in workflow keeps the compiled text"));
     }
 
     @Test

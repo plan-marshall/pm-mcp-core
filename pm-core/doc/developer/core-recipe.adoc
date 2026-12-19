@@ -55,8 +55,10 @@ keyword outside that subset at descriptor load, so a constraint is never silentl
   machine recipe of the same key.
 
 A descriptor without its workflow, a workflow without its descriptor, and a machine or project recipe whose key equals
-a compiled recipe's are refused at load. The workflow of a compiled recipe is compiled only and is never resolved by
-level. `offered(activeDomainIds)` returns the built-in, machine and project recipes and the domain recipes whose
+a compiled recipe's are refused at load. The recipe directories are confined with `PathConfinement` after normalisation
+and link resolution to the machine base or the project root, so a symlinked `.marshall`, `recipes` or `.marshall/recipes`
+that leaves its root is refused before any file is read. The workflow of a compiled recipe is compiled only and is never
+resolved by level. `offered(activeDomainIds)` returns the built-in, machine and project recipes and the domain recipes whose
 domain is active. Each `RecipeEntry` carries its descriptor, workflow text, origin (`default`, `machine`, `project`),
 domain id and descriptor file.
 
@@ -72,7 +74,8 @@ EasyMock.
 
 `RecipeDescriptorCodecTest` proves the round-trip, the schema parity and the refusal of unknown members, `lane`,
 `skill_uri` and a 38-character key. `RecipeRegistryTest` proves the three sources, replacement, duplicate compiled keys,
-half-recipes and the compiled-key collision. `MachineUnitStoreTest` proves the machine store's present, absent and
+half-recipes, the compiled-key collision, the built-in workflow staying compiled and the confinement of symlinked
+`.marshall` and `recipes` directories. `MachineUnitStoreTest` proves the machine store's present, absent and
 refused readings.
 
 == Specification Tracing

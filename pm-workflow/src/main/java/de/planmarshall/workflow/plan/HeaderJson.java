@@ -533,13 +533,19 @@ final class HeaderJson {
         }).toList();
     }
 
-    private static UnitOrigin origin(String wireName) {
+    /**
+     * @param wireName the wire name of an origin in a header reference
+     * @return the origin the wire name names
+     * @throws IllegalArgumentException if the wire name names no declared origin
+     */
+    static UnitOrigin origin(String wireName) {
         for (var origin : UnitOrigin.values()) {
             if (UnitReference.wireName(origin).equals(wireName)) {
                 return origin;
             }
         }
-        return UnitOrigin.DEFAULT;
+        throw new IllegalArgumentException(
+                "Instance header refused: undeclared origin '%s'".formatted(wireName));
     }
 
     private static PrunedElement prunedElement(Node node) {
