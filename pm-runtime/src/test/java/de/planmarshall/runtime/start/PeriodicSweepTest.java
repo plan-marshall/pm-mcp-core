@@ -253,7 +253,7 @@ class PeriodicSweepTest {
     void machineCleanupCheckRunsWithoutEnrolledProjects() {
         var cleanup = step(SweepStep.Name.CLEANUP_CHECK, "cleanup");
 
-        var summary = sweep(() -> List.of(), _ -> true, cleanup).runOnce(now);
+        var summary = sweep(List::of, _ -> true, cleanup).runOnce(now);
 
         assertAll("the machine-wide cleanup check",
                 () -> assertEquals(1, calls.size(), "the cleanup check runs once"),

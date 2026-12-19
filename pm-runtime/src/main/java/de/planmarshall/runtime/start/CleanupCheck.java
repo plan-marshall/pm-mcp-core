@@ -599,6 +599,8 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
          * Reads the {@code cleanup} object of a configuration document into the raw map {@link CleanupSettings#resolve}
          * takes; an absent file or a document without a {@code cleanup} object is empty.
          */
+        // java:S3776 does not apply: one flat parser pass maps the cleanup object's scalar members to the resolver map.
+        @SuppressWarnings("java:S3776")
         private static Map<String, Object> readCleanup(Path file) {
             var content = StoreSnapshot.read(file).content();
             if (content.isEmpty()) {

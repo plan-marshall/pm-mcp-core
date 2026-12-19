@@ -94,6 +94,8 @@ String jobId) {
      *                                  {@code plan_id} and {@code epic_id}, a member belongs to the other kind, an
      *                                  identifier or the job id breaks its grammar, or the title exceeds 200 characters
      */
+    // java:S3776 does not apply: the compact constructor is the schema's sequence of required and cross-kind checks.
+    @SuppressWarnings("java:S3776")
     public ArchiveTombstone {
         if (formatVersion != FORMAT_VERSION) {
             throw new IllegalArgumentException("'format_version' is %d: %d".formatted(FORMAT_VERSION, formatVersion));

@@ -70,6 +70,7 @@ import de.planmarshall.core.store.UsageAggregateRowStore;
 public final class CleanupEngine {
 
     private static final String NO_LONGER_DUE = "no_longer_due";
+    private static final String STORE_REFUSAL = "store_refusal";
     private static final String METRICS = "metrics.json";
 
     private final Path base;
@@ -292,7 +293,7 @@ public final class CleanupEngine {
             recordFailed(transaction, job, item, failure);
             return;
         }
-        if (removed == null || removed.reportIds().isEmpty()) {
+        if (removed.reportIds().isEmpty()) {
             recordDeleted(transaction, job, item, NO_LONGER_DUE, 0);
         } else {
             appendDeleted(transaction, job, item, null);
@@ -376,7 +377,7 @@ public final class CleanupEngine {
                 document = MetricsCodec.read(metricsFile, content.get());
                 // cui-rewrite:disable InvalidExceptionUsageRecipe
             } catch (StoreRefusal _) {
-                return "store_refusal";
+                return STORE_REFUSAL;
             }
             List<UsageAggregateRow> rows;
             try {
@@ -384,7 +385,7 @@ public final class CleanupEngine {
                         plan ? null : id, clock.instant());
                 // cui-rewrite:disable InvalidExceptionUsageRecipe
             } catch (IllegalArgumentException _) {
-                return "store_refusal";
+                return STORE_REFUSAL;
             }
             if (rows.isEmpty()) {
                 continue;
@@ -452,7 +453,7 @@ public final class CleanupEngine {
 
     private static String reasonOf(Exception failure) {
         if (failure instanceof StoreRefusal) {
-            return "store_refusal";
+            return STORE_REFUSAL;
         }
         if (failure instanceof UncheckedIOException unchecked && unchecked.getCause() instanceof IOException cause) {
             return reasonOf(cause);
