@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/usage-aggregate.json",
+  "title": "UsageAggregateRow",
+  "type": "object",
+  "required": ["format_version", "day", "project_id", "model", "role", "calls", "tokens_in", "tokens_out", "total_tokens", "tasks", "tasks_unmeasured", "total_is_floor", "plan_id", "epic_id", "added_at"],
+  "additionalProperties": false,
+  "properties": {
+    "format_version": { "type": "integer", "const": 1 },
+    "day": { "type": "string", "format": "date" },
+    "project_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$" },
+    "model": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "role": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "calls": { "type": "integer", "minimum": 0 },
+    "tokens_in": { "oneOf": [ { "type": "integer", "minimum": 0 }, { "type": "string", "const": "unmeasured" } ] },
+    "tokens_out": { "oneOf": [ { "type": "integer", "minimum": 0 }, { "type": "string", "const": "unmeasured" } ] },
+    "total_tokens": { "oneOf": [ { "type": "integer", "minimum": 0 }, { "type": "string", "const": "unmeasured" } ] },
+    "tasks": { "type": "integer", "minimum": 0 },
+    "tasks_unmeasured": { "type": "integer", "minimum": 0 },
+    "total_is_floor": { "type": "boolean" },
+    "plan_id": { "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$" },
+    "epic_id": { "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$" },
+    "added_at": { "type": "string", "format": "date-time" }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "plan_id": { "type": "string" },
+        "epic_id": { "type": "null" }
+      }
+    },
+    {
+      "properties": {
+        "plan_id": { "type": "null" },
+        "epic_id": { "type": "string" }
+      }
+    }
+  ]
+}

@@ -25,8 +25,10 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -49,7 +51,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * The report journal (PM-WF-21, Store Schemas § Report Journal): the fold of the three events, the identity above the
  * highest id the journal has ever carried — including the {@code last_report_id} of a {@code deleted} event — one
  * append path that repairs a torn tail, the ids two concurrent appends allocate, and the report a stopped writer leaves
- * owed in the intent beside the journal and the next start writes once.
+ * owed in the intent beside the journal, which the next recovery writes once.
  */
 @EnableGeneratorController
 @SuppressWarnings("java:S5778")
@@ -274,8 +276,8 @@ class ReportJournalTest {
     @DisplayName("Owed report")
     class Owed {
         @Test
-        @DisplayName("a report a stopped writer left owed is written once at the next start")
-        void owedReportIsWrittenOnceAtTheNextStart() {
+        @DisplayName("a report a stopped writer left owed is written once by the next recovery")
+        void owedReportIsWrittenOnceByTheNextRecovery() {
             var owed = owedReport();
             var intent = ReportIntentFile.beside(journal.file(), journal.lockKey()).file();
             writeIntent(intent, owed);
@@ -290,7 +292,7 @@ class ReportJournalTest {
             }
 
             assertAll("the owed report",
-                    () -> assertEquals(1, recovered.size(), "the next start writes the owed report"),
+                    () -> assertEquals(1, recovered.size(), "the recovery writes the owed report once"),
                     () -> assertEquals(owed.reportId(), recovered.getFirst().reportId(),
                             "the recovered report keeps its identity"),
                     () -> assertEquals(AT, recovered.getFirst().createdAt(),
@@ -338,6 +340,60 @@ class ReportJournalTest {
                     () -> assertTrue(refusal.getMessage().contains("read"), "the refusal names the event"),
                     () -> assertEquals(1, journal.fold().reports().size(), "the journal is untouched"),
                     () -> assertTrue(Files.exists(intent), "the intent stays for the operator"));
+        }
+
+        @Test
+        @DisplayName("a stop between the committed transition and the sink call leaves no owed report")
+        void stopBetweenCommittedTransitionAndSinkCallLeavesNoOwedReport() {
+            var intent = ReportIntentFile.beside(journal.file(), journal.lockKey()).file();
+            // the transition committed and the process stopped before it called the sink: no sink call, no intent
+            var restarted = new ReportJournal(base);
+            List<ReportEvent> recovered;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(restarted.lockKey());
+                recovered = restarted.recoverOwed(transaction, auditSink);
+            }
+
+            assertAll("the window before the sink call",
+                    () -> assertTrue(recovered.isEmpty(), "no report is recovered without an intent"),
+                    () -> assertFalse(Files.exists(intent), "no intent exists before the sink call"),
+                    () -> assertTrue(restarted.fold().reports().isEmpty(), "no report is written for the window"));
+        }
+
+        @Test
+        @DisplayName("the retry of a failed append writes the intent's report and a new report")
+        void retryAfterFailedAppendGivesTwoReports() {
+            append();
+            try {
+                Files.setPosixFilePermissions(journal.file(),
+                        PosixFilePermissions.fromString("r--------"));
+                assertThrows(RuntimeException.class, () -> {
+                    try (var transaction = locks.openTransaction()) {
+                        transaction.acquire(journal.lockKey());
+                        journal.append(transaction, auditSink, ReportKind.PLAN_STARTED,
+                                ReportFrom.plan(project, plan), Map.of("plan_id", plan), Map.of(), null);
+                    }
+                }, "the failed append throws after writing its intent");
+            } catch (IOException e) {
+                throw new UncheckedIOException("the permissions cannot be set", e);
+            } finally {
+                try {
+                    Files.setPosixFilePermissions(journal.file(),
+                            PosixFilePermissions.fromString("rw-------"));
+                } catch (IOException e) {
+                    throw new UncheckedIOException("the permissions cannot be restored", e);
+                }
+            }
+
+            var retried = append();
+            var fold = journal.fold();
+
+            assertAll("the retry",
+                    () -> assertEquals(ReportId.of(3), retried.reportId(), "the retry gets the next id"),
+                    () -> assertEquals(3, fold.reports().size(), "the failed append's report and the retry both exist"),
+                    () -> assertEquals(List.of(ReportId.of(1), ReportId.of(2), ReportId.of(3)),
+                            fold.reports().stream().map(ReportJournal.Report::reportId).toList(),
+                            "the intent's report and the retry's report have their ids"));
         }
 
         private void recover() {
@@ -394,18 +450,38 @@ class ReportJournalTest {
         }
 
         @Test
-        @DisplayName("a report that is not in the journal is refused and nothing is appended")
+        @DisplayName("a report that is not in the journal is refused with its own type carrying the id")
         void unknownReportIsRefused() {
             var written = append();
+            var unknown = ReportId.of(9_999);
 
-            var refusal = assertThrows(IllegalArgumentException.class,
-                    () -> markRead(List.of(ReportId.of(9_999)), ReportChannel.CLI, null),
-                    "a report that is not in the journal is refused");
+            var refusal = assertThrows(UnknownReportException.class,
+                    () -> markRead(List.of(unknown), ReportChannel.CLI, null),
+                    "an unknown report is refused with its own type");
 
             assertAll("the refused read",
+                    () -> assertEquals(unknown, refusal.reportId(), "the refusal carries the unknown report id"),
                     () -> assertTrue(refusal.getMessage().contains("rep-9999"), "the refusal names the report"),
                     () -> assertTrue(journal.fold().report(written.reportId()).orElseThrow().unread(),
                             "nothing was marked read"));
+        }
+
+        @Test
+        @DisplayName("a bad argument is not the unknown report type")
+        void badArgumentIsNotUnknownReport() {
+            append();
+
+            Throwable malformed = assertThrows(IllegalArgumentException.class, () -> ReportId.of(0),
+                    "a malformed report id is refused as an argument");
+            Throwable nullId = assertThrows(IllegalArgumentException.class,
+                    () -> markRead(Arrays.asList((ReportId) null), ReportChannel.CLI, null),
+                    "a null report id is refused as an argument");
+
+            assertAll("the bad arguments",
+                    () -> assertFalse(malformed instanceof UnknownReportException,
+                            "the malformed id is not the unknown report type"),
+                    () -> assertFalse(nullId instanceof UnknownReportException,
+                            "the null id is not the unknown report type"));
         }
 
         @Test

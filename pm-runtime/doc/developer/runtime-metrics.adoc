@@ -25,8 +25,10 @@ Metrics]).
   `UsageRows` port of `core.spi`.
 * `MetricsSnapshot` — every figure of the catalogue at one instant; `MetricsChanges` — the figures that changed, at most
   once per `MetricsEventInterval` of `core.config` (one second).
-* `MachineStoreSize` — the port of the `runtime.disk.machine_store` figure, implemented by the periodic sweep of the
-  cleanup (PLAN-CL-29); until it lands the figure is `unavailable`.
+* `MachineStoreSize` — the port of the `runtime.disk.machine_store` figure, implemented by `DiskUse` of `runtime.start`;
+  `measure()` walks the machine store and records the size with its instant and `last()` answers that last measurement
+  without walking again. The periodic sweep calls `measure()` on every pass (PLAN-CL-31), and the operator's
+  `sweep --apply` measures the store as well; a store that cannot be read reads `unavailable`, never `0`.
 
 **No production owner calls any of this yet.** The runtime's start sequence, its job runner, its supervisor, its queue and
 the transport are the specification's owners, and none of them is wired to `MetricsRecorder`, `ModelWindows` or
@@ -139,7 +141,7 @@ the instances a previous fill recorded unavailable before it sets them.
 * *The count and the rows are not atomic with the caller's commit*: an abandoned transaction leaves a `work.waits` count
   the store does not hold; the handle is closed and `restore` rebuilds the count from the rows at the next start.
 * *The held and paused states read `unavailable` until their owners land* — PLAN-CL-17's hold record and PLAN-CL-14's
-  pause record — and so does `runtime.disk.machine_store` until PLAN-CL-29 implements its port.
+  pause record.
 * *No production owner records yet*: every figure reads `unavailable` until the runtime's start sequence, its owners and
   the assembly call the recording API; the landing message lists the seven figures without a recording call as not built.
 

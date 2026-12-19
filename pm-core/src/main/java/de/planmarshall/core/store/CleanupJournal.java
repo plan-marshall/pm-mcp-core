@@ -297,6 +297,8 @@ public final class CleanupJournal {
      * @param state         the state derived from the events
      * @param decision      the first decision taken; {@code null} while no decision event exists
      * @param unchecked     the items kept for good by a delete decision; empty otherwise
+     * @param terminal      the items that carry a {@code deleted} or {@code delete_failed} event; empty when none has an
+     *                      outcome yet
      * @param remindAt      when a remind decision comes back; {@code null} unless the decision is remind
      * @param at            the instant of the decision; {@code null} while the job is undecided
      * @param channel       the channel of the decision; {@code null} while the job is undecided
@@ -305,7 +307,7 @@ public final class CleanupJournal {
      */
     @Builder
     public record Job(CleanupJobId jobId, List<Item> items, JobState state, @Nullable Decision decision,
-    List<ItemRef> unchecked, @Nullable Instant remindAt, @Nullable Instant at,
+    List<ItemRef> unchecked, Set<ItemRef> terminal, @Nullable Instant remindAt, @Nullable Instant at,
     CleanupEvent.@Nullable Channel channel, @Nullable String deviceId) {
 
         /** @throws NullPointerException if a required component is {@code null} */
@@ -314,6 +316,7 @@ public final class CleanupJournal {
             items = List.copyOf(Objects.requireNonNull(items, ARG_ITEMS));
             Objects.requireNonNull(state, "state");
             unchecked = List.copyOf(Objects.requireNonNull(unchecked, "unchecked"));
+            terminal = Set.copyOf(Objects.requireNonNull(terminal, "terminal"));
         }
 
         /**
@@ -516,7 +519,8 @@ public final class CleanupJournal {
         private Job toJob() {
             var state = state();
             if (decided == null) {
-                return Job.builder().jobId(jobId).items(items).state(state).decision(null).unchecked(List.of()).build();
+                return Job.builder().jobId(jobId).items(items).state(state).decision(null).unchecked(List.of())
+                        .terminal(terminal).build();
             }
             return Job.builder()
                     .jobId(jobId)
@@ -524,6 +528,7 @@ public final class CleanupJournal {
                     .state(state)
                     .decision(decided.decision())
                     .unchecked(decided.unchecked() == null ? List.of() : decided.unchecked())
+                    .terminal(terminal)
                     .remindAt(decided.remindAt())
                     .at(decided.at())
                     .channel(decided.channel())

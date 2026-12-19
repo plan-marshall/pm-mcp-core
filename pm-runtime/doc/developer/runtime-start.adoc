@@ -303,16 +303,20 @@ self-clear reports to the operator (link:{docs}/Requirements.adoc#PM-WF-21[PM-WF
 writes its report through `ReportSink` itself (see <<_holds_and_their_acts>>). The adapter wraps
 the `OperatorPort` the assembly wires, passes the opening announcement to it, and hands one report of the kind
 `plan.hold_released` to the `ReportSink` for every self-cleared hold — from the project and the plan, or from the project
-and the epic for an epic scope, with the kind's subject key and the report journal's `created_at`. One adapter belongs to
-one project, because the port names the hold and its report and never the project.
+and the epic for an epic scope, with the kind's subject key and the report journal's `created_at`, the sink-call instant
+of the journal's clock. One adapter belongs to one project, because the port names the hold and its report and never the
+project.
 
-The report is not the transition's: the detector derives the release on read and writes no store, so the report rides the
-report journal's durable intent (`ReportIntentFile`) rather than a transaction journal. A stopped writer leaves the
-complete event in `state/reports.jsonl.report-intent`, and the next append of the journal — the runtime's start included —
-writes it once; the fold keeps one report per id
+The report rides the report journal's durable intent (`ReportIntentFile`) rather than a transaction journal. The window
+the code covers is a stop between the intent write and the journal append: the complete event stays in
+`state/reports.jsonl.report-intent`, and the next append or read act of the journal — or a start hook that calls
+`recoverOwed` — writes it once; the fold keeps one report per id
 (link:../../../pm-core/doc/developer/core-store.adoc#_the_report_journal[`core.store` Developer Guide, The Report
-Journal]). The hoist of the adapter into the assembly's wiring, and the start hook that calls `recoverOwed`, are
-`plan-marshall-mcp`'s.
+Journal]). A stop between the stall's release (whose pending release is kept in memory by the detector) and the sink
+call writes no intent; the caller-side durable release record and the start hook that calls `recoverOwed` and
+`recoverRewrite` are owed outside to `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`), as is the hoist of the adapter
+into the assembly's wiring. A caller that hands the report over again after a failed append gets a second report, because the intent still
+holds the first.
 
 [#_the_overdue_wait_detection]
 == The Overdue-Wait Detection
@@ -852,14 +856,19 @@ var driveLoop = selfWatch.heartbeat(HeartbeatName.DRIVE_LOOP);
 // on every pass of the drive loop:
 driveLoop.stamp();
 List<SweepStep> steps = List.of(
-        new PendingEntryRecordsSweep(base, lockManager, auditSink, clock));
-var sweep = new PeriodicSweep(enrolledProjects, projectRecovery::isRecovered, steps, clock, selfWatch);
+        new PendingEntryRecordsSweep(base, lockManager, auditSink, clock),
+        /* the store, filesystem and rotated-audit residue steps, then: */
+        new CleanupCheck(base, lockManager, auditSink, clock, reportSink));
+var diskUse = new DiskUse(base, clock);
+var sweep = new PeriodicSweep(enrolledProjects, projectRecovery::isRecovered, steps, clock, selfWatch, diskUse);
 sweep.start(executor);      // a tick every TICK, the first run one SWEEP_PERIOD from now; stop() for the drain
 ----
 
-The four-argument constructor of `PeriodicSweep` stays for a caller without a registry and ticks and runs the same way;
-it stamps no heartbeat because it has none. `selfWatch.start()` is the assembly's call: the sweep never starts the
-registry, so a drain that stops the sweep leaves the watchdog to the assembly's `stop()`.
+The five-argument constructor of `PeriodicSweep` stays for a caller without a registry and ticks and runs the same way;
+it stamps no heartbeat because it has none. Both constructors require the `MachineStoreSize` port, which the sweep
+calls once on every pass to record `runtime.disk.machine_store` (`DiskUse` implements it). `selfWatch.start()` is the
+assembly's call: the sweep never starts the registry, so a drain that stops the sweep leaves the watchdog to the
+assembly's `stop()`.
 
 Two wiring rules bind the assembly's follow-up (`owner-register` E34): register `DRIVE_LOOP` at the drive loop's first
 pass and not at construction, because a registered, never-stamped heartbeat is judged from its registration and would
@@ -1247,6 +1256,38 @@ _Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-7[PM-ARCH-7]
    names the bytes; an absent copy with a present marker means "there was no unit", never "nothing to do".
 10. **Uninstall drops the pair first**: a unit the operator removed must not come back at the next start.
 
+== The Cleanup's Due Check and Deletion
+
+`CleanupCheck` is the sweep step `CLEANUP_CHECK`, after the residue steps. In the first pass after the start and the
+first pass of each new UTC day it computes the work history that is due — an item is due when its end (an archived
+plan's or epic's last status write, a report's reading, a job's end, a project's unenrolment) is older than its
+duration from `CleanupSettings` (the project's own value for plans, epics and logs; the machine's for reports and
+unenrolled projects) — and, when there are due items not yet in a job and no job is open, postponed or deleting, forms
+one job fixed from then on with `CleanupJournal.openJob` and writes one report `system.cleanup_due` from the machine
+whose subject and body carry the counts per kind and whose detail is the cleanup endpoint. Never due are live work, a
+pending entry, an unread report, an archived plan with an undischarged owed item (a retained capture ref), a kept item
+and an item of an open or postponed job; items that become due while a job is open wait for the next job; a remind
+whose `remind_at` has passed reopens as a new job of the same items with a new report; `never` is never due. An open job
+is contributed to the needs-operator summary as the kind `cleanup_due` through `NeedsOperatorSource` (`CleanupCheck`),
+and a decided job contributes none. `CleanupItemKind` maps the runtime kinds to the cleanup journal's kinds.
+`CleanupCheckTest` pins the rules.
+
+`CleanupEngine` deletes the checked items of a job in state `deleting`, one by one, each in a transaction holding the
+item's scope lock and the cleanup journal's leaf lock: the item's `deleted` or `delete_failed` event is appended and a
+removed item hands one `cleanup_deleted` audit record over (category `store`; kind, id, project where it has one,
+`job_id`, channel and size). An item no longer due when its turn comes is skipped as `deleted` with reason
+`no_longer_due`; a failure records `delete_failed` with its reason and the next item is processed; a resume after a stop
+processes only the remaining items. `CleanupItemKind` and `CleanupEngineTest` pin the engine.
+
+`PlanDeletion` replaces an archived plan's directory with the tombstone `archive/<plan_id>/deleted.json` and
+`EpicDeletion` replaces an archived epic's machine store with `epics/<epic_id>/deleted.json` (`ArchiveTombstone` in
+`core.store`): before the first file is removed, the metrics rows' usage is appended as `UsageAggregateRowStore` rows
+with `plan_id` or `epic_id` (existing rows of the same scope are not written again, so a cut between the aggregate and
+the deletion leaves the item deletable without changing the figures); an archived plan with an undischarged owed item
+is skipped `no_longer_due`. Read reports are removed through `ReportJournal.removeRead`'s journaled rewrite; an unread
+report is never removed. `PlanDeletionTest` and `EpicDeletionTest` pin the tombstones, the aggregate rows and the
+resumable cut.
+
 == The Residue Sweeps and the Sweep Run
 
 `SweepStep` declares two kinds of selection. `PENDING_ENTRY_RECORDS` and `FILESYSTEM_RESIDUE` select from the end of
@@ -1280,8 +1321,9 @@ the record file is deleted, so a failing audit sink leaves the record in place.
 project's and with no recorded live daemon, the job-private directories of ended jobs, and the disposable temporary
 files of `.marshall/local/temp/`, each by the end evidence the item itself carries, with no age window) and
 `ROTATED_AUDIT_FILES` (the whole rotated audit files older than `audit_rotation.retain_days`, their index entries kept,
-`0` keeping them). The cache kinds the specification names are not built here; they are owed to a follow-up plan of the
-closure epic. `logs/audit-index.jsonl` is excluded by name: it is never listed, removed or reported as skipped. A removal
+`0` keeping them). The cache kinds the specification names are not built here; they are recorded as unowned in
+`doc/plans/owed-outside.adoc` (§ Unowned) until the operator names the plan that carries them.
+`logs/audit-index.jsonl` is excluded by name: it is never listed, removed or reported as skipped. A removal
 never follows a link: no component of the path from the trusted root to the removed entry may be a symbolic link, and a
 link inside a removed directory is unlinked with its target untouched. The daemon-process check is the port
 `DaemonProcesses`; this runtime records no daemon process yet, so `DaemonProcesses.NONE` answers that none is recorded,
@@ -1295,15 +1337,15 @@ and its removal: the four `StoreResidueSweep` selections (workspace rows, decisi
 one filesystem selection (daemon stores, job directories, temporary files, rotated audit files) and the pending-entry
 selection. `SweepRun` is the run surface: `list` asks every `ResidueLister` step what it would remove, and `apply` runs
 the same steps, so `--apply` removes exactly the ids `list` names while the evidence stays as it was read; a
-`StoreResidueSweep` candidate whose evidence changed is re-judged by its selection and counted in the report, a
-pending-entry entry whose locked verification finds it intact is silently kept, and a filesystem candidate whose
-evidence changed is omitted by the fresh selection. An unreadable job-record store is skipped evidence and does not
-discard removals selected from other stores. `apply` calls the `QuietWindowRetirement` port once
-(`arch-constraint`
-lessons are a verdict, not residue) and measures the machine store through `MachineStoreSize`. `DiskUse` measures once
-per sweep pass and records the size with its instant; the port's `last()` answers that measurement without walking the
-store again. An absent machine store measures `0`, while an unreadable parent or a symlinked machine directory answers
-`unavailable`, never `0`. link:../adr/runtime-start/027-a-retention-step-selects-by-end-evidence-and-age.adoc[ADR
+`StoreResidueSweep` candidate whose evidence changed is re-judged by its selection and counted in the report as
+`(kept: evidence changed)`, a pending-entry entry whose locked verification finds it intact is silently kept, and a
+filesystem candidate whose evidence changed is omitted by the fresh selection. An unreadable job-record store is
+skipped evidence and does not discard removals selected from other stores. `apply` calls the
+`QuietWindowRetirement` port once (`arch-constraint` lessons are a verdict, not residue) and measures the machine store
+through `MachineStoreSize`; the periodic pass (`PeriodicSweep`) calls the same port's `measure()` once on every pass.
+`DiskUse` measures once per pass and records the size with its instant; the port's `last()` answers that measurement
+without walking the store again. An absent machine store measures `0`, while an unreadable parent or a symlinked machine
+directory answers `unavailable`, never `0`. link:../adr/runtime-start/027-a-retention-step-selects-by-end-evidence-and-age.adoc[ADR
 runtime-start/027] and link:../adr/runtime-start/028-the-sweep-lists-and-applies-one-evidence-pass.adoc[ADR
 runtime-start/028] record the retention and one-pass decisions.
 

@@ -27,8 +27,8 @@ import java.util.Objects;
  * lives in.</li>
  * <li>{@code archived}: {@code archive/<plan_id>/} holds the archived status, and the status is readable; the plan
  * ended, and the archive is read only for its callers.</li>
- * <li>{@code deleted}: {@code archive/<plan_id>/} holds the tombstone {@code deleted.json} the cleanup left; the id
- * stays taken. The tombstone's date is the tombstone's own until its schema is fixed, so the caller reads it.</li>
+ * <li>{@code deleted}: {@code archive/<plan_id>/} holds the tombstone {@code deleted.json} the cleanup left
+ * ({@link ArchiveTombstone}); the id stays taken and the caller reads the tombstone for its date.</li>
  * <li>{@code absent}: neither directory exists — the error code {@link #SCOPE_NOT_FOUND}.</li>
  * </ul>
  * An absent path is never an unreadable one (Missing Is Not Empty): a status that exists and cannot be read — the live

@@ -12,9 +12,11 @@ package de.planmarshall.core.store;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -41,20 +43,27 @@ import de.planmarshall.core.store.JsonlStoreFile.Refused;
  * The journal has its own leaf lock ({@link LockKey#reports(Path)}), whose OS lock is taken on the sidecar beside the
  * file, like the audit log's; no project lock is taken and the leaf lock is the last lock of any transaction
  * ({@link LockOrder}). It appends through {@link JsonlStoreFile}, so a torn tail is repaired by the next append and a
- * malformed complete line stays in place, reported with its line number while the other lines stay readable. Nothing
- * rewrites the journal: the one journaled rewrite of read reports is the cleanup's (PLAN-CL-31).
+ * malformed complete line stays in place, reported with its line number while the other lines stay readable. The one
+ * rewrite of the journal is the cleanup's journaled removal of read reports: {@link #removeRead} writes the surviving
+ * events and the one {@code deleted} event to a new file, records the rewrite in a journal beside the journal, replaces
+ * the journal atomically and removes the rewrite journal, and {@link #recoverRewrite} completes or rolls the rewrite
+ * back.
  * <p>
  * <b>The identity.</b> The journal allocates {@code rep-NNNN} as the number above the highest id it has ever seen: the
  * highest id of a {@code report} event and the {@code last_report_id} of a {@code deleted} event, which keeps the id of
  * a report whose line is gone. A line the codec cannot read contributes no id, so an id is never reused from a line the
  * journal cannot read.
  * <p>
- * <b>The owed report.</b> A transition that committed owes its report, and a stop before the journal holds it must not
- * lose it. The writer writes the complete {@code report} event into the intent file beside the journal
+ * <b>The owed report.</b> The durable window this class covers is a stop between the intent write and the journal
+ * append. The writer writes the complete {@code report} event into the intent file beside the journal
  * ({@link ReportIntentFile}) before it appends the journal and removes the intent only after the append. A stop leaves
- * the intent, and {@link #recoverOwed(LockTransaction, AuditSink)} — which every append runs first — writes the owed
- * reports once. {@code created_at} stays the instant the thing happened; {@code sent_at} is the instant the journal
- * appended the report, so a report written at the next start after a stop carries the later {@code sent_at}.
+ * the intent, and {@link #recoverOwed(LockTransaction, AuditSink)} — which append and markRead run first — writes the
+ * owed reports once. A stop between the committed transition and the sink call writes no intent and is not covered
+ * here; the caller-side durable record and the start hook that calls {@code recoverOwed} and {@code recoverRewrite}
+ * are owed outside to {@code plan-marshall-mcp}. {@code created_at} is the sink-call instant (the journal's clock at the append);
+ * {@code sent_at} is the instant the journal appended the report, so a report recovered after a stop carries the later
+ * {@code sent_at}. A caller that retries after a failed append gets two reports: the retry first recovers the report
+ * the intent still holds and then appends its own new report.
  *
  * @since 0.1
  */
@@ -62,6 +71,35 @@ public final class ReportJournal {
 
     /** The name of the report identity in a refusal, and the reason of every null check of it. */
     private static final String REPORT_ID = "reportId";
+
+    private static final String REPORT_IDS = "reportIds";
+
+    private static final String TRANSACTION = "transaction";
+
+    /** The suffix of the new journal written beside the journal during a rewrite. */
+    static final String REWRITE_SUFFIX = ".rewrite";
+
+    /** The suffix of the rewrite journal that marks a rewrite in progress. */
+    static final String REWRITE_JOURNAL_SUFFIX = ".rewrite-journal";
+
+    /** The marker content of a rewrite journal: its existence alone marks the rewrite in progress. */
+    private static final byte[] REWRITE_MARKER = "rewrite-journal\n".getBytes(StandardCharsets.US_ASCII);
+
+    /**
+     * The result of removing read reports from the journal.
+     *
+     * @param reportIds    the reports removed, in the order requested
+     * @param lastReportId the highest report id until then, which the {@code deleted} event carries; {@code null} when
+     *                     no report was removed
+     * @since 0.1
+     */
+    public record Removed(List<ReportId> reportIds, @Nullable ReportId lastReportId) {
+
+        /** @throws NullPointerException if the report id list is {@code null} */
+        public Removed {
+            reportIds = List.copyOf(Objects.requireNonNull(reportIds, REPORT_IDS));
+        }
+    }
 
     private final JsonlStoreFile store;
     private final ReportIntentFile intent;
@@ -135,7 +173,7 @@ public final class ReportJournal {
 
     /**
      * Writes the reports whose transitions committed while the journal could not be appended, and removes the intent.
-     * An append runs this first, so a report a stopped writer left owed lands before the next one.
+     * Append and markRead run this first, so a report a stopped writer left owed lands before the next report act.
      *
      * @param transaction a transaction that holds the lock of the journal
      * @param auditSink   where the record of a tail repair is handed over
@@ -164,8 +202,153 @@ public final class ReportJournal {
     }
 
     /**
+     * Completes or rolls back a journaled rewrite left by a stop: a rewrite journal beside the journal with the new
+     * file beside it completes the atomic replacement and removes the journal; a rewrite journal whose new file is
+     * gone only removes the journal; a new file without a rewrite journal is an incomplete write before the marker and
+     * is discarded. The report journal and its new file lie in the journal's directory and the rewrite journal is
+     * written after the new file is forced to disk.
+     *
+     * @param transaction a transaction that holds the lock of the journal
+     * @throws de.planmarshall.core.service.InternalFaultException if the transaction does not hold the lock
+     * @throws UncheckedIOException if the rewrite cannot be completed or rolled back
+     */
+    public void recoverRewrite(LockTransaction transaction) {
+        Objects.requireNonNull(transaction, TRANSACTION);
+        StoreLockGuard.requireHeld(transaction, store.store(), store.lockKey());
+        var target = rewriteFile(store.store());
+        var marker = rewriteJournal(store.store());
+        if (!Files.exists(marker, LinkOption.NOFOLLOW_LINKS)
+                && !Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        try {
+            if (Files.exists(marker, LinkOption.NOFOLLOW_LINKS)) {
+                if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                    Files.move(target, store.store(), StandardCopyOption.ATOMIC_MOVE,
+                            StandardCopyOption.REPLACE_EXISTING);
+                    SyncedFiles.forceDirectory(store.store().getParent());
+                }
+                Files.deleteIfExists(marker);
+            } else {
+                Files.deleteIfExists(target);
+            }
+            SyncedFiles.forceDirectory(store.store().getParent());
+        } catch (IOException e) {
+            throw new UncheckedIOException("The report journal rewrite cannot be recovered: " + store.store(), e);
+        }
+    }
+
+    /**
+     * Removes read reports from the journal by a journaled rewrite under the journal's leaf lock: the surviving events
+     * — every report not named and every read event filtered to the surviving ids — are written to a new file, one
+     * {@code deleted} event carrying the cleanup job and {@code last_report_id} is appended to the new content, the
+     * rewrite journal marks the operation, the journal is replaced atomically and the rewrite journal is removed. An
+     * unread report is never removed: a requested id that is absent or still unread is skipped and no rewrite happens
+     * when no report remains to remove.
+     *
+     * @param transaction a transaction that holds the lock of the journal
+     * @param auditSink   where the record of a tail repair is handed over
+     * @param job         the cleanup job that deletes the reports
+     * @param reportIds   the reports to remove
+     * @return the reports removed and the highest id until then
+     * @throws IllegalArgumentException if a report id is {@code null}
+     * @throws IllegalStateException    if the journal holds a line it cannot read
+     */
+    // java:S3776 and java:S6916 do not apply: the single pass filters the three event kinds in the journal's order,
+    // and a `when` guard on a constant switch label is not expressible.
+    @SuppressWarnings({"java:S3776", "java:S6916"})
+    public Removed removeRead(LockTransaction transaction, AuditSink auditSink, CleanupJobId job,
+            List<ReportId> reportIds) {
+        Objects.requireNonNull(transaction, TRANSACTION);
+        Objects.requireNonNull(auditSink, "auditSink");
+        Objects.requireNonNull(job, "job");
+        Objects.requireNonNull(reportIds, REPORT_IDS);
+        recoverRewrite(transaction);
+        var content = store.read(transaction);
+        var fold = fold(content);
+        requireReadable(fold);
+        var removed = new LinkedHashSet<ReportId>();
+        for (var id : reportIds) {
+            Objects.requireNonNull(id, REPORT_ID);
+            var report = fold.report(id);
+            if (report.isPresent() && !report.get().unread()) {
+                removed.add(id);
+            }
+        }
+        if (removed.isEmpty()) {
+            return new Removed(List.of(), null);
+        }
+        var lastReportId = ReportId.of(Math.max(1L, nextNumber(content)));
+        var events = new ArrayList<ReportEvent>();
+        for (var entry : content.decode(ReportEvent.FORMAT_VERSION, line -> ReportEventCodec.read(store.store(), line))) {
+            if (entry instanceof Refused<ReportEvent>) {
+                throw new IllegalStateException("The report journal holds a line that cannot be read");
+            }
+            var event = ((Accepted<ReportEvent>) entry).value();
+            switch (event.event()) {
+                case REPORT -> {
+                    if (!removed.contains(event.reportId())) {
+                        events.add(event);
+                    }
+                }
+                case READ -> {
+                    var surviving = event.reportIds().stream().filter(id -> !removed.contains(id)).toList();
+                    if (!surviving.isEmpty()) {
+                        events.add(surviving.equals(event.reportIds()) ? event
+                                : event.toBuilder().reportIds(surviving).build());
+                    }
+                }
+                case DELETED -> events.add(event);
+            }
+        }
+        var deleted = ReportEvent.builder().formatVersion(ReportEvent.FORMAT_VERSION)
+                .event(ReportEvent.Event.DELETED).at(clock.instant()).reportIds(List.copyOf(removed))
+                .jobId(job.value()).lastReportId(lastReportId).build();
+        events.add(deleted);
+        writeRewrite(transaction, encode(events));
+        return new Removed(List.copyOf(removed), lastReportId);
+    }
+
+    private void writeRewrite(LockTransaction transaction, byte[] content) {
+        StoreLockGuard.requireHeld(transaction, store.store(), store.lockKey());
+        var target = rewriteFile(store.store());
+        var marker = rewriteJournal(store.store());
+        try {
+            Files.deleteIfExists(target);
+            Files.deleteIfExists(marker);
+            SyncedFiles.writeNew(target, content);
+            SyncedFiles.writeNew(marker, REWRITE_MARKER);
+            Files.move(target, store.store(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            SyncedFiles.forceDirectory(store.store().getParent());
+            Files.deleteIfExists(marker);
+            SyncedFiles.forceDirectory(store.store().getParent());
+        } catch (IOException e) {
+            throw new UncheckedIOException("The report journal cannot be rewritten: " + store.store(), e);
+        }
+    }
+
+    private static byte[] encode(List<ReportEvent> events) {
+        var block = new ByteArrayOutputStream();
+        for (var event : events) {
+            block.writeBytes(ReportEventCodec.write(event));
+            block.write('\n');
+        }
+        return block.toByteArray();
+    }
+
+    static Path rewriteFile(Path journal) {
+        return journal.resolveSibling(journal.getFileName() + REWRITE_SUFFIX);
+    }
+
+    static Path rewriteJournal(Path journal) {
+        return journal.resolveSibling(journal.getFileName() + REWRITE_JOURNAL_SUFFIX);
+    }
+
+    /**
      * Appends one report and answers it as it was written: the id the journal allocated, {@code created_at} the
-     * instant the thing happened and {@code sent_at} the instant the journal appended it.
+     * sink-call instant (the journal's clock) and {@code sent_at} the instant the journal appended it. A retry after a
+     * failed append writes two reports — the one the intent still holds, recovered first, and the retry's own.
+     * The recovery runs {@code recoverRewrite} and {@code recoverOwed} first.
      *
      * @param transaction  a transaction that holds the lock of the journal
      * @param auditSink    where the record of a tail repair is handed over
@@ -179,9 +362,10 @@ public final class ReportJournal {
      */
     public ReportEvent append(LockTransaction transaction, AuditSink auditSink, ReportKind kind, ReportFrom from,
             Map<String, String> subjectArgs, Map<String, String> bodyArgs, @Nullable String detailPath) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, TRANSACTION);
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(from, "from");
+        recoverRewrite(transaction);
         recoverOwed(transaction, auditSink);
         var content = store.read(transaction);
         requireReadable(fold(content));
@@ -241,21 +425,26 @@ public final class ReportJournal {
      * @param channel     the channel the operator marked them in
      * @param deviceId    the paired web device, {@code null} outside the web channel
      * @return the {@code read} event that was appended; empty when every named report was read already
-     * @throws IllegalArgumentException if a named report is not in the journal
-     * @throws IllegalStateException    if the journal holds a line it cannot read
+     * @throws UnknownReportException  if a named report is not in the journal; the exception carries its id
+     * @throws IllegalArgumentException if a report id is {@code null} or the channel is not the contract's
+     * @throws IllegalStateException   if the journal holds a line it cannot read
      */
     public Optional<ReportEvent> markRead(LockTransaction transaction, AuditSink auditSink, List<ReportId> reportIds,
             ReportChannel channel, @Nullable String deviceId) {
-        Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(reportIds, "reportIds");
+        Objects.requireNonNull(transaction, TRANSACTION);
+        Objects.requireNonNull(reportIds, REPORT_IDS);
         Objects.requireNonNull(channel, "channel");
+        recoverRewrite(transaction);
         recoverOwed(transaction, auditSink);
         var fold = fold(store.read(transaction));
         requireReadable(fold);
         var unread = new LinkedHashSet<ReportId>();
         for (var reportId : reportIds) {
+            if (reportId == null) {
+                throw new IllegalArgumentException("A report id is not null");
+            }
             var report = fold.report(reportId)
-                    .orElseThrow(() -> new IllegalArgumentException("The report is not in the journal: " + reportId));
+                    .orElseThrow(() -> new UnknownReportException(reportId));
             if (report.unread()) {
                 unread.add(reportId);
             }
@@ -381,7 +570,7 @@ public final class ReportJournal {
      * @param from      where the report came from
      * @param subject   the one-line text of the report
      * @param body      the longer text of the report
-     * @param createdAt the instant the reported thing happened
+     * @param createdAt the sink-call instant the journal stamped the report
      * @param sentAt    the instant the journal appended the report
      * @param detail    the local-API path of the report's detail; {@code null} where it has none
      * @param readAt    the instant the report was marked read; {@code null} while it is unread

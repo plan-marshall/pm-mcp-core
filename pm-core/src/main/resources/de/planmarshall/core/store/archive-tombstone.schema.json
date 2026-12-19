@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/archive-tombstone.json",
+  "title": "ArchiveTombstone",
+  "type": "object",
+  "required": ["format_version", "plan_id", "epic_id", "title", "outcome", "terminal_reason", "ended_at", "deleted_at", "job_id"],
+  "additionalProperties": false,
+  "properties": {
+    "format_version": { "type": "integer", "const": 1 },
+    "plan_id": { "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$" },
+    "epic_id": { "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$" },
+    "title": { "type": ["string", "null"], "maxLength": 200 },
+    "outcome": { "type": ["string", "null"], "enum": ["merged", "handed_back", "returned", "no_change", "cancelled", "abandoned", "released", "aborted", null] },
+    "terminal_reason": { "type": ["string", "null"], "enum": ["completed", "cancelled", "released", null] },
+    "ended_at": { "type": "string", "format": "date-time" },
+    "deleted_at": { "type": "string", "format": "date-time" },
+    "job_id": { "type": "string", "pattern": "^cln-[0-9]{4,}$" }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "plan_id": { "type": "string" },
+        "epic_id": { "type": "null" },
+        "outcome": { "type": "string" },
+        "terminal_reason": { "type": "null" }
+      }
+    },
+    {
+      "properties": {
+        "plan_id": { "type": "null" },
+        "epic_id": { "type": "string" },
+        "outcome": { "type": "null" },
+        "terminal_reason": { "type": "string" }
+      }
+    }
+  ]
+}

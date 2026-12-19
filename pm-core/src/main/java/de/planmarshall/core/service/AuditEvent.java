@@ -328,6 +328,40 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      */
     public static final String PLAN_OVERDUE = "plan_overdue";
 
+    /** The name of the event that records one item the cleanup deleted. */
+    public static final String CLEANUP_DELETED = "cleanup_deleted";
+
+    /** The detail of a cleanup deletion that holds the size of the deleted item in bytes. */
+    public static final String DETAIL_SIZE_BYTES = "size_bytes";
+
+    /**
+     * The record of one item the cleanup deleted (PM-ARCH-10; Store Schemas § Audit Log, Store deletions): a {@code
+     * store} record with outcome {@code succeeded} carrying the kind and id of the item, its project where it has one,
+     * the cleanup job, the channel of the operator's act and the size deleted in bytes.
+     *
+     * @param kind       the kind of the deleted item, by its wire name
+     * @param id         the identifier of the deleted item
+     * @param projectId  the project of the item; {@code null} for a report
+     * @param jobId      the cleanup job that deleted the item
+     * @param channel    the channel of the operator's decision: {@code cli} or {@code web}
+     * @param sizeBytes  the size deleted, in bytes
+     * @return the record of the deletion
+     * @throws NullPointerException if a required argument is {@code null}
+     */
+    public static AuditEvent cleanupDeleted(String kind, String id, @Nullable String projectId, String jobId,
+            String channel, long sizeBytes) {
+        var details = new LinkedHashMap<String, Object>();
+        details.put(DETAIL_KIND, Objects.requireNonNull(kind, DETAIL_KIND));
+        details.put(DETAIL_ID, Objects.requireNonNull(id, DETAIL_ID));
+        if (projectId != null) {
+            details.put(DETAIL_PROJECT_ID, projectId);
+        }
+        details.put(DETAIL_JOB_ID, Objects.requireNonNull(jobId, DETAIL_JOB_ID));
+        details.put(DETAIL_CHANNEL, Objects.requireNonNull(channel, DETAIL_CHANNEL));
+        details.put(DETAIL_SIZE_BYTES, sizeBytes);
+        return new AuditEvent(CLEANUP_DELETED, CATEGORY_STORE, OUTCOME_SUCCEEDED, details);
+    }
+
     /** The detail of a stall record that names the state the scope rests in. */
     public static final String DETAIL_STATE = "state";
 
