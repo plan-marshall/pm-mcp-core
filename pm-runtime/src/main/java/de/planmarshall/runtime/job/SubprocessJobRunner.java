@@ -1100,8 +1100,11 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * @throws UncheckedIOException if a record or the job-private directory cannot be written
      * @throws StoreRefusal         if a record of the machine store cannot be read
      */
-    public JobRunner.StartResult startSpeech(SpeechStart request) {
+    public JobRunner.StartResult startSpeech(SpeechStart request, boolean consented) {
         Objects.requireNonNull(request, ARG_REQUEST);
+        if (!consented) {
+            return new JobRunner.StartResult.Refused(CONSENT_REQUIRED);
+        }
         var budget = SpeechBudget.of();
         var scope = new JobRecord.Scope(JobRecord.Scope.Type.MACHINE, null);
         var store = JobRecordStore.ofMachine(base);
@@ -1158,6 +1161,11 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                     .confinement(confinementComposer.forSpeech(first.jobId()))
                     .build();
         });
+    }
+
+    /** Starts a speech job only with the operator's consent, as {@link #startProbe} does. */
+    public JobRunner.StartResult startSpeech(SpeechStart request) {
+        return startSpeech(request, false);
     }
 
     /** Writes the small wrapper of a speech job: the recording is a private file, stdout is the text, stderr errors. */

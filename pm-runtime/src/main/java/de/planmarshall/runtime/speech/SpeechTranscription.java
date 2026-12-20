@@ -152,7 +152,7 @@ public final class SpeechTranscription {
             return new Refused(violation.get().reasonCode(), violation.get().detail());
         }
         var start = new SpeechStart(new DigestedFile(model.path(), model.sha256()), List.of(), recording.wav());
-        var started = runner.startSpeech(start);
+        var started = runner.startSpeech(start, true);
         if (started instanceof JobRunner.StartResult.Refused(var reason)) {
             return new Refused(TranscriptionBounds.TRANSCRIPTION_FAILED, "the local model was refused: " + reason);
         }

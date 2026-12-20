@@ -28,7 +28,8 @@ import de.planmarshall.core.config.TranscribeMethods;
  * check recorded and the speech provider behind the {@code transcribe_provider} consent.
  * <p>
  * The machine's methods are the outer bound a project may only narrow, and a method is allowed only after its consent:
- * {@code local} needs a remembered {@code scan_speech_model}, {@code browser} a remembered {@code transcribe_browser}
+ * {@code local} needs a recorded {@code localModel} (a withdrawn {@code scan_speech_model} leaves a checked local
+ * model in use), {@code browser} a remembered {@code transcribe_browser}
  * and {@code provider} a remembered {@code transcribe_provider} whose binding names this provider's id and base URL.
  * Another provider asks again, and a withdrawn consent leaves the method out of use.
  *
@@ -168,7 +169,7 @@ public record TranscribeConfiguration(List<String> methods, @Nullable LocalModel
 
     private boolean isAllowed(String method, Collection<Consent> remembered) {
         return switch (method) {
-            case "local" -> remembered.stream().anyMatch(consent -> consent.kind() == ConsentKind.SCAN_SPEECH_MODEL);
+            case "local" -> localModel != null;
             case "browser" -> remembered.stream()
                     .anyMatch(consent -> consent.kind() == ConsentKind.TRANSCRIBE_BROWSER);
             case "provider" -> provider != null && remembered.stream().anyMatch(this::coversProvider);

@@ -113,8 +113,22 @@ class SpeechJobTest {
     }
 
     private JobId started(SpeechStart request) {
-        var result = runner.startSpeech(request);
+        var result = runner.startSpeech(request, true);
         return assertInstanceOf(JobRunner.StartResult.Started.class, result, "the speech job should start").jobId();
+    }
+
+    @Test
+    @DisplayName("a speech job without the operator's consent is refused and records nothing")
+    void withoutConsentRefused() {
+        var result = runner.startSpeech(new SpeechStart(digested(), List.of(), null));
+
+        var refused = assertInstanceOf(JobRunner.StartResult.Refused.class, result,
+                "a speech job without consent is refused");
+        assertAll("the speech job refuses without consent",
+                () -> assertEquals(SubprocessJobRunner.CONSENT_REQUIRED, refused.reason(),
+                        "the refusal is consent_required"),
+                () -> assertTrue(JobRecordStore.ofMachine(fixture.base).records().isEmpty(),
+                        "no record is written without consent"));
     }
 
     private JobRecord settled(JobId jobId) {
@@ -151,7 +165,7 @@ class SpeechJobTest {
         var candidate = digested();
         Files.writeString(program, SPEECH_SCRIPT + "# changed\n");
 
-        var result = runner.startSpeech(new SpeechStart(candidate, List.of("echo"), null));
+        var result = runner.startSpeech(new SpeechStart(candidate, List.of("echo"), null), true);
 
         var refused = assertInstanceOf(JobRunner.StartResult.Refused.class, result, "the changed program is refused");
         var records = JobRecordStore.ofMachine(fixture.base).records();
