@@ -174,9 +174,12 @@ class RunningWorkTest {
     @Test
     @DisplayName("an in-flight landing kind outside the closed set is refused")
     void unknownLandingKindIsRefused() {
-        assertThrows(IllegalArgumentException.class, () -> InFlightLanding.builder().projectId("project-a")
-                .kind("git.land-unknown").state("git.land-unknown.state").startedAt(T0).build(),
+        var builder = InFlightLanding.builder().projectId("project-a").kind("git.land-unknown")
+                .state("git.land-unknown.state").startedAt(T0);
+        var refusal = assertThrows(IllegalArgumentException.class, builder::build,
                 "a landing kind outside KINDS is refused");
+        assertEquals("Not a short-landing kind", refusal.getMessage().substring(0, 24),
+                "the refusal names the landing kind grammar");
     }
 
     @Test
@@ -195,10 +198,12 @@ class RunningWorkTest {
     @Test
     @DisplayName("a plan fact with a null activity is refused, never defaulted to running")
     void nullActivityIsRefused() {
-        assertThrows(NullPointerException.class, () -> RunningWork.PlanFacts.builder().planId("plan-a")
+        var builder = RunningWork.PlanFacts.builder().planId("plan-a")
                 .title("Plan a").phase("phase-5-execute").state("execute.task").activity(null)
-                .needsOperator(EMPTY).tokens(PlanTokens.empty("plan-a")).createdAt(T0).phaseEnteredAt(T0).build(),
+                .needsOperator(EMPTY).tokens(PlanTokens.empty("plan-a")).createdAt(T0).phaseEnteredAt(T0);
+        var refusal = assertThrows(NullPointerException.class, builder::build,
                 "a null plan activity is refused");
+        assertEquals("activity", refusal.getMessage(), "the refusal names the null activity");
     }
 
     @Test

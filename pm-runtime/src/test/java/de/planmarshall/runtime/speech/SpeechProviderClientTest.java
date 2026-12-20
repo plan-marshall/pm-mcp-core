@@ -239,15 +239,16 @@ class SpeechProviderClientTest {
 
     @Test
     @DisplayName("a provider that stalls the body ends provider_timeout within the total deadline")
-    void stalledBodyTimesOut() throws Exception {
+    void stalledBodyTimesOut() throws InterruptedException {
         var provider = word();
         routing.on("POST", SpeechProviderClient.PATH, new mockwebserver3.MockResponse.Builder()
                 .code(200).addHeader("Content-Type", "application/json")
                 .body("{\"text\":\"late\"}").bodyDelay(5, TimeUnit.SECONDS).build());
-        var client = new SpeechProviderClient(Duration.ofMillis(300));
+        var deadlineClient = new SpeechProviderClient(Duration.ofMillis(300));
         var started = System.nanoTime();
 
-        var result = client.call(call(provider, word(), "RIFF", Duration.ofSeconds(1)), consent(provider, base));
+        var result = deadlineClient.call(call(provider, word(), "RIFF", Duration.ofSeconds(1)),
+                consent(provider, base));
         var elapsed = Duration.ofNanos(System.nanoTime() - started);
 
         var refused = assertInstanceOf(SpeechProviderClient.Refused.class, result,

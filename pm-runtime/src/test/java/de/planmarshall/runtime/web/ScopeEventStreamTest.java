@@ -128,8 +128,12 @@ class ScopeEventStreamTest {
         var first = publish(stream, "state.entered");
         stream.close("device_revoked");
         var closedEvent = stream.resume(stream.idOf(first)).getLast();
+        var invalid = stream();
+        var reasonRefusal = assertThrows(IllegalArgumentException.class,
+                () -> invalid.close("not_a_catalogue_reason"),
+                "a close reason outside the catalogue is refused");
 
-        assertAll(
+        assertAll("a closed stream carries its reason and refuses a further publish",
                 () -> assertTrue(stream.isClosed(), "the stream reports itself closed"),
                 () -> assertEquals("device_revoked", stream.closedReason().orElseThrow(),
                         "the closed stream carries its reason"),
@@ -137,10 +141,11 @@ class ScopeEventStreamTest {
                         "the closed stream produces the stream.closed event"),
                 () -> assertEquals("device_revoked", closedEvent.data().get("reason"),
                         "the stream.closed event carries the reason"),
+                () -> assertEquals("not_a_catalogue_reason", reasonRefusal.getMessage()
+                                .substring(reasonRefusal.getMessage().indexOf(':') + 2),
+                        "the refusal names the invalid close reason"),
                 () -> assertThrows(IllegalStateException.class, () -> publish(stream, "state.entered"),
-                        "a closed stream refuses a further publish"),
-                () -> assertThrows(IllegalArgumentException.class, () -> stream().close("not_a_catalogue_reason"),
-                        "a close reason outside the catalogue is refused"));
+                        "a closed stream refuses a further publish"));
     }
 
     @Test

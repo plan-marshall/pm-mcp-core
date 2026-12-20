@@ -287,31 +287,32 @@ public final class SpeechProviderClient {
             thread.setDaemon(true);
             return thread;
         });
-        try {
-            var future = executor.submit(() -> {
-                try {
-                    return stream.readNBytes(MAX_RESPONSE_BYTES + 1);
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
-                }
-            });
+        try (executor) {
             try {
-                return future.get(left.toNanos(), TimeUnit.NANOSECONDS);
-            } catch (TimeoutException _) {
-                future.cancel(true);
-                throw new ProviderTimeout();
-            } catch (ExecutionException e) {
-                if (e.getCause() instanceof UncheckedIOException unchecked) {
-                    throw unchecked.getCause();
+                var future = executor.submit(() -> {
+                    try {
+                        return stream.readNBytes(MAX_RESPONSE_BYTES + 1);
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                });
+                try {
+                    return future.get(left.toNanos(), TimeUnit.NANOSECONDS);
+                } catch (TimeoutException _) {
+                    future.cancel(true);
+                    throw new ProviderTimeout();
+                } catch (ExecutionException e) {
+                    if (e.getCause() instanceof UncheckedIOException unchecked) {
+                        throw unchecked.getCause();
+                    }
+                    if (e.getCause() instanceof IOException io) {
+                        throw io;
+                    }
+                    throw new IOException(e.getCause());
                 }
-                if (e.getCause() instanceof IOException io) {
-                    throw io;
-                }
-                throw new IOException(e.getCause());
+            } finally {
+                stream.close();
             }
-        } finally {
-            executor.shutdownNow();
-            stream.close();
         }
     }
 

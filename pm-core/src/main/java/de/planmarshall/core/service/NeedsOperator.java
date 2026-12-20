@@ -145,18 +145,9 @@ public final class NeedsOperator {
             Objects.requireNonNull(source, "sources[]");
             var contributions = contributionsOf(source);
             if (contributions == null) {
-                for (var kind : NeedsOperatorSource.Kind.values()) {
-                    if (scope == null || fitsScope(scope, kind)) {
-                        unavailable.add(kind);
-                    }
-                }
+                addUnavailable(unavailable, scope);
             } else {
-                for (var entry : contributions) {
-                    Objects.requireNonNull(entry, "contribution");
-                    if (scope == null || fitsScope(scope, entry.kind())) {
-                        mergeInto(merged, entry);
-                    }
-                }
+                mergeContributions(merged, contributions, scope);
             }
         }
         var entries = new ArrayList<NeedsOperatorSource.Entry>();
@@ -167,6 +158,25 @@ public final class NeedsOperator {
             }
         }
         return new Summary(entries, List.copyOf(unavailable));
+    }
+
+    private static void addUnavailable(java.util.EnumSet<NeedsOperatorSource.Kind> unavailable,
+            @Nullable ScopeType scope) {
+        for (var kind : NeedsOperatorSource.Kind.values()) {
+            if (scope == null || fitsScope(scope, kind)) {
+                unavailable.add(kind);
+            }
+        }
+    }
+
+    private static void mergeContributions(EnumMap<NeedsOperatorSource.Kind, NeedsOperatorSource.Entry> merged,
+            List<NeedsOperatorSource.Entry> contributions, @Nullable ScopeType scope) {
+        for (var entry : contributions) {
+            Objects.requireNonNull(entry, "contribution");
+            if (scope == null || fitsScope(scope, entry.kind())) {
+                mergeInto(merged, entry);
+            }
+        }
     }
 
     private static boolean fitsScope(ScopeType scope, NeedsOperatorSource.Kind kind) {

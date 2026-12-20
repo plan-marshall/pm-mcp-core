@@ -179,15 +179,15 @@ class HarnessProfileRendererTest {
     @Test
     @DisplayName("a drift pin failure names the corrected pm-api and the re-pin or removal remedy")
     void driftPinFailureNamesTheRemedy() {
+        var table = Map.of(ToolPlaceholder.READ_FILE, "view_file",
+                ToolPlaceholder.EDIT_FILE, "replace_file_content",
+                ToolPlaceholder.SEARCH_CODE, "grep_search",
+                ToolPlaceholder.FIND_FILES, "find_by_name",
+                ToolPlaceholder.RUN_SHELL, "run_command");
+        var wrongDrift = Map.of(ToolPlaceholder.WRITE_FILE, "corrected-value",
+                ToolPlaceholder.ASK_USER, "ask_user");
         var failure = assertThrows(AssertionError.class,
-                () -> assertColumnMatchesTable("antigravity",
-                        Map.of(ToolPlaceholder.READ_FILE, "view_file",
-                                ToolPlaceholder.EDIT_FILE, "replace_file_content",
-                                ToolPlaceholder.SEARCH_CODE, "grep_search",
-                                ToolPlaceholder.FIND_FILES, "find_by_name",
-                                ToolPlaceholder.RUN_SHELL, "run_command"),
-                        Map.of(ToolPlaceholder.WRITE_FILE, "corrected-value",
-                                ToolPlaceholder.ASK_USER, "ask_user")),
+                () -> assertColumnMatchesTable("antigravity", table, wrongDrift),
                 "a changed cell fails the drift pin");
 
         assertTrue(failure.getMessage() != null && failure.getMessage().contains("corrected pm-api"),

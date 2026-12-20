@@ -242,7 +242,7 @@ public final class RunningWork {
             if (plans.isEmpty() && epics.isEmpty() && landings.isEmpty()) {
                 continue;
             }
-            var oldest = oldestActiveAt(facts, plans, epics, landings);
+            var oldest = oldestActiveAt(plans, epics, landings);
             entries.add(ProjectEntry.builder()
                     .projectId(facts.projectId())
                     .displayName(facts.displayName())
@@ -284,7 +284,7 @@ public final class RunningWork {
                 .build();
     }
 
-    private static Instant oldestActiveAt(ProjectFacts facts, List<PlanEntry> plans, List<EpicEntry> epics,
+    private static Instant oldestActiveAt(List<PlanEntry> plans, List<EpicEntry> epics,
             List<InFlightLanding> landings) {
         var instants = new LinkedHashSet<Instant>();
         plans.forEach(plan -> instants.add(plan.createdAt()));

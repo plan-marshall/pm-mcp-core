@@ -149,7 +149,7 @@ class BuildReadSetTest {
 
     @Test
     @DisplayName("a JAVA_HOME that is relative or lies under the credential location is refused")
-    void javaHomeRefusal() throws Exception {
+    void javaHomeRefusal() {
         var withRelative = enrolment.toBuilder()
                 .buildEnvironment(new TreeMap<>(Map.of("JAVA_HOME", "relative-jdk"))).build();
         var build = composer.forJob(withRelative,

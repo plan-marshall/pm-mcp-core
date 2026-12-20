@@ -347,7 +347,7 @@ class SpeechTranscriptionTest {
         thread.join(Duration.ofSeconds(20).toMillis());
         var finalStderr = stderr;
         assertAll("an interrupted wait removes the stderr file",
-                () -> assertTrue(outcome.get() instanceof SpeechTranscription.Refused, "the wait was interrupted"),
+                () -> assertInstanceOf(SpeechTranscription.Refused.class, outcome.get(), "the wait was interrupted"),
                 () -> assertFalse(Files.exists(finalStderr), "the stderr file is removed"));
     }
 
