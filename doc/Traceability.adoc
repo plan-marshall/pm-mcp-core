@@ -40,6 +40,17 @@ Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/guard/Outb
 
 Documentation: link:../pm-runtime/doc/developer/runtime-guard.adoc[Outbound-Call Guard Developer Guide], link:../doc/adr/023-the-outbound-call-guard-lives-in-pm-runtime.adoc[ADR 023]
 
+Implementation (the upstream release of a lesson makes no provider call and writes to no tracker, rendering the issue
+body locally from the stored record and leaving the lesson `upstream_pending`; the audience classification reads the
+catalogue the caller passes and inspects no repository layout): link:../pm-core/src/main/java/de/planmarshall/core/store/UpstreamRelease.java[UpstreamRelease],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LessonAudiences.java[LessonAudiences]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/UpstreamReleaseTest.java[UpstreamReleaseTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LessonAudiencesTest.java[LessonAudiencesTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Scope Stores Developer Guide § The Lesson Store],
+link:../pm-core/doc/adr/core-store/134-the-duplicate-key-is-component-and-normalised-rule-or-title.adoc[ADR core-store/134]
+
 Implementation (PLAN-KIT-03's share of the closed list of outbound calls: the kit's fetches are destination classes
 joined to the guard's allow-list by name and none is a new exemption. `ArchiveFetcher` downloads an archive at its pin
 over HTTPS through `cui-http`'s client with TLS 1.2+ and HTTPS-only redirects, validates the URL through the
@@ -2907,6 +2918,32 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/LessonStoreUntrustedCit
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Scope Stores Developer Guide § The Lesson Store],
 link:../pm-core/doc/adr/core-store/079-the-lesson-store-refuses-a-blank-body-escapes-del-and-trusts-what-it-reads.adoc[ADR core-store/079]
 
+Implementation (the creating transition `submit:lesson`, the audience classification, the upstream release and the
+`arch-constraint` recurrence, as far as `pm-core` carries them and not yet wired into the runtime `pm-mcpd`:
+`LessonSubmission` validates the submitted members, derives the audience with `LessonAudiences` from the catalogue the
+caller gives, stamps the release version, records the plan and the resolved references of the creating transition, sets
+`derived_from_untrusted` from the writing task's facts or a plan that read third-party content and writes revision 1
+through the package-private `LessonStore.create` in the id-allocation transaction, returning every refusal as a value
+without a write; `UpstreamRelease` renders the issue body from the stored record only, refuses a `local` lesson
+`audience_mismatch`, reports a matching destination `already_promoted`, detects duplicates by component and normalised
+rule or title with the compared population, appends the promotion entry and makes no provider call; `ArchConstraintRecurrence`
+reinforces the active lesson of a matching rule and lists and retires the quiet-window candidates `obsolete`, leaving a
+claimed one alone with its state; the units `finalize.lessons-author` and `lessons.pmwf`, the link wiring, the operator
+verbs, the compiled-in catalogue, the client surface and the runtime filing remain owed outside): link:../pm-core/src/main/java/de/planmarshall/core/store/LessonSubmission.java[LessonSubmission],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LessonAudiences.java[LessonAudiences],
+link:../pm-core/src/main/java/de/planmarshall/core/store/UpstreamRelease.java[UpstreamRelease],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ArchConstraintRecurrence.java[ArchConstraintRecurrence],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LessonStore.java[LessonStore]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/LessonSubmissionTest.java[LessonSubmissionTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LessonAudiencesTest.java[LessonAudiencesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/UpstreamReleaseTest.java[UpstreamReleaseTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ArchConstraintRecurrenceTest.java[ArchConstraintRecurrenceTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Scope Stores Developer Guide § The Lesson Store],
+link:../pm-core/doc/adr/core-store/133-the-submit-is-the-single-writer-that-creates-a-lesson.adoc[ADR core-store/133],
+link:../pm-core/doc/adr/core-store/134-the-duplicate-key-is-component-and-normalised-rule-or-title.adoc[ADR core-store/134]
+
 == link:../../plan-marshall-documentation/doc/requirements/03-skills.adoc[Skills]
 
 [#PM-SKILL-2]
@@ -5346,6 +5383,27 @@ link:../pm-core/doc/adr/core-store/066-the-lesson-store-reads-in-two-flavours-an
 link:../pm-core/doc/adr/core-store/067-the-lesson-store-builds-no-operator-act.adoc[ADR core-store/067],
 link:../pm-core/doc/adr/core-store/076-the-end-of-a-claim-clears-the-claim-and-keeps-the-retirement.adoc[ADR core-store/076],
 link:../pm-core/doc/adr/core-store/079-the-lesson-store-refuses-a-blank-body-escapes-del-and-trusts-what-it-reads.adoc[ADR core-store/079]
+
+Implementation (the creating transition `submit:lesson` writes the versioned lesson record as revision 1 and the
+submission derives and stamps its versioned members: `LessonSubmission` validates the submitted members and returns
+every refusal as a value without a write, stamps `tool_version` from the runtime's release version, derives `audience`
+with `LessonAudiences` from the catalogue, records the plan and resolved references as `sources[]` and sets
+`derived_from_untrusted` from the creating transition's facts; `UpstreamRelease` renders the issue body from the stored
+record only, appends the `promotions[]` entry and leaves the lesson `upstream_pending`; `ArchConstraintRecurrence`
+reinforces an `arch-constraint` lesson and retires the quiet-window candidates `obsolete`):
+link:../pm-core/src/main/java/de/planmarshall/core/store/LessonSubmission.java[LessonSubmission],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LessonAudiences.java[LessonAudiences],
+link:../pm-core/src/main/java/de/planmarshall/core/store/UpstreamRelease.java[UpstreamRelease],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ArchConstraintRecurrence.java[ArchConstraintRecurrence]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/LessonSubmissionTest.java[LessonSubmissionTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LessonAudiencesTest.java[LessonAudiencesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/UpstreamReleaseTest.java[UpstreamReleaseTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ArchConstraintRecurrenceTest.java[ArchConstraintRecurrenceTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Developer Guide § The Lesson Store],
+link:../pm-core/doc/adr/core-store/133-the-submit-is-the-single-writer-that-creates-a-lesson.adoc[ADR core-store/133],
+link:../pm-core/doc/adr/core-store/134-the-duplicate-key-is-component-and-normalised-rule-or-title.adoc[ADR core-store/134]
 
 [#PM-IMPL-3]
 === PM-IMPL-3: Deterministic Native TOON Encoder

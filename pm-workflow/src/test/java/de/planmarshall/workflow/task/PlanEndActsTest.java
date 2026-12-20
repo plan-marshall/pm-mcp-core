@@ -32,6 +32,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 
 import org.easymock.EasyMock;
@@ -50,15 +51,13 @@ import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.spi.WorkerEndPort;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
-import de.planmarshall.core.store.LessonFrontMatter.Audience;
 import de.planmarshall.core.store.LessonFrontMatter.Category;
 import de.planmarshall.core.store.LessonFrontMatter.Provenance;
 import de.planmarshall.core.store.LessonFrontMatter.Remedy;
-import de.planmarshall.core.store.LessonFrontMatter.Source;
 import de.planmarshall.core.store.LessonId;
 import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.LessonStore;
-import de.planmarshall.core.store.LessonStore.NewLesson;
+import de.planmarshall.core.store.LessonSubmission;
 import de.planmarshall.core.store.PlanArchiveRecovery;
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanPauseRecord;
@@ -112,7 +111,6 @@ class PlanEndActsTest {
     private TaskProtocol protocol;
     private QueueStore queue;
     private PlanEndActs acts;
-    private int lessonSequence;
 
     @BeforeEach
     void setUp() {
@@ -567,7 +565,6 @@ class PlanEndActsTest {
     }
 
     private LessonId createLesson(String claimPlan) {
-        var id = new LessonId("2026-12-14-10-%03d".formatted(++lessonSequence));
         var scope = JournalScope.lessons(base, PROJECT);
         try {
             Files.createDirectories(scope.pathBase());
@@ -575,11 +572,31 @@ class PlanEndActsTest {
             throw new UncheckedIOException(e);
         }
         var store = new LessonStore(scope);
+        var statement = "check " + CoreGenerators.lowerCaseWords(20, 50).next();
+        var submitted = LessonSubmission.Submission.builder()
+                .title(CoreGenerators.lowerCaseWords(5, 20).next())
+                .component(CoreGenerators.lowerCaseWords(3, 12).next())
+                .category(Category.BUG)
+                .rule(null)
+                .remedy(new Remedy(Remedy.Kind.CHECK, statement, null))
+                .provenance(Provenance.RUN_ARTIFACT)
+                .body("# Lesson\n\n" + CoreGenerators.lowerCaseWords(5, 20).next() + "\n")
+                .build();
+        var facts = LessonSubmission.CreatingTransition.builder()
+                .planId(claimPlan)
+                .references(List.of())
+                .writingTaskGivenUntrustedText(false)
+                .planReadThirdPartyContent(false)
+                .build();
+        LessonId id;
         try (var lock = locks.openTransaction()) {
             lock.acquire(scope.lockKey());
             var transaction = ScopeTransaction.open(lock, scope, events::add, CLOCK);
-            store.create(transaction, id, newLesson(), CLOCK);
+            var outcome = new LessonSubmission(store, Set.of(), "0.1.0").submit(transaction, submitted, facts,
+                    CLOCK);
             transaction.commit();
+            id = assertInstanceOf(LessonSubmission.Created.class, outcome, "the lesson is created through submit")
+                    .lessonId();
         }
         try (var lock = locks.openTransaction()) {
             lock.acquire(scope.lockKey());
@@ -588,22 +605,6 @@ class PlanEndActsTest {
             transaction.commit();
         }
         return id;
-    }
-
-    private static NewLesson newLesson() {
-        var statement = "check " + CoreGenerators.lowerCaseWords(20, 50).next();
-        return NewLesson.builder()
-                .title(CoreGenerators.lowerCaseWords(5, 20).next())
-                .component(CoreGenerators.lowerCaseWords(3, 12).next())
-                .category(Category.BUG)
-                .remedy(new Remedy(Remedy.Kind.CHECK, statement, null))
-                .provenance(Provenance.RUN_ARTIFACT)
-                .audience(Audience.LOCAL)
-                .derivedFromUntrusted(false)
-                .toolVersion("0.1.0")
-                .sources(List.of(new Source(Source.Kind.PLAN, CoreGenerators.lowerCaseWords(3, 12).next(), null)))
-                .body("# Lesson\n\n" + CoreGenerators.lowerCaseWords(5, 20).next() + "\n")
-                .build();
     }
 
     private static byte[] readBytes(Path file) {

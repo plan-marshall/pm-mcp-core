@@ -39,6 +39,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.spi.CredentialIdentity;
 import de.planmarshall.core.spi.GrantCheckPort;
@@ -53,6 +54,7 @@ import de.planmarshall.core.store.LessonFrontMatter;
 import de.planmarshall.core.store.LessonId;
 import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.LessonStore;
+import de.planmarshall.core.store.LessonSubmission;
 import de.planmarshall.core.store.PendingEntryRecord;
 import de.planmarshall.core.store.PendingEntryRecord.Bootstrap;
 import de.planmarshall.core.store.PendingEntryStore;
@@ -63,6 +65,7 @@ import de.planmarshall.core.store.SourceManifest;
 import de.planmarshall.core.store.SourceManifest.Kind;
 import de.planmarshall.core.store.SourceManifest.Trust;
 import de.planmarshall.core.store.SourceManifest.Verdict;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.primitive.StartSourceOffer.Offers;
 import de.planmarshall.workflow.primitive.StartSources.ChatOrigin;
 import de.planmarshall.workflow.primitive.StartSources.LessonCheck;
@@ -79,6 +82,7 @@ import de.planmarshall.workflow.task.TestLocks;
  * request through the provider and grant ports, the lesson with its premise check, the local changes, the back
  * transitions and the pull request's base-branch write.
  */
+@EnableGeneratorController
 @DisplayName("Start sources")
 class StartSourcesTest {
 
@@ -130,6 +134,16 @@ class StartSourcesTest {
         try (var lock = locks.openTransaction()) {
             lock.acquire(workspace.lockKey());
             return work.apply(ScopeTransaction.open(lock, workspace, audit, CLOCK));
+        }
+    }
+
+    private <T> T inLessons(JournalScope lessons, Function<ScopeTransaction, T> work) {
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(lessons.lockKey());
+            var tx = ScopeTransaction.open(lock, lessons, audit, CLOCK);
+            var result = work.apply(tx);
+            tx.commit();
+            return result;
         }
     }
 
@@ -521,22 +535,21 @@ class StartSourcesTest {
         var lessons = JournalScope.lessons(base, PROJECT);
         Files.createDirectories(lessons.pathBase());
         var store = new LessonStore(lessons);
-        var lessonId = new LessonId("2026-12-17-10-001");
         var remedy = new LessonFrontMatter.Remedy(LessonFrontMatter.Remedy.Kind.CHECK,
                 "add a deterministic check for the trap", null);
-        var newLesson = LessonStore.NewLesson.builder().title("A lesson").component("core")
-                .category(LessonFrontMatter.Category.BUG).bundle("pm-core").remedy(remedy)
-                .provenance(LessonFrontMatter.Provenance.OPERATOR_ACTION).audience(LessonFrontMatter.Audience.LOCAL)
-                .derivedFromUntrusted(false).toolVersion("0.1")
-                .sources(List.of(new LessonFrontMatter.Source(LessonFrontMatter.Source.Kind.OPERATOR_ACTION, "test",
-                        null)))
-                .body("the lesson body").build();
-        try (var lock = locks.openTransaction()) {
-            lock.acquire(lessons.lockKey());
-            var tx = ScopeTransaction.open(lock, lessons, audit, CLOCK);
-            store.create(tx, lessonId, newLesson, CLOCK);
-            tx.commit();
-        }
+        var submitted = LessonSubmission.Submission.builder().title("A lesson").component("core")
+                .category(LessonFrontMatter.Category.BUG).rule(null).remedy(remedy)
+                .provenance(LessonFrontMatter.Provenance.OPERATOR_ACTION).body("the lesson body").build();
+        var facts = LessonSubmission.CreatingTransition.builder()
+                .planId("plan-" + CoreGenerators.lowerCaseWords(3, 10).next())
+                .references(List.of(new LessonFrontMatter.Source(LessonFrontMatter.Source.Kind.OPERATOR_ACTION,
+                        "test", null)))
+                .writingTaskGivenUntrustedText(false).planReadThirdPartyContent(false).build();
+        var createdLesson = assertInstanceOf(LessonSubmission.Created.class,
+                inLessons(lessons, tx -> new LessonSubmission(store, Set.of(), "0.1")
+                        .submit(tx, submitted, facts, CLOCK)),
+                "The lesson should be created through the submission").lesson();
+        var lessonId = createdLesson.frontMatter().lessonId();
         LessonCheck available;
         try (var lock = locks.openTransaction()) {
             lock.acquire(lessons.lockKey());

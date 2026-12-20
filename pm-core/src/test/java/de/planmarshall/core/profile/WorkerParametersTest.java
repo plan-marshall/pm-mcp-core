@@ -52,6 +52,7 @@ class WorkerParametersTest {
         void claude() {
             var parameters = WorkerParameters.of(shipped("claude"));
 
+            // The shipped pm-api claude profile declares 15 seconds (operator selected update 2026-12-20).
             assertAll("claude worker parameters",
                     () -> assertTrue(parameters.eligible(), "claude may run workers"),
                     () -> assertEquals(15, parameters.ackDeadlineSeconds(),

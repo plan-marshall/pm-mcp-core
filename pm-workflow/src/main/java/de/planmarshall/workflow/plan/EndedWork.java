@@ -236,7 +236,7 @@ public final class EndedWork {
             }
             return Optional.of(new PlanEnd(planId, status.outcome().wireName(), status.updatedAt(), false));
         }
-        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+        // cui-rewrite:disable InvalidExceptionUsageRecipe
         catch (RuntimeException e) {
             throw new UncheckedIOException(new IOException("The archived status cannot be read: " + statusFile, e));
         }
@@ -275,7 +275,7 @@ public final class EndedWork {
             try {
                 status = new WorkflowStatusStore(JournalScope.epic(base, projectId, id)).read();
             }
-            /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
             catch (RuntimeException e) {
                 throw new UncheckedIOException(new IOException("The epic status cannot be read: " + id, e));
             }
