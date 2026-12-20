@@ -42,6 +42,11 @@ Build the second half of the lesson lifecycle on top of PLAN-CL-67: the maintena
 4. **The `stalled_lessons` population (T7).** The lessons with a stale claim (a claim of a `present_unreadable` lesson), listed with the claiming plan and the raw file, the population the recipe `lesson-cleanup` decides per lesson; a lesson whose file presence differs from its listing is reported by its own state and never omitted or read as absent; the store-resolution discriminator accompanies every zero result so that an empty list says whether the store was resolved and scanned. Done when: a store with one stale claim, one healthy claim and one unclaimed lesson lists exactly the first (fails at `820d9a5c`: `LessonStore.claims()` returns the unreadable ids unseparated from the claimed lessons), an empty result carries the discriminator, and a lesson the claim of a ended plan still names is listed with that plan.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
+5. An upstream arch-constraint lesson recurs, and a duplicate pair stays releasable (leftover of PLAN-CL-67, verify first, tests first R10). (a) Verify first: re-read ArchConstraintRecurrence.matches (ArchConstraintRecurrence.java:249-251, which accepts status active only) and UpstreamRelease's duplicate refusal (UpstreamRelease.java:92-94 and the comparison at :168-180, which excludes only retired) at the head of main; say in the progress note what they cover now and build only the rest. (b) A second add of an arch-constraint with the same (component, rule) reinforces the existing lesson when that lesson is upstream_pending as well as when it is active, so one upstream-bound rule never yields two upstream_pending lessons; a retired lesson is never reinforced. (c) The duplicate refusal of a release names the other lesson and leaves one way out that is built here: releasing the first of a duplicate pair is refused while the second is live, and retiring one releases the other (state which of the two is the way out in the ADR; the pair must never be unreleasable for both). (d) One ADR records both decisions (R11: the next free number of pm-core/doc/adr/core-store at outline time, the number 133 is already used twice).
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+
+Done when: a second add with the same component and rule, on a shipped component, reinforces the upstream_pending lesson created by the first (recurrence count 2, one lesson in the store) (fails at 83d41e9e2: matches() accepts status active only, so a second upstream_pending lesson is created); the same add against a retired lesson creates a new one (matched control); with two duplicate lessons live, releasing either is refused with the other named, and after retiring one the other releases (fails at 83d41e9e2: both stay refused); the tests use a catalogue that classifies the component as shipped, not the empty catalogue of the existing recurrence test; the ADR number is unique in its directory.
 
 Documentation inside the deliverables (R06): the lesson-store section of `core-store.adoc`, the retention step in `runtime-start.adoc`, one ADR per decision (the retention step selects by the recorded retirement, within the retention kind of step that `PLAN-CL-29`'s ADR records; the explicit retirement's tombstone), the Traceability rows (PM-WF-31, PM-IMPL-7, PM-SEC-1), the watch items PM-WATCH-STORE-14 to 16 and 34 deleted where covered, the package file `lesson-lifecycle.adoc` deleted when T1 to T7 are built, the index row.
 
@@ -94,6 +99,10 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 - OBSERVED: `doc/log-messages/pm-runtime.adoc` [append]
 - OBSERVED: `pm-core/src/main/java/de/planmarshall/core/log/CoreLogMessages.java` [append]
 - OBSERVED: `doc/log-messages/pm-core.adoc` [append]
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/store/ArchConstraintRecurrence.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/store/UpstreamRelease.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/store/ArchConstraintRecurrenceTest.java` [append]
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/store/UpstreamReleaseTest.java` [append]
 
 ## Dependencies and Sequencing
 
