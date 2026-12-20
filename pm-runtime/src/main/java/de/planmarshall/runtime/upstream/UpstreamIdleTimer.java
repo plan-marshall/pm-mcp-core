@@ -21,9 +21,9 @@ import de.planmarshall.runtime.worker.WorkerTimers;
  * The idle timeout of one {@code shared} local upstream MCP server instance (Timeouts § Local MCP Server Idle Timeout):
  * the fixed compiled {@value #IDLE_TIMEOUT_SECONDS} seconds without a call to the instance. It measures the deadline on
  * the injected {@link InstantSource} and schedules the single action on the injected {@link WorkerTimers}; a call
- * ({@link #touch()}) cancels the pending action and schedules the next at the new deadline, and {@link #cancel()} ends
- * the timer with the instance. A timer that wakes before its deadline schedules the remaining time again, so a timer
- * that fires early never ends a live instance.
+ * ({@link #touch()}) moves the deadline to the call's instant plus the timeout, and {@link #cancel()} ends the timer
+ * with the instance. A scheduled action that wakes before the deadline schedules the remaining time again, so a timer
+ * that fires early neither ends a live instance nor needs a new task on every call.
  * <p>
  * The value is a compiled constant and no configuration key: the machine's key table does not gain one.
  *
@@ -73,10 +73,10 @@ public final class UpstreamIdleTimer {
         arm();
     }
 
-    /** Resets the deadline to the current instant plus the timeout; a call is the caller's stream activity. */
+    /** Moves the deadline to the current instant plus the timeout without scheduling a new task. */
     public synchronized void touch() {
         if (active) {
-            arm();
+            deadline = clock.instant().plus(timeout);
         }
     }
 

@@ -82,11 +82,12 @@ class UpstreamServerInstanceTest {
     void instanceIdMember() throws Exception {
         var spec = spec(State.PER_WORKER, "--stdio");
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var pin = UpstreamFixture.pin(catalogue);
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
         var launcher = pool.launcher(catalogue);
-        var first = launcher.start(spec.reference(), pool.enrolment, owner);
+        var first = launcher.start(spec.reference(), pin, pool.enrolment, owner);
         pool.started.add(first);
-        var second = launcher.start(spec.reference(), pool.enrolment,
+        var second = launcher.start(spec.reference(), pin, pool.enrolment,
                 UpstreamServerOwner.worker(UpstreamFixture.workerId()));
         pool.started.add(second);
 
@@ -179,13 +180,14 @@ class UpstreamServerInstanceTest {
         var worktree = Files.createDirectories(pool.projectRoot.resolve("worktree"));
         var spec = spec(State.SHARED, "--stdio");
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var pin = UpstreamFixture.pin(catalogue);
         var owner = UpstreamServerOwner.worktree(worktree);
         var launcher = pool.launcher(catalogue);
 
-        var first = launcher.start(spec.reference(), pool.enrolment, owner);
+        var first = launcher.start(spec.reference(), pin, pool.enrolment, owner);
         pool.started.add(first);
         UpstreamFixture.request(first, "fixture/ping");
-        var second = launcher.start(spec.reference(), pool.enrolment, owner);
+        var second = launcher.start(spec.reference(), pin, pool.enrolment, owner);
 
         assertAll("The shared reuse edge",
                 () -> assertEquals(first, second, "the same instance serves the second start"),
@@ -200,12 +202,13 @@ class UpstreamServerInstanceTest {
     void perWorkerSecondWorkerAnotherInstance() throws Exception {
         var spec = spec(State.PER_WORKER, "--stdio");
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var pin = UpstreamFixture.pin(catalogue);
         var launcher = pool.launcher(catalogue);
 
-        var first = launcher.start(spec.reference(), pool.enrolment,
+        var first = launcher.start(spec.reference(), pin, pool.enrolment,
                 UpstreamServerOwner.worker(UpstreamFixture.workerId()));
         pool.started.add(first);
-        var second = launcher.start(spec.reference(), pool.enrolment,
+        var second = launcher.start(spec.reference(), pin, pool.enrolment,
                 UpstreamServerOwner.worker(UpstreamFixture.workerId()));
         pool.started.add(second);
         UpstreamFixture.request(first, "fixture/ping");

@@ -247,16 +247,21 @@ public final class UpstreamServerInstance {
         if (!ending.compareAndSet(false, true)) {
             return false;
         }
-        state.set(State.ENDED);
         if (idleTimer != null) {
             idleTimer.cancel();
         }
+        state.set(State.ENDED);
+        var report = termination.terminate(process.pid(), !exited.isDone());
+        if (report.ending() == TerminationProtocol.Ending.SIGNAL_REFUSED && !exited.isDone() && process.isAlive()) {
+            state.set(State.RUNNING);
+            ending.set(false);
+            return false;
+        }
         onActiveEnded.run();
         try {
-            termination.terminate(process.pid());
-        } finally {
             closeStreams();
             closeEgress();
+        } finally {
             LOGGER.info(INFO.UPSTREAM_SERVER_ENDED, id, templateRef.text());
         }
         return true;
@@ -287,8 +292,8 @@ public final class UpstreamServerInstance {
     }
 
     private void processExited() {
+        state.set(State.ENDED);
         if (ending.compareAndSet(false, true)) {
-            state.set(State.ENDED);
             if (idleTimer != null) {
                 idleTimer.cancel();
             }

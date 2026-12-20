@@ -147,11 +147,12 @@ class UpstreamIdleTimerTest {
         var worktree = Files.createDirectories(pool.projectRoot.resolve("worktree"));
         var spec = fixtureSpec(State.SHARED);
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var pin = UpstreamFixture.pin(catalogue);
         var owner = UpstreamServerOwner.worktree(worktree);
         var signals = recordingSignals();
         var launcher = pool.launcher(catalogue);
 
-        var first = launcher.start(spec.reference(), pool.enrolment, owner);
+        var first = launcher.start(spec.reference(), pin, pool.enrolment, owner);
         pool.started.add(first);
         pool.clock.advance(Duration.ofSeconds(899));
         var before = first.state();
@@ -167,7 +168,7 @@ class UpstreamIdleTimerTest {
                         "SIGTERM precedes the SIGKILL escalation"));
         UpstreamFixture.awaitProcessExit(first);
 
-        var second = launcher.start(spec.reference(), pool.enrolment, owner);
+        var second = launcher.start(spec.reference(), pin, pool.enrolment, owner);
         pool.started.add(second);
 
         assertAll("The next call starts a new shared instance",

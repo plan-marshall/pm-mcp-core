@@ -25,15 +25,22 @@ The pool package owns the narrowest listener seam rather than changing the owner
 publishes `workerEnded(String workerId)` and `worktreeRemoved(Path worktree)`, which delegate to `ownerEnded(owner)`.
 The assembly wires the worker end action of `runtime.worker` and the worktree removal action of the runtime to those two
 methods. An instance's single owner is `UpstreamServerOwner`: `worker` for a `per_worker` template, `worktree` for a
-`shared` one. The launcher reserves a start before it spawns the process; an owner end that arrives while a start is
-in flight marks the reservation ended, and the registry ends the instance the moment it is registered (its start
-called `markRunning`), so the two orders both end the instance once. Ending goes through the existing
-`TerminationProtocol` (`SIGTERM` to the process group, the grace period, `SIGKILL`); a second end is a no-op and sends
-no further signal. A process that exits by itself after its stdin closes after a runtime crash ends without a signal.
+`shared` one. The launcher claims a start atomically in the registry: a live instance of the owner and reference is
+returned, a concurrent start of that reference joins its pending start, and otherwise a reservation is recorded before
+the process is spawned. The claim compares the owner's end count with the count read before the catalogue load and
+marks a reservation ended when the owner ended in between; an owner end that arrives while a start is in flight marks
+its reservation ended too, and the registry ends the instance the moment it is registered (its start called
+`markRunning`), so both orders end the instance once. Ending goes through the existing `TerminationProtocol` (`SIGTERM`
+to the process group, the grace period, `SIGKILL`); once the process exit has been observed the bare-PID signal of
+step 4 is skipped, and a protocol ending `SIGNAL_REFUSED` leaves the instance active for a retry. A second end is a
+no-op and sends no further signal. A process that exits by itself after its stdin closes after a runtime crash ends
+without a signal; stopping a server that ignores EOF is owed to `pm-exec`.
 
-The registry is the pool's `DrainParticipant` named `upstream-servers`: `endIdle` ends every instance, `awaitQuiet`
-waits against the injected clock until every tracked process exited and returns `false` when the deadline passed, and
-`terminateRemaining` kills and names what did not end.
+The registry is the pool's `DrainParticipant` named `upstream-servers`: `endIdle` requests the termination of every
+live instance on a background thread so the drain thread does not wait through each grace period, `awaitQuiet` waits
+against the injected clock until every tracked process exited and every pending start is resolved and returns `false`
+when the deadline passed, and `terminateRemaining` kills and names what remained alive, including processes whose start
+ended during its launch and stayed tracked until exit.
 
 == Alternatives Considered
 

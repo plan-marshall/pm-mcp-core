@@ -18,6 +18,8 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -154,7 +156,8 @@ class UpstreamServerRegistryTest {
         var spec = fixtureSpec(State.PER_WORKER, "--stdio");
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
         recordingSignals();
-        var reservation = pool.registry.reserve(owner, spec.reference());
+        var claim = pool.registry.claim(owner, spec.reference(), pool.registry.ownerEndCount(owner));
+        var reservation = ((UpstreamServerRegistry.Claim.Leader) claim).reservation();
         pool.registry.workerEnded(owner.id());
         var process = new ProcessBuilder("/bin/sh", UpstreamFixture.fixtureServer().toString())
                 .redirectError(ProcessBuilder.Redirect.DISCARD).start();
@@ -176,6 +179,118 @@ class UpstreamServerRegistryTest {
     }
 
     @Test
+    @DisplayName("a second claim of one shared reference joins the pending start")
+    void secondClaimJoinsPendingStart() throws Exception {
+        var worktree = Files.createDirectories(pool.projectRoot.resolve("worktree"));
+        var spec = fixtureSpec(State.SHARED, "--stdio");
+        var owner = UpstreamServerOwner.worktree(worktree);
+        recordingSignals();
+        var endsAtStart = pool.registry.ownerEndCount(owner);
+        var first = pool.registry.claim(owner, spec.reference(), endsAtStart);
+        var second = pool.registry.claim(owner, spec.reference(), endsAtStart);
+
+        assertAll("The pending start claim",
+                () -> assertInstanceOf(UpstreamServerRegistry.Claim.Leader.class, first, "the first claim reserves the start"),
+                () -> assertInstanceOf(UpstreamServerRegistry.Claim.Follower.class, second, "the second claim joins the start"));
+        var reservation = ((UpstreamServerRegistry.Claim.Leader) first).reservation();
+        var future = ((UpstreamServerRegistry.Claim.Follower) second).started();
+        var process = new ProcessBuilder("/bin/sh", UpstreamFixture.fixtureServer().toString())
+                .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+        var id = UpstreamServerInstance.newId();
+        var instance = new UpstreamServerInstance(id, spec.reference(), owner,
+                new UpstreamServerInstance.ProcessBinding(process, pool.termination, null),
+                new UpstreamServerInstance.IdleSettings(pool.clock, null, pool.clock),
+                () -> pool.registry.activeEnded(id), () -> pool.registry.processExited(id));
+        pool.started.add(instance);
+
+        pool.registry.register(instance, reservation);
+
+        assertAll("The shared pending start",
+                () -> assertSame(instance, future.get(10, TimeUnit.SECONDS),
+                        "the follower gets the leader's instance"),
+                () -> assertSame(instance, pool.registry.findActive(owner, spec.reference()).orElseThrow(),
+                        "the registered instance is active"));
+        pool.registry.worktreeRemoved(worktree);
+        UpstreamFixture.awaitProcessExit(instance);
+    }
+
+    @Test
+    @DisplayName("a pending start keeps the pool unquiet until it is cancelled")
+    void pendingStartKeepsThePoolUnquiet() throws Exception {
+        var spec = fixtureSpec(State.PER_WORKER, "--stdio");
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var claim = (UpstreamServerRegistry.Claim.Leader) pool.registry.claim(owner, spec.reference(),
+                pool.registry.ownerEndCount(owner));
+        var reservation = claim.reservation();
+        pool.registry.stopAdmitting();
+
+        var quietWhilePending = pool.registry.awaitQuiet(pool.clock.instant());
+        pool.registry.cancel(reservation, null);
+        var quietAfterCancel = pool.registry.awaitQuiet(pool.clock.instant());
+
+        assertAll("The pending start quiet check",
+                () -> assertFalse(quietWhilePending, "a pending start keeps the pool unquiet"),
+                () -> assertTrue(quietAfterCancel, "cancelling the pending start makes it quiet"));
+    }
+
+    @Test
+    @DisplayName("an instance ended during its start stays tracked until its process exits")
+    void endedDuringStartStaysTracked() throws Exception {
+        var sleep = FakePmExec.tool("sleep").toString();
+        var spec = UpstreamFixture.template(UpstreamFixture.templateId(), UpstreamFixture.version(),
+                List.of("/bin/sh", "-c", "exec " + sleep + " 60"), List.of(), List.of(), State.PER_WORKER);
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        recordingSignals();
+        var claim = (UpstreamServerRegistry.Claim.Leader) pool.registry.claim(owner, spec.reference(),
+                pool.registry.ownerEndCount(owner));
+        var reservation = claim.reservation();
+        pool.registry.workerEnded(owner.id());
+        var process = new ProcessBuilder("/bin/sh", "-c", "exec " + sleep + " 60")
+                .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+        var id = UpstreamServerInstance.newId();
+        var instance = new UpstreamServerInstance(id, spec.reference(), owner,
+                new UpstreamServerInstance.ProcessBinding(process, pool.termination, null),
+                new UpstreamServerInstance.IdleSettings(pool.clock, null, pool.clock),
+                () -> pool.registry.activeEnded(id), () -> pool.registry.processExited(id));
+        pool.started.add(instance);
+
+        pool.registry.register(instance, reservation);
+        var quiet = pool.registry.awaitQuiet(pool.clock.instant());
+        var remaining = pool.registry.terminateRemaining();
+
+        assertAll("The ended-during-start tracking",
+                () -> assertEquals(UpstreamServerInstance.State.ENDED, instance.state(),
+                        "the ended instance is marked ended"),
+                () -> assertFalse(quiet, "the live process keeps the pool unquiet"),
+                () -> assertTrue(remaining.contains(id), "terminateRemaining names the live process"));
+        UpstreamFixture.awaitProcessExit(instance);
+    }
+
+    @Test
+    @DisplayName("a refused termination signal leaves the instance active and retryable")
+    void refusedSignalLeavesInstanceActive() throws Exception {
+        var spec = fixtureSpec(State.PER_WORKER, "--stdio");
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        ProcessGroupSignals signals = createMock(ProcessGroupSignals.class);
+        expect(signals.signalGroup(anyLong(), anyObject(Signal.class)))
+                .andReturn(new ProcessGroupSignals.Refused(1)).anyTimes();
+        replay(signals);
+        pool.termination = new TerminationProtocol(signals, pool.clock, pool.clock::advance);
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var instance = pool.start(catalogue, spec, owner);
+
+        var ended = pool.registry.ownerEnded(owner);
+
+        assertAll("The refused termination signal",
+                () -> assertEquals(0, ended, "the refused owner end ended no instance"),
+                () -> assertEquals(UpstreamServerInstance.State.RUNNING, instance.state(), "the instance still runs"),
+                () -> assertTrue(pool.registry.findActive(owner, spec.reference()).isPresent(),
+                        "the instance remains active"));
+        pool.registry.terminateRemaining();
+        UpstreamFixture.awaitProcessExit(instance);
+    }
+
+    @Test
     @DisplayName("the drain ends every instance and awaits quiet")
     void drainEndsEveryInstanceAndAwaitsQuiet() throws Exception {
         var worktree = Files.createDirectories(pool.projectRoot.resolve("worktree"));
@@ -189,7 +304,7 @@ class UpstreamServerRegistryTest {
         var second = pool.start(UpstreamFixture.catalogue(pool.base, shared), shared, worktreeOwner);
         pool.registry.stopAdmitting();
         pool.registry.endIdle();
-        var quiet = pool.registry.awaitQuiet(pool.clock.instant().plus(Duration.ofSeconds(10)));
+        var quiet = pool.registry.awaitQuiet(pool.clock.instant().plus(Duration.ofSeconds(30)));
 
         assertAll("The drain of the pool",
                 () -> assertEquals(UpstreamServerInstance.State.ENDED, first.state(),
@@ -216,6 +331,7 @@ class UpstreamServerRegistryTest {
         pool.registry.endIdle();
         var quiet = pool.registry.awaitQuiet(pool.clock.instant());
         var remaining = pool.registry.terminateRemaining();
+        UpstreamFixture.awaitProcessExit(instance);
 
         assertAll("The unquiet drain",
                 () -> assertEquals(UpstreamServerInstance.State.ENDED, instance.state(),
@@ -223,7 +339,6 @@ class UpstreamServerRegistryTest {
                 () -> assertFalse(quiet, "the drain reports that the process did not end"),
                 () -> assertTrue(remaining.contains(instance.id()),
                         "terminateRemaining names the instance it terminated"));
-        UpstreamFixture.awaitProcessExit(instance);
     }
 
     @Test

@@ -26,15 +26,18 @@ streams are the wrapped child pipes (`stdin()` writes to the server's input, `st
 lower-case hexadecimal digits, which is not a `job_id` (its grammar is `[bcglpsv]-[0-9a-f]{16}`); no job record is
 written and no job id is allocated. `UpstreamServerLauncher` starts the process through
 `PmExecLauncher.launchPiped`, which is the same `pm-exec` launcher with piped `stdin` and `stdout`, discarded `stderr`
-and no job log. The launcher writes no job record, takes no build or model slot.
+and no job log; it compares the kit item's recorded pin with the effective record's pin as well as the referenced
+version, and shares one pending launch for concurrent starts of one owner and template reference. The launcher writes
+no job record, takes no build or model slot.
 
 A `shared` instance owns the fixed compiled `UpstreamIdleTimer.IDLE_TIMEOUT_SECONDS` = `900` seconds, scheduled on the
 injected `InstantSource` and `WorkerTimers` (`WorkerTimers.system` is the production scheduler once the assembly wires
 the launcher; the fixture `VirtualClock` drives the tests);
-its streams call `touch()` on every read or write, resetting the deadline; expiry ends the instance with
-`TerminationProtocol`, and the next start creates a new one. A `per_worker` instance has no timer. The instance closes
-its streams and its egress proxy when it ends; the process watcher ends it without a signal when the child exits on
-its own after its stdin closes. The constant is no machine configuration key.
+its streams call `touch()` on every read or write, moving the deadline without scheduling a new task, and the pending
+wake-up reschedules the remaining time if it fires early; expiry ends the instance with `TerminationProtocol`, and the
+next start creates a new one. A `per_worker` instance has no timer. The instance closes its streams and its egress
+proxy when it ends; the process watcher ends it without a signal when the child exits on its own after its stdin
+closes. The constant is no machine configuration key.
 
 == Alternatives Considered
 

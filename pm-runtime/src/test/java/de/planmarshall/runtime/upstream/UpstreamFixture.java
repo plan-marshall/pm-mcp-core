@@ -229,6 +229,14 @@ final class UpstreamFixture {
         return ServerTemplateCatalogue.loadFrom(base, null, release, null, null, CatalogueAudit.NONE);
     }
 
+    /**
+     * @param catalogue the effective catalogue holding one record
+     * @return the effective record's pin, what a kit item records at its intake
+     */
+    static String pin(Catalogue catalogue) {
+        return ServerTemplateCatalogue.pin(catalogue.records().getFirst());
+    }
+
     private static JsonNode array(List<String> values) {
         return JsonNode.array(values.stream().map(JsonNode::string).toList());
     }
@@ -489,7 +497,7 @@ final class UpstreamFixture {
          */
         UpstreamServerInstance start(Catalogue catalogue, TemplateSpec spec, UpstreamServerOwner owner)
                 throws IOException {
-            var instance = launcher(catalogue).start(spec.reference(), enrolment, owner);
+            var instance = launcher(catalogue).start(spec.reference(), pin(catalogue), enrolment, owner);
             started.add(instance);
             return instance;
         }
@@ -505,7 +513,8 @@ final class UpstreamFixture {
          */
         UpstreamServerInstance start(Catalogue catalogue, TemplateSpec spec, UpstreamServerOwner owner,
                 WorkerEgressProxy.Resolver resolver, WorkerEgressProxy.TunnelConnector connector) throws IOException {
-            var instance = launcher(catalogue, resolver, connector).start(spec.reference(), enrolment, owner);
+            var instance = launcher(catalogue, resolver, connector).start(spec.reference(), pin(catalogue), enrolment,
+                    owner);
             started.add(instance);
             return instance;
         }

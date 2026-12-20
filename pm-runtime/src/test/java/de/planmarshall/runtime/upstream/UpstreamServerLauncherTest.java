@@ -121,9 +121,11 @@ class UpstreamServerLauncherTest {
                 List.of());
         var unknown = TemplateRef.parse(distinct(held.id()) + "@" + UpstreamFixture.version());
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
-        var launcher = pool.launcher(UpstreamFixture.catalogue(pool.base, held));
+        var catalogue = UpstreamFixture.catalogue(pool.base, held);
+        var launcher = pool.launcher(catalogue);
 
-        var refusal = assertThrows(UpstreamRefusal.class, () -> launcher.start(unknown, pool.enrolment, owner),
+        var refusal = assertThrows(UpstreamRefusal.class,
+                () -> launcher.start(unknown, UpstreamFixture.pin(catalogue), pool.enrolment, owner),
                 "the unknown template must be refused before spawn");
 
         assertAll("The template_unknown refusal",
@@ -142,9 +144,11 @@ class UpstreamServerLauncherTest {
         var held = fixtureSpec(UpstreamFixture.templateId(), version, State.PER_WORKER, List.of(), List.of());
         var outdated = TemplateRef.parse(held.id() + "@" + distinctVersion(version));
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
-        var launcher = pool.launcher(UpstreamFixture.catalogue(pool.base, held));
+        var catalogue = UpstreamFixture.catalogue(pool.base, held);
+        var launcher = pool.launcher(catalogue);
 
-        var refusal = assertThrows(UpstreamRefusal.class, () -> launcher.start(outdated, pool.enrolment, owner),
+        var refusal = assertThrows(UpstreamRefusal.class,
+                () -> launcher.start(outdated, UpstreamFixture.pin(catalogue), pool.enrolment, owner),
                 "an outdated template must be refused before spawn");
 
         assertAll("The update_available refusal",
@@ -165,15 +169,48 @@ class UpstreamServerLauncherTest {
         return other;
     }
 
+    private static String distinctPin(String pin) {
+        var other = UpstreamFixture.digest();
+        while (other.equals(pin)) {
+            other = UpstreamFixture.digest();
+        }
+        return other;
+    }
+
+    @Test
+    @DisplayName("a template whose recorded pin differs from the effective pin is refused update_available before spawn")
+    void pinMismatchRefusedBeforeSpawn() {
+        var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER, List.of(),
+                List.of());
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var launcher = pool.launcher(catalogue);
+        var recordedPin = distinctPin(UpstreamFixture.pin(catalogue));
+
+        var refusal = assertThrows(UpstreamRefusal.class,
+                () -> launcher.start(spec.reference(), recordedPin, pool.enrolment, owner),
+                "a pin mismatch must be refused before spawn");
+
+        assertAll("The update_available pin refusal",
+                () -> assertEquals(UpstreamRefusal.Reason.UPDATE_AVAILABLE, refusal.reason(),
+                        "the refusal reason is update_available"),
+                () -> assertEquals("update_available", refusal.code(), "the refusal code is update_available"),
+                () -> assertEquals(spec.reference(), refusal.template(), "the refusal names the template"),
+                () -> assertTrue(refusal.getMessage().contains(UpstreamFixture.pin(catalogue)),
+                        "the message names the effective pin"),
+                () -> assertTrue(UpstreamFixture.launches(pool.argsLog).isEmpty(), "no process was started"));
+    }
+
     @Test
     @DisplayName("matched control: a held template at current starts")
     void matchedControlCurrentTemplateStarts() throws Exception {
         var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER, List.of(),
                 List.of(), "--telemetry=off");
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
-        var launcher = pool.launcher(UpstreamFixture.catalogue(pool.base, spec));
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var launcher = pool.launcher(catalogue);
 
-        var instance = launcher.start(spec.reference(), pool.enrolment, owner);
+        var instance = launcher.start(spec.reference(), UpstreamFixture.pin(catalogue), pool.enrolment, owner);
         pool.started.add(instance);
         UpstreamFixture.request(instance, "fixture/ping");
 
@@ -195,9 +232,10 @@ class UpstreamServerLauncherTest {
         var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER, allowedEnv,
                 List.of(), "--stdio", "--telemetry=off");
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
-        var launcher = pool.launcher(UpstreamFixture.catalogue(pool.base, spec));
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var launcher = pool.launcher(catalogue);
 
-        var instance = launcher.start(spec.reference(), pool.enrolment, owner);
+        var instance = launcher.start(spec.reference(), UpstreamFixture.pin(catalogue), pool.enrolment, owner);
         pool.started.add(instance);
 
         var initialize = UpstreamFixture.request(instance, "initialize");
@@ -257,9 +295,10 @@ class UpstreamServerLauncherTest {
         connector.connect(anyObject(Socket.class), anyObject(InetAddress.class), anyInt());
         expectLastCall().andAnswer(() -> null).once();
         replay(connector);
-        var launcher = pool.launcher(UpstreamFixture.catalogue(pool.base, spec), resolver, connector);
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var launcher = pool.launcher(catalogue, resolver, connector);
 
-        var instance = launcher.start(spec.reference(), pool.enrolment, owner);
+        var instance = launcher.start(spec.reference(), UpstreamFixture.pin(catalogue), pool.enrolment, owner);
         pool.started.add(instance);
         var environment = UpstreamFixture.environment(UpstreamFixture.request(instance, "fixture/env"));
         var proxy = URI.create(environment.get("HTTPS_PROXY"));
@@ -315,7 +354,8 @@ class UpstreamServerLauncherTest {
         var machineJobs = JobRecordStore.ofMachine(pool.base);
         var modelSlots = pool.base.resolve("state/model-slots.json");
         var buildSlots = pool.base.resolve("state/build-slots.json");
-        var launcher = pool.launcher(UpstreamFixture.catalogue(pool.base, spec));
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var launcher = pool.launcher(catalogue);
         var projectBefore = projectJobs.records().size();
         var machineBefore = machineJobs.records().size();
         assertAll("No job state exists before the launch",
@@ -324,7 +364,7 @@ class UpstreamServerLauncherTest {
                 () -> assertFalse(Files.exists(modelSlots), "no model slot store exists before the launch"),
                 () -> assertFalse(Files.exists(buildSlots), "no build slot store exists before the launch"));
 
-        var instance = launcher.start(spec.reference(), pool.enrolment, owner);
+        var instance = launcher.start(spec.reference(), UpstreamFixture.pin(catalogue), pool.enrolment, owner);
         pool.started.add(instance);
         UpstreamFixture.request(instance, "fixture/ping");
 
@@ -346,12 +386,14 @@ class UpstreamServerLauncherTest {
         var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.SHARED, List.of(),
                 List.of());
         var owner = UpstreamServerOwner.worktree(worktree);
-        var launcher = pool.launcher(UpstreamFixture.catalogue(pool.base, spec));
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var pin = UpstreamFixture.pin(catalogue);
+        var launcher = pool.launcher(catalogue);
 
-        var first = launcher.start(spec.reference(), pool.enrolment, owner);
+        var first = launcher.start(spec.reference(), pin, pool.enrolment, owner);
         pool.started.add(first);
         UpstreamFixture.request(first, "fixture/ping");
-        var second = launcher.start(spec.reference(), pool.enrolment, owner);
+        var second = launcher.start(spec.reference(), pin, pool.enrolment, owner);
 
         assertSame(first, second, "the second shared start returns the live instance");
         assertEquals(1, UpstreamFixture.launches(pool.argsLog).size(), "no second process was started");
@@ -364,12 +406,14 @@ class UpstreamServerLauncherTest {
     void perWorkerTemplateStartsSecondInstanceForSecondWorker() throws Exception {
         var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER, List.of(),
                 List.of());
-        var launcher = pool.launcher(UpstreamFixture.catalogue(pool.base, spec));
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var pin = UpstreamFixture.pin(catalogue);
+        var launcher = pool.launcher(catalogue);
 
-        var first = launcher.start(spec.reference(), pool.enrolment,
+        var first = launcher.start(spec.reference(), pin, pool.enrolment,
                 UpstreamServerOwner.worker(UpstreamFixture.workerId()));
         pool.started.add(first);
-        var second = launcher.start(spec.reference(), pool.enrolment,
+        var second = launcher.start(spec.reference(), pin, pool.enrolment,
                 UpstreamServerOwner.worker(UpstreamFixture.workerId()));
         UpstreamFixture.request(first, "fixture/ping");
         UpstreamFixture.request(second, "fixture/ping");
@@ -388,11 +432,13 @@ class UpstreamServerLauncherTest {
     void instanceIdIsUniqueAndNoJobId() throws Exception {
         var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER, List.of(),
                 List.of());
-        var launcher = pool.launcher(UpstreamFixture.catalogue(pool.base, spec));
-        var first = launcher.start(spec.reference(), pool.enrolment,
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var pin = UpstreamFixture.pin(catalogue);
+        var launcher = pool.launcher(catalogue);
+        var first = launcher.start(spec.reference(), pin, pool.enrolment,
                 UpstreamServerOwner.worker(UpstreamFixture.workerId()));
         pool.started.add(first);
-        var second = launcher.start(spec.reference(), pool.enrolment,
+        var second = launcher.start(spec.reference(), pin, pool.enrolment,
                 UpstreamServerOwner.worker(UpstreamFixture.workerId()));
         pool.started.add(second);
 

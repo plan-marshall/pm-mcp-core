@@ -200,9 +200,9 @@ template's argument vector and environment allowlist in its own process group, u
 project; a connection to a host of `egress_hosts` succeeds and one to any other host is refused by its proxy; it opens
 no listening TCP socket; no job record is written and no slot taken. A `per_worker` instance ends with its worker; a
 `shared` instance ends when its worktree is removed and after the idle timeout with a fixture clock; every instance
-ends on drain and on stop; after a simulated runtime crash the instance ends when its `stdin` closes. Matched control:
-a template the catalogue does not hold is refused before spawn, and a remote upstream server is called without a pool
-process.
+ends on drain and on stop; after a simulated runtime crash the server exits when its `stdin` closes and the instance
+ends when the server exits. Matched control: a template the catalogue does not hold is refused before spawn, and a
+remote upstream server is called without a pool process.
 Remaining:: Implemented for the engine side on 2026-12-20: the server-template record family, its validator, its
 shipped catalogue and the kit item verdict (`TemplateRef`, `TemplateVerdict`) are in `pm-core` (PLAN-KIT-01, ADR
 `core-catalogue/004`); the pool-process launcher `UpstreamServerLauncher`, the handle `UpstreamServerInstance`, the
@@ -211,7 +211,12 @@ idle timer `UpstreamIdleTimer` and the refusals `UpstreamRefusal` are in `pm-run
 (PLAN-KIT-02, ADRs `runtime-upstream/001` and `002`), with the integration guard `UpstreamServerIT` and the unit tests
 of the package. Remaining: the assembly's wiring of the pool into the daemon (`pm-mcp-server`), the worker end and
 worktree removal call sites bound to the two registry listener methods, the shipped server-template record content and
-the native-image build of `pm-mcpd`, all in `plan-marshall-mcp` and recorded in `doc/plans/owed-outside.adoc`.
+the native-image build of `pm-mcpd`, all in `plan-marshall-mcp` and recorded in `doc/plans/owed-outside.adoc`. The
+integration guard uses the fixture launcher `pm-exec` whose script records the argument vector and does not apply the
+confinement flags or the network boundary; the real-launcher guard — proving that `pm-exec` applies the pooled child's
+filesystem/exec confinement and that its network route is limited to `egress_hosts`, not only traffic sent through the
+proxy — together with stopping a server that ignores `stdin` EOF after a runtime crash and cleaning its orphan process
+group, remains outstanding in `plan-marshall-mcp` and is recorded in `doc/plans/owed-outside.adoc`.
 Source:: design review.
 
 == Linux Filesystem Confinement (Landlock)

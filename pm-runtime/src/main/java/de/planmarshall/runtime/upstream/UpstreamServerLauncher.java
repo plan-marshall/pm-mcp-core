@@ -15,6 +15,8 @@ import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.catalogue.Catalogue;
@@ -34,9 +36,9 @@ import de.planmarshall.runtime.worker.WorkerTimers;
 
 /**
  * The launcher of local upstream MCP servers (Job Runtime § Local Upstream MCP Servers; Domain Extensions § Local MCP
- * Server Templates): it takes the template reference and the project, resolves the effective record through the
- * catalogue's {@link TemplateVerdict}, and refuses a template the catalogue does not hold or one whose effective record
- * is not the referenced version before any process is spawned.
+ * Server Templates): it takes the template reference, the kit item's recorded pin and the project, resolves the
+ * effective record through the catalogue's {@link TemplateVerdict}, and refuses a template the catalogue does not hold
+ * or one whose effective record is not the referenced version and recorded pin before any process is spawned.
  * <p>
  * The process is started through {@link PmExecLauncher} with the record's argument vector and its own process group,
  * an environment built from the record's {@code env} allowlist only, the confinement of a job of the project
@@ -44,8 +46,9 @@ import de.planmarshall.runtime.worker.WorkerTimers;
  * exactly the record's {@code egress_hosts} as a build job's proxy does. It is no job: the launcher writes no job
  * record, takes no build or model slot and allocates no {@code job_id}; the instance it returns carries its own id.
  * <p>
- * A {@code shared} template reuses a live instance of the same owner and reference; a {@code per_worker} template
- * started for another worker starts another instance. The instance's owner comes from the caller.
+ * A {@code shared} template reuses a live instance of the same owner and reference; concurrent starts of one reference
+ * for one owner share one pending launch, and a {@code per_worker} template started for another worker starts another
+ * instance. The instance's owner comes from the caller.
  *
  * @since 0.1
  */
@@ -144,27 +147,28 @@ public final class UpstreamServerLauncher {
      * Starts the upstream server of a template record, or returns the live {@code shared} instance of the same owner
      * and reference.
      *
-     * @param reference the template reference naming the catalogue record
-     * @param project   the project whose catalogue and confinement apply
-     * @param owner     the single owner of the instance
+     * @param reference    the template reference naming the catalogue record
+     * @param recordedPin  the pin the kit item recorded at its intake, compared with the effective record's pin
+     * @param project      the project whose catalogue and confinement apply
+     * @param owner        the single owner of the instance
      * @return the started or reused instance
      * @throws UpstreamRefusal  before any spawn when the template is unknown, outdated or its catalogue unreadable
      * @throws IOException      if the process cannot be started
      * @throws NullPointerException if an argument is {@code null}
      * @throws IllegalArgumentException if the owner kind does not match the template state
      */
-    public UpstreamServerInstance start(TemplateRef reference, ProjectEnrolment project, UpstreamServerOwner owner)
-            throws IOException {
+    public UpstreamServerInstance start(TemplateRef reference, String recordedPin, ProjectEnrolment project,
+            UpstreamServerOwner owner) throws IOException {
         Objects.requireNonNull(reference, "reference");
+        Objects.requireNonNull(recordedPin, "recordedPin");
         Objects.requireNonNull(project, "project");
         Objects.requireNonNull(owner, "owner");
+        var ownerEndsAtStart = registry.ownerEndCount(owner);
         var catalogue = Objects.requireNonNull(catalogueSource.load(project), "catalogue");
-        var effective = catalogue.record(reference.templateId());
-        var recordedPin = effective.map(ServerTemplateCatalogue::pin).orElse("");
         var verdict = TemplateVerdict.evaluate(reference, recordedPin, catalogue);
         switch (verdict.verdict()) {
             case CURRENT -> {
-                // the effective record is the one the reference names
+                // the effective record is the one the reference and recorded pin name
             }
             case UPDATE_AVAILABLE -> throw UpstreamRefusal.updateAvailable(reference, verdict.version(), verdict.pin());
             case TEMPLATE_UNKNOWN -> throw UpstreamRefusal.templateUnknown(reference);
@@ -179,18 +183,22 @@ public final class UpstreamServerLauncher {
             throw new IllegalArgumentException("An upstream template in state '%s' needs owner '%s', not '%s'"
                     .formatted(template.state().wireName(), expectedOwner.wireName(), owner.type().wireName()));
         }
-
-        var existing = registry.findActive(owner, reference);
-        if (existing.isPresent()) {
-            existing.get().touch();
-            return existing.get();
+        var claim = registry.claim(owner, reference, ownerEndsAtStart);
+        if (claim instanceof UpstreamServerRegistry.Claim.Active active) {
+            active.instance().touch();
+            return active.instance();
         }
-
-        var reservation = registry.reserve(owner, reference);
+        if (claim instanceof UpstreamServerRegistry.Claim.Follower follower) {
+            var instance = await(follower.started());
+            instance.touch();
+            return instance;
+        }
+        var reservation = ((UpstreamServerRegistry.Claim.Leader) claim).reservation();
         var instanceId = UpstreamServerInstance.newId();
         WorkerEgressProxy proxy = null;
         Process spawned = null;
         var registered = false;
+        Throwable failure = null;
         try {
             proxy = startEgress(instanceId, template.egressHosts());
             var launched = launcher.launchPiped(new PmExecLauncher.Piped(workingDirectory(owner, project),
@@ -206,9 +214,12 @@ public final class UpstreamServerLauncher {
             registered = true;
             LOGGER.info(INFO.UPSTREAM_SERVER_STARTED, reference.text(), instanceId, launched.pid());
             return instance;
+        } catch (IOException e) {
+            failure = e;
+            throw e;
         } finally {
             if (!registered) {
-                registry.cancel(reservation);
+                registry.cancel(reservation, failure);
                 if (spawned != null) {
                     spawned.destroyForcibly();
                 }
@@ -216,6 +227,27 @@ public final class UpstreamServerLauncher {
                     proxy.close();
                 }
             }
+        }
+    }
+
+    private static UpstreamServerInstance await(CompletableFuture<UpstreamServerInstance> started) throws IOException {
+        try {
+            return started.get();
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while joining an upstream server start");
+        } catch (ExecutionException e) {
+            var cause = e.getCause();
+            if (cause instanceof IOException io) {
+                throw io;
+            }
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException("The upstream server start failed", cause);
         }
     }
 

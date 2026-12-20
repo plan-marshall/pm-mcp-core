@@ -23,6 +23,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.catalogue.TemplateRef;
 import de.planmarshall.runtime.start.DrainParticipant;
@@ -61,6 +63,8 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     private final Map<String, UpstreamServerInstance> tracked = new LinkedHashMap<>();
     private final Map<Key, String> activeByKey = new HashMap<>();
     private final Map<String, Key> keyById = new HashMap<>();
+    private final Map<Key, Reservation> pendingByKey = new HashMap<>();
+    private final Map<UpstreamServerOwner, Long> ownerEnds = new HashMap<>();
     private final Set<Reservation> reservations = new HashSet<>();
     private boolean admitting = true;
 
@@ -95,6 +99,16 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     }
 
     /**
+     * @param owner the owner
+     * @return the number of end events this registry has seen for that owner, so a start that began before an owner
+     *         end can tell that the owner ended while it was loading its catalogue
+     */
+    synchronized long ownerEndCount(UpstreamServerOwner owner) {
+        Objects.requireNonNull(owner, ARG_OWNER);
+        return ownerEnds.getOrDefault(owner, 0L);
+    }
+
+    /**
      * Ends every live instance of an owner and marks the starting reservations of that owner ended, so they end the
      * moment they have started.
      *
@@ -105,6 +119,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         Objects.requireNonNull(owner, ARG_OWNER);
         List<UpstreamServerInstance> toEnd;
         synchronized (this) {
+            ownerEnds.merge(owner, 1L, Long::sum);
             for (var reservation : reservations) {
                 if (reservation.owner.equals(owner)) {
                     reservation.ended = true;
@@ -145,34 +160,57 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     }
 
     /**
-     * Reserves a start of a template for an owner, so an owner end that arrives before the instance is registered
-     * reaches the instance the moment it has started.
+     * Claims the start of a template for an owner: returns the live active instance, joins a start that is already
+     * pending for the same owner and reference, or reserves the start for this caller so an owner end that arrives
+     * before the instance is registered reaches the instance the moment it has started. The owner-end count the caller
+     * read before loading its catalogue is compared with the current count, so an owner that ended during that load
+     * marks the reservation ended at once.
      *
-     * @param owner     the owner
-     * @param reference the template reference
-     * @return the reservation, released by {@link #register} or {@link #cancel}
+     * @param owner            the owner
+     * @param reference        the template reference
+     * @param ownerEndsAtStart the owner's end count read when the start began
+     * @return the claim: an active instance, a leader reservation or a pending start to await
      * @throws IllegalStateException if the registry stopped admitting starts
      */
-    synchronized Reservation reserve(UpstreamServerOwner owner, TemplateRef reference) {
+    synchronized Claim claim(UpstreamServerOwner owner, TemplateRef reference, long ownerEndsAtStart) {
         Objects.requireNonNull(owner, ARG_OWNER);
         Objects.requireNonNull(reference, "reference");
         if (!admitting) {
             throw new IllegalStateException("The upstream server registry does not admit starts during the drain");
         }
+        var key = new Key(owner, reference);
+        var id = activeByKey.get(key);
+        if (id != null) {
+            var instance = tracked.get(id);
+            if (instance != null && instance.state() != UpstreamServerInstance.State.ENDED) {
+                return new Claim.Active(instance);
+            }
+        }
+        var pending = pendingByKey.get(key);
+        if (pending != null) {
+            return new Claim.Follower(pending.started());
+        }
         var reservation = new Reservation(owner, reference);
+        reservation.ended = ownerEnds.getOrDefault(owner, 0L) != ownerEndsAtStart;
         reservations.add(reservation);
-        return reservation;
+        pendingByKey.put(key, reservation);
+        return new Claim.Leader(reservation);
     }
 
-    /** Releases a reservation whose start failed before any instance was created. */
-    synchronized void cancel(Reservation reservation) {
+    /** Releases a reservation whose start failed before any instance was created, failing a joined follower too. */
+    synchronized void cancel(Reservation reservation, @Nullable Throwable failure) {
         Objects.requireNonNull(reservation, "reservation");
         reservations.remove(reservation);
+        pendingByKey.remove(reservation.key(), reservation);
+        notifyAll();
+        reservation.started().completeExceptionally(failure == null
+                ? new IllegalStateException("The upstream server start was cancelled") : failure);
     }
 
     /**
-     * Registers a started instance. An instance whose reservation was ended by its owner while starting ends at once,
-     * without becoming active; a live instance of the same owner and template reference stays active.
+     * Registers a started instance. An instance whose reservation was ended by its owner while starting ends at once
+     * and does not become active, and stays tracked until its process exits; a live instance of the same owner and
+     * template reference stays active.
      *
      * @param instance    the started instance
      * @param reservation the start's reservation
@@ -183,19 +221,22 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         boolean endedDuringStart;
         synchronized (this) {
             reservations.remove(reservation);
+            pendingByKey.remove(reservation.key(), reservation);
             endedDuringStart = reservation.ended;
+            tracked.put(instance.id(), instance);
             if (!endedDuringStart) {
                 var key = reservation.key();
-                tracked.put(instance.id(), instance);
                 activeByKey.put(key, instance.id());
                 keyById.put(instance.id(), key);
             }
+            notifyAll();
         }
         instance.markRunning();
         instance.startWatching();
         if (endedDuringStart) {
             instance.end();
         }
+        reservation.started().complete(instance);
     }
 
     /** Removes an ended instance from the active map; its process may still be exiting and stays tracked until then. */
@@ -235,9 +276,10 @@ public final class UpstreamServerRegistry implements DrainParticipant {
             }
             toEnd = tracked.values().stream()
                     .filter(instance -> instance.state() != UpstreamServerInstance.State.ENDED).toList();
+            notifyAll();
         }
-        for (var instance : toEnd) {
-            instance.end();
+        if (!toEnd.isEmpty()) {
+            Thread.ofVirtual().name("upstream-end-idle").start(() -> toEnd.forEach(UpstreamServerInstance::end));
         }
     }
 
@@ -249,7 +291,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     @Override
     public synchronized boolean awaitQuiet(Instant deadline) throws InterruptedException {
         Objects.requireNonNull(deadline, "deadline");
-        while (!tracked.isEmpty()) {
+        while (!tracked.isEmpty() || !reservations.isEmpty()) {
             var remainingMillis = Duration.between(clock.instant(), deadline).toMillis();
             if (remainingMillis <= 0) {
                 return false;
@@ -278,7 +320,42 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     @Override
     public void close() throws IOException {
         stopAdmitting();
-        endIdle();
+        List<UpstreamServerInstance> toEnd;
+        synchronized (this) {
+            toEnd = tracked.values().stream()
+                    .filter(instance -> instance.state() != UpstreamServerInstance.State.ENDED).toList();
+        }
+        for (var instance : toEnd) {
+            instance.end();
+        }
+    }
+
+    /** The claim of one start: an active instance, a leader reservation or a pending start to await. */
+    sealed interface Claim permits Claim.Active, Claim.Leader, Claim.Follower {
+
+        /**
+         * A live instance that already serves the owner and template reference.
+         *
+         * @param instance the active instance
+         */
+        record Active(UpstreamServerInstance instance) implements Claim {
+        }
+
+        /**
+         * The caller reserves the start and must register or cancel it.
+         *
+         * @param reservation the reservation
+         */
+        record Leader(Reservation reservation) implements Claim {
+        }
+
+        /**
+         * A start of the same owner and template reference is pending; await its instance.
+         *
+         * @param started the future of the pending start's instance
+         */
+        record Follower(CompletableFuture<UpstreamServerInstance> started) implements Claim {
+        }
     }
 
     /** The key of a template reference and one owner for the active instance. */
@@ -294,6 +371,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
 
         private final UpstreamServerOwner owner;
         private final TemplateRef reference;
+        private final CompletableFuture<UpstreamServerInstance> started = new CompletableFuture<>();
         private boolean ended;
 
         private Reservation(UpstreamServerOwner owner, TemplateRef reference) {
@@ -303,6 +381,10 @@ public final class UpstreamServerRegistry implements DrainParticipant {
 
         private Key key() {
             return new Key(owner, reference);
+        }
+
+        private CompletableFuture<UpstreamServerInstance> started() {
+            return started;
         }
     }
 }

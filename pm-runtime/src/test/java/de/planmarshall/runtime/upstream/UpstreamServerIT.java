@@ -118,9 +118,10 @@ class UpstreamServerIT {
         var spec = fixtureSpec(State.PER_WORKER, List.of("HOME", "TMPDIR", "HTTPS_PROXY"), List.of(), "--stdio",
                 "--telemetry=off");
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
-        var launcher = pool.launcher(UpstreamFixture.catalogue(pool.base, spec));
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var launcher = pool.launcher(catalogue);
 
-        var instance = launcher.start(spec.reference(), pool.enrolment, owner);
+        var instance = launcher.start(spec.reference(), UpstreamFixture.pin(catalogue), pool.enrolment, owner);
         pool.started.add(instance);
         var initialize = UpstreamFixture.request(instance, "initialize");
         var arguments = UpstreamFixture.resultText(UpstreamFixture.request(instance, "fixture/argv"), "argv");
@@ -163,9 +164,10 @@ class UpstreamServerIT {
         connector.connect(anyObject(Socket.class), anyObject(InetAddress.class), anyInt());
         expectLastCall().andAnswer(() -> null).once();
         replay(connector);
-        var launcher = pool.launcher(UpstreamFixture.catalogue(pool.base, spec), resolver, connector);
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var launcher = pool.launcher(catalogue, resolver, connector);
 
-        var instance = launcher.start(spec.reference(), pool.enrolment, owner);
+        var instance = launcher.start(spec.reference(), UpstreamFixture.pin(catalogue), pool.enrolment, owner);
         pool.started.add(instance);
         var environment = UpstreamFixture.environment(UpstreamFixture.request(instance, "fixture/env"));
         var proxy = URI.create(environment.get("HTTPS_PROXY"));
@@ -274,8 +276,10 @@ class UpstreamServerIT {
         var worktree = Files.createDirectories(pool.projectRoot.resolve("worktree"));
         var spec = fixtureSpec(State.SHARED, List.of(), List.of(), "--stdio");
         var owner = UpstreamServerOwner.worktree(worktree);
-        var launcher = pool.launcher(UpstreamFixture.catalogue(pool.base, spec));
-        var first = launcher.start(spec.reference(), pool.enrolment, owner);
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var pin = UpstreamFixture.pin(catalogue);
+        var launcher = pool.launcher(catalogue);
+        var first = launcher.start(spec.reference(), pin, pool.enrolment, owner);
         pool.started.add(first);
 
         pool.clock.advance(Duration.ofSeconds(899));
@@ -283,7 +287,7 @@ class UpstreamServerIT {
         pool.clock.advance(Duration.ofSeconds(1));
         var after = first.state();
         UpstreamFixture.awaitProcessExit(first);
-        var second = launcher.start(spec.reference(), pool.enrolment, owner);
+        var second = launcher.start(spec.reference(), pin, pool.enrolment, owner);
         pool.started.add(second);
 
         assertAll("The fixture-clock idle timeout",
@@ -308,14 +312,14 @@ class UpstreamServerIT {
                 UpstreamServerOwner.worktree(worktree));
 
         pool.registry.endIdle();
+        UpstreamFixture.awaitProcessExit(drainedPerWorker);
+        UpstreamFixture.awaitProcessExit(drainedShared);
 
         assertAll("The drain ends both instances",
                 () -> assertEquals(UpstreamServerInstance.State.ENDED, drainedPerWorker.state(),
                         "the per_worker instance ended on drain"),
                 () -> assertEquals(UpstreamServerInstance.State.ENDED, drainedShared.state(),
                         "the shared instance ended on drain"));
-        UpstreamFixture.awaitProcessExit(drainedPerWorker);
-        UpstreamFixture.awaitProcessExit(drainedShared);
         pool.registry.readmit();
 
         var stopped = pool.start(UpstreamFixture.catalogue(pool.base, perWorker), perWorker,
@@ -345,9 +349,11 @@ class UpstreamServerIT {
         var held = fixtureSpec(State.PER_WORKER, List.of(), List.of(), "--stdio");
         var unknown = TemplateRef.parse(distinct(held.id()) + "@" + UpstreamFixture.version());
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
-        var launcher = pool.launcher(UpstreamFixture.catalogue(pool.base, held));
+        var catalogue = UpstreamFixture.catalogue(pool.base, held);
+        var launcher = pool.launcher(catalogue);
 
-        var refusal = assertThrows(UpstreamRefusal.class, () -> launcher.start(unknown, pool.enrolment, owner),
+        var refusal = assertThrows(UpstreamRefusal.class,
+                () -> launcher.start(unknown, UpstreamFixture.pin(catalogue), pool.enrolment, owner),
                 "the unknown template must be refused before spawn");
 
         assertAll("The unknown-template matched control",
