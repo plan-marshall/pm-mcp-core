@@ -222,27 +222,38 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         while (true) {
             requireAdmitting();
             requireOwnerLifetime(owner, start.ends());
-            var id = activeByKey.get(key);
-            var current = id == null ? null : tracked.get(id);
-            var live = current != null && current.state() != UpstreamServerInstance.State.ENDED;
-            var ending = live && current.ending();
-            if (live && !ending) {
-                return new Claim.Active(current);
+            var claim = claimNow(owner, key);
+            if (claim.isPresent()) {
+                return claim.orElseThrow();
             }
-            var pending = pendingByKey.get(key);
-            if (ending || pending != null && pending.ended) {
-                try {
-                    wait(WAIT_SLICE_MILLIS);
-                } catch (InterruptedException _) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException("Interrupted while awaiting an upstream server change");
-                }
-                continue;
-            }
-            if (pending == null) {
-                return new Claim.Leader(reserve(owner, key));
-            }
-            return new Claim.Follower(pending.started());
+            awaitChange();
+        }
+    }
+
+    private Optional<Claim> claimNow(UpstreamServerOwner owner, Key key) {
+        var id = activeByKey.get(key);
+        var current = id == null ? null : tracked.get(id);
+        var live = current != null && current.state() != UpstreamServerInstance.State.ENDED;
+        var ending = live && current.ending();
+        if (live && !ending) {
+            return Optional.of(new Claim.Active(current));
+        }
+        var pending = pendingByKey.get(key);
+        if (ending || pending != null && pending.ended) {
+            return Optional.empty();
+        }
+        if (pending == null) {
+            return Optional.of(new Claim.Leader(reserve(owner, key)));
+        }
+        return Optional.of(new Claim.Follower(pending.started()));
+    }
+
+    private void awaitChange() {
+        try {
+            wait(WAIT_SLICE_MILLIS);
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while awaiting an upstream server change");
         }
     }
 
