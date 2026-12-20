@@ -469,7 +469,7 @@ final class RemediationInvariants {
     private static boolean replanAdmitted(Context context, StateNode state, Set<String> afterMerge) {
         return context.inPhase(state, CompiledInvariants.PHASE_EXECUTE) && !state.id().startsWith("land.")
                 || context.inPhase(state, CompiledInvariants.PHASE_FINALIZE)
-                        && !afterMerge.contains(context.keyOf(state));
+                && !afterMerge.contains(context.keyOf(state));
     }
 
     /**

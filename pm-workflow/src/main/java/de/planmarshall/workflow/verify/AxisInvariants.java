@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.verify;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -84,14 +85,14 @@ final class AxisInvariants {
             }
             if (referenceState.behavior() instanceof StateBehavior.QuestionWait) {
                 context.ownState(referenceState.id()).filter(counterpart ->
-                                !(counterpart.behavior() instanceof StateBehavior.QuestionWait))
+                        !(counterpart.behavior() instanceof StateBehavior.QuestionWait))
                         .ifPresent(counterpart -> context.reportState(id, counterpart,
                                 "the operator wait '%s' of the default variant is no operator wait".formatted(
                                         referenceState.id())));
             }
             if (referenceState.behavior() instanceof StateBehavior.InteractiveLinks) {
                 context.ownState(referenceState.id()).filter(counterpart ->
-                                !(counterpart.behavior() instanceof StateBehavior.InteractiveLinks))
+                        !(counterpart.behavior() instanceof StateBehavior.InteractiveLinks))
                         .ifPresent(counterpart -> context.reportState(id, counterpart,
                                 "the operator surface '%s' of the default variant is no operator surface".formatted(
                                         referenceState.id())));
@@ -100,8 +101,8 @@ final class AxisInvariants {
         for (var state : context.states()) {
             primitiveIds(state).stream().filter(COMMIT_PRIMITIVES::contains)
                     .findFirst().ifPresent(primitive -> context.reportState(id, state,
-                            "the variant state '%s' runs '%s' itself instead of calling '%s'".formatted(state.id(),
-                                    primitive, CompiledInvariants.GIT_UNIT)));
+                    "the variant state '%s' runs '%s' itself instead of calling '%s'".formatted(state.id(),
+                            primitive, CompiledInvariants.GIT_UNIT)));
         }
         switch (axis.get()) {
             case AxisVariants.LANDING -> landing(context, id);
@@ -157,7 +158,7 @@ final class AxisInvariants {
         }
     }
 
-    private static List<StateNode> gitCallStates(java.util.Collection<StateNode> states) {
+    private static List<StateNode> gitCallStates(Collection<StateNode> states) {
         return states.stream().filter(state -> Context.callee(state)
                 .filter(CompiledInvariants.GIT_UNIT::equals).isPresent()).toList();
     }

@@ -288,7 +288,7 @@ class DefaultPlanUnitTest {
                         .toList();
                 var targetUnit = unitId;
                 current = allowed.stream().map(transition -> CallGraphExpansion.key(targetUnit,
-                                transition.targetStateId()))
+                        transition.targetStateId()))
                         .filter(next -> !visited.contains(frame + ">" + next)).findFirst()
                         .orElseGet(() -> CallGraphExpansion.key(targetUnit, allowed.getFirst().targetStateId()));
             }

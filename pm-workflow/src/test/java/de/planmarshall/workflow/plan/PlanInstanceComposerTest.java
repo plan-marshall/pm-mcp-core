@@ -2020,8 +2020,8 @@ class PlanInstanceComposerTest {
 
         private static UnitResolver resolverWithMachine(Map<String, WorkflowDefinition> machine) {
             return assertInstanceOf(UnitResolver.Accepted.class, UnitResolver.of(
-                    InvariantFixtures.passingUnits(UnitOrigin.DEFAULT),
-                    UnitLoadResult.verified(machine), UnitLoadResult.verified(Map.of())),
+                            InvariantFixtures.passingUnits(UnitOrigin.DEFAULT),
+                            UnitLoadResult.verified(machine), UnitLoadResult.verified(Map.of())),
                     "the fixture compile and machine units verify").resolver();
         }
 
