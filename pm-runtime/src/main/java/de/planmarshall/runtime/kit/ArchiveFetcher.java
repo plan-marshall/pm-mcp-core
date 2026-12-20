@@ -278,14 +278,14 @@ public final class ArchiveFetcher {
     }
 
     private Result download(Source.Remote remote, Path destinationDirectory, Path temporary) {
+        var transfer = new Transfer(destinationDirectory, temporary, System.nanoTime());
         var current = remote.url();
-        var started = System.nanoTime();
         for (var hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
-            var bound = remaining(remote.limits().timeBound(), started);
+            var bound = remaining(remote.limits().timeBound(), transfer.started());
             if (bound.isEmpty()) {
                 return timedOut();
             }
-            var outcome = attempt(remote, current, hop == 0, destinationDirectory, temporary, started, bound.get());
+            var outcome = attempt(remote, current, hop == 0, transfer, bound.get());
             switch (outcome) {
                 case AttemptOutcome.Next(URI next) -> current = next;
                 case AttemptOutcome.Done(Result result) -> {
@@ -296,15 +296,14 @@ public final class ArchiveFetcher {
         return new Result.Refused(ArchiveFetchRefusal.REDIRECT_REFUSED, "too many redirects");
     }
 
-    private AttemptOutcome attempt(Source.Remote remote, URI current, boolean firstHop, Path destinationDirectory,
-            Path temporary, long started, Duration bound) {
+    private AttemptOutcome attempt(Source.Remote remote, URI current, boolean firstHop, Transfer transfer,
+            Duration bound) {
         if (!validatedHttps(current)) {
             return AttemptOutcome.done(new Result.Refused(ArchiveFetchRefusal.REDIRECT_REFUSED,
                     "the redirect target is not a valid HTTPS URL"));
         }
         try (var handler = handler(current, bound)) {
-            return AttemptOutcome.done(execute(remote, current, firstHop, handler, destinationDirectory, temporary,
-                    started, bound));
+            return AttemptOutcome.done(execute(remote, current, firstHop, handler, transfer, bound));
         } catch (RedirectNotAllowedException refusal) {
             if (refusal.getReason() == RedirectRefusal.CROSS_ORIGIN
                     && validatedHttps(refusal.getTo())) {
@@ -315,7 +314,7 @@ public final class ArchiveFetcher {
         } catch (HttpTimeoutException _) {
             return AttemptOutcome.done(timedOut());
         } catch (IOException failure) {
-            if (elapsed(started).compareTo(remote.limits().timeBound()) >= 0) {
+            if (elapsed(transfer.started()).compareTo(remote.limits().timeBound()) >= 0) {
                 return AttemptOutcome.done(timedOut());
             }
             return AttemptOutcome.done(new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
@@ -331,8 +330,7 @@ public final class ArchiveFetcher {
     }
 
     private Result execute(Source.Remote remote, URI current, boolean firstHop, HttpHandler handler,
-            Path destinationDirectory, Path temporary, long started, Duration bound)
-            throws IOException, InterruptedException {
+            Transfer transfer, Duration bound) throws IOException, InterruptedException {
         var request = handler.requestBuilder().uri(current)
                 .timeout(bound)
                 .header(USER_AGENT_HEADER, USER_AGENT);
@@ -348,11 +346,11 @@ public final class ArchiveFetcher {
                     "the source answered HTTP " + answer.statusCode());
         }
         try (var body = answer.body()) {
-            var bodyBound = remaining(remote.limits().timeBound(), started);
+            var bodyBound = remaining(remote.limits().timeBound(), transfer.started());
             if (bodyBound.isEmpty()) {
                 return timedOut();
             }
-            var digest = copyAndHash(body, temporary, remote.limits().maxBytes(), bodyBound.get());
+            var digest = copyAndHash(body, transfer.temporary(), remote.limits().maxBytes(), bodyBound.get());
             if (digest.isEmpty()) {
                 return new Result.Refused(ArchiveFetchRefusal.TOO_LARGE, "the body exceeds the size bound");
             }
@@ -361,7 +359,8 @@ public final class ArchiveFetcher {
                         "the archive's SHA-256 differs from the expected one");
             }
         }
-        return placeArchive(temporary, destinationDirectory.resolve(archiveName(current)));
+        return placeArchive(transfer.temporary(),
+                transfer.destinationDirectory().resolve(archiveName(current)));
     }
 
     private static Result timedOut() {
@@ -390,6 +389,9 @@ public final class ArchiveFetcher {
                     refusal.detail() + "; the temporary file could not be removed: "
                             + failure.getClass().getSimpleName());
         }
+    }
+
+    private record Transfer(Path destinationDirectory, Path temporary, long started) {
     }
 
     private sealed interface AttemptOutcome permits AttemptOutcome.Next, AttemptOutcome.Done {
