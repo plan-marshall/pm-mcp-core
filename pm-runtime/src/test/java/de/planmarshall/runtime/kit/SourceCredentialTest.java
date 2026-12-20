@@ -52,6 +52,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.runtime.credentials.CredentialAccount;
 import de.planmarshall.runtime.credentials.SecretStore;
+import de.planmarshall.runtime.credentials.SecretStoreException;
 
 /**
  * The credential of the source's origin for the kit's fetches (Credentials &amp; Enrolment § The Kit's Fetches,
@@ -228,6 +229,21 @@ class SourceCredentialTest {
     }
 
     @Test
+    @DisplayName("a failing credential store yields no credential")
+    void failingStoreYieldsNoCredential() {
+        var account = CredentialAccount.global("kit-" + word());
+        SecretStore store = createMock(SecretStore.class);
+        expect(store.get(account)).andThrow(
+                new SecretStoreException(SecretStoreException.Reason.FAILED, "store failed"));
+        replay(store);
+        var credential = new SourceCredential(store, List.of(new SourceCredential.Entry(root, account)));
+
+        assertTrue(credential.credentialFor(root).isEmpty(),
+                "A store failure yields no credential");
+        verify(store);
+    }
+
+    @Test
     @DisplayName("duplicate origin entries are refused")
     void duplicateOriginEntriesRefused() {
         SecretStore store = createMock(SecretStore.class);
@@ -265,6 +281,7 @@ class SourceCredentialTest {
         replay(store);
         var credential = new SourceCredential(store,
                 List.of(new SourceCredential.Entry(URI.create("https://a.example"), account)));
+        var nonOrigin = URI.create("https://a.example/org");
 
         assertAll("only the entry's exact origin resolves the credential",
                 () -> assertEquals(Optional.of(secret), credential.credentialFor(URI.create("https://A.EXAMPLE:443/x")),
@@ -276,7 +293,7 @@ class SourceCredentialTest {
                 () -> assertTrue(credential.credentialFor(URI.create("https://b.example/x")).isEmpty(),
                         "another host is another origin"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new SourceCredential.Entry(URI.create("https://a.example/org"), account),
+                        () -> new SourceCredential.Entry(nonOrigin, account),
                         "An entry with a path is not an origin"));
         verify(store);
     }

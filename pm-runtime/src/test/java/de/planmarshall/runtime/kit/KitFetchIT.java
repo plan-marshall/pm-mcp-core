@@ -127,7 +127,7 @@ class KitFetchIT {
 
     @Test
     @DisplayName("the fetch of an archive at its pin makes the one request to the source's host and nothing else")
-    void archiveFetchMakesOneRequest() throws Exception {
+    void archiveFetchMakesOneRequest() {
         var path = "/" + word();
         var content = word() + "-" + word();
         routing.on("GET", path, Routing.response(200, content, Map.of()));
@@ -152,7 +152,7 @@ class KitFetchIT {
 
     @Test
     @DisplayName("the lookup makes only the lookup request and writes nothing")
-    void releaseLookupMakesOnlyItsRequest() throws Exception {
+    void releaseLookupMakesOnlyItsRequest() {
         var path = "/" + word();
         var latest = word();
         routing.on("GET", path, Routing.json(200, "{\"latest_release\":\"" + latest + "\"}"));
@@ -236,7 +236,7 @@ class KitFetchIT {
 
     @Test
     @DisplayName("an archive whose SHA-256 differs ends refused with nothing written")
-    void digestMismatchRefusedWithNothingWritten() throws Exception {
+    void digestMismatchRefusedWithNothingWritten() {
         var path = "/" + word();
         var content = word();
         routing.on("GET", path, Routing.response(200, content, Map.of()));
@@ -255,7 +255,7 @@ class KitFetchIT {
 
     @Test
     @DisplayName("a fetch beyond its bound ends refused with nothing written")
-    void fetchBeyondBoundRefusedWithNothingWritten() throws Exception {
+    void fetchBeyondBoundRefusedWithNothingWritten() {
         var path = "/" + word();
         var content = word() + word() + word();
         routing.on("GET", path, Routing.response(200, content, Map.of()));

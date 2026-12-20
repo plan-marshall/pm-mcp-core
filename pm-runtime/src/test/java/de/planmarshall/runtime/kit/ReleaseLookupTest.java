@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -52,6 +53,7 @@ import org.junit.jupiter.api.Test;
 import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.runtime.credentials.CredentialAccount;
 import de.planmarshall.runtime.credentials.SecretStore;
+import de.planmarshall.runtime.credentials.SecretStoreException;
 
 /**
  * The lookup of a newer release of an item's source on {@code kit check} (Kits § The Machine Registry, <em>Check</em>;
@@ -112,6 +114,49 @@ class ReleaseLookupTest {
         try (var socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
             return socket.getLocalPort();
         }
+    }
+
+    @Test
+    @DisplayName("the public constructor and request validation behave")
+    void publicConstructorAndRequestValidation() {
+        var url = root.resolve("/" + word());
+        var blank = " ";
+        var lookup = new ReleaseLookup(SourceCredential.none());
+
+        var result = lookup.lookup(new ReleaseLookup.Request(URI.create("http://127.0.0.1/" + word()), word(), now));
+
+        assertAll("the public constructor and request validate their inputs",
+                () -> assertEquals(ReleaseLookup.UNREACHABLE,
+                        ((ReleaseLookup.Result.Failed) result).reasonCode(),
+                        "the public constructor builds a working lookup"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new ReleaseLookup.Request(url, blank, now),
+                        "A blank recorded release is refused"));
+    }
+
+    @Test
+    @DisplayName("a failing credential store yields no credential")
+    void failingCredentialStoreYieldsNone() throws Exception {
+        var path = "/" + word();
+        var latest = word();
+        routing.on("GET", path, Routing.json(200, "{\"latest_release\":\"" + latest + "\"}"));
+        var account = CredentialAccount.global("kit-" + word());
+        SecretStore store = createMock(SecretStore.class);
+        expect(store.get(account)).andThrow(
+                new SecretStoreException(SecretStoreException.Reason.FAILED, "store failed"));
+        replay(store);
+        var failing = new ReleaseLookup(
+                new SourceCredential(store, List.of(new SourceCredential.Entry(root, account))),
+                sslContext, clock);
+
+        var result = failing.lookup(request(path, word(), now.minus(Duration.ofDays(2))));
+
+        var sent = server.takeRequest(2, TimeUnit.SECONDS);
+        assertAll("a failing store sends no credential and still looks up",
+                () -> assertInstanceOf(ReleaseLookup.Result.Newer.class, result, "the lookup still reports"),
+                () -> assertTrue(header(sent, "Authorization").isEmpty(),
+                        "no credential is sent on a store failure"));
+        verify(store);
     }
 
     @Test

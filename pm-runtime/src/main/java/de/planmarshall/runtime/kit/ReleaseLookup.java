@@ -66,6 +66,7 @@ public final class ReleaseLookup {
 
     private static final String AUTHORIZATION = "Authorization";
     private static final String USER_AGENT_HEADER = "User-Agent";
+    private static final String LOOKUP_TIMED_OUT = "the lookup timed out";
 
     private final SourceCredential credential;
     private final @Nullable SSLContext sslContext;
@@ -201,7 +202,7 @@ public final class ReleaseLookup {
         var started = System.nanoTime();
         var bound = remaining(readTimeout, started);
         if (bound.isEmpty()) {
-            return new Result.Failed(UNREACHABLE, "the lookup timed out");
+            return new Result.Failed(UNREACHABLE, LOOKUP_TIMED_OUT);
         }
         try (var handler = handler(url, bound.get())) {
             var builder = handler.requestBuilder().uri(url)
@@ -217,7 +218,7 @@ public final class ReleaseLookup {
                 }
                 var bodyBound = remaining(readTimeout, started);
                 if (bodyBound.isEmpty()) {
-                    return new Result.Failed(UNREACHABLE, "the lookup timed out");
+                    return new Result.Failed(UNREACHABLE, LOOKUP_TIMED_OUT);
                 }
                 var bytes = readBounded(body, JsonDocument.MAX_BYTES, bodyBound.get());
                 if (bytes.isEmpty()) {
@@ -228,7 +229,7 @@ public final class ReleaseLookup {
         } catch (RedirectNotAllowedException refusal) {
             return new Result.Failed(UNREACHABLE, "redirect refused: " + refusal.getReason());
         } catch (HttpTimeoutException _) {
-            return new Result.Failed(UNREACHABLE, "the lookup timed out");
+            return new Result.Failed(UNREACHABLE, LOOKUP_TIMED_OUT);
         } catch (IOException failure) {
             return new Result.Failed(UNREACHABLE,
                     "the source could not be reached: " + failure.getClass().getSimpleName());
@@ -275,13 +276,14 @@ public final class ReleaseLookup {
      */
     private static Optional<byte[]> readBounded(InputStream body, int maxBytes, Duration remaining) throws IOException {
         if (remaining.isZero() || remaining.isNegative()) {
-            throw new HttpTimeoutException("the lookup timed out");
+            throw new HttpTimeoutException(LOOKUP_TIMED_OUT);
         }
         var timedOut = new AtomicBoolean();
         var watchdog = Thread.ofVirtual().start(() -> {
             try {
                 TimeUnit.NANOSECONDS.sleep(remaining.toNanos());
             } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
                 return;
             }
             timedOut.set(true);
@@ -296,7 +298,7 @@ public final class ReleaseLookup {
             int read;
             while ((read = body.read(buffer)) != -1) {
                 if (timedOut.get()) {
-                    throw new HttpTimeoutException("the lookup timed out");
+                    throw new HttpTimeoutException(LOOKUP_TIMED_OUT);
                 }
                 out.write(buffer, 0, read);
                 if (out.size() > maxBytes) {
@@ -304,12 +306,12 @@ public final class ReleaseLookup {
                 }
             }
             if (timedOut.get()) {
-                throw new HttpTimeoutException("the lookup timed out");
+                throw new HttpTimeoutException(LOOKUP_TIMED_OUT);
             }
             return Optional.of(out.toByteArray());
         } catch (IOException failure) {
             if (timedOut.get()) {
-                throw new HttpTimeoutException("the lookup timed out");
+                throw new HttpTimeoutException(LOOKUP_TIMED_OUT);
             }
             throw failure;
         } finally {

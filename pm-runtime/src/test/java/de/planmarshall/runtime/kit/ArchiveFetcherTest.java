@@ -13,7 +13,9 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -123,8 +125,100 @@ class ArchiveFetcherTest {
     }
 
     @Test
+    @DisplayName("the bounds, pin and public constructor are validated")
+    void boundsAndPinValidated() {
+        var url = root.resolve("/" + word());
+        var oneSecond = Duration.ofSeconds(1);
+        var limits = new ArchiveFetcher.Source.Limits(1, oneSecond);
+
+        assertAll("bounds and pin are validated",
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new ArchiveFetcher.Source.Limits(0, oneSecond),
+                        "A zero size bound is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new ArchiveFetcher.Source.Limits(1, Duration.ZERO),
+                        "A zero time bound is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new ArchiveFetcher.Source.Remote(url, " ", limits),
+                        "A blank SHA-256 is refused"),
+                () -> assertNotNull(new ArchiveFetcher(SourceCredential.none()),
+                        "The public constructor builds a fetcher"));
+    }
+
+    @Test
+    @DisplayName("an unavailable intake directory is refused unreachable")
+    void unavailableDirectoryRefused() throws Exception {
+        var file = Files.createFile(destination.resolve(word()));
+        routing.on("GET", "/" + word(), Routing.response(200, word(), Map.of()));
+
+        var result = fetcher.fetch(remote(root.resolve("/" + word()), digest(word().getBytes(StandardCharsets.UTF_8)),
+                1024, Duration.ofSeconds(2)), file);
+
+        var refused = assertInstanceOf(ArchiveFetcher.Result.Refused.class, result, "the fetch is refused");
+        assertAll("an unavailable destination is refused before any request",
+                () -> assertEquals(ArchiveFetchRefusal.UNREACHABLE, refused.refusal(),
+                        "an unavailable directory is unreachable"),
+                () -> assertEquals(0, routing.requests().size(), "the fixture server saw no request"));
+    }
+
+    @Test
+    @DisplayName("an unsuccessful status is refused unreachable")
+    void unsuccessfulStatusRefused() {
+        var path = "/" + word();
+        routing.on("GET", path, Routing.response(503, word(), Map.of()));
+
+        var result = fetcher.fetch(remote(root.resolve(path), digest(word().getBytes(StandardCharsets.UTF_8)), 1024,
+                Duration.ofSeconds(2)), destination);
+
+        var refused = assertInstanceOf(ArchiveFetcher.Result.Refused.class, result, "the fetch is refused");
+        assertEquals(ArchiveFetchRefusal.UNREACHABLE, refused.refusal(), "an error status is unreachable");
+    }
+
+    @Test
+    @DisplayName("a root URL places the archive under the default name")
+    void rootUrlPlacesDefaultName() {
+        var content = word();
+        routing.on("GET", "/", Routing.response(200, content, Map.of()));
+
+        var result = fetcher.fetch(remote(root.resolve("/"), digest(content.getBytes(StandardCharsets.UTF_8)), 1024,
+                Duration.ofSeconds(5)), destination);
+
+        var fetched = assertInstanceOf(ArchiveFetcher.Result.Fetched.class, result, "the root archive is fetched");
+        assertEquals(destination.resolve("archive"), fetched.location(), "a pathless URL places as archive");
+    }
+
+    @Test
+    @DisplayName("a query URL is validated and its request target carries the query")
+    void queryUrlValidated() throws Exception {
+        var path = "/" + word() + "?a=b&c=d";
+        var content = word();
+        routing.on("GET", path, Routing.response(200, content, Map.of()));
+
+        var result = fetcher.fetch(remote(root.resolve(path), digest(content.getBytes(StandardCharsets.UTF_8)), 1024,
+                Duration.ofSeconds(5)), destination);
+
+        var recorded = server.takeRequest(2, TimeUnit.SECONDS);
+        assertAll("the query URL is validated and sent intact",
+                () -> assertInstanceOf(ArchiveFetcher.Result.Fetched.class, result, "the query archive is fetched"),
+                () -> assertEquals(path, recorded.getTarget(), "the request target carries the query"));
+    }
+
+    @Test
+    @DisplayName("a redirect to an unsupported scheme is refused redirect_refused")
+    void redirectToUnsupportedSchemeRefused() {
+        var path = "/" + word();
+        routing.on("GET", path, Routing.response(302, "", Map.of("Location", "ftp://127.0.0.1:1/x")));
+
+        var result = fetcher.fetch(remote(root.resolve(path), digest(word().getBytes(StandardCharsets.UTF_8)), 1024,
+                Duration.ofSeconds(5)), destination);
+
+        var refused = assertInstanceOf(ArchiveFetcher.Result.Refused.class, result, "the fetch is refused");
+        assertEquals(ArchiveFetchRefusal.REDIRECT_REFUSED, refused.refusal(), "the redirect scheme is refused");
+    }
+
+    @Test
     @DisplayName("a matching digest downloads the bytes and returns their location")
-    void matchingDigestDownloads() throws Exception {
+    void matchingDigestDownloads() {
         var path = "/" + word();
         var content = word() + "-" + word();
         routing.on("GET", path, Routing.response(200, content, Map.of()));
@@ -203,7 +297,7 @@ class ArchiveFetcherTest {
 
     @Test
     @DisplayName("a differing digest is refused digest_mismatch and leaves nothing behind")
-    void digestMismatchLeavesNothingBehind() throws Exception {
+    void digestMismatchLeavesNothingBehind() {
         var path = "/" + word();
         var content = word();
         routing.on("GET", path, Routing.response(200, content, Map.of()));
@@ -218,7 +312,7 @@ class ArchiveFetcherTest {
 
     @Test
     @DisplayName("a body larger than the size bound is refused too_large and leaves nothing behind")
-    void tooLargeLeavesNothingBehind() throws Exception {
+    void tooLargeLeavesNothingBehind() {
         var path = "/" + word();
         var content = word() + word() + word();
         routing.on("GET", path, Routing.response(200, content, Map.of()));
@@ -232,7 +326,7 @@ class ArchiveFetcherTest {
 
     @Test
     @DisplayName("a transfer beyond the time bound is refused timed_out and leaves nothing behind")
-    void timedOutLeavesNothingBehind() throws Exception {
+    void timedOutLeavesNothingBehind() {
         var path = "/" + word();
         var content = word();
         routing.on("GET", path, new MockResponse.Builder().code(200).body(content)
@@ -247,7 +341,7 @@ class ArchiveFetcherTest {
 
     @Test
     @DisplayName("a body streamed beyond the time bound is refused timed_out and leaves nothing behind")
-    void bodyTimedOutLeavesNothingBehind() throws Exception {
+    void bodyTimedOutLeavesNothingBehind() {
         var path = "/" + word();
         var content = word();
         routing.on("GET", path, new MockResponse.Builder().code(200).body(content)
@@ -262,7 +356,7 @@ class ArchiveFetcherTest {
 
     @Test
     @DisplayName("a redirect to a non-HTTPS URL is refused redirect_refused and leaves nothing behind")
-    void redirectToCleartextRefused() throws Exception {
+    void redirectToCleartextRefused() {
         var path = "/" + word();
         var content = word();
         routing.on("GET", path, Routing.response(302, "", Map.of("Location", "http://127.0.0.1:1/cleartext")));

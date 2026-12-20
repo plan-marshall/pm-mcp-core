@@ -156,13 +156,15 @@ class AbsoluteAddressScanTest {
     @Test
     @DisplayName("a span rejects a negative offset and a non-positive length")
     void spanValidation() {
+        var text = address();
+        var reason = "absolute_url";
         assertAll("the span contract validates its offsets",
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
-                                () -> new AbsoluteAddressScan.Span(-1, 1, address(), "absolute_url"),
+                                () -> new AbsoluteAddressScan.Span(-1, 1, text, reason),
                                 "a negative offset is refused").getMessage().contains("negative"),
                         "Negative offset is refused"),
                 () -> assertTrue(assertThrows(IllegalArgumentException.class,
-                                () -> new AbsoluteAddressScan.Span(0, 0, address(), "absolute_url"),
+                                () -> new AbsoluteAddressScan.Span(0, 0, text, reason),
                                 "a non-positive length is refused").getMessage().contains("positive"),
                         "Zero length is refused"));
     }

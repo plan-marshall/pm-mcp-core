@@ -35,6 +35,8 @@ import de.planmarshall.runtime.credentials.SecretStoreException;
  */
 public final class SourceCredential {
 
+    private static final String HTTPS = "https";
+
     /**
      * One credential entry's origin and account.
      *
@@ -52,7 +54,7 @@ public final class SourceCredential {
             Objects.requireNonNull(origin, "origin");
             Objects.requireNonNull(account, "account");
             var path = origin.getRawPath();
-            if (!"https".equalsIgnoreCase(origin.getScheme()) || origin.getHost() == null
+            if (!HTTPS.equalsIgnoreCase(origin.getScheme()) || origin.getHost() == null
                     || origin.getRawUserInfo() != null
                     || path != null && !path.isEmpty() && !"/".equals(path)
                     || origin.getRawQuery() != null || origin.getRawFragment() != null) {
@@ -95,7 +97,7 @@ public final class SourceCredential {
      * @return the secret of the entry of the target's origin, or empty when there is none or the store fails
      */
     public Optional<String> credentialFor(URI target) {
-        if (target == null || target.getScheme() == null || target.getHost() == null) {
+        if (target.getScheme() == null || target.getHost() == null) {
             return Optional.empty();
         }
         var account = accountsByOrigin.get(originKey(target));
@@ -117,7 +119,7 @@ public final class SourceCredential {
         var scheme = origin.getScheme().toLowerCase(Locale.ROOT);
         var host = origin.getHost().toLowerCase(Locale.ROOT);
         var port = origin.getPort();
-        var defaultPort = "https".equals(scheme) ? 443 : 80;
+        var defaultPort = HTTPS.equals(scheme) ? 443 : 80;
         return port < 0 || port == defaultPort ? scheme + "://" + host : scheme + "://" + host + ":" + port;
     }
 
@@ -126,7 +128,7 @@ public final class SourceCredential {
      * @return whether the URI names an HTTPS origin
      */
     static boolean httpsOrigin(@Nullable URI uri) {
-        return uri != null && "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null
+        return uri != null && HTTPS.equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null
                 && uri.getRawUserInfo() == null;
     }
 

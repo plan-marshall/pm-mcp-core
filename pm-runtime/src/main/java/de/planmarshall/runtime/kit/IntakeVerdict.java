@@ -36,6 +36,11 @@ public class IntakeVerdict {
     /** The screener's suspicious verdict and the flagged verdict of the intake. */
     public static final String SUSPICIOUS = "suspicious";
 
+    private static final String SCREENER_VERDICT = "screenerVerdict";
+    private static final String SCREENER_SPANS = "screenerSpans";
+    private static final String CLEANED_FILES = "cleanedFiles";
+    private static final String FLAG_SPANS = "flagSpans";
+
     /**
      * The verdict beside the screener's spans and the separately computed flag spans.
      *
@@ -52,8 +57,8 @@ public class IntakeVerdict {
          */
         public Outcome {
             Objects.requireNonNull(verdict, "verdict");
-            Objects.requireNonNull(screenerSpans, "screenerSpans");
-            Objects.requireNonNull(flagSpans, "flagSpans");
+            Objects.requireNonNull(screenerSpans, SCREENER_SPANS);
+            Objects.requireNonNull(flagSpans, FLAG_SPANS);
             screenerSpans = List.copyOf(screenerSpans);
             var copy = new LinkedHashMap<Path, List<AbsoluteAddressScan.Span>>();
             for (var entry : flagSpans.entrySet()) {
@@ -73,7 +78,7 @@ public class IntakeVerdict {
      *         suspicious} verdict; {@code clean} only for a {@code clean} verdict without a span
      */
     public static String verdictFor(String screenerVerdict, Map<Path, List<AbsoluteAddressScan.Span>> scanSpans) {
-        Objects.requireNonNull(screenerVerdict, "screenerVerdict");
+        Objects.requireNonNull(screenerVerdict, SCREENER_VERDICT);
         Objects.requireNonNull(scanSpans, "scanSpans");
         if (SUSPICIOUS.equals(screenerVerdict)) {
             return SUSPICIOUS;
@@ -94,9 +99,9 @@ public class IntakeVerdict {
      */
     public static Outcome evaluate(Supplier<String> screenerVerdict,
             List<AbsoluteAddressScan.Span> screenerSpans, Map<Path, String> cleanedFiles) {
-        Objects.requireNonNull(screenerVerdict, "screenerVerdict");
-        Objects.requireNonNull(screenerSpans, "screenerSpans");
-        Objects.requireNonNull(cleanedFiles, "cleanedFiles");
+        Objects.requireNonNull(screenerVerdict, SCREENER_VERDICT);
+        Objects.requireNonNull(screenerSpans, SCREENER_SPANS);
+        Objects.requireNonNull(cleanedFiles, CLEANED_FILES);
         var flagSpans = AbsoluteAddressScan.scan(cleanedFiles);
         var verdict = verdictFor(screenerVerdict.get(), flagSpans);
         return new Outcome(verdict, screenerSpans, flagSpans);
@@ -112,9 +117,9 @@ public class IntakeVerdict {
      */
     public static Outcome evaluate(String screenerVerdict, List<AbsoluteAddressScan.Span> screenerSpans,
             Map<Path, String> cleanedFiles) {
-        Objects.requireNonNull(screenerVerdict, "screenerVerdict");
-        Objects.requireNonNull(screenerSpans, "screenerSpans");
-        Objects.requireNonNull(cleanedFiles, "cleanedFiles");
+        Objects.requireNonNull(screenerVerdict, SCREENER_VERDICT);
+        Objects.requireNonNull(screenerSpans, SCREENER_SPANS);
+        Objects.requireNonNull(cleanedFiles, CLEANED_FILES);
         var flagSpans = AbsoluteAddressScan.scan(cleanedFiles);
         var verdict = verdictFor(screenerVerdict, flagSpans);
         return new Outcome(verdict, screenerSpans, flagSpans);
