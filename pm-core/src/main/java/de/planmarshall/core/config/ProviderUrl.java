@@ -15,6 +15,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The base URL of a speech provider (Model Work Specification § Speech Transcription (`transcribe`)): an HTTPS URL
@@ -46,7 +47,7 @@ public class ProviderUrl {
      * @return whether the value is a valid HTTPS base URL of a speech provider (loopback HTTP only through the test
      *         seam)
      */
-    public static boolean isHttpsBaseUrl(String value) {
+    public static boolean isHttpsBaseUrl(@Nullable String value) {
         return parseBaseUrl(value).isPresent();
     }
 
@@ -56,7 +57,7 @@ public class ProviderUrl {
      * @param value a provider base URL
      * @return the parsed URL, or empty when it is not a valid base URL
      */
-    public static Optional<URI> parseBaseUrl(String value) {
+    public static Optional<URI> parseBaseUrl(@Nullable String value) {
         return valid(value, LOOPBACK_CLEARTEXT_FOR_TESTS.get());
     }
 
@@ -67,7 +68,7 @@ public class ProviderUrl {
      * @param loopbackAllowed whether cleartext HTTP to a loopback host is admitted (only a test seam)
      * @return the parsed URL, or empty when the value is not a valid base URL
      */
-    public static Optional<URI> valid(String value, boolean loopbackAllowed) {
+    public static Optional<URI> valid(@Nullable String value, boolean loopbackAllowed) {
         if (value == null || value.isEmpty() || value.chars().anyMatch(Character::isWhitespace)) {
             return Optional.empty();
         }
@@ -77,29 +78,37 @@ public class ProviderUrl {
         } catch (URISyntaxException _) {
             return Optional.empty();
         }
-        if (uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null) {
+        if (!hasBaseShape(uri)) {
             return Optional.empty();
+        }
+        return admitsScheme(uri, loopbackAllowed) ? Optional.of(uri) : Optional.empty();
+    }
+
+    private static boolean hasBaseShape(URI uri) {
+        if (uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null) {
+            return false;
         }
         var authority = uri.getRawAuthority();
         if (authority == null || authority.isEmpty() || authority.indexOf('@') >= 0) {
-            return Optional.empty();
+            return false;
         }
         var path = uri.getRawPath();
         if (path != null && !path.isEmpty() && !"/".equals(path)) {
-            return Optional.empty();
+            return false;
         }
         var host = uri.getHost();
-        if (host == null || host.isEmpty()) {
-            return Optional.empty();
-        }
+        return host != null && !host.isEmpty();
+    }
+
+    private static boolean admitsScheme(URI uri, boolean loopbackAllowed) {
         var scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
         if ("https".equals(scheme)) {
-            return Optional.of(uri);
+            return true;
         }
-        if (loopbackAllowed && "http".equals(scheme) && ("127.0.0.1".equals(host) || "::1".equals(host)
-                || "[::1]".equals(host))) {
-            return Optional.of(uri);
+        if (!loopbackAllowed || !"http".equals(scheme)) {
+            return false;
         }
-        return Optional.empty();
+        var host = uri.getHost();
+        return "127.0.0.1".equals(host) || "::1".equals(host) || "[::1]".equals(host);
     }
 }

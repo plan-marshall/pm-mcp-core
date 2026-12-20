@@ -18,11 +18,10 @@ import javax.crypto.SecretKey;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
-import de.planmarshall.core.config.TranscribeMethods;
-
 import de.planmarshall.core.catalogue.CatalogueAudit;
 import de.planmarshall.core.catalogue.CatalogueFinding;
 import de.planmarshall.core.config.SettingsConflict;
+import de.planmarshall.core.config.TranscribeMethods;
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.AtomicStoreFile;
@@ -93,9 +92,14 @@ public final class MachineConfigurationStore {
          */
         public List<String> findingMessages() {
             return findings.stream()
-                    .map(finding -> "%s: %s%s: %s".formatted(finding.code().wireName(), finding.file(),
-                            finding.pointer() == null ? "" : "#" + finding.pointer(), finding.reason()))
+                    .map(finding -> oneLine("%s: %s%s: %s".formatted(finding.code().wireName(),
+                            finding.file(), finding.pointer() == null ? "" : "#" + finding.pointer(),
+                            finding.reason())))
                     .toList();
+        }
+
+        private static String oneLine(String message) {
+            return message.replace("\r", "\\r").replace("\n", "\\n");
         }
     }
 
@@ -290,7 +294,10 @@ public final class MachineConfigurationStore {
      */
     public void writeTranscribe(TranscribeConfiguration transcribe, long revision) {
         Objects.requireNonNull(transcribe, "transcribe");
-        transact(revision, current -> current == null ? TranscribeConfiguration.off() : current.transcribe(),
+        transact(revision,
+                current -> current == null || current.transcribe() == null
+                        ? TranscribeConfiguration.off()
+                        : current.transcribe(),
                 bytes -> bytes == null ? MachineConfigurationCodec.createTranscribe(transcribe)
                         : MachineConfigurationCodec.writeTranscribe(storeFile.store(), bytes, transcribe,
                         revision + 1, integrityKey, audit));

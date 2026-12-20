@@ -9,10 +9,12 @@
  */
 package de.planmarshall.runtime.speech;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.SeekableByteChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -25,6 +27,7 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
@@ -32,10 +35,10 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.store.JobId;
+import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.runtime.job.ProbeCandidate.DigestedFile;
-import de.planmarshall.runtime.job.SpeechBudget;
 import de.planmarshall.runtime.job.SpeechStart;
 import de.planmarshall.runtime.job.SubprocessJobRunner;
 
@@ -73,6 +76,7 @@ public class SpeechModelCheck {
     public static final int BITS_PER_SAMPLE = 16;
 
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
+
     /** The result of the search on the login {@code PATH}. */
     public sealed interface Lookup permits Found, NotFound {
     }
@@ -195,11 +199,11 @@ public class SpeechModelCheck {
      *                  captured
      * @return the found program or {@link NotFound}
      */
-    public static Lookup findOn(String loginPath) {
+    public static Lookup findOn(@Nullable String loginPath) {
         if (loginPath == null || loginPath.isEmpty()) {
             return new NotFound();
         }
-        for (var directory : loginPath.split(Pattern.quote(java.io.File.pathSeparator))) {
+        for (var directory : loginPath.split(Pattern.quote(File.pathSeparator))) {
             if (directory.isBlank()) {
                 continue;
             }
@@ -236,7 +240,7 @@ public class SpeechModelCheck {
                         "The speech program is no regular file (a symbolic link is not followed): " + program);
             }
             try (SeekableByteChannel channel = Files.newByteChannel(program, StandardOpenOption.READ,
-                    LinkOption.NOFOLLOW_LINKS)) {
+                         LinkOption.NOFOLLOW_LINKS)) {
                 var digest = MessageDigest.getInstance("SHA-256");
                 var buffer = ByteBuffer.allocate(64 * 1024);
                 while (channel.read(buffer) >= 0) {
@@ -276,7 +280,7 @@ public class SpeechModelCheck {
         if (factor <= 0.0) {
             throw new IllegalArgumentException("The real-time factor is positive: " + factor);
         }
-        return new Result(path, sha256, factor, longestRecording(factor));
+        return new Result(path, sha256, factor, longestRecording(factor).orElse(null));
     }
 
     /**
@@ -337,37 +341,52 @@ public class SpeechModelCheck {
             return new Sample(false, 0L, "the speech job was refused: " + reason);
         }
         var jobId = ((JobRunner.StartResult.Started) result).jobId();
+        Sample measured;
+        String output;
         try {
-            var settled = runner.awaitSettled(jobId, budget.plus(Duration.ofSeconds(30))).orElse(null);
-            if (settled == null) {
-                runner.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
-                return new Sample(false, Math.round((System.nanoTime() - started) / 1_000_000.0),
-                        "the speech check did not settle");
-            }
-            if (settled.fate() != Fate.SUCCEEDED) {
-                return new Sample(false, settled.jobWallTime().map(Duration::toMillis)
-                        .orElseGet(() -> Math.round((System.nanoTime() - started) / 1_000_000.0)),
-                        "the speech check ended " + settled.fate().wireName());
-            }
-            var millis = settled.jobWallTime().map(Duration::toMillis)
-                    .orElseGet(() -> Math.round((System.nanoTime() - started) / 1_000_000.0));
-            return new Sample(true, millis, null);
+            measured = measure(runner, jobId, budget, started);
         } finally {
-            SpeechLogs.scrub(base, store, jobId);
+            output = SpeechLogs.scrub(base, store, jobId);
         }
+        if (measured.succeeded() && output.isBlank()) {
+            return new Sample(false, measured.tookMillis(), "the speech check produced no text");
+        }
+        return measured;
+    }
+
+    private static Sample measure(SubprocessJobRunner runner, JobId jobId, Duration budget, long started) {
+        var awaited = runner.awaitSettled(jobId, budget.plus(Duration.ofSeconds(30)));
+        if (awaited.isEmpty()) {
+            runner.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
+            return new Sample(false, elapsedMillis(started), "the speech check did not settle");
+        }
+        var settled = awaited.get();
+        if (settled.fate() != Fate.SUCCEEDED) {
+            return new Sample(false, wallMillis(settled, started),
+                    "the speech check ended " + settled.fate().wireName());
+        }
+        return new Sample(true, wallMillis(settled, started), null);
+    }
+
+    private static long wallMillis(JobRecord settled, long started) {
+        return settled.jobWallTime().map(Duration::toMillis).orElseGet(() -> elapsedMillis(started));
+    }
+
+    private static long elapsedMillis(long started) {
+        return Math.round((System.nanoTime() - started) / 1_000_000.0);
     }
 
     /**
      * @param realTimeFactor the factor the check measured
-     * @return the longest recording in time where the factor is above {@code 0.5}; {@code null} for a fast program
+     * @return the longest recording in time where the factor is above {@code 0.5}; empty for a fast program
      */
-    static Duration longestRecording(double realTimeFactor) {
+    static Optional<Duration> longestRecording(double realTimeFactor) {
         if (realTimeFactor <= SLOW_FACTOR) {
-            return null;
+            return Optional.empty();
         }
         var millis = Math.min(TranscriptionBounds.MAX_RECORDING.toMillis(),
                 Math.round(TranscriptionBounds.TIMEOUT.toMillis() / realTimeFactor));
-        return Duration.ofMillis(millis);
+        return Optional.of(Duration.ofMillis(millis));
     }
 
     /**
@@ -383,10 +402,10 @@ public class SpeechModelCheck {
         var dataBytes = frames * CHANNELS * (BITS_PER_SAMPLE / 8);
         var wav = new byte[44 + dataBytes];
         var header = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN);
-        header.put("RIFF".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        header.put("RIFF".getBytes(StandardCharsets.US_ASCII));
         header.putInt(36 + dataBytes);
-        header.put("WAVE".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
-        header.put("fmt ".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        header.put("WAVE".getBytes(StandardCharsets.US_ASCII));
+        header.put("fmt ".getBytes(StandardCharsets.US_ASCII));
         header.putInt(16);
         header.putShort((short) 1);
         header.putShort((short) CHANNELS);
@@ -394,7 +413,7 @@ public class SpeechModelCheck {
         header.putInt(SAMPLE_RATE * CHANNELS * (BITS_PER_SAMPLE / 8));
         header.putShort((short) (CHANNELS * (BITS_PER_SAMPLE / 8)));
         header.putShort((short) BITS_PER_SAMPLE);
-        header.put("data".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        header.put("data".getBytes(StandardCharsets.US_ASCII));
         header.putInt(dataBytes);
         for (var frame = 0; frame < frames; frame++) {
             var sample = (short) Math.round(Math.sin(2.0 * Math.PI * 440.0 * frame / SAMPLE_RATE) * 8_000.0);

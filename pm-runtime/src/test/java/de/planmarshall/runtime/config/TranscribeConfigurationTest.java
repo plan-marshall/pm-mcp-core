@@ -28,6 +28,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.config.Consent;
 import de.planmarshall.core.config.ConsentKind;
+import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.config.TranscribeMethods;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
@@ -187,6 +188,18 @@ class TranscribeConfigurationTest {
                 () -> assertEquals(initial.revision() + 1, after.revision(), "the write increments the revision"),
                 () -> assertEquals(List.of("browser", "provider"), narrowed.methods(),
                         "the project narrows the machine's methods through the store"));
+    }
+
+    @Test
+    @DisplayName("a stale transcribe write on a document without transcribe answers SettingsConflict")
+    void staleWriteWithoutTranscribeIsConflict() {
+        var store = new MachineConfigurationStore(MachineConfigurationStore.file(base), new TestLocks());
+        var initial = store.read();
+        store.writeDocumentsMode(DocumentsMode.COPY, initial.revision());
+        var staleRevision = initial.revision();
+
+        assertThrows(SettingsConflict.class, () -> store.writeTranscribe(machine(), staleRevision),
+                "the stale transcribe write answers SettingsConflict");
     }
 
     @Test

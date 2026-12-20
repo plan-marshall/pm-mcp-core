@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -85,6 +86,27 @@ class JobRecordCodecTest {
 
             assertEquals(source, read.templateSource(), "The template source round-trips: " + source);
         }
+    }
+
+    @Test
+    @DisplayName("a build record refuses more than 64 egress hosts on construction and on decode")
+    void egressHostsBounded() {
+        var sixtyFour = IntStream.range(0, 64).mapToObj(index -> "h" + index + ".example:443").toList();
+        var sixtyFive = IntStream.range(0, 65).mapToObj(index -> "h" + index + ".example:443").toList();
+        var atBound = base(BUILD_ID, PLAN_SCOPE).egressHosts(sixtyFour).build();
+        var atBoundDocument = new String(JobRecordCodec.write(atBound), StandardCharsets.UTF_8);
+        var overBoundDocument = atBoundDocument.replace("\"h0.example:443\"",
+                "\"h0.example:443\",\"h64.example:443\"");
+
+        assertAll("a build record accepts 64 egress hosts and refuses 65",
+                () -> assertEquals(64, JobRecordCodec.read(FILE, atBoundDocument.getBytes(StandardCharsets.UTF_8))
+                        .egressHosts().size(), "the build record round-trips 64 egress hosts"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> base(BUILD_ID, PLAN_SCOPE).egressHosts(sixtyFive).build(),
+                        "constructing a record with 65 egress hosts is refused"),
+                () -> assertThrows(StoreRefusal.class,
+                        () -> JobRecordCodec.read(FILE, overBoundDocument.getBytes(StandardCharsets.UTF_8)),
+                        "decoding a record with 65 egress hosts is refused"));
     }
 
     @Test

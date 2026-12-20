@@ -965,32 +965,37 @@ SortedMap<String, String> buildEnvironment,
         if (separator <= 0 || separator == entry.length() - 1) {
             throw new IllegalArgumentException("An egress host is host:port: " + entry);
         }
-        var portText = entry.substring(separator + 1);
-        if (!portText.matches("[1-9]\\d{0,4}") || Integer.parseInt(portText) > 65535) {
-            throw new IllegalArgumentException("An egress host port is 1 to 65535: " + entry);
-        }
+        requireEgressPort(entry.substring(separator + 1), entry);
         var host = entry.substring(0, separator);
         if (host.startsWith("[") && host.endsWith("]")) {
             host = host.substring(1, host.length() - 1);
         }
-        if (host.isEmpty() || host.chars().anyMatch(Character::isWhitespace) || host.indexOf('@') >= 0
+        if (host.chars().anyMatch(Character::isWhitespace) || host.indexOf('@') >= 0
                 || host.indexOf('/') >= 0 || host.indexOf('\\') >= 0) {
             throw new IllegalArgumentException("An egress host is a bare host name: " + entry);
         }
-        host = host.toLowerCase(Locale.ROOT);
-        if (host.endsWith(".")) {
-            host = host.substring(0, host.length() - 1);
+        requirePublicHost(host.toLowerCase(Locale.ROOT), entry);
+    }
+
+    private static void requireEgressPort(String portText, String entry) {
+        if (!portText.matches("[1-9]\\d{0,4}") || Integer.parseInt(portText) > 65535) {
+            throw new IllegalArgumentException("An egress host port is 1 to 65535: " + entry);
         }
-        if (host.contains(":")) {
-            if (!publicLiteral(host)) {
+    }
+
+    private static void requirePublicHost(String host, String entry) {
+        var normalized = host.endsWith(".") ? host.substring(0, host.length() - 1) : host;
+        if (normalized.isEmpty()) {
+            throw new IllegalArgumentException("An egress host is a bare host name: " + entry);
+        }
+        if (normalized.contains(":")) {
+            if (!publicLiteral(normalized)) {
                 throw new IllegalArgumentException("An egress host is no public IPv6 literal: " + entry);
             }
             return;
         }
-        if (looksNumeric(host)) {
-            if (!canonicalDottedQuad(host) || !publicLiteral(host)) {
-                throw new IllegalArgumentException("An egress host is no canonical public IPv4 literal: " + entry);
-            }
+        if (looksNumeric(normalized) && (!canonicalDottedQuad(normalized) || !publicLiteral(normalized))) {
+            throw new IllegalArgumentException("An egress host is no canonical public IPv4 literal: " + entry);
         }
     }
 
@@ -1003,7 +1008,7 @@ SortedMap<String, String> buildEnvironment,
     }
 
     private static boolean looksNumeric(String host) {
-        return host.matches("[0-9.]+") || host.matches("0[xX].*") || host.matches("[0-9]+\\.0[xX].*");
+        return host.matches("[\\d.]+") || host.matches("0[xX].*") || host.matches("\\d+\\.0[xX].*");
     }
 
     private static boolean canonicalDottedQuad(String host) {
@@ -1035,31 +1040,18 @@ SortedMap<String, String> buildEnvironment,
     private static boolean isPublicV4(byte[] octets) {
         var first = octets[0] & 0xff;
         var second = octets[1] & 0xff;
-        if (first == 0 || first == 10 || first == 127 || first >= 224) {
-            return false;
-        }
-        if (first == 100 && (second & 0xc0) == 64) {
-            return false;
-        }
-        if (first == 169 && second == 254) {
-            return false;
-        }
-        if (first == 172 && (second & 0xf0) == 16) {
-            return false;
-        }
-        if (first == 192 && second == 168) {
-            return false;
-        }
-        if (first == 192 && second == 0 && (octets[2] & 0xff) == 2) {
-            return false;
-        }
-        if (first == 198 && (second == 51 || second == 18)) {
-            return false;
-        }
-        if (first == 203 && second == 0 && (octets[2] & 0xff) == 113) {
-            return false;
-        }
-        return true;
+        var third = octets[2] & 0xff;
+        return first != 0 && first != 10 && first != 127 && first < 224
+                && !isPrivateOrSpecial(first, second, third);
+    }
+
+    private static boolean isPrivateOrSpecial(int first, int second, int third) {
+        return (first == 100 && (second & 0xc0) == 64)
+                || (first == 169 && second == 254)
+                || (first == 172 && (second & 0xf0) == 16)
+                || (first == 192 && (second == 168 || (second == 0 && third == 2)))
+                || (first == 198 && (second == 18 || (second == 51 && third == 100)))
+                || (first == 203 && second == 0 && third == 113);
     }
 
     private static boolean isPublicV6(byte[] octets) {

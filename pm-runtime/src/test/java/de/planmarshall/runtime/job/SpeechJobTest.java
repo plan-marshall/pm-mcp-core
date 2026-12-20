@@ -14,9 +14,11 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -180,10 +182,41 @@ class SpeechJobTest {
     }
 
     @Test
+    @DisplayName("a speech start that throws removes the staged recording, wrapper and log")
+    void failedStartRemovesStagedFiles() throws Exception {
+        var failing = SubprocessJobRunner.builder().base(fixture.base).lockManager(fixture.locks)
+                .pipeline(fixture.pipeline()).launcher(new PmExecLauncher(home))
+                .termination(new TerminationProtocol(ProcessGroupSignals.system()))
+                .environment((job, jobId) -> environment)
+                .speechEnvironment((executable, jobId) -> {
+                    throw new IllegalStateException("the speech environment cannot be composed");
+                })
+                .parser((job, output, cut) -> JobEvidence.ParseResult.builder()
+                        .successMarker(!output.isBlank()).diagnostics(0).contradictingEvidence(false).build())
+                .primitives(request -> Optional.empty()).build();
+        var request = new SpeechStart(digested(), List.of("echo"),
+                "staged recording".getBytes(StandardCharsets.UTF_8));
+
+        assertThrows(IllegalStateException.class, () -> failing.startSpeech(request, true),
+                "the failed speech start rethrows its failure");
+        var store = JobRecordStore.ofMachine(fixture.base);
+        var records = store.records();
+        var jobPrivate = fixture.base.toRealPath().resolve("run").resolve("jobs")
+                .resolve(records.getFirst().jobId().value()).resolve("cwd");
+
+        assertAll("a failed speech start removes what it staged",
+                () -> assertEquals(1, records.size(), "the started job has a record"),
+                () -> assertFalse(Files.exists(jobPrivate.resolve("recording.wav")), "the recording is removed"),
+                () -> assertFalse(Files.exists(jobPrivate.resolve("speech-wrapper.sh")), "the wrapper is removed"),
+                () -> assertFalse(Files.exists(store.logPath(records.getFirst().jobId())),
+                        "the speech log is removed"));
+    }
+
+    @Test
     @DisplayName("a speech job's stdin reaches the program and its stdout is the text")
     void standardInputAndOutput() {
         var jobId = started(new SpeechStart(digested(), List.of("echo"),
-                "hello transcription".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                "hello transcription".getBytes(StandardCharsets.UTF_8)));
 
         var settled = settled(jobId);
         var log = JobRecordStore.ofMachine(fixture.base).logPath(jobId);

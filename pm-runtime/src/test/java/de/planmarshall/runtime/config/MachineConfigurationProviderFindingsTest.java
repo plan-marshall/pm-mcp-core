@@ -12,6 +12,7 @@ package de.planmarshall.runtime.config;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -104,10 +105,10 @@ class MachineConfigurationProviderFindingsTest {
                 () -> assertTrue(snapshot.findingMessages().getFirst().contains(ghost),
                         "the finding message names the key"),
                 () -> assertTrue(MachineConfigurationCodec.read(file, rewritten.getBytes(UTF_8)).findings().stream()
-                        .anyMatch(finding -> escapedPointer.equals(finding.pointer())),
+                                .anyMatch(finding -> escapedPointer.equals(finding.pointer())),
                         "documents mode keeps the escaped key"),
                 () -> assertTrue(MachineConfigurationCodec.read(file, afterTranscribe.getBytes(UTF_8)).findings()
-                        .stream().anyMatch(finding -> escapedPointer.equals(finding.pointer())),
+                                .stream().anyMatch(finding -> escapedPointer.equals(finding.pointer())),
                         "transcribe write keeps the escaped key"),
                 () -> assertEquals(2, after.findings().size(), "the rewritten document still reports the keys"));
     }
@@ -124,6 +125,21 @@ class MachineConfigurationProviderFindingsTest {
         assertAll("the operator's act writes the providers member",
                 () -> assertTrue(reread.providers().providers().isEmpty(), "the member is empty on the act"),
                 () -> assertTrue(reread.findings().isEmpty(), "the rewritten document has no finding"));
+    }
+
+    @Test
+    @DisplayName("a finding message escapes a line break in an unknown provider key")
+    void findingMessageEscapesLineBreaks() throws Exception {
+        Files.writeString(file, document("{\"" + ghost + "\\n" + ghost + "\":{\"available\":true}}"));
+
+        var snapshot = store.read();
+        var message = snapshot.findingMessages().getFirst();
+
+        assertAll("an unknown key with a newline renders one line",
+                () -> assertTrue(snapshot.findings().getFirst().pointer().contains("\n"),
+                        "the structured pointer keeps the raw newline"),
+                () -> assertTrue(message.contains("\\n"), "the rendered message escapes the line break"),
+                () -> assertFalse(message.contains("\n"), "the rendered message stays on one line"));
     }
 
     @Test

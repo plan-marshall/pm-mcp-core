@@ -48,7 +48,7 @@ public class SshAgentEnrolment {
      * @param home      the operator's home directory
      * @return the enrolment with its {@code ssh_agent_socket}, unchanged when no socket resolved
      */
-    public static ProjectEnrolment record(ProjectEnrolment enrolment, String host, SshGJob job, Path home) {
+    public static ProjectEnrolment recordSocket(ProjectEnrolment enrolment, String host, SshGJob job, Path home) {
         Objects.requireNonNull(enrolment, "enrolment");
         Objects.requireNonNull(host, "host");
         Objects.requireNonNull(job, "job");

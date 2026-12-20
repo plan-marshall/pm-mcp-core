@@ -143,16 +143,11 @@ public final class BuildEgress implements AutoCloseable {
             }
         };
         Consumer<String> captured = host -> {
-            if (recorded.size() < MAX_DESTINATIONS || recorded.contains(host)) {
-                recorded.add(host);
+            if (addBounded(recorded, host)) {
                 admitted.accept(host);
             }
         };
-        Consumer<String> refusedCallback = host -> {
-            if (refused.size() < MAX_DESTINATIONS || refused.contains(host)) {
-                refused.add(host);
-            }
-        };
+        Consumer<String> refusedCallback = host -> addBounded(refused, host);
         var proxy = seams != null
                 ? WorkerEgressProxy.startForBuild(jobId, enrolment.egressHosts(), refusedCallback, jobAudit,
                 recordMode, captured, new WorkerEgressProxy.Connections(seams.resolver(), seams.connector()))
@@ -160,6 +155,16 @@ public final class BuildEgress implements AutoCloseable {
                 recordMode, captured);
         return new BuildEgress(proxy, Egress.UNENFORCED, proxy.proxyUrl(), enrolment.egressHosts(), refused,
                 recordMode, recorded);
+    }
+
+    /** Adds the destination when it is new and the bounded set still has room, atomically. */
+    private static boolean addBounded(Set<String> destinations, String destination) {
+        synchronized (destinations) {
+            if (destinations.contains(destination) || destinations.size() >= MAX_DESTINATIONS) {
+                return false;
+            }
+            return destinations.add(destination);
+        }
     }
 
     /**

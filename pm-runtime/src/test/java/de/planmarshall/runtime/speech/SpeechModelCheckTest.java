@@ -19,6 +19,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.File;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -71,11 +74,11 @@ class SpeechModelCheckTest {
     @DisplayName("the fixed sample is a real 16 kHz mono WAV with samples, not ASCII text")
     void fixedSampleIsRealWav() {
         var sample = SpeechModelCheck.fixedSample();
-        var buffer = java.nio.ByteBuffer.wrap(sample).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        var buffer = ByteBuffer.wrap(sample).order(ByteOrder.LITTLE_ENDIAN);
         assertAll("the fixed sample is a real WAV recording",
-                () -> assertEquals("RIFF", new String(sample, 0, 4, java.nio.charset.StandardCharsets.US_ASCII),
+                () -> assertEquals("RIFF", new String(sample, 0, 4, StandardCharsets.US_ASCII),
                         "the header starts with RIFF"),
-                () -> assertEquals("WAVE", new String(sample, 8, 4, java.nio.charset.StandardCharsets.US_ASCII),
+                () -> assertEquals("WAVE", new String(sample, 8, 4, StandardCharsets.US_ASCII),
                         "the WAV format marker is WAVE"),
                 () -> assertEquals(1, buffer.getShort(22), "the WAV sample is mono channel"),
                 () -> assertEquals(16_000, buffer.getInt(24), "the sample rate is 16 kHz"),
@@ -144,6 +147,44 @@ class SpeechModelCheckTest {
         assertAll("the fast sample records no shorter length",
                 () -> assertEquals(0.4, result.realTimeFactor(), "the factor is the time over the length"),
                 () -> assertNull(result.longestRecording(), "a fast sample records no longest recording"));
+    }
+
+    @Test
+    @DisplayName("the check refuses invalid results, absent PATH and failed samples")
+    void refusesInvalidResultsAndSamples() {
+        var absolute = temp.resolve(SpeechModelCheck.PROGRAM).toAbsolutePath().normalize();
+        var digest = "%064x".formatted(Generators.longs().next());
+        var relative = Path.of(SpeechModelCheck.PROGRAM);
+        var budget = Duration.ofSeconds(1);
+
+        assertAll("the check refuses invalid results and inputs",
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new SpeechModelCheck.Result(relative, digest, 1.0, null),
+                        "a relative program path is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new SpeechModelCheck.Result(absolute, "not-a-digest", 1.0, null),
+                        "an invalid program digest is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new SpeechModelCheck.Result(absolute, digest, 0.0, null),
+                        "a zero real-time factor is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new SpeechModelCheck.Result(absolute, digest, Double.POSITIVE_INFINITY, null),
+                        "an infinite real-time factor is refused"),
+                () -> assertInstanceOf(SpeechModelCheck.NotFound.class, SpeechModelCheck.findOn(null),
+                        "a null login PATH finds no program"),
+                () -> assertInstanceOf(SpeechModelCheck.NotFound.class, SpeechModelCheck.findOn(""),
+                        "an empty login PATH finds no program"),
+                () -> assertInstanceOf(SpeechModelCheck.Failed.class,
+                        SpeechModelCheck.probe(
+                                (program, sha, sample) -> new SpeechModelCheck.Sample(false, 0L, "broken"),
+                                absolute, digest, budget),
+                        "a failed sample fails the check"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> SpeechModelCheck.probe((program, sha, sample) -> new SpeechModelCheck.Sample(true, 1L,
+                                null), absolute, digest, Duration.ZERO),
+                        "a zero check budget is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> SpeechModelCheck.digest(temp),
+                        "a directory is not digested"));
     }
 
     @Test

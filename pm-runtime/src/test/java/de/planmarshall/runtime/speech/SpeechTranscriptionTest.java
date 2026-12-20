@@ -195,7 +195,7 @@ class SpeechTranscriptionTest {
     @DisplayName("the recording reaches the program byte for byte, including bytes above 0x7F")
     void binaryRecordingByteForByte() throws Exception {
         var expected = fixture.base.resolve("recording-expected.bin");
-        var bytes = new byte[] {0x52, 0x49, 0x46, 0x46, 0x00, (byte) 0x80, (byte) 0xFF, 0x01, (byte) 0xC3};
+        var bytes = new byte[]{0x52, 0x49, 0x46, 0x46, 0x00, (byte) 0x80, (byte) 0xFF, 0x01, (byte) 0xC3};
         Files.write(expected, bytes);
         install(("#! /bin/sh\nwhile [ \"$#\" -gt 0 ]; do if [ \"$1\" = \"-f\" ]; then "
                 + "cmp \"$2\" \"" + expected + "\" && echo ok && exit 0; exit 2; fi; shift; done\n")
@@ -247,9 +247,9 @@ class SpeechTranscriptionTest {
         var logBytes = Files.readAllBytes(store.logPath(jobId));
         assertFalse(new String(logBytes, UTF_8).contains("binary"), "the transcript is scrubbed from the log");
         var noNewline = fixture.base.resolve("no-newline.log");
-        Files.write(noNewline, new byte[] {(byte) 0xFF, (byte) 0xFE, 0x00});
-        Files.write(store.logPath(jobId), new byte[] {(byte) 0xFF, (byte) 0xFE, 0x00});
-        var after = de.planmarshall.runtime.speech.SpeechLogs.scrub(fixture.base, store, jobId);
+        Files.write(noNewline, new byte[]{(byte) 0xFF, (byte) 0xFE, 0x00});
+        Files.write(store.logPath(jobId), new byte[]{(byte) 0xFF, (byte) 0xFE, 0x00});
+        var after = SpeechLogs.scrub(fixture.base, store, jobId);
         assertAll("a non-UTF-8 log with no newline is scrubbed to nothing",
                 () -> assertEquals("", after, "no output is read from the binary log"),
                 () -> assertEquals(0, Files.size(store.logPath(jobId)), "the binary content is removed"));
@@ -277,6 +277,22 @@ class SpeechTranscriptionTest {
         System.arraycopy(first, 0, result, 0, first.length);
         System.arraycopy(second, 0, result, first.length, second.length);
         return result;
+    }
+
+    @Test
+    @DisplayName("the model check probes the real speech job and measures the sample")
+    void modelProbeThroughSpeechJob() throws Exception {
+        install(("#!/bin/sh\nwhile [ \"$#\" -gt 0 ]; do if [ \"$1\" = \"-f\" ]; then cat \"$2\"; "
+                + "sleep 0.1; exit 0; fi; shift; done\n").getBytes(UTF_8));
+        var digest = SpeechModelCheck.digest(program);
+
+        var outcome = SpeechModelCheck.probe(runner, fixture.base, program, digest, Duration.ofSeconds(30));
+
+        var checked = assertInstanceOf(SpeechModelCheck.Checked.class, outcome,
+                "the probe measures the real speech job");
+        assertAll("the probe records a factor from the real job",
+                () -> assertTrue(checked.result().realTimeFactor() > 0.0, "the measured factor is positive"),
+                () -> assertEquals(program, checked.result().path(), "the result names the probed program"));
     }
 
     @Test

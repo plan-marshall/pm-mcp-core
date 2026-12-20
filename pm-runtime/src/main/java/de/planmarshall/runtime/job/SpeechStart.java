@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.job;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -47,5 +48,28 @@ public record SpeechStart(DigestedFile executable, List<String> arguments, byte 
     @Override
     public byte @Nullable [] stdin() {
         return stdin == null ? null : stdin.clone();
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+        if (!(other instanceof SpeechStart(var otherExecutable, var otherArguments, var otherStdin))) {
+            return false;
+        }
+        return Objects.equals(executable, otherExecutable) && Objects.equals(arguments, otherArguments)
+                && Arrays.equals(stdin, otherStdin);
+    }
+
+    @Override
+    public int hashCode() {
+        return 31 * Objects.hash(executable, arguments) + Arrays.hashCode(stdin);
+    }
+
+    @Override
+    public String toString() {
+        return "SpeechStart[executable=%s, arguments=%s, stdin=%s]".formatted(executable, arguments,
+                stdin == null ? "none" : stdin.length + " bytes");
     }
 }

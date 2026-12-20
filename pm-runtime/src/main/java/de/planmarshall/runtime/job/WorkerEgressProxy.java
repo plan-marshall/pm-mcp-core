@@ -433,18 +433,45 @@ public final class WorkerEgressProxy implements AutoCloseable {
         refused.incrementAndGet();
         // The per-destination record is bounded: a worker that names unbounded destinations cannot grow it without
         // limit, and the shared total stays the exact count of every refusal.
-        var key = destination.toLowerCase(Locale.ROOT);
-        if (refusedByDestination.size() < MAX_REFUSED_DESTINATIONS || refusedByDestination.containsKey(key)) {
-            refusedByDestination.computeIfAbsent(key, entry -> new AtomicLong()).incrementAndGet();
-        }
+        recordRefusedDestination(destination);
         var shaped = shapeDestination(destination);
-        audit.append(AuditEvent.egressRefused(generationId, shaped, reason.wireName()));
+        RuntimeException auditFailure = null;
+        try {
+            audit.append(AuditEvent.egressRefused(generationId, shaped, reason.wireName()));
+        }
+        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+        catch (RuntimeException failure) {
+            auditFailure = failure;
+        }
         try {
             activity.accept(destination);
-        } catch (RuntimeException _) {
+        }
+        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+        catch (RuntimeException _) {
             // the activity sink never silences the audit record or the refusal answer
         }
         respond(out, "403 Forbidden");
+        if (auditFailure != null) {
+            throw auditFailure;
+        }
+    }
+
+    private void recordRefusedDestination(String destination) {
+        var key = destination.toLowerCase(Locale.ROOT);
+        synchronized (refusedByDestination) {
+            if (refusedByDestination.containsKey(key) || refusedByDestination.size() < MAX_REFUSED_DESTINATIONS) {
+                refusedByDestination.computeIfAbsent(key, entry -> new AtomicLong()).incrementAndGet();
+            }
+        }
+    }
+
+    private boolean recordAdmitted(String key) {
+        synchronized (recordedAdmitted) {
+            if (recordedAdmitted.contains(key) || recordedAdmitted.size() >= MAX_REFUSED_DESTINATIONS) {
+                return false;
+            }
+            return recordedAdmitted.add(key);
+        }
     }
 
     private static String shapeDestination(String destination) {
@@ -472,8 +499,7 @@ public final class WorkerEgressProxy implements AutoCloseable {
                 if (recordMode) {
                     var key = (destination.host().contains(":") ? "[" + destination.host() + "]"
                             : destination.host()) + ":" + destination.port();
-                    if ((recordedAdmitted.size() < MAX_REFUSED_DESTINATIONS || recordedAdmitted.contains(key))
-                            && recordedAdmitted.add(key)) {
+                    if (recordAdmitted(key)) {
                         admittedCallback.accept(key);
                     }
                 }

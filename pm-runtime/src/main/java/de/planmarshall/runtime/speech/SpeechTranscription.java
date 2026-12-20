@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Objects;
 
 import de.planmarshall.core.service.JobRunner;
-import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecordStore;
@@ -133,10 +132,9 @@ public final class SpeechTranscription {
     public Result transcribeLocal(SpeechModelCheck.Result model, Recording recording) {
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(recording, "recording");
-        if (localMethodUnavailable()) {
-            return new Refused(LOCAL_TRANSCRIPTION_UNAVAILABLE, LOCAL_TRANSCRIPTION_UNAVAILABLE_DETAIL);
-        }
-        return transcribe(model, recording);
+        // Operator decision of 2026-12-19: the local method stays refused until the launcher can refuse an outbound
+        // connection; transcribe is the local path's body the tests exercise.
+        return new Refused(LOCAL_TRANSCRIPTION_UNAVAILABLE, LOCAL_TRANSCRIPTION_UNAVAILABLE_DETAIL);
     }
 
     /**
@@ -186,10 +184,6 @@ public final class SpeechTranscription {
             return new Text(text);
         }
         return new Refused(TranscriptionBounds.TRANSCRIPTION_FAILED, failureReason(settled));
-    }
-
-    private static boolean localMethodUnavailable() {
-        return true;
     }
 
     private static String failureReason(JobRecord job) {

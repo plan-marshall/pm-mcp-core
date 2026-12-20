@@ -17,6 +17,7 @@ import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Objects;
 import java.util.UUID;
@@ -120,17 +121,18 @@ public final class SpeechProviderClient {
             if (this == other) {
                 return true;
             }
-            if (!(other instanceof ProviderCall call)) {
+            if (!(other instanceof ProviderCall(var otherProviderId, var otherBaseUrl, var otherModelId,
+                    var otherCredential, var otherWav, var otherDuration))) {
                 return false;
             }
-            return Objects.equals(providerId, call.providerId) && Objects.equals(baseUrl, call.baseUrl)
-                    && Objects.equals(modelId, call.modelId) && Objects.equals(credential, call.credential)
-                    && java.util.Arrays.equals(wav, call.wav) && Objects.equals(duration, call.duration);
+            return Objects.equals(providerId, otherProviderId) && Objects.equals(baseUrl, otherBaseUrl)
+                    && Objects.equals(modelId, otherModelId) && Objects.equals(credential, otherCredential)
+                    && Arrays.equals(wav, otherWav) && Objects.equals(duration, otherDuration);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(providerId, baseUrl, modelId, credential, java.util.Arrays.hashCode(wav), duration);
+            return Objects.hash(providerId, baseUrl, modelId, credential, Arrays.hashCode(wav), duration);
         }
     }
 

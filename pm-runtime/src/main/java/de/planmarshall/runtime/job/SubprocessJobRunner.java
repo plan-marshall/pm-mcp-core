@@ -62,6 +62,7 @@ import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.spi.JobStarter;
+import de.planmarshall.core.store.EnrolmentStore;
 import de.planmarshall.core.store.GitMetadataBaselineStore;
 import de.planmarshall.core.store.IntegrityBreachRaise;
 import de.planmarshall.core.store.JobId;
@@ -97,6 +98,7 @@ import de.planmarshall.runtime.launch.JobTokenStore;
 import de.planmarshall.runtime.log.RuntimeLogMessages.ERROR;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.speech.SpeechLogs;
 
 /**
  * The subprocess runner of the job runtime (PM-EXEC-4, PM-ARCH-7): it implements the service {@link JobRunner} and
@@ -1143,24 +1145,32 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (job.isEmpty()) {
             return new JobRunner.StartResult.Started(first.jobId());
         }
-        return run(job.get(), log -> {
-            var jobPrivate = createDirectories(jobPrivateCwd(first.jobId()));
-            var wrapper = speechWrapper(jobPrivate);
-            var wrapperArgs = new ArrayList<String>();
-            wrapperArgs.add(wrapper.toString());
-            var recording = request.stdin();
-            wrapperArgs.add(recording == null ? "" : writeRecording(jobPrivate, recording).toString());
-            wrapperArgs.add(executable.path().toString());
-            wrapperArgs.addAll(request.arguments());
-            return Launch.builder()
-                    .workingDirectory(jobPrivate)
-                    .argv(wrapperArgs)
-                    .environment(speechEnvironment.of(executable.path(), first.jobId()))
-                    .stdin(null)
-                    .log(log)
-                    .confinement(confinementComposer.forSpeech(first.jobId()))
-                    .build();
-        });
+        try {
+            return run(job.get(), log -> {
+                var jobPrivate = createDirectories(jobPrivateCwd(first.jobId()));
+                var wrapper = speechWrapper(jobPrivate);
+                var wrapperArgs = new ArrayList<String>();
+                wrapperArgs.add(wrapper.toString());
+                var recording = request.stdin();
+                wrapperArgs.add(recording == null ? "" : writeRecording(jobPrivate, recording).toString());
+                wrapperArgs.add(executable.path().toString());
+                wrapperArgs.addAll(request.arguments());
+                return Launch.builder()
+                        .workingDirectory(jobPrivate)
+                        .argv(wrapperArgs)
+                        .environment(speechEnvironment.of(executable.path(), first.jobId()))
+                        .stdin(null)
+                        .log(log)
+                        .confinement(confinementComposer.forSpeech(first.jobId()))
+                        .build();
+            });
+        }
+        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+        catch (RuntimeException | Error failure) {
+            // the caller never received the job id on a failed start, so the staged recording and log are removed here
+            SpeechLogs.scrub(base, store, first.jobId());
+            throw failure;
+        }
     }
 
     /** Starts a speech job only with the operator's consent, as {@link #startProbe} does. */
@@ -1171,11 +1181,13 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /** Writes the small wrapper of a speech job: the recording is a private file, stdout is the text, stderr errors. */
     private static Path speechWrapper(Path jobPrivate) {
         var wrapper = jobPrivate.resolve("speech-wrapper.sh");
-        var script = "#!/bin/sh\n"
-                + "recording=\"$1\"\n"
-                + "shift\n"
-                + "if [ -n \"$recording\" ]; then exec \"$@\" -f \"$recording\" 2>stderr.log; fi\n"
-                + "exec \"$@\" 2>stderr.log\n";
+        var script = """
+                #!/bin/sh
+                recording="$1"
+                shift
+                if [ -n "$recording" ]; then exec "$@" -f "$recording" 2>stderr.log; fi
+                exec "$@" 2>stderr.log
+                """;
         try {
             Files.writeString(wrapper, script);
             Files.setPosixFilePermissions(wrapper, PosixFilePermissions.fromString("rwx------"));
@@ -1551,8 +1563,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             BuildEgress egress;
             var recordMode = jobId.kind() == JobId.Kind.BUILD
                     && request.scope().type() == JobRecord.Scope.Type.ENTRY
-                    && !Files.exists(new de.planmarshall.core.store.EnrolmentStore(base)
-                            .file(verified.enrolment().projectId()));
+                    && !Files.exists(new EnrolmentStore(base)
+                    .file(verified.enrolment().projectId()));
             try {
                 egress = BuildEgress.start(jobId.value(), verified.enrolment(), audit, recordMode, _ -> {
                 });

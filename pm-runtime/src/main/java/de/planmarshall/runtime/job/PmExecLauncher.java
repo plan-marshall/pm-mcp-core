@@ -19,6 +19,7 @@ import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -142,6 +143,33 @@ public final class PmExecLauncher {
         @Override
         public byte @Nullable [] stdin() {
             return stdin == null ? null : stdin.clone();
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) {
+                return true;
+            }
+            if (!(other instanceof Launch(var otherWorkingDirectory, var otherArgv, var otherEnvironment,
+                    var otherStdin, var otherLog, var otherConfinement))) {
+                return false;
+            }
+            return Objects.equals(workingDirectory, otherWorkingDirectory) && Objects.equals(argv, otherArgv)
+                    && Objects.equals(environment, otherEnvironment) && Arrays.equals(stdin, otherStdin)
+                    && Objects.equals(log, otherLog) && Objects.equals(confinement, otherConfinement);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(workingDirectory, argv, environment, Arrays.hashCode(stdin), log,
+                    confinement);
+        }
+
+        @Override
+        public String toString() {
+            return "Launch[workingDirectory=%s, argv=%s, environment=%d vars, stdin=%s, log=%s, confinement=%s]"
+                    .formatted(workingDirectory, argv, environment.size(),
+                            stdin == null ? "none" : stdin.length + " bytes", log, confinement);
         }
 
         /**

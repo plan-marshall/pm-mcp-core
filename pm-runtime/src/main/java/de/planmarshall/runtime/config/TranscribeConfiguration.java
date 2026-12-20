@@ -19,6 +19,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.Consent;
 import de.planmarshall.core.config.ConsentKind;
+import de.planmarshall.core.config.ProviderUrl;
 import de.planmarshall.core.config.TranscribeMethods;
 
 /**
@@ -119,7 +120,7 @@ public record TranscribeConfiguration(List<String> methods, @Nullable LocalModel
             if (!PROVIDER_ID.matcher(providerId).matches()) {
                 throw new IllegalArgumentException("Not a provider id of the speech provider: " + providerId);
             }
-            if (!de.planmarshall.core.config.ProviderUrl.isHttpsBaseUrl(baseUrl)) {
+            if (!ProviderUrl.isHttpsBaseUrl(baseUrl)) {
                 throw new IllegalArgumentException("Not a base URL of the speech provider: " + baseUrl);
             }
             if (modelId.isBlank() || modelId.length() > 128) {

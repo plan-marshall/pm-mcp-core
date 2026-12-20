@@ -19,9 +19,10 @@ own read paths, daemon store, job-private directory and named credential files a
 == Decision
 
 The interim state is recorded and tested: `JobConfinement.launcherArguments()` emits `--listed-read` for a listed
-confinement, and a build or project-script read set lists neither the runtime base, the session bus socket nor an
-engine socket and carries an empty deny list. The launcher's parser and the network refusal are owed outside with a
-register row in `doc/plans/owed-outside.adoc`.
+confinement, and a build or project-script read set without the container-engine opt-in lists neither the runtime base,
+the session bus socket nor an engine socket and carries an empty deny list; with the enrolment's container-engine opt-in
+`addContainerReadPaths` adds the container engine's socket paths as the specification states. The launcher's parser and
+the network refusal are owed outside with a register row in `doc/plans/owed-outside.adoc`.
 
 == Alternatives Considered
 
@@ -32,8 +33,8 @@ register row in `doc/plans/owed-outside.adoc`.
 
 * Until the launcher parses `--listed-read`, a build launch carries a flag today's launcher may refuse; the package file
   and this ADR state the interim state rather than claiming enforcement.
-* The build read set never names the runtime base, the session bus socket or an engine socket, and its deny list is
-  empty.
+* The build read set never names the runtime base or the session bus socket, and its deny list is empty; it names
+  an engine socket only when the enrolment's container-engine opt-in adds the container engine's socket paths.
 
 == Source
 

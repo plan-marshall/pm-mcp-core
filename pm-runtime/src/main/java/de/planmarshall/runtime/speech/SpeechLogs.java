@@ -9,15 +9,18 @@
  */
 package de.planmarshall.runtime.speech;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.JobId;
-import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecordStore;
 
 /**
@@ -40,6 +43,8 @@ public class SpeechLogs {
     /** The suffix of the separate stderr file of a speech job's log. */
     public static final String STDERR_SUFFIX = ".stderr";
 
+    private static final int READ_BUFFER_BYTES = 8192;
+
     /**
      * Reads the output of a speech job's log and removes it from the log, leaving only the first line (the launch
      * report) and nothing after it. The read works on raw bytes, so a log that is not valid UTF-8, that holds no
@@ -52,52 +57,34 @@ public class SpeechLogs {
      */
     public static String scrub(Path base, JobRecordStore store, JobId jobId) {
         var log = store.logPath(jobId);
-        String output = "";
+        String output;
         try {
-            if (Files.exists(log)) {
-                var bytes = Files.readAllBytes(log);
-                var end = -1;
-                for (var index = 0; index < bytes.length; index++) {
-                    if (bytes[index] == '\n') {
-                        end = index;
-                        break;
-                    }
-                }
-                if (end < 0) {
-                    Files.write(log, new byte[0]);
-                } else {
-                    Files.write(log, java.util.Arrays.copyOf(bytes, end + 1));
-                    output = new String(bytes, end + 1, bytes.length - end - 1, StandardCharsets.UTF_8);
-                }
-            }
+            output = extractAndTruncate(log);
         } catch (IOException _) {
             output = "";
         }
-        deleteQuietly(stderrLog(log));
-        var realBase = base;
-        try {
-            realBase = base.toRealPath();
-        } catch (IOException _) {
-            realBase = base;
-        }
-        var jobPrivate = realBase.resolve("run").resolve("jobs").resolve(jobId.value()).resolve("cwd");
-        deleteQuietly(jobPrivate.resolve(RECORDING));
-        deleteQuietly(jobPrivate.resolve(WRAPPER));
-        deleteQuietly(jobPrivate.resolve("stderr.log"));
+        cleanup(base, jobId, log);
         return output;
     }
 
     /**
-     * The startup sweep of speech logs: every speech record of the machine store has its log scrubbed, so a
-     * transcript a crashed runtime left never survives a start.
+     * The startup sweep of speech logs: every speech job of the machine store has its log scrubbed to its launch
+     * report and its private files removed, so a transcript a crashed runtime left never survives a start. The sweep
+     * never reads a job record and never materialises the transcript it removes.
      *
      * @param base the base directory of the runtime
      */
     public static void sweep(Path base) {
         var store = JobRecordStore.ofMachine(base);
-        for (JobRecord record : store.records()) {
-            if (record.kind() == JobId.Kind.SPEECH) {
-                scrub(base, store, record.jobId());
+        for (var jobId : store.jobIds()) {
+            if (jobId.kind() == JobId.Kind.SPEECH) {
+                var log = store.logPath(jobId);
+                try {
+                    truncateToFirstLine(log);
+                } catch (IOException _) {
+                    // a log that cannot be truncated is left for the recovery's residue sweep
+                }
+                cleanup(base, jobId, log);
             }
         }
     }
@@ -108,6 +95,74 @@ public class SpeechLogs {
      */
     public static Path stderrLog(Path log) {
         return log.resolveSibling(log.getFileName() + STDERR_SUFFIX);
+    }
+
+    private static String extractAndTruncate(Path log) throws IOException {
+        if (!Files.exists(log)) {
+            return "";
+        }
+        try (var channel = FileChannel.open(log, StandardOpenOption.READ, StandardOpenOption.WRITE)) {
+            var size = channel.size();
+            var firstLineEnd = firstLineEnd(channel, size);
+            if (firstLineEnd < 0) {
+                channel.truncate(0);
+                return "";
+            }
+            var output = new ByteArrayOutputStream();
+            channel.position(firstLineEnd);
+            var buffer = ByteBuffer.allocate(READ_BUFFER_BYTES);
+            while (channel.read(buffer) >= 0) {
+                buffer.flip();
+                output.write(buffer.array(), 0, buffer.limit());
+                buffer.clear();
+            }
+            channel.truncate(firstLineEnd);
+            return output.toString(StandardCharsets.UTF_8);
+        }
+    }
+
+    private static void truncateToFirstLine(Path log) throws IOException {
+        if (!Files.exists(log)) {
+            return;
+        }
+        try (var channel = FileChannel.open(log, StandardOpenOption.READ, StandardOpenOption.WRITE)) {
+            var firstLineEnd = firstLineEnd(channel, channel.size());
+            channel.truncate(firstLineEnd < 0 ? 0 : firstLineEnd);
+        }
+    }
+
+    private static long firstLineEnd(FileChannel channel, long size) throws IOException {
+        var buffer = ByteBuffer.allocate(READ_BUFFER_BYTES);
+        channel.position(0);
+        var position = 0L;
+        while (position < size) {
+            buffer.clear();
+            var read = channel.read(buffer);
+            if (read < 0) {
+                return -1;
+            }
+            for (var index = 0; index < read; index++) {
+                if (buffer.get(index) == '\n') {
+                    return position + index + 1;
+                }
+            }
+            position += read;
+        }
+        return -1;
+    }
+
+    private static void cleanup(Path base, JobId jobId, Path log) {
+        deleteQuietly(stderrLog(log));
+        Path realBase;
+        try {
+            realBase = base.toRealPath();
+        } catch (IOException _) {
+            realBase = base;
+        }
+        var jobPrivate = realBase.resolve("run").resolve("jobs").resolve(jobId.value()).resolve("cwd");
+        deleteQuietly(jobPrivate.resolve(RECORDING));
+        deleteQuietly(jobPrivate.resolve(WRAPPER));
+        deleteQuietly(jobPrivate.resolve("stderr.log"));
     }
 
     private static void deleteQuietly(@Nullable Path path) {

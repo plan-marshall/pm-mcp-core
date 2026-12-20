@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -92,7 +93,7 @@ class PmExecLauncherTest {
             var marker = Generators.letterStrings(8, 32).next();
             var payload = words().next() + ": " + marker + "\n\n" + Generators.letterStrings(1, 64).next();
             var launch = new Launch(work, List.of(absolute(), words().next(), "-F", "-"), Map.of(),
-                    payload.getBytes(java.nio.charset.StandardCharsets.UTF_8), work.resolve("job.log"));
+                    payload.getBytes(StandardCharsets.UTF_8), work.resolve("job.log"));
 
             var launcher = new PmExecLauncher(home);
 
@@ -176,7 +177,7 @@ class PmExecLauncherTest {
                 throws IOException {
             FakePmExec.install(home, FakePmExec.Mode.REPORT);
             return new PmExecLauncher(home).launch(new Launch(work, argv, environment,
-                    stdin == null ? null : stdin.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    stdin == null ? null : stdin.getBytes(StandardCharsets.UTF_8),
                     work.resolve("job.log")));
         }
 

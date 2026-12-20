@@ -9,11 +9,16 @@
  */
 package de.planmarshall.runtime.job;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
@@ -37,7 +42,7 @@ class PmExecLauncherRecordsTest {
         var argv = List.of(Path.of("/usr/bin", Generators.letterStrings(1, 20).next()).toString());
         var environment = Map.of(Generators.letterStrings(1, 10).next().toUpperCase(Locale.ROOT),
                 Generators.letterStrings(1, 20).next());
-        var stdin = Generators.letterStrings(1, 20).next().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var stdin = Generators.letterStrings(1, 20).next().getBytes(StandardCharsets.UTF_8);
         var log = Path.of("/tmp", Generators.letterStrings(1, 20).next() + ".log");
         var confinement = JobConfinement.none();
 
@@ -51,13 +56,38 @@ class PmExecLauncherRecordsTest {
                 .confinement(confinement)
                 .build();
 
-        org.junit.jupiter.api.Assertions.assertArrayEquals(constructed.stdin(), built.stdin(),
+        assertArrayEquals(constructed.stdin(), built.stdin(),
                 "the builder builds the same stdin bytes");
         assertEquals(constructed.workingDirectory(), built.workingDirectory(), "the builder builds the directory");
         assertEquals(constructed.argv(), built.argv(), "the builder builds the argument vector");
         assertEquals(constructed.environment(), built.environment(), "the builder builds the environment");
         assertEquals(constructed.log(), built.log(), "the builder builds the log path");
         assertEquals(constructed.confinement(), built.confinement(), "the builder builds the confinement");
+    }
+
+    @Test
+    @DisplayName("the launch compares its stdin bytes and its string hides the environment values")
+    void launchEqualityAndToString() {
+        var workingDirectory = Path.of("/tmp", Generators.letterStrings(1, 20).next());
+        var argv = List.of(Path.of("/usr/bin", Generators.letterStrings(1, 20).next()).toString());
+        var environment = Map.of(Generators.letterStrings(1, 10).next().toUpperCase(Locale.ROOT),
+                Generators.letterStrings(1, 20).next());
+        var stdin = Generators.letterStrings(4, 20).next().getBytes(StandardCharsets.UTF_8);
+        var log = Path.of("/tmp", Generators.letterStrings(1, 20).next() + ".log");
+        var first = new PmExecLauncher.Launch(workingDirectory, argv, environment, stdin, log,
+                JobConfinement.none());
+        var same = new PmExecLauncher.Launch(workingDirectory, argv, environment, stdin.clone(), log,
+                JobConfinement.none());
+        var different = new PmExecLauncher.Launch(workingDirectory, argv, environment,
+                (Generators.letterStrings(4, 20).next() + "x").getBytes(StandardCharsets.UTF_8),
+                log, JobConfinement.none());
+
+        assertAll("the launch compares its stdin bytes",
+                () -> assertEquals(first, same, "two equal launches are equal"),
+                () -> assertEquals(first.hashCode(), same.hashCode(), "equal launches share their hash code"),
+                () -> assertNotEquals(first, different, "different stdin makes launches unequal"),
+                () -> assertTrue(first.toString().contains(environment.size() + " vars"),
+                        "the launch string names the environment size"));
     }
 
     @Test

@@ -128,6 +128,9 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
     /** The longest host:port entry the schema admits in {@code egress_hosts}. */
     private static final int MAX_EGRESS_HOST = 259;
 
+    /** The most host:port entries the schema admits in {@code egress_hosts}. */
+    public static final int MAX_EGRESS_HOSTS = 64;
+
     /**
      * The budget-key grammar: a build-system id of the build-system record grammar ({@code [a-z][a-z0-9_-]{0,31}}),
      * a verb and an optional module id.
@@ -670,6 +673,10 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
         Objects.requireNonNull(createdAt, "createdAt");
         clampedValues = List.copyOf(Objects.requireNonNull(clampedValues, "clampedValues"));
         egressHosts = egressHosts == null ? List.of() : List.copyOf(egressHosts);
+        if (egressHosts.size() > MAX_EGRESS_HOSTS) {
+            throw new IllegalArgumentException(
+                    "At most %d egress hosts are recorded: %d".formatted(MAX_EGRESS_HOSTS, egressHosts.size()));
+        }
         for (var host : egressHosts) {
             if (host.length() < MIN_EGRESS_HOST || host.length() > MAX_EGRESS_HOST) {
                 throw new IllegalArgumentException("An egress host is 3 to 259 characters: " + host);

@@ -142,7 +142,12 @@ AuditSink auditSink) {
             var verification = boundedVerification();
             new RuntimeTokenFile(paths.runtimeToken()).writeFresh(random);
             return new Outcome.Ready(lock, verification);
-        } catch (IOException e) {
+        }
+        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+        catch (IOException | RuntimeException e) {
+            lock.closeAfterFailure(e);
+            throw e;
+        } catch (Error e) {
             lock.closeAfterFailure(e);
             throw e;
         }

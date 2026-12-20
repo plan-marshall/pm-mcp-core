@@ -9,6 +9,9 @@
  */
 package de.planmarshall.runtime.job;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -163,9 +166,16 @@ class SshAgentResolverTest {
         var sshG = "host example.test\nidentityagent \"" + spacedSocket + "\"\n";
         var project = Files.createDirectories(temp.resolve("project"));
         var enrolment = ConfinementFixture.enrolment(project, null, List.of(), Map.of(), List.of());
-        var produced = SshAgentEnrolment.record(enrolment, "example.test", _ -> Optional.of(sshG), home);
-        var fidoCause = SshAgentEnrolment.fidoFailure("example.test", "sk-ssh-ed25519@openssh.com",
-                _ -> Optional.of("host example.test\nidentityagent none\n"), new TreeMap<>(), home);
+        SshAgentEnrolment.SshGJob producing = createMock(SshAgentEnrolment.SshGJob.class);
+        expect(producing.output("example.test")).andReturn(Optional.of(sshG));
+        replay(producing);
+        SshAgentEnrolment.SshGJob withholding = createMock(SshAgentEnrolment.SshGJob.class);
+        expect(withholding.output("example.test"))
+                .andReturn(Optional.of("host example.test\nidentityagent none\n"));
+        replay(withholding);
+        var produced = SshAgentEnrolment.recordSocket(enrolment, "example.test", producing, home);
+        var fidoCause = SshAgentEnrolment.fidoFailure("example.test", "sk-ssh-ed25519@openssh.com", withholding,
+                new TreeMap<>(), home);
 
         assertAll("the producer seam records the socket and the FIDO guard names the cause",
                 () -> assertEquals(spacedSocket.toAbsolutePath().normalize().toString(),
@@ -173,6 +183,32 @@ class SshAgentResolverTest {
                 () -> assertTrue(fidoCause.isPresent(), "a FIDO key without a reachable agent names a cause"),
                 () -> assertTrue(fidoCause.orElseThrow().contains("no agent"),
                         "the FIDO cause names the missing agent"));
+    }
+
+    @Test
+    @DisplayName("a refused ssh -G job leaves the enrolment unchanged and names the FIDO cause")
+    void producerSeamHandlesFailedJobs() throws Exception {
+        var project = Files.createDirectories(temp.resolve("project"));
+        var enrolment = ConfinementFixture.enrolment(project, null, List.of(), Map.of(), List.of());
+        SshAgentEnrolment.SshGJob refused = createMock(SshAgentEnrolment.SshGJob.class);
+        expect(refused.output("example.test")).andReturn(Optional.empty()).times(3);
+        replay(refused);
+        SshAgentEnrolment.SshGJob noSocket = createMock(SshAgentEnrolment.SshGJob.class);
+        expect(noSocket.output("example.test")).andReturn(Optional.of("host example.test\nidentityagent none\n"));
+        replay(noSocket);
+
+        var unchanged = SshAgentEnrolment.recordSocket(enrolment, "example.test", refused, home);
+        var unresolved = SshAgentEnrolment.recordSocket(enrolment, "example.test", noSocket, home);
+        var fidoCause = SshAgentEnrolment.fidoFailure("example.test", "sk-ssh-ed25519@openssh.com", refused,
+                new TreeMap<>(), home);
+        var noCause = SshAgentEnrolment.fidoFailure("example.test", "ssh-ed25519", refused, new TreeMap<>(), home);
+
+        assertAll("a failed ssh -G job leaves the enrolment unchanged",
+                () -> assertEquals(enrolment, unchanged, "a failed ssh -G job leaves the enrolment unchanged"),
+                () -> assertEquals(enrolment, unresolved, "an unresolved socket leaves the enrolment unchanged"),
+                () -> assertTrue(fidoCause.isPresent(), "a failed ssh -G job names the FIDO cause"),
+                () -> assertTrue(fidoCause.orElseThrow().contains("no output"), "the FIDO cause names the empty job"),
+                () -> assertTrue(noCause.isEmpty(), "a non-FIDO key needs no agent cause"));
     }
 
     @Test

@@ -1375,6 +1375,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The real `pm-exec` and `whisper.cpp` runs and the program name
 |PLAN-CL-74 deliverable 4(c) and PLAN-CL-95 deliverable 5(d) (package `transcribe`)
 |The real launcher's speech confinement, the real `whisper.cpp` run with its model (the program name `whisper.cpp` against `whisper-cli` is decided on that run), on an operator host; the local path is proven against a scripted stand-in here.
+|the operator (an operator host)
+|none
 
 |The three speech consent kinds in `pm-api` `ConsentKind`
 |PLAN-CL-74 deliverable 4(c) (package `transcribe`)
