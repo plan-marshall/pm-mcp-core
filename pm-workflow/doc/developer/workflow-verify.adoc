@@ -421,14 +421,15 @@ _Specification: link:../../../doc/specification/workflow-dsl/04-ast-node-model.a
   axis is designable never and refused by `UnitNames`;
 * its declarations must satisfy `DeclarationBounds` for its axis schema; declaration findings are reported under
   `INV-AXIS-1` (`CompiledInvariants.declarationViolations`);
-* against the default variant of the axis it keeps every non-terminal state of that default; an operator wait of the
-  default remains an operator wait; and no state of any variant runs a commit or push primitive itself (`git.stage-and-commit`,
-  `git.execute-push`, `git.push-with-lease`, which only `git.commit_and_push` may run);
+* against the default variant of the axis it keeps every non-terminal state of that default; an operator wait or surface
+  of the default remains an operator wait or surface; and no state or link action of any variant runs a commit or push
+  primitive itself (`git.stage-and-commit`, `git.execute-push`, `git.push-with-lease`, which only `git.commit_and_push`
+  may run);
 * a landing variant carries `git.commit_and_push` wherever its default does, adds no call where its default has none,
   keeps its states in the `finalize.` namespace, and completes no finalize step below order 11 (the checks and reviews
   of the finalize phase precede the landing);
 * a method or asking variant adds no job, call, surface or step completion; it only orders the tasks or adds operator
-  waits.
+  waits; an interactive link state is a surface and is refused for both method and asking variants.
 
 The phase invariants of the units a variant calls still apply: a method variant that drops the execute task or a
 landing variant that removes the commit call is refused by `INV-AXIS-1` and, where the phase invariant covers it,

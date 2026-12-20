@@ -9,10 +9,13 @@
  */
 package de.planmarshall.workflow.verify;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import de.planmarshall.workflow.ast.LinkAction;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.verify.CompiledInvariants.Check;
@@ -51,8 +54,14 @@ final class AxisInvariants {
     private static final String FINALIZE_PREFIX = "finalize.";
 
     /** The primitives that commit or push, which only {@code git.commit_and_push} may run. */
-    private static final Set<String> COMMIT_PRIMITIVES = Set.of("git.stage-and-commit", "git.execute-push",
-            "git.push-with-lease");
+    private static final Set<String> COMMIT_PRIMITIVES = commitPrimitives();
+
+    private static Set<String> commitPrimitives() {
+        var primitives = new LinkedHashSet<String>();
+        primitives.add(ExecuteInvariants.COMMIT_PRIMITIVE);
+        primitives.addAll(FinalizeInvariants.PUSH_PRIMITIVES);
+        return Set.copyOf(primitives);
+    }
 
     static Map<InvariantId, Check> checks() {
         return Map.of(InvariantId.INV_AXIS_1, AxisInvariants::axis);
@@ -80,10 +89,17 @@ final class AxisInvariants {
                                 "the operator wait '%s' of the default variant is no operator wait".formatted(
                                         referenceState.id())));
             }
+            if (referenceState.behavior() instanceof StateBehavior.InteractiveLinks) {
+                context.ownState(referenceState.id()).filter(counterpart ->
+                                !(counterpart.behavior() instanceof StateBehavior.InteractiveLinks))
+                        .ifPresent(counterpart -> context.reportState(id, counterpart,
+                                "the operator surface '%s' of the default variant is no operator surface".formatted(
+                                        referenceState.id())));
+            }
         }
         for (var state : context.states()) {
-            Context.primitiveId(state).filter(COMMIT_PRIMITIVES::contains)
-                    .ifPresent(primitive -> context.reportState(id, state,
+            primitiveIds(state).stream().filter(COMMIT_PRIMITIVES::contains)
+                    .findFirst().ifPresent(primitive -> context.reportState(id, state,
                             "the variant state '%s' runs '%s' itself instead of calling '%s'".formatted(state.id(),
                                     primitive, CompiledInvariants.GIT_UNIT)));
         }
@@ -99,10 +115,16 @@ final class AxisInvariants {
 
     private static void landing(Context context, InvariantId id) {
         var referenceGitCalls = gitCallStates(context.referenceOwnStates());
-        var unitGitCalls = gitCallStates(context.ownStates());
-        if (referenceGitCalls.isEmpty() && !unitGitCalls.isEmpty()) {
-            context.reportUnit(id, "the variant adds a call of '%s' its default variant does not have"
-                    .formatted(CompiledInvariants.GIT_UNIT));
+        for (var state : context.ownStates()) {
+            if (gitCallStates(List.of(state)).isEmpty()) {
+                continue;
+            }
+            var referenceState = context.referenceOwnState(state.id());
+            if (referenceState.isEmpty() || gitCallStates(List.of(referenceState.get())).isEmpty()) {
+                context.reportState(id, state,
+                        "the state '%s' adds a call of '%s' its default variant does not have"
+                                .formatted(state.id(), CompiledInvariants.GIT_UNIT));
+            }
         }
         for (var referenceState : referenceGitCalls) {
             var counterpart = context.ownState(referenceState.id());
@@ -140,13 +162,26 @@ final class AxisInvariants {
                 .filter(CompiledInvariants.GIT_UNIT::equals).isPresent()).toList();
     }
 
+    private static List<String> primitiveIds(StateNode state) {
+        var primitives = new ArrayList<String>();
+        Context.primitiveId(state).ifPresent(primitives::add);
+        if (state.behavior() instanceof StateBehavior.InteractiveLinks links) {
+            for (var link : links.links()) {
+                if (link.action() instanceof LinkAction.ExecutePrimitive(var primitiveId)) {
+                    primitives.add(primitiveId);
+                }
+            }
+        }
+        return primitives;
+    }
+
     private static void orderingOnly(Context context, InvariantId id, String axisName, boolean method) {
         for (var state : context.ownStates()) {
             var allowed = switch (state.behavior()) {
                 case StateBehavior.AutoStep _ -> true;
                 case StateBehavior.TerminalState _ -> true;
                 case StateBehavior.QuestionWait _ -> !method;
-                case StateBehavior.InteractiveLinks _ -> !method;
+                case StateBehavior.InteractiveLinks _ -> false;
                 case StateBehavior.JobStep _, StateBehavior.ModelJob _, StateBehavior.SubWorkflowCall _ -> false;
             };
             if (!allowed) {

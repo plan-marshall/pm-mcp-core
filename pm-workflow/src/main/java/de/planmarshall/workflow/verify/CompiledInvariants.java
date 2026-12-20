@@ -921,6 +921,16 @@ public final class CompiledInvariants {
         }
 
         /**
+         * @return {@code true} when the expansion has a transition at the source key on the outcome into the target
+         *         local id
+         */
+        boolean hasTransitionAt(String sourceKey, String outcome, String target) {
+            return expansion.stateByKey(sourceKey).map(state -> transitions(state).stream()
+                    .anyMatch(transition -> outcome.equals(transition.outcomeName())
+                            && target.equals(transition.targetStateId()))).orElse(false);
+        }
+
+        /**
          * @return {@code true} when the reference's expansion has a transition at the source key on the outcome into
          *         the target local id
          */
@@ -1141,7 +1151,8 @@ public final class CompiledInvariants {
                 if (!requirePresent(id, candidate.id())) {
                     continue;
                 }
-                var unitOwner = referenceExpansion.ownerOfKey(candidateKey).orElse(null);
+                var referenceOwner = referenceExpansion.ownerOfKey(candidateKey).orElse(null);
+                var unitOwner = reference.id().equals(referenceOwner) ? unit.id() : referenceOwner;
                 var unitCandidateKey = unitOwner == null ? null
                         : expansion.keyIn(unitOwner, candidate.id()).orElse(null);
                 if (unitCandidateKey == null) {

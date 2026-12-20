@@ -69,6 +69,13 @@ public final class AxisVariants {
     }
 
     /**
+     * @return the names of the three closed axes, in axis order
+     */
+    public static List<String> axes() {
+        return List.of(LANDING, METHOD, ASKING);
+    }
+
+    /**
      * @return every variant of the three closed lists, in axis order
      */
     public static List<String> all() {

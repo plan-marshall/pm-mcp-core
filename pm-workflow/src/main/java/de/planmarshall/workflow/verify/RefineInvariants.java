@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 
+import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.verify.CompiledInvariants.Check;
 import de.planmarshall.workflow.verify.CompiledInvariants.Context;
@@ -73,14 +74,21 @@ final class RefineInvariants {
         if (context.requirePresent(id, QGATE)) {
             for (var edge : context.referenceEdges()) {
                 var transition = edge.transition();
-                if (QGATE.equals(transition.targetStateId()) && !context.hasTransition(edge.source().id(),
-                        transition.outcomeName(), QGATE)) {
+                if (QGATE.equals(transition.targetStateId())
+                        && !hasTransitionInOwner(context, edge, transition.outcomeName(), QGATE)) {
                     context.reportUnit(id, "the transition '%s' of '%s' into '%s' of the default unit is missing"
                             .formatted(transition.outcomeName(), edge.source().id(), QGATE));
                 }
             }
         }
         requireRemediationOnBlocking(context, id, QGATE);
+    }
+
+    private static boolean hasTransitionInOwner(Context context, Edge edge, String outcome, String target) {
+        var referenceOwner = CallGraphExpansion.unitOfKey(edge.sourceKey());
+        var unitOwner = context.reference().id().equals(referenceOwner) ? context.unit().id() : referenceOwner;
+        var unitSourceKey = CallGraphExpansion.key(unitOwner, CallGraphExpansion.localId(edge.sourceKey()));
+        return context.hasTransitionAt(unitSourceKey, outcome, target);
     }
 
     /**
@@ -162,7 +170,7 @@ final class RefineInvariants {
             Map<String, StateNode> states, Set<String> entries, UnitGraph graph, String required) {
         var reached = new LinkedHashMap<String, StateNode>();
         var queue = new ArrayDeque<String>();
-        var requiredKey = reference ? context.referenceKeyFor(required) : context.keyFor(required);
+        var requiredKey = requiredKey(context, reference, required);
         entries.stream()
                 .filter(entry -> !entry.equals(requiredKey))
                 .forEach(entry -> visit(reached, queue, entry, states.get(entry)));
@@ -175,6 +183,29 @@ final class RefineInvariants {
             }
         }
         return reached;
+    }
+
+    /**
+     * Resolves the qualified key of the deep entry in the refine phase's owner; when the phase states are inline in the
+     * root unit, the root's own key is the phase's key.
+     *
+     * @return the qualified key of the required state
+     */
+    private static String requiredKey(Context context, boolean reference, String required) {
+        var phaseKey = CallGraphExpansion.key(Phase.REFINE.unitId(), required);
+        if (statePresent(context, reference, phaseKey)) {
+            return phaseKey;
+        }
+        var root = reference ? context.reference() : context.unit();
+        var rootKey = CallGraphExpansion.key(root.id(), required);
+        if (statePresent(context, reference, rootKey)) {
+            return rootKey;
+        }
+        return reference ? context.referenceKeyFor(required) : context.keyFor(required);
+    }
+
+    private static boolean statePresent(Context context, boolean reference, String key) {
+        return reference ? context.referenceStateByKey(key).isPresent() : context.stateByKey(key).isPresent();
     }
 
     /**

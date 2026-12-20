@@ -156,6 +156,11 @@ public final class InvariantFixtures {
             "input: push_mode\ninput_type: enum[push|no_push]",
             "input: push_mode\ninput_type: enum[push|no_push]\ninput: extra\ninput_type: int");
 
+    /** The project's commit unit only rewords the description of an input its default unit declares. */
+    static final Mutation INTERFACE_INPUT_REWORDED = new Mutation("a reworded input description", GIT_FILE,
+            "input: push_mode\ninput_type: enum[push|no_push]",
+            "input: push_mode\ninput_type: enum[push|no_push]\ninput_description: The push mode the caller asks for.");
+
     /** The phase file of the init phase, which holds the split of the lanes at {@code init.ready}. */
     public static final String INIT_FILE = "init.pmwf";
 
@@ -306,7 +311,7 @@ public final class InvariantFixtures {
      * @param file the name of a fixture file
      * @return the identifier of the unit the file declares
      */
-    static String unitOf(String file) {
+    public static String unitOf(String file) {
         return parse(file, read(file), UnitOrigin.DEFAULT).id();
     }
 

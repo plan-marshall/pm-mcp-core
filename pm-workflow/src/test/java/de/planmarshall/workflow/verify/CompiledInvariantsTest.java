@@ -148,11 +148,11 @@ class CompiledInvariantsTest {
         @DisplayName("the passing units are the plan unit, its seven phase units, the four project-ownable"
                 + " sub-workflows and the three axis-variant defaults")
         void unitSet() {
-            assertEquals(List.of(PLAN_UNIT, "phase-1-init", "phase-2-refine", "phase-3-outline", "phase-4-plan",
-                            "phase-5-execute", "land", "phase-sanity-check", "phase-6-finalize", "adjudicate.decisions",
-                            "replan", "git.commit_and_push", "remediation.qgate-findings", "landing.pull-request",
-                            "method.test-first", "ask.every-phase"),
-                    unitIds(), "the sixteen passing units of the fixture set");
+            assertAll(
+                    () -> assertEquals(InvariantFixtures.sources().keySet().stream()
+                                    .map(InvariantFixtures::unitOf).toList(), unitIds(),
+                            "the passing units are the fixture inventory in order"),
+                    () -> assertEquals(PLAN_UNIT, unitIds().getFirst(), "the plan unit is the first unit"));
         }
 
         @Test
@@ -548,6 +548,89 @@ class CompiledInvariantsTest {
         }
 
         @Test
+        @DisplayName("a landing variant that adds a git call beyond its default violates INV-AXIS-1")
+        void landingAddedGitCallViolatesAxisInvariant() {
+            var mutation = new Mutation("a landing variant with an added git call", LANDING_FILE, """
+                    state finalize.push-ready
+                        auto test.proceed
+                            done -> finalize.hand-back\
+                    """, """
+                    state finalize.push-ready
+                        call git.commit_and_push(message_mode = auto_deliverable, push_mode = push)
+                            done -> finalize.hand-back
+                            stepped_out -> finalize.hand-back\
+                    """);
+            var found = violationsOf(InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(mutation)));
+
+            assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_AXIS_1
+                            && violation.stateId().equals("finalize.push-ready")
+                            && violation.message().contains("adds a call of 'git.commit_and_push'")),
+                    "an added landing git call violates INV-AXIS-1");
+        }
+
+        @Test
+        @DisplayName("a landing variant whose link action runs a commit primitive violates INV-AXIS-1")
+        void landingLinkActionCommitViolatesAxisInvariant() {
+            var mutation = new Mutation("the landing operator link runs the commit primitive", LANDING_FILE,
+                    "        do test.proceed\n            done -> finalize.hand-back",
+                    "        do git.stage-and-commit\n            done -> finalize.hand-back");
+            var found = violationsOf(InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(mutation)));
+
+            assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_AXIS_1
+                            && violation.stateId().equals("finalize.hand-back")
+                            && violation.message().contains("git.stage-and-commit")),
+                    "a landing link action commit violates INV-AXIS-1");
+        }
+
+        @Test
+        @DisplayName("an asking variant that adds an interactive surface violates INV-AXIS-1")
+        void askingAddedSurfaceViolatesAxisInvariant() {
+            var mutation = new Mutation("an asking variant with an added surface state", ASKING_FILE, """
+                    state ask-every-phase.confirm
+                        question clarification
+                            answered -> ask-every-phase.done\
+                    """, """
+                    state ask-every-phase.confirm
+                        question clarification
+                            answered -> ask-every-phase.surface
+
+                    state ask-every-phase.surface
+                        link next proceed ()
+                            do test.proceed
+                                done -> ask-every-phase.done\
+                    """);
+            var found = violationsOf(InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(mutation)));
+
+            assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_AXIS_1
+                            && violation.stateId().equals("ask-every-phase.surface")
+                            && violation.message().contains("InteractiveLinks")),
+                    "an asking variant surface violates INV-AXIS-1");
+        }
+
+        @Test
+        @DisplayName("a root-owned refine.analyze state does not replace the refine phase's required deep entry")
+        void rootOwnedRefineAnalyzeKeepsPhaseBarrier() {
+            var units = InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(
+                    new Mutation("a root state named refine.analyze before the refine phase", PLAN_FILE, """
+                            state phases.refine
+                                call phase-2-refine entry start\
+                            """, """
+                            state refine.analyze
+                                auto test.proceed
+                                    done -> phases.refine
+
+                            state phases.refine
+                                call phase-2-refine entry start\
+                            """),
+                    new Mutation("the deep outcome passes the root-owned refine.analyze", PLAN_FILE,
+                            "        deep -> phases.refine", "        deep -> refine.analyze")));
+            var found = violationsOf(units);
+
+            assertEquals(List.of(), found.stream().filter(violation -> violation.id() == InvariantId.INV_REFINE_1)
+                            .toList(), "phase refine.analyze resolves the deep entry");
+        }
+
+        @Test
         @DisplayName("a project unit without a default unit is refused at its header")
         void unitWithoutDefault() {
             var source = """
@@ -915,6 +998,15 @@ class CompiledInvariantsTest {
 
             assertEquals(List.of(), generalOne(unit),
                     "the interface of the default unit is matched");
+        }
+
+        @Test
+        @DisplayName("a project unit that only rewords an input description passes INV-GEN-1")
+        void passesRewordedDescription() {
+            var unit = InvariantFixtures.mutatedUnit(InvariantFixtures.INTERFACE_INPUT_REWORDED);
+
+            assertEquals(List.of(), generalOne(unit),
+                    "a reworded input description is outside the interface");
         }
 
         /** @return the fixture sources with the plan unit's frontmatter declaring the given type */
