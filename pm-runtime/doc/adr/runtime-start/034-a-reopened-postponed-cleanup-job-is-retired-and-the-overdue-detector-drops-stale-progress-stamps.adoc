@@ -1,0 +1,42 @@
+= ADR 034: A Reopened Postponed Cleanup Job Is Retired and the Overdue Detector Drops Stale Progress Stamps
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-20
+
+== Context
+
+The PLAN-CL-31 landing found that `CleanupCheck.reopenedItems` keeps selecting a POSTPONED job whose items were already
+reopened as a later job, so `dueItems` is never evaluated again and newly due items are shadowed for ever. The
+PLAN-CL-19 landing found the overdue detector's progress-stamp branch cancelled the deferred span in the real-record
+path and that the detector's factor tests only exercised `LimitProperties`.
+
+== Decision
+
+* `CleanupCheck.reopenedItems` selects a postponed job only when no later job already carries one of its item
+  references.
+* `OverdueWaitDetector` derives the awake span without the engine's progress stamp; a wait with an expected duration of
+  zero is not overdue on its first read; the hold carries the measured `deferred_seconds`; `retireVanished` releases an
+  overdue episode whose scope vanished from the sweep; a port failure during an overdue act is answered
+  `store_unreadable` by `HoldActs`.
+
+== Alternatives Considered
+
+1. *Delete the postponed job when it is reopened.* Rejected: the journal is append-only; the later job is the evidence
+   that it reopened.
+
+== Consequences
+
+* A new due item after a reopened job's decision forms its own job and writes one report.
+* A vanished scope keeps no overdue episode.
+
+== Source
+
+* Spec of PLAN-CL-24 deliverables 5 and 8 (PLAN-CL-19 and PLAN-CL-31 landings)
+* `pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupCheck.java`,
+  `pm-runtime/src/main/java/de/planmarshall/runtime/start/OverdueWaitDetector.java`

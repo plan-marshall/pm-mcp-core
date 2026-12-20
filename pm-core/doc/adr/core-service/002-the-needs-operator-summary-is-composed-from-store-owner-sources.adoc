@@ -1,0 +1,50 @@
+= ADR 002: The Needs-Operator Summary Is Composed From Store-Owner Sources
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-20
+
+== Context
+
+The `needs_operator` summary of a plan, an epic, a project and the machine has 14 closed kinds in a fixed order
+(Runtime Model `01-processes-and-transport.adoc` § What Needs the Operator, at a Glance). The stores of the kinds live in
+different modules that do not depend on each other: the hold kinds in `pm-runtime`, the plan's question, waiver and wait
+kinds in `pm-workflow`, the findings of an epic in `pm-workflow`, the overdue kind in `pm-runtime` and the cleanup due
+kind in `pm-runtime`.
+
+== Decision
+
+* The port `NeedsOperatorSource` in `core.service` carries one `Entry` per kind a store owner has work for, with the
+  closed `Kind` list in the specification's order. The port was declared by PLAN-CL-11 with the kind `findings`.
+* `NeedsOperator` composes the sources of one scope into a `Summary` in the closed order, merging counts of the same
+  kind and keeping the first contributor's address. A source that fails to read its store makes the summary
+  `available=false`; a count the store cannot give is `unavailable`, never `0`.
+* `NeedsOperator.announceChange` emits exactly one `needs_operator.changed` event per change of the summary.
+* `HoldNeedsOperator` answers the five hold kinds of PLAN-CL-17, `PlanNeedsOperator` answers the plan's kinds and the
+  setup questions, and `OverdueNeedsOperator` and `EpicRegisters` answer `overdue` and `findings`. A kind with no
+  producer contributes its empty state and is listed in `doc/plans/owed-outside.adoc`.
+
+== Alternatives Considered
+
+1. *One composer per module.* Rejected: the summary of a plan or an epic merges kinds whose stores live in different
+   modules; a composer in each module would duplicate the closed order and the merge.
+2. *A hard edge between the modules.* Rejected: `pm-workflow` and `pm-runtime` may not depend on each other.
+
+== Consequences
+
+* Every store owner reaches the summary through the one port in `pm-core`; adding a kind needs a new source, not a new
+  composer.
+* A failing store never shows as a measured zero.
+* The machine-wide list and the routes stay the assembly's.
+
+== Source
+
+* Work package link:../../../../doc/plans/owed-outside.adoc[`owed-outside`] and the spec of PLAN-CL-24 deliverable 1
+* Runtime Model `01-processes-and-transport.adoc` § What Needs the Operator, at a Glance
+* `pm-core/src/main/java/de/planmarshall/core/service/NeedsOperator.java`,
+  `pm-core/src/main/java/de/planmarshall/core/service/NeedsOperatorSource.java`

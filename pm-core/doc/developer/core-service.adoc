@@ -202,3 +202,7 @@ which is the engine's default when it is given no `progress` port.
   implements it beside the engine port `JobStarter`.
 * The standard input of `JobRunner.StartRequest` is a `@Nullable String`; `null` is the job that reads no standard input,
   exactly as `Optional.empty()` was (link:../../../doc/adr/021-optional-fields-parameters-and-record-components-are-nullable-states.adoc[repository ADR 021]).
+* link:../adr/core-service/002-the-needs-operator-summary-is-composed-from-store-owner-sources.adoc[ADR 002]:
+  `NeedsOperator` composes the `NeedsOperatorSource` contributions of a scope into the closed 14-kind summary, marks a
+  failed source as unavailable and announces one `needs_operator.changed` event per change; `HoldNeedsOperator` in
+  `pm-runtime` answers the five hold kinds, `PlanNeedsOperator` in `pm-workflow` answers the plan's kinds.
