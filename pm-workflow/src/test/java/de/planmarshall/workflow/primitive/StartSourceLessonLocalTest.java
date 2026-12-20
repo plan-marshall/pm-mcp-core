@@ -20,6 +20,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 
 
@@ -36,6 +37,7 @@ import de.planmarshall.core.store.LessonFrontMatter;
 import de.planmarshall.core.store.LessonId;
 import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.LessonStore;
+import de.planmarshall.core.store.LessonSubmission;
 import de.planmarshall.core.store.PendingEntryRecord;
 import de.planmarshall.core.store.PendingEntryRecord.Bootstrap;
 import de.planmarshall.core.store.PendingEntryStore;
@@ -112,39 +114,36 @@ class StartSourceLessonLocalTest {
                 .entryTx(entryTx).entries(entries).entryId(entryId).build();
     }
 
-    private Lesson createLesson(LessonId lessonId, boolean untrusted) {
+    private Lesson createLesson(boolean untrusted) {
         var remedy = new LessonFrontMatter.Remedy(LessonFrontMatter.Remedy.Kind.CHECK,
                 "add a deterministic check for the trap", null);
-        var newLesson = LessonStore.NewLesson.builder().title("A lesson").component("core")
-                .category(LessonFrontMatter.Category.BUG).bundle("pm-core").remedy(remedy)
-                .provenance(LessonFrontMatter.Provenance.OPERATOR_ACTION)
-                .audience(LessonFrontMatter.Audience.LOCAL).derivedFromUntrusted(untrusted)
-                .toolVersion("0.1")
-                .sources(List.of(new LessonFrontMatter.Source(LessonFrontMatter.Source.Kind.OPERATOR_ACTION,
+        var submitted = LessonSubmission.Submission.builder().title("A lesson").component("core")
+                .category(LessonFrontMatter.Category.BUG).rule(null).remedy(remedy)
+                .provenance(LessonFrontMatter.Provenance.OPERATOR_ACTION).body("the lesson body").build();
+        var facts = LessonSubmission.CreatingTransition.builder().planId("plan-lesson-source")
+                .references(List.of(new LessonFrontMatter.Source(LessonFrontMatter.Source.Kind.OPERATOR_ACTION,
                         "test", null)))
-                .body("the lesson body").build();
+                .writingTaskGivenUntrustedText(untrusted).planReadThirdPartyContent(false).build();
         try (var lock = locks.openTransaction()) {
             lock.acquire(lessons.lockKey());
             var tx = ScopeTransaction.open(lock, lessons, audit, CLOCK);
-            var created = lessonStore.create(tx, lessonId, newLesson, CLOCK);
+            var outcome = new LessonSubmission(lessonStore, Set.of(), "0.1").submit(tx, submitted, facts, CLOCK);
             tx.commit();
-            return created;
+            return assertInstanceOf(LessonSubmission.Created.class, outcome, "The lesson is created").lesson();
         }
     }
 
     @Test
     @DisplayName("Should refuse a claimed and a retired lesson with their states")
     void unavailableClaimedAndRetiredLesson() {
-        var claimedId = new LessonId("2026-12-17-10-101");
-        createLesson(claimedId, false);
+        var claimedId = createLesson(false).frontMatter().lessonId();
         try (var lock = locks.openTransaction()) {
             lock.acquire(lessons.lockKey());
             var tx = ScopeTransaction.open(lock, lessons, audit, CLOCK);
             lessonStore.claim(tx, claimedId, "plan-one", NOW);
             tx.commit();
         }
-        var retiredId = new LessonId("2026-12-17-10-102");
-        createLesson(retiredId, false);
+        var retiredId = createLesson(false).frontMatter().lessonId();
         try (var lock = locks.openTransaction()) {
             lock.acquire(lessons.lockKey());
             var tx = ScopeTransaction.open(lock, lessons, audit, CLOCK);
@@ -172,8 +171,8 @@ class StartSourceLessonLocalTest {
     @Test
     @DisplayName("Should send a gone premise to the wait and each answer to its end")
     void premiseBranches() {
-        var lessonId = new LessonId("2026-12-17-10-103");
-        var lesson = createLesson(lessonId, false);
+        var lesson = createLesson(false);
+        var lessonId = lesson.frontMatter().lessonId();
 
         var gone = StartSources.checkPremise(List.of("src/A.java", "src/B.java"),
                 path -> !"src/B.java".equals(path));
@@ -209,8 +208,7 @@ class StartSourceLessonLocalTest {
     @Test
     @DisplayName("Should store an untrusted lesson untrusted and unscreened")
     void untrustedDerivedLesson() {
-        var lessonId = new LessonId("2026-12-17-10-104");
-        var lesson = createLesson(lessonId, true);
+        var lesson = createLesson(true);
 
         var stored = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class,
                 StartSources.storeLesson(tx, entries, entryId, lesson, null, NOW), "The lesson should be stored"));
@@ -222,8 +220,7 @@ class StartSourceLessonLocalTest {
     @Test
     @DisplayName("Should store a lesson when the check lesson is available")
     void availableLesson() {
-        var lessonId = new LessonId("2026-12-17-10-105");
-        createLesson(lessonId, false);
+        var lessonId = createLesson(false).frontMatter().lessonId();
         LessonCheck check;
         try (var lock = locks.openTransaction()) {
             lock.acquire(lessons.lockKey());
