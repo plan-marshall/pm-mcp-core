@@ -14,11 +14,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,6 +32,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -309,6 +315,25 @@ class UnitNamesTest {
     }
 
     @Test
+    @DisplayName("a symbolic-link unit file inside the store is refused before placing or removing")
+    void symlinkedUnitFileInsideStoreRefused() throws Exception {
+        var projectConfig = Files.createDirectories(projectRoot.resolve(".marshall/config"));
+        var target = Files.writeString(projectConfig.resolve("land.pmwf"), "land content",
+                StandardCharsets.UTF_8);
+        Files.createSymbolicLink(projectConfig.resolve("replan.pmwf"), target.getFileName());
+        var before = snapshot(temp);
+
+        assertAll(
+                () -> assertEquals(UnitNames.UNIT_NAME_INVALID,
+                        refusalOf(place(UnitResolver.Level.PROJECT, Kind.WORKFLOW, "replan", "new")).code(),
+                        "placing through an in-store file link is refused"),
+                () -> assertEquals(UnitNames.UNIT_NAME_INVALID,
+                        refusalOf(remove(UnitResolver.Level.PROJECT, Kind.WORKFLOW, "replan")).code(),
+                        "removing through an in-store file link is refused"),
+                () -> assertEquals(before, snapshot(temp), "an in-store file link is untouched"));
+    }
+
+    @Test
     @DisplayName("a failed placement preserves the existing target and leaves no staging file")
     void failedPlacementPreservesTarget() throws Exception {
         var workflows = Files.createDirectories(machineBase.resolve("workflows"));
@@ -328,5 +353,28 @@ class UnitNamesTest {
                         assertEquals(List.of(target), listing.toList(), "no staging file is left behind");
                     }
                 });
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("a staging failure preserves an existing regular unit file")
+    void failedStagingPreservesExistingFile() throws Exception {
+        assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"),
+                "POSIX file attributes are required");
+        var workflows = Files.createDirectories(machineBase.resolve("workflows"));
+        var existing = Files.writeString(workflows.resolve("replan.pmwf"), "old text", StandardCharsets.UTF_8);
+        Files.setPosixFilePermissions(workflows, PosixFilePermissions.fromString("r-x------"));
+        try {
+            assumeFalse(Files.isWritable(workflows), "directory write permission is required for staging");
+            var refused = refusalOf(place(UnitResolver.Level.MACHINE, Kind.WORKFLOW, "replan", "new text"));
+
+            assertAll(
+                    () -> assertEquals(UnitNames.UNIT_STORE_IO_FAILED, refused.code(),
+                            "the staging failure is a store refusal"),
+                    () -> assertEquals("old text", Files.readString(existing, StandardCharsets.UTF_8),
+                            "the existing file survives the staging failure"));
+        } finally {
+            Files.setPosixFilePermissions(workflows, PosixFilePermissions.fromString("rwx------"));
+        }
     }
 }

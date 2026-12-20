@@ -229,10 +229,13 @@ The outcome is a value: `Accepted(file)` with the canonical confined path, or `R
 `unit_name_invalid` (malformed name or escaping path), `unit_not_designable` (non-designable well-formed name) or
 `unit_store_io_failed` (an I/O failure of an accepted write or delete). A refused placement or removal creates no
 directory, writes no file and removes nothing; `place` stages the text in a temporary file beside the target and
-replaces the target with an atomic move where the filesystem supports it, cleaning the temporary file and any
-directories it created on a failed write, so an existing copy survives a refused placement. `remove` deletes the
-confined file; `confine` checks the name and path without touching the filesystem. Aliases that canonicalize to the same
-file name address the same unit file; validation of the declared unit id is the placing route's concern (PLAN-CL-64).
+replaces the target with an atomic move, refusing `unit_store_io_failed` when the filesystem does not support atomic
+replacement instead of risking an undefined target. On a failed placement the staging file and newly created directories
+are removed on a best-effort basis; cleanup itself failing leaves only residue, not a changed target. A symbolic-link
+unit file is refused `unit_name_invalid` before any write or delete, so an operation never follows a link to another
+store asset. `remove` deletes the confined file; `confine` checks the name and path without touching the filesystem.
+Aliases that canonicalize to the same file name address the same unit file; validation of the declared unit id is the
+placing route's concern (PLAN-CL-64).
 `UnitNamesTest` covers separators, `..`, absolute paths, over-long names, malformed recipe keys, `chat`, the plan unit, a
 new axis variant, a built-in recipe key, symlinked files and directories leaving the root, the designable workflow
 controls at both levels (including the dotted-id to hyphenated-file mapping) and the designable recipe controls at both

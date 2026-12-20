@@ -11,7 +11,6 @@ package de.planmarshall.workflow.unit;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -214,6 +213,9 @@ public class UnitNames {
             return new Refused(UNIT_NAME_INVALID, "the unit path '%s' leaves its directory '%s'".formatted(name,
                     directory));
         }
+        if (Files.isSymbolicLink(root.resolve(file))) {
+            return new Refused(UNIT_NAME_INVALID, "the unit path '%s' is a symbolic link".formatted(file));
+        }
         return new Accepted(filePath);
     }
 
@@ -287,19 +289,19 @@ public class UnitNames {
         return created;
     }
 
+    /**
+     * Replaces the target atomically; a filesystem without atomic replacement refuses the placement instead of risking
+     * an undefined target on a failed non-atomic replace.
+     */
     private static void moveReplacing(Path source, Path target) throws IOException {
-        try {
-            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } catch (AtomicMoveNotSupportedException _) {
-            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
-        }
+        Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     }
 
     private static void deleteQuietly(Path path) {
         try {
             Files.deleteIfExists(path);
         } catch (IOException _) {
-            // Best-effort cleanup of the staging file on a refused placement.
+            // Best-effort cleanup: the original refusal code is returned, so a cleanup failure leaves residue.
         }
     }
 
@@ -308,7 +310,7 @@ public class UnitNames {
             try {
                 Files.deleteIfExists(created.get(index));
             } catch (IOException _) {
-                // Best-effort cleanup of directories created by a refused placement.
+                // Best-effort cleanup: a non-empty or unremovable directory can remain after a refused placement.
             }
         }
     }
