@@ -122,7 +122,6 @@ public final class MetricsStore {
         Objects.requireNonNull(reason, "reason");
         WaiverLog.requireOwnScope(transaction, scope, STORE_NAME);
         requireTaskRowOfThisScope(row);
-        var withReason = row.withYieldReason(reason);
         update(transaction, document -> {
             var tasks = new ArrayList<>(document.taskRows());
             var replaced = false;
@@ -130,12 +129,12 @@ public final class MetricsStore {
                 var existing = tasks.get(index);
                 if (existing.queueTaskId().equals(row.queueTaskId())
                         && Objects.equals(existing.attempt(), row.attempt())) {
-                    tasks.set(index, withReason);
+                    tasks.set(index, existing.withYieldReason(reason));
                     replaced = true;
                 }
             }
             if (!replaced) {
-                tasks.add(withReason);
+                tasks.add(row.withYieldReason(reason));
             }
             return new MetricsCodec.Document(tasks, document.idleRows(), document.waitRows(),
                     document.foreignRows());

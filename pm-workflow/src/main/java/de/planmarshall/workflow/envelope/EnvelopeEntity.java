@@ -480,8 +480,9 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
     /**
      * Stages the entity's early end in the caller's single transaction: every moved task is replaced at
      * {@code tasks/TASK-NNN.json} with its new envelope id, and the yield reason is recorded on the task's metrics row
-     * as an append of the same transaction. A crash leaves the previous stores readable until the journal recovers the
-     * whole transaction, so the moved tasks are never lost between the end and the allocation.
+     * in the same transaction, replacing an existing row of the task or adding it. A crash leaves the previous stores
+     * readable until the journal recovers the whole transaction, so the moved tasks are never lost between the end and
+     * the allocation.
      *
      * @param result       the accepted early-end result
      * @param transaction  the caller's open transaction of the plan scope

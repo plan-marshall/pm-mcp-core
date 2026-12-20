@@ -482,14 +482,46 @@ class TaskProtocolResumeGateTest {
     }
 
     @Test
+    @DisplayName("a carried plan-task answer reaches the next envelope task")
+    void carriedPlanTaskAnswerReachesNextEnvelopeTask(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(TaskFixtures.queued(TASK, TaskFixtures.ROLE).entity("envelope-1").build());
+        var protocol = protocol(queue, locks);
+        var offered = protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), AT);
+        var executing = assertInstanceOf(CallResult.Accepted.class,
+                protocol.acknowledge(TaskFixtures.call(TaskFixtures.task(offered)), AT.plusSeconds(1)),
+                "the offered task is acknowledged").task();
+        var held = assertInstanceOf(CallResult.Accepted.class,
+                protocol.hold(TaskFixtures.call(executing), TaskFixtures.holdContinuation(), AT.plusSeconds(2)),
+                "the acknowledged task holds").task();
+        var delivered = answerFor("TASK-001");
+        protocol.answer(QUESTION, delivered, AT.plusSeconds(3));
+        protocol.fallback(TaskFixtures.call(held), FallbackReason.HOLD_EXPIRED, AT.plusSeconds(4));
+        queue.create(TaskFixtures.queued(OTHER, TaskFixtures.ROLE).entity("envelope-2").build());
+
+        var next = protocol.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(5));
+
+        assertAll("The next envelope task",
+                () -> assertInstanceOf(WaitAnswer.Offered.class, next, "The next envelope task is offered"),
+                () -> assertEquals(delivered, ((WaitAnswer.Offered) next).answers(),
+                        "The next envelope task carries the plan-task answer"));
+    }
+
+    @Test
     @DisplayName("the delivered-answer kinds match the answer fact vocabulary")
     void answerKindsMatchTheAnswerFactVocabulary() {
         var factKinds = java.util.Arrays.stream(AnswerFact.Kind.values())
                 .map(AnswerFact.Kind::wireName).collect(java.util.stream.Collectors.toSet());
         var recordKinds = java.util.Arrays.stream(DeliveredAnswerRecord.AnswerKind.values())
                 .map(DeliveredAnswerRecord.AnswerKind::wireName).collect(java.util.stream.Collectors.toSet());
+        var questionKinds = java.util.Arrays.stream(de.planmarshall.core.store.QuestionRecord.AnswerKind.values())
+                .map(de.planmarshall.core.store.QuestionRecord.AnswerKind::wireName)
+                .collect(java.util.stream.Collectors.toSet());
 
-        assertEquals(factKinds, recordKinds, "The two answer-kind vocabularies agree");
+        assertAll("The answer-kind vocabularies",
+                () -> assertEquals(factKinds, recordKinds, "The record and answer fact kinds agree"),
+                () -> assertEquals(questionKinds, recordKinds, "The record and question kinds agree"));
     }
 
     @Test

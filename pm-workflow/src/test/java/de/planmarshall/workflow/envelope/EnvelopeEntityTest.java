@@ -524,5 +524,38 @@ class EnvelopeEntityTest {
                             "The metrics row carries the recorded yield reason"));
             verify(hook);
         }
+
+        @Test
+        @DisplayName("the metrics row replacement keeps the stored row's fields")
+        void metricsRowReplacementKeepsStoredFields(@TempDir Path base) throws Exception {
+            var scope = JournalScope.plan(base, PROJECT, PLAN);
+            Files.createDirectories(scope.journalFile().getParent());
+            var locks = new TestLocks();
+            AuditSink audit = createNiceMock(AuditSink.class);
+            var metrics = new MetricsStore(scope);
+            var clock = Clock.fixed(AT, ZoneOffset.UTC);
+            try (var lock = locks.openTransaction()) {
+                lock.acquire(scope.lockKey());
+                var transaction = ScopeTransaction.open(lock, scope, audit, clock);
+                metrics.append(transaction, metricsRow());
+                transaction.commit();
+            }
+            var changed = metricsRow().withEffort("changed-effort");
+            try (var lock = locks.openTransaction()) {
+                lock.acquire(scope.lockKey());
+                var transaction = ScopeTransaction.open(lock, scope, audit, clock);
+                metrics.recordYieldReason(transaction, changed, MetricsRow.YieldReason.QUESTION);
+                transaction.commit();
+            }
+
+            var rows = metrics.snapshot().taskRows();
+
+            assertAll("The metrics row update",
+                    () -> assertEquals(1, rows.size(), "The store keeps one row per task attempt"),
+                    () -> assertEquals(MetricsRow.YieldReason.QUESTION, rows.getFirst().yieldReason(),
+                            "The existing row receives the yield reason"),
+                    () -> assertNull(rows.getFirst().effort(),
+                            "The stored row's own fields are kept, not the caller's"));
+        }
     }
 }

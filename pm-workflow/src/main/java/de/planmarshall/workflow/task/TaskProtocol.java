@@ -113,7 +113,10 @@ public final class TaskProtocol {
             String planTaskId) {
     }
 
-    private record PendingAnswerTransfer(String queueTaskId, NextAnswerKey key, Answers answers) {
+    private record PendingAnswerTransfer(String queueTaskId, List<NextAnswerKey> keys, Answers answers) {
+    }
+
+    private record MatchedNext(List<NextAnswerKey> keys, Answers answers) {
     }
 
     private TaskProtocol(Builder builder) {
@@ -301,7 +304,7 @@ public final class TaskProtocol {
             });
             var pending = transfer.get();
             if (pending != null) {
-                nextAnswers.remove(pending.key());
+                pending.keys().forEach(nextAnswers::remove);
                 carriedAnswers.put(pending.queueTaskId(), pending.answers());
             }
             for (var next : fallen) {
@@ -349,11 +352,10 @@ public final class TaskProtocol {
             if (carried != null) {
                 next = carried;
             } else {
-                var key = nextAnswerKey(selected, Answers.empty());
-                var pending = nextAnswers.get(key);
-                if (pending != null) {
-                    next = pending;
-                    transfer.set(new PendingAnswerTransfer(selected.queueTaskId(), key, pending));
+                var matched = matchingNextAnswers(selected);
+                if (!matched.keys().isEmpty()) {
+                    next = matched.answers();
+                    transfer.set(new PendingAnswerTransfer(selected.queueTaskId(), matched.keys(), matched.answers()));
                 }
             }
         }
@@ -376,6 +378,29 @@ public final class TaskProtocol {
                 .findFirst()
                 .orElse(task.entity());
         return new NextAnswerKey(task.scope(), task.role(), task.kind(), planTaskId);
+    }
+
+    private MatchedNext matchingNextAnswers(QueueTaskRecord selected) {
+        var entity = selected.entity();
+        List<NextAnswerKey> keys;
+        if (entity.matches("TASK-[0-9]{3,}")) {
+            var exact = new NextAnswerKey(selected.scope(), selected.role(), selected.kind(), entity);
+            keys = nextAnswers.containsKey(exact) ? List.of(exact) : List.of();
+        } else if (entity.matches("envelope-[0-9]+")) {
+            keys = nextAnswers.keySet().stream()
+                    .filter(key -> key.scope().equals(selected.scope()) && key.role().equals(selected.role())
+                            && key.kind() == selected.kind())
+                    .sorted(Comparator.comparing(NextAnswerKey::planTaskId))
+                    .toList();
+        } else {
+            var exact = new NextAnswerKey(selected.scope(), selected.role(), selected.kind(), entity);
+            keys = nextAnswers.containsKey(exact) ? List.of(exact) : List.of();
+        }
+        var merged = Answers.empty();
+        for (var key : keys) {
+            merged = merged.plusAll(nextAnswers.getOrDefault(key, Answers.empty()));
+        }
+        return new MatchedNext(keys, merged);
     }
 
     private static Answers answersOf(DeliveredAnswerRecord record) {
