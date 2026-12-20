@@ -242,19 +242,25 @@ public class UnitNames {
             return new Refused(UNIT_STORE_IO_FAILED, "the unit file '%s' has no parent directory".formatted(file));
         }
         var created = new ArrayList<Path>();
-        Path staged = null;
         try {
             created.addAll(createDirectories(parent));
-            staged = Files.createTempFile(parent, ".unit-", ".tmp");
-            Files.writeString(staged, text, StandardCharsets.UTF_8);
-            moveReplacing(staged, file);
-            staged = null;
+            writeStaged(parent, file, text);
             return confined;
         } catch (IOException exception) {
-            deleteQuietly(staged);
             deleteCreatedDirectories(created);
             return new Refused(UNIT_STORE_IO_FAILED, "the unit file '%s' cannot be written: %s".formatted(file,
                     exception.getMessage()));
+        }
+    }
+
+    private static void writeStaged(Path parent, Path target, String text) throws IOException {
+        var staged = Files.createTempFile(parent, ".unit-", ".tmp");
+        try {
+            Files.writeString(staged, text, StandardCharsets.UTF_8);
+            moveReplacing(staged, target);
+        } catch (IOException exception) {
+            deleteQuietly(staged);
+            throw exception;
         }
     }
 
@@ -284,15 +290,12 @@ public class UnitNames {
     private static void moveReplacing(Path source, Path target) throws IOException {
         try {
             Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } catch (AtomicMoveNotSupportedException exception) {
+        } catch (AtomicMoveNotSupportedException _) {
             Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 
     private static void deleteQuietly(Path path) {
-        if (path == null) {
-            return;
-        }
         try {
             Files.deleteIfExists(path);
         } catch (IOException _) {
