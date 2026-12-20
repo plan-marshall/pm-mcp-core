@@ -27,6 +27,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -118,7 +119,7 @@ class PlanNeedsOperatorTest {
 
     @Test
     @DisplayName("storeRecords reads the plan and workspace question logs and the waiver status")
-    void storeRecordsReadsStores(@TempDir Path base) throws IOException {
+    void storeRecordsReadsStores(@TempDir Path base) throws Exception {
         var projectId = "project-fixture";
         var planId = "plan-fixture";
         var planScope = JournalScope.plan(base, projectId, planId);
@@ -147,7 +148,7 @@ class PlanNeedsOperatorTest {
 
     @Test
     @DisplayName("a refused question line makes the store read fail")
-    void refusedLineFailsRead(@TempDir Path base) throws IOException {
+    void refusedLineFailsRead(@TempDir Path base) throws Exception {
         var planScope = JournalScope.plan(base, "project-fixture", "plan-fixture");
         var workspaceScope = JournalScope.workspace(base, "project-fixture");
         var file = planScope.resolve("questions.jsonl");
