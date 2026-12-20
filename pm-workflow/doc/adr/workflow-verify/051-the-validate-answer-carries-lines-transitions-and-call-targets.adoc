@@ -1,0 +1,68 @@
+= ADR 051: The Validate Answer Carries Lines, Transitions and Call Targets
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-20
+
+== Context
+
+The structure of the validate answer gave each state its outcomes only as display strings (`<outcome> -> <target>` in
+the client's `Structure` record) with no transition target and no source line. The core AST already holds
+`OutcomeTransition`, `entryBindings`, `SubWorkflowCall` and `SourceLocation` that the orchestrator did not read. The
+inbox message `ui-improvements-orchestrator-003`, ask 1 (drained the process designer), asks the structure the engine
+produces for a validated unit to carry for each state its first line, its transitions with the target of each outcome
+(a state id or an exit), for each entry its bound state and the line of the binding, and for each call the called unit
+id and entry, while outcomes stay for display.
+
+== Decision
+
+`WorkflowStructure` in `workflow.verify` reads a validated `WorkflowDefinition` and returns a `Structure(states,
+entries)`:
+
+* each `State` carries its state `id`, its first source `line`, its `outcomes` display strings, its `transitions` and
+  its `call` target;
+* a `Transition` carries the `outcome` wire name and a sealed `Target`: `StateTarget(state)` or `ExitTarget(name)`;
+* a transition targets an exit when it enters a terminal state whose terminal outcome id is a declared exit of the
+  unit or whose outcome class is `STEPPED_OUT` (the implicit `stepped_out` exit); every other transition targets its
+  destination state id;
+* a `StateBehavior.SubWorkflowCall` yields a `CallTarget(unit, entry)` naming the called unit id and the named entry,
+  with `entry` `null` when the call omits it; every other state has no call target;
+* each `Entry` carries its `name`, the bound `state` and the `line` of its binding.
+
+The wire names are `states[].id`, `states[].line`, `states[].outcomes`, `states[].transitions[].outcome`,
+`states[].transitions[].target` and, for a call state, `states[].call.unit` and `states[].call.entry`; the target of a
+state transition is the state id as a JSON string, while an exit target is the object
+`{"kind":"exit","name":"<exit>"}`. Each `entries[]` carries `name`, `state` and `line`. The display `outcomes` stay as
+strings for existing clients. The `pm-api` record of the validate answer is owed outside to `pm-mcp-clients`;
+`WorkflowValidatorStructureTest` pins a unit with a loop, a call and an exit, including the exit targets and the
+binding line, and the developer guide states the wire names.
+
+== Alternatives Considered
+
+1. *Let the clients parse the display strings into outcomes and targets.* Rejected: the display string is lossy and
+   carries no source line; the AST already holds the transitions and their locations.
+2. *Replace the display outcomes with the structured transitions.* Rejected: outcomes stay for display for the
+   existing client, and the structured transitions are added beside them.
+3. *Add an exit target kind for every terminal state.* Rejected: only a terminal whose outcome is a declared exit or
+   the implicit `stepped_out` class is an exit of the unit's interface; a terminal with another domain outcome remains
+   the target state id.
+
+== Consequences
+
+The engine's validate answer can render each state's line, transitions, call target and each entry binding without
+parsing DSL text, and existing clients keep their display strings. `WorkflowValidatorStructureTest` pins a loop, a
+call and an exit. The wire names are stated in
+link:../../../../pm-workflow/doc/developer/workflow-verify.adoc[Workflow Verification Developer Guide] and in the reply
+to the sender; the `pm-api` record and the web app's rendering remain owed to `pm-mcp-clients`.
+
+== Source
+
+link:../../../../doc/plans/process-designer.adoc[Work package `process-designer`], PLAN-CL-64 deliverable 4, inbox
+message `ui-improvements-orchestrator-003` ask 1,
+link:../../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#process-designer[Workflow DSL § Designing a
+Process], `WorkflowStructure`.

@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-64",
+  "slug": "process-designer-catalogue-and-placing",
+  "workstream": "WS-10",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-64-process-designer-catalogue-and-placing",
+  "pr": "1121",
+  "landing": "landings/PLAN-CL-64.md",
+  "seq": 64
+}
