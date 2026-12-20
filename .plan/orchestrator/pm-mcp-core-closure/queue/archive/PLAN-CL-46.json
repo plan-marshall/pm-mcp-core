@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-46",
+  "slug": "task-envelope-execution",
+  "workstream": "WS-08",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-46-task-envelope-execution",
+  "pr": "1125",
+  "landing": "landings/PLAN-CL-46.md",
+  "seq": 46
+}
