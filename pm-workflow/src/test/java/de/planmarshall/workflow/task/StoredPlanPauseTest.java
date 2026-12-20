@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -44,7 +45,6 @@ import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The lock-free pause reader of the task protocol (PM-WF-23; Runtime Lifecycle § Pausing and Starting a Plan): a stored

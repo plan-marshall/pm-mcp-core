@@ -15,10 +15,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import de.planmarshall.core.store.SourceManifest.Kind;
+
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.SourceManifest.Kind;
 
 /**
  * The facts {@code start.sources} offers: which source kinds combine with those already stored, each disabled kind

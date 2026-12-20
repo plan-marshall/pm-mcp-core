@@ -42,12 +42,12 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleCatalog;
-import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
 import de.planmarshall.core.role.RoleValidationReason;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**

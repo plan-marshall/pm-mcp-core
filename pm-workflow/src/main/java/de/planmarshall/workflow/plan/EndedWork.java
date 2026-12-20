@@ -21,6 +21,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Stream;
+
+
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -233,7 +235,9 @@ public final class EndedWork {
                 return Optional.empty();
             }
             return Optional.of(new PlanEnd(planId, status.outcome().wireName(), status.updatedAt(), false));
-        } catch (RuntimeException e) {
+        }
+        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+        catch (RuntimeException e) {
             throw new UncheckedIOException(new IOException("The archived status cannot be read: " + statusFile, e));
         }
     }
@@ -270,7 +274,9 @@ public final class EndedWork {
             Optional<WorkflowStatus> status;
             try {
                 status = new WorkflowStatusStore(JournalScope.epic(base, projectId, id)).read();
-            } catch (RuntimeException e) {
+            }
+            /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+            catch (RuntimeException e) {
                 throw new UncheckedIOException(new IOException("The epic status cannot be read: " + id, e));
             }
             if (status.isPresent() && status.get().terminalReason() != null) {

@@ -13,9 +13,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 
-import de.planmarshall.core.store.Firing;
+
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.Firing;
 
 /**
  * The port through which the plan's timeline reads the firings of its finalize steps (Runtime &amp; Interaction Model

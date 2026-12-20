@@ -21,6 +21,10 @@ import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
+
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.NeedsOperatorSource;
@@ -36,8 +40,6 @@ import de.planmarshall.core.store.JsonlStoreFile;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.LockLevel;
 import de.planmarshall.core.text.LedgerTextCheck;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The semantics of an epic's findings and watches registers over {@link EpicRegisterStore} (Model Work § An Epic's

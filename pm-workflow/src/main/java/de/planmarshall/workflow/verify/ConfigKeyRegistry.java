@@ -16,8 +16,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import de.planmarshall.workflow.ast.InputType;
+
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.workflow.ast.InputType;
 
 /**
  * The keys of the closed configuration a unit may read in its frontmatter (PM-WF-16, Rule 1), each with its value domain

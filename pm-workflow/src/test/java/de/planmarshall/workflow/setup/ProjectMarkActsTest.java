@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -40,7 +41,6 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.setup.ProjectMarkActs.ActiveProject;
 import de.planmarshall.workflow.setup.ProjectMarkActs.Applied;
 import de.planmarshall.workflow.setup.ProjectMarkActs.Refused;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The project's identity mark acts (Provenance items 4 to 7): the proposal read, the act that sets the mark at

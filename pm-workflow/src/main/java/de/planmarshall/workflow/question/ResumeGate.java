@@ -13,11 +13,13 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 
-import de.planmarshall.core.queue.QueueTaskRecord.Continuation;
-import de.planmarshall.core.queue.QueueTaskRecord.FallbackReason;
+
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.queue.QueueTaskRecord.Continuation;
+import de.planmarshall.core.queue.QueueTaskRecord.FallbackReason;
 
 /**
  * The resume gate (Model Work § Continuing after a Question, Resume refused): whether a suspended task's stored harness

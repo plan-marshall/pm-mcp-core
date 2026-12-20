@@ -35,6 +35,7 @@ import java.util.Map;
 
 
 import org.easymock.EasyMock;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -76,7 +77,6 @@ import de.planmarshall.workflow.task.PlanEndActs.Ended;
 import de.planmarshall.workflow.task.PlanEndActs.Prepared;
 import de.planmarshall.workflow.task.PlanEndActs.PullRequestDisposition;
 import de.planmarshall.workflow.task.PlanEndActs.Refused;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The operator's end of a plan and the end transaction behind it (PM-WF-23; State Catalogue § Cancelling and Abandoning

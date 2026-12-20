@@ -35,6 +35,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -62,7 +63,6 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.workflow.epic.DecompositionChecks.Finding;
 import de.planmarshall.workflow.epic.DecompositionSubmits.Refused;
 import de.planmarshall.workflow.testing.LockDoubles;
-import org.jspecify.annotations.Nullable;
 
 /**
  * {@link DecompositionChecks} checks a decomposition draft the way the ledger would: the surface disjointness, the

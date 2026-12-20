@@ -12,8 +12,10 @@ package de.planmarshall.workflow.task;
 import java.util.List;
 import java.util.Objects;
 
-import de.planmarshall.core.queue.QueueTaskRecord;
+
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.queue.QueueTaskRecord;
 
 /**
  * The result of a call on a task entity (Model Work § Execute &amp; Submit).

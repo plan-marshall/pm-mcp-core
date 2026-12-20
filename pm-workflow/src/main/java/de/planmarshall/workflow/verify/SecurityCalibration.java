@@ -19,12 +19,14 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
+
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.Severity;
 import de.planmarshall.workflow.ast.CallValue;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The pure security-audit calibration helper (Phase Workflows § Security Audit Calibration, items 2 and 3): the

@@ -17,10 +17,12 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 
+
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Renders a unit as a Mermaid {@code stateDiagram-v2} (PM-IMPL-5).

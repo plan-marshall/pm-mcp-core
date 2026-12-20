@@ -18,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.util.List;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -76,7 +75,7 @@ class HoldNeedsOperatorTest {
 
         assertAll(
                 () -> assertEquals(List.of(Kind.INTEGRITY_HOLD, Kind.STALLED, Kind.CONDITION, Kind.HELD,
-                        Kind.LANDING_FAILED), entries.stream().map(Entry::kind).toList(),
+                                Kind.LANDING_FAILED), entries.stream().map(Entry::kind).toList(),
                         "the five hold kinds come in closed order"),
                 () -> assertEquals(List.of(1L, 1L, 1L, 1L, 1L), entries.stream().map(Entry::count).toList(),
                         "each standing hold yields one item"),

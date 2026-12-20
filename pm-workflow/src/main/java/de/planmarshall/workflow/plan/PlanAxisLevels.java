@@ -18,8 +18,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-import de.planmarshall.workflow.plan.PlanInstanceHeader.Posture;
+
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.workflow.plan.PlanInstanceHeader.Posture;
 
 /**
  * The three levels of the plan behaviour axes and of the posture, read from the documents that own them (Workflow DSL §
