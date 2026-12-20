@@ -164,7 +164,7 @@ class HarnessProfileRendererRefusalTest {
                 () -> assertEquals(RenderOutcome.RenderRefusal.Reason.UNKNOWN_PLACEHOLDER, refusal.reason(),
                         "the large closed token is refused as unknown"),
                 () -> assertEquals(template.substring(0, 255), refusal.token(),
-                        "the bound stops before the supplementary pair, never splitting it"));
+                        "the bound stops before the surrogate pair"));
     }
 
     @Test
@@ -176,7 +176,7 @@ class HarnessProfileRendererRefusalTest {
                 loaded(ProfileFixtures.valid()), TechniqueStates.none()));
 
         assertEquals(template.substring(0, 256), refusal.token(),
-                "a BMP character at index 255 is kept whole in the 256-unit bound");
+                "the BMP character stays whole at the bound");
     }
 
     @Test
