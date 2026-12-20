@@ -1,0 +1,43 @@
+= ADR 002: The Scope Event Stream Checks an Injected Catalogue and Holds 1000 Events
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-20
+
+== Context
+
+The runtime streams events per scope with one envelope, a closed event catalogue and a resume rule (Runtime Model
+`01-processes-and-transport.adoc` § Events per Scope). `pm-runtime` may not read the producers' closed lists from
+`pm-workflow`; the catalogue is the union the assembly composes. The buffer holds the last 1000 events; an id not held
+or one of a previous runtime answers `reset`; a closed stream carries its reason. `ActivityPage` and `ActivityStream`
+(ADR runtime-web/001) are the precedent.
+
+== Decision
+
+* `ScopeEvent` carries the envelope: name, scope, sequence id, instant and data.
+* `ScopeEventStream` treats names as opaque and refuses a name outside the injected set; it keeps the last 1000 events
+  in a bounded buffer, ids are `{runtimeId}:{seq}`, and a resume answers the missed events or one `reset` event when
+  the id is older than the buffer, unknown or from another runtime.
+* A closed stream carries its reason and refuses a further publish.
+
+== Alternatives Considered
+
+1. *Read the catalogue from `pm-workflow`.* Rejected: `pm-runtime` may not depend on the engine; the assembly injects
+   the union.
+
+== Consequences
+
+* The transport and the concrete catalogue live in the assembly; the memory held per stream is bounded.
+* A resume after a runtime start always resets.
+
+== Source
+
+* Spec of PLAN-CL-24 deliverable 3
+* Runtime Model `01-processes-and-transport.adoc` § Events per Scope
+* `pm-runtime/src/main/java/de/planmarshall/runtime/web/ScopeEvent.java`,
+  `pm-runtime/src/main/java/de/planmarshall/runtime/web/ScopeEventStream.java`
