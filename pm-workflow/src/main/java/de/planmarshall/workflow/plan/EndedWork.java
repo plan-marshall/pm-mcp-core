@@ -201,16 +201,16 @@ public final class EndedWork {
         var ended = new ArrayList<PlanEnd>();
         for (var id : ids) {
             switch (location.locate(id)) {
-                case PlanLocation.Deleted _ -> ended.add(new PlanEnd(id, "deleted", Instant.EPOCH, true));
+                case PlanLocation.Deleted(_) -> ended.add(new PlanEnd(id, "deleted", Instant.EPOCH, true));
                 case PlanLocation.Archived(Path directory) -> readArchived(directory, id).ifPresent(ended::add);
-                case PlanLocation.Unreadable unreadable -> throw new UncheckedIOException(new IOException(
-                        "The plan location cannot be read: " + id, unreadable.refusal()));
-                case PlanLocation.Fault _ -> throw new UncheckedIOException(
+                case PlanLocation.Unreadable(var refusal) -> throw new UncheckedIOException(
+                        new IOException("The plan location cannot be read: " + id, refusal));
+                case PlanLocation.Fault(_, _) -> throw new UncheckedIOException(
                         new IOException("The plan exists both live and archived: " + id));
-                case PlanLocation.Live _ -> {
+                case PlanLocation.Live(_) -> {
                     // a live plan is no entry of the archive list
                 }
-                case PlanLocation.Absent _ -> {
+                case PlanLocation.Absent() -> {
                     // an absent plan is no entry of the archive list
                 }
             }

@@ -127,8 +127,8 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
         var decisions = new ArrayList<String>();
         var operatorWaits = new ArrayList<String>();
         var setups = new ArrayList<String>();
-        classify(records.planQuestions(), path, decisions, operatorWaits, setups, false);
-        classify(records.workspaceQuestions(), path, decisions, operatorWaits, setups, true);
+        classifyPlan(records.planQuestions(), path, decisions, operatorWaits, setups);
+        classifyWorkspace(records.workspaceQuestions(), path, setups);
         var waivers = new ArrayList<String>();
         for (var request : records.waiverRequests()) {
             if (request.outcome() == null) {
@@ -152,17 +152,10 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
         return List.copyOf(entries);
     }
 
-    private static void classify(List<QuestionRecord> records, String path, List<String> decisions,
-            List<String> operatorWaits, List<String> setups, boolean setupOnly) {
-        var current = new LinkedHashMap<String, QuestionRecord>();
-        var asked = new LinkedHashMap<String, QuestionRecord.QuestionClass>();
-        for (var line : records) {
-            Objects.requireNonNull(line, "question record");
-            if (line.event() == de.planmarshall.core.store.QuestionEvent.ASKED && line.questionClass() != null) {
-                asked.putIfAbsent(line.questionId(), line.questionClass());
-            }
-            current.put(line.questionId(), line);
-        }
+    private static void classifyPlan(List<QuestionRecord> records, String path, List<String> decisions,
+            List<String> operatorWaits, List<String> setups) {
+        var current = currentQuestions(records);
+        var asked = askedClasses(records);
         for (var entry : current.entrySet()) {
             if (entry.getValue().closes()) {
                 continue;
@@ -170,18 +163,38 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
             var questionClass = asked.get(entry.getKey());
             switch (questionClass) {
                 case SETUP -> setups.add(path + "/setup/" + entry.getKey());
-                case ASK -> {
-                    if (!setupOnly) {
-                        operatorWaits.add(path + "/operator-waits/" + entry.getKey());
-                    }
-                }
-                case null, default -> {
-                    if (!setupOnly) {
-                        decisions.add(path + "/decisions/" + entry.getKey());
-                    }
-                }
+                case ASK -> operatorWaits.add(path + "/operator-waits/" + entry.getKey());
+                case null, default -> decisions.add(path + "/decisions/" + entry.getKey());
             }
         }
+    }
+
+    private static void classifyWorkspace(List<QuestionRecord> records, String path, List<String> setups) {
+        var current = currentQuestions(records);
+        var asked = askedClasses(records);
+        for (var entry : current.entrySet()) {
+            if (!entry.getValue().closes() && asked.get(entry.getKey()) == QuestionRecord.QuestionClass.SETUP) {
+                setups.add(path + "/setup/" + entry.getKey());
+            }
+        }
+    }
+
+    private static LinkedHashMap<String, QuestionRecord> currentQuestions(List<QuestionRecord> records) {
+        var current = new LinkedHashMap<String, QuestionRecord>();
+        for (var line : records) {
+            current.put(Objects.requireNonNull(line, "question record").questionId(), line);
+        }
+        return current;
+    }
+
+    private static LinkedHashMap<String, QuestionRecord.QuestionClass> askedClasses(List<QuestionRecord> records) {
+        var asked = new LinkedHashMap<String, QuestionRecord.QuestionClass>();
+        for (var line : records) {
+            if (line.event() == de.planmarshall.core.store.QuestionEvent.ASKED && line.questionClass() != null) {
+                asked.putIfAbsent(line.questionId(), line.questionClass());
+            }
+        }
+        return asked;
     }
 
     private static void normalize(List<Entry> entries) {
