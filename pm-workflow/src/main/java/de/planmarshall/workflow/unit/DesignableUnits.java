@@ -12,8 +12,10 @@ package de.planmarshall.workflow.unit;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.verify.AxisVariants;
@@ -66,11 +68,11 @@ public class DesignableUnits {
 
     /** The canonical file-name stems of {@link #DESIGNED}. */
     private static final Set<String> DESIGNED_FILES = DESIGNED.stream().map(DesignableUnits::canonicalStem)
-            .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+            .collect(Collectors.toCollection(LinkedHashSet::new));
 
     private static Set<String> designed() {
         var names = new LinkedHashSet<String>(Phase.unitIds());
-        names.addAll(java.util.List.of("land", "sanity-check", "git.commit_and_push", "replan",
+        names.addAll(List.of("land", "sanity-check", "git.commit_and_push", "replan",
                 "adjudicate.decisions"));
         names.addAll(AxisVariants.all());
         return Collections.unmodifiableSet(new LinkedHashSet<>(names));

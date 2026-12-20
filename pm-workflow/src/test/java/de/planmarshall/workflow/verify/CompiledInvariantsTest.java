@@ -563,7 +563,7 @@ class CompiledInvariantsTest {
             var found = violationsOf(InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(mutation)));
 
             assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_AXIS_1
-                            && violation.stateId().equals("finalize.push-ready")
+                            && "finalize.push-ready".equals(violation.stateId())
                             && violation.message().contains("adds a call of 'git.commit_and_push'")),
                     "an added landing git call violates INV-AXIS-1");
         }
@@ -577,7 +577,7 @@ class CompiledInvariantsTest {
             var found = violationsOf(InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(mutation)));
 
             assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_AXIS_1
-                            && violation.stateId().equals("finalize.hand-back")
+                            && "finalize.hand-back".equals(violation.stateId())
                             && violation.message().contains("git.stage-and-commit")),
                     "a landing link action commit violates INV-AXIS-1");
         }
@@ -602,7 +602,7 @@ class CompiledInvariantsTest {
             var found = violationsOf(InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(mutation)));
 
             assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_AXIS_1
-                            && violation.stateId().equals("ask-every-phase.surface")
+                            && "ask-every-phase.surface".equals(violation.stateId())
                             && violation.message().contains("InteractiveLinks")),
                     "an asking variant surface violates INV-AXIS-1");
         }
@@ -627,7 +627,7 @@ class CompiledInvariantsTest {
             var found = violationsOf(units);
 
             assertEquals(List.of(), found.stream().filter(violation -> violation.id() == InvariantId.INV_REFINE_1)
-                            .toList(), "phase refine.analyze resolves the deep entry");
+                    .toList(), "phase refine.analyze resolves the deep entry");
         }
 
         @Test

@@ -277,7 +277,7 @@ class ProductRegistriesWiringTest {
         var composer = new PlanInstanceComposer(context, List.of(template), List.of(), noRules(),
                 CompositionChecks.NONE, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
         var resolver = assertInstanceOf(UnitResolver.Accepted.class, UnitResolver.of(Map.of(),
-                UnitLoadResult.verified(Map.of()), UnitLoadResult.verified(Map.of())),
+                        UnitLoadResult.verified(Map.of()), UnitLoadResult.verified(Map.of())),
                 "the empty fixture levels build a resolver").resolver();
         return composer.compose(request, resolver);
     }

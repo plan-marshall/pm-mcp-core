@@ -18,6 +18,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
@@ -180,7 +181,7 @@ public class UnitNames {
         Objects.requireNonNull(compiledRecipeKeys, "compiledRecipeKeys");
         if (!isValidName(kind, name)) {
             return new Refused(UNIT_NAME_INVALID, "the unit name '%s' is not a canonical %s name".formatted(name,
-                    kind.name().toLowerCase(java.util.Locale.ROOT)));
+                    kind.name().toLowerCase(Locale.ROOT)));
         }
         if (kind == Kind.WORKFLOW && !DesignableUnits.isDesignable(name)) {
             return new Refused(UNIT_NOT_DESIGNABLE, "the unit '%s' is not designable".formatted(name));

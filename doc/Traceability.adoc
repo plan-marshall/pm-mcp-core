@@ -841,6 +841,30 @@ Documentation: link:../pm-core/doc/developer/core-domain.adoc#_the_domain_detect
 Domain Detection], link:../pm-core/doc/adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.adoc[ADR
 core-domain/005]
 
+Implementation (the initial planning-lane router with its `lane_route` record, the clarification-batch bound and first
+pass routing, the builder check's overflow, and the outline review's revisions of a light plan):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/LaneRouter.java[LaneRouter],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/LaneRoute.java[LaneRoute],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/RefineSubmission.java[RefineSubmission],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/BuilderCheck.java[BuilderCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/LoopBackBudget.java[LoopBackBudget],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/classification/LaneRouterTest.java[LaneRouterTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/RefineSubmissionTest.java[RefineSubmissionTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/BuilderCheckTest.java[BuilderCheckTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/OutlineReviewRevisionsTest.java[OutlineReviewRevisionsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusSchemaParityTest.java[WorkflowStatusSchemaParityTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-classification.adoc#_the_initial_planning_lane_router[Classification
+Developer Guide § The Initial Planning-Lane Router], link:../pm-core/doc/developer/core-spi.adoc#_model_submission_validators[Core
+SPI Developer Guide § Model Submission Validators], link:../pm-core/doc/developer/core-store.adoc#_adding_a_typed_member[Scope
+Stores Developer Guide § Adding a Typed Member],
+link:../pm-workflow/doc/developer/workflow-engine.adoc#_budgets[Workflow Engine Developer Guide § Budgets],
+link:../pm-workflow/doc/adr/workflow-plan/037-the-initial-lane-is-routed-from-values.adoc[ADR workflow-plan/037]
+
 [#PM-WF-11]
 === PM-WF-11: Q-Gate Validation Loop, Change-Type & Unplanned-Change Recording
 
@@ -878,6 +902,18 @@ Implementation (the change type of a plan and of its deliverables, the closed se
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/classification/ChangeTypeTest.java[ChangeTypeTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-classification.adoc[The Change Classification Developer Guide]
+
+Implementation (the evidence class of the refine score, derived at read time from the plan's clarification-round
+answers the caller hands in and never stored or taken from the submission; the refine wiring is owed to
+`plan-marshall-mcp`):
+link:../pm-core/src/main/java/de/planmarshall/core/store/IntentAcceptance.java[IntentAcceptance],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/RefineSubmission.java[RefineSubmission]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/RefineSubmissionTest.java[RefineSubmissionTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_evidence_class_of_the_refine_score[Scope Stores
+Developer Guide § The Evidence Class of the Refine Score],
+link:../pm-core/doc/adr/core-store/132-the-evidence-class-is-derived-on-read-and-not-stored.adoc[ADR core-store/132]
 
 [#PM-WF-12]
 === PM-WF-12: Question Records vs Operator Overrides

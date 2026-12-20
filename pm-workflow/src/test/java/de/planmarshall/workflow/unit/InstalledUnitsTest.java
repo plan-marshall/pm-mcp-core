@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -56,7 +57,7 @@ class InstalledUnitsTest {
     private static UnitResolver resolver(Map<String, WorkflowDefinition> machine,
             Map<String, WorkflowDefinition> project) {
         return assertInstanceOf(UnitResolver.Accepted.class, UnitResolver.of(UnitFixtures.defaultUnits(),
-                UnitLoadResult.verified(machine), UnitLoadResult.verified(project)),
+                        UnitLoadResult.verified(machine), UnitLoadResult.verified(project)),
                 "the fixture levels build a resolver").resolver();
     }
 

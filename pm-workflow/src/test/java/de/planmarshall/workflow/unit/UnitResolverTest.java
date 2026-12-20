@@ -11,6 +11,7 @@ package de.planmarshall.workflow.unit;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -236,8 +237,8 @@ class UnitResolverTest {
         var result = loader.load(projectId, UnitFixtures.roots(project), List.of(), Set.of());
 
         assertAll(
-                () -> assertTrue(!machine.isVerified(), "the machine fixture load is refused"),
-                () -> assertTrue(!result.isVerified(), "the project load with a refused machine level is refused"),
+                () -> assertFalse(machine.isVerified(), "the machine fixture load is refused"),
+                () -> assertFalse(result.isVerified(), "the project load with a refused machine level is refused"),
                 () -> assertEquals(machine.findings(), result.findings(),
                         "the project load carries the machine refusal unchanged"));
     }

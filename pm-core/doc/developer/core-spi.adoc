@@ -560,6 +560,12 @@ link:{test}/validation/ConventionalCommitValidatorTest.java[`ConventionalCommitV
 link:{test}/validation/AsciiDocValidatorTest.java[`AsciiDocValidatorTest`],
 link:{test}/validation/OutlineValidatorTest.java[`OutlineValidatorTest`]:: an accepted text and, per rule key, a text
 that breaks exactly that rule, with the key and the line.
+link:{test}/validation/BuilderCheckTest.java[`BuilderCheckTest`]:: the sorted questions, the minor call as a role
+decision, the facts carrying the intent record only, and the operator question overflow routing.
+link:{test}/validation/RefineSubmissionTest.java[`RefineSubmissionTest`]:: the four-part bound and its refusal, a first
+pass with questions opening the clarification round whatever the score, a below-threshold pass continuing with
+`low_confidence_manual_review`, the fixed-weight confidence, and the evidence class derivation from the operator's
+channels.
 
 == Pitfalls
 
@@ -590,7 +596,7 @@ that breaks exactly that rule, with the key and the line.
 
 == Model Submission Validators
 
-Three validators judge a model's submission against the plan's intent record, beside the text validators of the
+Four validators judge a model's submission against the plan's records, beside the text validators of the
 previous section. They return the accepted value or a refusal that names the item; none mutates a store.
 
 * `OutlineValidator#validate(OutlineRecord, IntentRecord)` — the `satisfies` coverage and the downstream guard of an
@@ -598,7 +604,22 @@ previous section. They return the accepted value or a refusal that names the ite
 * `BuilderCheck` — the builder check's submission: every question is sorted, every item it names is in the record, and
   a question that names a constraint or more than one criterion is the operator's, never the builder's own call. Its
   `facts` carry the intent record only, and a `minor` question becomes a choice of decider `role`, marked as the
-  builder check's.
+  builder check's. `BuilderCheck.route(accepted, refineRelaunchCount)` routes the operator questions (Phase Workflows §
+  Builder Check, Routing): while the refine relaunch is unused the first four in submission order open the
+  clarification round (`AwaitingAnswers`); the operator questions beyond four, and every operator question once the
+  relaunch is spent, are kept as `facts.builder_open_questions` and the check continues (`Continue`).
+* `RefineSubmission` — the `submit:refine` values (Phase Workflows § Six Quality Dimensions and § Single-Batch
+  Clarification & Relaunch Ceiling): the six dimension `Scores` with their fixed-weight `confidence`, the optional
+  `refine_prompt` parts (at most four), and no evidence class. `RefineSubmission.route(submission, refineRelaunchCount)`
+  refuses a prompt of more than four parts or a named `evidence_class` with `invalid_link_args`; otherwise a first pass
+  with questions opens the clarification round whatever its score (`ClarificationRound`), and a pass without questions
+  below the threshold `95`, or a pass carrying questions after the relaunch was used, continues as `Continue` with
+  `low_confidence_manual_review` (and the late questions kept as `facts.builder_open_questions`).
+  `RefineSubmission.route(submission, refineRelaunchCount)` routes a first or relaunch pass and takes no pass-kind
+  input: a Q-Gate remediation pass never opens a round (Phase Workflows § Single-Batch Clarification & Relaunch
+  Ceiling, item 6), so the remediation adapter in `plan-marshall-mcp` must not use its first-pass branch and instead
+  keeps the questions and a below-threshold score with `low_confidence_manual_review` and
+  `facts.builder_open_questions`; that adapter is owed outside this repository.
 * `SelfReviewSubmission` — the `review-requirement` task's submission: one item per criterion with its `id` and
   `result` (`met` with its evidence, `unmet`, or `not_verified` with a reason), the behaviours no criterion claims
   (`unclaimed`, each with its file, its effect and a severity), and the records the change works against (`conflicts`,
@@ -610,13 +631,22 @@ previous section. They return the accepted value or a refusal that names the ite
   `clean_unverified`, `findings`) is derived from the submission; the two review halves combine by the weaker outcome,
   so a `clean_unverified` half never yields `clean`.
 
+The evidence class the refine score shows in its facts is derived at read time by `IntentAcceptance.evidenceClass`
+from the plan's clarification-round answers the caller hands in; the helper reads no store. Selecting those answers
+and adding the `IntentAcceptance.evidenceClassFact` entry to the refine task's facts are owed to the `refine` wiring
+in `plan-marshall-mcp` (link:core-store.adoc#_the_evidence_class_of_the_refine_score[Scope Stores Developer
+Guide § The Evidence Class of the Refine Score]).
+
 == Specification Tracing
 
 * Specification: link:{docs}/specification/module-structure.adoc[Module Structure Specification] (the primitive SPI and
   the engine ports), link:{spec}/workflow-dsl/04-ast-node-model.adoc#static-verification-rules[Workflow DSL § Static
   Verification Rules] (the content validators of a submitted text), link:{spec}/phase-workflows/01-planning-phases-1-2.adoc#intent-record[Phase Workflows § The Intent Record],
   link:{spec}/phase-workflows/02-planning-lanes-phases-3-4.adoc#outline-satisfies[§ 6 `satisfies` Coverage],
-  link:{spec}/phase-workflows/01-planning-phases-1-2.adoc#builder-check[§ Builder Check] and
+  link:{spec}/phase-workflows/01-planning-phases-1-2.adoc#builder-check[§ Builder Check],
+  link:{spec}/phase-workflows/01-planning-phases-1-2.adoc#_single_batch_clarification_relaunch_ceiling[§ Single-Batch
+  Clarification & Relaunch Ceiling], link:{spec}/phase-workflows/01-planning-phases-1-2.adoc#quality-dimensions[§ Six
+  Quality Dimensions] and
   link:{spec}/phase-workflows/05-finalize-review-metrics-descriptor.adoc#self-review-submission[§ Self-Review Submission]
   (the submission validators)
 * Decisions: link:../adr/core-spi/001-typed-primitive-spi-refused-at-registration.adoc[ADR 001] the typed primitive SPI

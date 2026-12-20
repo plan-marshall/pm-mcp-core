@@ -50,7 +50,7 @@ class PlanPauseCodecTest {
                 + "\"phase\":\"phase-5-execute\",\"terminal_reason\":null,\"instance_version\":null,"
                 + "\"setup_aspect\":null,\"state\":\"execute.step\",\"call_stack\":[],\"slots\":{},"
                 + "\"loop_back_iteration\":0,\"retry_counters\":{},\"commit_attempt_caps\":null,"
-                + "\"outline_loop_backs\":0,\"policy_counters\":{},\"waiver_requests\":[],"
+                + "\"outline_loop_backs\":0,\"outline_review_revisions\":0,\"policy_counters\":{},\"waiver_requests\":[],"
                 + "\"active_jobs\":{},\"active_job\":null,\"active_tasks\":{},\"pending_condition\":null,"
                 + "\"updated_at\":\"2026-10-12T10:04:00Z\"}";
     }

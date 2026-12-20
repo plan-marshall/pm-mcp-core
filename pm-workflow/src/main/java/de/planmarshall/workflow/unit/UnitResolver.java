@@ -14,6 +14,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -169,7 +170,7 @@ public final class UnitResolver {
         Objects.requireNonNull(machine, MACHINE_LEVEL);
         Objects.requireNonNull(project, PROJECT_LEVEL);
         var winners = new LinkedHashMap<String, Resolved>();
-        var levels = new java.util.EnumMap<Level, Map<String, Resolved>>(Level.class);
+        var levels = new EnumMap<Level, Map<String, Resolved>>(Level.class);
         var levelValues = Level.values();
         for (var index = levelValues.length - 1; index >= 0; index--) {
             var level = levelValues[index];

@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.unit;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -176,7 +177,7 @@ public class InstalledUnits {
      * @throws NullPointerException if an argument or an element is {@code null}
      */
     public static View machine(UnitResolver resolver, Collection<String> designableRecipeKeys) {
-        return view(resolver, java.util.Arrays.stream(UnitResolver.Level.values())
+        return view(resolver, Arrays.stream(UnitResolver.Level.values())
                 .filter(level -> level != UnitResolver.Level.PROJECT).toList(), designableRecipeKeys);
     }
 

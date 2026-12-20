@@ -52,7 +52,8 @@ required instants — no writer emitted them — so it is refused by the reader 
 format that is replaced in place; a document written from now on carries them. `WorkflowStatusSchemaParityTest` runs
 again with exactly those of `pause` and
 `outline_review_revisions` that the codec does not carry yet excluded, each named with its owning plan; a member one of
-those plans has already added stays in the expected list.
+those plans has already added stays in the expected list, and once PLAN-CL-14 and PLAN-CL-42 typed both the parity test
+excludes no member.
 
 == Alternatives Considered
 
@@ -78,9 +79,9 @@ those plans has already added stays in the expected list.
 * The assembly `plan-marshall-mcp`, which creates plans outside this repository, moves its creation onto the
   title-carrying `start`; until it does, a plan created through the older overload carries `title: null`. That hand-off
   is owed outside this repository.
-* `WorkflowStatusSchemaParityTest` guards the five members' names and their order, and that only the two members owed to
-  PLAN-CL-14 and PLAN-CL-42 may be missing from the codec; `WorkflowStatusCodecTest` guards the two required instants'
-  refusal. A schema change without the code fails there.
+* `WorkflowStatusSchemaParityTest` guards the five members' names and their order and, once PLAN-CL-14 and PLAN-CL-42
+  typed `pause` and `outline_review_revisions`, every schema member (it excludes none); `WorkflowStatusCodecTest` guards
+  the two required instants' refusal. A schema change without the code fails there.
 
 == Source
 

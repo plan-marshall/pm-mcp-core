@@ -178,7 +178,9 @@ reason both named `empty_harvest` (ADR `workflow-plan/035`).
 
 _Specification: link:../../../doc/specification/workflow-dsl/09-plan-instance.adoc#composition-rules[Workflow DSL § Composition Rules] (Lanes); link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#plan-instance[Store Schemas § Plan Instance] (Composition Events, `outline`)_
 
-For every event after `start` whose facts know the lane `light` or `deep`, `InstancePruner` prunes the states of the other lane, each a pruned `state` with the reason `other_lane` and the source fact `lane`:
+For every event after `start` whose facts know the lane `light` or `deep`, `InstancePruner` prunes the states of the other lane, each a pruned `state` with the reason `other_lane` and the source fact `lane`. The initial lane itself is routed before composition, from values alone, by `LaneRouter`
+(link:workflow-classification.adoc#_the_initial_planning_lane_router[Classification Developer Guide § The Initial
+Planning-Lane Router]); the pruner only reads it.
 
 
 * The lanes split at the two exits of `init.ready`: the deep one enters `refine.analyze`, the light one the light envelope `outline.light`, whose accepted outline passes the light gate `outline.light-gate` (link:../../../doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#planning-lanes[Phase Workflows § Planning Lanes]).

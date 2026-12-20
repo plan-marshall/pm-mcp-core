@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * The closed lists of the plan behaviour axes' variants (Workflow DSL § Plan Behaviour Axes): an axis's variants are a
@@ -79,7 +80,7 @@ public final class AxisVariants {
      * @return every variant of the three closed lists, in axis order
      */
     public static List<String> all() {
-        return java.util.stream.Stream.of(LANDING_VARIANTS, METHOD_VARIANTS, ASKING_VARIANTS)
+        return Stream.of(LANDING_VARIANTS, METHOD_VARIANTS, ASKING_VARIANTS)
                 .flatMap(List::stream).toList();
     }
 }

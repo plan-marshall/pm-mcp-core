@@ -63,8 +63,8 @@ are the scope members whose writers other plans own: the
 position (`scope_type`, `scope_id`, `title`, `phase`, `state`, `call_stack` with its `CallFrame` records and `BoundArg`
 values), the scope's creation and phase instants (`created_at`, `phase_entered_at`), the epic's end
 (`terminal_reason`), the workspace's setup aspect (`setup_aspect`, see
-<<_the_scopes_title_its_instants_and_the_epics_terminal_reason>>), the loop-back accounting
-(`loop_back_iteration`, `outline_loop_backs`, `policy_counters`), the retry counts
+<<_the_scope_s_title_its_instants_and_the_epic_s_terminal_reason>>), the loop-back accounting
+(`loop_back_iteration`, `outline_loop_backs`, `outline_review_revisions`, `policy_counters`), the retry counts
 (`retry_counters`), the watch-restart counter (`watch_restarts`), the two caps of the commit sub-process
 (`commit_attempt_caps`, see <<_commit_attempt_caps>>), the
 bindings of the current state (`active_job`, `active_jobs`, `active_tasks`), the condition
@@ -74,9 +74,9 @@ version in force of a plan (`instance_version`, see <<_the_instance_version_in_f
 <<_the_ci_wait_record>>), the scope's identifier counters (`counters`, see
 <<_identifier_counters_and_the_allocator>>), the intent amendments (`amendments`, see
 <<_the_decision_log_and_its_decider_kinds>>), the typed step records (`steps`, see <<_typed_step_records>>) and
-`updated_at`. Every other member the codec carries is kept in `retained()` as the raw JSON text it was read with; the
-one member a later plan owns (`outline_review_revisions`) is not carried yet, so a document carrying it is
-refused as an undeclared member (see <<_adding_a_typed_member>>). The engine updates the record through its `with…` and `toBuilder()` copies; the
+`updated_at`. Every other member the codec carries is kept in `retained()` as the raw JSON text it was read with; a
+document carrying a member outside the schema is refused as an undeclared member, and no schema member is owed (see
+<<_adding_a_typed_member>>). The engine updates the record through its `with…` and `toBuilder()` copies; the
 constructor checks every closed value, so a copy with a value outside the schema cannot be built.
 `RetryCounters`:: The typed value of the member `retry_counters` (see <<_retry_counters>>).
 `CommitAttemptCaps`:: The typed value of the member `commit_attempt_caps` (see <<_commit_attempt_caps>>).
@@ -122,8 +122,8 @@ and `pr_merged` are the hand-back of a plan whose pull request was observed clos
 * *Required instants*: a document without `created_at` or `phase_entered_at` is refused; the two are the only members
   the schema requires of this plan beyond the ones the codec already required.
 * *Verbatim remainder*: a member the schema declares, the engine does not own and the codec carries is re-emitted
-  unchanged; the engine never rewrites what another component owns. A declared member the codec does not carry yet
-  (`outline_review_revisions`) is refused as an undeclared member instead (see <<_adding_a_typed_member>>).
+  unchanged; the engine never rewrites what another component owns. Every declared member is carried: an undeclared
+  member is refused (see <<_adding_a_typed_member>>).
 * *Closed schema*: a member the schema does not declare, or a member twice, is refused.
 * *Journal-only writes*: the status is written only as a target of a `ScopeTransaction` of its scope, so a state change
   and the writes of the other stores of the same transaction are one journaled write.
@@ -157,10 +157,10 @@ never a mix.
 
 === Adding a Typed Member
 
-The codec carries the member names of the closed schema except those a later plan owns (`WorkflowStatusCodec.MEMBERS`);
-the ones the engine owns are `TYPED_MEMBERS`, every other one is retained. A member the codec does not carry at all is
-refused as an undeclared member: the codec is closed, so a document carrying it does not read until the plan that owns
-it adds it. A later package that needs to read or write a member types it without a
+The codec carries every member name of the closed schema (`WorkflowStatusCodec.MEMBERS`); the ones the engine owns are
+`TYPED_MEMBERS`, every other one is retained. A member the codec does not carry at all is
+refused as an undeclared member: the codec is closed, so a document carrying it does not read until its plan adds it. A
+later package that needs to read or write a member types it without a
 format change:
 
 . add the component to `WorkflowStatus` with its check in the compact constructor;
@@ -173,10 +173,19 @@ codec did not declare at all — `created_at` and `phase_entered_at` before PLAN
 the change, so a document written without it does not read after it. Format version 1 is replaced in place: there is no
 reader of an older document (R13).
 
-One member of the schema is not in the codec until the plan that owns it adds it: `outline_review_revisions`
-(PLAN-CL-42, with the outline review); a document carrying it is refused as an undeclared member until then.
-`WorkflowStatusSchemaParityTest` excludes exactly the members the codec does not carry yet, so a member is covered by the
-parity as soon as its plan adds it.
+No schema member is owed any more: `outline_review_revisions` (PLAN-CL-42, with the outline review) was the last member
+the codec did not carry and is now typed in its schema position, after `outline_loop_backs` and before
+`policy_counters`.
+`WorkflowStatusSchemaParityTest` therefore excludes no member and fails on any schema member the codec does not carry.
+
+`outline_review_revisions` is the count of `revise` answers of the outline review of a light plan.
+`LoopBackBudget.outlineReviewRevision` computes the charged status (default budget 3, the default of the `fix` budget of
+`qgate-findings`, hard cap 5, never reset) or an exhaustion with the fallback `returned`; it neither persists the status
+nor routes the transition. The `outline.route-review` handler must charge every light-plan `revise` through
+`LoopBackBudget.outlineReviewRevision`, persist a granted charge's status in the routing transaction and take `returned`
+on exhaustion; that unit text and its wiring are owed to `plan-marshall-mcp` and are not built here. It is a plan
+scope's member, 0 on the other scopes, and the count survives a restart through the status document;
+`WorkflowStatusCodecTest` round-trips it and `OutlineReviewRevisionsTest` pins its accounting.
 
 === The CI-Wait Record
 
@@ -251,11 +260,11 @@ The `phase` member is one value of the closed set `WorkflowStatus.PHASES`: the s
 (link:../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#phase-sub-workflows[Store Schemas §
 Phases as Sub-Workflows]); a value the code does not know is refused by the codec and by every schema.
 
-`WorkflowStatusSchemaParityTest` runs the member parity again, with `outline_review_revisions` the only
-exclusion, and compares the terminal reasons, the title's maximum and the setup aspect's grammar with the schema's;
-`WorkflowStatusCodecTest` round-trips the five members and refuses a missing instant, a non-epic terminal
-reason and a malformed title or setup aspect; `WorkflowEngineTest` proves the start's three writes and that a phase
-change moves only `phase_entered_at`
+`WorkflowStatusSchemaParityTest` compares every member of the codec with the schema with no exclusion, and compares
+the terminal reasons, the title's maximum and the setup aspect's grammar with the schema's;
+`WorkflowStatusCodecTest` round-trips the members including `outline_review_revisions` and refuses a missing instant, a
+non-epic terminal reason and a malformed title or setup aspect; `WorkflowEngineTest` proves the start's three writes and
+that a phase change moves only `phase_entered_at`
 (link:../adr/core-store/100-the-scope-members-are-typed-and-the-terminal-reason-is-epic-only.adoc[ADR core-store 100]).
 
 === The Instance Version in Force
@@ -4039,7 +4048,9 @@ names #427 replaced: `decisions` and the decider `model` are refused, not read
 
 `IntentAcceptance` checks what needs the plan: an `operator` or `quorum` decision cites a part of an answered question
 record of this plan through the matching channel, a `fact` decision names an evidence path that exists (or a `pm://`
-URI), and every claim an epic seeds appears among the `source_claims`. `EpicIntent` derives those claims from the plan row's own
+URI), and every claim an epic seeds appears among the `source_claims`. It also derives the refine score's evidence class
+from the clarification round's answers the caller hands in (<<_the_evidence_class_of_the_refine_score>>). `EpicIntent`
+derives those claims from the plan row's own
 `done_when` and the epic's non-goals. It also checks what needs the entry point: a record submitted through
 `submit:refine` carries at least one non-goal (server check 7, non-goals on the deep lane), refused otherwise with a
 detail naming `non_goals`; the light envelope's `submit:outline` and a re-planning accept a record without one. The
@@ -4048,6 +4059,29 @@ rule lives in the acceptance and not in the record's bounds, because the record 
 `ClarifiedRequestRenderer` renders `## Clarified Request` from the current record, each item with its identifier, and
 lists the role's own calls under their own heading. Each criterion is rendered with its kind and its `verified_by`;
 the non-goals, like the constraints and the assumptions, get their heading only when the record holds one.
+
+[#_the_evidence_class_of_the_refine_score]
+=== The Evidence Class of the Refine Score
+
+_Specification: link:{spec}/phase-workflows/01-planning-phases-1-2.adoc#quality-dimensions[Phase Workflows § Six
+Quality Dimensions], Evidence Class; ADR core-store/132._
+
+The evidence class of a refine score is derived at read time from the plan's own records and is never stored: no status
+member and no schema change carry it. `IntentAcceptance.evidenceClass(planId, roundAnswers)` takes the plan's identifier
+and the answers the caller selected from this plan's clarification round; it answers
+`EvidenceClass.OPERATOR_ANSWERED` when at least one answer has channel `web` or `cli`, and
+`EvidenceClass.SELF_ASSESSMENT` otherwise; an answer of the `quorum` channel never counts, and an answer of another plan
+is ignored. The helper reads no store: selecting this plan's clarification-round answers and adding the derived entry to
+the refine task's facts are the caller's work. `IntentAcceptance.evidenceClassFact` renders the class as the
+`evidence_class` entry of the facts map; adding that entry to the refine task's facts is owed to `plan-marshall-mcp`
+(the `refine` unit text and its route) and is not built here. The input of the submission plays no part: an all-`100`
+score derives nothing by itself, and `RefineSubmission` refuses a payload that names an `evidence_class` with
+`invalid_link_args`.
+
+Tested by `RefineSubmissionTest` (all six dimensions at `100` with an unanswered round, a `web` or `cli` answer, a
+quorum answer, another plan's answer, the class read twice with no store written, the facts entry, and the refused
+submitted class). The decision is
+link:../adr/core-store/132-the-evidence-class-is-derived-on-read-and-not-stored.adoc[ADR core-store/132].
 
 == The Plan Overrides
 

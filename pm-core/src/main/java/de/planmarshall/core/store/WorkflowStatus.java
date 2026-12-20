@@ -40,16 +40,14 @@ import de.planmarshall.core.id.RoleName;
  * {@code phase_entered_at}), the operator's pause ({@code pause}), the epic's end ({@code terminal_reason}), the
  * workspace's setup aspect
  * ({@code setup_aspect}), the loop-back accounting ({@code loop_back_iteration}, {@code outline_loop_backs},
- * {@code policy_counters}), the waiver requests ({@code waiver_requests}), the retry counts
- * ({@code retry_counters}), the CI-wait records ({@code ci_waits}), the bindings of the current state
+ * {@code outline_review_revisions}, {@code policy_counters}), the waiver requests ({@code waiver_requests}), the retry
+ * counts ({@code retry_counters}), the CI-wait records ({@code ci_waits}), the bindings of the current state
  * ({@code active_job}, {@code active_jobs}, {@code active_tasks}), the condition overlay ({@code pending_condition}),
  * the scope's identifier counters ({@code counters}, see {@link IdentifierCounters}), the intent amendments
  * ({@code amendments}, see {@link Amendment}) and {@code updated_at}. Every other member of the closed schema that the
  * codec carries is kept as the raw JSON text it was read with ({@link #retained()}) and written back unchanged, so the
  * engine never rewrites what another component owns; a later component types a member by moving it from the retained
- * set to the typed set, without a format change. The one member the schema declares and a later plan owns
- * ({@code outline_review_revisions}) is not carried yet, so a document carrying it is refused as an undeclared
- * member.
+ * set to the typed set, without a format change.
  * <p>
  * The record is immutable; the engine updates it through its {@code with…} copies. Its closed values (the phase, the
  * job kinds and states, the task states and outcomes, the condition kinds, the policy classes, the terminal reasons)
@@ -68,6 +66,8 @@ import de.planmarshall.core.id.RoleName;
  *                           plan's creation transaction composed version 1 and for every non-plan scope
  * @param loopBackIteration  the loop-back iterations begun; never reset
  * @param outlineLoopBacks   the {@code loop_back_outline} transitions taken; plan scopes only, 0 otherwise
+ * @param outlineReviewRevisions the {@code revise} answers of the outline review of a light plan, charged by
+ *                           {@code outline.route-review}; plan scopes only, 0 otherwise, never reset
  * @param policyCounters     the consumed budgets per remediation policy class; plan scopes only, empty otherwise
  * @param waiverRequests     the waiver requests filed in the plan, in the order of the document, each request id once
  *                           and at most one pending; plan scopes only, empty otherwise and when none was filed
@@ -109,6 +109,7 @@ List<CallFrame> callStack,
 @Nullable Integer instanceVersion,
 long loopBackIteration,
 long outlineLoopBacks,
+long outlineReviewRevisions,
 Map<String, PolicyCounter> policyCounters,
 List<WaiverRequest> waiverRequests,
 RetryCounters retryCounters,
@@ -240,12 +241,13 @@ long watchRestarts) {
         }
         requireNotNegative(loopBackIteration, "loop_back_iteration");
         requireNotNegative(outlineLoopBacks, "outline_loop_backs");
+        requireNotNegative(outlineReviewRevisions, "outline_review_revisions");
         policyCounters = orderedCopy(policyCounters, "policyCounters",
                 (policyClass, counter) -> requireOneOf(POLICY_CLASSES, policyClass, "policy_counters key"));
         waiverRequests = List.copyOf(Objects.requireNonNull(waiverRequests, "waiverRequests"));
         requireOneRequestPerId(waiverRequests);
         requireOnePendingRequest(waiverRequests);
-        requirePlanOnlyAccounting(scopeType, outlineLoopBacks, policyCounters, waiverRequests);
+        requirePlanOnlyAccounting(scopeType, outlineLoopBacks, outlineReviewRevisions, policyCounters, waiverRequests);
         Objects.requireNonNull(retryCounters, "retryCounters");
         if (activeJob != null && !activeJob.stateId().equals(state)) {
             throw new IllegalArgumentException("'active_job' is bound to '%s', not to the current state '%s'"
@@ -788,18 +790,21 @@ long watchRestarts) {
     /**
      * The loop-back accounting, the policy counters and the waiver requests are a plan's.
      *
-     * @param scopeType         the scope type
-     * @param outlineLoopBacks  the outline loop-backs
-     * @param policyCounters    the policy counters
-     * @param waiverRequests    the waiver requests
+     * @param scopeType               the scope type
+     * @param outlineLoopBacks        the outline loop-backs
+     * @param outlineReviewRevisions  the outline review revisions
+     * @param policyCounters          the policy counters
+     * @param waiverRequests          the waiver requests
      * @throws IllegalArgumentException if any of them is set off the plan scope
      */
     private static void requirePlanOnlyAccounting(JournalScopeType scopeType, long outlineLoopBacks,
-            Map<String, PolicyCounter> policyCounters, List<WaiverRequest> waiverRequests) {
+            long outlineReviewRevisions, Map<String, PolicyCounter> policyCounters, List<WaiverRequest> waiverRequests) {
         if (scopeType != JournalScopeType.PLAN
-                && (outlineLoopBacks != 0 || !policyCounters.isEmpty() || !waiverRequests.isEmpty())) {
+                && (outlineLoopBacks != 0 || outlineReviewRevisions != 0 || !policyCounters.isEmpty()
+                || !waiverRequests.isEmpty())) {
             throw new IllegalArgumentException(
-                    "'outline_loop_backs', 'policy_counters' and 'waiver_requests' are kept for plan scopes only");
+                    "'outline_loop_backs', 'outline_review_revisions', 'policy_counters' and 'waiver_requests' are kept "
+                            + "for plan scopes only");
         }
     }
 

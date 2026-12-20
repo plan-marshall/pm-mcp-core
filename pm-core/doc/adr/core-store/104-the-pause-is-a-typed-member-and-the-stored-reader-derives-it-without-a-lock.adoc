@@ -87,8 +87,8 @@ task protocol.
 
 * A document carrying `pause` reads and writes; a document carrying it on a scope that is not a plan, or with a value
   outside the schema, is a `StoreRefusal` naming the member.
-* `WorkflowStatusSchemaParityTest` drops `pause` from the members the codec does not carry; only
-  `outline_review_revisions` remains owed to its plan.
+* `WorkflowStatusSchemaParityTest` drops `pause` from the members the codec does not carry; `outline_review_revisions`
+  was the last remaining owed member and PLAN-CL-42 typed it, so the parity test now excludes no schema member.
 * The pause act writes the record, the start clears it, the engine stamps `reached_at` when its transition reaches the
   point, and both restartable readers rebuild the same activity from it.
 * A paused plan holds no build or model slot, keeps its operator waits, holds and leases, and is never `stalled`; the
