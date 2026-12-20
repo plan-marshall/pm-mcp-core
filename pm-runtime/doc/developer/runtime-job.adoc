@@ -725,8 +725,9 @@ environment and egress types through narrow seams rather than a second implement
   Connections)` is the public seam of the pool process's egress proxy over the record's `egress_hosts`, with the public
   `Connections(Resolver, TunnelConnector)` seams; the production launcher uses the overload without them and the test
   passes a controlled resolver and connector.
-* `TerminationProtocol`'s constructor with the injected clock and pause and its `Pause` interface are public, so the
-  upstream pool ends a process group with the same protocol and drives its grace period on a fixture clock in tests.
+* `TerminationProtocol`'s constructor with the injected clock and pause, its `Pause` interface and its group probe are
+  public, so the upstream pool ends a process group with the same protocol, drives its grace period on a fixture clock
+  in tests and confirms on a self-exit that no helper member of the group survived.
 
 These seams change no existing job behaviour and add no configuration key. See
 link:../adr/runtime-upstream/001-the-owner-ends-the-instance.adoc[ADR runtime-upstream/001] and

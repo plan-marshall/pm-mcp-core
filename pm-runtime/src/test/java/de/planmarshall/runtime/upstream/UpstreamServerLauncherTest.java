@@ -405,6 +405,41 @@ class UpstreamServerLauncherTest {
     }
 
     @Test
+    @DisplayName("a shared template with a changed effective pin starts a new instance")
+    void sharedTemplateChangedPinStartsNewInstance() throws Exception {
+        var worktree = Files.createDirectories(pool.projectRoot.resolve("worktree"));
+        var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.SHARED, List.of(),
+                List.of());
+        var owner = UpstreamServerOwner.worktree(worktree);
+        var oldCatalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var oldPin = UpstreamFixture.pin(oldCatalogue);
+        var oldLauncher = pool.launcher(oldCatalogue);
+        var first = oldLauncher.start(spec.reference(), oldPin, pool.enrolment, owner);
+        pool.started.add(first);
+        UpstreamFixture.request(first, "fixture/ping");
+        var newCatalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var newPin = UpstreamFixture.pin(newCatalogue);
+        while (newPin.equals(oldPin)) {
+            newCatalogue = UpstreamFixture.catalogue(pool.base, spec);
+            newPin = UpstreamFixture.pin(newCatalogue);
+        }
+        var launcherCatalogue = newCatalogue;
+        var launcherPin = newPin;
+        var second = pool.launcher(launcherCatalogue).start(spec.reference(), launcherPin, pool.enrolment, owner);
+        pool.started.add(second);
+        UpstreamFixture.request(second, "fixture/ping");
+
+        assertAll("The changed-pin shared start",
+                () -> assertNotEquals(oldPin, launcherPin, "the effective pins differ"),
+                () -> assertNotSame(first, second, "the new pin starts a new instance"),
+                () -> assertNotEquals(first.id(), second.id(), "the new instance carries a new id"),
+                () -> assertEquals(2, UpstreamFixture.launches(pool.argsLog).size(), "two processes were launched"));
+        pool.registry.worktreeRemoved(worktree);
+        UpstreamFixture.awaitProcessExit(first);
+        UpstreamFixture.awaitProcessExit(second);
+    }
+
+    @Test
     @DisplayName("a per_worker template started for a second worker starts a second instance")
     void perWorkerTemplateStartsSecondInstanceForSecondWorker() throws Exception {
         var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER, List.of(),

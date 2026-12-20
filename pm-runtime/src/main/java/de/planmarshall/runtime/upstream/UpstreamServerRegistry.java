@@ -24,6 +24,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.catalogue.TemplateRef;
@@ -59,12 +60,14 @@ public final class UpstreamServerRegistry implements DrainParticipant {
 
     private static final long WAIT_SLICE_MILLIS = 50;
 
+    private static final long FORCE_WAIT_SECONDS = 5;
+
     private final InstantSource clock;
     private final Map<String, UpstreamServerInstance> tracked = new LinkedHashMap<>();
     private final Map<Key, String> activeByKey = new HashMap<>();
     private final Map<String, Key> keyById = new HashMap<>();
     private final Map<Key, Reservation> pendingByKey = new HashMap<>();
-    private final Map<UpstreamServerOwner, Long> ownerEnds = new HashMap<>();
+    private final Map<UpstreamServerOwner, OwnerTracking> owners = new HashMap<>();
     private final Set<Reservation> reservations = new HashSet<>();
     private boolean admitting = true;
 
@@ -84,12 +87,15 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     /**
      * @param owner     the owner
      * @param reference the template reference
-     * @return the live active instance of that owner and template reference, when one is registered and not ended
+     * @param pin       the effective record's pin the instance was started from
+     * @return the live active instance of that owner, template reference and pin, when one is registered and not ending
      */
-    public synchronized Optional<UpstreamServerInstance> findActive(UpstreamServerOwner owner, TemplateRef reference) {
+    public synchronized Optional<UpstreamServerInstance> findActive(UpstreamServerOwner owner, TemplateRef reference,
+            String pin) {
         Objects.requireNonNull(owner, ARG_OWNER);
         Objects.requireNonNull(reference, "reference");
-        var id = activeByKey.get(new Key(owner, reference));
+        Objects.requireNonNull(pin, "pin");
+        var id = activeByKey.get(new Key(owner, reference, pin));
         if (id == null) {
             return Optional.empty();
         }
@@ -99,13 +105,34 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     }
 
     /**
-     * @param owner the owner
-     * @return the number of end events this registry has seen for that owner, so a start that began before an owner
-     *         end can tell that the owner ended while it was loading its catalogue
+     * Records the beginning of a start before its catalogue is loaded, so an owner end during that load is seen by
+     * the claim and the owner's bookkeeping lives only while a start still needs it.
+     *
+     * @param owner the owner the start belongs to
+     * @return the start's mark, passed to {@link #claim} and released by {@link #endStart}
      */
-    synchronized long ownerEndCount(UpstreamServerOwner owner) {
+    synchronized StartMark beginStart(UpstreamServerOwner owner) {
         Objects.requireNonNull(owner, ARG_OWNER);
-        return ownerEnds.getOrDefault(owner, 0L);
+        var tracking = owners.computeIfAbsent(owner, _ -> new OwnerTracking());
+        tracking.starts++;
+        return new StartMark(owner, tracking.ends);
+    }
+
+    /**
+     * Releases one start's owner bookkeeping after its claim has been made or abandoned.
+     *
+     * @param mark the start's mark
+     */
+    synchronized void endStart(StartMark mark) {
+        Objects.requireNonNull(mark, "mark");
+        var tracking = owners.get(mark.owner());
+        if (tracking == null) {
+            return;
+        }
+        tracking.starts--;
+        if (tracking.starts == 0) {
+            owners.remove(mark.owner(), tracking);
+        }
     }
 
     /**
@@ -119,7 +146,10 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         Objects.requireNonNull(owner, ARG_OWNER);
         List<UpstreamServerInstance> toEnd;
         synchronized (this) {
-            ownerEnds.merge(owner, 1L, Long::sum);
+            var tracking = owners.get(owner);
+            if (tracking != null) {
+                tracking.ends++;
+            }
             for (var reservation : reservations) {
                 if (reservation.owner.equals(owner)) {
                     reservation.ended = true;
@@ -161,50 +191,100 @@ public final class UpstreamServerRegistry implements DrainParticipant {
 
     /**
      * Claims the start of a template for an owner: returns the live active instance, joins a start that is already
-     * pending for the same owner and reference, or reserves the start for this caller so an owner end that arrives
-     * before the instance is registered reaches the instance the moment it has started. The owner-end count the caller
-     * read before loading its catalogue is compared with the current count, so an owner that ended during that load
-     * marks the reservation ended at once.
+     * pending for the same owner, reference and pin, or reserves the start for this caller so an owner end that
+     * arrives before the instance is registered reaches the instance the moment it has started. Admission is checked
+     * again after every wait; an owner that ended while the catalogue was loading is refused before any reservation.
      *
-     * @param owner            the owner
-     * @param reference        the template reference
-     * @param ownerEndsAtStart the owner's end count read when the start began
+     * @param owner     the owner
+     * @param reference the template reference
+     * @param pin       the effective record's pin the start is committed to
+     * @param start     the mark the caller was given before loading its catalogue
      * @return the claim: an active instance, a leader reservation or a pending start to await
-     * @throws IllegalStateException if the registry stopped admitting starts
+     * @throws IllegalStateException if admission closed or the owner ended while the catalogue was loading
+     * @throws IllegalArgumentException if the mark belongs to another owner
      */
-    synchronized Claim claim(UpstreamServerOwner owner, TemplateRef reference, long ownerEndsAtStart) {
+    synchronized Claim claim(UpstreamServerOwner owner, TemplateRef reference, String pin, StartMark start) {
         Objects.requireNonNull(owner, ARG_OWNER);
         Objects.requireNonNull(reference, "reference");
+        Objects.requireNonNull(pin, "pin");
+        Objects.requireNonNull(start, "start");
+        if (!owner.equals(start.owner())) {
+            throw new IllegalArgumentException("The start mark belongs to another owner");
+        }
+        var key = new Key(owner, reference, pin);
+        while (true) {
+            requireAdmitting();
+            requireOwnerLifetime(owner, start.ends());
+            var active = liveActive(key);
+            if (active != null) {
+                return new Claim.Active(active);
+            }
+            if (activeEnding(key)) {
+                awaitRegistryChange();
+                continue;
+            }
+            var pending = pendingByKey.get(key);
+            if (pending == null) {
+                return new Claim.Leader(reserve(owner, key));
+            }
+            if (pending.ended) {
+                awaitRegistryChange();
+                continue;
+            }
+            return new Claim.Follower(pending.started());
+        }
+    }
+
+    private void requireAdmitting() {
         if (!admitting) {
             throw new IllegalStateException("The upstream server registry does not admit starts during the drain");
         }
-        var key = new Key(owner, reference);
+    }
+
+    private void requireOwnerLifetime(UpstreamServerOwner owner, long startEnds) {
+        var tracking = owners.get(owner);
+        var currentEnds = tracking == null ? 0L : tracking.ends;
+        if (currentEnds != startEnds) {
+            throw new IllegalStateException("The upstream server owner ended before the start was claimed");
+        }
+    }
+
+    private @Nullable UpstreamServerInstance liveActive(Key key) {
         var id = activeByKey.get(key);
-        if (id != null) {
-            var instance = tracked.get(id);
-            if (instance != null && instance.state() != UpstreamServerInstance.State.ENDED) {
-                while (instance.ending() && instance.state() != UpstreamServerInstance.State.ENDED) {
-                    try {
-                        wait(WAIT_SLICE_MILLIS);
-                    } catch (InterruptedException _) {
-                        Thread.currentThread().interrupt();
-                        throw new IllegalStateException("Interrupted while awaiting an upstream server end");
-                    }
-                }
-                if (instance.state() != UpstreamServerInstance.State.ENDED && !instance.ending()) {
-                    return new Claim.Active(instance);
-                }
-            }
+        var instance = id == null ? null : tracked.get(id);
+        return instance == null || instance.state() == UpstreamServerInstance.State.ENDED || instance.ending()
+                ? null : instance;
+    }
+
+    private boolean activeEnding(Key key) {
+        var id = activeByKey.get(key);
+        var instance = id == null ? null : tracked.get(id);
+        return instance != null && instance.state() != UpstreamServerInstance.State.ENDED && instance.ending();
+    }
+
+    private void awaitRegistryChange() {
+        try {
+            wait(WAIT_SLICE_MILLIS);
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while awaiting an upstream server change");
         }
-        var pending = pendingByKey.get(key);
-        if (pending != null) {
-            return new Claim.Follower(pending.started());
-        }
-        var reservation = new Reservation(owner, reference);
-        reservation.ended = ownerEnds.getOrDefault(owner, 0L) != ownerEndsAtStart;
+    }
+
+    private Reservation reserve(UpstreamServerOwner owner, Key key) {
+        var reservation = new Reservation(owner, key);
         reservations.add(reservation);
         pendingByKey.put(key, reservation);
-        return new Claim.Leader(reservation);
+        return reservation;
+    }
+
+    /** Binds the spawned process to its reservation, so a stop while registration is pending can still kill and name it. */
+    synchronized void bind(Reservation reservation, String instanceId, Process process) {
+        Objects.requireNonNull(reservation, "reservation");
+        Objects.requireNonNull(instanceId, "instanceId");
+        Objects.requireNonNull(process, "process");
+        reservation.instanceId = instanceId;
+        reservation.process = process;
     }
 
     /** Releases a reservation whose start failed before any instance was created, failing a joined follower too. */
@@ -315,10 +395,26 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     @Override
     public List<String> terminateRemaining() {
         List<UpstreamServerInstance> toKill;
+        List<String> pendingIds = new ArrayList<>();
+        List<Process> pendingProcesses = new ArrayList<>();
         synchronized (this) {
             toKill = new ArrayList<>(tracked.values());
+            for (var reservation : reservations) {
+                if (reservation.process != null) {
+                    pendingIds.add(reservation.instanceId == null ? "upstream-start" : reservation.instanceId);
+                    pendingProcesses.add(reservation.process);
+                }
+            }
         }
         var terminated = new ArrayList<String>();
+        for (var index = 0; index < pendingProcesses.size(); index++) {
+            var process = pendingProcesses.get(index);
+            if (process.isAlive()) {
+                process.destroyForcibly();
+                awaitExit(process);
+                terminated.add(pendingIds.get(index));
+            }
+        }
         for (var instance : toKill) {
             if (instance.alive()) {
                 instance.forceKill();
@@ -326,6 +422,14 @@ public final class UpstreamServerRegistry implements DrainParticipant {
             }
         }
         return List.copyOf(terminated);
+    }
+
+    private static void awaitExit(Process process) {
+        try {
+            process.waitFor(FORCE_WAIT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     @Override
@@ -369,8 +473,24 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         }
     }
 
-    /** The key of a template reference and one owner for the active instance. */
-    private record Key(UpstreamServerOwner owner, TemplateRef reference) {
+    /** The bookkeeping of one owner while at least one of its starts still needs the owner's end count. */
+    private static final class OwnerTracking {
+
+        private long ends;
+        private int starts;
+    }
+
+    /**
+     * The mark of a start that began before its catalogue was loaded.
+     *
+     * @param owner the owner the start belongs to
+     * @param ends  the owner's end count the start captured
+     */
+    record StartMark(UpstreamServerOwner owner, long ends) {
+    }
+
+    /** The key of a template reference, owner and effective pin for the active instance. */
+    private record Key(UpstreamServerOwner owner, TemplateRef reference, String pin) {
     }
 
     /**
@@ -381,17 +501,19 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     static final class Reservation {
 
         private final UpstreamServerOwner owner;
-        private final TemplateRef reference;
+        private final Key key;
         private final CompletableFuture<UpstreamServerInstance> started = new CompletableFuture<>();
+        private @Nullable String instanceId;
+        private @Nullable Process process;
         private boolean ended;
 
-        private Reservation(UpstreamServerOwner owner, TemplateRef reference) {
+        private Reservation(UpstreamServerOwner owner, Key key) {
             this.owner = owner;
-            this.reference = reference;
+            this.key = key;
         }
 
         private Key key() {
-            return new Key(owner, reference);
+            return key;
         }
 
         private CompletableFuture<UpstreamServerInstance> started() {

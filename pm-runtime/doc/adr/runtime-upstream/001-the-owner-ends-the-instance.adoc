@@ -25,18 +25,24 @@ The pool package owns the narrowest listener seam rather than changing the owner
 publishes `workerEnded(String workerId)` and `worktreeRemoved(Path worktree)`, which delegate to `ownerEnded(owner)`.
 The assembly wires the worker end action of `runtime.worker` and the worktree removal action of the runtime to those two
 methods. An instance's single owner is `UpstreamServerOwner`: `worker` for a `per_worker` template, `worktree` for a
-`shared` one. The launcher claims a start atomically in the registry: a live instance of the owner and reference is
-returned, a concurrent start of that reference joins its pending start, and otherwise a reservation is recorded before
-the process is spawned. The claim compares the owner's end count with the count read before the catalogue load and
-marks a reservation ended when the owner ended in between; an owner end that arrives while a start is in flight marks
-its reservation ended too, and the registry ends the instance the moment it is registered (its start called
-`markRunning`), so both orders end the instance once. A start claim for the same key waits while a termination is in
-progress, so no replacement is admitted before the end settles. Ending goes through the existing
+`shared` one. The launcher records an owner start mark before loading the catalogue and claims atomically in the
+registry by owner, template reference and effective pin: a live instance is returned, a concurrent start of the same
+key joins its non-ended pending start, and otherwise a reservation is recorded before the process is spawned. The
+claim's loop rechecks admission and the owner lifetime after every wait; an owner that ended during the catalogue load
+is refused before any reservation, a claim never joins a reservation already marked ended, and an owner end after the
+reservation marks it ended so the registry ends the instance the moment it is registered (its start called
+`markRunning`). The owner bookkeeping lives only while an owner has a start that still needs its end count and is
+released when that start claims or is abandoned. A claim for the same key waits while a termination is in progress, so
+no replacement is admitted before the end settles, and the effective pin in the key keeps a changed template record from
+reusing an older child. Ending goes through the existing
 `TerminationProtocol` (`SIGTERM` to the process group, the grace period, `SIGKILL`); once the process exit has been
 observed the bare-PID signal of step 4 is skipped, and a protocol ending `SIGNAL_REFUSED` leaves the instance active,
 rearms its idle timer and returns false; process-exit handling and the end share one lifecycle lock so the state is
-never restored over an exit. A second end is a no-op and sends no further signal. A process that exits by itself after
-its stdin closes after a runtime crash ends without a signal; stopping a server that ignores EOF is owed to `pm-exec`.
+never restored over an exit. A process that exits by itself after its stdin closes after a runtime crash probes its
+group without signalling a process; when a helper member still lives, the same protocol terminates the group before the
+tracked entry goes. A spawned process is bound to its reservation before registration, so `terminateRemaining()` can
+kill and name it while registration is still pending. A second end is a no-op and sends no further signal; stopping a
+server that ignores EOF is owed to `pm-exec` in `pm-mcp-clients`.
 
 The registry is the pool's `DrainParticipant` named `upstream-servers`: `endIdle` requests the termination of every
 live instance on a background thread so the drain thread does not wait through each grace period, `awaitQuiet` waits

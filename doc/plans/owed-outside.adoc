@@ -43,7 +43,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The local upstream server pool in the assembly
 |PLAN-KIT-02 (Standing Constraints; ADR `runtime-upstream/001`, `002`)
-|The wiring of the pool into the daemon `pm-mcp-server`: the worker end call site bound to `UpstreamServerRegistry.workerEnded(workerId)`, the worktree removal call site bound to `UpstreamServerRegistry.worktreeRemoved(worktree)`, the registration of the registry as a `DrainParticipant`, the offer of the upstream server's tools through the job relay and the operator endpoints (`upstream.*`), verification with the real `pm-exec` and shipped templates that the confinement flags and the egress boundary limiting the child's network route to `egress_hosts` are enforced (the integration guard here uses the fixture launcher and a mocked connector), stopping a server that ignores `stdin` EOF after a runtime crash and cleaning its orphan process group, and the native build of `pm-mcpd` confirming the reachability metadata; the pool's launcher, instance, registry, owner, idle timer and refusals are in `pm-runtime` package `runtime.upstream`.
+|The wiring of the pool into the daemon `pm-mcp-server`: the worker end call site bound to `UpstreamServerRegistry.workerEnded(workerId)`, the worktree removal call site bound to `UpstreamServerRegistry.worktreeRemoved(worktree)`, the registration of the registry as a `DrainParticipant`, the offer of the upstream server's tools through the job relay and the operator endpoints (`upstream.*`), verification with the real `pm-exec` and shipped templates that the confinement flags and the `egress_hosts` network boundary are enforced once the `pm-exec` enforcement owed to `pm-mcp-clients` lands (the integration guard here uses the fixture launcher and a mocked connector), and the native build of `pm-mcpd` confirming the reachability metadata; the pool's launcher, instance, registry, owner, idle timer and refusals are in `pm-runtime` package `runtime.upstream`.
 |`plan-marshall-mcp` (`pm-mcp-server`, `pm-e2e`)
 |none
 
@@ -1333,6 +1333,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The enforcement and the launch report's `egress: enforced`
 |PLAN-CL-73 deliverable 5(c) (package `job-confinement-and-environment`)
 |The Landlock and Seatbelt network rules, the worker network namespace and the egress tunnel in `pm-exec`, and the launch report's `egress` member that states `enforced`; until it lands every record states `unenforced`, or `open` under the build-network opt-in.
+|`pm-mcp-clients` (`pm-exec`, `exec-hardening`)
+|none
+
+|The upstream pool's network enforcement and crash cleanup in `pm-exec`
+|PLAN-KIT-02 (Standing Constraints; ADR `runtime-upstream/001`)
+|The enforcement that limits a local upstream MCP server child's network route to its `egress_hosts` and the pool destination proxy in `pm-exec`, and stopping an upstream server that ignores `stdin` EOF after a runtime crash and cleaning its orphan process group in `pm-exec`.
 |`pm-mcp-clients` (`pm-exec`, `exec-hardening`)
 |none
 

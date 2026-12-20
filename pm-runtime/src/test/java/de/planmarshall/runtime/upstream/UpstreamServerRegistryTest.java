@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -158,8 +159,11 @@ class UpstreamServerRegistryTest {
     void ownerEndedWhileStartingEndsOnceStarted() throws Exception {
         var spec = fixtureSpec(State.PER_WORKER, "--stdio");
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var pin = UpstreamFixture.digest();
         recordingSignals();
-        var claim = pool.registry.claim(owner, spec.reference(), pool.registry.ownerEndCount(owner));
+        var mark = pool.registry.beginStart(owner);
+        var claim = pool.registry.claim(owner, spec.reference(), pin, mark);
+        pool.registry.endStart(mark);
         var reservation = ((UpstreamServerRegistry.Claim.Leader) claim).reservation();
         pool.registry.workerEnded(owner.id());
         var process = new ProcessBuilder("/bin/sh", UpstreamFixture.fixtureServer().toString())
@@ -176,7 +180,7 @@ class UpstreamServerRegistryTest {
         assertAll("The end during start",
                 () -> assertEquals(UpstreamServerInstance.State.ENDED, instance.state(),
                         "the instance ends once it has started"),
-                () -> assertTrue(pool.registry.findActive(owner, spec.reference()).isEmpty(),
+                () -> assertTrue(pool.registry.findActive(owner, spec.reference(), pin).isEmpty(),
                         "no active instance is registered for the owner"));
         UpstreamFixture.awaitProcessExit(instance);
     }
@@ -187,10 +191,14 @@ class UpstreamServerRegistryTest {
         var worktree = Files.createDirectories(pool.projectRoot.resolve("worktree"));
         var spec = fixtureSpec(State.SHARED, "--stdio");
         var owner = UpstreamServerOwner.worktree(worktree);
+        var pin = UpstreamFixture.digest();
         recordingSignals();
-        var endsAtStart = pool.registry.ownerEndCount(owner);
-        var first = pool.registry.claim(owner, spec.reference(), endsAtStart);
-        var second = pool.registry.claim(owner, spec.reference(), endsAtStart);
+        var firstMark = pool.registry.beginStart(owner);
+        var first = pool.registry.claim(owner, spec.reference(), pin, firstMark);
+        var secondMark = pool.registry.beginStart(owner);
+        var second = pool.registry.claim(owner, spec.reference(), pin, secondMark);
+        pool.registry.endStart(firstMark);
+        pool.registry.endStart(secondMark);
 
         assertAll("The pending start claim",
                 () -> assertInstanceOf(UpstreamServerRegistry.Claim.Leader.class, first, "the first claim reserves the start"),
@@ -211,10 +219,26 @@ class UpstreamServerRegistryTest {
         assertAll("The shared pending start",
                 () -> assertSame(instance, future.get(10, TimeUnit.SECONDS),
                         "the follower gets the leader's instance"),
-                () -> assertSame(instance, pool.registry.findActive(owner, spec.reference()).orElseThrow(),
+                () -> assertSame(instance, pool.registry.findActive(owner, spec.reference(), pin).orElseThrow(),
                         "the registered instance is active"));
         pool.registry.worktreeRemoved(worktree);
         UpstreamFixture.awaitProcessExit(instance);
+    }
+
+    @Test
+    @DisplayName("an owner end during the catalogue load refuses the claim before any reservation")
+    void ownerEndDuringLoadRefusesClaim() throws Exception {
+        var spec = fixtureSpec(State.SHARED, "--stdio");
+        var owner = UpstreamServerOwner.worktree(Files.createDirectories(pool.projectRoot.resolve("worktree")));
+        var pin = UpstreamFixture.digest();
+        var mark = pool.registry.beginStart(owner);
+        pool.registry.ownerEnded(owner);
+
+        assertThrows(IllegalStateException.class,
+                () -> pool.registry.claim(owner, spec.reference(), pin, mark),
+                "the claim of the ended owner is refused");
+        pool.registry.endStart(mark);
+        assertTrue(pool.registry.awaitQuiet(pool.clock.instant()), "no reservation or process remains");
     }
 
     @Test
@@ -222,8 +246,10 @@ class UpstreamServerRegistryTest {
     void pendingStartKeepsThePoolUnquiet() throws Exception {
         var spec = fixtureSpec(State.PER_WORKER, "--stdio");
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
-        var claim = (UpstreamServerRegistry.Claim.Leader) pool.registry.claim(owner, spec.reference(),
-                pool.registry.ownerEndCount(owner));
+        var pin = UpstreamFixture.digest();
+        var mark = pool.registry.beginStart(owner);
+        var claim = (UpstreamServerRegistry.Claim.Leader) pool.registry.claim(owner, spec.reference(), pin, mark);
+        pool.registry.endStart(mark);
         var reservation = claim.reservation();
         pool.registry.stopAdmitting();
 
@@ -243,9 +269,11 @@ class UpstreamServerRegistryTest {
         var spec = UpstreamFixture.template(UpstreamFixture.templateId(), UpstreamFixture.version(),
                 List.of("/bin/sh", "-c", "exec " + sleep + " 60"), List.of(), List.of(), State.PER_WORKER);
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var pin = UpstreamFixture.digest();
         recordingSignals();
-        var claim = (UpstreamServerRegistry.Claim.Leader) pool.registry.claim(owner, spec.reference(),
-                pool.registry.ownerEndCount(owner));
+        var mark = pool.registry.beginStart(owner);
+        var claim = (UpstreamServerRegistry.Claim.Leader) pool.registry.claim(owner, spec.reference(), pin, mark);
+        pool.registry.endStart(mark);
         var reservation = claim.reservation();
         pool.registry.workerEnded(owner.id());
         var process = new ProcessBuilder("/bin/sh", "-c", "exec " + sleep + " 60")
@@ -287,17 +315,29 @@ class UpstreamServerRegistryTest {
         replay(signals);
         pool.termination = new TerminationProtocol(signals, pool.clock, pool.clock::advance);
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var pin = UpstreamFixture.pin(catalogue);
         var instance = pool.start(catalogue, spec, owner);
         UpstreamFixture.request(instance, "fixture/ping");
         var ended = new AtomicInteger(-1);
         var ownerEnd = Thread.ofVirtual().start(() -> ended.set(pool.registry.ownerEnded(owner)));
         assertTrue(entered.await(10, TimeUnit.SECONDS), "the termination reached the signal primitive");
         var claim = new AtomicReference<UpstreamServerRegistry.Claim>();
-        var claimThread = Thread.ofVirtual().start(() -> claim.set(
-                pool.registry.claim(owner, spec.reference(), pool.registry.ownerEndCount(owner))));
+        var claimThread = Thread.ofVirtual().start(() -> {
+            var mark = pool.registry.beginStart(owner);
+            try {
+                claim.set(pool.registry.claim(owner, spec.reference(), pin, mark));
+            } finally {
+                pool.registry.endStart(mark);
+            }
+        });
         try {
-            claimThread.join(200);
-            assertTrue(claimThread.isAlive(), "the claim waits while the termination is in progress");
+            var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (claimThread.getState() != Thread.State.WAITING
+                    && claimThread.getState() != Thread.State.TIMED_WAITING && System.nanoTime() < deadline) {
+                Thread.onSpinWait();
+            }
+            assertEquals(Thread.State.TIMED_WAITING, claimThread.getState(),
+                    "the claim waits at the registry wait checkpoint");
         } finally {
             release.countDown();
         }
@@ -335,6 +375,7 @@ class UpstreamServerRegistryTest {
         replay(signals);
         pool.termination = new TerminationProtocol(signals, pool.clock, pool.clock::advance);
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var pin = UpstreamFixture.pin(catalogue);
         var instance = pool.start(catalogue, spec, owner);
 
         var ended = pool.registry.ownerEnded(owner);
@@ -342,7 +383,7 @@ class UpstreamServerRegistryTest {
         assertAll("The refused termination signal",
                 () -> assertEquals(0, ended, "the refused owner end ended no instance"),
                 () -> assertEquals(UpstreamServerInstance.State.RUNNING, instance.state(), "the instance still runs"),
-                () -> assertTrue(pool.registry.findActive(owner, spec.reference()).isPresent(),
+                () -> assertTrue(pool.registry.findActive(owner, spec.reference(), pin).isPresent(),
                         "the instance remains active"));
         pool.clock.advance(UpstreamIdleTimer.IDLE_TIMEOUT);
         UpstreamFixture.awaitProcessExit(instance);

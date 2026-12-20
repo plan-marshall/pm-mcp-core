@@ -215,8 +215,9 @@ the native-image build of `pm-mcpd`, all in `plan-marshall-mcp` and recorded in 
 integration guard uses the fixture launcher `pm-exec` whose script records the argument vector and does not apply the
 confinement flags or the network boundary; the real-launcher guard — proving that `pm-exec` applies the pooled child's
 filesystem/exec confinement and that its network route is limited to `egress_hosts`, not only traffic sent through the
-proxy — together with stopping a server that ignores `stdin` EOF after a runtime crash and cleaning its orphan process
-group, remains outstanding in `plan-marshall-mcp` and is recorded in `doc/plans/owed-outside.adoc`.
+proxy — remains outstanding in `plan-marshall-mcp` after the `pm-exec` network-namespace and egress-tunnel enforcement
+lands in `pm-mcp-clients`; stopping a server that ignores `stdin` EOF after a runtime crash and cleaning its orphan
+process group are owed to `pm-exec` in `pm-mcp-clients`. Both are recorded in `doc/plans/owed-outside.adoc`.
 Source:: design review.
 
 == Linux Filesystem Confinement (Landlock)

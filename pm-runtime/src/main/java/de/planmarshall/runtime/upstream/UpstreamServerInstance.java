@@ -325,6 +325,9 @@ public final class UpstreamServerInstance {
             }
         }
         if (clean) {
+            if (termination.groupAlive(process.pid())) {
+                termination.terminate(process.pid(), false);
+            }
             if (idleTimer != null) {
                 idleTimer.cancel();
             }

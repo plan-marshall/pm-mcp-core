@@ -163,27 +163,34 @@ public final class UpstreamServerLauncher {
         Objects.requireNonNull(recordedPin, "recordedPin");
         Objects.requireNonNull(project, "project");
         Objects.requireNonNull(owner, "owner");
-        var ownerEndsAtStart = registry.ownerEndCount(owner);
-        var catalogue = Objects.requireNonNull(catalogueSource.load(project), "catalogue");
-        var verdict = TemplateVerdict.evaluate(reference, recordedPin, catalogue);
-        switch (verdict.verdict()) {
-            case CURRENT -> {
-                // the effective record is the one the reference and recorded pin name
+        var start = registry.beginStart(owner);
+        UpstreamServerRegistry.Claim claim;
+        ServerTemplate template;
+        try {
+            var catalogue = Objects.requireNonNull(catalogueSource.load(project), "catalogue");
+            var verdict = TemplateVerdict.evaluate(reference, recordedPin, catalogue);
+            switch (verdict.verdict()) {
+                case CURRENT -> {
+                    // the effective record is the one the reference and recorded pin name
+                }
+                case UPDATE_AVAILABLE -> throw UpstreamRefusal.updateAvailable(reference, verdict.version(),
+                        verdict.pin());
+                case TEMPLATE_UNKNOWN -> throw UpstreamRefusal.templateUnknown(reference);
+                case CATALOGUE_UNREADABLE -> throw UpstreamRefusal.catalogueUnreadable(reference);
             }
-            case UPDATE_AVAILABLE -> throw UpstreamRefusal.updateAvailable(reference, verdict.version(), verdict.pin());
-            case TEMPLATE_UNKNOWN -> throw UpstreamRefusal.templateUnknown(reference);
-            case CATALOGUE_UNREADABLE -> throw UpstreamRefusal.catalogueUnreadable(reference);
+            template = ServerTemplateCatalogue.find(catalogue, reference.templateId())
+                    .orElseThrow(() -> new IllegalStateException(
+                            "The current template record cannot be projected: " + reference.text()));
+            var expectedOwner = template.state() == ServerTemplate.State.PER_WORKER ? UpstreamServerOwner.Type.WORKER
+                    : UpstreamServerOwner.Type.WORKTREE;
+            if (owner.type() != expectedOwner) {
+                throw new IllegalArgumentException("An upstream template in state '%s' needs owner '%s', not '%s'"
+                        .formatted(template.state().wireName(), expectedOwner.wireName(), owner.type().wireName()));
+            }
+            claim = registry.claim(owner, reference, recordedPin, start);
+        } finally {
+            registry.endStart(start);
         }
-        var template = ServerTemplateCatalogue.find(catalogue, reference.templateId())
-                .orElseThrow(() -> new IllegalStateException(
-                        "The current template record cannot be projected: " + reference.text()));
-        var expectedOwner = template.state() == ServerTemplate.State.PER_WORKER ? UpstreamServerOwner.Type.WORKER
-                : UpstreamServerOwner.Type.WORKTREE;
-        if (owner.type() != expectedOwner) {
-            throw new IllegalArgumentException("An upstream template in state '%s' needs owner '%s', not '%s'"
-                    .formatted(template.state().wireName(), expectedOwner.wireName(), owner.type().wireName()));
-        }
-        var claim = registry.claim(owner, reference, ownerEndsAtStart);
         if (claim instanceof UpstreamServerRegistry.Claim.Active(UpstreamServerInstance instance)) {
             instance.touch();
             return instance;
@@ -206,6 +213,7 @@ public final class UpstreamServerLauncher {
                     template.argv(), environment.forUpstreamServer(project, template.env(), proxy.proxyUrl()),
                     confinement.forUpstreamServer(project)));
             spawned = launched.process();
+            registry.bind(reservation, instanceId, spawned);
             var idleTimeout = template.state() == ServerTemplate.State.SHARED ? UpstreamIdleTimer.IDLE_TIMEOUT : null;
             var instance = new UpstreamServerInstance(instanceId, reference, owner,
                     new UpstreamServerInstance.ProcessBinding(spawned, termination, proxy),

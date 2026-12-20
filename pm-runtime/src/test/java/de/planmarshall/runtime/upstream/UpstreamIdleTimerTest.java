@@ -228,6 +228,8 @@ class UpstreamIdleTimerTest {
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
         ProcessGroupSignals signals = createMock(ProcessGroupSignals.class);
+        expect(signals.signalGroup(anyLong(), anyObject(Signal.class)))
+                .andReturn(new ProcessGroupSignals.NoSuchProcess()).once();
         replay(signals);
         pool.termination = new TerminationProtocol(signals, pool.clock, pool.clock::advance);
 

@@ -27,8 +27,8 @@ lower-case hexadecimal digits, which is not a `job_id` (its grammar is `[bcglpsv
 written and no job id is allocated. `UpstreamServerLauncher` starts the process through
 `PmExecLauncher.launchPiped`, which is the same `pm-exec` launcher with piped `stdin` and `stdout`, discarded `stderr`
 and no job log; it compares the kit item's recorded pin with the effective record's pin as well as the referenced
-version, and shares one pending launch for concurrent starts of one owner and template reference. The launcher writes
-no job record, takes no build or model slot.
+version, keys reuse and pending starts by the effective pin, and shares one pending launch for concurrent starts of
+one owner, template reference and pin. The launcher writes no job record, takes no build or model slot.
 
 A `shared` instance owns the fixed compiled `UpstreamIdleTimer.IDLE_TIMEOUT_SECONDS` = `900` seconds, scheduled on the
 injected `InstantSource` and `WorkerTimers` (`WorkerTimers.system` is the production scheduler once the assembly wires

@@ -103,6 +103,16 @@ public final class TerminationProtocol {
     }
 
     /**
+     * Probes whether the process group still exists, without signalling a process.
+     *
+     * @param pid the process-group id
+     * @return whether any member of the group still exists
+     */
+    public boolean groupAlive(long pid) {
+        return !(signals.signalGroup(pid, Signal.PROBE) instanceof NoSuchProcess);
+    }
+
+    /**
      * How the protocol waits.
      *
      * @since 0.1
