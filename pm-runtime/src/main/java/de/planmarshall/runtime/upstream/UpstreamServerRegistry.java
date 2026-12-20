@@ -58,6 +58,12 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     /** The name of the owner parameter in a null check. */
     private static final String ARG_OWNER = "owner";
 
+    /** The name of the reservation parameter in a null check. */
+    private static final String ARG_RESERVATION = "reservation";
+
+    /** The name of the instance id parameter in a null check. */
+    private static final String ARG_INSTANCE_ID = "instanceId";
+
     private static final long WAIT_SLICE_MILLIS = 50;
 
     private static final long FORCE_WAIT_SECONDS = 5;
@@ -219,17 +225,18 @@ public final class UpstreamServerRegistry implements DrainParticipant {
             if (active != null) {
                 return new Claim.Active(active);
             }
-            if (activeEnding(key)) {
-                awaitRegistryChange();
+            var pending = pendingByKey.get(key);
+            if (activeEnding(key) || pending != null && pending.ended) {
+                try {
+                    wait(WAIT_SLICE_MILLIS);
+                } catch (InterruptedException _) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Interrupted while awaiting an upstream server change");
+                }
                 continue;
             }
-            var pending = pendingByKey.get(key);
             if (pending == null) {
                 return new Claim.Leader(reserve(owner, key));
-            }
-            if (pending.ended) {
-                awaitRegistryChange();
-                continue;
             }
             return new Claim.Follower(pending.started());
         }
@@ -262,15 +269,6 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         return instance != null && instance.state() != UpstreamServerInstance.State.ENDED && instance.ending();
     }
 
-    private void awaitRegistryChange() {
-        try {
-            wait(WAIT_SLICE_MILLIS);
-        } catch (InterruptedException _) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted while awaiting an upstream server change");
-        }
-    }
-
     private Reservation reserve(UpstreamServerOwner owner, Key key) {
         var reservation = new Reservation(owner, key);
         reservations.add(reservation);
@@ -280,8 +278,8 @@ public final class UpstreamServerRegistry implements DrainParticipant {
 
     /** Binds the spawned process to its reservation, so a stop while registration is pending can still kill and name it. */
     synchronized void bind(Reservation reservation, String instanceId, Process process) {
-        Objects.requireNonNull(reservation, "reservation");
-        Objects.requireNonNull(instanceId, "instanceId");
+        Objects.requireNonNull(reservation, ARG_RESERVATION);
+        Objects.requireNonNull(instanceId, ARG_INSTANCE_ID);
         Objects.requireNonNull(process, "process");
         reservation.instanceId = instanceId;
         reservation.process = process;
@@ -289,7 +287,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
 
     /** Releases a reservation whose start failed before any instance was created, failing a joined follower too. */
     synchronized void cancel(Reservation reservation, @Nullable Throwable failure) {
-        Objects.requireNonNull(reservation, "reservation");
+        Objects.requireNonNull(reservation, ARG_RESERVATION);
         reservations.remove(reservation);
         pendingByKey.remove(reservation.key(), reservation);
         notifyAll();
@@ -307,7 +305,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
      */
     void register(UpstreamServerInstance instance, Reservation reservation) {
         Objects.requireNonNull(instance, "instance");
-        Objects.requireNonNull(reservation, "reservation");
+        Objects.requireNonNull(reservation, ARG_RESERVATION);
         boolean endedDuringStart;
         synchronized (this) {
             reservations.remove(reservation);
@@ -331,7 +329,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
 
     /** Removes an ended instance from the active map; its process may still be exiting and stays tracked until then. */
     synchronized void activeEnded(String instanceId) {
-        Objects.requireNonNull(instanceId, "instanceId");
+        Objects.requireNonNull(instanceId, ARG_INSTANCE_ID);
         var key = keyById.remove(instanceId);
         if (key != null && instanceId.equals(activeByKey.get(key))) {
             activeByKey.remove(key);
@@ -341,7 +339,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
 
     /** Removes an exited process from the tracked map and wakes a waiting drain. */
     synchronized void processExited(String instanceId) {
-        Objects.requireNonNull(instanceId, "instanceId");
+        Objects.requireNonNull(instanceId, ARG_INSTANCE_ID);
         tracked.remove(instanceId);
         var key = keyById.remove(instanceId);
         if (key != null && instanceId.equals(activeByKey.get(key))) {

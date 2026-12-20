@@ -229,13 +229,14 @@ class UpstreamServerRegistryTest {
     @DisplayName("an owner end during the catalogue load refuses the claim before any reservation")
     void ownerEndDuringLoadRefusesClaim() throws Exception {
         var spec = fixtureSpec(State.SHARED, "--stdio");
+        var reference = spec.reference();
         var owner = UpstreamServerOwner.worktree(Files.createDirectories(pool.projectRoot.resolve("worktree")));
         var pin = UpstreamFixture.digest();
         var mark = pool.registry.beginStart(owner);
         pool.registry.ownerEnded(owner);
 
         assertThrows(IllegalStateException.class,
-                () -> pool.registry.claim(owner, spec.reference(), pin, mark),
+                () -> pool.registry.claim(owner, reference, pin, mark),
                 "the claim of the ended owner is refused");
         pool.registry.endStart(mark);
         assertTrue(pool.registry.awaitQuiet(pool.clock.instant()), "no reservation or process remains");
