@@ -202,7 +202,7 @@ public final class EndedWork {
         for (var id : ids) {
             switch (location.locate(id)) {
                 case PlanLocation.Deleted _ -> ended.add(new PlanEnd(id, "deleted", Instant.EPOCH, true));
-                case PlanLocation.Archived archived -> readArchived(archived.directory(), id).ifPresent(ended::add);
+                case PlanLocation.Archived(Path directory) -> readArchived(directory, id).ifPresent(ended::add);
                 default -> {
                     // a live or absent plan is no entry of the archive list
                 }

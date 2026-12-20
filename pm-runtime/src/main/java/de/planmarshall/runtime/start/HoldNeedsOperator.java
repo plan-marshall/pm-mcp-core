@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.NeedsOperatorSource;
 import de.planmarshall.core.store.AuditRecord;
@@ -73,7 +74,7 @@ public final class HoldNeedsOperator implements NeedsOperatorSource {
         return List.copyOf(entries);
     }
 
-    private static Kind kindOf(HoldKind holdKind) {
+    private static @Nullable Kind kindOf(HoldKind holdKind) {
         return switch (holdKind) {
             case INTEGRITY_HOLD -> Kind.INTEGRITY_HOLD;
             case STALLED -> Kind.STALLED;

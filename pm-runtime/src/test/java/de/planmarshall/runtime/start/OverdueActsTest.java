@@ -23,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -50,9 +49,6 @@ import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.spi.ScopeStepNow;
 import de.planmarshall.core.store.AuditRecord;
-import de.planmarshall.core.store.JournalScopeType;
-import de.planmarshall.core.store.RetryCounters;
-import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.runtime.start.HoldActs.ActRequest;
 import de.planmarshall.runtime.start.HoldActs.CurrentHold;
 import de.planmarshall.runtime.start.HoldActs.GitBaseline;

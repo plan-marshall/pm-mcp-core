@@ -177,7 +177,7 @@ public final class ScopeEventStream {
         try {
             var seq = Long.parseLong(id.substring(separator + 1));
             return seq < 1 ? Optional.empty() : Optional.of(new Parsed(id.substring(0, separator), seq));
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return Optional.empty();
         }
     }

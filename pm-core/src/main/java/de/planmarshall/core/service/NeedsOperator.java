@@ -37,6 +37,9 @@ public final class NeedsOperator {
     /** The event name of a {@code needs_operator} summary that changed. */
     public static final String CHANGED_EVENT = "needs_operator.changed";
 
+    private static final String SCOPE = "scope";
+    private static final String SOURCES = "sources";
+
     /**
      * The scope of a summary: a plan or an epic in its own right, or the aggregate of a project or the machine.
      *
@@ -111,7 +114,7 @@ public final class NeedsOperator {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Changed {
-            Objects.requireNonNull(scope, "scope");
+            Objects.requireNonNull(scope, SCOPE);
             Objects.requireNonNull(scopeId, "scopeId");
             Objects.requireNonNull(summary, "summary");
         }
@@ -123,30 +126,17 @@ public final class NeedsOperator {
      * @throws NullPointerException if the collection or a source is {@code null}
      */
     public static Summary summarize(Collection<? extends NeedsOperatorSource> sources) {
-        Objects.requireNonNull(sources, "sources");
+        Objects.requireNonNull(sources, SOURCES);
         var merged = new EnumMap<NeedsOperatorSource.Kind, NeedsOperatorSource.Entry>(
                 NeedsOperatorSource.Kind.class);
         var available = true;
         for (var source : sources) {
             Objects.requireNonNull(source, "sources[]");
-            List<NeedsOperatorSource.Entry> contributions;
-            try {
-                contributions = source.contributions();
-            }
-            /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
-            catch (RuntimeException e) {
-                available = false;
-                continue;
-            }
+            var contributions = contributionsOf(source);
             if (contributions == null) {
                 available = false;
-                continue;
-            }
-            for (var entry : contributions) {
-                Objects.requireNonNull(entry, "contribution");
-                merged.merge(entry.kind(), entry,
-                        (first, next) -> new NeedsOperatorSource.Entry(first.kind(),
-                                first.count() + next.count(), first.address()));
+            } else {
+                mergeInto(merged, contributions);
             }
         }
         var entries = new ArrayList<NeedsOperatorSource.Entry>();
@@ -159,6 +149,25 @@ public final class NeedsOperator {
         return new Summary(entries, available);
     }
 
+    private static @Nullable List<NeedsOperatorSource.Entry> contributionsOf(NeedsOperatorSource source) {
+        try {
+            return source.contributions();
+        // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException _) {
+            return null;
+        }
+    }
+
+    private static void mergeInto(EnumMap<NeedsOperatorSource.Kind, NeedsOperatorSource.Entry> merged,
+            List<NeedsOperatorSource.Entry> contributions) {
+        for (var entry : contributions) {
+            Objects.requireNonNull(entry, "contribution");
+            merged.merge(entry.kind(), entry,
+                    (first, next) -> new NeedsOperatorSource.Entry(first.kind(),
+                            first.count() + next.count(), first.address()));
+        }
+    }
+
     /**
      * @param scope   the type of the scope
      * @param sources the sources of the scope
@@ -166,7 +175,7 @@ public final class NeedsOperator {
      * @throws NullPointerException if a component is {@code null}
      */
     public static Summary summarize(ScopeType scope, Collection<? extends NeedsOperatorSource> sources) {
-        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(scope, SCOPE);
         return summarize(sources);
     }
 
@@ -183,7 +192,7 @@ public final class NeedsOperator {
      */
     public static boolean announceChange(ScopeType scope, String scopeId, @Nullable Summary previous, Summary current,
             Consumer<Changed> sink) {
-        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(scope, SCOPE);
         Objects.requireNonNull(scopeId, "scopeId");
         Objects.requireNonNull(current, "current");
         Objects.requireNonNull(sink, "sink");

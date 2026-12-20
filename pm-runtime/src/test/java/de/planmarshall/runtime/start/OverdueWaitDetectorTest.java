@@ -39,7 +39,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
@@ -130,8 +129,9 @@ class OverdueWaitDetectorTest {
         void missingFactorKeyFailsLoad() {
             var loader = new AlternateLimitsLoader(getClass().getClassLoader(), StalledScopeDetector.LIMITS,
                     "/de/planmarshall/runtime/start/missing-factor-limits.properties");
+            var detectorClass = OverdueWaitDetector.class.getName();
             assertThrows(ExceptionInInitializerError.class,
-                    () -> Class.forName(OverdueWaitDetector.class.getName(), true, loader),
+                    () -> Class.forName(detectorClass, true, loader),
                     "the detector's load fails on a missing factor key");
         }
 
@@ -140,8 +140,9 @@ class OverdueWaitDetectorTest {
         void nonNumericFactorValueFailsLoad() {
             var loader = new AlternateLimitsLoader(getClass().getClassLoader(), StalledScopeDetector.LIMITS,
                     "/de/planmarshall/runtime/start/non-numeric-factor-limits.properties");
+            var detectorClass = OverdueWaitDetector.class.getName();
             assertThrows(ExceptionInInitializerError.class,
-                    () -> Class.forName(OverdueWaitDetector.class.getName(), true, loader),
+                    () -> Class.forName(detectorClass, true, loader),
                     "the detector's load fails on a non-numeric factor value");
         }
 

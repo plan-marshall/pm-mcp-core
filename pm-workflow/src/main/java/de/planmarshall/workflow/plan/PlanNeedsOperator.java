@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.NeedsOperatorSource;
 import de.planmarshall.core.store.JournalScope;
@@ -108,7 +107,7 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
     }
 
     private static String planIdOf(JournalScope scope) {
-        return scope.scopeId();
+        return Objects.requireNonNull(scope.scopeId(), "scopeId");
     }
 
     @Override
@@ -146,24 +145,22 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
             List<String> operatorWaits, List<String> setups) {
         var current = new LinkedHashMap<String, QuestionRecord>();
         var asked = new LinkedHashMap<String, QuestionRecord.QuestionClass>();
-        for (var record : records) {
-            Objects.requireNonNull(record, "question record");
-            if (record.event() == de.planmarshall.core.store.QuestionEvent.ASKED && record.questionClass() != null) {
-                asked.putIfAbsent(record.questionId(), record.questionClass());
+        for (var line : records) {
+            Objects.requireNonNull(line, "question record");
+            if (line.event() == de.planmarshall.core.store.QuestionEvent.ASKED && line.questionClass() != null) {
+                asked.putIfAbsent(line.questionId(), line.questionClass());
             }
-            current.put(record.questionId(), record);
+            current.put(line.questionId(), line);
         }
         for (var entry : current.entrySet()) {
             if (entry.getValue().closes()) {
                 continue;
             }
             var questionClass = asked.get(entry.getKey());
-            if (questionClass == QuestionRecord.QuestionClass.SETUP) {
-                setups.add(path + "/setup/" + entry.getKey());
-            } else if (questionClass == QuestionRecord.QuestionClass.ASK) {
-                operatorWaits.add(path + "/operator-waits/" + entry.getKey());
-            } else {
-                decisions.add(path + "/decisions/" + entry.getKey());
+            switch (questionClass) {
+                case SETUP -> setups.add(path + "/setup/" + entry.getKey());
+                case ASK -> operatorWaits.add(path + "/operator-waits/" + entry.getKey());
+                case null, default -> decisions.add(path + "/decisions/" + entry.getKey());
             }
         }
     }

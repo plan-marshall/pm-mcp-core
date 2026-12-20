@@ -499,8 +499,8 @@ class CleanupCheckTest {
 
         var allJobs = jobs();
         var third = allJobs.getLast();
-        var firstRefs = firstJob.items().stream().map(item -> item.ref()).toList();
-        var thirdRefs = third.items().stream().map(item -> item.ref()).toList();
+        var firstRefs = firstJob.items().stream().map(CleanupEvent.Item::ref).toList();
+        var thirdRefs = third.items().stream().map(CleanupEvent.Item::ref).toList();
         assertAll("the reopened postponed job is retired",
                 () -> assertEquals(3, allJobs.size(), "three checks form three jobs in total"),
                 () -> assertEquals(1, third.items().size(), "the third job holds only the new due item"),

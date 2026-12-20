@@ -35,6 +35,8 @@ import de.planmarshall.core.store.WorkflowStatus;
  */
 public final class RunningWork {
 
+    private static final String NEEDS_OPERATOR = "needsOperator";
+
     /**
      * What is read for one plan.
      *
@@ -60,7 +62,7 @@ public final class RunningWork {
             Objects.requireNonNull(title, "title");
             Objects.requireNonNull(phase, "phase");
             Objects.requireNonNull(state, "state");
-            Objects.requireNonNull(needsOperator, "needsOperator");
+            Objects.requireNonNull(needsOperator, NEEDS_OPERATOR);
             Objects.requireNonNull(tokens, "tokens");
             Objects.requireNonNull(createdAt, "createdAt");
             Objects.requireNonNull(phaseEnteredAt, "phaseEnteredAt");
@@ -92,7 +94,7 @@ public final class RunningWork {
             Objects.requireNonNull(epicId, "epicId");
             Objects.requireNonNull(title, "title");
             Objects.requireNonNull(createdAt, "createdAt");
-            Objects.requireNonNull(needsOperator, "needsOperator");
+            Objects.requireNonNull(needsOperator, NEEDS_OPERATOR);
         }
     }
 
@@ -118,7 +120,7 @@ public final class RunningWork {
             plans = List.copyOf(Objects.requireNonNull(plans, "plans"));
             epics = List.copyOf(Objects.requireNonNull(epics, "epics"));
             landings = List.copyOf(Objects.requireNonNull(landings, "landings"));
-            Objects.requireNonNull(needsOperator, "needsOperator");
+            Objects.requireNonNull(needsOperator, NEEDS_OPERATOR);
         }
     }
 

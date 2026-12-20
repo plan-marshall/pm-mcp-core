@@ -377,7 +377,7 @@ class PlanTimelineTest {
                 () -> assertAllEntriesWalkedOnce(withClosedAttempt),
                 () -> assertTrue(held.stream().allMatch(entry -> withLateWait.entries().contains(entry)),
                         "held entries keep their cursor after a late row"),
-                () -> assertTrue(withEndedJob.entries().size() == base.entries().size(),
+                () -> assertEquals(base.entries().size(), withEndedJob.entries().size(),
                         "a job that ended stays one timeline entry"));
     }
 
