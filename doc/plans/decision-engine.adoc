@@ -12,12 +12,10 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 The specification sections named are the single statement of what each task builds.
 
-. *The delivery to the operator* across scopes (a plan, a project's setup, a start's entry), and the channels: link:../specification/model-work/06-envelopes-questions-deadlines.adoc#question-delivery[Model Work § Delivery to the Operator]; link:../specification/workflow-dsl/02-units-jobs-decisions.adoc#operator-wait[Workflow DSL § Waiting for the Operator].
 . *Answers and amendments*: link:../specification/model-work/06-envelopes-questions-deadlines.adoc#answers-and-amendments[Model Work § Answers & Amendments].
-. *The question record and the answer endpoint* with its refusals: link:../specification/store-schemas/14-plan-instance-waivers-questions.adoc#question-record[Store Schemas § Question Record], link:../specification/store-schemas/14-plan-instance-waivers-questions.adoc#cli-answers[§ Answers from the Terminal Client].
 . *Room for Chat before answering* in `decision.answer` and the decision-log record: § Delivery to the Operator, _Chat before answering_.
 
-Left out: the chat, its routing and its rules (link:chat.adoc[`chat`]); the entry's decision logs and their move (link:start-source-intake.adoc[`start-source-intake`]); the quorum (link:decision-quorum-and-calibration.adoc[`decision-quorum-and-calibration`]); the client side (`pm-mcp-clients` / `decision-contract`).
+Left out: the chat, its routing and its rules (link:chat.adoc[`chat`]); the quorum (link:decision-quorum-and-calibration.adoc[`decision-quorum-and-calibration`]); the client side (`pm-mcp-clients` / `decision-contract`).
 
 == Trace
 

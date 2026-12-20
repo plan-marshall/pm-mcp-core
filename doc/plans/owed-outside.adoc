@@ -1195,6 +1195,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
+|The assembly wiring of the decision unit's classes
+|PLAN-CL-34 deliverables 2 to 4 (the PLAN-CL-33 landing, layer 2: the library half has no production caller)
+|The assembly wires `OwnWordsInterpretation`, `ReadBack`, `DecisionConfirmation`, `NoneFitsAndLater`, `WaiverRequestAnswer` and `DecisionScopes` from the states the state catalogue names; they are pure engine logic with no production caller in this repository.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`decision-engine`
+
 |The owed report's caller-side durable record and start hook
 |PLAN-CL-31 (deliverable 6; restored claim window)
 |The caller-side durable release record for a stop between the committed transition (or the stall that clears) and the sink call, and the runtime start entry point that calls `ReportJournal.recoverOwed` and `ReportJournal.recoverRewrite`; the report journal covers only a stop between the intent write and the journal append, and the next report-journal act recovers a rewrite before the start hook exists.

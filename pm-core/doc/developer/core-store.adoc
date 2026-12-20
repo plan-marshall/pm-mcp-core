@@ -1600,7 +1600,8 @@ stored beside the log: the read model derives it from the lines on every read
 
 [horizontal]
 `DecisionStructure`:: The decision as the operator meets it: the address, the current revision, the first question's
-`Decision` (title, header, description, evidence, reversibility), what it blocks and the parts with their support.
+`Decision` (title, header, description, evidence, reversibility, and `revisits` naming the standing decision the
+decision reopens, `@Nullable`), what it blocks and the parts with their support.
 `read(address, lines, blocks, votes)` returns the structure, or nothing when the log holds no `asked` line of the first
 question.
 `DecisionBlocks`:: What a decision blocks (`plan`, `epic`, `setup`, `entry`, `task`, `nothing`), derived on every read by
@@ -1617,7 +1618,8 @@ carries its branch key, label, trade-off description and consequences. `read(que
 envelope)` answers a `PartRead` — the part, or why the text is none — never an exception. The reader enforces the
 envelope schema's bounds while reading: a part of the answer type `one` or `several` carries its recommendation and two
 to five options, a part of the answer type `value` carries no options and a `null` recommendation, and a recommendation
-names an offered option.
+names an offered option. The option bound is checked while the options array is read: a sixth option is refused before
+the rest of the array is parsed.
 `ChatReference`:: Of an `answered` line whose answer followed a chat: the chat id and the turn whose proposal the
 answer took — the turn id is absent where the operator answered in words of their own. The transcript itself is the
 chat store's under `chat/` of the decision's scope — display data outside the transaction journal (Store Schemas
@@ -4606,7 +4608,10 @@ own log holds plus one. `append(transaction, record)` adds the line as an append
 line requires its identifier to have been allocated by the same transaction, and the append refuses with a `Refusal`
 naming the reason when the log holds a refused line (fail closed), when a `corrected` line or a `follows` names a
 decision the log does not hold, or when a decided line carries no allocation of the transaction; nothing is added to
-the transaction then. A read reports a torn tail and refused lines with their line numbers while the lines around them
+the transaction then. `append(transaction, List<DecisionRecord>)` appends several lines as one block of the same
+transaction, in their order, with the same checks for every line (an empty batch is an `IllegalArgumentException`, a
+`null` element a `NullPointerException`), so a decided line and the correction of an earlier decision it takes share
+one append target. A read reports a torn tail and refused lines with their line numbers while the lines around them
 stay readable; that read is the engine read behind the resource `pm://plan/{plan_id}/decision-log`, whose binding is
 `plan-marshall-mcp`'s.
 `DecisionFacts`:: The facts of a judgment decision: `write(transaction, toonValue)` encodes the canonical TOON text
