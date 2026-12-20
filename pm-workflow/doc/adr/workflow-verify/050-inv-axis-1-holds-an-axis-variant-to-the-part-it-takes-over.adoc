@@ -23,7 +23,8 @@ call, replace a task state or remove an operator wait and pass every existing ch
 variant name must be a member of the closed list of its axis (`AxisVariants`); its declarations are checked by
 `DeclarationBounds`. Against the default variant of the same axis it requires:
 
-* a landing variant to keep `git.commit_and_push` where its default calls it and not to add a call its default lacks,
+* a landing variant to keep `git.commit_and_push` where its default calls it and not to add a call of
+  `git.commit_and_push` its default lacks,
   to keep every state in the `finalize.` namespace, to complete no finalize step of order below 11 (before the checks
   and reviews of the finalize phase), and never to run a commit or push primitive itself, whether directly or through a
   link action;

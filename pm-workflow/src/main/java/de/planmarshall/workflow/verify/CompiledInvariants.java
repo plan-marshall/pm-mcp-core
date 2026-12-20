@@ -1148,14 +1148,13 @@ public final class CompiledInvariants {
                     continue;
                 }
                 dominators.add(candidate.id());
-                if (!requirePresent(id, candidate.id())) {
-                    continue;
-                }
                 var referenceOwner = referenceExpansion.ownerOfKey(candidateKey).orElse(null);
                 var unitOwner = reference.id().equals(referenceOwner) ? unit.id() : referenceOwner;
-                var unitCandidateKey = unitOwner == null ? null
+                var unitCandidateKey = unitOwner == null
+                        ? expansion.stateByLocal(candidate.id()).flatMap(expansion::keyOf).orElse(null)
                         : expansion.keyIn(unitOwner, candidate.id()).orElse(null);
                 if (unitCandidateKey == null) {
+                    reportUnit(id, "the state '%s' of the default unit is missing".formatted(candidate.id()));
                     continue;
                 }
                 var reached = avoidingKeys(graph, startingKeys(), Set.of(unitCandidateKey));
@@ -1211,8 +1210,9 @@ public final class CompiledInvariants {
                     if (!leadsIn.contains(nextKey)) {
                         continue;
                     }
-                    var referenceSourceKey = owner == null ? null
-                            : referenceExpansion.keyIn(owner, source.id()).orElse(null);
+                    var referenceOwner = owner == null ? null : unit.id().equals(owner) ? reference.id() : owner;
+                    var referenceSourceKey = referenceOwner == null ? null
+                            : referenceExpansion.keyIn(referenceOwner, source.id()).orElse(null);
                     var known = referenceSourceKey != null && referenceAround.contains(referenceSourceKey)
                             && referenceHasTransitionAt(referenceSourceKey, transition.outcomeName(), next);
                     if (!known) {

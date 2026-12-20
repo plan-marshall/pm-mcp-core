@@ -425,9 +425,9 @@ _Specification: link:../../../doc/specification/workflow-dsl/04-ast-node-model.a
   of the default remains an operator wait or surface; and no state or link action of any variant runs a commit or push
   primitive itself (`git.stage-and-commit`, `git.execute-push`, `git.push-with-lease`, which only `git.commit_and_push`
   may run);
-* a landing variant carries `git.commit_and_push` wherever its default does, adds no call where its default has none,
-  keeps its states in the `finalize.` namespace, and completes no finalize step below order 11 (the checks and reviews
-  of the finalize phase precede the landing);
+* a landing variant carries `git.commit_and_push` wherever its default does, adds no call of `git.commit_and_push`
+  where its default has none, keeps its states in the `finalize.` namespace, and completes no finalize step below order
+  11 (the checks and reviews of the finalize phase precede the landing);
 * a method or asking variant adds no job, call, surface or step completion; it only orders the tasks or adds operator
   waits; an interactive link state is a surface and is refused for both method and asking variants.
 
