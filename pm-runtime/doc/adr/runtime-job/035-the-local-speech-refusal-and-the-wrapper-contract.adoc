@@ -1,0 +1,48 @@
+= ADR 035: The local speech refusal and the wrapper contract
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-20.
+
+== Context
+
+Model Work § Speech Transcription (`transcribe`) and the operator's decision of 2026-12-19 (answer "2"): the local
+speech method does not run before the launcher can refuse an outbound connection. Landlock does not restrict address
+families, so the engine alone cannot refuse one. The recording is binary WAV, the program's stdout is the text and its
+stderr is never the transcript; the job log lies owner-readable until the runtime scrubs it, and a crash can leave a
+log behind.
+
+== Decision
+
+`local` is refused with the named reason code `local_transcription_unavailable` until `pm-exec` provides the network
+refusal (owed in `doc/plans/owed-outside.adoc`). `SpeechStart` carries the recording as bytes; `SubprocessJobRunner`
+stages the recording byte for byte in a private file of the job-private `cwd/`, writes a small wrapper that invokes the
+verified program with the fixed `-f` argument and redirects the program's stderr to a sidecar, so stdout alone is the
+transcript and an exit-zero run with empty stdout is not a success. `SpeechLogs.scrub` removes everything after the
+launch-report line on every path work on raw bytes, so a non-UTF-8 log or one without a newline is scrubbed too; the
+startup sequence sweeps speech logs a crashed runtime left. The failure reason carries only the closed reason code and
+the fate, never the program's output. `SpeechModelCheck` runs a real fixed WAV sample through the speech job as a probe
+and enforces its time budget.
+
+== Alternatives Considered
+
+* Rely on the wrapper or Landlock for the network refusal. Rejected: Landlock does not restrict address families.
+* Keep the recording as a UTF-8 `String` on stdin. Rejected: every byte of 0x80 and above is corrupted.
+* Best-effort scrub only on the happy path. Rejected: a non-UTF-8 or newline-less log or a crash keeps the transcript.
+
+== Consequences
+
+* The local speech path cannot run until the launcher option lands; the provider path is unchanged.
+* The provider path remains available under its consent; the local refusal is a named code a client can show.
+* A real `whisper.cpp` run and the program name (`whisper.cpp` against `whisper-cli`) remain owed outside.
+
+== Source
+
+* plan `PLAN-CL-95-transcribe-completion`, deliverable 1
+* `SpeechTranscription.java`, `SpeechLogs.java`, `SpeechModelCheck.java`, `SubprocessJobRunner.java`,
+  `SpeechStart.java`, `JobEnvironmentComposer.java`

@@ -296,11 +296,12 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
     }
 
     /**
-     * The environment of a speech job: the directory of its verified program on {@code PATH}, the locale default and
-     * the job id. Nothing of the runtime's own environment and no socket variable is passed.
+     * The environment of a speech job: the directory of its verified program on {@code PATH}, the locale default
+     * and the home, user and login name rows. Nothing of the runtime's own environment and no socket variable is
+     * passed.
      *
      * @param executable the verified program of the speech job
-     * @param jobId      the id of the job
+     * @param jobId      the id of the job; the specification lists no job id for a speech job
      * @return the complete environment
      */
     public Map<String, String> forSpeech(Path executable, JobId jobId) {
@@ -314,7 +315,6 @@ public final class JobEnvironmentComposer implements SubprocessJobRunner.Environ
         environment.put(ENV_LOGNAME, userName);
         locale(environment, new TreeMap<>());
         environment.put(TMPDIR, systemTemp.toString());
-        environment.put(PM_MCP_JOB_ID, jobId.value());
         refuseCredential(environment);
         return Map.copyOf(environment);
     }

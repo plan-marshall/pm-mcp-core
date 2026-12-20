@@ -28,6 +28,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.config.Consent;
 import de.planmarshall.core.config.ConsentKind;
+import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.config.TranscribeMethods;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
@@ -79,19 +80,22 @@ class TranscribeConfigurationTest {
     }
 
     @Test
-    @DisplayName("a method is allowed only with its consent and out of use once withdrawn")
+    @DisplayName("a method is allowed only with its consent; a checked local model stays in use after withdrawal")
     void consentAllowsAndWithdrawalDisallows() {
         var machine = machine();
         var local = Consent.machine(ConsentKind.SCAN_SPEECH_MODEL, granted, Consent.Channel.CLI, null);
         var browser = Consent.machine(ConsentKind.TRANSCRIBE_BROWSER, granted, Consent.Channel.CLI, null);
+        var withoutModel = new TranscribeConfiguration(List.of("browser", "local"), null, null);
 
         assertAll(
-                () -> assertEquals(List.of(), machine.allowedMethods(List.of()),
-                        "without any consent no method is allowed"),
+                () -> assertEquals(List.of("local"), machine.allowedMethods(List.of()),
+                        "only the checked local model needs no extra consent"),
                 () -> assertEquals(List.of("browser", "local"), machine.allowedMethods(List.of(local, browser)),
-                        "each method is allowed after its consent"),
-                () -> assertEquals(List.of("browser"), machine.allowedMethods(List.of(browser)),
-                        "a withdrawn consent leaves its method out of use"));
+                        "each consent allows its method and local stays"),
+                () -> assertEquals(List.of("browser", "local"), machine.allowedMethods(List.of(browser)),
+                        "withdrawn scan consent leaves checked local model"),
+                () -> assertEquals(List.of("browser"), withoutModel.allowedMethods(List.of(browser)),
+                        "local requires a recorded local model"));
     }
 
     @Test
@@ -106,12 +110,12 @@ class TranscribeConfigurationTest {
                 providerId, "https://" + CoreGenerators.lowerCaseWords(4, 10).next() + ".example");
 
         assertAll(
-                () -> assertEquals(List.of("provider"), machine.allowedMethods(List.of(consent)),
+                () -> assertEquals(List.of("local", "provider"), machine.allowedMethods(List.of(consent)),
                         "the bound provider is allowed"),
-                () -> assertEquals(List.of(), machine.allowedMethods(List.of(
+                () -> assertEquals(List.of("local"), machine.allowedMethods(List.of(
                                 Consent.transcribeProvider(otherId, granted, Consent.Channel.CLI, null))),
                         "another provider id asks again"),
-                () -> assertEquals(List.of(), machine.allowedMethods(List.of(
+                () -> assertEquals(List.of("local"), machine.allowedMethods(List.of(
                                 Consent.transcribeProvider(otherUrl, granted, Consent.Channel.CLI, null))),
                         "another provider base URL asks again"));
     }
@@ -165,6 +169,38 @@ class TranscribeConfigurationTest {
                 () -> assertEquals(2L, rewrittenRead.revision(), "a write sets its revision"),
                 () -> assertTrue(new String(created, UTF_8).contains("\"transcribe\""),
                         "the created document carries transcribe"));
+    }
+
+    @Test
+    @DisplayName("the machine store reads and writes transcribe and narrows a project's methods")
+    void machineStoreReadsWritesTranscribe() {
+        var store = new MachineConfigurationStore(MachineConfigurationStore.file(base), new TestLocks());
+        var initial = store.read();
+        var machine = machine();
+        store.writeTranscribe(machine, initial.revision());
+        var after = store.read();
+        var narrowed = store.projectMethods(after, List.of("browser", "provider"));
+
+        assertAll("the machine store carries the transcribe member",
+                () -> assertEquals(TranscribeConfiguration.off(), initial.transcribe(),
+                        "a missing document reads transcribe off"),
+                () -> assertEquals(machine, after.transcribe(), "the written transcribe member reads back"),
+                () -> assertEquals(initial.revision() + 1, after.revision(), "the write increments the revision"),
+                () -> assertEquals(List.of("browser", "provider"), narrowed.methods(),
+                        "the project narrows the machine's methods through the store"));
+    }
+
+    @Test
+    @DisplayName("a stale transcribe write on a document without transcribe answers SettingsConflict")
+    void staleWriteWithoutTranscribeIsConflict() {
+        var store = new MachineConfigurationStore(MachineConfigurationStore.file(base), new TestLocks());
+        var initial = store.read();
+        store.writeDocumentsMode(DocumentsMode.COPY, initial.revision());
+        var staleRevision = initial.revision();
+        var transcribe = machine();
+
+        assertThrows(SettingsConflict.class, () -> store.writeTranscribe(transcribe, staleRevision),
+                "the stale transcribe write answers SettingsConflict");
     }
 
     @Test

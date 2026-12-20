@@ -169,8 +169,8 @@ integration guard `UpstreamServerIT`; the assembly wiring is owed outside to `pl
 |Milestone 9; the client work of `pm-mcp-clients`
 
 |`transcribe`
-|The speech role `transcribe`: its methods and consents in the roles step, a project's narrowing, the local model's check, and a transcription of which the runtime keeps nothing
-|`done`
+|The speech role `transcribe`: its methods and consents in the roles step, a project's narrowing, the local model's check, and a transcription of which the runtime keeps nothing. Open until the launcher refuses an outbound connection (`local` is refused `local_transcription_unavailable`), the `ssh -G` enrolment producer is wired in the assembly, the daemon serves `POST /api/v1/transcriptions` and the real `pm-exec` and `whisper.cpp` runs are taken on an operator host
+|`open`
 |
 |Milestone 11; the client work of `pm-mcp-clients`
 

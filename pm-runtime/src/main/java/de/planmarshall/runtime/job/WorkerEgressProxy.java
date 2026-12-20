@@ -361,7 +361,8 @@ public final class WorkerEgressProxy implements AutoCloseable {
             }
             var parts = requestLine.get().split(" ");
             if (parts.length < 2 || !CONNECT.equalsIgnoreCase(parts[0])) {
-                respond(client.getOutputStream(), "405 Method Not Allowed");
+                refuse(client.getOutputStream(), parts.length >= 2 ? parts[1] : requestLine.get(),
+                        RefusalReason.DESTINATION_NOT_ADMITTED);
                 return;
             }
             var requested = parts[1];
@@ -432,13 +433,58 @@ public final class WorkerEgressProxy implements AutoCloseable {
         refused.incrementAndGet();
         // The per-destination record is bounded: a worker that names unbounded destinations cannot grow it without
         // limit, and the shared total stays the exact count of every refusal.
-        var key = destination.toLowerCase(Locale.ROOT);
-        if (refusedByDestination.size() < MAX_REFUSED_DESTINATIONS || refusedByDestination.containsKey(key)) {
-            refusedByDestination.computeIfAbsent(key, entry -> new AtomicLong()).incrementAndGet();
+        recordRefusedDestination(destination);
+        var shaped = shapeDestination(destination);
+        RuntimeException auditFailure = null;
+        try {
+            audit.append(AuditEvent.egressRefused(generationId, shaped, reason.wireName()));
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException failure) {
+            // the audit sink may fail with any runtime fault; the refusal is still answered and the failure rethrown
+            auditFailure = failure;
         }
-        activity.accept(destination);
-        audit.append(AuditEvent.egressRefused(generationId, destination, reason.wireName()));
+        try {
+            activity.accept(destination);
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException _) {
+            // the activity sink never silences the audit record or the refusal answer
+        }
         respond(out, "403 Forbidden");
+        if (auditFailure != null) {
+            throw auditFailure;
+        }
+    }
+
+    private void recordRefusedDestination(String destination) {
+        var key = destination.toLowerCase(Locale.ROOT);
+        synchronized (refusedByDestination) {
+            if (refusedByDestination.containsKey(key) || refusedByDestination.size() < MAX_REFUSED_DESTINATIONS) {
+                refusedByDestination.computeIfAbsent(key, entry -> new AtomicLong()).incrementAndGet();
+            }
+        }
+    }
+
+    private boolean recordAdmitted(String key) {
+        synchronized (recordedAdmitted) {
+            if (recordedAdmitted.contains(key) || recordedAdmitted.size() >= MAX_REFUSED_DESTINATIONS) {
+                return false;
+            }
+            return recordedAdmitted.add(key);
+        }
+    }
+
+    private static String shapeDestination(String destination) {
+        var shaped = new StringBuilder(destination.length());
+        for (var index = 0; index < destination.length(); index++) {
+            var character = destination.charAt(index);
+            shaped.append(Character.isISOControl(character) ? '?' : character);
+        }
+        var value = shaped.length() > 259 ? shaped.substring(0, 259) : shaped.toString();
+        var padded = new StringBuilder(value);
+        while (padded.length() < 3) {
+            padded.append('?');
+        }
+        return padded.toString();
     }
 
     private void tunnel(Socket client, Destination destination, InetAddress address) throws IOException {
@@ -452,7 +498,7 @@ public final class WorkerEgressProxy implements AutoCloseable {
                 if (recordMode) {
                     var key = (destination.host().contains(":") ? "[" + destination.host() + "]"
                             : destination.host()) + ":" + destination.port();
-                    if (recordedAdmitted.add(key)) {
+                    if (recordAdmitted(key)) {
                         admittedCallback.accept(key);
                     }
                 }

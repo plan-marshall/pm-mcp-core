@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -92,7 +93,7 @@ class PmExecLauncherTest {
             var marker = Generators.letterStrings(8, 32).next();
             var payload = words().next() + ": " + marker + "\n\n" + Generators.letterStrings(1, 64).next();
             var launch = new Launch(work, List.of(absolute(), words().next(), "-F", "-"), Map.of(),
-                    payload, work.resolve("job.log"));
+                    payload.getBytes(StandardCharsets.UTF_8), work.resolve("job.log"));
 
             var launcher = new PmExecLauncher(home);
 
@@ -150,7 +151,7 @@ class PmExecLauncherTest {
             List<String> relativeVector = List.of(words().next(), words().next());
             List<String> absoluteVector = List.of(absolute());
             Map<String, String> noEnvironment = Map.of();
-            String noInput = null;
+            byte[] noInput = null;
 
             assertAll(
                     () -> assertThrows(IllegalArgumentException.class, () -> new PmExecLauncher(relativeHome),
@@ -175,7 +176,9 @@ class PmExecLauncherTest {
         private Launched start(List<String> argv, Map<String, String> environment, @Nullable String stdin)
                 throws IOException {
             FakePmExec.install(home, FakePmExec.Mode.REPORT);
-            return new PmExecLauncher(home).launch(new Launch(work, argv, environment, stdin, work.resolve("job.log")));
+            return new PmExecLauncher(home).launch(new Launch(work, argv, environment,
+                    stdin == null ? null : stdin.getBytes(StandardCharsets.UTF_8),
+                    work.resolve("job.log")));
         }
 
         private JobLog.Complete awaitEnd(Launched launched) throws InterruptedException {
