@@ -1,0 +1,74 @@
+= ADR 017: The Catalogue Is Generated from Its Registries
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-20
+
+== Context
+
+Workflow DSL § Designing a Process, items 1 and 2, requires the process designer's catalogue in two scopes to list every
+element the language can use, each with the text the designer inserts and what it needs: the primitives of `do`,
+`auto`, `job` and `guard` with their parameter records and outcomes, the guard condition kinds, the link relations and
+forms, the sub-workflows of the scope with their parameters, entries and exits, the effective roles with their class,
+the declarable parameters with their compiled bounds, and the grammar keywords and clauses with a template each. A
+list kept apart from the parser, the verifier and the composition would drift and offer blocks validation refuses.
+
+The registries are not all exposed as enumerations at the head: `PrimitiveRegistry.ids()` is the one enumeration of
+the primitive registry, the role set, unit resolver and declaration schemas have accessors, the link relations and forms
+are the AST enums, and the condition kinds and statement keywords of the parser are inline strings.
+
+== Decision
+
+`BuildingBlockCatalogue` in `workflow.unit` builds a `Catalogue` for one `Scope` (`PROJECT` or `MACHINE`) from an
+`Input` carrying the `VerificationContext`, the `UnitResolver` of the scope, the effective `RoleSet` of the scope and
+the runtime version:
+
+* the primitives are enumerated from `PrimitiveRegistry.ids()` and read through their parameter record (with the
+  `@FreeParam` bounds) and outcome enum, one block per use of `PrimitiveUse` (`do`, `auto`, `job`, `guard`);
+* the guard condition kinds are read from `GuardKind` and the combinators from `GrammarClause` (`and`, `or`, `not`);
+* the link relations and forms are read from `LinkRelation` and `LinkForm`;
+* the sub-workflows are read from the `UnitResolver` of the scope: the project's resolved copies over the machine's
+  over the compiled defaults for `PROJECT`, the machine and compiled copies only for `MACHINE`, never a project copy;
+  each carries the name and description of its frontmatter, its entries, exits, parameters and one call template per
+  entry;
+* the roles are read from the effective `RoleSet`, and the `MACHINE` scope omits a role whose set is `PROJECT`;
+* the declarable parameters are read from `DeclarationBounds.schema(unitId)` over `DeclarationBounds.schemaUnitIds()`;
+* the keywords and clauses are read from `WorkflowParser.clauses()`, the closed `GrammarClause` table the parser
+  also reads its keyword constants from; its switch dispatch uses compile-time literal keyword text, which Java switch
+  labels require.
+
+A template that cannot be formed from the registries (an engine-owned relation, a form no primitive carries) is
+`null` and `Catalogue.blocks()` offers only blocks with a template. `Catalogue` carries the runtime version and a
+SHA-256 digest over its canonical content, so a version change, a placing or a changed effective role set changes the
+digest while unchanged inputs keep it equal. `BuildingBlockCatalogueTest` compares the catalogue with the primitive
+registry, the role set, the loader's sub-workflows and the grammar keywords, validates every offered block inserted
+into a fixture unit, pins the digest's changed and unchanged controls, and verifies the machine scope never lists a
+project copy.
+
+== Alternatives Considered
+
+1. *Keep a static catalogue table beside the parser and verifier.* Rejected: it repeats the primitives, roles, units,
+   relations and keywords the registries already hold, and the two drift apart.
+2. *Enumerate the parser's inline strings by scraping its source.* Rejected: the closed `GrammarClause` and `GuardKind`
+   tables are the parser's own vocabulary, and `WorkflowParser.clauses()` publishes the clause table without a source
+   scan.
+
+== Consequences
+
+Adding a primitive, guard condition kind, guard combinator, link relation, form, role, sub-workflow or declaration
+schema changes what the catalogue offers without a second edit. The parser's keyword constants and
+`WorkflowParser.clauses()` share `GrammarClause`, and the guard atoms read `GuardKind`; a keyword added to the
+language takes its table entry beside its parser branch, and `BuildingBlockCatalogueTest` validates every offered
+template through the parser and verifier so a drifted template is refused in the build. A client sees a changed digest
+after an upgrade or a placing and reloads the catalogue.
+
+== Source
+
+link:../../../../doc/plans/process-designer.adoc[Work package `process-designer`], PLAN-CL-64 deliverable 1,
+link:../../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#process-designer[Workflow DSL § Designing a
+Process], `BuildingBlockCatalogue`.

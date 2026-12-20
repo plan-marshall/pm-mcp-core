@@ -346,8 +346,8 @@ public final class ProjectUnitLoader {
         };
     }
 
-    /** An author value and the line it stands on, read from the raw source. */
-    private record RawAuthor(int line, String value) {
+    /** An author value and the line and column it stands on, read from the raw source. */
+    record RawAuthor(int line, int column, String value) {
     }
 
     /**
@@ -378,7 +378,7 @@ public final class ProjectUnitLoader {
      * @return the author of the frontmatter with its line, read from the raw head of the source; empty when the file
      *         does not open with {@code ---}, or has no author before the closing delimiter or the line cap
      */
-    private static Optional<RawAuthor> rawAuthor(String source) {
+    static Optional<RawAuthor> rawAuthor(String source) {
         var iterator = source.lines().iterator();
         if (!iterator.hasNext() || !FRONTMATTER_DELIMITER.equals(iterator.next())) {
             return Optional.empty();
@@ -390,7 +390,12 @@ public final class ProjectUnitLoader {
                 return Optional.empty();
             }
             if (line.startsWith(AUTHOR_KEY)) {
-                return Optional.of(new RawAuthor(number, rawValue(line.substring(AUTHOR_KEY.length()))));
+                var valueStart = AUTHOR_KEY.length();
+                while (valueStart < line.length() && line.charAt(valueStart) == ' ') {
+                    valueStart++;
+                }
+                return Optional.of(new RawAuthor(number, valueStart + 1,
+                        rawValue(line.substring(AUTHOR_KEY.length()))));
             }
         }
         return Optional.empty();
@@ -413,7 +418,7 @@ public final class ProjectUnitLoader {
      * @return the author NFKC normalised, with its format characters removed, its surrounding whitespace stripped and
      *         its case folded, the form the reserved author is compared on
      */
-    private static String normalised(String author) {
+    static String normalised(String author) {
         var withoutFormat = new StringBuilder();
         Normalizer.normalize(author, Normalizer.Form.NFKC).codePoints()
                 .filter(codePoint -> Character.getType(codePoint) != Character.FORMAT)
