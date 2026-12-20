@@ -71,7 +71,7 @@ public final class EntityKindRegistry {
     /**
      * @return the registered kinds in registration order, unmodifiable
      */
-    List<EntityKind> kinds() {
+    public List<EntityKind> kinds() {
         return List.copyOf(kinds.values());
     }
 

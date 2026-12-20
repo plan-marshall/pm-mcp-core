@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -107,23 +108,23 @@ public final class WorkflowParser {
     private static final String CLOSE_BRACKET = "]";
     private static final String OPEN_PAREN = "(";
     private static final String CLOSE_PAREN = ")";
-    private static final String KEYWORD_SCOPE = "scope";
-    private static final String KEYWORD_START = "start";
-    private static final String KEYWORD_ENTRY = "entry";
-    private static final String KEYWORD_RESULT = "result";
-    private static final String KEYWORD_DECLARE = "declare";
-    private static final String KEYWORD_COMPOSITE_JOB = "composite_job";
-    private static final String KEYWORD_QUESTION = "question";
-    private static final String KEYWORD_CONSULT = "consult";
+    private static final String KEYWORD_SCOPE = GrammarClause.SCOPE.keyword();
+    private static final String KEYWORD_START = GrammarClause.START.keyword();
+    private static final String KEYWORD_ENTRY = GrammarClause.ENTRY.keyword();
+    private static final String KEYWORD_RESULT = GrammarClause.RESULT.keyword();
+    private static final String KEYWORD_DECLARE = GrammarClause.DECLARE.keyword();
+    private static final String KEYWORD_COMPOSITE_JOB = GrammarClause.COMPOSITE_JOB.keyword();
+    private static final String KEYWORD_QUESTION = GrammarClause.QUESTION.keyword();
+    private static final String KEYWORD_CONSULT = GrammarClause.CONSULT.keyword();
     private static final String KEYWORD_SCHEMA = "schema";
-    private static final String KEYWORD_GUARD = "guard";
-    private static final String KEYWORD_LINK = "link";
-    private static final String KEYWORD_STATE = "state";
+    private static final String KEYWORD_GUARD = GrammarClause.GUARD.keyword();
+    private static final String KEYWORD_LINK = GrammarClause.LINK.keyword();
+    private static final String KEYWORD_STATE = GrammarClause.STATE.keyword();
     private static final String KEYWORD_LIST = "list";
     private static final String KEYWORD_INT = "int";
     private static final String KEYWORD_ENUM = "enum";
     private static final String KEYWORD_EACH = "each";
-    private static final String KEYWORD_NOT = "not";
+    private static final String KEYWORD_NOT = GrammarClause.NOT.keyword();
 
     private static final String EXPECTED_BUT_FOUND = "expected %s but found '%s'";
     private static final String EXPECTED_BUT_UNIT_ENDS = "expected %s but the unit ends";
@@ -459,9 +460,9 @@ public final class WorkflowParser {
         }
         return switch (firstOfNextLine().text()) {
             case "auto" -> parseAuto();
-            case "job", KEYWORD_COMPOSITE_JOB -> parseJob();
+            case "job", "composite_job" -> parseJob();
             case "call" -> parseCall();
-            case KEYWORD_QUESTION -> parseQuestion();
+            case "question" -> parseQuestion();
             default -> new StateBehavior.InteractiveLinks(parseLinks(true));
         };
     }
@@ -682,16 +683,26 @@ public final class WorkflowParser {
     private GuardExpr guardAtom(LineCursor line) {
         var what = "a guard (in_worktree, has_open_findings, all_tasks_completed or predicate:<primitive>)";
         var atom = line.next(what);
-        return switch (atom.kind() == Token.Kind.IDENT ? atom.text() : "") {
-            case "in_worktree" -> new GuardExpr.InWorktree();
-            case "has_open_findings" -> new GuardExpr.HasOpenFindings();
-            case "all_tasks_completed" -> new GuardExpr.AllTasksCompleted();
-            case "predicate" -> {
+        var kind = atom.kind() == Token.Kind.IDENT ? GuardKind.fromKeyword(atom.text()) : Optional.<GuardKind>empty();
+        if (kind.isEmpty()) {
+            throw refuse(RefusalRule.STRUCTURE, atom, EXPECTED_BUT_FOUND, what, atom.text());
+        }
+        return switch (kind.get()) {
+            case IN_WORKTREE -> new GuardExpr.InWorktree();
+            case HAS_OPEN_FINDINGS -> new GuardExpr.HasOpenFindings();
+            case ALL_TASKS_COMPLETED -> new GuardExpr.AllTasksCompleted();
+            case PREDICATE -> {
                 line.expect(COLON);
                 yield new GuardExpr.CustomPredicate(primitiveId(line));
             }
-            default -> throw refuse(RefusalRule.STRUCTURE, atom, EXPECTED_BUT_FOUND, what, atom.text());
         };
+    }
+
+    /**
+     * @return the grammar keywords and clauses the parser admits, the table the process designer's catalogue reads
+     */
+    public static List<GrammarClause> clauses() {
+        return List.of(GrammarClause.values());
     }
 
     private List<OutcomeTransition> parseTransitions() {
@@ -762,9 +773,9 @@ public final class WorkflowParser {
                 var range = intRange(line);
                 yield new ParamType.Text(range.low(), range.high());
             }
-            case KEYWORD_INT -> intType(line);
-            case KEYWORD_ENUM -> enumValues(line);
-            case KEYWORD_SCHEMA -> new ParamType.SchemaRef(schemaName(line));
+            case "int" -> intType(line);
+            case "enum" -> enumValues(line);
+            case "schema" -> new ParamType.SchemaRef(schemaName(line));
             default -> throw refuse(RefusalRule.STRUCTURE, type, EXPECTED_BUT_FOUND,
                     "a type (text, int, enum, schema or list)", type.text());
         };

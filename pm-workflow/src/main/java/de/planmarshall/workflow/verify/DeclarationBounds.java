@@ -176,6 +176,13 @@ public final class DeclarationBounds {
     }
 
     /**
+     * @return the identifiers of the units that have a compiled declaration schema, sorted by identifier
+     */
+    public static List<String> schemaUnitIds() {
+        return SCHEMAS.keySet().stream().sorted().toList();
+    }
+
+    /**
      * Checks the {@code declare} and {@code decide} lines of a unit against the compiled schema of its identifier.
      *
      * @param unit the unit
