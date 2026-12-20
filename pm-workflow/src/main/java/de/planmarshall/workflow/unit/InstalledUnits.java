@@ -38,6 +38,8 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public class InstalledUnits {
 
+    private static final String LEVEL = "level";
+
     /**
      * One copy of a unit at a level.
      *
@@ -73,7 +75,7 @@ public class InstalledUnits {
             Objects.requireNonNull(inForce, "inForce");
             var snapshot = new LinkedHashMap<UnitResolver.Level, Copy>();
             for (var entry : copies.entrySet()) {
-                snapshot.put(Objects.requireNonNull(entry.getKey(), "level"),
+                snapshot.put(Objects.requireNonNull(entry.getKey(), LEVEL),
                         Objects.requireNonNull(entry.getValue(), "copy"));
             }
             copies = Collections.unmodifiableMap(snapshot);
@@ -84,7 +86,7 @@ public class InstalledUnits {
          * @return the copy at that level; empty when the level holds none
          */
         public Optional<Copy> copyAt(UnitResolver.Level level) {
-            return Optional.ofNullable(copies.get(Objects.requireNonNull(level, "level")));
+            return Optional.ofNullable(copies.get(Objects.requireNonNull(level, LEVEL)));
         }
 
         /**
@@ -92,7 +94,7 @@ public class InstalledUnits {
          * @return {@code true} when the level holds a copy of the unit
          */
         public boolean hasCopyAt(UnitResolver.Level level) {
-            return copies.containsKey(Objects.requireNonNull(level, "level"));
+            return copies.containsKey(Objects.requireNonNull(level, LEVEL));
         }
     }
 
