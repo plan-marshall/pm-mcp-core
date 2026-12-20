@@ -1,0 +1,43 @@
+= ADR 039: Ended Work Leaves Out Deleted Plans and Epics
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-20
+
+== Context
+
+Ended work lists a project's ended plans and epics, newest first by a stable cursor, each with its outcome, end instant
+and completion address (Runtime Model `01-processes-and-transport.adoc` § Ended Work). A plan or epic the cleanup
+deleted leaves its tombstone `deleted.json`; the specification and the use case say a deleted one leaves ended work,
+while `roadmap.adoc:706` says the contrary and is corrected in the documentation repository.
+
+== Decision
+
+* `EndedWork` derives the list from the archived plan statuses, located through `PlanLocation`, and from the epic
+  scope's status (`terminal_reason`) and the epic header's `archived_at`; nothing is stored or written.
+* An item with a tombstone is left out before the list is numbered, so it is absent from every page and the cursor
+  counts only the listed items.
+* An epic without both `terminal_reason` and `archived_at` is not listed.
+* The cursor is the number of items already delivered; the completion address of a plan is
+  `/api/v1/plans/{plan_id}/completion` and of an epic `/api/v1/epics/{epic_id}/completion`.
+
+== Alternatives Considered
+
+1. *List a tombstoned item as a tombstone.* Rejected: contradicts the specification and the use case; the roadmap
+   sentence is corrected instead.
+
+== Consequences
+
+* The list after a restart is the same and no file is written.
+* Following a link to a deleted item resolves to its tombstone, while the list leaves it out.
+
+== Source
+
+* Spec of PLAN-CL-24 deliverable 4
+* Runtime Model `01-processes-and-transport.adoc` § Ended Work
+* `pm-workflow/src/main/java/de/planmarshall/workflow/plan/EndedWork.java`

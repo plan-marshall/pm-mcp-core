@@ -1383,7 +1383,8 @@ _Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-7[PM-ARCH-7], link:{req}
   link:../adr/runtime-start/014-previous-service-unit-kept-and-restored.adoc[ADR 014],
   link:../adr/runtime-start/015-stall-derived-on-read-one-record-per-episode.adoc[ADR 015],
   link:../adr/runtime-start/032-the-overdue-hold-is-derived-beside-the-stall.adoc[ADR 032],
-  link:../adr/runtime-start/029-the-drain-is-withdrawable-through-its-participants.adoc[ADR 029]
+  link:../adr/runtime-start/029-the-drain-is-withdrawable-through-its-participants.adoc[ADR 029],
+  link:../adr/runtime-start/034-a-reopened-postponed-cleanup-job-is-retired-and-the-overdue-detector-drops-stale-progress-stamps.adoc[ADR 034]
 * Audit trail: link:runtime-audit.adoc[`runtime.audit`]
 * Credential store move: link:runtime-credentials.adoc[`runtime.credentials`],
   link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#credential-store-choice[Credentials & Enrolment §

@@ -1254,6 +1254,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The assembly's `VerifyNotResolvePipeline` construction over the changed `DefaultTemplates` port, which now returns `Optional<DefaultTemplates.DefaultTemplate>` carrying the template and its `release` or `machine` level; `RecordDefaultTemplates` takes the level for a machine-level record set.
 |`plan-marshall-mcp` (the assembly, job start)
 |none
+
+|The operator overview surfaces and the machine-wide needs-operator list
+|PLAN-CL-24 deliverables 1 to 3 (package `process-and-overview`)
+|The routes (`GET /api/v1/overview`, `/api/v1/projects/{id}`, `/api/v1/ended`, `/api/v1/needs-operator` and every `/events` stream), the transport and the event catalogue types (`pm-mcp-server` and `pm-api`); the machine-wide `needs-operator` list; the injected event-name set `ScopeEventStream` checks against, composed by the assembly from its producers' closed lists (PLAN-CL-23's process events, `needs_operator.changed` and the others the producers name). The `needs_operator` kinds `credential` and `bundle_drift` have no producer in this epic and contribute their empty state until one lands.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`process-and-overview`
+
+|The wiring of the cleanup due check and engine
+|PLAN-CL-24 deliverable 8 (PLAN-CL-31 landing L2 major)
+|Register `CleanupCheck` as a sweep step and as a `NeedsOperatorSource`, and call `CleanupEngine.run` after a delete decision and again at the start; no production caller of either exists in this repository.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`cleanup`
 |===
 
 == To `pm-mcp-clients`
@@ -1500,6 +1512,12 @@ The requirements, use cases, roadmap, concept and user documentation.
 |The concept `Job Confinement` in `doc/concepts/`, written from the Job Runtime sections the package tasks name, including Build Egress & Build Read Set.
 |`plan-marshall-documentation` (`doc/concepts/`)
 |none
+
+|The correction of the roadmap's ended-work statement
+|PLAN-CL-24 deliverable 4 (Standing Constraints, Owed outside)
+|`roadmap.adoc:706` says "a deleted one as its tombstone", which contradicts the specification and the use case: a deleted plan or epic leaves ended work (`timeouts/03-retention-harness-config.adoc:76`; use case `07-system.adoc:234`).
+|`plan-marshall-documentation` (`doc/roadmap.adoc`)
+|`process-and-overview`
 |===
 
 == To `pm-mcp-parent`

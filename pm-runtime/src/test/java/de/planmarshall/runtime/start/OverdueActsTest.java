@@ -23,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -50,9 +49,6 @@ import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.spi.ScopeStepNow;
 import de.planmarshall.core.store.AuditRecord;
-import de.planmarshall.core.store.JournalScopeType;
-import de.planmarshall.core.store.RetryCounters;
-import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.runtime.start.HoldActs.ActRequest;
 import de.planmarshall.runtime.start.HoldActs.CurrentHold;
 import de.planmarshall.runtime.start.HoldActs.GitBaseline;
@@ -258,50 +254,48 @@ class OverdueActsTest {
     }
 
     @Test
-    @DisplayName("the untouched wait keeps its hold and route: no act calls no port")
-    void untouchedHoldCallsNoPort() {
-        AuditSink auditSink = createNiceMock(AuditSink.class);
-        OverdueWaitDetector.OperatorPort port = createNiceMock(OverdueWaitDetector.OperatorPort.class);
-        replay(auditSink, port, observation, cancel);
-        var detector = new OverdueWaitDetector(auditSink, port);
-        var status = WorkflowStatus.builder()
-                .scopeType(JournalScopeType.PLAN)
-                .scopeId(PLAN)
-                .phase("phase-6-finalize")
-                .state(WAIT_ID)
-                .callStack(List.of())
-                .policyCounters(Map.of())
-                .waiverRequests(List.of())
-                .retryCounters(RetryCounters.empty())
-                .activeJobs(Map.of())
-                .activeTasks(Map.of())
-                .slots(Map.of())
-                .createdAt(AT)
-                .phaseEnteredAt(AT)
-                .updatedAt(AT)
-                .retained(Map.of())
-                .build();
-        var threshold = EXPECTED.multipliedBy(OverdueWaitDetector.OVERDUE_FACTOR).toSeconds();
-        var wait = OverdueWaitDetector.Wait.builder().expectedDuration(EXPECTED)
-                .sinceLastChange(Duration.ofSeconds(threshold))
-                .sinceWaitBegan(Duration.ofSeconds(threshold))
-                .deferredByProvider(Duration.ZERO).build();
-        var controlPlan = RuntimeGenerators.planIds().next();
-        var controlStatus = status.toBuilder().scopeId(controlPlan).build();
+    @DisplayName("driving HoldActs with an unknown act calls no overdue port and keeps the hold")
+    void holdActsWithNoActCallsNoPort() {
+        var hold = overdueHold();
+        WaitObservation strictObservation = createMock(WaitObservation.class);
+        RunCancelPort strictCancel = createMock(RunCancelPort.class);
+        replay(strictObservation, strictCancel);
+        expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
+        audit.append(anyObject());
+        expectLastCall().once();
+        replay(currentHolds, audit);
+        var target = new HoldActs(base, PROJECT_ID, createNiceMock(LockManager.class), audit,
+                Clock.fixed(AT, ZoneOffset.UTC), currentHolds, createNiceMock(ScopeStepNow.class),
+                createNiceMock(StalledWorkerEnd.class), createNiceMock(ScopeEnd.class),
+                createNiceMock(ReportSink.class), createNiceMock(HoldActs.EnrolmentRebaseline.class),
+                createNiceMock(GitBaseline.class), new OverdueActs(strictObservation, strictCancel));
 
-        var first = detector.detect(OverdueWaitDetector.View.of(PROJECT_ID, status), wait, AT);
-        var second = detector.detect(OverdueWaitDetector.View.of(PROJECT_ID, status), wait, AT.plusSeconds(1));
-        var control = detector.detect(OverdueWaitDetector.View.of(PROJECT_ID, controlStatus),
-                OverdueWaitDetector.Wait.builder().expectedDuration(EXPECTED)
-                        .sinceLastChange(Duration.ZERO).sinceWaitBegan(Duration.ZERO)
-                        .deferredByProvider(Duration.ZERO).build(), AT);
+        var outcome = target.act(request(hold, "bogus", false, null));
 
+        var refused = assertInstanceOf(HoldActs.Outcome.Refused.class, outcome, "the unknown act is refused");
         assertAll(
-                () -> assertNotNull(first.hold(), "the overdue hold stands"),
-                () -> assertNotNull(second.hold(), "the hold is untouched without an act"),
-                () -> assertEquals(first.hold().holdId(), second.hold().holdId(),
-                        "the untouched hold keeps its episode"),
-                () -> assertNull(control.hold(), "the matched control changes and ends without overdue"));
-        verify(observation, cancel);
+                () -> assertEquals("act_not_offered", refused.refusal(), "the refusal names the unknown act"),
+                () -> assertNotNull(hold.holdId(), "the untouched hold keeps its identity"));
+        verify(strictObservation, strictCancel, currentHolds, audit);
+    }
+
+    @Test
+    @DisplayName("a port's UncheckedIOException during an overdue act is answered store_unreadable")
+    void portFailureDuringOverdueActIsStoreUnreadable() {
+        var hold = overdueHold();
+        expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
+        expect(observation.observeNow(anyObject()))
+                .andThrow(new UncheckedIOException(new IOException("store down"))).once();
+        audit.append(anyObject());
+        expectLastCall().once();
+        replay(currentHolds, observation, cancel, audit);
+
+        var outcome = acts().act(request(hold, OverdueActs.OBSERVE_NOW, false, null));
+
+        var refused = assertInstanceOf(HoldActs.Outcome.Refused.class, outcome, "the port failure is refused");
+        assertAll(
+                () -> assertEquals("store_unreadable", refused.refusal(), "the refusal names the unreadable store"),
+                () -> assertNotNull(refused.detail(), "the refusal carries its detail"));
+        verify(currentHolds, observation, cancel, audit);
     }
 }
