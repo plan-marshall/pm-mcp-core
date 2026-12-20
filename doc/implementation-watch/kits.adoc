@@ -54,6 +54,15 @@ screener task that closes `lost`, once with an unqualified role in the machine s
 `succeeded`, enters `kit-intake.suspicious` with every file or tool flagged and the task's reason shown, never
 `kit-intake.label`. Matched control: a `clean` verdict enters `kit-intake.label`, and a confirmation ends `recorded`
 with the item `active`.
+Remaining:: Implemented in the engine on 2026-12-20 (PLAN-KIT-04): the model caller exempts the role `kit-labeller`
+(named by `RoleCatalog.KIT_LABELLER`) from Qualify as it does `judge` and `steward`; `MachineQualification` looks a
+machine-scope task's record up in the artifact set alone and reads the levels from `machine-config.json`
+`project_defaults.qualification` with the compiled defaults `80` and `5` per key, refusing an unreadable document; and
+`Topic.KIT_ITEM` with `RoleTopics` gives a `zero_tool` role whose items name the prompt `kit-item` that topic beside
+`own` (the qualification record schema and codec carry it in format version 1). The `kit-intake.screen` route of
+`role_unqualified` to `suspicious`, the role artifact `roles/kit-labeller.json`, the server-fixed prompt `kit-item`,
+the corpus items naming it, the default units and the call states of item 18 remain content of `plan-marshall-mcp`, owed
+outside (R24, `doc/plans/owed-outside.adoc`).
 Source:: design review.
 
 [#PM-WATCH-TOOL-31]

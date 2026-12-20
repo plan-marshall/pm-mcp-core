@@ -41,8 +41,10 @@ link:https://github.com/plan-marshall/pm-mcp-core/blob/main/pm-core/doc/develope
   triage kinds and of `vote` and the registry's `decision`. A consultation admits every class
   but `zero_tool`. A mismatch, or a consulted `zero_tool` role, closes the task with `class_mismatch`.
 . *Qualify*: a lookup by the role's qualification digest. Without a record the task closes with `role_unqualified`; a
-  warm artifact that only qualifies fresh runs fresh and the result carries `formDowngraded`. The `judge` and the
-  `steward` skip this step.
+  warm artifact that only qualifies fresh runs fresh and the result carries `formDowngraded`. The `judge`, the
+  `steward` and the `kit-labeller` skip this step. A task in the machine scope (`QueueTaskRecord.ScopeType.MACHINE`,
+  the scope that carries no project) uses `MachineQualification`; every other scope uses the project's
+  `QualificationLookup`. The task's own `QueueTaskRecord.Scope` decides, never a flag the caller passes.
 . *Available*: while the start-failure guard of the role on its harness holds, the task closes with `role_unavailable`.
 . *Queue*: the task is queued at the role's configuration digest, with its effective harness, model and effort.
 
@@ -124,13 +126,21 @@ A lost item is not re-offered blindly: the next run of the same digest and corpu
 and re-grades only the ungraded ones — a recorded answer by a new judge task, an item left ungraded by a new offer. The
 run closes its harness when its forms are graded, so the last warm worker and its checkout do not outlive it.
 
-`RecordedQualification` is the production `QualificationLookup` the model caller already takes. It reads the record from
+`RecordedQualification` is the production `QualificationLookup` of the project scopes. It reads the record from
 the project set first and then from the set of the artifact, reads the project's qualification settings at every call,
 and returns the form the record qualifies — `warm` when both forms meet the levels, `fresh` for a warm artifact whose
 warm form does not (`form_downgraded`), and empty when it qualifies no form, which closes the task `role_unqualified` and
 lets its state take the conservative fallback. A record the strict codec refuses — one written before `profile_digest`
 joined the record's `configuration`, for example — counts as no valid record, so the role is re-qualified rather than the
 lookup failing (ADR `core-role/002`).
+
+`MachineQualification` is the `QualificationLookup` of the machine scope (Model Work § Qualification Records, *In the
+machine scope*): a task where no project exists looks its record up in the set of the role's artifact alone, never in a
+project set, and reads `qualification.agreement_level` and `qualification.allowed_gap` from `machine-config.json`
+`project_defaults.qualification`, falling back per key to the compiled defaults (`80` and `5`). An absent
+`machine-config.json` falls back to both compiled defaults; an unreadable one — malformed JSON, another format version,
+or a value outside `0` to `100` — is a `StoreRefusal`, never a silent default. A record the strict codec refuses counts
+as no valid record, as it does in `RecordedQualification` (ADR `workflow-model/004`).
 
 == Invariants and Failure Modes
 
@@ -142,11 +152,12 @@ lookup failing (ADR `core-role/002`).
   assignment stores afresh.
 * A queue task id must match `^qt-[0-9a-f]{16}$`; `ModelQueue.Queued` refuses anything else.
 * The caller holds no worker, no job and no session. If a change needs one, it belongs to the supervisor.
-* A member that may be absent is a `@Nullable` parameter or record component, `null` when absent: the `scopeId` of a
-  `ModelJob` and of the `ModelQueue` records is `null` for the workspace scope, and the validation reason of a
-  `role_undefined` closure is `null` where there is none. Absence a method returns stays `Optional`
-  (`CompositionRefusal.roleClass()`). The nullable `pm-core` components are read directly, with no `Optional` unwrap at
-  the boundary (`RoleResolution.Undefined.reason()`, `GradingPlan.previous()`).
+* A `ModelJob` and the `ModelQueue` records carry the task's own `QueueTaskRecord.Scope` (`PLAN`, `EPIC`, `WORKSPACE`
+  or `MACHINE`); the scope id is `null` for the workspace and the machine scope. A member that may be absent is a
+  `@Nullable` parameter or record component, `null` when absent: the validation reason of a `role_undefined` closure is
+  `null` where there is none. Absence a method returns stays `Optional` (`CompositionRefusal.roleClass()`). The nullable
+  `pm-core` components are read directly, with no `Optional` unwrap at the boundary
+  (`RoleResolution.Undefined.reason()`, `GradingPlan.previous()`).
 
 == Chat Routing
 
@@ -159,13 +170,16 @@ link:workflow-chat.adoc[The Chat Engine Developer Guide]).
 
 == Tests
 
-`ModelCallerTest` (the order, the four closure reasons, the form downgrade, the judge and steward skipping Qualify, the
-class mismatch, the unavailable role), `RoleCompositionTest` (`role_undefined`, `class_mismatch`, the matched controls of
-the shipped kinds and a consultation), `CompositionChecksTest` (`PM-WATCH-DISP-67`'s identity table and its matched
-control, over `ModelIdentity.shared`, beside Rules 13 and 14 through the composer), `RoleGraderTest` (the record and its tokens, the consent, the import verdicts, the
-judge check and its reuse, the scorer independence, the requested runs of every role, the checkout, the lost items and the re-grading
-of only the ungraded ones), `RecordedQualificationTest` (the levels at every check, the warm downgrade, the stale record,
-and a record its codec refuses counted as no valid record beside the record that stays valid).
+`ModelCallerTest` (the order, the four closure reasons, the form downgrade, the judge, steward and kit-labeller skipping
+Qualify, the scope carried by the job, the machine lookup chosen by the task's own scope, the class mismatch, the
+unavailable role), `MachineQualificationTest` (the artifact set alone, the per-key machine levels, the absent and
+unreadable machine configuration, the refused record), `RoleCompositionTest` (`role_undefined`, `class_mismatch`, the
+matched controls of the shipped kinds and a consultation), `CompositionChecksTest` (`PM-WATCH-DISP-67`'s identity table
+and its matched control, over `ModelIdentity.shared`, beside Rules 13 and 14 through the composer), `RoleGraderTest`
+(the record and its tokens, the consent, the import verdicts, the judge check and its reuse, the scorer independence,
+the requested runs of every role, the checkout, the lost items and the re-grading of only the ungraded ones),
+`RecordedQualificationTest` (the levels at every check, the warm downgrade, the stale record, and a record its codec
+refuses counted as no valid record beside the record that stays valid).
 
 == Related
 
@@ -173,3 +187,4 @@ and a record its codec refuses counted as no valid record beside the record that
 * link:../adr/workflow-model/001-model-caller-and-classes-at-use.adoc[ADR workflow-model/001]
 * link:../adr/workflow-model/002-the-grading-run-in-workflow-model.adoc[ADR workflow-model/002]
 * link:../adr/workflow-model/003-the-model-identity-of-a-quorum.adoc[ADR workflow-model/003]
+* link:../adr/workflow-model/004-qualification-in-the-machine-scope.adoc[ADR workflow-model/004]

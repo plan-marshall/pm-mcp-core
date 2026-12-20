@@ -299,6 +299,20 @@ Guard:: The share of `yield_reason: context` per envelope size over the envelope
 Fixture:: 6 of 10 dispatches `voluntary_checkpoint` (60%); 4 of 5 (80%).
 Source:: PLAN-213.
 
+[#PM-WATCH-DISP-90]
+=== PM-WATCH-DISP-90: No producer supplies a task's `tools[]` yet
+
+Anchor:: link:../specification/model-work/06-envelopes-questions-deadlines.adoc#_deterministic_envelope_packing_algorithm_envelopepacker[Model Work § Deterministic Envelope Packing Algorithm] (Envelope Sharing),
+link:../specification/kits/05-delivery.adoc#kit-delivery[Kits § Delivery]
+Hazard:: `EnvelopePacker` closes an envelope on a different `tools` set and merges only equal ones, but no task record
+in either epic carries `tools[]` yet: every task is packed with an empty set, so tasks that will carry different tools
+share an envelope and the kit's one-set-per-envelope rule stays unenforced until a source exists.
+Guard:: When the task record carries the field, its producer passes the selected `tools[]` into
+`EnvelopePacker.PlannedTaskSummary`; `EnvelopePackerTest` pins the set equality (order ignored), the empty set against
+itself and against a non-empty one, the closure on another set, the merge criterion, the over-budget task alone, the
+order and the ids. Until then the packer adds no caller and the plan states that its input is empty.
+Source:: PLAN-KIT-04 deliverable 4; `kits/05-delivery.adoc#kit-delivery`.
+
 == Task Completion, Usage & Spend
 
 [#PM-WATCH-DISP-2]
