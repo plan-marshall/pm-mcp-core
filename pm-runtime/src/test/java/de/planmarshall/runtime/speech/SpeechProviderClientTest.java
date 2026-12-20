@@ -239,7 +239,7 @@ class SpeechProviderClientTest {
 
     @Test
     @DisplayName("a provider that stalls the body ends provider_timeout within the total deadline")
-    void stalledBodyTimesOut() throws InterruptedException {
+    void stalledBodyTimesOut() {
         var provider = word();
         routing.on("POST", SpeechProviderClient.PATH, new mockwebserver3.MockResponse.Builder()
                 .code(200).addHeader("Content-Type", "application/json")
