@@ -206,6 +206,64 @@ class WorkerEgressProxyTest {
         return newline < 0 ? head : head.substring(0, newline);
     }
 
+    @Test
+    @DisplayName("a non-CONNECT request is refused, recorded as activity and audited egress_refused")
+    void nonConnectRequestAudited() throws Exception {
+        try (var proxy = WorkerEgressProxy.start(generation, List.of(endpoint()), activity::add, audit::add)) {
+            var status = rawStatus(proxy.port(), "GET /data HTTP/1.1\r\nHost: example.test\r\n\r\n");
+
+            assertAll("a non-CONNECT request is a refused egress",
+                    () -> assertEquals("HTTP/1.1 403 Forbidden", status, "the request is forbidden"),
+                    () -> assertEquals(1, proxy.refusedCount(), "the refusal is counted"),
+                    () -> assertTrue(audit.stream().anyMatch(event -> AuditEvent.EGRESS_REFUSED.equals(event.event())),
+                            "the refusal is audited egress_refused"));
+        }
+    }
+
+    @Test
+    @DisplayName("a throwing activity sink leaves the audit record and the 403 written")
+    void throwingActivitySinkKeepsAuditAnd403() throws Exception {
+        try (var proxy = WorkerEgressProxy.start(generation, List.of(endpoint()), _ -> {
+            throw new IllegalStateException("activity sink failed");
+        }, audit::add)) {
+            var status = rawStatus(proxy.port(),
+                    "CONNECT denied.example:443 HTTP/1.1\r\nHost: denied.example:443\r\n\r\n");
+
+            assertAll("the sink failure cannot silence the audit or the refusal",
+                    () -> assertEquals("HTTP/1.1 403 Forbidden", status, "the destination is still forbidden"),
+                    () -> assertEquals(1, proxy.refusedCount(), "the refusal is still counted"),
+                    () -> assertTrue(audit.stream().anyMatch(event -> AuditEvent.EGRESS_REFUSED.equals(event.event())),
+                            "the audit record is written before the sink throws"));
+        }
+    }
+
+    @Test
+    @DisplayName("the per-destination refusal record is bounded at 64 while the shared count stays exact")
+    void refusedDestinationRecordBoundedAt64() throws Exception {
+        try (var proxy = WorkerEgressProxy.start(generation, List.of(endpoint()), activity::add, audit::add)) {
+            String last = null;
+            for (var index = 0; index < 65; index++) {
+                last = "denied-" + index + ".test:443";
+                assertEquals("HTTP/1.1 403 Forbidden",
+                        rawStatus(proxy.port(), "CONNECT " + last + " HTTP/1.1\r\nHost: " + last + "\r\n\r\n"),
+                        "the destination is refused");
+            }
+            var overflow = last;
+            assertAll("the refusal map stops at 64 while the total counts every refusal",
+                    () -> assertEquals(65, proxy.refusedCount(), "the shared count is exact past the bound"),
+                    () -> assertEquals(1, proxy.refusedCount("denied-0.test:443"), "an early host is recorded"),
+                    () -> assertEquals(0, proxy.refusedCount(overflow), "the 65th host is beyond the bounded record"));
+        }
+    }
+
+    private static String rawStatus(int port, String request) throws IOException {
+        try (var socket = new Socket("127.0.0.1", port)) {
+            socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+            socket.getOutputStream().flush();
+            return statusLine(socket.getInputStream());
+        }
+    }
+
     private static boolean endsWithHead(ByteArrayOutputStream bytes) {
         var value = bytes.toByteArray();
         var length = value.length;

@@ -2530,6 +2530,27 @@ class SubprocessJobRunnerTest {
                             "the build has no admitted hosts in the fixture"));
         }
 
+        @Test
+        @DisplayName("an entry-scoped build of an enrolled project is held to its admitted hosts, not record mode")
+        void entryScopedBuildOfEnrolledProjectKeepsAdmittedHosts() throws Exception {
+            fixture.enrol(fixture.enrolment().toBuilder().egressHosts(List.of("allowed.example:443")).build());
+            FakePmExec.install(home, FakePmExec.Mode.REPORT);
+            var request = fixture.request(fixture.root.toString(),
+                    new JobRequest.HostToolCall(HostToolName.GIT, List.of("ok")));
+            var result = runner.start(new JobRunner.StartRequest<>(JobId.Kind.BUILD,
+                    new Scope(Scope.Type.ENTRY, fixture.project), "maven:verify", 30, FLOOR, request, null));
+
+            var jobId = assertInstanceOf(JobRunner.StartResult.Started.class, result,
+                    "the entry-scoped build starts").jobId();
+            var settled = settled(jobId);
+
+            assertAll("the enrolled project's build is held to its admitted hosts",
+                    () -> assertEquals(JobRecord.Egress.UNENFORCED, settled.egress(),
+                            "the egress value is unenforced"),
+                    () -> assertEquals(List.of("allowed.example:443"), settled.egressHosts(),
+                            "the admitted hosts are the enrolment's, never record mode's empty set"));
+        }
+
         @ParameterizedTest(name = "{0}")
         @EnumSource(BuildSystem.class)
         @DisplayName("the parser receives the job record and the uncut fact of every build system")

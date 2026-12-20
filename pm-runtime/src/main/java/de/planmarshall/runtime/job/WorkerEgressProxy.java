@@ -466,7 +466,10 @@ public final class WorkerEgressProxy implements AutoCloseable {
 
     private boolean recordAdmitted(String key) {
         synchronized (recordedAdmitted) {
-            if (recordedAdmitted.contains(key) || recordedAdmitted.size() >= MAX_REFUSED_DESTINATIONS) {
+            if (recordedAdmitted.contains(key)) {
+                return true;
+            }
+            if (recordedAdmitted.size() >= MAX_REFUSED_DESTINATIONS) {
                 return false;
             }
             return recordedAdmitted.add(key);
@@ -498,9 +501,11 @@ public final class WorkerEgressProxy implements AutoCloseable {
                 if (recordMode) {
                     var key = (destination.host().contains(":") ? "[" + destination.host() + "]"
                             : destination.host()) + ":" + destination.port();
-                    if (recordAdmitted(key)) {
-                        admittedCallback.accept(key);
+                    if (!recordAdmitted(key)) {
+                        refuse(client.getOutputStream(), key, RefusalReason.DESTINATION_NOT_ADMITTED);
+                        return;
                     }
+                    admittedCallback.accept(key);
                 }
                 respond(client.getOutputStream(), "200 Connection Established");
                 var up = Thread.startVirtualThread(() -> copy(client, remote));

@@ -620,7 +620,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             throw new IllegalArgumentException("A worker is launched by the supervisor with its worker block");
         }
         var budget = JobBudget.of(request);
-        var store = JobRecordStore.ofProject(base, request.request().projectId());
+        var store = request.scope().type() == JobRecord.Scope.Type.ENTRY
+                ? JobRecordStore.ofEntry(base, Objects.requireNonNull(request.scope().id(), "scope.id"))
+                : JobRecordStore.ofProject(base, request.request().projectId());
         // refuses a scope outside the project before anything is verified or written
         store.lockKey(request.scope());
         JobVerification verification;

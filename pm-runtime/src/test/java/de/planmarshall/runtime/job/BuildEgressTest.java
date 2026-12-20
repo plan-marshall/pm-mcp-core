@@ -17,6 +17,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -228,5 +229,91 @@ class BuildEgressTest {
         egress.close();
 
         assertTrue(proxy.isClosed(), "the egress closes its proxy");
+    }
+
+    @Test
+    @DisplayName("an outbound proxy URL with userinfo, no host or no port is refused before argv")
+    void invalidOutboundProxyUrlRefused() {
+        var missingHost = "http://:3128";
+        var missingPort = "http://proxy.example";
+        var userinfo = "http://user:secret@proxy.example:3128";
+        var valid = "http://proxy.example:3128";
+
+        assertAll("only an http(s) host:port URL is a valid outbound proxy",
+                () -> assertThrows(IllegalArgumentException.class, () -> BuildEgress.validProxy(missingHost),
+                        "a proxy URL without a host is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> BuildEgress.validProxy(missingPort),
+                        "a proxy URL without a port is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> BuildEgress.validProxy(userinfo),
+                        "a proxy URL with userinfo is refused"),
+                () -> assertEquals(valid, BuildEgress.validProxy(valid), "a host:port proxy URL is accepted"));
+    }
+
+    @Test
+    @DisplayName("the pointing flags are inserted before a double-dash separator")
+    void pointingFlagsBeforeSeparator() throws Exception {
+        var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
+        try (var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), null), _ -> {
+        }, false, _ -> {
+        }, null, new BuildEgress.Seams(publicResolver(), connector()))) {
+            var argv = egress.toolArguments(List.of("/usr/bin/npm", "--", "test"), "npm:test");
+
+            assertAll("npm's proxy flags precede the separator",
+                    () -> assertTrue(argv.indexOf("--proxy") < argv.indexOf("--"),
+                            "--proxy precedes the -- separator"),
+                    () -> assertTrue(argv.indexOf("--https-proxy") < argv.indexOf("--"),
+                            "--https-proxy precedes the -- separator"));
+        }
+    }
+
+    @Test
+    @DisplayName("the failure envelope is empty before any destination is refused (matched control)")
+    void failureEnvelopeEmptyWithoutRefusal() throws Exception {
+        var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
+        try (var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), null), _ -> {
+        }, false, _ -> {
+        }, null, new BuildEgress.Seams(publicResolver(), connector()))) {
+            assertTrue(egress.failureEnvelope().isEmpty(), "no refusal yields no failure envelope");
+        }
+    }
+
+    @Test
+    @DisplayName("the refused destination set is bounded at 64")
+    void refusedHostsBoundedAt64() throws Exception {
+        var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
+        var audit = new CopyOnWriteArrayList<AuditEvent>();
+        try (var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), null), audit::add,
+                false, _ -> {
+                }, null, new BuildEgress.Seams(publicResolver(), connector()))) {
+            for (var index = 0; index < 65; index++) {
+                assertEquals(403, status(egress, "denied-" + index + ".example:443"),
+                        "a denied destination is forbidden");
+            }
+            assertEquals(64, egress.refusedHosts().size(), "the refused set stops at the 64-host bound");
+        }
+    }
+
+    @Test
+    @DisplayName("the record-mode proxy refuses the 65th public host and audits the refusal")
+    void recordModeRefusesThe65thHostAudited() throws Exception {
+        var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
+        var admitted = new CopyOnWriteArrayList<String>();
+        var audit = new CopyOnWriteArrayList<AuditEvent>();
+        try (var egress = BuildEgress.start(jobId, enrolment(List.of(), null), audit::add, true, admitted::add, null,
+                new BuildEgress.Seams(publicResolver(), connector()))) {
+            for (var index = 0; index < 64; index++) {
+                assertEquals(200, status(egress, "recorded-" + index + ".example:443"),
+                        "a public host is admitted in record mode");
+            }
+            var refused = status(egress, "overflow.example:443");
+
+            assertAll("the 65th public host is refused rather than silently unrecorded",
+                    () -> assertEquals(403, refused, "the 65th public host is forbidden"),
+                    () -> assertEquals(64, admitted.size(), "only 64 admitted hosts are recorded"),
+                    () -> assertTrue(audit.stream().anyMatch(event -> AuditEvent.EGRESS_REFUSED.equals(event.event())
+                                    && "overflow.example:443".equals(
+                                            event.details().get(AuditEvent.DETAIL_DESTINATION))),
+                            "the refusal to record the 65th host is audited"));
+        }
     }
 }
