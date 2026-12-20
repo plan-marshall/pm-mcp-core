@@ -12,6 +12,7 @@ package de.planmarshall.workflow.verify;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 import de.planmarshall.core.spi.OutcomeClass;
 import de.planmarshall.workflow.ast.OutcomeTransition;
@@ -69,14 +70,14 @@ public class WorkflowStructure {
             transitions.add(new Transition(transition.outcomeName(), target));
             outcomes.add(transition.outcomeName() + " -> " + target.display());
         }
-        return new State(state.id(), state.location().line(), outcomes, transitions, call(state));
+        return new State(state.id(), state.location().line(), outcomes, transitions, call(state).orElse(null));
     }
 
-    private static @Nullable CallTarget call(StateNode state) {
+    private static Optional<CallTarget> call(StateNode state) {
         if (state.behavior() instanceof StateBehavior.SubWorkflowCall call) {
-            return new CallTarget(call.subWorkflowId(), call.entry());
+            return Optional.of(new CallTarget(call.subWorkflowId(), call.entry()));
         }
-        return null;
+        return Optional.empty();
     }
 
     private static Target target(WorkflowDefinition unit, OutcomeTransition transition, List<String> exits) {

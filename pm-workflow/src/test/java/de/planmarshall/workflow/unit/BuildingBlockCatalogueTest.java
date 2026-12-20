@@ -378,7 +378,7 @@ class BuildingBlockCatalogueTest {
                     "state catalogue.block\n    auto test.proceed\n        done -> catalogue.done\n"
                             + "state catalogue.done terminal done success\n"), UnitOrigin.PROJECT);
             case "declare" -> keywordDeclarationFixture(block, "declare ");
-            case "decide" -> keywordDeclarationFixture(block, "decide ");
+            case "decide", "quorum" -> keywordDeclarationFixture(block, "decide ");
             case "start" -> new Fixture("catalogue", unit("catalogue", "task", "", "", "exit: done",
                     "workflow catalogue version 1 format 1", "scope subworkflow", template,
                     "state catalogue.example terminal done success\n"), UnitOrigin.PROJECT);
@@ -413,7 +413,7 @@ class BuildingBlockCatalogueTest {
             case "depends_on_config" -> linkActionFixture("do " + noFreePrimitive().id(), "guard in_worktree",
                     template);
             case "do" -> linkActionFixture(template, null, null);
-            case "llm", "consult" -> modelJobFixture(keyword, template);
+            case "llm", "consult", "each", "ask", "fresh" -> modelJobFixture(keyword, template);
             case "completes" -> completesFixture(template);
             case "and", "or", "not" -> linkActionFixture("do " + noFreePrimitive().id(), "guard " + template, null);
             default -> throw new AssertionError("unhandled keyword " + keyword);
@@ -513,10 +513,12 @@ class BuildingBlockCatalogueTest {
     }
 
     private static Fixture modelJobFixture(String keyword, String template) {
-        var text = "consult".equals(keyword)
-                ? "state catalogue.block\n    job llm change role reviewer\n        " + template
-                + "\n        approved -> catalogue.done\n        lost -> catalogue.done\n"
-                : "state catalogue.block\n    " + template
+        var body = switch (keyword) {
+            case "consult" -> "    job llm change role reviewer\n        " + template;
+            case "each", "ask", "fresh" -> "    job llm change role reviewer " + template;
+            default -> "    " + template;
+        };
+        var text = "state catalogue.block\n" + body
                 + "\n        approved -> catalogue.done\n        lost -> catalogue.done\n";
         return new Fixture("catalogue", unit("catalogue", "subworkflow", "", "entry: main", "exit: done",
                 "workflow catalogue version 1 format 1", "scope subworkflow", "entry main -> catalogue.block",

@@ -40,6 +40,10 @@ public enum GrammarClause {
     /** The decision declaration of the adjudication unit. */
     DECIDE("decide", "decide {decision_kind} -> {decision_mode}", "a decision kind of the adjudication unit"),
 
+    /** A quorum decision declaration. */
+    QUORUM("quorum", "decide {decision_kind} -> quorum({role}, {role_two}, {score})",
+            "a quorum decision of the adjudication unit"),
+
     /** The start state of a unit without entries. */
     START("start", "start {start_state}", "the start state of a unit without entries"),
 
@@ -95,8 +99,17 @@ public enum GrammarClause {
     /** The model task state body. */
     LLM("llm", "job llm {entity_kind} role {role}", "the body of a model task state"),
 
+    /** The fan-out clause of a model task state. */
+    EACH("each", "each {primitive}", "the fan-out clause of a model task state"),
+
     /** The consultation clause of a model task state. */
     CONSULT("consult", "consult role {role}", "a consult clause of a model task state"),
+
+    /** The asking form of a model task state. */
+    ASK("ask", "ask", "the asking form of a model task state"),
+
+    /** The fresh asking form of a model task state. */
+    FRESH("fresh", "ask fresh", "the fresh asking form of a model task state"),
 
     /** The completion of a finalize step on a transition. */
     COMPLETES("completes", "completes {step} as {status}", "a step completion on a transition"),

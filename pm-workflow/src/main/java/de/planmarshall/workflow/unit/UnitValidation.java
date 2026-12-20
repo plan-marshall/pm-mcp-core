@@ -12,7 +12,6 @@ package de.planmarshall.workflow.unit;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -21,13 +20,13 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
 import de.planmarshall.core.role.RoleResolver;
+import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.ast.OutcomeTransition;
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.SourceLocation;
@@ -37,12 +36,15 @@ import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.dsl.ParseResult;
-import de.planmarshall.workflow.dsl.UnitFrontmatterReader;
 import de.planmarshall.workflow.dsl.WorkflowParser;
 import de.planmarshall.workflow.dsl.WorkflowPrinter;
 import de.planmarshall.workflow.finalize.FinalizePipelineValidator;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
 import de.planmarshall.workflow.finalize.PipelineViolation;
+import de.planmarshall.workflow.model.CompositionRefusal;
+import de.planmarshall.workflow.model.ModelIdentity;
+import de.planmarshall.workflow.model.RoleComposition;
+import de.planmarshall.workflow.model.RoleUse;
 import de.planmarshall.workflow.model.SkillCatalogue;
 import de.planmarshall.workflow.plan.CompositionChecks;
 import de.planmarshall.workflow.plan.CompositionEvent;
@@ -67,9 +69,10 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * {@link #validate(Request)} takes the unit's text, kind and name and its target, a project or the machine. It runs
  * the frontmatter reader, the parser, the format check, the reserved-author check, Rules 1 to 12 of the static
- * verifier, the declaration bounds, the finalize pipeline for the plan unit, the compiled invariants (including
- * {@code INV-AXIS-1}) and a dry-run composition against the project's effective configuration, roles, skills and
- * providers (Rules 13 and 14). Every finding carries its rule or invariant, line, column and, for a finding of a
+ * verifier, the declaration bounds, the finalize pipeline over the effective finalize unit of the plan and the unit
+ * being validated, the compiled invariants (including {@code INV-AXIS-1}) and a dry-run composition against the
+ * project's effective configuration, roles, skills and providers (Rules 13 and 14, including a candidate sub-workflow
+ * the plan does not reach). Every finding carries its rule or invariant, line, column and, for a finding of a
  * machine-level dry run, the project it belongs to.
  * <p>
  * For a project target the dry run composes one plan instance with the candidate in place at the project level. For a
@@ -89,7 +92,7 @@ public class UnitValidation {
      */
     public static final String NO_PROJECT = "no_project";
 
-    /** The reason of a machine-target dry run that has no enrolled project. */
+    /** The wire name of a dry-run status that did not run; its no-project reason is {@link #NO_PROJECT}. */
     public static final String NOT_RUN = "not_run";
 
     /**
@@ -358,18 +361,31 @@ public class UnitValidation {
     }
 
     private static List<PipelineViolation> pipeline(Request request, WorkflowDefinition unit, List<Finding> findings) {
-        if (!Phase.PLAN_UNIT.equals(unit.id())) {
+        var effectiveFinalize = effectiveFinalize(request, unit).orElse(null);
+        if (effectiveFinalize == null) {
             return List.of();
         }
-        var completed = completedSteps(unit);
+        var completed = completedSteps(effectiveFinalize);
         var roster = request.defaultRoster().stream().filter(step -> completed.contains(step.name())).toList();
         var violations = FinalizePipelineValidator.validate(roster);
-        for (var violation : violations) {
-            var location = completingLocation(unit, violation.stepName());
-            findings.add(new Finding(violation.rule().name(), location.line(), location.column(),
-                    "step '%s': %s".formatted(violation.stepName(), violation.message()), null));
+        if (Phase.PLAN_UNIT.equals(unit.id()) || Phase.FINALIZE.unitId().equals(unit.id())) {
+            for (var violation : violations) {
+                var location = completingLocation(effectiveFinalize, violation.stepName());
+                findings.add(new Finding(violation.rule().name(), location.line(), location.column(),
+                        "step '%s': %s".formatted(violation.stepName(), violation.message()), null));
+            }
         }
         return violations;
+    }
+
+    private static Optional<WorkflowDefinition> effectiveFinalize(Request request, WorkflowDefinition unit) {
+        if (Phase.FINALIZE.unitId().equals(unit.id())) {
+            return Optional.of(unit);
+        }
+        var resolver = staticResolver(request.target());
+        return resolver.resolve(Phase.FINALIZE.unitId()).map(UnitResolver.Resolved::unit)
+                .or(() -> Optional.ofNullable(defaultUnits(request.context(), resolver)
+                        .get(Phase.FINALIZE.unitId())));
     }
 
     private static SourceLocation completingLocation(WorkflowDefinition unit, String step) {
@@ -448,7 +464,13 @@ public class UnitValidation {
                     "the resolved levels refuse the candidate unit", projectId)));
         }
         var resolver = modified.get();
-        var template = templateOf(resolver, unit);
+        var candidateRefusal = candidateCompositionFinding(environment, unit);
+        if (candidateRefusal.isPresent()) {
+            var finding = candidateRefusal.get();
+            return new ProjectRun(DryRun.builder().projectId(projectId).status(DryRunStatus.REFUSED)
+                    .reason(finding.rule()).nodes(List.of()).build(), List.of(finding));
+        }
+        var template = templateOf(resolver, unit).orElse(null);
         if (template == null) {
             return new ProjectRun(DryRun.builder().projectId(projectId).status(DryRunStatus.NOT_RUN)
                     .reason("no_plan").nodes(List.of()).build(), List.of());
@@ -508,11 +530,53 @@ public class UnitValidation {
         return unit.location();
     }
 
-    private static @Nullable WorkflowDefinition templateOf(UnitResolver resolver, WorkflowDefinition unit) {
+    private static Optional<WorkflowDefinition> templateOf(UnitResolver resolver, WorkflowDefinition unit) {
         if (PlanInstanceComposer.PLAN_UNIT.equals(unit.id()) || unit.frontmatter().type() == UnitType.RECIPE) {
-            return unit;
+            return Optional.of(unit);
         }
-        return resolver.resolve(PlanInstanceComposer.PLAN_UNIT).map(UnitResolver.Resolved::unit).orElse(null);
+        return resolver.resolve(PlanInstanceComposer.PLAN_UNIT).map(UnitResolver.Resolved::unit);
+    }
+
+    /**
+     * Runs the role, quorum and skill checks of Rules 13 and 14 for the candidate unit itself, so a sub-workflow the
+     * composed plan does not reach is checked against the project's effective roles and skill catalogue too.
+     *
+     * @param environment the project environment
+     * @param unit        the candidate unit
+     * @return the finding of the first refused role, quorum or skill; empty when the candidate passes
+     */
+    private static Optional<Finding> candidateCompositionFinding(Environment environment, WorkflowDefinition unit) {
+        try {
+            var uses = new ArrayList<RoleUse>();
+            for (var state : unit.states().values()) {
+                if (state.behavior() instanceof StateBehavior.ModelJob job) {
+                    if (job.roleName() != null) {
+                        uses.add(RoleUse.forModelJob(state.id(), job.entityKind(), job.roleName()));
+                    }
+                    job.consultRoles().forEach(role -> uses.add(RoleUse.forConsultation(state.id(), role)));
+                }
+            }
+            new RoleComposition(environment.roles()).check(uses);
+            var quorums = new ArrayList<ModelIdentity.ListedQuorum>();
+            unit.decisions().forEach((kind, declaration) -> {
+                if (declaration instanceof DecisionDeclaration.Quorum quorum) {
+                    quorums.add(new ModelIdentity.ListedQuorum(kind, quorum.roles()));
+                }
+            });
+            ModelIdentity.check(environment.roles(), quorums, unit.id());
+            for (var state : unit.states().values()) {
+                var skill = state.skillPath();
+                if (skill != null && !environment.skills().resolves(skill)) {
+                    throw CompositionRefusal.skillUnresolved(skill, state.id());
+                }
+            }
+            return Optional.empty();
+        } catch (CompositionRefusal refusal) {
+            var state = unit.states().get(refusal.stateId());
+            var location = state != null ? state.location() : unit.location();
+            return Optional.of(new Finding(refusal.reason().wireName(), location.line(), location.column(),
+                    refusal.getMessage(), environment.projectId()));
+        }
     }
 
     private static CompositionRules compositionRules() {
@@ -588,48 +652,12 @@ public class UnitValidation {
     }
 
     private static void checkAuthor(String name, String source, List<Finding> findings) {
-        rawAuthor(source).filter(author -> ProjectUnitLoader.RESERVED_AUTHOR.equals(normalised(author.value())))
+        ProjectUnitLoader.rawAuthor(source)
+                .filter(author -> ProjectUnitLoader.RESERVED_AUTHOR.equals(
+                        ProjectUnitLoader.normalised(author.value())))
                 .ifPresent(author -> findings.add(new Finding(UnitFinding.AUTHOR_RESERVED, author.line(),
                         author.column(), "the unit '%s' names the author '%s', which only a delivered unit carries"
                         .formatted(name, ProjectUnitLoader.RESERVED_AUTHOR), null)));
-    }
-
-    private static Optional<RawAuthor> rawAuthor(String source) {
-        var iterator = source.lines().iterator();
-        if (!iterator.hasNext() || !"---".equals(iterator.next())) {
-            return Optional.empty();
-        }
-        var number = 1;
-        while (iterator.hasNext() && ++number <= UnitFrontmatterReader.MAX_FRONTMATTER_LINES) {
-            var line = iterator.next();
-            if ("---".equals(line)) {
-                return Optional.empty();
-            }
-            if (line.startsWith("author:")) {
-                var valueStart = "author:".length();
-                while (valueStart < line.length() && line.charAt(valueStart) == ' ') {
-                    valueStart++;
-                }
-                return Optional.of(new RawAuthor(number, valueStart + 1, rawValue(line.substring("author:".length()))));
-            }
-        }
-        return Optional.empty();
-    }
-
-    private static String rawValue(String raw) {
-        var value = raw.strip();
-        if (value.length() >= 2 && value.charAt(0) == '"' && value.charAt(value.length() - 1) == '"') {
-            return value.substring(1, value.length() - 1);
-        }
-        return value;
-    }
-
-    private static String normalised(String author) {
-        var withoutFormat = new StringBuilder();
-        Normalizer.normalize(author, Normalizer.Form.NFKC).codePoints()
-                .filter(codePoint -> Character.getType(codePoint) != Character.FORMAT)
-                .forEach(withoutFormat::appendCodePoint);
-        return withoutFormat.toString().strip().toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT);
     }
 
     private static String sha256(String text) {
@@ -639,8 +667,5 @@ public class UnitValidation {
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is not available", exception);
         }
-    }
-
-    private record RawAuthor(int line, int column, String value) {
     }
 }

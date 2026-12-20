@@ -268,7 +268,7 @@ the runtime version. Every list is generated from its registry and never from a 
 |sub-workflows |the `UnitResolver` copies of the scope; each carries its frontmatter name and description, type, scope, level in force, declared entries and exits, inputs and one call template per entry, with the required input bindings
 |roles |the effective `RoleSet`, each role with its class and description
 |declarations |`DeclarationBounds.schema(unitId)` for each `DeclarationBounds.schemaUnitIds()`, with the compiled bound and shipped value
-|keywords and clauses |`WorkflowParser.clauses()`, the closed `GrammarClause` table the parser reads its keywords from; each block carries the clause keyword, description and a substituted template
+|keywords and clauses |`WorkflowParser.clauses()`, the closed `GrammarClause` table shared with the parser's keyword constants; each block carries the clause keyword, description and a substituted template
 |===
 
 A template that cannot be formed from the registries is `null`, and `Catalogue.blocks()` offers only blocks with a
@@ -295,13 +295,16 @@ and the `projectId` of a machine-target dry run.
 The validation runs in stage order and returns every finding: the reserved-author check (`author_reserved`), the
 frontmatter and parse (`FRONTMATTER`, the parser's refusal rules), the format version (`format_outdated`,
 `format_newer`), Rules 1 to 12 of `WorkflowValidator` including the interface rules, `DeclarationBounds`, the
-`FinalizePipelineValidator` of the plan unit, and `CompiledInvariants` (including `INV-AXIS-1`) against the compiled
-default of the same id as reference. With findings present the result carries them and delivers no composition.
+`FinalizePipelineValidator` roster over the effective finalize unit (the candidate itself when a finalize unit is
+validated), and `CompiledInvariants` (including `INV-AXIS-1`) against the compiled default of the same id as reference.
+With findings present the result carries them and delivers no composition.
 
 For a valid unit the dry run composes a plan instance in memory through `PlanInstanceComposer` with the candidate in
 place: at the project level for a `ProjectTarget`, or at the machine level for each `MachineTarget` enrolled project
 whose resolver holds no project-level copy of the unit, with the project's `CompositionChecks(roles, skills)`, facts,
-configuration hash and provider digest. The `Result` carries one `DryRun` per reached project with its `projectId`,
+configuration hash and provider digest. Rules 13 and 14 are also checked for the candidate unit itself before composing,
+so a sub-workflow the composed plan does not reach is still checked against the project's effective roles, quorums and
+skill catalogue. The `Result` carries one `DryRun` per reached project with its `projectId`,
 status (`COMPOSED`, `REFUSED` or `NOT_RUN`), reason and the `PlanProcessStates.NodeState` nodes, each `PLANNED` or
 `NOT_IN_PLAN` with its prune reason. A machine target with no enrolled project reports one dry run with status
 `NOT_RUN` and reason `NO_PROJECT` (`no_project`). Every finding of a machine dry run carries the id of its project.
@@ -316,10 +319,10 @@ against every enrolled project it would reach, a removal validating the unit of 
 `unit_name_invalid` when the declared identifier differs from the requested name. `UnitPlacement.apply(Request)` writes
 an accepted machine-level placing or removal through `UnitNames.place`/`UnitNames.remove` and returns an accepted
 project-level `Change` for PLAN-CL-66 without writing it. A placing or removal writes no audit record: the origin of a
-unit is its frontmatter. `UnitValidationTest` and `UnitPlacementTest` cover every finding kind, the composed process,
-the per-project machine target and `no_project` case, the unchanged store snapshot, every refusal code with nothing
-written, the conflicting digest and accepted unchanged control, the machine removal that breaks a project, and the
-unchanged audit file.
+unit is its frontmatter. `UnitValidationTest` and `UnitPlacementTest` cover the frontmatter, parse, rule, invariant and
+pipeline findings, an unreached candidate's role check, the composed process, the per-project machine target and
+`no_project` case, the unchanged store snapshot, every refusal code with nothing written, the conflicting digest and
+accepted unchanged control, the machine removal that breaks a project, and the unchanged audit file.
 
 === Project Step Binding
 
@@ -513,8 +516,9 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 machine scopes with one, two and three levels; `UnitNamesTest` covers the name grammar, the designable-set refusals and
 path confinement; `MachineUnitLoaderTest` covers the machine levels, refusal kinds and log records.
 `BuildingBlockCatalogueTest` compares both catalogue scopes with their registries, validates every offered block inserted
-into a fixture unit and pins the digest controls; `UnitValidationTest` covers each finding kind, the composed process of a
-valid unit, the per-project machine dry run, `not_run`/`no_project` and the unchanged store snapshot;
+into a fixture unit and pins the digest controls; `UnitValidationTest` covers the frontmatter, parse, rule, invariant and
+pipeline findings, an unreached candidate's role check, the composed process of a valid unit, the per-project machine dry
+run, `not_run`/`no_project` and the unchanged store snapshot;
 `UnitPlacementTest` covers each refusal code, the conflicting digest and accepted control, the next-level removal
 validation, the confined machine write and the unchanged audit file.
 The plan unit and the seven phase sub-workflows are eight of the sixteen units of the fixture corpus, each verified on

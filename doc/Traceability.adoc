@@ -5268,7 +5268,7 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceStor
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanProcessStates.java[PlanProcessStates],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanHistory.java[PlanHistory]
 
-Implementation (the process designer's read and decide logic over the workflow DSL: the closed grammar clause table and guard condition kinds the parser reads, the catalogue of building blocks generated from the registries, the validation of a unit with its dry-run composition, the placing and removal decisions, and the validate-answer structure): link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/GrammarClause.java[GrammarClause],
+Implementation (the process designer's read and decide logic over the workflow DSL: the closed grammar clause table shared with the parser's keyword constants and the guard condition kinds the guard atoms read, the catalogue of building blocks generated from the registries, the validation of a unit with its dry-run composition, the placing and removal decisions, and the validate-answer structure): link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/GrammarClause.java[GrammarClause],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/GuardKind.java[GuardKind],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/BuildingBlockCatalogue.java[BuildingBlockCatalogue],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitValidation.java[UnitValidation],

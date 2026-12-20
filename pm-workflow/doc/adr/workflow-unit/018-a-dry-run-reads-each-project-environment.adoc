@@ -36,16 +36,19 @@ invariant, line, column and optional project id:
 3. the compiled format (`format_outdated`, `format_newer`);
 4. Rules 1 to 12 of the static verifier (`WorkflowValidator`), including the interface rules;
 5. the declaration bounds (`DeclarationBounds`);
-6. the finalize pipeline for the plan unit (`FinalizePipelineValidator`);
+6. the finalize pipeline over the effective finalize unit of the plan — the candidate when the candidate is the
+   finalize unit — through `FinalizePipelineValidator`;
 7. the compiled invariants including `INV-AXIS-1` (`CompiledInvariants`) when a compiled default of the unit's id is
    the reference; a recipe or other id without a compiled default skips that reference comparison.
 
 The dry run then composes in memory through `PlanInstanceComposer` with a resolver holding the candidate at the project
 or machine level, `CompositionChecks(roles, skills)`, the project's facts, config hash and provider digest, and
 `PlanProcessStates.derive(instance, List.of())` for the composed process's nodes, each `planned` or `not_in_plan` with
-its prune reason. For a project target one dry run is reported. For a machine target the loop visits every enrolled
-project whose resolver holds no project-level copy of the unit, runs the dry run at the machine level, and stamps each
-finding with its project id; a project holding its own copy is not reached. With no enrolled project the result carries
+its prune reason. Rules 13 and 14 run for the candidate unit itself before composing, so a sub-workflow the composed plan does not reach
+is still checked against the project's effective roles, quorums and skill catalogue. For a project target one dry run
+is reported. For a machine target the loop visits every enrolled project whose resolver holds no project-level copy of
+the unit, runs the dry run at the machine level, and stamps each finding with its project id; a project holding its own
+copy is not reached. With no enrolled project the result carries
 one `DryRun` with status `NOT_RUN` and reason `NO_PROJECT` (`no_project`). Nothing is started and no store is written.
 
 `UnitPlacement` in `workflow.unit` returns the decision of a placing or removal as a value: `Accepted(Change(file,

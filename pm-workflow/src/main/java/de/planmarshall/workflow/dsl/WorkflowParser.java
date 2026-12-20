@@ -123,8 +123,16 @@ public final class WorkflowParser {
     private static final String KEYWORD_LIST = "list";
     private static final String KEYWORD_INT = "int";
     private static final String KEYWORD_ENUM = "enum";
-    private static final String KEYWORD_EACH = "each";
+    private static final String KEYWORD_EACH = GrammarClause.EACH.keyword();
     private static final String KEYWORD_NOT = GrammarClause.NOT.keyword();
+    private static final String KEYWORD_MIGRATE = GrammarClause.MIGRATE.keyword();
+    private static final String KEYWORD_DECIDE = GrammarClause.DECIDE.keyword();
+    private static final String KEYWORD_TERMINAL = GrammarClause.TERMINAL.keyword();
+    private static final String KEYWORD_SKILL = GrammarClause.SKILL.keyword();
+    private static final String KEYWORD_FACTS = GrammarClause.FACTS.keyword();
+    private static final String KEYWORD_FILLS = GrammarClause.FILLS.keyword();
+    private static final String KEYWORD_ASK = GrammarClause.ASK.keyword();
+    private static final String KEYWORD_FRESH = GrammarClause.FRESH.keyword();
 
     private static final String EXPECTED_BUT_FOUND = "expected %s but found '%s'";
     private static final String EXPECTED_BUT_UNIT_ENDS = "expected %s but the unit ends";
@@ -251,7 +259,7 @@ public final class WorkflowParser {
             throw refuseExpected("the 'start <state>' line or an 'entry <name> -> <state>' line");
         }
         var migrations = new ArrayList<StateMigration>();
-        while (nextStatementIs("migrate")) {
+        while (nextStatementIs(KEYWORD_MIGRATE)) {
             migrations.add(parseMigration());
         }
         var states = new LinkedHashMap<String, StateNode>();
@@ -338,7 +346,7 @@ public final class WorkflowParser {
 
     private void parseDeclarations(Map<String, ValueDeclaration> declarations,
             Map<String, DecisionDeclaration> decisions) {
-        while (nextStatementIs(KEYWORD_DECLARE) || nextStatementIs("decide")) {
+        while (nextStatementIs(KEYWORD_DECLARE) || nextStatementIs(KEYWORD_DECIDE)) {
             var line = nextLine();
             var keyword = line.next("'declare' or 'decide'");
             if (keyword.is(KEYWORD_DECLARE)) {
@@ -366,10 +374,10 @@ public final class WorkflowParser {
 
     private DecisionDeclaration decision(LineCursor line, SourceLocation location) {
         var mode = line.next("'ask' or 'quorum'");
-        if (mode.is("ask")) {
+        if (mode.is(KEYWORD_ASK)) {
             return new DecisionDeclaration.Ask(location);
         }
-        if (!mode.is("quorum")) {
+        if (!mode.is(GrammarClause.QUORUM.keyword())) {
             throw refuse(RefusalRule.STRUCTURE, mode, EXPECTED_BUT_FOUND, "'ask' or 'quorum'", mode.text());
         }
         line.expect(OPEN_PAREN);
@@ -404,15 +412,15 @@ public final class WorkflowParser {
             throw refuse(RefusalRule.DUPLICATE_ID, idToken, "the state '%s' is declared twice", id);
         }
         @Nullable TerminalOutcome terminal = null;
-        if (line.consumeIf("terminal")) {
+        if (line.consumeIf(KEYWORD_TERMINAL)) {
             var outcome = outcomeName(line);
             var outcomeClass = keyword(line, OutcomeClass.class, "an outcome class");
             terminal = new TerminalOutcome(outcome, outcomeClass);
         }
         line.expectEnd();
-        @Nullable String skillPath = nextStatementIs("skill") ? parseSkill() : null;
-        @Nullable String factsPrimitiveId = nextStatementIs("facts") ? parseFacts() : null;
-        StateNode.Fills fills = nextStatementIs("fills") ? parseFills() : null;
+        @Nullable String skillPath = nextStatementIs(KEYWORD_SKILL) ? parseSkill() : null;
+        @Nullable String factsPrimitiveId = nextStatementIs(KEYWORD_FACTS) ? parseFacts() : null;
+        StateNode.Fills fills = nextStatementIs(KEYWORD_FILLS) ? parseFills() : null;
         StateBehavior behavior = terminal != null ? new StateBehavior.TerminalState() : parseBody();
         states.put(id, new StateNode(id, terminal, skillPath, factsPrimitiveId, fills, behavior, location(keyword)));
     }
@@ -524,10 +532,10 @@ public final class WorkflowParser {
      * @return the form the state declares
      */
     private static StateBehavior.AskForm parseAskForm(LineCursor line) {
-        if (!line.consumeIf("ask")) {
+        if (!line.consumeIf(KEYWORD_ASK)) {
             return StateBehavior.AskForm.NONE;
         }
-        return line.consumeIf("fresh") ? StateBehavior.AskForm.ASK_FRESH : StateBehavior.AskForm.ASK;
+        return line.consumeIf(KEYWORD_FRESH) ? StateBehavior.AskForm.ASK_FRESH : StateBehavior.AskForm.ASK;
     }
 
     private StateBehavior parseCall() {

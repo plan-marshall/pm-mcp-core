@@ -20,6 +20,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,12 +39,14 @@ import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.dsl.ParseResult;
 import de.planmarshall.workflow.dsl.WorkflowParser;
 import de.planmarshall.workflow.dsl.WorkflowPrinter;
+import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.LaneClass;
 import de.planmarshall.workflow.plan.PlanProcessStates;
 import de.planmarshall.workflow.unit.UnitValidation.DryRunStatus;
 import de.planmarshall.workflow.unit.UnitValidation.Environment;
 import de.planmarshall.workflow.unit.UnitValidation.Finding;
 import de.planmarshall.workflow.unit.UnitValidation.MachineTarget;
 import de.planmarshall.workflow.unit.UnitValidation.ProjectTarget;
+import de.planmarshall.workflow.verify.InvariantFixtures;
 
 /**
  * Validation of a unit exactly as the level loads it, with its dry-run composition (Workflow DSL § Designing a Process,
@@ -169,6 +172,27 @@ class UnitValidationTest {
         }
 
         @Test
+        @DisplayName("a finalize unit breaking the pipeline roster is refused with its pipeline rule")
+        void pipelineViolationOnFinalizeUnit() {
+            var text = WorkflowPrinter.print(DesignerFixtures.defaultUnits().get("phase-6-finalize"))
+                    .replace("author: plan-marshall", "author: designer-author");
+            var roster = new ArrayList<>(InvariantFixtures.defaultRoster());
+            roster.add(InvariantFixtures.step("default:create-pr", 20, LaneClass.CORE, false, List.of(),
+                    List.of()));
+            var request = UnitValidation.Request.builder().kind(UnitNames.Kind.WORKFLOW)
+                    .name("phase-6-finalize").text(text).origin(UnitOrigin.PROJECT)
+                    .target(new ProjectTarget(DesignerFixtures.project("project-a", DesignerFixtures.resolver())))
+                    .context(DesignerFixtures.context()).defaultRoster(roster)
+                    .verificationSteps(DesignerFixtures.VERIFICATION_STEPS)
+                    .finalizeSteps(DesignerFixtures.FINALIZE_STEPS).build();
+
+            var result = UnitValidation.validate(request);
+
+            assertTrue(result.findings().stream().anyMatch(finding -> "ORDER_UNIQUE".equals(finding.rule())),
+                    "the duplicate order in the pipeline roster is refused");
+        }
+
+        @Test
         @DisplayName("a reserved author is refused as author_reserved")
         void reservedAuthor() {
             var text = VALID.replace("author: designer-author", "author: plan-marshall");
@@ -268,6 +292,30 @@ class UnitValidationTest {
         }
 
         @Test
+        @DisplayName("a candidate sub-workflow the plan does not reach is still checked for roles")
+        void unreachedCandidateCheckedForRoles() {
+            var text = VALID.replace("state catalogue.block\n    auto test.proceed\n        done -> catalogue.done",
+                    "state catalogue.block\n    job llm change role worker\n        approved -> catalogue.done"
+                            + "\n        lost -> catalogue.done");
+            var environment = Environment.builder().projectId("project-a").resolver(DesignerFixtures.resolver())
+                    .roles(role -> new RoleResolution.Undefined(role, null, "the role is absent"))
+                    .skills(DesignerFixtures.skills()).facts(DesignerFixtures.facts())
+                    .configHash(DesignerFixtures.CONFIG_HASH).build();
+
+            var result = UnitValidation.validate(DesignerFixtures.validationRequest("catalogue", text,
+                    UnitOrigin.PROJECT, new ProjectTarget(environment)));
+
+            assertAll(
+                    () -> assertFalse(result.valid(), "the candidate with an absent role is not valid"),
+                    () -> assertEquals("role_undefined", result.findings().getFirst().rule(),
+                            "the finding names the rule of Rule 13"),
+                    () -> assertEquals(DryRunStatus.REFUSED, result.dryRuns().getFirst().status(),
+                            "the candidate dry run is refused"),
+                    () -> assertEquals("project-a", result.dryRuns().getFirst().projectId(),
+                            "the dry run names the project"));
+        }
+
+        @Test
         @DisplayName("a project with its own copy is not reached by a machine unit")
         void machineTargetSkipsProjectWithOwnCopy() {
             var machineText = replanText().replace("description: A unit written for the invariant and unit-loader tests.",
@@ -299,12 +347,15 @@ class UnitValidationTest {
         @Test
         @DisplayName("a validation leaves the store snapshot equal before and after")
         void storeSnapshotEqual(@TempDir Path temp) throws Exception {
-            Files.createDirectories(temp.resolve("plans/p"));
+            var projectRoot = Files.createDirectories(temp.resolve("project-a"));
+            Files.createDirectories(projectRoot.resolve(".marshall/config"));
             Files.writeString(temp.resolve("status.json"), "the status fixture");
-            Files.writeString(temp.resolve("plans/p/status.json"), "the plan status fixture");
+            Files.writeString(projectRoot.resolve(".marshall/config/replan.pmwf"), "the unit fixture");
             var before = snapshot(temp);
+            var environment = DesignerFixtures.project(projectRoot.toString(), DesignerFixtures.resolver());
 
-            var result = validateProject("replan", replanText(), UnitOrigin.PROJECT);
+            var result = UnitValidation.validate(DesignerFixtures.validationRequest("replan", replanText(),
+                    UnitOrigin.PROJECT, new ProjectTarget(environment)));
 
             assertAll(
                     () -> assertTrue(result.valid(), "the validated unit has no finding"),

@@ -31,7 +31,7 @@ entries)`:
   unit or whose outcome class is `STEPPED_OUT` (the implicit `stepped_out` exit); every other transition targets its
   destination state id;
 * a `StateBehavior.SubWorkflowCall` yields a `CallTarget(unit, entry)` naming the called unit id and the named entry,
-  with `entry` empty when the call omits it; every other state has no call target;
+  with `entry` `null` when the call omits it; every other state has no call target;
 * each `Entry` carries its `name`, the bound `state` and the `line` of its binding.
 
 The wire names are `states[].id`, `states[].line`, `states[].outcomes`, `states[].transitions[].outcome`,

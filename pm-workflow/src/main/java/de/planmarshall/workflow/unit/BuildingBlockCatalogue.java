@@ -696,27 +696,25 @@ public class BuildingBlockCatalogue {
         for (var kind : GuardKind.values()) {
             var expression = kind == GuardKind.PREDICATE
                     ? template.firstPrimitive().map(primitive -> "predicate:" + primitive.id())
-                    .orElse(null)
-                    : kind.keyword();
-            blocks.add(new GuardBlock(kind.keyword(), guardTemplate(template, expression)));
+                    : Optional.of(kind.keyword());
+            blocks.add(new GuardBlock(kind.keyword(), guardTemplate(template, expression).orElse(null)));
         }
         blocks.add(new GuardBlock(GrammarClause.AND.keyword(),
-                guardTemplate(template, "in_worktree and has_open_findings")));
+                guardTemplate(template, Optional.of("in_worktree and has_open_findings")).orElse(null)));
         blocks.add(new GuardBlock(GrammarClause.OR.keyword(),
-                guardTemplate(template, "in_worktree or has_open_findings")));
-        blocks.add(new GuardBlock(GrammarClause.NOT.keyword(), guardTemplate(template, "not in_worktree")));
+                guardTemplate(template, Optional.of("in_worktree or has_open_findings")).orElse(null)));
+        blocks.add(new GuardBlock(GrammarClause.NOT.keyword(),
+                guardTemplate(template, Optional.of("not in_worktree")).orElse(null)));
         return List.copyOf(blocks);
     }
 
-    private static @Nullable String guardTemplate(TemplateContext template, @Nullable String expression) {
-        if (expression == null) {
-            return null;
+    private static Optional<String> guardTemplate(TemplateContext template, Optional<String> expression) {
+        if (expression.isEmpty()) {
+            return Optional.empty();
         }
-        var support = template.supportPrimitive().orElse(null);
-        if (support == null) {
-            return null;
-        }
-        return linkState("catalogue_guard", LinkRelation.NEXT, LinkForm.NOOP, support, expression, template.support());
+        return template.supportPrimitive()
+                .map(support -> linkState("catalogue_guard", LinkRelation.NEXT, LinkForm.NOOP, support,
+                        expression.get(), template.support()));
     }
 
     private static List<LinkRelationBlock> linkRelationBlocks(TemplateContext template) {
@@ -728,10 +726,10 @@ public class BuildingBlockCatalogue {
             String example = null;
             if (declarable) {
                 var form = usableForm(relation, template.support());
-                if (form != null) {
-                    var primitive = template.support().forForm(form);
+                if (form.isPresent()) {
+                    var primitive = template.support().forForm(form.get());
                     var linkId = relation == LinkRelation.ESCALATE ? "request_waiver" : "catalogue_link";
-                    example = linkState(linkId, relation, form, primitive, null, template.support());
+                    example = linkState(linkId, relation, form.get(), primitive, null, template.support());
                 }
             }
             blocks.add(new LinkRelationBlock(relation.name().toLowerCase(Locale.ROOT),
@@ -740,13 +738,13 @@ public class BuildingBlockCatalogue {
         return List.copyOf(blocks);
     }
 
-    private static @Nullable LinkForm usableForm(LinkRelation relation, PrimitiveSupport support) {
+    private static Optional<LinkForm> usableForm(LinkRelation relation, PrimitiveSupport support) {
         var preferred = relation.defaultForm();
         if (relation.allowedForms().contains(preferred) && support.forForm(preferred) != null) {
-            return preferred;
+            return Optional.of(preferred);
         }
         return Arrays.stream(LinkForm.values()).filter(relation.allowedForms()::contains)
-                .filter(form -> support.forForm(form) != null).findFirst().orElse(null);
+                .filter(form -> support.forForm(form) != null).findFirst();
     }
 
     private static List<LinkFormBlock> linkFormBlocks(TemplateContext template) {
@@ -864,28 +862,28 @@ public class BuildingBlockCatalogue {
             }
             var artifact = entry.getValue();
             blocks.add(new RoleBlock(name, artifact.roleClass().wireName(), artifact.description(),
-                    roleTemplate(entityKind, template.registry(), name)));
+                    roleTemplate(entityKind, template.registry(), name).orElse(null)));
         }
         return List.copyOf(blocks);
     }
 
-    private static @Nullable String roleTemplate(@Nullable EntityKind kind, PrimitiveRegistry registry, String role) {
+    private static Optional<String> roleTemplate(@Nullable EntityKind kind, PrimitiveRegistry registry, String role) {
         if (kind == null) {
-            return null;
+            return Optional.empty();
         }
-        var primitive = registry.find(kind.returnEvaluationPrimitiveId()).orElse(null);
-        if (primitive == null) {
-            return null;
+        var primitive = registry.find(kind.returnEvaluationPrimitiveId());
+        if (primitive.isEmpty()) {
+            return Optional.empty();
         }
         var out = new StringBuilder();
         out.append("state catalogue.block\n");
         out.append("    job llm ").append(kind.name()).append(" role ").append(role).append('\n');
-        var outcomes = new LinkedHashSet<>(outcomeNames(primitive));
+        var outcomes = new LinkedHashSet<>(outcomeNames(primitive.get()));
         outcomes.add("lost");
         for (var outcome : outcomes) {
             out.append("        ").append(outcome).append(" -> catalogue.done\n");
         }
-        return out.toString();
+        return Optional.of(out.toString());
     }
 
     private static List<DeclarationBlock> declarationBlocks() {
@@ -951,6 +949,8 @@ public class BuildingBlockCatalogue {
         values.put("guard", "in_worktree");
         values.put("configuration_key", "project.config.landing");
         values.put("role", roles.isEmpty() ? "catalogue" : roles.getFirst().name());
+        values.put("role_two", roles.size() > 1 ? roles.get(1).name() : roles.isEmpty() ? "catalogue" : roles.getFirst().name());
+        values.put("score", "75");
         values.put("entity_kind", template.roleEntityKind().orElse("screen"));
         values.put("step", "default:create-pr");
         values.put("status", "done");
