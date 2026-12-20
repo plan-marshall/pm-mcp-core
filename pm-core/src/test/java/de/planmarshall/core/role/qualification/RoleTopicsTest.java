@@ -30,8 +30,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 /**
  * The topics of a role are defined by the {@code role} field of the corpus items, never by their paths (Model Work
  * § Corpus Topics of a Role): the review statuses {@code contested} and {@code retired} do not count, the {@code judge/}
- * topic grades no role, a {@code zero_tool} role has the own topic alone, and a judgment role is graded on
- * {@code decision/question} alone.
+ * topic grades no role, a {@code zero_tool} role has the own topic alone and gets the {@code kit-item} topic beside it
+ * when its items name the prompt {@code kit-item}, and a judgment role is graded on {@code decision/question} alone.
  */
 @EnableGeneratorController
 @DisplayName("Role topics")

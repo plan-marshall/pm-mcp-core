@@ -260,14 +260,14 @@ class EnvelopePackerTest {
         }
 
         @Test
-        @DisplayName("shares an envelope between tasks that differ in all but module and role")
+        @DisplayName("shares an envelope between tasks that differ in all but module, role and tools")
         void doesNotUseTheProfileAsASharingCriterion() {
             var first = task(module, role, regularCost(), Set.of(WorkflowGenerators.identifiers(3, 12).next()), List.of());
             var second = task(module, role, regularCost(), Set.of(WorkflowGenerators.identifiers(3, 12).next()), List.of(first.taskId()));
 
             var envelopes = pack(first, second);
 
-            assertEquals(1, envelopes.size(), "Only module and role decide the sharing");
+            assertEquals(1, envelopes.size(), "Only module, role and tools decide sharing");
             assertEquals(ids(first, second), envelopes.getFirst().taskIds(), "Both tasks share the envelope");
         }
     }

@@ -14,9 +14,9 @@ link:{docs}/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2]_
 Package `de.planmarshall.core.role` of `pm-core` owns the *role*: one JSON artifact per role, the shipped, machine and
 project sets it lives in, the effective configuration the role runs on, and the two digests that bind a worker
 generation and a qualification record to it. No class of this package names a harness: a harness is its harness profile
-(link:core-profile.adoc[`core.profile`]), and a role is the document an operator or the release supplies. The two roles
-the specification fixes by name — the judge and the steward — appear only as the model caller's and the catalog's
-named exemptions.
+(link:core-profile.adoc[`core.profile`]), and a role is the document an operator or the release supplies. The three
+roles the specification fixes by name — the judge, the steward and the kit-labeller — appear only as the model caller's
+and the catalog's named exemptions.
 
 The package owns five things:
 

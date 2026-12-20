@@ -52,9 +52,10 @@ import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The one model caller of {@code model-work/01-roles-and-configuration.adoc#model-caller}: Resolve, Qualify, Available,
- * Queue, Serve in that order; the {@code judge} and the {@code steward} skip Qualify and are queued without a qualification
- * record; a task closed without an attempt carries {@code role_undefined}, {@code class_mismatch},
- * {@code role_unqualified} or {@code role_unavailable}.
+ * Queue, Serve in that order; the {@code judge}, the {@code steward} and the {@code kit-labeller} skip Qualify and are
+ * queued without a qualification record; the task's own scope picks the machine or the project lookup; a task closed
+ * without an attempt carries {@code role_undefined}, {@code class_mismatch}, {@code role_unqualified} or
+ * {@code role_unavailable}.
  */
 @EnableGeneratorController
 @DisplayName("The model caller")

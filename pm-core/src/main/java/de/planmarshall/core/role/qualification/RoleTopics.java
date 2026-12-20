@@ -22,12 +22,12 @@ import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.corpus.ImportedItem;
 
 /**
- * The topics a role's qualification record must hold (Model Work § Corpus Topics of a Role). The topics are defined by
- * the {@code role} field of the corpus items, never by their paths: the items whose {@code role} names the role are its
- * {@code own} items, and the generic items ({@code role: worker}) are the {@code generic} ones for every role of the
- * classes {@code writer} and {@code read_only}. The items of a {@code zero_tool} role that name the prompt
- * {@code kit-item} — the item's own {@code topic} field is {@code kit-item} — are the topic {@code kit-item} beside
- * {@code own}.
+ * The topics a role's qualification record must hold (Model Work § Corpus Topics of a Role). The {@code own} and
+ * {@code generic} topics are defined by the {@code role} field of the corpus items, never by their paths: the items
+ * whose {@code role} names the role are its {@code own} items, and the generic items ({@code role: worker}) are the
+ * {@code generic} ones for every role of the classes {@code writer} and {@code read_only}. The items of a
+ * {@code zero_tool} role that name the prompt {@code kit-item} — the item's own {@code topic} field is {@code kit-item}
+ * — are the topic {@code kit-item} beside {@code own}.
  * <p>
  * Only items with {@code review.status} {@code draft} or {@code confirmed} count; items of the topic {@code judge/}
  * grade no role. A {@code writer} or {@code read_only} role without items of its own has the topic {@code generic}

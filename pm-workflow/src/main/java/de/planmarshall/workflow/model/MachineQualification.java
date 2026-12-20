@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -39,8 +40,8 @@ import de.planmarshall.core.store.StoreSnapshot;
  * The levels are read at every call, so a changed machine configuration applies to an existing record at its next
  * check without re-grading. An absent {@code machine-config.json} falls back to both compiled defaults; an unreadable
  * one, including one with another {@code format_version} or a value outside its bound, is a {@link StoreRefusal} and
- * never a silent default. A record the strict codec refuses counts as no valid record, so the role is re-qualified
- * rather than the lookup failing (ADR {@code core-role/002}).
+ * never a silent default, as an undeclared member of the qualification block is. A record the strict codec refuses
+ * counts as no valid record, so the role is re-qualified rather than the lookup failing (ADR {@code core-role/002}).
  *
  * @since 0.1
  */
@@ -53,6 +54,10 @@ public final class MachineQualification implements QualificationLookup {
     private static final String FIELD_QUALIFICATION = "qualification";
     private static final String FIELD_AGREEMENT_LEVEL = "agreement_level";
     private static final String FIELD_ALLOWED_GAP = "allowed_gap";
+    private static final String FIELD_SKIP_ROLES = "skip_roles";
+    private static final String FIELD_SKIP_DECISIONS = "skip_decisions";
+    private static final Set<String> QUALIFICATION_MEMBERS = Set.of(FIELD_AGREEMENT_LEVEL, FIELD_ALLOWED_GAP,
+            FIELD_SKIP_ROLES, FIELD_SKIP_DECISIONS);
 
     private final QualificationRecords records;
     private final Path machineConfig;
@@ -128,6 +133,12 @@ public final class MachineQualification implements QualificationLookup {
             if (qualification != null) {
                 if (!qualification.isObject()) {
                     throw unreadable("'project_defaults.qualification' is not an object");
+                }
+                for (var key : qualification.members().keySet()) {
+                    if (!QUALIFICATION_MEMBERS.contains(key)) {
+                        throw unreadable("'project_defaults.qualification' declares the undeclared member '%s'"
+                                .formatted(key));
+                    }
                 }
                 level = levelOf(qualification, FIELD_AGREEMENT_LEVEL,
                         QualificationSettings.DEFAULT_AGREEMENT_LEVEL);

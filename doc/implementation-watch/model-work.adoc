@@ -55,15 +55,15 @@ and is scored `0`, counted as not agreeing, not offered again. Matched control: 
 Source:: design review.
 
 [#PM-WATCH-DISP-57]
-=== PM-WATCH-DISP-57: Open: `judge` and `steward` as fixed roles
+=== PM-WATCH-DISP-57: Open: `judge`, `steward` and `kit-labeller` as fixed roles
 
 Anchor:: link:../specification/model-work/01-roles-and-configuration.adoc#grading[Model Work § Grading],
 link:../specification/model-work/01-roles-and-configuration.adoc#steward-role[Model Work § Steward Role]
-Hazard:: Undecided: the model caller skips the qualification check for `judge` and `steward`, grading uses "the shipped
-`zero_tool` role `judge`", and the steward's harness and model come from the machine default, while the specification
-states that the server knows no fixed role. A compiled role name breaks roles as configuration. Options: (1) the
-compiled exceptions (Roles as Configuration Artifacts, `PM-WORK-1`); (2) operator keys (`qualification.judge_role` and
-one for the steward) with the exemption tied to them. Recommendation: 2.
+Hazard:: Undecided: the model caller skips the qualification check for `judge`, `steward` and `kit-labeller`, grading
+uses "the shipped `zero_tool` role `judge`", and the steward's harness and model come from the machine default, while
+the specification states that the server knows no fixed role. A compiled role name breaks roles as configuration.
+Options: (1) the compiled exceptions (Roles as Configuration Artifacts, `PM-WORK-1`); (2) operator keys
+(`qualification.judge_role` and one for the steward) with the exemption tied to them. Recommendation: 2.
 Guard:: The plan implementing this anchor decides the point with the operator where it changes scope, records the
 result in the specification and requirement, and deletes this item.
 Source:: `model-work/01-roles-and-configuration.adoc` § The Model Caller (*Qualify*), § Default Role Set, § Steward Role, § Grading.

@@ -13,6 +13,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -24,7 +25,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -73,9 +73,30 @@ class MachineQualificationTest {
 
         var lookup = lookup(artifacts, base.resolve("machine-config.json"));
 
-        assertEquals(Optional.empty(),
-                lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
-                "the project set's record is not consulted");
+        assertAll(
+                () -> assertTrue(Files.exists(project.file(GraderFixtures.ROLE)),
+                        "the project set's record exists on disk"),
+                () -> assertEquals(Optional.empty(),
+                        lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
+                        "the project set's record is not consulted"));
+    }
+
+    @Test
+    @DisplayName("the machine levels are read at every call")
+    void levelsAreReadAtEveryCall() {
+        var artifacts = artifactsWith(freshOnly(85));
+        var config = config("{\"agreement_level\":90}");
+        var lookup = lookup(artifacts, config);
+        var atNinety = lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH);
+        writeConfig("{\"format_version\":1,\"revision\":1,"
+                + "\"project_defaults\":{\"qualification\":{\"agreement_level\":80}}}");
+        var atEighty = lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH);
+
+        assertAll(
+                () -> assertEquals(Optional.empty(), atNinety,
+                        "the raised machine level refuses the record"),
+                () -> assertEquals(Optional.of(RoleForm.FRESH), atEighty,
+                        "the lowered machine level applies at the next call"));
     }
 
     @Test
@@ -182,6 +203,15 @@ class MachineQualificationTest {
                         + "\"project_defaults\":{\"qualification\":{\"agreement_level\":101}}}"))
                         .qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
                 "an out-of-range agreement level is refused");
+        var unknownKey = assertThrows(StoreRefusal.class,
+                () -> lookup(artifacts, writeConfig("{\"format_version\":1,\"revision\":1,"
+                        + "\"project_defaults\":{\"qualification\":{\"allowedGap\":5}}}"))
+                        .qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
+                "an undeclared qualification member is refused");
+        var missingVersion = assertThrows(StoreRefusal.class,
+                () -> lookup(artifacts, writeConfig("{\"revision\":1}"))
+                        .qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
+                "a missing format version is refused");
 
         assertAll(
                 () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, malformed.outcome(),
@@ -190,7 +220,30 @@ class MachineQualificationTest {
                 () -> assertEquals(StoreRefusal.Outcome.FORMAT_NEWER, anotherVersion.outcome(),
                         "another format version is refused as newer"),
                 () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, invalidValue.outcome(),
-                        "an out-of-range value is an unreadable refusal"));
+                        "an out-of-range value is an unreadable refusal"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, unknownKey.outcome(),
+                        "an undeclared qualification member is unreadable"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, missingVersion.outcome(),
+                        "a missing format version is unreadable"));
+    }
+
+    @Test
+    @DisplayName("an unreadable machine configuration file is refused, never defaulted")
+    void unreadableFileIsRefused() {
+        var artifacts = artifactsWith(freshOnly(90));
+        var directory = base.resolve("machine-config-dir");
+        try {
+            Files.createDirectories(directory);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+
+        var refused = assertThrows(StoreRefusal.class,
+                () -> lookup(artifacts, directory).qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
+                "an unreadable file is refused");
+
+        assertEquals(StoreRefusal.Outcome.UNREADABLE, refused.outcome(),
+                "the refusal is unreadable, not a default");
     }
 
     @Test

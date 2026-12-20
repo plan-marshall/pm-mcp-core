@@ -145,7 +145,8 @@ public class EnvelopePacker {
 
         /**
          * Tells whether the envelope stays below the minimum task work, which happens only for an envelope that had
-         * no adjacent envelope of its module and role to merge into; the plan lists it as {@code below_minimum_task}.
+         * no adjacent envelope of its module, role and tools set to merge into; the plan lists it as
+         * {@code below_minimum_task}.
          *
          * @return {@code true} if {@link #totalPredictedCostTokens()} is below {@link #MIN_JOB_TOKENS}
          */
