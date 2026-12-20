@@ -706,6 +706,33 @@ reads the `IdentityAgent` forms of `ssh -G` for the enrolment's `ssh_agent_socke
 CLI-variant git job. See
 link:../adr/runtime-job/030-the-speech-job-budget-and-provider-destination.adoc[ADR runtime-job/030].
 
+== The Upstream Server Pool Seams
+
+The local upstream MCP server pool lives in package `runtime.upstream`
+(link:runtime-upstream.adoc[Upstream Server Pool Developer Guide]) and reuses this package's launch, confinement,
+environment and egress types through narrow seams rather than a second implementation:
+
+* `PmExecLauncher.launchPiped(Piped)` starts a pool process with piped `stdin` and `stdout`, discarded `stderr` and no
+  job log; the launch report is not read because a pool process is no job.
+* `JobConfinementComposer.forUpstreamServer(ProjectEnrolment)` composes the confinement of a job of the project for a
+  process that has no job id: the project root, its `write_paths`, the system temporary directory and the device nodes
+  writable, the enumerated read set less the runtime base, the session bus and the engine sockets without the opt-in,
+  and no job-private directory or socket.
+* `JobEnvironmentComposer.forUpstreamServer(ProjectEnrolment, List<String>, String)` builds the base job environment
+  and the egress proxy rows from scratch and filters them to the template record's `env` allowlist only; a variable
+  outside the allowlist is absent in the child.
+* `WorkerEgressProxy.startForBuild(String, List<String>, Consumer<String>, AuditSink, boolean, Consumer<String>,
+  Connections)` is the public seam of the pool process's egress proxy over the record's `egress_hosts`, with the public
+  `Connections(Resolver, TunnelConnector)` seams; the production launcher uses the overload without them and the test
+  passes a controlled resolver and connector.
+* `TerminationProtocol`'s constructor with the injected clock and pause, its `Pause` interface and its group probe are
+  public, so the upstream pool ends a process group with the same protocol, drives its grace period on a fixture clock
+  in tests and confirms on a self-exit that no helper member of the group survived.
+
+These seams change no existing job behaviour and add no configuration key. See
+link:../adr/runtime-upstream/001-the-owner-ends-the-instance.adoc[ADR runtime-upstream/001] and
+link:../adr/runtime-upstream/002-the-handle-is-the-instance-value.adoc[ADR runtime-upstream/002].
+
 == Pitfalls
 
 _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-1[PM-EXEC-1], link:{req}/06-execution.adoc#PM-EXEC-3[PM-EXEC-3]

@@ -99,6 +99,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     /** The name of the job parameter in a null check. */
     private static final String ARG_JOB_ID = "jobId";
 
+    /** The enrolment key of a write path. */
+    private static final String WRITE_PATHS = "write_paths";
+
     /** The runtime socket, on the socket list of every worker and of no other job. */
     public static final String RUNTIME_SOCKET = "run/runtime.sock";
 
@@ -209,6 +212,39 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     }
 
     /**
+     * Composes the confinement of a local upstream MCP server of the project (Job Runtime § Local Upstream MCP
+     * Servers): the confinement of a job of its project, with the write set of the project root, its {@code write_paths},
+     * the system temporary directory and the device nodes, the enumerated read set less the runtime base directory, the
+     * session bus socket and the container-engine sockets without the opt-in, no extra read or read-only path and no
+     * socket. The process is no job, so no job-private directory is created or granted.
+     *
+     * @param enrolment the verified enrolment of the project
+     * @return the confinement
+     * @throws IllegalArgumentException if the project root or a write path overlaps a protected runtime tree
+     */
+    public JobConfinement forUpstreamServer(ProjectEnrolment enrolment) {
+        Objects.requireNonNull(enrolment, "enrolment");
+        var planMarshall = Path.of(System.getProperty(USER_HOME), ".plan-marshall").toAbsolutePath().normalize();
+        var projectRoot = Path.of(enrolment.projectRoot()).toAbsolutePath().normalize();
+        requireOutside(projectRoot, planMarshall, "project_root");
+        if (contains(projectRoot, base) || contains(base, projectRoot)) {
+            throw new IllegalArgumentException(
+                    "A project_root entry overlaps the protected runtime base directory '" + base + "': " + projectRoot);
+        }
+        var write = new ArrayList<Path>();
+        write.add(projectRoot);
+        for (var path : enrolment.writePaths()) {
+            var candidate = Path.of(path).toAbsolutePath().normalize();
+            requireOutside(candidate, base, WRITE_PATHS);
+            requireOutside(candidate, planMarshall, WRITE_PATHS);
+            write.add(candidate);
+        }
+        write.add(systemTemp);
+        write.add(deviceRoot);
+        return new JobConfinement(write, List.of(), List.of(), denied(enrolment));
+    }
+
+    /**
      * Composes the confinement of a job, with the listed read set a worker is granted.
      * <p>
      * The worker's read set is the composition of {@code workerReadSet} plus its job-private directory and the runtime
@@ -244,8 +280,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         var writePaths = new ArrayList<Path>();
         for (var path : enrolment.writePaths()) {
             var candidate = Path.of(path).toAbsolutePath().normalize();
-            requireOutside(candidate, base, "write_paths");
-            requireOutside(candidate, planMarshall, "write_paths");
+            requireOutside(candidate, base, WRITE_PATHS);
+            requireOutside(candidate, planMarshall, WRITE_PATHS);
             writePaths.add(candidate);
         }
         var write = new ArrayList<Path>();

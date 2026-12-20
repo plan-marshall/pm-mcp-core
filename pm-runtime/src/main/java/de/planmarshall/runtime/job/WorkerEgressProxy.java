@@ -162,10 +162,17 @@ public final class WorkerEgressProxy implements AutoCloseable {
     private final AtomicLong refused = new AtomicLong();
     private final Map<String, AtomicLong> refusedByDestination = new ConcurrentHashMap<>();
 
-    /** The seams through which the proxy resolves names and opens tunnels. */
-    record Connections(Resolver resolver, TunnelConnector connector) {
+    /**
+     * The seams through which the proxy resolves names and opens tunnels.
+     *
+     * @param resolver  the resolver of an admitted name
+     * @param connector the connector of the checked address
+     * @since 0.1
+     */
+    public record Connections(Resolver resolver, TunnelConnector connector) {
 
-        Connections {
+        /** @throws NullPointerException if resolver or connector is {@code null} */
+        public Connections {
             Objects.requireNonNull(resolver, "resolver");
             Objects.requireNonNull(connector, "connector");
         }
@@ -257,10 +264,20 @@ public final class WorkerEgressProxy implements AutoCloseable {
     }
 
     /**
-     * Starts a build job's proxy with the given resolver and connector, for a test that observes refusals and admitted
-     * destinations without opening a connection.
+     * Starts a proxy for a build job, optionally in record mode, with explicit resolver and connector seams for a test.
+     *
+     * @param generationId the job the proxy serves
+     * @param endpoints    the {@code host:port} destinations the proxy admits; may be empty
+     * @param activity     where a refused destination is recorded
+     * @param audit        where the {@code egress_refused} records are handed over
+     * @param recordMode   whether every reachable destination is admitted and recorded
+     * @param admitted     receives each admitted {@code host:port} once in record mode
+     * @param connections  the resolver and connector seams
+     * @return the started proxy
+     * @throws IOException          if the loopback port cannot be bound
+     * @throws NullPointerException if an argument is {@code null}
      */
-    static WorkerEgressProxy startForBuild(String generationId, List<String> endpoints, Consumer<String> activity,
+    public static WorkerEgressProxy startForBuild(String generationId, List<String> endpoints, Consumer<String> activity,
             AuditSink audit, boolean recordMode, Consumer<String> admitted, Connections connections)
             throws IOException {
         return start(generationId, endpoints, activity, audit, connections, new Behavior(recordMode, admitted, true));

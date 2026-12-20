@@ -32,6 +32,8 @@ All packages lie below `de.planmarshall.runtime`. Each line is the first sentenc
 * `web`: the state of web access and the self-signed TLS certificate of the web listener on a LAN address.
 * `verify`: the profile verification's stages: the stage runner on its injected `StageWorkers` port, the harness scan and the login and model probes, the compiled task list of the process stages and the settings stage.
 * `worker`: the worker supervisor, one per project and role.
+* `upstream`: the local upstream MCP server pool: a server started from its template record through `pm-exec` under the
+  confinement of a job of its project and its egress proxy, its owner lifecycle, idle timeout and drain participant.
 * `workspace`: the entry through which the file, git and build operations of the daemon obtain a confined path of a project.
 
 == Null Contract
@@ -92,6 +94,7 @@ a `SNAPSHOT` that carries this suffix. The signatures `create(String)` and `dele
 * link:doc/developer/runtime-question.adoc[Question Record Reader (`runtime.question`)]
 * link:doc/developer/runtime-security.adoc[Authentication Seams (`runtime.security`)]
 * link:doc/developer/runtime-start.adoc[Sweep Steps, the Audit Chain Seam, the Store Move Resume and Job Recovery (`runtime.start`)]
+* link:doc/developer/runtime-upstream.adoc[Local Upstream MCP Server Pool (`runtime.upstream`)]
 * link:doc/developer/runtime-web.adoc[Web Access and the TLS Certificate (`runtime.web`)]
 * link:doc/developer/runtime-worker.adoc[Worker Supervision (`runtime.worker`)]
 * link:doc/developer/runtime-workspace.adoc[Workspace Confinement (`runtime.workspace`)]
@@ -145,6 +148,11 @@ a `SNAPSHOT` that carries this suffix. The signatures `create(String)` and `dele
   the thread dump from `Thread.getAllStackTraces()`; link:doc/adr/runtime-start/023-the-gap-statistics-are-a-ringbuffer.adoc[ADR 023]
   the gap statistics on a ring buffer; link:doc/adr/runtime-start/025-the-stalled-threshold-is-read-through-a-test-seam.adoc[ADR 025]
   the stalled threshold read through a package-private test seam.
+* link:doc/adr/runtime-upstream/[`doc/adr/runtime-upstream/`]: the local upstream MCP server pool:
+  ** link:doc/adr/runtime-upstream/001-the-owner-ends-the-instance.adoc[ADR 001] the owner ends the instance through
+     the registry's listener seam;
+  ** link:doc/adr/runtime-upstream/002-the-handle-is-the-instance-value.adoc[ADR 002] the handle is the instance value
+     and its id is outside the job id.
 * link:doc/adr/runtime-web/[`doc/adr/runtime-web/`]: the activity served from a cursor and a pull stream.
 * link:doc/adr/runtime-worker/[`doc/adr/runtime-worker/`]: the worker supervisor: one per project and role, the protocol
   adapter, the worker state in the job record, the deadlines, the verification-record gate, idle, the activity recorder,

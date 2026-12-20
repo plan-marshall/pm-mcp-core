@@ -531,6 +531,31 @@ public final class RuntimeLogMessages {
                 .identifier(41)
                 .template("Provider '%s' verified (%s check lines)")
                 .build();
+
+        /**
+         * Logged when the launcher started a local upstream MCP server from a record of the server-template
+         * catalogue (Job Runtime § Local Upstream MCP Servers): names the template reference, the instance id and the
+         * process id. The process is no job, so it gets no job record and no job log.
+         * <p>
+         * The component is {@code UpstreamServerLauncher}.
+         */
+        public static final LogRecord UPSTREAM_SERVER_STARTED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(42)
+                .template("Upstream server '%s' started as instance '%s' (pid %s)")
+                .build();
+
+        /**
+         * Logged once when an upstream server instance ended, whether by its owner, the idle timeout, the drain or
+         * stop, or its stdin closing after a runtime crash; names the instance id and the template reference.
+         * <p>
+         * The component is {@code UpstreamServerInstance}.
+         */
+        public static final LogRecord UPSTREAM_SERVER_ENDED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(43)
+                .template("Upstream server instance '%s' ended (template '%s')")
+                .build();
     }
 
     /** WARN level messages. */

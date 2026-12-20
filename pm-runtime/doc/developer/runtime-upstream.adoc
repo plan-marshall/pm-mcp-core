@@ -1,0 +1,197 @@
+= Local Upstream MCP Server Pool (`runtime.upstream`) Developer Guide
+:spec: ../../../doc/specification
+:toc:
+:toclevels: 3
+:nofooter:
+
+:docs: ../../../../plan-marshall-documentation/doc
+:req: ../../../../plan-marshall-documentation/doc/requirements
+:src: ../../src/main/java/de/planmarshall/runtime/upstream
+:test: ../../src/test/java/de/planmarshall/runtime/upstream
+
+== Purpose
+
+_Requirements:_ link:{docs}/Requirements.adoc#PM-SVC-3[PM-SVC-3], link:{req}/08-security.adoc#PM-SEC-4[PM-SEC-4], link:{req}/08-security.adoc#PM-SEC-5[PM-SEC-5]
+
+Package `de.planmarshall.runtime.upstream` of `pm-runtime` runs a local MCP server as a pool process, like a warm
+language server, from a record of the local MCP server-template catalogue
+(link:{spec}/job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime § Local Upstream MCP
+Servers], link:{spec}/timeouts/02-runtime-leases-operator-web.adoc#upstream-server-idle-timeout[Timeouts § Local MCP
+Server Idle Timeout]). The server is started only from a template record and only through `pm-exec`, under the
+filesystem and exec confinement of a job of its project and with its network intended to be limited to the record's
+`egress_hosts` through an egress proxy; enforcing the child's exclusive route and egress tunnel in `pm-exec` is owed to
+`pm-mcp-clients` (`doc/plans/owed-outside.adoc`), so the proxy alone is not a network boundary until that lands. It is
+intended to speak MCP over `stdio`; no enforcement yet prevents the child from opening a listening TCP port, and it is
+no job: it writes no job record, takes no build or model slot and allocates no `job_id`.
+
+The package holds the launch, the handle of one live instance, the registry of live instances with its owner-end
+listener seam, the drain participant, the idle timeout, the typed refusals and the owner value. The implementation watch
+item is link:../../../doc/implementation-watch/job-runtime.adoc#PM-WATCH-JOB-52[PM-WATCH-JOB-52].
+
+== Main Types
+
+[cols="1,4",options="header"]
+|===
+|Type |What it is
+
+|`UpstreamServerLauncher` |Resolves the effective template record through `TemplateVerdict` against the kit item's recorded pin,
+refuses `template_unknown`, `update_available` (another version or another pin) or `catalogue_unreadable` before any
+spawn, starts the egress proxy, composes the environment and the confinement, launches through
+`PmExecLauncher.launchPiped`, constructs the instance and registers it. It claims the start atomically in the registry:
+a live `shared` instance of the same owner, reference and effective pin is returned again, a concurrent start of that
+reference and pin joins the pending start, an owner that ended while the catalogue was loading is refused before any
+reservation, and a `per_worker` start for another worker starts another instance.
+
+|`UpstreamServerInstance` |The handle of one instance: its id, template reference, owner, the two streams `stdin()` and
+`stdout()`, and the state (`STARTING`, `RUNNING`, `ENDED`). It wraps the streams so a read or a write touches the idle
+timer of a `shared` instance, ends the process group with `TerminationProtocol` (skipping the bare-PID signal once the
+process exit was observed, and on a refused signal leaving the instance active with its idle timer rearmed), closes the
+streams and the egress proxy, and logs its end once.
+
+|`UpstreamServerRegistry` |The live instances by owner, template reference and effective pin, the pending start claims
+and the `DrainParticipant` of the pool. It owns the owner-end listener seam `workerEnded(String)` and
+`worktreeRemoved(Path)`; a start records its owner mark before loading the catalogue and releases that owner
+bookkeeping after its claim, an owner end marks the reservations of starting instances ended so they end once they
+started, and an owner that ended while the catalogue was loading is refused before any reservation. A claim waits
+while a termination is in progress (rechecking admission and the owner lifetime), does not join an ended predecessor
+reservation, and keys reuse by the effective pin so a changed record cannot reuse an old child. It is
+idempotent, ends every instance on the drain and stop, awaits quiet against the injected clock including pending
+starts, requests the drain's terminations off the drain thread, and terminates and names what did not end.
+
+|`UpstreamServerOwner` |The single owner of an instance: `worker` for a `per_worker` template or `worktree` for a
+`shared` one, named by its typed id.
+
+|`UpstreamIdleTimer` |The fixed compiled `900` seconds idle timeout of a `shared` instance on the injected
+`InstantSource` and `WorkerTimers`; `touch()` moves the deadline without scheduling a new task and the one pending
+wake-up reschedules the remaining time when it fires early, and `cancel()` ends it.
+
+|`UpstreamRefusal` |The typed refusal with the closed reasons `template_unknown`, `update_available` and
+`catalogue_unreadable`, each carrying the refused template reference.
+|===
+
+== Launch, Confinement and Egress
+
+The launcher resolves the effective record from the `ServerTemplateCatalogue` through the caller's catalogue source
+(`UpstreamServerLauncher.CatalogueSource`). The reference must be at the effective record's version and the kit item's
+recorded pin (`TemplateVerdict.CURRENT`); an absent record is refused as `template_unknown` and one whose version or pin
+differs as `update_available`, both before any process starts. The record's state must match the owner: `per_worker`
+needs a worker owner and `shared` a worktree owner.
+
+The process starts through `PmExecLauncher.launchPiped` with the record's `argv`, the record's `env` allowlist applied
+to the job base environment of `JobEnvironmentComposer.forUpstreamServer`, the confinement of
+`JobConfinementComposer.forUpstreamServer` (the project root, its `write_paths`, the system temporary directory and the
+device nodes writable; the enumerated read set without the runtime base, the session bus and, without the opt-in, the
+container-engine sockets), the record's working directory (the worktree of a `shared` instance, the project root of a
+`per_worker` instance) and the launcher's own process group. The proxy is a `WorkerEgressProxy` started
+for the instance with the record's `egress_hosts` and no record mode; its URL is available to the environment when the
+record's `env` allowlist names `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`. The process is no job: no job record, no job
+log, no slot and no `job_id` are written; the instance id has the form `u-` and 16 lower-case hex digits, outside the
+`job_id` grammar. The spawned process is created under the registry monitor and bound to its start reservation before
+registration, so a stop either refuses that spawn or sees the process for `terminateRemaining()`, which escalates the
+whole bound process group, not only its leader. The fixture launcher and the fixture MCP server of the tests are below
+`pm-runtime/src/test/resources/upstream-fixture/`.
+
+== Ownership, Idle Timeout and End
+
+Every instance has one owner. A `shared` template serves one worktree and a `per_worker` template serves one worker.
+
+* *Owner end.* At the head neither `runtime.worker` nor `runtime.workspace` publishes an event
+  (link:../adr/runtime-upstream/001-the-owner-ends-the-instance.adoc[ADR runtime-upstream/001]): `runtime.worker` has
+  the one end path `WorkerEnding.exited` without a listener, and `runtime.workspace` holds only `WorkspaceConfinement`
+  without a worktree removal path. The narrowest listener seam added is `UpstreamServerRegistry.workerEnded(String)`
+  and `UpstreamServerRegistry.worktreeRemoved(Path)`, which the assembly wires to those two actions. A live instance of
+  that owner ends with `SIGTERM` to its process group, the compiled grace period, then `SIGKILL` through the existing
+  `TerminationProtocol`; once the process exit has been observed the bare-PID signal of step 4 is skipped, a start
+  claim for the same key waits while termination is in progress so no replacement is admitted until the end settles,
+  and a refused signal leaves the instance active with its idle timer rearmed for a retry. A start records its owner
+  end count before loading the catalogue and releases that owner bookkeeping when its claim is made or abandoned; an
+  owner end during that load refuses the start before any reservation (the catalogue-loading race cannot produce a
+  live handle for an ended owner or bind it to a successor lifetime). An owner end after the claim is kept on the
+  start's reservation, so the instance ends the moment it has started. A second end is a no-op and sends no signal
+  again.
+* *Shared reuse.* A second start of the same `shared` template, owner and effective pin while the first instance lives
+  returns that instance; concurrent starts of that owner, reference and pin share one pending launch and both receive
+  its instance; a start never joins a pending reservation already marked ended and re-evaluates after waits, so a new
+  owner lifetime does not receive a predecessor's ended child. A `per_worker` start for a second worker starts a second
+  instance.
+* *Idle timeout.* A `shared` instance has the fixed compiled `900` seconds idle timeout
+  (link:../adr/runtime-upstream/002-the-handle-is-the-instance-value.adoc[ADR runtime-upstream/002]). Its timer runs
+  on the injected `InstantSource` and `WorkerTimers`; every call through `stdin()` or `stdout()` moves the deadline
+  without scheduling a new task, and the pending wake-up reschedules the remaining time if it fires early;
+  expiry ends the instance with `SIGTERM` and, after the grace period, `SIGKILL`, and the next start creates a new
+  instance. A `per_worker` instance has no idle timer. The value is no configuration key and the machine configuration
+  schema does not gain one.
+* *Runtime crash.* The child's stdin is the runtime's pipe write end. When the runtime dies, that end closes and the
+  server sees EOF on `stdin`; a server that honours EOF exits by itself. The launch keeps no descriptor in the child
+  that would hold the stdin pipe open (its descriptor table holds exactly one descriptor for the pipe, file descriptor
+  0). While the runtime is alive, the watcher on a server that exits by itself probes the group without signalling a
+  process and, if a helper member still lives, terminates the group through the same `TerminationProtocol` before the
+  instance leaves tracking. After an actual runtime crash the watcher is gone: it cannot probe or terminate surviving
+  helpers, nor stop a server that ignores EOF; that crash cleanup, including the orphan process group, is owed to
+  `pm-exec` in `pm-mcp-clients` (`doc/plans/owed-outside.adoc`).
+* *Drain and stop.* The registry is a `DrainParticipant` named `upstream-servers`: `stopAdmitting()` refuses new
+  starts and marks starting reservations ended, `endIdle()` requests the end of every live instance on a background
+  thread so the drain thread does not wait through each grace period, `awaitQuiet(Instant)` waits until every tracked
+  process has exited, its group cleanup has settled and every pending start has been resolved and answers `false` when
+  the deadline passed first so the drain reports an instance that did not end rather than finishing silently, and
+  `terminateRemaining()` sends `SIGKILL` to a bound pending process's group and escalates every unsettled instance,
+  naming their ids. Stopping the runtime closes every instance too.
+
+== Logging
+
+New `LogRecord`s live in `RuntimeLogMessages` (the module's holder, `PM_RUNTIME`):
+
+* `INFO.UPSTREAM_SERVER_STARTED` (`PM_RUNTIME-42`) — logged by `UpstreamServerLauncher` once when a process was started.
+* `INFO.UPSTREAM_SERVER_ENDED` (`PM_RUNTIME-43`) — logged once per instance by `UpstreamServerInstance` when it ends.
+
+The generated listing is `doc/log-messages/pm-runtime.adoc`; every record is asserted by its constant with `LogAsserts`
+in the tests.
+
+== Tests
+
+link:{test}/UpstreamServerLauncherTest.java[`UpstreamServerLauncherTest`]: the `template_unknown`, version
+`update_available` and pin `update_available` refusals before any spawn and the matched control that a current
+template starts; the record's `argv` and allowlisted environment reaching the child and nothing else; the job
+confinement arguments; the child's process group and the absence of a listening TCP socket; the egress proxy admitting
+exactly the record's `egress_hosts` and refusing another destination; the shared reuse and changed-pin edges; and that
+no job record, slot or `job_id` is written.
+
+link:{test}/UpstreamServerInstanceTest.java[`UpstreamServerInstanceTest`]: one test per consumer-visible member (id,
+template reference, owner, the two streams with a JSON-RPC exchange, state) and the shared reuse and per-worker second
+worker edges.
+
+link:{test}/UpstreamServerRegistryTest.java[`UpstreamServerRegistryTest`]: a worker end and a worktree removal ending
+their instance with `SIGTERM` then `SIGKILL` after the grace period; idempotence of a second end; an owner end while
+starting ending the instance once it has started and staying tracked until its process exits; a second claim of one
+shared reference joining the pending start's claim; an owner end during the catalogue load refusing the claim before
+any reservation; a claim waiting while a running termination settles; a pending start keeping `awaitQuiet` unquiet
+until it is cancelled; a refused signal leaving the shared instance active with its idle timer rearmed; the drain and
+stop ending every instance; and a drain reporting an instance that did not end and naming it in `terminateRemaining`.
+
+link:{test}/UpstreamIdleTimerTest.java[`UpstreamIdleTimerTest`]: the fixed compiled `900` seconds and the machine
+configuration schema without a key for it; the injected fixture clock driving every expiry without a sleep; a call
+resetting the shared deadline; the next start creating a new instance; the `per_worker` matched control that silence
+does not end; the end on `stdin` close after a simulated crash without a signal; and the child's single descriptor for
+its stdin pipe.
+
+link:{test}/UpstreamServerIT.java[`UpstreamServerIT`]: the integration guard of `PM-WATCH-JOB-52` with the fixture
+template and fixture server on Linux and macOS (`@EnabledOnOs`): the launch arguments, environment allowlist, own
+process group and job confinement; the egress host through the proxy and another host refused; no listening TCP socket;
+no job record or slot; a `per_worker` instance ending with its worker; a `shared` instance ending on worktree removal
+and after the idle time on the fixture clock; every instance ending on drain and stop; the simulated crash on `stdin`
+close; and the matched controls of an unknown template refused before spawn and a remote upstream server called over
+HTTP without a pool process. The integration guard uses the fixture `pm-exec` launcher and a mocked connector; it
+proves the arguments handed to the launcher and the proxy's allowlist, not that the child's network is limited outside
+the proxy. The real-launcher verification is owed to `plan-marshall-mcp`, after the `pm-exec` network-namespace and
+egress-tunnel enforcement owed to `pm-mcp-clients` lands (`doc/plans/owed-outside.adoc`).
+
+== Related Documents
+
+* link:../adr/runtime-upstream/001-the-owner-ends-the-instance.adoc[ADR runtime-upstream/001: The owner ends the instance]
+* link:../adr/runtime-upstream/002-the-handle-is-the-instance-value.adoc[ADR runtime-upstream/002: The handle is the instance value]
+* link:runtime-job.adoc[Job Runtime Developer Guide]
+* link:runtime-worker.adoc[Worker Supervision Developer Guide]
+* link:runtime-workspace.adoc[Workspace Confinement Developer Guide]
+* link:{spec}/job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime § Local Upstream MCP Servers]
+* link:{spec}/timeouts/02-runtime-leases-operator-web.adoc#upstream-server-idle-timeout[Timeouts § Local MCP Server Idle Timeout]
+* link:{spec}/domain-extensions/07-catalogues.adoc#catalogue-server-templates[Domain Extensions § Local MCP Server Templates]

@@ -1,0 +1,80 @@
+= ADR runtime-upstream/001: The owner ends the instance through the registry's listener seam
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-20
+
+== Context
+
+The Job Runtime Specification (§ Local Upstream MCP Servers) says that an instance of a `per_worker` template ends
+with its worker and an instance of a `shared` template with the worktree it serves, each with `SIGTERM` to the process
+group and then `SIGKILL` after the grace period, and that every instance ends on the runtime's drain and stop. The
+specification names the worker end event of `runtime.worker` and the worktree removal event of `runtime.workspace`.
+At the head, `runtime.worker` has the one end path `WorkerEnding.exited(WorkerGeneration)` and no event publisher or
+listener, and `runtime.workspace` holds only `WorkspaceConfinement` and no worktree removal path; the worktree removal
+is a git operation of the provider module and the assembly's finalize step.
+
+== Decision
+
+The pool package owns the narrowest listener seam rather than changing the owner packages: `UpstreamServerRegistry`
+publishes `workerEnded(String workerId)` and `worktreeRemoved(Path worktree)`, which delegate to `ownerEnded(owner)`.
+The assembly wires the worker end action of `runtime.worker` and the worktree removal action of the runtime to those two
+methods. An instance's single owner is `UpstreamServerOwner`: `worker` for a `per_worker` template, `worktree` for a
+`shared` one. The launcher records an owner start mark before loading the catalogue and claims atomically in the
+registry by owner, template reference and effective pin: a live instance is returned, a concurrent start of the same
+key joins its non-ended pending start, and otherwise a reservation is recorded before the process is spawned. The
+claim's loop rechecks admission and the owner lifetime after every wait; an owner that ended during the catalogue load
+is refused before any reservation, a claim never joins a reservation already marked ended, and an owner end after the
+reservation marks it ended so the registry ends the instance the moment it is registered (its start called
+`markRunning`). The owner bookkeeping lives only while an owner has a start that still needs its end count and is
+released when that start claims or is abandoned. A claim for the same key waits while a termination is in progress, so
+no replacement is admitted before the end settles, and the effective pin in the key keeps a changed template record from
+reusing an older child. Ending goes through the existing
+`TerminationProtocol` (`SIGTERM` to the process group, the grace period, `SIGKILL`); once the process exit has been
+observed the bare-PID signal of step 4 is skipped, and a protocol ending `SIGNAL_REFUSED` leaves the instance active,
+rearms its idle timer and returns false; process-exit handling and the end share one lifecycle lock so the state is
+never restored over an exit. While the runtime is alive, a process that exits by itself probes its group without
+signalling a process; when a helper member still lives, the same protocol terminates the group before the tracked entry
+goes. After an actual runtime crash the watcher is gone and cannot probe or terminate surviving helpers, nor stop a
+server that ignores EOF; that crash cleanup is owed to `pm-exec` in `pm-mcp-clients`. A spawned process is bound to its
+reservation before registration, so `terminateRemaining()` can kill and name it while registration is still pending. A
+second end is a no-op and sends no further signal.
+
+The registry is the pool's `DrainParticipant` named `upstream-servers`: a process is spawned under the registry monitor
+and bound to its reservation before registration, so a stop either refuses the spawn or sees the process for
+`terminateRemaining()`, which sends `SIGKILL` to the bound process's whole group. `endIdle` requests the termination of
+every live instance on a background thread so the drain thread does not wait through each grace period; `awaitQuiet`
+waits against the injected clock until every tracked process exited, its group cleanup settled and every pending start
+was resolved and returns `false` when the deadline passed; and `terminateRemaining` kills and names what remained alive
+or unsettled, including an exited leader whose helpers survived a self-exit and a process whose start ended during its
+launch and stayed tracked until cleanup.
+
+== Alternatives Considered
+
+Change `WorkerEnding` and add a worktree removal event in `runtime.workspace`:: Rejected. No worktree removal path
+exists in `runtime.workspace` to carry an event, and `runtime.worker`'s end path is shared by the supervisor, the
+recovery and the tests; the specification calls the owner events read, not changed. The two registry methods are the
+narrowest seam the assembly can bind without moving either package's contract.
+
+Let each caller keep the instances it owns:: Rejected. The runtime drain, the idle timer and the owner ends all need
+one complete view of the live instances, and the reuse of a `shared` instance needs one registry keyed by owner and
+template reference.
+
+== Consequences
+
+The pool package can be wired by the assembly in one place and tested without the worker supervisor or the git
+operation: the registry tests drive both listener methods and the end-during-start reservation. The worker and worktree
+call sites themselves, their wiring to the two methods, and the assembly's upstream routes remain owed outside
+(`doc/plans/owed-outside.adoc`). The pool's end is the job runtime's termination protocol, so the grace period and the
+signal escalation are the ones every process job uses.
+
+== Source
+
+Plan PLAN-KIT-02 (Deliverables 1, 2 and 4), work package
+link:../../../../doc/plans/README.adoc[`local-upstream-server-pool`]; link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime § Local Upstream MCP Servers];
+link:../../../../doc/implementation-watch/job-runtime.adoc#PM-WATCH-JOB-52[PM-WATCH-JOB-52].

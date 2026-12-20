@@ -1,0 +1,556 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.upstream;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.InstantSource;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.catalogue.TemplateRef;
+import de.planmarshall.runtime.job.TerminationProtocol;
+import de.planmarshall.runtime.start.DrainParticipant;
+
+/**
+ * The registry of the live local upstream MCP server instances (Job Runtime § Local Upstream MCP Servers) and the
+ * runtime's drain participant for them.
+ * <p>
+ * Every instance has one owner: its worker for a {@code per_worker} template, its worktree for a {@code shared} one.
+ * The registry's listener seam {@link #workerEnded(String)} and {@link #worktreeRemoved(Path)} — at the head neither
+ * {@code runtime.worker} nor {@code runtime.workspace} publishes an event, so these are the narrowest seam the assembly
+ * wires to the worker end and the worktree removal — ends every live instance of that owner with
+ * {@link UpstreamServerInstance#end()} ({@code SIGTERM}, the grace period, then {@code SIGKILL}). An owner that ends
+ * while an instance is still starting is remembered on the start's reservation, and the instance ends once it has
+ * started. A second end of an ended instance is a no-op.
+ * <p>
+ * A {@code shared} instance is reused by a start of the same template and owner while it lives; a {@code per_worker}
+ * start for another worker starts another instance. On the drain ({@link #stopAdmitting()} and {@link #endIdle()}) every
+ * instance ends; {@link #awaitQuiet(Instant)} waits until every tracked process has exited and answers {@code false}
+ * when the deadline passed first, so the drain reports an instance that did not end rather than finishing silently;
+ * {@link #terminateRemaining()} kills the remaining processes and names them. Stopping the runtime closes them too.
+ *
+ * @since 0.1
+ */
+public final class UpstreamServerRegistry implements DrainParticipant {
+
+    /** The name of the pool as a drain participant. */
+    public static final String PARTICIPANT_NAME = "upstream-servers";
+
+    /** The name of the owner parameter in a null check. */
+    private static final String ARG_OWNER = "owner";
+
+    /** The name of the reservation parameter in a null check. */
+    private static final String ARG_RESERVATION = "reservation";
+
+    /** The name of the instance id parameter in a null check. */
+    private static final String ARG_INSTANCE_ID = "instanceId";
+
+    private static final long WAIT_SLICE_MILLIS = 50;
+
+    private static final long FORCE_WAIT_SECONDS = 5;
+
+    private final InstantSource clock;
+    private final Map<String, UpstreamServerInstance> tracked = new LinkedHashMap<>();
+    private final Map<Key, String> activeByKey = new HashMap<>();
+    private final Map<String, Key> keyById = new HashMap<>();
+    private final Map<Key, Reservation> pendingByKey = new HashMap<>();
+    private final Map<UpstreamServerOwner, OwnerTracking> owners = new HashMap<>();
+    private final Set<Reservation> reservations = new HashSet<>();
+    private boolean admitting = true;
+
+    /**
+     * @param clock the clock the drain's wait deadline is measured on
+     * @throws NullPointerException if the clock is {@code null}
+     */
+    public UpstreamServerRegistry(InstantSource clock) {
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    @Override
+    public String name() {
+        return PARTICIPANT_NAME;
+    }
+
+    /**
+     * @param owner     the owner
+     * @param reference the template reference
+     * @param pin       the effective record's pin the instance was started from
+     * @return the live active instance of that owner, template reference and pin, when one is registered and not ending
+     */
+    public synchronized Optional<UpstreamServerInstance> findActive(UpstreamServerOwner owner, TemplateRef reference,
+            String pin) {
+        Objects.requireNonNull(owner, ARG_OWNER);
+        Objects.requireNonNull(reference, "reference");
+        Objects.requireNonNull(pin, "pin");
+        var id = activeByKey.get(new Key(owner, reference, pin));
+        if (id == null) {
+            return Optional.empty();
+        }
+        var instance = tracked.get(id);
+        return instance == null || instance.state() == UpstreamServerInstance.State.ENDED || instance.ending()
+                ? Optional.empty() : Optional.of(instance);
+    }
+
+    /**
+     * Records the beginning of a start before its catalogue is loaded, so an owner end during that load is seen by
+     * the claim and the owner's bookkeeping lives only while a start still needs it.
+     *
+     * @param owner the owner the start belongs to
+     * @return the start's mark, passed to {@link #claim} and released by {@link #endStart}
+     */
+    synchronized StartMark beginStart(UpstreamServerOwner owner) {
+        Objects.requireNonNull(owner, ARG_OWNER);
+        var tracking = owners.computeIfAbsent(owner, _ -> new OwnerTracking());
+        tracking.starts++;
+        return new StartMark(owner, tracking.ends);
+    }
+
+    /**
+     * Releases one start's owner bookkeeping after its claim has been made or abandoned.
+     *
+     * @param mark the start's mark
+     */
+    synchronized void endStart(StartMark mark) {
+        Objects.requireNonNull(mark, "mark");
+        var tracking = owners.get(mark.owner());
+        if (tracking == null) {
+            return;
+        }
+        tracking.starts--;
+        if (tracking.starts == 0) {
+            owners.remove(mark.owner(), tracking);
+        }
+    }
+
+    /**
+     * Ends every live instance of an owner and marks the starting reservations of that owner ended, so they end the
+     * moment they have started.
+     *
+     * @param owner the owner that ended
+     * @return how many live instances this call ended
+     */
+    public int ownerEnded(UpstreamServerOwner owner) {
+        Objects.requireNonNull(owner, ARG_OWNER);
+        List<UpstreamServerInstance> toEnd;
+        synchronized (this) {
+            var tracking = owners.get(owner);
+            if (tracking != null) {
+                tracking.ends++;
+            }
+            for (var reservation : reservations) {
+                if (reservation.owner.equals(owner)) {
+                    reservation.ended = true;
+                }
+            }
+            toEnd = tracked.values().stream()
+                    .filter(instance -> instance.owner().equals(owner))
+                    .filter(instance -> !instance.settled()).toList();
+        }
+        var ended = 0;
+        for (var instance : toEnd) {
+            if (instance.end()) {
+                ended++;
+            }
+        }
+        return ended;
+    }
+
+    /**
+     * The listener seam for the worker end of {@code runtime.worker}: ends every instance owned by that worker.
+     *
+     * @param workerId the worker id
+     */
+    public void workerEnded(String workerId) {
+        Objects.requireNonNull(workerId, "workerId");
+        ownerEnded(UpstreamServerOwner.worker(workerId));
+    }
+
+    /**
+     * The listener seam for the worktree removal of {@code runtime.workspace}: ends every instance owned by that
+     * worktree.
+     *
+     * @param worktree the removed worktree path
+     */
+    public void worktreeRemoved(Path worktree) {
+        Objects.requireNonNull(worktree, "worktree");
+        ownerEnded(UpstreamServerOwner.worktree(worktree));
+    }
+
+    /**
+     * Claims the start of a template for an owner: returns the live active instance, joins a start that is already
+     * pending for the same owner, reference and pin, or reserves the start for this caller so an owner end that
+     * arrives before the instance is registered reaches the instance the moment it has started. Admission is checked
+     * again after every wait; an owner that ended while the catalogue was loading is refused before any reservation.
+     *
+     * @param owner     the owner
+     * @param reference the template reference
+     * @param pin       the effective record's pin the start is committed to
+     * @param start     the mark the caller was given before loading its catalogue
+     * @return the claim: an active instance, a leader reservation or a pending start to await
+     * @throws IllegalStateException if admission closed or the owner ended while the catalogue was loading
+     * @throws IllegalArgumentException if the mark belongs to another owner
+     */
+    synchronized Claim claim(UpstreamServerOwner owner, TemplateRef reference, String pin, StartMark start) {
+        Objects.requireNonNull(owner, ARG_OWNER);
+        Objects.requireNonNull(reference, "reference");
+        Objects.requireNonNull(pin, "pin");
+        Objects.requireNonNull(start, "start");
+        if (!owner.equals(start.owner())) {
+            throw new IllegalArgumentException("The start mark belongs to another owner");
+        }
+        var key = new Key(owner, reference, pin);
+        while (true) {
+            requireAdmitting();
+            requireOwnerLifetime(owner, start.ends());
+            var claim = claimNow(owner, key);
+            if (claim.isPresent()) {
+                return claim.orElseThrow();
+            }
+            try {
+                wait(WAIT_SLICE_MILLIS);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted while awaiting an upstream server change");
+            }
+        }
+    }
+
+    private Optional<Claim> claimNow(UpstreamServerOwner owner, Key key) {
+        var id = activeByKey.get(key);
+        var current = id == null ? null : tracked.get(id);
+        var live = current != null && current.state() != UpstreamServerInstance.State.ENDED;
+        var ending = live && current.ending();
+        if (live && !ending) {
+            return Optional.of(new Claim.Active(current));
+        }
+        var pending = pendingByKey.get(key);
+        if (ending || pending != null && pending.ended) {
+            return Optional.empty();
+        }
+        if (pending == null) {
+            return Optional.of(new Claim.Leader(reserve(owner, key)));
+        }
+        return Optional.of(new Claim.Follower(pending.started()));
+    }
+
+    private void requireAdmitting() {
+        if (!admitting) {
+            throw new IllegalStateException("The upstream server registry does not admit starts during the drain");
+        }
+    }
+
+    private void requireOwnerLifetime(UpstreamServerOwner owner, long startEnds) {
+        var tracking = owners.get(owner);
+        var currentEnds = tracking == null ? 0L : tracking.ends;
+        if (currentEnds != startEnds) {
+            throw new IllegalStateException("The upstream server owner ended before the start was claimed");
+        }
+    }
+
+    private Reservation reserve(UpstreamServerOwner owner, Key key) {
+        var reservation = new Reservation(owner, key);
+        reservations.add(reservation);
+        pendingByKey.put(key, reservation);
+        return reservation;
+    }
+
+    /**
+     * Spawns the process of a reservation while holding the registry monitor, so a stop cannot close admission between
+     * the spawn and its process binding: a reservation marked ended before this call refuses to spawn, and one that
+     * spawned is already visible to {@link #terminateRemaining()}.
+     *
+     * @param reservation the leader reservation
+     * @param instanceId  the instance id
+     * @param termination the termination protocol of the process group
+     * @param spawner     the spawn call
+     * @return the spawned process
+     * @throws IOException              if the spawn fails
+     * @throws IllegalStateException    if the reservation ended before the spawn
+     * @throws NullPointerException     if an argument is {@code null}
+     */
+    synchronized Process launch(Reservation reservation, String instanceId, TerminationProtocol termination,
+            ProcessLauncher spawner) throws IOException {
+        Objects.requireNonNull(reservation, ARG_RESERVATION);
+        Objects.requireNonNull(instanceId, ARG_INSTANCE_ID);
+        Objects.requireNonNull(termination, "termination");
+        Objects.requireNonNull(spawner, "spawner");
+        if (reservation.ended) {
+            throw new IllegalStateException("The upstream server start ended before its process could spawn");
+        }
+        var process = spawner.launch();
+        reservation.instanceId = instanceId;
+        reservation.process = process;
+        reservation.termination = termination;
+        return process;
+    }
+
+    /** The spawn call of a reservation, run under the registry monitor. */
+    @FunctionalInterface
+    interface ProcessLauncher {
+
+        /**
+         * @return the spawned process
+         * @throws IOException if the process cannot be started
+         */
+        Process launch() throws IOException;
+    }
+
+    /** Releases a reservation whose start failed before any instance was created, failing a joined follower too. */
+    synchronized void cancel(Reservation reservation, @Nullable Throwable failure) {
+        Objects.requireNonNull(reservation, ARG_RESERVATION);
+        reservations.remove(reservation);
+        pendingByKey.remove(reservation.key(), reservation);
+        notifyAll();
+        reservation.started().completeExceptionally(failure == null
+                ? new IllegalStateException("The upstream server start was cancelled") : failure);
+    }
+
+    /**
+     * Registers a started instance. An instance whose reservation was ended by its owner while starting ends at once
+     * and does not become active, and stays tracked until its process exits; a live instance of the same owner and
+     * template reference stays active.
+     *
+     * @param instance    the started instance
+     * @param reservation the start's reservation
+     */
+    void register(UpstreamServerInstance instance, Reservation reservation) {
+        Objects.requireNonNull(instance, "instance");
+        Objects.requireNonNull(reservation, ARG_RESERVATION);
+        boolean endedDuringStart;
+        synchronized (this) {
+            reservations.remove(reservation);
+            pendingByKey.remove(reservation.key(), reservation);
+            endedDuringStart = reservation.ended;
+            tracked.put(instance.id(), instance);
+            if (!endedDuringStart) {
+                var key = reservation.key();
+                activeByKey.put(key, instance.id());
+                keyById.put(instance.id(), key);
+            }
+            notifyAll();
+        }
+        instance.markRunning();
+        instance.startWatching();
+        if (endedDuringStart) {
+            instance.end();
+        }
+        reservation.started().complete(instance);
+    }
+
+    /** Removes an ended instance from the active map; its process may still be exiting and stays tracked until then. */
+    synchronized void activeEnded(String instanceId) {
+        Objects.requireNonNull(instanceId, ARG_INSTANCE_ID);
+        var key = keyById.remove(instanceId);
+        if (key != null && instanceId.equals(activeByKey.get(key))) {
+            activeByKey.remove(key);
+        }
+        notifyAll();
+    }
+
+    /** Removes an exited process from the tracked map and wakes a waiting drain. */
+    synchronized void processExited(String instanceId) {
+        Objects.requireNonNull(instanceId, ARG_INSTANCE_ID);
+        tracked.remove(instanceId);
+        var key = keyById.remove(instanceId);
+        if (key != null && instanceId.equals(activeByKey.get(key))) {
+            activeByKey.remove(key);
+        }
+        notifyAll();
+    }
+
+    @Override
+    public synchronized void stopAdmitting() throws IOException {
+        admitting = false;
+        for (var reservation : reservations) {
+            reservation.ended = true;
+        }
+    }
+
+    @Override
+    public void endIdle() {
+        List<UpstreamServerInstance> toEnd;
+        synchronized (this) {
+            for (var reservation : reservations) {
+                reservation.ended = true;
+            }
+            toEnd = tracked.values().stream()
+                    .filter(instance -> !instance.settled()).toList();
+            notifyAll();
+        }
+        if (!toEnd.isEmpty()) {
+            Thread.ofVirtual().name("upstream-end-idle").start(() -> toEnd.forEach(UpstreamServerInstance::end));
+        }
+    }
+
+    @Override
+    public synchronized void readmit() {
+        admitting = true;
+    }
+
+    @Override
+    public synchronized boolean awaitQuiet(Instant deadline) throws InterruptedException {
+        Objects.requireNonNull(deadline, "deadline");
+        while (!tracked.isEmpty() || !reservations.isEmpty()) {
+            var remainingMillis = Duration.between(clock.instant(), deadline).toMillis();
+            if (remainingMillis <= 0) {
+                return false;
+            }
+            wait(Math.min(remainingMillis, WAIT_SLICE_MILLIS));
+        }
+        return true;
+    }
+
+    @Override
+    public List<String> terminateRemaining() {
+        List<UpstreamServerInstance> toKill;
+        List<String> pendingIds = new ArrayList<>();
+        List<Process> pendingProcesses = new ArrayList<>();
+        List<TerminationProtocol> pendingTerminations = new ArrayList<>();
+        synchronized (this) {
+            toKill = new ArrayList<>(tracked.values());
+            for (var reservation : reservations) {
+                if (reservation.process != null && reservation.termination != null) {
+                    pendingIds.add(reservation.instanceId == null ? "upstream-start" : reservation.instanceId);
+                    pendingProcesses.add(reservation.process);
+                    pendingTerminations.add(reservation.termination);
+                }
+            }
+        }
+        var terminated = new ArrayList<String>();
+        for (var index = 0; index < pendingProcesses.size(); index++) {
+            var process = pendingProcesses.get(index);
+            var termination = pendingTerminations.get(index);
+            if (process.isAlive() || termination.groupAlive(process.pid())) {
+                termination.killGroupNow(process.pid());
+                process.destroyForcibly();
+                awaitExit(process);
+                terminated.add(pendingIds.get(index));
+            }
+        }
+        for (var instance : toKill) {
+            if (instance.alive() || !instance.settled()) {
+                instance.forceKill();
+                terminated.add(instance.id());
+            }
+        }
+        return List.copyOf(terminated);
+    }
+
+    private static void awaitExit(Process process) {
+        try {
+            process.waitFor(FORCE_WAIT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    @Override
+    public void close() throws IOException {
+        stopAdmitting();
+        List<UpstreamServerInstance> toEnd;
+        synchronized (this) {
+            toEnd = tracked.values().stream()
+                    .filter(instance -> !instance.settled()).toList();
+        }
+        for (var instance : toEnd) {
+            instance.end();
+        }
+    }
+
+    /** The claim of one start: an active instance, a leader reservation or a pending start to await. */
+    sealed interface Claim permits Claim.Active, Claim.Leader, Claim.Follower {
+
+        /**
+         * A live instance that already serves the owner and template reference.
+         *
+         * @param instance the active instance
+         */
+        record Active(UpstreamServerInstance instance) implements Claim {
+        }
+
+        /**
+         * The caller reserves the start and must register or cancel it.
+         *
+         * @param reservation the reservation
+         */
+        record Leader(Reservation reservation) implements Claim {
+        }
+
+        /**
+         * A start of the same owner and template reference is pending; await its instance.
+         *
+         * @param started the future of the pending start's instance
+         */
+        record Follower(CompletableFuture<UpstreamServerInstance> started) implements Claim {
+        }
+    }
+
+    /** The bookkeeping of one owner while at least one of its starts still needs the owner's end count. */
+    private static final class OwnerTracking {
+
+        private long ends;
+        private int starts;
+    }
+
+    /**
+     * The mark of a start that began before its catalogue was loaded.
+     *
+     * @param owner the owner the start belongs to
+     * @param ends  the owner's end count the start captured
+     */
+    record StartMark(UpstreamServerOwner owner, long ends) {
+    }
+
+    /** The key of a template reference, owner and effective pin for the active instance. */
+    private record Key(UpstreamServerOwner owner, TemplateRef reference, String pin) {
+    }
+
+    /**
+     * One start that has reserved its instance, before the instance is registered.
+     *
+     * @since 0.1
+     */
+    static final class Reservation {
+
+        private final UpstreamServerOwner owner;
+        private final Key key;
+        private final CompletableFuture<UpstreamServerInstance> started = new CompletableFuture<>();
+        private @Nullable String instanceId;
+        private @Nullable Process process;
+        private @Nullable TerminationProtocol termination;
+        private boolean ended;
+
+        private Reservation(UpstreamServerOwner owner, Key key) {
+            this.owner = owner;
+            this.key = key;
+        }
+
+        private Key key() {
+            return key;
+        }
+
+        private CompletableFuture<UpstreamServerInstance> started() {
+            return started;
+        }
+    }
+}
