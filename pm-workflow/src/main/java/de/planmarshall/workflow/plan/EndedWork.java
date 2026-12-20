@@ -1,0 +1,273 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.plan;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Stream;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.PlanLocation;
+import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.StoreSnapshot;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusCodec;
+import de.planmarshall.core.store.WorkflowStatusStore;
+
+/**
+ * Ended work of a project (Runtime &amp; Interaction Model § Ended Work): the plans and epics that ended, newest first
+ * by a stable cursor, each with its outcome, its end instant and its completion address. A plan or epic the cleanup
+ * deleted (its tombstone {@code deleted.json}) is left out of every page and the cursor skips it. Nothing is written
+ * and nothing is stored; the list is derived on read.
+ * <p>
+ * Ended plans are read from the archive through {@link PlanLocation} and their archived status; ended epics from the
+ * epic scope's status ({@code terminal_reason}) and the epic header's {@code archived_at}, which the caller reads.
+ *
+ * @since 0.1
+ */
+public final class EndedWork {
+
+    /**
+     * One ended plan read from the archive.
+     *
+     * @param planId  the plan id
+     * @param outcome the plan outcome's wire name
+     * @param endedAt when the plan ended
+     * @param deleted whether the cleanup deleted it (a tombstone marks the archive entry)
+     * @since 0.1
+     */
+    public record PlanEnd(String planId, String outcome, Instant endedAt, boolean deleted) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public PlanEnd {
+            Objects.requireNonNull(planId, "planId");
+            Objects.requireNonNull(outcome, "outcome");
+            Objects.requireNonNull(endedAt, "endedAt");
+        }
+    }
+
+    /**
+     * One ended epic read from its status and header.
+     *
+     * @param epicId         the epic id
+     * @param terminalReason the epic's terminal reason; {@code null} while it has none
+     * @param archivedAt     when the epic was archived; {@code null} while it was not
+     * @param deleted        whether the cleanup deleted it (its tombstone)
+     * @since 0.1
+     */
+    public record EpicEnd(String epicId, @Nullable String terminalReason, @Nullable Instant archivedAt,
+    boolean deleted) {
+
+        /** @throws NullPointerException if the epic id is {@code null} */
+        public EpicEnd {
+            Objects.requireNonNull(epicId, "epicId");
+        }
+    }
+
+    /**
+     * One ended item of the list.
+     *
+     * @param kind              {@code plan} or {@code epic}
+     * @param id                the plan or epic id
+     * @param outcome           the plan outcome or the epic terminal reason
+     * @param endedAt           when the item ended
+     * @param completionAddress the address of its completion detail
+     * @since 0.1
+     */
+    @Builder
+    public record Item(String kind, String id, String outcome, Instant endedAt, String completionAddress) {
+    }
+
+    /**
+     * One page of ended work.
+     *
+     * @param entries    the ended items of the page, newest first
+     * @param nextCursor the cursor for the next page
+     * @param complete   whether the page reaches the end of the list
+     * @since 0.1
+     */
+    public record Page(List<Item> entries, long nextCursor, boolean complete) {
+
+        /** Copies the entries. */
+        public Page {
+            entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
+        }
+    }
+
+    private EndedWork() {
+    }
+
+    /**
+     * Derives the ended list, newest first by end instant and then by kind and id, leaving every tombstoned plan and
+     * epic out.
+     *
+     * @param plans the ended plans read from the archive
+     * @param epics the ended epics read from their status and header
+     * @return the items newest first
+     * @throws NullPointerException if a list or entry is {@code null}
+     */
+    public static List<Item> items(List<PlanEnd> plans, List<EpicEnd> epics) {
+        Objects.requireNonNull(plans, "plans");
+        Objects.requireNonNull(epics, "epics");
+        var items = new ArrayList<Item>();
+        for (var plan : plans) {
+            Objects.requireNonNull(plan, "plans[]");
+            if (plan.deleted()) {
+                continue;
+            }
+            items.add(new Item("plan", plan.planId(), plan.outcome(), plan.endedAt(),
+                    "/api/v1/plans/" + plan.planId() + "/completion"));
+        }
+        for (var epic : epics) {
+            Objects.requireNonNull(epic, "epics[]");
+            if (epic.deleted() || epic.terminalReason() == null || epic.archivedAt() == null) {
+                continue;
+            }
+            items.add(new Item("epic", epic.epicId(), epic.terminalReason(), epic.archivedAt(),
+                    "/api/v1/epics/" + epic.epicId() + "/completion"));
+        }
+        items.sort(Comparator.comparing(Item::endedAt).reversed()
+                .thenComparing(Item::kind)
+                .thenComparing(Item::id));
+        return List.copyOf(items);
+    }
+
+    /**
+     * Answers one page of the ended items. The cursor is the number of items already delivered; the page returns the
+     * items after it. Because tombstoned items are absent from {@link #items(List, List)}, the cursor skips them.
+     *
+     * @param items the ended items, newest first
+     * @param cursor how many items the client has seen; 0 for the whole list
+     * @param limit  the largest number of items a page holds, at least 1
+     * @return the page
+     * @throws IllegalArgumentException if the cursor is negative or the limit below 1
+     */
+    public static Page page(List<Item> items, long cursor, int limit) {
+        Objects.requireNonNull(items, "items");
+        if (cursor < 0) {
+            throw new IllegalArgumentException("The cursor is not negative: " + cursor);
+        }
+        if (limit < 1) {
+            throw new IllegalArgumentException("The page limit is at least 1: " + limit);
+        }
+        var start = (int) Math.min(cursor, items.size());
+        var page = items.stream().skip(start).limit(limit).toList();
+        var next = cursor + page.size();
+        return new Page(page, next, next >= items.size());
+    }
+
+    /**
+     * Reads the project's ended plans from the archive: every archive entry is located through {@link PlanLocation};
+     * an archived plan's status yields its outcome and end instant, a deleted one is flagged as deleted.
+     *
+     * @param base      the runtime base directory
+     * @param projectId the project id
+     * @return the ended plans
+     * @throws UncheckedIOException if the archive directory cannot be listed
+     */
+    public static List<PlanEnd> archivedPlans(Path base, String projectId) {
+        var store = new ProjectStore(base, projectId);
+        var archive = store.directory(ProjectStore.Directory.ARCHIVE);
+        if (!Files.isDirectory(archive)) {
+            return List.of();
+        }
+        List<String> ids;
+        try (Stream<Path> entries = Files.list(archive)) {
+            ids = entries.filter(Files::isDirectory).map(path -> path.getFileName().toString()).sorted().toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException("The archive directory cannot be listed: " + archive, e);
+        }
+        var location = new PlanLocation(store);
+        var ended = new ArrayList<PlanEnd>();
+        for (var id : ids) {
+            switch (location.locate(id)) {
+                case PlanLocation.Deleted _ -> ended.add(new PlanEnd(id, "deleted", Instant.EPOCH, true));
+                case PlanLocation.Archived archived -> readArchived(archived.directory(), id).ifPresent(ended::add);
+                default -> {
+                    // a live or absent plan is no entry of the archive list
+                }
+            }
+        }
+        return List.copyOf(ended);
+    }
+
+    private static Optional<PlanEnd> readArchived(Path directory, String planId) {
+        var statusFile = directory.resolve("mcp").resolve("status.json");
+        if (!Files.isRegularFile(statusFile)) {
+            return Optional.empty();
+        }
+        try {
+            var content = StoreSnapshot.read(statusFile).content();
+            if (content.isEmpty()) {
+                return Optional.empty();
+            }
+            var status = WorkflowStatusCodec.read(statusFile, content.get());
+            if (status.outcome() == null) {
+                return Optional.empty();
+            }
+            return Optional.of(new PlanEnd(planId, status.outcome().wireName(), status.updatedAt(), false));
+        } catch (RuntimeException e) {
+            throw new UncheckedIOException(new IOException("The archived status cannot be read: " + statusFile, e));
+        }
+    }
+
+    /**
+     * Reads the project's ended epics from their status ({@code terminal_reason}) and the header's {@code archived_at}.
+     *
+     * @param base       the runtime base directory
+     * @param projectId  the project id
+     * @param archivedAt looks up the epic header's {@code archived_at} for an epic id
+     * @return the ended epics
+     */
+    public static List<EpicEnd> endedEpics(Path base, String projectId,
+            Function<String, Optional<Instant>> archivedAt) {
+        Objects.requireNonNull(archivedAt, "archivedAt");
+        var store = new ProjectStore(base, projectId);
+        var epics = store.directory(ProjectStore.Directory.EPICS);
+        if (!Files.isDirectory(epics)) {
+            return List.of();
+        }
+        List<String> ids;
+        try (Stream<Path> entries = Files.list(epics)) {
+            ids = entries.filter(Files::isDirectory).map(path -> path.getFileName().toString()).sorted().toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException("The epics directory cannot be listed: " + epics, e);
+        }
+        var ended = new ArrayList<EpicEnd>();
+        for (var id : ids) {
+            var tombstone = epics.resolve(id).resolve("deleted.json");
+            if (Files.exists(tombstone)) {
+                ended.add(new EpicEnd(id, null, null, true));
+                continue;
+            }
+            Optional<WorkflowStatus> status;
+            try {
+                status = new WorkflowStatusStore(JournalScope.epic(base, projectId, id)).read();
+            } catch (RuntimeException e) {
+                throw new UncheckedIOException(new IOException("The epic status cannot be read: " + id, e));
+            }
+            if (status.isPresent() && status.get().terminalReason() != null) {
+                ended.add(new EpicEnd(id, status.get().terminalReason(), archivedAt.apply(id).orElse(null), false));
+            }
+        }
+        return List.copyOf(ended);
+    }
+}
