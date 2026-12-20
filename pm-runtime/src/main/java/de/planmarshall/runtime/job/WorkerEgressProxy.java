@@ -438,17 +438,16 @@ public final class WorkerEgressProxy implements AutoCloseable {
         RuntimeException auditFailure = null;
         try {
             audit.append(AuditEvent.egressRefused(generationId, shaped, reason.wireName()));
-        }
-        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
-        catch (RuntimeException failure) {
+            // The audit sink may fail with any runtime fault; the refusal is still answered and the failure rethrown.
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException failure) {
             auditFailure = failure;
         }
         try {
             activity.accept(destination);
-        }
-        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
-        catch (RuntimeException _) {
-            // the activity sink never silences the audit record or the refusal answer
+            // The activity sink may fail with any runtime fault; it never silences the audit or the refusal answer.
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException _) {
         }
         respond(out, "403 Forbidden");
         if (auditFailure != null) {

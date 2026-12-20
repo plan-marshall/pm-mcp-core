@@ -1165,7 +1165,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                         .build();
             });
         }
-        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+        // cui-rewrite:disable InvalidExceptionUsageRecipe
         catch (RuntimeException | Error failure) {
             // the caller never received the job id on a failed start, so the staged recording and log are removed here
             SpeechLogs.scrub(base, store, first.jobId());
