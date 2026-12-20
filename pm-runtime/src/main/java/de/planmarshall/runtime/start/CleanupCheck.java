@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -239,7 +240,7 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
      * references.
      */
     private static boolean alreadyReopened(List<CleanupJournal.Job> jobs, int index, CleanupJournal.Job postponed) {
-        var refs = postponed.items().stream().map(Item::ref).collect(java.util.stream.Collectors.toSet());
+        var refs = postponed.items().stream().map(Item::ref).collect(Collectors.toSet());
         if (refs.isEmpty()) {
             return false;
         }
