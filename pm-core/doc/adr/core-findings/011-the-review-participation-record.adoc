@@ -43,6 +43,6 @@ The record format stays at `format_version` 1 (R13). `ReviewParticipationCodecTe
 == Source
 
 * The plan `PLAN-CL-56` (`cl-56-finalize-pre-merge-barrier`), deliverable 2
-* link:../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#review-participation[Store Schemas § Review Participation Record]
-* link:../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_two_fail_closed_barrier_predicates[Phase Workflows § Two Fail-Closed Barrier Predicates]
-* link:../../../doc/plans/finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]
+* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#review-participation[Store Schemas § Review Participation Record]
+* link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_two_fail_closed_barrier_predicates[Phase Workflows § Two Fail-Closed Barrier Predicates]
+* link:../../../../doc/plans/finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]

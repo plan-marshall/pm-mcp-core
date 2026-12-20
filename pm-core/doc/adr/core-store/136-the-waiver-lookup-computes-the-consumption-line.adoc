@@ -42,6 +42,6 @@ the pull-request body's `## Waivers` section is owed to the assembly's landing w
 == Source
 
 * The plan `PLAN-CL-56` (`cl-56-finalize-pre-merge-barrier`), deliverable 3
-* link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#waiver-record[Store Schemas § Waiver Record]
-* link:../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#waiver-lookup[Phase Workflows § Waiver Lookup & Consumption]
-* link:../../../doc/plans/finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]
+* link:../../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#waiver-record[Store Schemas § Waiver Record]
+* link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#waiver-lookup[Phase Workflows § Waiver Lookup & Consumption]
+* link:../../../../doc/plans/finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]

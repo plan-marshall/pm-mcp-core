@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonToken;
@@ -270,7 +269,6 @@ class ReviewParticipationCodecTest {
         assertAll("Record equality",
                 () -> assertEquals(record, record.toBuilder().build(), "an identical record should be equal"),
                 () -> assertNotEquals(record, changed, "a changed record should not be equal"),
-                () -> assertTrue(record.hashCode() == record.toBuilder().build().hashCode(),
-                        "an identical record should share its hash code"));
+                () -> assertEquals(record.hashCode(), record.toBuilder().build().hashCode(), "an identical record should share its hash code"));
     }
 }

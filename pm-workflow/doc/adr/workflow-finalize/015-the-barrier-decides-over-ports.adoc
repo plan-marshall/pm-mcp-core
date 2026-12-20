@@ -54,5 +54,5 @@ renumbering stay owed to `plan-marshall-mcp`. No store format changes: the waive
 
 * The plan `PLAN-CL-56` (`cl-56-finalize-pre-merge-barrier`), deliverables 1 to 5
 * link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc[Phase Workflows § Pre-Merge Review Barrier & Waivers]
-* link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc[Store Schemas § Waiver Record]
-* link:../../../doc/plans/finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]
+* link:../../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc[Store Schemas § Waiver Record]
+* link:../../../../doc/plans/finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]
