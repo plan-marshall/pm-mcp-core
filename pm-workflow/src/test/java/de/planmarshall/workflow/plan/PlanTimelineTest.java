@@ -376,7 +376,7 @@ class PlanTimelineTest {
                 () -> assertAllEntriesWalkedOnce(withEndedJob),
                 () -> assertAllEntriesWalkedOnce(withClosedAttempt),
                 () -> assertTrue(held.stream().allMatch(entry -> withLateWait.entries().contains(entry)),
-                        "the held entries keep their cursor values after a late wait row"),
+                        "held entries keep their cursor after a late row"),
                 () -> assertTrue(withEndedJob.entries().size() == base.entries().size(),
                         "a job that ended stays one timeline entry"));
     }
@@ -417,7 +417,7 @@ class PlanTimelineTest {
         for (var entry : baseSeq.entrySet()) {
             if (!entry.getKey().startsWith("job|") && !entry.getKey().startsWith("queue_attempt|")) {
                 assertEquals(entry.getValue(), afterSeq.get(entry.getKey()),
-                        "an unchanged entry keeps its cursor value after a late change");
+                        "an unchanged entry keeps its cursor after a late change");
             }
         }
     }

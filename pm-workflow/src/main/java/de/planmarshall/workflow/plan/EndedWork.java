@@ -54,6 +54,7 @@ public final class EndedWork {
      * @param deleted whether the cleanup deleted it (a tombstone marks the archive entry)
      * @since 0.1
      */
+    @Builder
     public record PlanEnd(String planId, String outcome, Instant endedAt, boolean deleted) {
 
         /** @throws NullPointerException if a component is {@code null} */
@@ -73,6 +74,7 @@ public final class EndedWork {
      * @param deleted        whether the cleanup deleted it (its tombstone)
      * @since 0.1
      */
+    @Builder
     public record EpicEnd(String epicId, @Nullable String terminalReason, @Nullable Instant archivedAt,
     boolean deleted) {
 
