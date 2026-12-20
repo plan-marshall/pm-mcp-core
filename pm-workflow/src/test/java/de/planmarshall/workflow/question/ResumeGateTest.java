@@ -81,6 +81,8 @@ class ResumeGateTest {
                 .sessionId("session-" + token())
                 .resumeUntil(AT.minusSeconds(1))
                 .suspendedDigest("a".repeat(64))
+                .suspendedHead("c".repeat(40))
+                .harnessVersion("1.5.0")
                 .build();
 
         assertAll(
@@ -118,17 +120,31 @@ class ResumeGateTest {
     }
 
     @Test
-    @DisplayName("a suspension without a stored resume limit refuses with resume_expired, while unknown comparison facts pass")
+    @DisplayName("a suspension with an unknown comparison fact is refused, never accepted")
     void unknownFacts() {
         var absentLimit = ResumeGate.Suspended.builder()
                 .sessionId("session-" + token())
                 .resumeUntil(null)
                 .build();
-        var unknownComparisons = ResumeGate.Suspended.builder()
+        var unknownDigest = ResumeGate.Suspended.builder()
                 .sessionId("session-" + token())
                 .resumeUntil(AT.plusSeconds(60))
                 .suspendedDigest(null)
+                .suspendedHead("c".repeat(40))
+                .harnessVersion("1.5.0")
+                .build();
+        var unknownHead = ResumeGate.Suspended.builder()
+                .sessionId("session-" + token())
+                .resumeUntil(AT.plusSeconds(60))
+                .suspendedDigest("a".repeat(64))
                 .suspendedHead(null)
+                .harnessVersion("1.5.0")
+                .build();
+        var unknownHarness = ResumeGate.Suspended.builder()
+                .sessionId("session-" + token())
+                .resumeUntil(AT.plusSeconds(60))
+                .suspendedDigest("a".repeat(64))
+                .suspendedHead("c".repeat(40))
                 .harnessVersion(null)
                 .build();
 
@@ -136,8 +152,15 @@ class ResumeGateTest {
                 () -> assertEquals(Optional.of(FallbackReason.RESUME_EXPIRED),
                         ResumeGate.refuse(absentLimit, current(), AT),
                         "an absent resume limit cannot admit a resume"),
-                () -> assertTrue(ResumeGate.refuse(unknownComparisons, current(), AT).isEmpty(),
-                        "unknown comparison facts do not by themselves refuse"));
+                () -> assertEquals(Optional.of(FallbackReason.CONFIGURATION_CHANGED),
+                        ResumeGate.refuse(unknownDigest, current(), AT),
+                        "an unknown stored digest is refused"),
+                () -> assertEquals(Optional.of(FallbackReason.WORKTREE_MOVED),
+                        ResumeGate.refuse(unknownHead, current(), AT),
+                        "an unknown stored head is refused"),
+                () -> assertEquals(Optional.of(FallbackReason.HARNESS_CHANGED),
+                        ResumeGate.refuse(unknownHarness, current(), AT),
+                        "an unknown harness version is refused"));
     }
 
     @Test
