@@ -9,10 +9,9 @@
  */
 package de.planmarshall.workflow.chat;
 
-import lombok.experimental.UtilityClass;
-
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import lombok.experimental.UtilityClass;
 
 /**
  * The named routing roles of the chat tests; the reusable role construction lives in the {@code pm-core} generator

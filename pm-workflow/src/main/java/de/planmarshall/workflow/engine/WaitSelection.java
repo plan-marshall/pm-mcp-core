@@ -12,11 +12,9 @@ package de.planmarshall.workflow.engine;
 import java.time.Duration;
 import java.util.Objects;
 
-
+import de.planmarshall.core.spi.WorkflowClock;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
-
-import de.planmarshall.core.spi.WorkflowClock;
 
 /**
  * Selects the wait the server holds open for a model (PM-WF-8, PM-IMPL-4): with no model involvement, from the

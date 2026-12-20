@@ -13,10 +13,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.config.ActiveIdentity;
 import de.planmarshall.core.config.IdentityMarkRules;
 import de.planmarshall.core.config.ProjectMarkProposal;
@@ -25,6 +21,8 @@ import de.planmarshall.core.service.IdentityMarkEvent;
 import de.planmarshall.core.store.IdentityColour;
 import de.planmarshall.core.store.IdentityMarkRefusal;
 import de.planmarshall.core.store.ProjectMark;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The acts that set a project's identity mark (Provenance items 4 to 7; deliverable 3(c) for the event): the read the

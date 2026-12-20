@@ -16,15 +16,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.spi.validation.ConventionalCommitValidator;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.InputType;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Validates a value against an {@link InputType}: length in code points, the Conventional Commit and trailer refusal

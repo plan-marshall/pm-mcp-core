@@ -30,10 +30,11 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import org.jspecify.annotations.Nullable;
 
 /**
  * Pins every schema of {@code pm-workflow} as a per-kind table of path, format version and SHA-256

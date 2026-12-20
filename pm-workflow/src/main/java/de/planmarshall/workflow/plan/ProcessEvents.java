@@ -19,11 +19,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.config.MetricsEventInterval;
 import de.planmarshall.core.spi.OutcomeClass;
 import de.planmarshall.core.store.Firing;
@@ -31,6 +26,9 @@ import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The events of a plan's process derived from the plan's history after a cursor and from changes of the plan's status

@@ -18,10 +18,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 
-
-import lombok.experimental.UtilityClass;
-
 import de.planmarshall.core.store.EpicQueueRow;
+import lombok.experimental.UtilityClass;
 
 /**
  * The staging-time surface check of one epic (Model Work § Staging-Time Surface Disjointness, item 2): a candidate

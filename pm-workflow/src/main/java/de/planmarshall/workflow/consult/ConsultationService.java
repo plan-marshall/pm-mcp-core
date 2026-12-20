@@ -24,9 +24,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
-
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskId;
 import de.planmarshall.core.queue.QueueTaskRecord;
@@ -42,6 +39,7 @@ import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.queue.QueueTaskRecord.TaskClass;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.workflow.task.ScopeIntegrityHold;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The consultation of one role by another (Model Work § Consultation; Timeouts &amp; Budgets § Consultation Bound).

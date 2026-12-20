@@ -18,10 +18,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.spi.HoldIntervals;
 import de.planmarshall.core.store.JobRecord;
@@ -29,6 +25,8 @@ import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.WaitRow;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The plan's timeline: one merged list of everything that happened in the plan, derived on read from its history,

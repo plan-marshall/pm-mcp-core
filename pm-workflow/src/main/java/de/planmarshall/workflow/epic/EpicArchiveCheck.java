@@ -13,14 +13,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicRegisterItem;
 import de.planmarshall.core.store.EpicRegisterStore;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * {@code epic.check-through} (Model Work § An Epic's Actions): the archive check the operator's archive runs after

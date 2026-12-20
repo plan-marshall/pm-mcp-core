@@ -25,9 +25,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.queue.ActivityEntry;
 import de.planmarshall.core.queue.FencedGenerations;
 import de.planmarshall.core.queue.QueueStore;
@@ -47,6 +44,7 @@ import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.workflow.hypermedia.Answers;
 import de.planmarshall.workflow.question.ResumeGate;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The task protocol (Model Work § Task Protocol): the offers, the acknowledgement, the lease, the fence, the task

@@ -12,11 +12,9 @@ package de.planmarshall.workflow.decision;
 import java.util.Objects;
 import java.util.Set;
 
-
-import lombok.experimental.UtilityClass;
-
 import de.planmarshall.core.store.WaiverRequest;
 import de.planmarshall.core.store.WaiverRequestOutcome;
+import lombok.experimental.UtilityClass;
 
 /**
  * The answer to a waiver request (Model Work § Delivery to the Operator; Store Schemas § Waiver Request Record; State

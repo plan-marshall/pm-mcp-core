@@ -15,11 +15,9 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
-
-import lombok.experimental.UtilityClass;
-
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import lombok.experimental.UtilityClass;
 
 /**
  * Renders a plan instance version as a Mermaid {@code stateDiagram-v2} (PM-IMPL-5, Workflow DSL Specification, Plan

@@ -14,11 +14,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-
+import de.planmarshall.workflow.finalize.ChangeSize;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
-
-import de.planmarshall.workflow.finalize.ChangeSize;
 
 /**
  * The ports whose readers fill the sections of a plan's completion report that this package does not read itself (PM-WF-13,

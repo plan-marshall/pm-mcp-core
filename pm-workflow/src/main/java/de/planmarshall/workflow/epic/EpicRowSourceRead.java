@@ -19,10 +19,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 
-
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueStore;
@@ -30,6 +26,8 @@ import de.planmarshall.core.store.EpicSpec;
 import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SourceManifest;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
 
 /**
  * The row read of a start from an {@code epic_row} source ({@code source-epic-row.read}; State Catalogue §

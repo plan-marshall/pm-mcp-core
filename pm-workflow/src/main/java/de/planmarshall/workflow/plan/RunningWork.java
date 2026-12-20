@@ -16,13 +16,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 
-
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.service.NeedsOperator;
 import de.planmarshall.core.spi.InFlightLandingStatePort.InFlightLanding;
 import de.planmarshall.core.store.WorkflowStatus;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Running work of the enrolled projects (Runtime &amp; Interaction Model § The Overview Resource and Its Events): the

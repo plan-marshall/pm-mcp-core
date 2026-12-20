@@ -26,9 +26,6 @@ import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
-
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.plan.HeaderJson.ArrayNode;
 import de.planmarshall.workflow.plan.HeaderJson.Node;
@@ -37,6 +34,7 @@ import de.planmarshall.workflow.plan.HeaderJson.ObjectNode;
 import de.planmarshall.workflow.plan.HeaderJson.StringNode;
 import de.planmarshall.workflow.verify.AxisVariants;
 import de.planmarshall.workflow.verify.DeclarationBounds;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The facts a composition reads (PM-IMPL-5, PM-EXT-7, PM-WF-25), passed in as a value: the composition reads no store.

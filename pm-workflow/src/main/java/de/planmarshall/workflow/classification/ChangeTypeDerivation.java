@@ -13,11 +13,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
-
-import lombok.experimental.UtilityClass;
-
 import de.planmarshall.core.store.OutlineRecord;
 import de.planmarshall.core.store.OutlineRecord.Deliverable;
+import lombok.experimental.UtilityClass;
 
 /**
  * The server-derived {@code change_type} of a plan (Phase Workflows Specification, Server-Derived {@code change_type});

@@ -14,11 +14,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleValidationReason;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A composition refused because a model state, a consultation clause, a quorum declaration or a {@code skill} clause

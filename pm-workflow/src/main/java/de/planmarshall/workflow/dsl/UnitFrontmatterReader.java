@@ -27,10 +27,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.config.LimitProperties;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.InputDecl;
@@ -40,6 +36,8 @@ import de.planmarshall.workflow.ast.UnitFrontmatter;
 import de.planmarshall.workflow.ast.UnitFrontmatter.InterfaceElement;
 import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.input.InputValidator;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Reads the frontmatter a unit opens with into a {@link UnitFrontmatter} (PM-IMPL-5): the closed, line-oriented
