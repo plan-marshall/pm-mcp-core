@@ -328,29 +328,33 @@ public final class TaskProtocol {
         records.forEach(task -> byId.put(task.queueTaskId(), task));
         for (var queueTaskId : queue.deliveredAnswerTaskIds()) {
             var task = byId.get(queueTaskId);
-            if (task == null) {
-                continue;
+            if (task != null) {
+                reconcileDeliveredAnswer(task, queueTaskId, fallen, deletes);
             }
-            try {
-                var sidecar = queue.readDeliveredAnswer(queueTaskId).orElse(null);
-                if (sidecar == null) {
-                    continue;
-                }
-                var continuation = task.continuation();
-                var matchesQuestion = continuation != null && continuation.questionId().equals(sidecar.questionId());
-                if (task.isClosed()) {
-                    if (task.outcome() == Outcome.ASKED && continuation != null
-                            && continuation.fallbackReason() != null && matchesQuestion) {
-                        var answers = answersOf(sidecar);
-                        fallen.add(new PendingNext(nextAnswerKey(task, answers), answers));
-                    }
-                    deletes.add(queueTaskId);
-                } else if (task.status() == Status.EXECUTING || !matchesQuestion) {
-                    deletes.add(queueTaskId);
-                }
-            } catch (StoreRefusal _) {
-                // an unreadable sidecar is refused by its own task's gate, not by every wait of the queue
+        }
+    }
+
+    private void reconcileDeliveredAnswer(QueueTaskRecord task, String queueTaskId,
+            List<PendingNext> fallen, List<String> deletes) {
+        try {
+            var sidecar = queue.readDeliveredAnswer(queueTaskId).orElse(null);
+            if (sidecar == null) {
+                return;
             }
+            var continuation = task.continuation();
+            var matchesQuestion = continuation != null && continuation.questionId().equals(sidecar.questionId());
+            if (task.isClosed()) {
+                if (task.outcome() == Outcome.ASKED && continuation != null
+                        && continuation.fallbackReason() != null && matchesQuestion) {
+                    var answers = answersOf(sidecar);
+                    fallen.add(new PendingNext(nextAnswerKey(task, answers), answers));
+                }
+                deletes.add(queueTaskId);
+            } else if (task.status() == Status.EXECUTING || !matchesQuestion) {
+                deletes.add(queueTaskId);
+            }
+        } catch (StoreRefusal _) {
+            // an unreadable sidecar is refused by its own task's gate, not by every wait of the queue
         }
     }
 
