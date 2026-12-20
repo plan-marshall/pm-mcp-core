@@ -17,6 +17,7 @@ import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -60,6 +61,7 @@ import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.runtime.job.SeededWaitBudget;
 import de.planmarshall.runtime.job.SeededWaitBudget.WaitKind;
 import de.planmarshall.runtime.start.OverdueWaitDetector.OperatorPort;
@@ -124,31 +126,23 @@ class OverdueWaitDetectorTest {
         }
 
         @Test
-        @DisplayName("a missing factor key is a fault of the build, never defaulted")
+        @DisplayName("a missing factor key fails the detector's load, never defaulted")
         void missingFactorKeyFailsLoad() {
-            var properties = new Properties();
-            assertAll(
-                    () -> assertThrows(IllegalStateException.class,
-                            () -> LimitProperties.value(properties, OVERDUE_KEY, "limits"),
-                            "a missing overdue factor key fails the load"),
-                    () -> assertThrows(IllegalStateException.class,
-                            () -> LimitProperties.value(properties, LONG_WAIT_KEY, "limits"),
-                            "a missing long-wait factor key fails the load"));
+            var loader = new AlternateLimitsLoader(getClass().getClassLoader(), StalledScopeDetector.LIMITS,
+                    "/de/planmarshall/runtime/start/missing-factor-limits.properties");
+            assertThrows(ExceptionInInitializerError.class,
+                    () -> Class.forName(OverdueWaitDetector.class.getName(), true, loader),
+                    "the detector's load fails on a missing factor key");
         }
 
         @Test
-        @DisplayName("a non-numeric factor value is a fault of the build, never defaulted")
+        @DisplayName("a non-numeric factor value fails the detector's load, never defaulted")
         void nonNumericFactorValueFailsLoad() {
-            var properties = new Properties();
-            properties.setProperty(OVERDUE_KEY, "not-a-number");
-            properties.setProperty(LONG_WAIT_KEY, "not-a-number");
-            assertAll(
-                    () -> assertThrows(IllegalStateException.class,
-                            () -> LimitProperties.value(properties, OVERDUE_KEY, "limits"),
-                            "a non-numeric overdue factor is refused"),
-                    () -> assertThrows(IllegalStateException.class,
-                            () -> LimitProperties.value(properties, LONG_WAIT_KEY, "limits"),
-                            "a non-numeric long-wait factor is refused"));
+            var loader = new AlternateLimitsLoader(getClass().getClassLoader(), StalledScopeDetector.LIMITS,
+                    "/de/planmarshall/runtime/start/non-numeric-factor-limits.properties");
+            assertThrows(ExceptionInInitializerError.class,
+                    () -> Class.forName(OverdueWaitDetector.class.getName(), true, loader),
+                    "the detector's load fails on a non-numeric factor value");
         }
 
         @Test
@@ -275,6 +269,20 @@ class OverdueWaitDetectorTest {
             assertNotNull(activity.hold(), "both conditions hold an overdue");
             assertEquals(Hold.Cause.LONG_RUNNING, activity.hold().cause(),
                     "when both conditions hold long_running wins");
+        }
+
+        @Test
+        @DisplayName("a wait with expected duration zero is not overdue on its first read")
+        void zeroExpectedDurationNotOverdue() {
+            var detector = detector();
+            var status = planStatus();
+
+            var activity = detector.detect(view(status), waitFixture(Duration.ZERO, 0, 0, Duration.ZERO), at());
+
+            assertAll(
+                    () -> assertNull(activity.hold(), "a zero expected duration is not overdue on first read"),
+                    () -> assertEquals(0, activity.needsOperator(), "a zero wait needs no operator item"),
+                    () -> assertTrue(records.isEmpty(), "a zero expected duration writes no record"));
         }
 
         @Test
@@ -490,22 +498,26 @@ class OverdueWaitDetectorTest {
         }
 
         @Test
-        @DisplayName("derived on read: the status is unchanged and gains no overdue member")
+        @DisplayName("derived on read: the status is unchanged, gains no overdue member and the detector stores none")
         void derivedOnReadNoMember() {
             var detector = detector();
-            var status = planStatus();
+            var status = planStatus().build();
             var expected = expected();
             var threshold = expected.multipliedBy(OverdueWaitDetector.OVERDUE_FACTOR).toSeconds();
-            var before = status;
+            var before = WorkflowStatusCodec.write(status);
 
             detector.detect(view(status), waitFixture(expected, threshold, threshold, Duration.ZERO), at());
 
+            var after = WorkflowStatusCodec.write(status);
             var components = Arrays.stream(WorkflowStatus.class.getRecordComponents())
                     .map(RecordComponent::getName).toList();
+            var storedStatus = Arrays.stream(OverdueWaitDetector.class.getDeclaredFields())
+                    .anyMatch(field -> WorkflowStatus.class.isAssignableFrom(field.getType()));
             assertAll(
-                    () -> assertEquals(before, status, "the detection writes nothing into the status"),
+                    () -> assertArrayEquals(before, after, "the detection writes nothing into the status"),
                     () -> assertFalse(components.stream().anyMatch(name -> name.toLowerCase().contains("overdue")),
-                            "the status gains no overdue member"));
+                            "the status gains no overdue member"),
+                    () -> assertFalse(storedStatus, "the detector keeps no status member of its own"));
         }
 
         @Test
@@ -596,7 +608,7 @@ class OverdueWaitDetectorTest {
             expect(sleepTicker.read()).andAnswer(sleep::get).anyTimes();
             replay(sleepTicker);
             spanObserver = new SleepSpanObserver(awakeTicker, sleepTicker, SleepSpanObserver.THRESHOLD, wall::get);
-            return new OverdueWaitDetector(audit, operator, spanObserver, new ProgressAwakeStamps());
+            return new OverdueWaitDetector(audit, operator, spanObserver);
         }
 
         private void advanceTogether(Instant to) {
@@ -696,6 +708,8 @@ class OverdueWaitDetectorTest {
                     () -> assertNull(below.hold(), "one second below is not overdue"),
                     () -> assertNotNull(activity.hold(), "the deferred span counts to overdue"),
                     () -> assertEquals(Hold.Cause.NO_CHANGE, activity.hold().cause(), "the cause is no_change"),
+                    () -> assertEquals("50", activity.hold().facts().get("deferred_seconds"),
+                            "the real record carries the measured deferred span"),
                     () -> assertEquals(1, records.size(), "one record is written"));
         }
 
@@ -850,6 +864,45 @@ class OverdueWaitDetectorTest {
                             "the awaited last change stays the old stamp"),
                     () -> assertNull(afterChange.hold(), "the next observed change clears the hold"),
                     () -> assertEquals(1, released.size(), "the clear announces one release"));
+        }
+
+        @Test
+        @DisplayName("a recorded progress inside the wait does not silence the overdue hold")
+        void recordedProgressInsideWaitDoesNotSilenceHold() {
+            var start = at();
+            var detector = clockDetector(start);
+            var expected = Duration.ofSeconds(100);
+            var waitId = waitId();
+            var planId = RuntimeGenerators.planIds().next();
+            var waitRecord = CiWaitRecord.builder().expectedDuration(expected).since(start)
+                    .lastObservedChange(start).observedAt(start).build();
+            var status = status(planId, waitId, waitRecord);
+            var stamps = new ProgressAwakeStamps();
+            stamps.progressed(PROJECT, JournalScopeType.PLAN, planId, 1L);
+            advanceTogether(start.plusSeconds(300));
+
+            var activity = detector.detect(view(status), wall.get());
+
+            assertAll(
+                    () -> assertNotNull(activity.hold(), "a recorded progress does not silence the overdue hold"),
+                    () -> assertEquals(Hold.Cause.NO_CHANGE, activity.hold().cause(), "the cause is no_change"));
+        }
+
+        @Test
+        @DisplayName("an overdue episode of a scope that vanished from the sweep is released")
+        void vanishedScopeEpisodeIsReleased() {
+            var detector = detector();
+            var status = planStatus().build();
+            var expected = expected();
+            var threshold = expected.multipliedBy(OverdueWaitDetector.OVERDUE_FACTOR).toSeconds();
+            detector.detect(view(status), waitFixture(expected, threshold, threshold, Duration.ZERO), at());
+
+            var vanished = detector.retireVanished(hold -> false);
+
+            assertAll(
+                    () -> assertEquals(1, vanished.size(), "the vanished scope's hold is released"),
+                    () -> assertTrue(detector.currentHolds().isEmpty(), "the vanished scope keeps no overdue episode"),
+                    () -> assertEquals(1, released.size(), "the release is announced once"));
         }
 
         private AtomicReference<Instant> wall;
