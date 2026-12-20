@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -38,7 +39,6 @@ import de.planmarshall.core.store.WaiverRecord.Operator;
 import de.planmarshall.core.store.WaiverRecord.ReasonClass;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.finalize.BarrierPredicates.ReviewState;
-import de.planmarshall.workflow.finalize.WaiverLookup.Result;
 
 /**
  * The {@code waiver.lookup} evaluation of the waivable merge gates (Phase Workflows § Waivable Merge Gates, § Waiver

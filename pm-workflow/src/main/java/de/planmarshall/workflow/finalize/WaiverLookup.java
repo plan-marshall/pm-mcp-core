@@ -22,6 +22,7 @@ import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.store.WaiverConsumptionRecord;
 import de.planmarshall.core.store.WaiverRecord;
 import de.planmarshall.workflow.finalize.BarrierPredicates.ReviewState;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -88,6 +89,7 @@ public final class WaiverLookup {
      * @param reviewState     the {@code unreviewed_by_waiver} state of a review waiver; {@code null} otherwise
      * @param reason          the reason of the outcome
      */
+    @Builder
     public record Result(boolean knownGate, boolean admitted, List<String> admittedItems, List<String> uncoveredItems,
     @Nullable String waiverId, @Nullable WaiverConsumptionRecord consumption, @Nullable ReviewState reviewState,
     String reason) {

@@ -20,6 +20,8 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -126,6 +128,7 @@ public class AdrLandingNumbers {
      * @param baseCommit   the base commit that held the taken number; {@code null} when the clash was only among the
      *                     plan's new ADRs
      */
+    @Builder
     public record Renumbered(String pathBefore, String pathAfter, int numberBefore, int numberAfter,
     @Nullable String baseCommit) {
 
@@ -165,6 +168,7 @@ public class AdrLandingNumbers {
      * @param number the old ADR number in the prose
      * @param text   the line text
      */
+    @Builder
     public record UnresolvedReference(String file, int line, int number, String text) {
 
         /**

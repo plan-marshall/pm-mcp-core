@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
+
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -40,6 +41,7 @@ import de.planmarshall.core.findings.ReviewParticipationRecord.RosterClass;
 import de.planmarshall.core.findings.ReviewParticipationRecord.RosterProvenance;
 import de.planmarshall.core.findings.ReviewParticipationRecord.ShaSource;
 import de.planmarshall.core.findings.ReviewParticipationRecord.State;
+import de.planmarshall.core.findings.TransmitOutcome;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WaiverRecord;
 import de.planmarshall.core.store.WaiverRecord.Channel;
@@ -109,7 +111,7 @@ class BarrierEvaluatorTest {
         return base.toBuilder().source(FindingSourceKind.GITHUB_PR).findingType(null).provider(null).security(null)
                 .submittedSeverity(null).blocking(true).status(FindingStatus.OPEN).disposition(null)
                 .suppressReason(null).resolution(Resolution.PENDING).providerRef(null)
-                .transmitOutcome(de.planmarshall.core.findings.TransmitOutcome.SENT).raisedAtHead(head()).build();
+                .transmitOutcome(TransmitOutcome.SENT).raisedAtHead(head()).build();
     }
 
     private static Input.InputBuilder input() {

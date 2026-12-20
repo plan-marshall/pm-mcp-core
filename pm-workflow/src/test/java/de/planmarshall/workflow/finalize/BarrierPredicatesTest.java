@@ -12,6 +12,7 @@ package de.planmarshall.workflow.finalize;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
@@ -57,7 +58,6 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.finalize.BarrierPredicates.EvaluatedFindings;
 import de.planmarshall.workflow.finalize.BarrierPredicates.IndeterminateFindings;
 import de.planmarshall.workflow.finalize.BarrierPredicates.ParticipationMissing;
-import de.planmarshall.workflow.finalize.BarrierPredicates.ParticipationOutcome;
 import de.planmarshall.workflow.finalize.BarrierPredicates.ParticipationSatisfied;
 import de.planmarshall.workflow.finalize.BarrierPredicates.ParticipationUnestablished;
 import de.planmarshall.workflow.finalize.BarrierPredicates.RequiredBot;
@@ -450,13 +450,13 @@ class BarrierPredicatesTest {
             assertAll("Late accept",
                     () -> assertEquals(2, result.lateAccepts().size(), "two late accepts are counted"),
                     () -> assertTrue(result.lateAccepts().stream()
-                            .anyMatch(accept -> accept.findingId().equals(lateFiled.findingId())),
+                                    .anyMatch(accept -> accept.findingId().equals(lateFiled.findingId())),
                             "the late filed accept is listed"),
                     () -> assertTrue(result.lateAccepts().stream()
-                            .anyMatch(accept -> accept.findingId().equals(lateAnswered.findingId())),
+                                    .anyMatch(accept -> accept.findingId().equals(lateAnswered.findingId())),
                             "the late answered accept is listed"),
                     () -> assertFalse(result.lateAccepts().stream()
-                            .anyMatch(accept -> accept.findingId().equals(earlier.findingId())),
+                                    .anyMatch(accept -> accept.findingId().equals(earlier.findingId())),
                             "an earlier accept is not counted as late"));
         }
 
@@ -504,7 +504,7 @@ class BarrierPredicatesTest {
                     .reviewerLogin(reviewerLogin)
                     .evidence(evidenceCreated == null ? null
                             : new Evidence(Evidence.Kind.REVIEW_OBJECT,
-                                    "obj-" + Generators.integers(1, 999).next(), evidenceCreated, null))
+                            "obj-" + Generators.integers(1, 999).next(), evidenceCreated, null))
                     .refusal(null)
                     .observedAt(instant())
                     .build();
@@ -528,12 +528,12 @@ class BarrierPredicatesTest {
                     ReviewCurrency.AFTER_LAST_PUSH, null);
 
             if (state == State.PARTICIPATED || state == State.PARTICIPATED_BUT_EMPTY) {
-                var satisfied = org.junit.jupiter.api.Assertions.assertInstanceOf(ParticipationSatisfied.class, outcome,
+                var satisfied = assertInstanceOf(ParticipationSatisfied.class, outcome,
                         "a participating state should satisfy Predicate 2");
                 assertEquals(ReviewState.Kind.REVIEWED, satisfied.reviewState().kind(),
                         "a satisfied non-empty roster is reviewed");
             } else {
-                var missing = org.junit.jupiter.api.Assertions.assertInstanceOf(ParticipationMissing.class, outcome,
+                var missing = assertInstanceOf(ParticipationMissing.class, outcome,
                         "another state should not satisfy Predicate 2");
                 assertAll("Missing state",
                         () -> assertFalse(outcome.satisfied(), "the predicate should fail on the state"),
@@ -555,7 +555,7 @@ class BarrierPredicatesTest {
             var outcome = BarrierPredicates.botParticipation(required, List.of(record), head,
                     ReviewCurrency.EXACT_SHA, null);
 
-            var missing = org.junit.jupiter.api.Assertions.assertInstanceOf(ParticipationMissing.class, outcome,
+            var missing = assertInstanceOf(ParticipationMissing.class, outcome,
                     "an author mismatch should fail Predicate 2");
             assertAll("Author mismatch",
                     () -> assertFalse(outcome.satisfied(), "the SHA match alone never satisfies"),
@@ -606,7 +606,7 @@ class BarrierPredicatesTest {
             var outcome = BarrierPredicates.botParticipation(required, List.of(), head,
                     ReviewCurrency.AFTER_LAST_PUSH, null);
 
-            var missing = org.junit.jupiter.api.Assertions.assertInstanceOf(ParticipationMissing.class, outcome,
+            var missing = assertInstanceOf(ParticipationMissing.class, outcome,
                     "a missing record should fail Predicate 2");
             assertEquals("no_record", missing.missing().getFirst().reason(),
                     "the reason names the missing record");
@@ -628,7 +628,7 @@ class BarrierPredicatesTest {
             var outcome = BarrierPredicates.botParticipation(required, List.of(current, stale), head,
                     ReviewCurrency.AFTER_LAST_PUSH, null);
 
-            var missing = org.junit.jupiter.api.Assertions.assertInstanceOf(ParticipationMissing.class, outcome,
+            var missing = assertInstanceOf(ParticipationMissing.class, outcome,
                     "the stale bot should fail beside the current one");
             assertAll("Per-bot currency",
                     () -> assertEquals(1, missing.missing().size(), "only the stale bot should be missing"),
@@ -663,7 +663,7 @@ class BarrierPredicatesTest {
                     () -> assertEquals(ReviewState.Kind.VACUOUS,
                             ((ParticipationSatisfied) vacuous).reviewState().kind(),
                             "an answered empty roster is vacuous"),
-                    () -> org.junit.jupiter.api.Assertions.assertInstanceOf(ParticipationUnestablished.class,
+                    () -> assertInstanceOf(ParticipationUnestablished.class,
                             unestablished, "an unanswered empty roster is unestablished"),
                     () -> assertEquals(ReviewState.Kind.UNREVIEWED_BY_WAIVER, waiver.kind(),
                             "a review waiver records unreviewed_by_waiver"),
