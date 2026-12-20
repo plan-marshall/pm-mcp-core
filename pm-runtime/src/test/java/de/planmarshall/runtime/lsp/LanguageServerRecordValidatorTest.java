@@ -21,6 +21,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -159,6 +160,22 @@ class LanguageServerRecordValidatorTest {
         void emptyInstallHintRefused() {
             assertRefused(refused(mutated("Install Eclipse JDT LS and put jdtls on your login PATH.", "")),
                     "install_hint", Outcome.LANGUAGE_SERVER_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("an install hint carrying a control or escape character is refused")
+        void controlCharacterInInstallHintRefused() {
+            var escape = "\\" + "u001b[31m";
+            var withEscape = mutated("Install Eclipse JDT LS and put jdtls on your login PATH.",
+                    "Install jdtls " + escape);
+            var withNewline = mutated("Install Eclipse JDT LS and put jdtls on your login PATH.",
+                    "Install jdtls\\nnext line");
+
+            assertAll(
+                    () -> assertRefused(refused(withEscape), "install_hint",
+                            Outcome.LANGUAGE_SERVER_RECORD_INVALID),
+                    () -> assertRefused(refused(withNewline), "install_hint",
+                            Outcome.LANGUAGE_SERVER_RECORD_INVALID));
         }
 
         @Test
@@ -357,7 +374,31 @@ class LanguageServerRecordValidatorTest {
                             SchemaResource.object(properties.get("executable")).get("pattern"),
                             "The executable grammar is the schema's"),
                     () -> assertEquals(1, SchemaResource.object(properties.get("install_hint")).get("minLength"),
-                            "The install hint is nonempty in the schema"));
+                            "The install hint is nonempty in the schema"),
+                    () -> assertEquals(LanguageServerRecordValidator.INSTALL_HINT_PATTERN,
+                            SchemaResource.object(properties.get("install_hint")).get("pattern"),
+                            "The install hint grammar is the schema's"));
+        }
+
+        @Test
+        @DisplayName("the schema pattern refuses control and format characters as the validator does")
+        void schemaRefusesControlAndFormatCharacters() {
+            var schema = SchemaResource.load(SCHEMA);
+            var properties = SchemaResource.object(schema.get("properties"));
+            var pattern = Pattern.compile(String.valueOf(
+                    SchemaResource.object(properties.get("install_hint")).get("pattern")));
+            var escape = "Install jdtls " + "\\".substring(0, 0) + "\u001b[31m";
+            var format = "Install jdtls \u200bnext";
+
+            assertAll(
+                    () -> assertFalse(pattern.matcher("Install jdtls\nnext line").matches(),
+                            "The schema pattern refuses a newline in the hint"),
+                    () -> assertFalse(pattern.matcher(escape).matches(),
+                            "The schema pattern refuses an escape character"),
+                    () -> assertFalse(pattern.matcher(format).matches(),
+                            "The schema pattern refuses a format character"),
+                    () -> assertTrue(pattern.matcher("   ").matches(),
+                            "The schema pattern accepts spaces in the hint"));
         }
 
         @Test

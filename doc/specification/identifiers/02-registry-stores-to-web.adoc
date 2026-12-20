@@ -227,7 +227,7 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 |link:../../../../plan-marshall-documentation/doc/specification/module-structure.adoc#i18n[Module Structure, Languages and Internationalisation]; link:../hypermedia-format/01-representation-and-link-forms.adoc#runtime-texts[Hypermedia Format, Texts of the Runtime]
 
 |[[id-skill-uri]]Skill URI
-|Document: `^skill://pm/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*/SKILL\.md$`. Supporting file: `^skill://pm/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*/[A-Za-z0-9_][A-Za-z0-9_.-]*\.(md\|adoc\|json\|toon)$`. Skill reference (a skill, not a document) in descriptors: domain `^skill://pm/domain/[a-z][a-z0-9-]{1,31}/[a-z0-9][a-z0-9-]*$`, triage `^skill://pm/triage/[a-z0-9][a-z0-9-]*$`, recipe `^skill://pm/recipe/[a-z][a-z0-9]*(-[a-z0-9]+)*$`. Each at most 256. The DSL clause `skill pm/<path>` maps to `skill://pm/<path>/SKILL.md`. The first path segment `ext` is reserved for extension skills: `skill://pm/ext/<name>/SKILL.md` and `skill://pm/ext/<name>/<file>` with <<id-extension-skill-name>>; no compiled skill lies under it.
+|Document: `^skill://pm/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*/SKILL\.md$`. Supporting file: `^skill://pm/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*/[A-Za-z0-9_][A-Za-z0-9_.-]*\.(md\|adoc\|json\|toon)$`. Skill reference (a skill, not a document) in descriptors: domain `^skill://pm/domain/[a-z][a-z0-9-]{1,31}/[a-z0-9][a-z0-9-]{0,63}$`, triage `^skill://pm/triage/[a-z0-9][a-z0-9-]*$`, recipe `^skill://pm/recipe/[a-z][a-z0-9]*(-[a-z0-9]+)*$`. Each at most 256. The DSL clause `skill pm/<path>` maps to `skill://pm/<path>/SKILL.md`. The first path segment `ext` is reserved for extension skills: `skill://pm/ext/<name>/SKILL.md` and `skill://pm/ext/<name>/<file>` with <<id-extension-skill-name>>; no compiled skill lies under it.
 |build, or the kit's registry for `pm/ext/`
 |Binary catalogue and the extension skills of the project's whitelist
 |Stable per binary; an extension skill's URI is stable while it is registered; content changes are detected by digest
@@ -347,7 +347,7 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 |`language_servers` link:../store-schemas/11-enrolment-store.adoc#enrolment-store[Store Schemas]; LSP pool link:../job-runtime.adoc[Job Runtime]; the language servers a domain names; link:../domain-extensions/07-catalogues.adoc#catalogue-language-servers[Domain Extensions, Language Servers]
 
 |[[id-build-system-id]]`build_system_id`
-|`^[a-z][a-z0-9_]{0,31}$`, 1–32 (shipped: `maven`, `gradle`, `npm`, `pyproject`); the `<build_system>` of a budget key and of `build.canonical_templates.<build_system>`.
+|`^[a-z][a-z0-9_-]{0,31}$`, 1–32 (shipped: `maven`, `gradle`, `npm`, `pyproject`); the `<build_system>` of a budget key and of `build.canonical_templates.<build_system>`.
 |build or operator (a record of the effective build-system catalogue)
 |Effective build-system catalogue
 |Immutable; a retired id is listed in the shipped file's `retired[]`

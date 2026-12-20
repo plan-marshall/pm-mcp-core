@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -32,6 +33,7 @@ import de.planmarshall.core.build.BuildLogText;
 import de.planmarshall.core.build.EslintOutputParser;
 import de.planmarshall.core.build.TestCounts;
 import de.planmarshall.core.build.TypeScriptOutputParser;
+import de.planmarshall.core.buildsystem.BuildSystemRecords;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.BudgetDerivation;
@@ -87,6 +89,27 @@ class BuildOutputParserTest {
     private static String mavenError() {
         return "[ERROR] /p/%s.java:[%d,%d] cannot find symbol".formatted(Generators.letterStrings(1, 16).next(),
                 Generators.integers(1, 9999).next(), Generators.integers(1, 120).next());
+    }
+
+    @Test
+    @DisplayName("a disabled build-system record yields nothing")
+    void disabledRecordYieldsNothing() {
+        var catalogue = """
+                {"format_version":1,"records":[
+                  {"build_system_id":"maven","served_domain":"maven",
+                   "classify_globs":[{"glob":"pom.xml","role":"config","build_class":"verify"}],
+                   "wrappers":["mvnw"],"canonical_templates":{"verify":["verify"]},
+                   "discovery_templates":{"modules":["help:all-profiles"]},
+                   "discovery":"maven","log_parser":"maven","coverage_parser":"jacoco","enabled":false}
+                ],"retired":[]}
+                """;
+        var records = BuildSystemRecords.parse(catalogue.getBytes(StandardCharsets.UTF_8),
+                "build-systems.json", BuildSystemRecords.compiledRegistries());
+        var parser = new BuildOutputParser(records);
+
+        var parse = parser.parse(job(JobId.Kind.BUILD, maven()), "[INFO] BUILD SUCCESS\n", false);
+
+        assertEquals(ParseResult.NOTHING, parse, "A disabled record selects no parser");
     }
 
     @Test

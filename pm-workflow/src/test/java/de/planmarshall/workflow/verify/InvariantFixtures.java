@@ -89,6 +89,10 @@ public final class InvariantFixtures {
     public static final List<String> SUB_UNIT_FILES = List.of(ADJUDICATION_FILE, REPLAN_FILE, GIT_FILE,
             REMEDIATION_FILE);
 
+    /** The files of the axis-variant fixtures of the closed plan behaviour axis lists. */
+    public static final List<String> AXIS_FILES = List.of("landing-pull-request.pmwf", "method-test-first.pmwf",
+            "ask-every-phase.pmwf");
+
     /** The identifier of the merged plan unit. */
     static final String PLAN_UNIT = "plan";
 
@@ -151,6 +155,11 @@ public final class InvariantFixtures {
     static final Mutation INTERFACE_INPUT_ADDED = new Mutation("an added input", GIT_FILE,
             "input: push_mode\ninput_type: enum[push|no_push]",
             "input: push_mode\ninput_type: enum[push|no_push]\ninput: extra\ninput_type: int");
+
+    /** The project's commit unit only rewords the description of an input its default unit declares. */
+    static final Mutation INTERFACE_INPUT_REWORDED = new Mutation("a reworded input description", GIT_FILE,
+            "input: push_mode\ninput_type: enum[push|no_push]",
+            "input: push_mode\ninput_type: enum[push|no_push]\ninput_description: The push mode the caller asks for.");
 
     /** The phase file of the init phase, which holds the split of the lanes at {@code init.ready}. */
     public static final String INIT_FILE = "init.pmwf";
@@ -258,6 +267,7 @@ public final class InvariantFixtures {
         sources.put(PLAN_FILE, read(PLAN_FILE));
         PLAN_FILES.forEach(file -> sources.put(file, read(file)));
         SUB_UNIT_FILES.forEach(file -> sources.put(file, read(file)));
+        AXIS_FILES.forEach(file -> sources.put(file, read(file)));
         return sources;
     }
 
@@ -301,7 +311,7 @@ public final class InvariantFixtures {
      * @param file the name of a fixture file
      * @return the identifier of the unit the file declares
      */
-    static String unitOf(String file) {
+    public static String unitOf(String file) {
         return parse(file, read(file), UnitOrigin.DEFAULT).id();
     }
 

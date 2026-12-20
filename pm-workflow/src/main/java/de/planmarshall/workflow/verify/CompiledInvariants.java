@@ -40,6 +40,7 @@ import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
 import de.planmarshall.workflow.finalize.PipelineViolation;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -335,8 +336,8 @@ public final class CompiledInvariants {
      * Tells whether a violation only re-reports a finding of another check: a violation of the static verifier
      * ({@link InvariantId#INV_GEN_1}, {@link InvariantId#INV_FIN_3}), of the finalize pipeline validator
      * ({@link InvariantId#INV_FIN_2}) or of the declaration bounds ({@link InvariantId#INV_ADJ_1},
-     * {@link InvariantId#INV_REPLAN_1}). A caller that lists the findings of those checks itself drops these
-     * violations, so no finding is listed twice.
+     * {@link InvariantId#INV_REPLAN_1}, {@link InvariantId#INV_AXIS_1}). A caller that lists the findings of those
+     * checks itself drops these violations, so no finding is listed twice.
      *
      * @param violation a violation {@link #check} returned for the unit
      * @param unit      the unit
@@ -354,15 +355,15 @@ public final class CompiledInvariants {
     }
 
     /**
-     * Maps the findings of {@link DeclarationBounds} to violations of {@link InvariantId#INV_ADJ_1} or
-     * {@link InvariantId#INV_REPLAN_1}, each at the line of its declaration.
+     * Maps the findings of {@link DeclarationBounds} to violations of {@link InvariantId#INV_ADJ_1},
+     * {@link InvariantId#INV_REPLAN_1} or {@link InvariantId#INV_AXIS_1}, each at the line of its declaration.
      *
      * @param id   the invariant the findings are reported under
      * @param unit the unit
      * @return the mapped findings in the order of the check; empty for any other invariant
      */
     static List<InvariantViolation> declarationViolations(InvariantId id, WorkflowDefinition unit) {
-        if (id != InvariantId.INV_ADJ_1 && id != InvariantId.INV_REPLAN_1) {
+        if (id != InvariantId.INV_ADJ_1 && id != InvariantId.INV_REPLAN_1 && id != InvariantId.INV_AXIS_1) {
             return List.of();
         }
         return DeclarationBounds.check(unit).stream()
@@ -380,7 +381,8 @@ public final class CompiledInvariants {
         var checks = new EnumMap<InvariantId, Check>(InvariantId.class);
         Stream.of(GeneralInvariants.checks(), InitInvariants.checks(), RefineInvariants.checks(),
                 OutlineInvariants.checks(), PlanInvariants.checks(), ExecuteInvariants.checks(),
-                FinalizeInvariants.checks(), SubWorkflowInvariants.checks(), RemediationInvariants.checks())
+                FinalizeInvariants.checks(), SubWorkflowInvariants.checks(), AxisInvariants.checks(),
+                RemediationInvariants.checks())
                 .forEach(group -> group.forEach((id, check) -> {
                     if (checks.putIfAbsent(id, check) != null) {
                         throw new IllegalStateException("the invariant %s has two checks".formatted(id));
@@ -560,11 +562,12 @@ public final class CompiledInvariants {
         // ----- states
 
         /**
-         * @param stateId the identifier of a state of the expansion: the unit under check, or a sub-workflow it reaches
-         * @return the state, when the expansion declares it
+         * @param stateId the local identifier of a state of the expansion: the unit under check, or a sub-workflow it
+         *                reaches
+         * @return the first state with that local id, the unit under check's first
          */
         Optional<StateNode> state(String stateId) {
-            return Optional.ofNullable(expansion.states().get(stateId));
+            return expansion.stateByLocal(stateId);
         }
 
         /**
@@ -576,11 +579,11 @@ public final class CompiledInvariants {
         }
 
         /**
-         * @param stateId the identifier of a state of the reference's expansion
-         * @return the state of the default unit or of a sub-workflow it reaches
+         * @param stateId the local identifier of a state of the reference's expansion
+         * @return the first state of the default unit or of a sub-workflow it reaches with that local id
          */
         Optional<StateNode> referenceState(String stateId) {
-            return Optional.ofNullable(referenceExpansion.states().get(stateId));
+            return referenceExpansion.stateByLocal(stateId);
         }
 
         /**
@@ -601,7 +604,57 @@ public final class CompiledInvariants {
             return unit.states().values();
         }
 
-        /** @return the identifier of the unit that declares each state of the expansion */
+        /** @return the qualified key of the state in the expansion */
+        String keyOf(StateNode state) {
+            return expansion.keyOf(state).or(() -> referenceExpansion.keyOf(state)).orElse(state.id());
+        }
+
+        /** @return the qualified key of the state in the reference's expansion */
+        String referenceKeyOf(StateNode state) {
+            return referenceExpansion.keyOf(state).orElse(state.id());
+        }
+
+        /** @return the qualified key of the first expansion state with the local id */
+        String keyFor(String stateId) {
+            return expansion.keyOfLocal(stateId).orElse(stateId);
+        }
+
+        /** @return the qualified key of the first reference state with the local id */
+        String referenceKeyFor(String stateId) {
+            return referenceExpansion.keyOfLocal(stateId).orElse(stateId);
+        }
+
+        /** @return the qualified key of a state of a unit of the expansion */
+        String keyIn(String unitId, String stateId) {
+            return expansion.keyIn(unitId, stateId).orElse(CallGraphExpansion.key(unitId, stateId));
+        }
+
+        /** @return the qualified key of a state of a unit of the reference's expansion */
+        String referenceKeyIn(String unitId, String stateId) {
+            return referenceExpansion.keyIn(unitId, stateId).orElse(CallGraphExpansion.key(unitId, stateId));
+        }
+
+        /** @return the state at a qualified key of the expansion */
+        Optional<StateNode> stateByKey(String key) {
+            return expansion.stateByKey(key);
+        }
+
+        /** @return the state at a qualified key of the reference's expansion */
+        Optional<StateNode> referenceStateByKey(String key) {
+            return referenceExpansion.stateByKey(key);
+        }
+
+        /** @return the target state of an edge, in the unit of its source */
+        Optional<StateNode> targetOf(Edge edge) {
+            return expansion.stateByKey(edge.targetKey());
+        }
+
+        /** @return the target state of an edge in the reference's expansion */
+        Optional<StateNode> referenceTargetOf(Edge edge) {
+            return referenceExpansion.stateByKey(edge.targetKey());
+        }
+
+        /** @return the identifier of the unit that declares each state of the expansion, by qualified key */
         Map<String, String> owners() {
             return expansion.owners();
         }
@@ -611,12 +664,27 @@ public final class CompiledInvariants {
             return expansion.units();
         }
 
+        /** @return the units of the reference's expansion by identifier */
+        Map<String, WorkflowDefinition> referenceExpandedUnits() {
+            return referenceExpansion.units();
+        }
+
         /**
-         * @param stateId the identifier of a state
-         * @return the identifier of the unit that declares the state; empty when the expansion has no such state
+         * @param stateId the local identifier of a state
+         * @return the identifier of the unit that declares the first state with that local id; empty when the expansion
+         *         has no such state
          */
         Optional<String> ownerOf(String stateId) {
-            return Optional.ofNullable(expansion.owners().get(stateId));
+            return expansion.keyOfLocal(stateId).flatMap(expansion::ownerOfKey);
+        }
+
+        /**
+         * @param state a state of the expansion
+         * @return the identifier of the unit that declares it
+         */
+        Optional<String> ownerOf(StateNode state) {
+            return expansion.keyOf(state).flatMap(expansion::ownerOfKey)
+                    .or(() -> referenceExpansion.keyOf(state).flatMap(referenceExpansion::ownerOfKey));
         }
 
         /**
@@ -672,16 +740,22 @@ public final class CompiledInvariants {
          * @return the wire name of the phase; empty for a unit that carries none, such as a workspace or epic unit
          */
         Optional<String> phaseOf(StateNode state) {
-            return phaseOf(state.id());
+            var owner = ownerOf(state).orElse(null);
+            var phase = owner == null ? null : expansion.phases().getOrDefault(owner,
+                    referenceExpansion.phases().get(owner));
+            if (phase != null) {
+                return Optional.of(phase.name().toLowerCase(Locale.ROOT));
+            }
+            return Phase.ofCallState(state.id()).map(found -> found.name().toLowerCase(Locale.ROOT));
         }
 
         /**
-         * @param stateId the identifier of a state
-         * @return the short name of the phase of the state, as {@code init} to {@code finalize}; empty for a unit that
-         *         carries none
+         * @param stateId the local identifier of a state
+         * @return the short name of the phase of the first state with that local id, as {@code init} to
+         *         {@code finalize}; empty for a unit that carries none
          */
         Optional<String> phaseOf(String stateId) {
-            var owner = expansion.owners().get(stateId);
+            var owner = expansion.keyOfLocal(stateId).flatMap(expansion::ownerOfKey).orElse(null);
             var phase = owner == null ? null : expansion.phases().get(owner);
             if (phase != null) {
                 return Optional.of(phase.name().toLowerCase(Locale.ROOT));
@@ -703,7 +777,8 @@ public final class CompiledInvariants {
          * @return the short name of its phase, resolved the way {@link #phaseOf(StateNode)} resolves it for the unit
          */
         Optional<String> referencePhaseOf(StateNode state) {
-            var owner = referenceExpansion.owners().get(state.id());
+            var key = referenceKeyOf(state);
+            var owner = referenceExpansion.ownerOfKey(key).orElse(null);
             var phase = owner == null ? null : referenceExpansion.phases().get(owner);
             if (phase != null) {
                 return Optional.of(phase.name().toLowerCase(Locale.ROOT));
@@ -796,13 +871,16 @@ public final class CompiledInvariants {
 
         /**
          * @param definition a unit
-         * @return every transition of the unit as its source state and the transition, in declaration order
+         * @return every transition of the unit as its source state, the transition and the qualified source and
+         *         target keys, in declaration order
          */
         static List<Edge> edges(WorkflowDefinition definition) {
             var edges = new ArrayList<Edge>();
             for (var state : definition.states().values()) {
+                var sourceKey = CallGraphExpansion.key(definition.id(), state.id());
                 for (var transition : transitions(state)) {
-                    edges.add(new Edge(state, transition));
+                    edges.add(new Edge(state, transition, sourceKey,
+                            CallGraphExpansion.key(definition.id(), transition.targetStateId())));
                 }
             }
             return edges;
@@ -823,55 +901,112 @@ public final class CompiledInvariants {
         }
 
         /**
-         * @return {@code true} when the expansion has a transition from the source on the outcome into the target
+         * @return {@code true} when the expansion has a transition from the first state with the source local id on
+         *         the outcome into the target local id
          */
         boolean hasTransition(String source, String outcome, String target) {
-            return expansion.hasTransition(source, outcome, target);
+            return state(source).map(state -> transitions(state).stream()
+                    .anyMatch(transition -> outcome.equals(transition.outcomeName())
+                            && target.equals(transition.targetStateId()))).orElse(false);
         }
 
         /**
-         * @return {@code true} when the reference's expansion has a transition from the source on the outcome into the
-         *         target
+         * @return {@code true} when the reference's expansion has a transition from the first state with the source
+         *         local id on the outcome into the target local id
          */
         boolean referenceHasTransition(String source, String outcome, String target) {
-            return referenceExpansion.hasTransition(source, outcome, target);
+            return referenceState(source).map(state -> transitions(state).stream()
+                    .anyMatch(transition -> outcome.equals(transition.outcomeName())
+                            && target.equals(transition.targetStateId()))).orElse(false);
         }
 
         /**
-         * @param definition a unit
-         * @param source     the source state
-         * @param outcome    the outcome
-         * @param target     the target state
-         * @return {@code true} when the unit has a transition from the source on the outcome into the target
+         * @return {@code true} when the expansion has a transition at the source key on the outcome into the target
+         *         local id
          */
-        static boolean hasTransition(WorkflowDefinition definition, String source, String outcome, String target) {
-            var state = definition.states().get(source);
-            return state != null && transitions(state).stream()
+        boolean hasTransitionAt(String sourceKey, String outcome, String target) {
+            return expansion.stateByKey(sourceKey).map(state -> transitions(state).stream()
                     .anyMatch(transition -> outcome.equals(transition.outcomeName())
-                            && target.equals(transition.targetStateId()));
+                            && target.equals(transition.targetStateId()))).orElse(false);
+        }
+
+        /**
+         * @return {@code true} when the reference's expansion has a transition at the source key on the outcome into
+         *         the target local id
+         */
+        boolean referenceHasTransitionAt(String sourceKey, String outcome, String target) {
+            return referenceExpansion.stateByKey(sourceKey)
+                    .map(state -> transitions(state).stream()
+                            .anyMatch(transition -> outcome.equals(transition.outcomeName())
+                                    && target.equals(transition.targetStateId())))
+                    .orElse(false);
         }
 
         // ----- paths
 
+        /** @return the qualified keys of the starting states of the unit */
+        Set<String> startingKeys() {
+            return startingKeys(unit, expansion);
+        }
+
+        /** @return the qualified keys of the starting states of the reference */
+        Set<String> referenceStartingKeys() {
+            return startingKeys(reference, referenceExpansion);
+        }
+
+        private static Set<String> startingKeys(WorkflowDefinition definition, CallGraphExpansion expansion) {
+            var keys = new LinkedHashSet<String>();
+            definition.startingStates().stream()
+                    .map(start -> expansion.keyIn(definition.id(), start)
+                            .orElseGet(() -> expansion.keyOfLocal(start).orElse(start)))
+                    .forEach(keys::add);
+            return keys;
+        }
+
         /**
-         * @param graph  the graph of a unit
-         * @param start  the state to start from
-         * @param avoid  the states a path may reach but not pass
-         * @return every state reachable from the start on a path that passes none of the avoided states; an avoided
-         *         state that such a path reaches is included, but not expanded
+         * @param localStarts the local identifiers of the states to start from
+         * @param localAvoid  the local identifiers of the states a path may reach but not pass
+         * @return every qualified key reachable from one of the starts on a path that passes none of the avoided
+         *         states, of any unit of the expansion that declares such a local id
          */
-        static Set<String> avoiding(UnitGraph graph, String start, Set<String> avoid) {
-            return avoiding(graph, List.of(start), avoid);
+        Set<String> avoidingFrom(Collection<String> localStarts, Set<String> localAvoid) {
+            var startKeys = new LinkedHashSet<String>();
+            localStarts.stream().map(start -> expansion.keyIn(unit.id(), start)
+                    .orElseGet(() -> expansion.keyOfLocal(start).orElse(start))).forEach(startKeys::add);
+            return avoidingKeys(graph, startKeys, keysWithLocal(expansion, localAvoid));
+        }
+
+        /**
+         * @param localStarts the local identifiers of the states to start from
+         * @param localAvoid  the local identifiers of the states a path may reach but not pass
+         * @return every qualified key reachable from one of the starts on a path of the reference that passes none of
+         *         the avoided states
+         */
+        Set<String> referenceAvoidingFrom(Collection<String> localStarts, Set<String> localAvoid) {
+            var startKeys = new LinkedHashSet<String>();
+            localStarts.stream().map(start -> referenceExpansion.keyIn(reference.id(), start)
+                    .orElseGet(() -> referenceExpansion.keyOfLocal(start).orElse(start))).forEach(startKeys::add);
+            return avoidingKeys(referenceGraph, startKeys, keysWithLocal(referenceExpansion, localAvoid));
+        }
+
+        private static Set<String> keysWithLocal(CallGraphExpansion expansion, Set<String> localIds) {
+            var keys = new LinkedHashSet<String>();
+            expansion.states().forEach((key, state) -> {
+                if (localIds.contains(state.id())) {
+                    keys.add(key);
+                }
+            });
+            return keys;
         }
 
         /**
          * @param graph  the graph of a unit
-         * @param starts the states to start from: a unit's start state or every entry-bound state
-         * @param avoid  the states a path may reach but not pass
-         * @return every state reachable from one of the starts on a path that passes none of the avoided states; an
-         *         avoided state that such a path reaches, a start among them, is included, but not expanded
+         * @param starts the qualified keys of the states to start from
+         * @param avoid  the qualified keys of the states a path may reach but not pass
+         * @return every qualified key reachable from one of the starts on a path that passes none of the avoided
+         *         states; an avoided state that such a path reaches, a start among them, is included, but not expanded
          */
-        static Set<String> avoiding(UnitGraph graph, Collection<String> starts, Set<String> avoid) {
+        static Set<String> avoidingKeys(UnitGraph graph, Collection<String> starts, Set<String> avoid) {
             var seen = new LinkedHashSet<>(starts);
             var queue = new ArrayDeque<String>();
             starts.stream().filter(start -> !avoid.contains(start)).forEach(queue::add);
@@ -891,7 +1026,15 @@ public final class CompiledInvariants {
          *         dominator
          */
         boolean dominates(String dominator, String target) {
-            return dominates(graph, unit.startingStates(), dominator, target);
+            return dominatesKeys(graph, startingKeys(), keyFor(dominator), keyFor(target));
+        }
+
+        /**
+         * @return {@code true} when every path of the unit from its starting states to the target passes the
+         *         dominator
+         */
+        boolean dominates(String dominator, StateNode target) {
+            return dominatesKeys(graph, startingKeys(), keyFor(dominator), keyOf(target));
         }
 
         /**
@@ -899,40 +1042,30 @@ public final class CompiledInvariants {
          *         dominator
          */
         boolean referenceDominates(String dominator, String target) {
-            return dominates(referenceGraph, reference.startingStates(), dominator, target);
+            return dominatesKeys(referenceGraph, referenceStartingKeys(), referenceKeyFor(dominator),
+                    referenceKeyFor(target));
         }
 
-        static boolean dominates(UnitGraph graph, String start, String dominator, String target) {
-            return dominates(graph, List.of(start), dominator, target);
-        }
-
-        static boolean dominates(UnitGraph graph, Collection<String> starts, String dominator, String target) {
-            return dominator.equals(target) || !avoiding(graph, starts, Set.of(dominator)).contains(target);
-        }
-
-        /**
-         * @return {@code true} when every path of the graph from the start to one of the targets passes the dominator
-         */
-        static boolean dominatesAll(UnitGraph graph, String start, String dominator, Set<String> targets) {
-            return dominatesAll(graph, List.of(start), dominator, targets);
+        static boolean dominatesKeys(UnitGraph graph, Collection<String> starts, String dominator, String target) {
+            return dominator.equals(target) || !avoidingKeys(graph, starts, Set.of(dominator)).contains(target);
         }
 
         /**
          * @return {@code true} when every path of the graph from one of the starts to one of the targets passes the
          *         dominator
          */
-        static boolean dominatesAll(UnitGraph graph, Collection<String> starts, String dominator,
+        static boolean dominatesAllKeys(UnitGraph graph, Collection<String> starts, String dominator,
                 Set<String> targets) {
-            var reached = avoiding(graph, starts, Set.of(dominator));
+            var reached = avoidingKeys(graph, starts, Set.of(dominator));
             return targets.stream().noneMatch(target -> !target.equals(dominator) && reached.contains(target));
         }
 
         /**
-         * @return the states of the unit reachable from its starting states, its start state or every entry-bound
-         *         state
+         * @return the qualified keys of the states of the unit reachable from its starting states, its start state or
+         *         every entry-bound state
          */
         Set<String> reachable() {
-            return graph.forwardClosure(Set.copyOf(unit.startingStates()));
+            return graph.forwardClosure(startingKeys());
         }
 
         // ----- shared checks against the reference
@@ -945,7 +1078,7 @@ public final class CompiledInvariants {
          * @return {@code true} when the state is present in the unit or absent from the reference
          */
         boolean requirePresent(InvariantId id, String stateId) {
-            if (referenceExpansion.states().containsKey(stateId) && !expansion.states().containsKey(stateId)) {
+            if (referenceExpansion.stateByLocal(stateId).isPresent() && expansion.stateByLocal(stateId).isEmpty()) {
                 reportUnit(id, "the state '%s' of the default unit is missing".formatted(stateId));
                 return false;
             }
@@ -962,14 +1095,14 @@ public final class CompiledInvariants {
          * @param target    the state the paths lead into
          */
         void requireDominance(InvariantId id, String dominator, String target) {
-            if (!referenceExpansion.states().containsKey(dominator)
-                    || !referenceExpansion.states().containsKey(target) || !referenceDominates(dominator, target)) {
+            if (referenceExpansion.stateByLocal(dominator).isEmpty()
+                    || referenceExpansion.stateByLocal(target).isEmpty() || !referenceDominates(dominator, target)) {
                 return;
             }
             if (!requirePresent(id, dominator)) {
                 return;
             }
-            state(target).filter(targetState -> !dominates(dominator, targetState.id()))
+            state(target).filter(targetState -> !dominates(dominator, targetState))
                     .ifPresent(targetState -> reportState(id, targetState,
                             "a path reaches '%s' without passing '%s', which every path of the default unit passes"
                                     .formatted(target, dominator)));
@@ -988,31 +1121,52 @@ public final class CompiledInvariants {
          */
         List<String> requireDominatorsOf(InvariantId id, Predicate<StateNode> targets,
                 Predicate<StateNode> candidates) {
-            var referenceStarts = reference.startingStates();
-            var referenceReach = referenceGraph.forwardClosure(Set.copyOf(referenceStarts));
-            var referenceTargets = idsOf(referenceExpansion.states().values(),
-                    state -> targets.test(state) && referenceReach.contains(state.id()));
-            if (referenceTargets.isEmpty()) {
+            var referenceStarts = referenceStartingKeys();
+            var referenceReach = referenceGraph.forwardClosure(referenceStarts);
+            var referenceTargetKeys = new LinkedHashSet<String>();
+            referenceExpansion.states().forEach((key, state) -> {
+                if (targets.test(state) && referenceReach.contains(key)) {
+                    referenceTargetKeys.add(key);
+                }
+            });
+            if (referenceTargetKeys.isEmpty()) {
                 return List.of();
             }
-            var unitTargets = idsOf(expansion.states().values(), targets);
+            var unitTargetKeys = new LinkedHashSet<String>();
+            expansion.states().forEach((key, state) -> {
+                if (targets.test(state)) {
+                    unitTargetKeys.add(key);
+                }
+            });
             var dominators = new ArrayList<String>();
-            for (var candidate : referenceExpansion.states().values()) {
-                if (referenceStarts.contains(candidate.id()) || referenceTargets.contains(candidate.id())
-                        || !candidates.test(candidate) || !referenceReach.contains(candidate.id())
-                        || !dominatesAll(referenceGraph, referenceStarts, candidate.id(), referenceTargets)) {
+            for (var entry : referenceExpansion.states().entrySet()) {
+                var candidateKey = entry.getKey();
+                var candidate = entry.getValue();
+                if (referenceStarts.contains(candidateKey) || referenceTargetKeys.contains(candidateKey)
+                        || !candidates.test(candidate) || !referenceReach.contains(candidateKey)
+                        || !dominatesAllKeys(referenceGraph, referenceStarts, candidateKey, referenceTargetKeys)) {
                     continue;
                 }
                 dominators.add(candidate.id());
-                if (!requirePresent(id, candidate.id())) {
+                var referenceOwner = referenceExpansion.ownerOfKey(candidateKey).orElse(null);
+                var unitOwner = reference.id().equals(referenceOwner) ? unit.id() : referenceOwner;
+                var unitCandidateKey = unitOwner == null
+                        ? expansion.stateByLocal(candidate.id()).flatMap(expansion::keyOf).orElse(null)
+                        : expansion.keyIn(unitOwner, candidate.id()).orElse(null);
+                if (unitCandidateKey == null) {
+                    reportUnit(id, "the state '%s' of the default unit is missing".formatted(candidate.id()));
                     continue;
                 }
-                var reached = avoiding(graph, unit.startingStates(), Set.of(candidate.id()));
-                unitTargets.stream().filter(target -> !target.equals(candidate.id()) && reached.contains(target))
+                var reached = avoidingKeys(graph, startingKeys(), Set.of(unitCandidateKey));
+                unitTargetKeys.stream()
+                        .filter(target -> !target.equals(unitCandidateKey) && reached.contains(target))
                         .findFirst()
-                        .ifPresent(target -> reportState(id, expansion.states().get(target),
-                                "a path reaches '%s' without passing '%s', which every path of the default unit passes"
-                                        .formatted(target, candidate.id())));
+                        .ifPresent(targetKey -> {
+                            var targetState = expansion.states().get(targetKey);
+                            reportState(id, targetState,
+                                    "a path reaches '%s' without passing '%s', which every path of the default unit passes"
+                                            .formatted(targetState.id(), candidate.id()));
+                        });
             }
             return dominators;
         }
@@ -1023,34 +1177,44 @@ public final class CompiledInvariants {
          * unit may drop a route around the gate, never add one.
          *
          * @param id     the invariant the check belongs to
-         * @param gates  the gate states; a path that passes one of them is not a route around the gates
-         * @param target the state the routes lead into
+         * @param gates  the local ids of the gate states; a path that passes one of them is not a route around the
+         *               gates
+         * @param target the local id of the state the routes lead into
          */
         void requireNoNewBypass(InvariantId id, Set<String> gates, String target) {
-            if (!expansion.states().containsKey(target)) {
+            var gateKeys = keysWithLocal(expansion, gates);
+            var targetKey = keyFor(target);
+            if (!expansion.states().containsKey(targetKey)) {
                 return;
             }
-            var around = avoiding(graph, unit.startingStates(), gates);
-            if (!around.contains(target) || gates.contains(target)) {
+            var around = avoidingKeys(graph, startingKeys(), gateKeys);
+            if (!around.contains(targetKey) || gateKeys.contains(targetKey)) {
                 return;
             }
-            var leadsIn = backwardWithin(graph, target, around, gates);
-            var referenceAround = avoiding(referenceGraph, reference.startingStates(), gates);
-            for (var sourceId : leadsIn) {
-                if (sourceId.equals(target)) {
+            var leadsIn = backwardWithin(graph, targetKey, around, gateKeys);
+            var referenceGates = keysWithLocal(referenceExpansion, gates);
+            var referenceAround = avoidingKeys(referenceGraph, referenceStartingKeys(), referenceGates);
+            for (var sourceKey : leadsIn) {
+                if (sourceKey.equals(targetKey)) {
                     continue;
                 }
-                var source = expansion.states().get(sourceId);
+                var source = expansion.states().get(sourceKey);
                 if (source == null) {
                     continue;
                 }
+                var owner = expansion.ownerOfKey(sourceKey).orElse(null);
                 for (var transition : transitions(source)) {
                     var next = transition.targetStateId();
-                    if (!leadsIn.contains(next)) {
+                    var nextKey = owner == null ? CallGraphExpansion.key(unit.id(), next)
+                            : CallGraphExpansion.key(owner, next);
+                    if (!leadsIn.contains(nextKey)) {
                         continue;
                     }
-                    var known = referenceAround.contains(sourceId)
-                            && referenceHasTransition(sourceId, transition.outcomeName(), next);
+                    var referenceOwner = owner == null ? null : unit.id().equals(owner) ? reference.id() : owner;
+                    var referenceSourceKey = referenceOwner == null ? null
+                            : referenceExpansion.keyIn(referenceOwner, source.id()).orElse(null);
+                    var known = referenceSourceKey != null && referenceAround.contains(referenceSourceKey)
+                            && referenceHasTransitionAt(referenceSourceKey, transition.outcomeName(), next);
                     if (!known) {
                         reportTransition(id, source, transition,
                                 "the transition '%s' -> '%s' opens a route into '%s' that passes none of %s; the default"
@@ -1062,8 +1226,8 @@ public final class CompiledInvariants {
         }
 
         /**
-         * @return the states of the region from which the target is reachable inside the region, the target included;
-         *         a gate state is never part of a path
+         * @return the qualified keys of the region from which the target is reachable inside the region, the target
+         *         included; a gate state is never part of a path
          */
         private static Set<String> backwardWithin(UnitGraph graph, String target, Set<String> region,
                 Set<String> gates) {
@@ -1111,15 +1275,18 @@ public final class CompiledInvariants {
     }
 
     /**
-     * One transition of a unit with its source state.
+     * One transition of a unit with its source state and the qualified keys of source and target.
      *
      * @param source     the state the transition leaves
      * @param transition the transition
+     * @param sourceKey  the qualified key of the source state
+     * @param targetKey  the qualified key of the target state in the unit of the source
      */
-    record Edge(StateNode source, OutcomeTransition transition) {
+    @Builder
+    record Edge(StateNode source, OutcomeTransition transition, String sourceKey, String targetKey) {
 
         String key() {
-            return source.id() + " " + transition.outcomeName() + " -> " + transition.targetStateId();
+            return sourceKey + " " + transition.outcomeName() + " -> " + targetKey;
         }
     }
 }

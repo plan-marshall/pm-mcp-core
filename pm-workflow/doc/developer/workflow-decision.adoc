@@ -41,24 +41,36 @@ operator's words; a result that is the operator's own option carries the words v
 `act(part, prompt, result, CONFIRM|EDIT|CHOOSE, newWords, branchKey)` answers the transition: `confirm` enters
 `decision.answer` and records the answer, `edit` returns to `decision.interpret` with the new words and records
 nothing, `choose` enters `decision.answer` with an offered option instead.
+`DecisionScopes`:: The scopes a decision is asked in: a plan, an epic, the workspace scope of a project's setup and a
+start's pending entry. `Scope` names the journal scope, the optional entry and the project; `announcement()` names the
+subject (the project for the setup, the entry for an entry, the plan or epic id); `questionLog()` and `decisionLog()`
+answer the scope's stores (the workspace's, the entry's `pending/<entry_id>/` or the plan's/epic's); `blocks(...)`
+derives what the decision blocks on every read and refuses a setup or entry declaration that would hold a plan or an
+epic; `chat(askingRole, entryKind, routedRole)` offers the chat with the asking role or the subject's planning role
+(`replan` for a plan, `decompose` for an epic, and an entry's kind: `refine` for a plan's entry, `decompose` for an
+epic's), and disables it with `no_planning_role` for a setup question the workflow raised itself, `role_unqualified`
+for an unqualified routed role or `role_undefined` for an undefined one; `changesPlanIntent(asked)` is true only for a
+plan answer in phases 3 to 6 or a task question. The setup and the entry share the plan path through the same states,
+records and answer endpoint.
 `DecisionConfirmation`:: The states `decision.confirm`, `decision.answer` and `decision.record`.
 `requiresConfirmation(reversibility, partCount)` is true for more than one part or a reversibility other than
 `reversible`; `stateAfterAnswer` answers `decision.confirm` or `decision.record`. `show(parts)` carries the whole
 answer part by part with the consequences the runtime supplied for each; `act(CONFIRM|BACK)` records the answer on
 confirm and returns to the answer unrecorded on back.
 `NoneFitsAndLater`:: The states `decision.answer`, `decision.record` and `decision.announce`. `noneFitsOffered` is true
-only where a role can ask anew or a declared quorum can vote again and has not voted again yet. `workerContinues`
-builds the `none_fits` answer fact the continuing task carries in `facts.answers`, with `askOfferedAgain` answering
-whether the question bound still offers the `ask` link; `quorumRevision` prepares the new revision's revised lines for
-the open parts, the decision on the first part's line only; `later` returns to `decision.announce`, leaves the
-decision open and writes no line.
+only where a role can ask anew or a declared quorum can vote again and has not voted again yet, and the conditions are
+enforced where the acts are produced: `workerContinues` refuses `roleCanAskAnew = false` and `quorumRevision` refuses
+no declared quorum and a quorum that already voted again. `workerContinues` builds the `none_fits` answer fact the
+continuing task carries in `facts.answers`, with `askOfferedAgain` answering whether the question bound still offers
+the `ask` link; `quorumRevision` prepares the new revision's revised lines for the open parts, the decision on the first
+part's line only; `later` returns to `decision.announce`, leaves the decision open and writes no line.
 `WaiverRequestAnswer`:: A waiver request is answered only by `waive` or `decline`, both operator overrides with no
 preselection, no interpretation and no chat; `offeredLinks()` answers that closed set. `answer(request, attempt)` takes
 an `Attempt` (`Waive`, `Decline`, `OwnWords` or `Chat`) and answers the updated `WaiverRequest` (outcome `waived` or
 `raised` with its waiver id, or `declined`) or a refusal; `remediationContinues` is true only for a `raised` budget,
 which returns to the budget check, and false for `waived` (ends waived) and `declined` (ends exhausted). An own-words
-answer, a chat and an answer to an answered request are refused. The outcome never carries a decision-log line because a
-waiver request is never a decision.
+answer, a chat and an answer to an answered request are refused. A waiver request is never a decision, so its outcome
+produces no decision-log line and exposes no method that would.
 
 == How to Use It
 
@@ -66,7 +78,11 @@ The assembly's compiled unit calls these pure functions from the states the stat
 submits its closed result to `OwnWordsInterpretation.check`, the result of a successful check enters `ReadBack.show`,
 the operator's act calls `ReadBack.act`, a completed answer goes through `DecisionConfirmation.stateAfterAnswer` and
 `DecisionConfirmation.act`, and the assembly appends `OwnWordsInterpretation.decidedLine` in the transaction that ends
-the interpreting task, before the read-back. `NoneFitsAndLater.later()` and `NoneFitsAndLater.workerContinues(...)` answer the
+the interpreting task, before the read-back. The assembly resolves a decision's scope through
+`DecisionScopes.plan`, `.epic`, `.setup` or `.entry`, announces it with `Scope.announcement()`, reads and writes its
+stores through `Scope.questionLog()` and `Scope.decisionLog()`, derives its block with `Scope.blocks(...)`, offers or
+disables its chat with `Scope.chat(...)`, and asks `Scope.changesPlanIntent(asked)` before recording an intent
+amendment. `NoneFitsAndLater.later()` and `NoneFitsAndLater.workerContinues(...)` answer the
 whole-decision links; `WaiverRequestAnswer` is the override wait's answer rule. No class here reads a clock, a store or
 a model request; the caller supplies the instants, the ids and the facts digest.
 
@@ -91,17 +107,23 @@ a model request; the caller supplies the instants, the ids and the facts digest.
 == Tests
 
 * `OwnWordsInterpretationTest` — the task facts carry options with descriptions and consequences and exclude the
-  recommendation; the server check (unknown option, absent passage, delegation, own words, own option on a `value`
-  part); the clarification bound; the task ends; the decided line per result and for a failed check recorded as
-  `unclear`.
-* `ReadBackTest` — "I understood:" beside the words, the own-option rule (including words matching an option key), the
-  three acts and their recording (own option and delegation included), and the refusals.
+  recommendation, and a recommendation leaking into the facts is refused; the server check (unknown option, absent
+  passage, delegation, own words, own option on a `value` part, an unclear result without passages reporting no failed
+  passage check, a checked result built by the check alone); the clarification bound; the task ends; the decided line
+  per result and for a failed check recorded as `unclear`.
+* `ReadBackTest` — "I understood:" beside the words, the own-option rule (including words matching an option key,
+  asserted against the production code), the three acts and their recording (own option and delegation included), the
+  condition carried on confirm, the prompt/result matching refusals, and the other refusals.
 * `DecisionConfirmationTest` — the confirmation rule for every part count and reversibility, the composed parts, the
   empty-parts refusal and the confirm/back outcomes.
-* `NoneFitsAndLaterTest` — the two offer conditions, the `none_fits` fact and `ask` link within the question bound (both
-  axes), the new revision written through `QuestionLog`, and `later` changing no record.
+* `NoneFitsAndLaterTest` — the two offer conditions and their refusal where the acts are produced, the `none_fits` fact
+  and `ask` link within the question bound (both axes), the new revision written through `QuestionLog`, and `later`
+  leaving the record on disk unchanged.
+* `DecisionScopesTest` — the stores of each scope, the announcement naming its subject, the block of each scope (never
+  a plan for setup or entry), the chat offer and its disabled reasons (`no_planning_role`, `role_unqualified`,
+  `role_undefined`), the planning roles of plan, epic and the two entry kinds, and the plan-only intent rule.
 * `WaiverRequestAnswerTest` — `waive` and `decline` with their outcomes, own words and chat refused, `offeredLinks()`
-  and no decision-log line.
+  and an outcome that produces no decision-log line.
 
 == Decisions
 
@@ -109,6 +131,8 @@ a model request; the caller supplies the instants, the ids and the facts digest.
   logic is pinned to the catalogue's state ids.
 * link:../adr/workflow-decision/002-the-unit-text-and-wiring-are-the-assemblies.adoc[ADR 002]: the unit text and the
   wiring are the assembly's.
+* link:../adr/workflow-decision/003-the-setup-and-the-entry-share-the-plan-path.adoc[ADR 003]: the setup and the entry
+  share the plan path through `DecisionScopes`.
 
 == Specification
 

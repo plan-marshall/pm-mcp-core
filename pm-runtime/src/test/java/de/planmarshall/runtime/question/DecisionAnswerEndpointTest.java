@@ -11,9 +11,12 @@ package de.planmarshall.runtime.question;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -21,21 +24,41 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
+import de.planmarshall.core.store.DeciderKind;
+import de.planmarshall.core.store.DecisionBlocks;
+import de.planmarshall.core.store.DecisionLog;
+import de.planmarshall.core.store.DecisionRecord;
+import de.planmarshall.core.store.DecisionRecord.Cause;
+import de.planmarshall.core.store.DecisionRecord.Decider;
+import de.planmarshall.core.store.DecisionRecord.DecisionKind;
+import de.planmarshall.core.store.DecisionRecord.Evidence;
+import de.planmarshall.core.store.DecisionRecord.Subject;
+import de.planmarshall.core.store.DecisionRecord.SubjectKind;
+import de.planmarshall.core.store.EntryId;
+import de.planmarshall.core.store.IdentifierCounters;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.QuestionChannel;
 import de.planmarshall.core.store.QuestionEvent;
 import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.QuestionRecord.AnswerKind;
 import de.planmarshall.core.store.QuestionRecord.AnswerValue;
+import de.planmarshall.core.store.QuestionRecord.QuestionClass;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.question.AnswerOutcome.Reason;
 
@@ -98,7 +121,7 @@ class DecisionAnswerEndpointTest {
 
     private AnswerRequest request(int revision, Map<String, PartAnswer> parts) {
         return AnswerRequest.builder().scopeId(PLAN).questionId(SET).revision(revision).parts(parts)
-                .channel(QuestionChannel.CLI).decisionId("D-0001").build();
+                .channel(QuestionChannel.CLI).build();
     }
 
     private AnswerOutcome answer(AnswerRequest request) {
@@ -314,7 +337,7 @@ class DecisionAnswerEndpointTest {
         var refused = answer(request(1, Map.of(SET, noneFits, SECOND, noneFits)));
         var allowed = answer(AnswerRequest.builder().scopeId(PLAN).questionId(SET).revision(1)
                 .parts(Map.of(SET, noneFits, SECOND, noneFits)).channel(QuestionChannel.CLI)
-                .decisionId("D-0001").noneFitsOffered(true).build());
+                .noneFitsOffered(true).build());
 
         assertAll("The runtime raises whether none fits is offered",
                 () -> assertEquals(Reason.INVALID_ANSWER, refused.refusal().orElseThrow().reason(),
@@ -338,16 +361,22 @@ class DecisionAnswerEndpointTest {
     @DisplayName("a quorum answers through the same endpoint")
     void quorumAnswersThroughTheEndpoint() {
         askTwoParts(true);
+        DecisionStore.append(locks, plan, DecisionStore.adjudicated(SET, 1, "D-0007"),
+                DecisionStore.adjudicated(SECOND, 1, "D-0008"));
         var request = AnswerRequest.builder().scopeId(PLAN).questionId(SET).revision(1)
                 .parts(Map.of(SET, chosen("light"), SECOND, chosen("narrow"))).channel(QuestionChannel.QUORUM)
-                .decisionId("D-0001").build();
+                .build();
 
         var outcome = answer(request);
 
-        assertAll("A quorum answer is recorded with its channel",
+        assertAll("Each quorum answered line names its part's adjudication record",
                 () -> assertTrue(outcome.accepted(), "the quorum answer should be accepted"),
                 () -> assertEquals(QuestionChannel.QUORUM, log().read().current(SET).orElseThrow().channel(),
-                        "the answered line should carry the quorum channel"));
+                        "the answered line should carry the quorum channel"),
+                () -> assertEquals("D-0007", log().read().current(SET).orElseThrow().decisionId(),
+                        "the first part names its adjudication record"),
+                () -> assertEquals("D-0008", log().read().current(SECOND).orElseThrow().decisionId(),
+                        "the second part names its own adjudication record"));
     }
 
     @Test
@@ -435,7 +464,7 @@ class DecisionAnswerEndpointTest {
         askTwoParts(true);
         var request = AnswerRequest.builder().scopeId(PLAN).questionId(SET).revision(1)
                 .parts(Map.of(SET, chosen("light"), SECOND, chosen("narrow"))).channel(QuestionChannel.WEB)
-                .deviceId("dev-0123456789ab").decisionId("D-0001").build();
+                .deviceId("dev-0123456789ab").build();
 
         var outcome = answer(request);
 
@@ -452,7 +481,7 @@ class DecisionAnswerEndpointTest {
         var chat = new QuestionRecord.ChatReference("chat-0123456789abcdef", "t-0001");
         var request = AnswerRequest.builder().scopeId(PLAN).questionId(SET).revision(1)
                 .parts(Map.of(SET, chosen("light"), SECOND, chosen("narrow"))).channel(QuestionChannel.CLI)
-                .decisionId("D-0001").afterChat(true).chat(chat).build();
+                .afterChat(true).chat(chat).build();
 
         var outcome = answer(request);
 
@@ -462,7 +491,9 @@ class DecisionAnswerEndpointTest {
                         "the answered line should say it followed a chat"),
                 () -> assertEquals("chat-0123456789abcdef",
                         log().read().current(SET).orElseThrow().answer().chat().chatId(),
-                        "the answered line should name its chat"));
+                        "the answered line should name its chat"),
+                () -> assertTrue(decisionLog().read().records().getFirst().decider().afterChat(),
+                        "the decision line carries the after_chat flag"));
     }
 
     @Test
@@ -539,5 +570,403 @@ class DecisionAnswerEndpointTest {
                     () -> assertEquals(QuestionEvent.ANSWERED, log().read().current(SET).orElseThrow().event(),
                             "the part should be answered once"));
         }
+    }
+
+    private DecisionLog decisionLog() {
+        return new DecisionLog(plan);
+    }
+
+    private static final String OWN_WORDS = Generators.letterStrings(10, 30).next();
+    private static final String PASSAGE = Generators.letterStrings(5, 20).next();
+
+    private static PartAnswer partAnswer(AnswerKind kind) {
+        return switch (kind) {
+            case CHOSEN -> PartAnswer.builder().kind(AnswerKind.CHOSEN).branchKeys(List.of("light")).build();
+            case INTERPRETED -> PartAnswer.builder().kind(AnswerKind.INTERPRETED).branchKeys(List.of("light"))
+                    .ownWords(OWN_WORDS).interpretation(new QuestionRecord.Interpretation(
+                    QuestionRecord.InterpretationResult.OPTION, null, List.of(PASSAGE),
+                    "qt-0123456789abcdef")).build();
+            case OWN_OPTION -> PartAnswer.builder().kind(AnswerKind.OWN_OPTION).branchKeys(List.of())
+                    .ownWords(OWN_WORDS).interpretation(new QuestionRecord.Interpretation(
+                    QuestionRecord.InterpretationResult.OWN_OPTION, null, List.of(PASSAGE),
+                    "qt-0123456789abcdef")).build();
+            case DELEGATED -> PartAnswer.builder().kind(AnswerKind.DELEGATED).branchKeys(List.of())
+                    .interpretation(new QuestionRecord.Interpretation(
+                            QuestionRecord.InterpretationResult.DELEGATION, null, List.of(PASSAGE),
+                            "qt-0123456789abcdef")).build();
+            case NONE_FITS -> PartAnswer.builder().kind(AnswerKind.NONE_FITS).branchKeys(List.of()).build();
+        };
+    }
+
+    private static String envelopeFor(AnswerKind kind) {
+        return switch (kind) {
+            case CHOSEN, NONE_FITS -> DecisionStore.LANE_PART;
+            case INTERPRETED, OWN_OPTION -> DecisionStore.OWN_WORDS_PART;
+            case DELEGATED -> DecisionStore.DELEGATE_PART;
+        };
+    }
+
+    private static String expectedChoice(AnswerKind kind) {
+        return switch (kind) {
+            case CHOSEN, INTERPRETED, DELEGATED -> "light";
+            case OWN_OPTION -> OWN_WORDS;
+            case NONE_FITS -> "none_fits";
+        };
+    }
+
+    static Stream<Arguments> kindsAndChannels() {
+        return Stream.of(AnswerKind.values()).flatMap(kind -> Stream.of(QuestionChannel.CLI, QuestionChannel.WEB)
+                .map(channel -> Arguments.of(kind, channel)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("kindsAndChannels")
+    @DisplayName("one decided question.answer line names every answer kind and operator channel")
+    void oneDecidedLinePerKindAndChannel(AnswerKind kind, QuestionChannel channel) {
+        var serverRaised = kind != AnswerKind.NONE_FITS;
+        DecisionStore.append(locks, plan,
+                DecisionStore.asked(SET, SET, envelopeFor(kind), QuestionClass.CLARIFICATION, null, null,
+                        serverRaised),
+                DecisionStore.delivered(SET, 1));
+        var builder = AnswerRequest.builder().scopeId(PLAN).questionId(SET).revision(1)
+                .parts(Map.of(SET, partAnswer(kind))).channel(channel);
+        if (channel == QuestionChannel.WEB) {
+            builder.deviceId("dev-0123456789ab");
+        }
+
+        var outcome = answer(builder.build());
+
+        var records = decisionLog().read().records();
+        assertAll("The answer writes one decided line of question.answer",
+                () -> assertTrue(outcome.accepted(), "the answer should be accepted"),
+                () -> assertEquals(1, records.size(), "the decision log should hold one line"),
+                () -> assertEquals(DecisionRecord.Event.DECIDED, records.getFirst().event(),
+                        "the record line records a decision"),
+                () -> assertEquals("D-0001", records.getFirst().decisionId(), "the log allocates the id"),
+                () -> assertEquals("question.answer", records.getFirst().decisionPoint(),
+                        "the decision point is question.answer"),
+                () -> assertEquals("decision.record", records.getFirst().stateId(),
+                        "the state is decision.record"),
+                () -> assertEquals(SubjectKind.QUESTION, records.getFirst().subject().kind(),
+                        "the subject is the question"),
+                () -> assertEquals(SET, records.getFirst().subject().ref(), "the subject names the question id"),
+                () -> assertEquals(kind == AnswerKind.INTERPRETED || kind == AnswerKind.OWN_OPTION
+                                ? DecisionKind.INTERPRETATION : DecisionKind.APPROACH, records.getFirst().decisionKind(),
+                        "the decision kind is the question kind"),
+                () -> assertEquals(DeciderKind.OPERATOR, records.getFirst().decider().kind(),
+                        "the decider is the operator"),
+                () -> assertEquals(channel == QuestionChannel.WEB ? DecisionRecord.Channel.WEB
+                                : DecisionRecord.Channel.CLI, records.getFirst().decider().channel(),
+                        "the decider names the channel"),
+                () -> assertEquals(channel == QuestionChannel.WEB ? "dev-0123456789ab" : null,
+                        records.getFirst().decider().deviceId(), "a web answer names its device"),
+                () -> assertEquals(DecisionRecord.AnswerKind.valueOf(kind.name()),
+                        records.getFirst().decider().answer(), "the decider names how it was answered"),
+                () -> assertEquals(expectedChoice(kind), records.getFirst().choice(),
+                        "the choice repeats the answered choice"),
+                () -> assertFalse(records.getFirst().decider().afterChat(),
+                        "the after-chat flag is the request's"),
+                () -> assertNull(records.getFirst().follows(),
+                        "no adjudication is followed"),
+                () -> assertEquals("D-0001", log().read().current(SET).orElseThrow().decisionId(),
+                        "the answered line names the allocated id"));
+    }
+
+    private String seedAdjudicationDecision() {
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(plan.lockKey());
+            var transaction = ScopeTransaction.open(lock, plan, event -> {
+            }, DecisionStore.CLOCK);
+            var id = decisionLog().allocateDecisionId(transaction);
+            var decision = DecisionRecord.builder().event(DecisionRecord.Event.DECIDED).decisionId(id)
+                    .decisionPoint("question.adjudicate").stateId("decision.open")
+                    .subject(new Subject(SubjectKind.QUESTION, SET)).decisionKind(DecisionKind.APPROACH)
+                    .decider(Decider.builder().kind(DeciderKind.SERVER_RULE).rule("adjudicate.check").build())
+                    .evidence(new Evidence(null, List.of())).options(null).confidence(null).measurements(List.of())
+                    .choice("light").reason(null).rationale(null).headSha(null).follows(null).at(DecisionStore.AT)
+                    .build();
+            assertEquals(Optional.empty(), decisionLog().append(transaction, decision),
+                    "the adjudication record should append");
+            transaction.commit();
+            return id;
+        }
+    }
+
+    @Test
+    @DisplayName("an answer follows the question's adjudication record where one exists")
+    void answerFollowsItsAdjudicationRecord() {
+        var adjudicationId = seedAdjudicationDecision();
+        DecisionStore.append(locks, plan,
+                DecisionStore.asked(SET, SET, DecisionStore.LANE_PART, QuestionClass.CLARIFICATION, null, null, true),
+                DecisionStore.adjudicated(SET, 1, adjudicationId), DecisionStore.delivered(SET, 1));
+
+        var outcome = answer(request(1, Map.of(SET, chosen("light"))));
+
+        var records = decisionLog().read().records();
+        assertAll("The decided answer line follows the adjudication record",
+                () -> assertTrue(outcome.accepted(), "the answer should be accepted"),
+                () -> assertEquals(adjudicationId, records.getLast().follows(),
+                        "the answer names the adjudication record it follows"));
+    }
+
+    private String seedStandingDecision(String choice) {
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(plan.lockKey());
+            var transaction = ScopeTransaction.open(lock, plan, event -> {
+            }, DecisionStore.CLOCK);
+            var id = decisionLog().allocateDecisionId(transaction);
+            var decision = DecisionRecord.builder().event(DecisionRecord.Event.DECIDED).decisionId(id)
+                    .decisionPoint("question.answer").stateId("decision.record")
+                    .subject(new Subject(SubjectKind.QUESTION, "Q-009")).decisionKind(DecisionKind.APPROACH)
+                    .decider(Decider.builder().kind(DeciderKind.OPERATOR).channel(DecisionRecord.Channel.CLI)
+                            .answer(DecisionRecord.AnswerKind.CHOSEN).afterChat(false).build())
+                    .evidence(new Evidence(null, List.of())).options(null).confidence(null).measurements(List.of())
+                    .choice(choice).reason(null).rationale(null).headSha(null).follows(null).at(DecisionStore.AT)
+                    .build();
+            assertEquals(Optional.empty(), decisionLog().append(transaction, decision),
+                    "the standing decision should append");
+            transaction.commit();
+            return id;
+        }
+    }
+
+    private void askRevisiting(String revisitedId) {
+        DecisionStore.append(locks, plan,
+                DecisionStore.asked(SET, SET, DecisionStore.LANE_PART, QuestionClass.CLARIFICATION, null, revisitedId,
+                        true),
+                DecisionStore.delivered(SET, 1));
+    }
+
+    @Test
+    @DisplayName("an answer that revisits a decision and picks another option appends the correction")
+    void revisitingAnswerPicksAnotherOption() {
+        var revisitedId = seedStandingDecision("light");
+        askRevisiting(revisitedId);
+
+        var outcome = answer(request(1, Map.of(SET, chosen("deep"))));
+
+        var records = decisionLog().read().records();
+        var correction = records.getLast();
+        assertAll("The correction names the revisited decision and the new decision as its reference",
+                () -> assertTrue(outcome.accepted(), "the answer should be accepted"),
+                () -> assertEquals(3, records.size(), "the log holds the standing, the answer and its correction"),
+                () -> assertEquals("D-0002", records.get(1).decisionId(), "the answer takes the next id"),
+                () -> assertEquals(DecisionRecord.Event.CORRECTED, correction.event(),
+                        "the second line is the correction"),
+                () -> assertEquals(revisitedId, correction.decisionId(),
+                        "the correction names the revisited decision"),
+                () -> assertEquals(Cause.ANSWERED_DIFFERENTLY, correction.cause(),
+                        "the cause is answered_differently"),
+                () -> assertEquals("deep", correction.choice(), "the correction carries the new choice"),
+                () -> assertEquals("D-0002", correction.ref(), "the reference is this answer's decision"),
+                () -> assertEquals(DeciderKind.OPERATOR, correction.decider().kind(),
+                        "the operator answered differently"));
+    }
+
+    @Test
+    @DisplayName("an answer that revisits a decision and picks the same option appends no correction")
+    void revisitingAnswerPicksTheSameOption() {
+        var revisitedId = seedStandingDecision("light");
+        askRevisiting(revisitedId);
+
+        var outcome = answer(request(1, Map.of(SET, chosen("light"))));
+
+        var records = decisionLog().read().records();
+        assertAll("No correction is appended when the answer keeps the choice",
+                () -> assertTrue(outcome.accepted(), "the answer should be accepted"),
+                () -> assertEquals(2, records.size(), "the log holds the standing and the answer decision"),
+                () -> assertFalse(records.stream().anyMatch(line -> line.event() == DecisionRecord.Event.CORRECTED),
+                        "no correction line is written"));
+    }
+
+    @Test
+    @DisplayName("a rolled-back answer leaves no decision line, no counter, no amendment and no answered line")
+    void rolledBackAnswerLeavesNothing() {
+        DecisionStore.append(locks, plan,
+                DecisionStore.asked(SET, SET, DecisionStore.LANE_PART, QuestionClass.CLARIFICATION,
+                        "phase-5-execute", null, true),
+                DecisionStore.delivered(SET, 1));
+        var questionBefore = DecisionStore.size(log());
+
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(plan.lockKey());
+            var transaction = ScopeTransaction.open(lock, plan, event -> {
+            }, DecisionStore.CLOCK);
+            var outcome = endpoint.answer(endpoint.resolve(PLAN).orElseThrow(), transaction,
+                    request(1, Map.of(SET, chosen("light"))));
+            assertTrue(outcome.accepted(), "the answer should be accepted before the rollback");
+        }
+
+        var status = new WorkflowStatusStore(plan).read().orElseThrow();
+        assertAll("The rollback leaves no decision line and no counter",
+                () -> assertEquals(0, decisionLog().read().records().size(),
+                        "the decision log should hold no line"),
+                () -> assertEquals(0, status.counters().counter(IdentifierCounters.Kind.DECISION_ID),
+                        "the decision counter should stay zero"),
+                () -> assertEquals(0, status.counters().counter(IdentifierCounters.Kind.AMENDMENT_ID),
+                        "the amendment counter should stay zero"),
+                () -> assertTrue(status.amendments().isEmpty(), "the status should hold no amendment"),
+                () -> assertEquals(questionBefore, DecisionStore.size(log()),
+                        "the question log should not change"));
+        assertTrue(answer(request(1, Map.of(SET, chosen("light")))).accepted(),
+                "the next answer is accepted");
+        assertEquals("D-0001", decisionLog().read().records().getFirst().decisionId(),
+                "the next answer takes the rolled-back id again");
+    }
+
+    @Test
+    @DisplayName("an absent follow or revisited decision is refused before anything is staged")
+    void decisionLogRefusalsStageNothing() {
+        DecisionStore.append(locks, plan,
+                DecisionStore.asked(SET, SET, DecisionStore.LANE_PART, QuestionClass.CLARIFICATION, null, null, true),
+                DecisionStore.adjudicated(SET, 1, "D-0009"), DecisionStore.delivered(SET, 1));
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(plan.lockKey());
+            var transaction = ScopeTransaction.open(lock, plan, event -> {
+            }, DecisionStore.CLOCK);
+            var outcome = endpoint.answer(endpoint.resolve(PLAN).orElseThrow(), transaction,
+                    request(1, Map.of(SET, chosen("light"))));
+            assertAll("An absent follow target is refused without staging",
+                    () -> assertEquals(Reason.UNREADABLE, outcome.refusal().orElseThrow().reason(),
+                            "the missing follow target is unreadable"),
+                    () -> assertThrows(IllegalStateException.class, transaction::commit,
+                            "a refused answer stages no target"));
+        }
+        DecisionStore.append(locks, plan,
+                DecisionStore.asked(SECOND, SECOND, DecisionStore.LANE_PART, QuestionClass.CLARIFICATION, null,
+                        "D-0009", true),
+                DecisionStore.delivered(SECOND, 1));
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(plan.lockKey());
+            var transaction = ScopeTransaction.open(lock, plan, event -> {
+            }, DecisionStore.CLOCK);
+            var outcome = endpoint.answer(endpoint.resolve(PLAN).orElseThrow(), transaction, AnswerRequest.builder()
+                    .scopeId(PLAN).questionId(SECOND).revision(1).parts(Map.of(SECOND, chosen("light")))
+                    .channel(QuestionChannel.CLI).build());
+            assertAll("An absent revisited decision is refused without staging",
+                    () -> assertEquals(Reason.INVALID_ANSWER, outcome.refusal().orElseThrow().reason(),
+                            "the missing revisited decision is invalid"),
+                    () -> assertThrows(IllegalStateException.class, transaction::commit,
+                            "a refused revisiting answer stages no target"));
+        }
+    }
+
+    @Test
+    @DisplayName("a decision log holding a refused line refuses the answer and stages nothing")
+    void refusedDecisionLogStagesNothing() throws Exception {
+        DecisionStore.append(locks, plan,
+                DecisionStore.asked(SET, SET, DecisionStore.LANE_PART), DecisionStore.delivered(SET, 1));
+        var store = decisionLog().store();
+        Files.createDirectories(store.getParent());
+        Files.writeString(store, "{not a decision record}\n");
+
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(plan.lockKey());
+            var transaction = ScopeTransaction.open(lock, plan, event -> {
+            }, DecisionStore.CLOCK);
+            var outcome = endpoint.answer(endpoint.resolve(PLAN).orElseThrow(), transaction,
+                    request(1, Map.of(SET, chosen("light"))));
+            assertAll("A refused decision log refuses the answer without staging",
+                    () -> assertEquals(Reason.UNREADABLE, outcome.refusal().orElseThrow().reason(),
+                            "the decision log refusal is unreadable"),
+                    () -> assertThrows(IllegalStateException.class, transaction::commit,
+                            "a refused answer stages no target"));
+        }
+    }
+
+    @Test
+    @DisplayName("an answer that changes the plan's intent appends an operator amendment in the transaction")
+    void answerChangesPlanIntentAppendsAmendment() {
+        DecisionStore.append(locks, plan,
+                DecisionStore.asked(SET, SET, DecisionStore.LANE_PART, QuestionClass.CLARIFICATION,
+                        "phase-5-execute", null, true),
+                DecisionStore.delivered(SET, 1));
+
+        var outcome = answer(request(1, Map.of(SET, chosen("light"))));
+
+        var status = new WorkflowStatusStore(plan).read().orElseThrow();
+        assertAll("The answer records an operator amendment",
+                () -> assertTrue(outcome.accepted(), "the answer should be accepted"),
+                () -> assertEquals(1, status.amendments().size(), "the status holds one amendment"),
+                () -> assertEquals(DeciderKind.OPERATOR, status.amendments().getFirst().source(),
+                        "the amendment source is operator"),
+                () -> assertEquals(SET, status.amendments().getFirst().questionId(),
+                        "the amendment names the question"),
+                () -> assertEquals("phase-5-execute", status.amendments().getFirst().phase(),
+                        "the amendment carries the phase"),
+                () -> assertFalse(status.amendments().getFirst().text().isEmpty(),
+                        "the amendment carries a text"),
+                () -> assertEquals("A-1", status.amendments().getFirst().amendmentId(),
+                        "the appender allocates the amendment id"),
+                () -> assertEquals("A-1", log().read().current(SET).orElseThrow().amendmentId(),
+                        "the answered line names the amendment"));
+    }
+
+    @Test
+    @DisplayName("a workspace setup answer records to the workspace's question and decision logs")
+    void setupAnswerRecordsToTheWorkspaceStores() {
+        var workspace = JournalScope.workspace(base, DecisionStore.PROJECT);
+        DecisionStore.create(workspace);
+        DecisionStore.append(locks, workspace,
+                DecisionStore.asked(SET, SET, DecisionStore.LANE_PART, QuestionClass.SETUP, null, null, true),
+                DecisionStore.delivered(SET, 1));
+        var request = AnswerRequest.builder().scopeId("workspace").questionId(SET).revision(1)
+                .parts(Map.of(SET, chosen("light"))).channel(QuestionChannel.CLI).build();
+        var open = new OpenDecisions(base, DecisionStore.PROJECT).list(DecisionStore.quiet());
+
+        var outcome = answer(request);
+
+        var workspaceLog = new QuestionLog(workspace);
+        var workspaceDecisions = new DecisionLog(workspace);
+        assertAll("The setup answer writes the workspace's stores and blocks the setup",
+                () -> assertTrue(outcome.accepted(), "the setup answer should be accepted"),
+                () -> assertEquals(QuestionEvent.ANSWERED, workspaceLog.read().current(SET).orElseThrow().event(),
+                        "the workspace question log holds the answered line"),
+                () -> assertEquals("D-0001", workspaceLog.read().current(SET).orElseThrow().decisionId(),
+                        "the answered line names the allocated id"),
+                () -> assertEquals("question.answer", workspaceDecisions.read().records().getFirst().decisionPoint(),
+                        "the workspace decision log holds the answer line"),
+                () -> assertEquals(0, decisionLog().read().records().size(),
+                        "the plan's decision log holds nothing"),
+                () -> assertTrue(new WorkflowStatusStore(workspace).read().orElseThrow().amendments().isEmpty(),
+                        "a setup answer records no plan amendment"),
+                () -> assertEquals(DecisionBlocks.SETUP, open.stream().filter(decision -> decision.scopeType()
+                        == JournalScopeType.WORKSPACE).findFirst().orElseThrow()
+                        .structure().blocks(), "the workspace decision blocks the setup"));
+    }
+
+    @Test
+    @DisplayName("an entry answer records to both entry stores and blocks the entry, never a plan")
+    void entryAnswerRecordsToBothEntryStores() {
+        var entry = new EntryId("ent-01234567");
+        DecisionStore.createEntry(base, entry.value());
+        var workspace = JournalScope.workspace(base, DecisionStore.PROJECT);
+        DecisionStore.appendToEntry(locks, workspace, entry.value(),
+                DecisionStore.asked(SET, SET, DecisionStore.LANE_PART, QuestionClass.ASK, null, null, false),
+                DecisionStore.delivered(SET, 1));
+        var request = AnswerRequest.builder().scopeId(entry.value()).questionId(SET).revision(1)
+                .parts(Map.of(SET, chosen("light"))).channel(QuestionChannel.CLI).build();
+        var decisions = new OpenDecisions(base, DecisionStore.PROJECT).list(DecisionStore.quiet());
+
+        var outcome = answer(request);
+
+        var entryQuestions = QuestionLog.ofEntry(workspace, entry);
+        var entryDecisions = DecisionLog.ofEntry(workspace, entry);
+        assertAll("The entry answer writes both entry stores and blocks only the entry",
+                () -> assertTrue(outcome.accepted(), "the entry answer should be accepted"),
+                () -> assertEquals(QuestionEvent.ANSWERED, entryQuestions.read().current(SET).orElseThrow().event(),
+                        "the entry question log holds the answered line"),
+                () -> assertEquals("D-0001", entryQuestions.read().current(SET).orElseThrow().decisionId(),
+                        "the entry answered line names the allocated id"),
+                () -> assertEquals("D-0001", entryDecisions.read().records().getFirst().decisionId(),
+                        "the entry decision log holds the answer line"),
+                () -> assertFalse(Files.exists(new DecisionLog(workspace).store()),
+                        "the workspace decision log stays untouched"),
+                () -> assertEquals(DecisionBlocks.ENTRY,
+                        decisions.stream().filter(decision -> decision.structure().blocks() == DecisionBlocks.ENTRY)
+                                .findFirst().orElseThrow().structure().blocks(),
+                        "the entry decision blocks the entry"),
+                () -> assertFalse(decisions.stream().anyMatch(decision -> decision.structure().blocks()
+                        == DecisionBlocks.PLAN), "no entry decision holds a plan"));
     }
 }

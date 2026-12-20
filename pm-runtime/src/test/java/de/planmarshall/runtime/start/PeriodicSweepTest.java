@@ -11,9 +11,11 @@ package de.planmarshall.runtime.start;
 
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,6 +38,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -59,6 +62,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.log.RuntimeLogMessages.ERROR;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.metrics.MachineStoreSize;
 import de.planmarshall.runtime.start.RecoveryStep.Outcome;
 
 /**
@@ -79,6 +83,7 @@ class PeriodicSweepTest {
     private String reason;
     private final AtomicLong awake = new AtomicLong();
     private final RuntimeSelfWatch selfWatch = new RuntimeSelfWatch(ticker());
+    private final MachineStoreSize diskUse = niceDiskUse();
 
     private final List<String> calls = new CopyOnWriteArrayList<>();
     private final CapturingExecutor executor = new CapturingExecutor();
@@ -106,6 +111,13 @@ class PeriodicSweepTest {
         expect(ticker.read()).andAnswer(awake::get).anyTimes();
         replay(ticker);
         return ticker;
+    }
+
+    private static MachineStoreSize niceDiskUse() {
+        MachineStoreSize size = createNiceMock(MachineStoreSize.class);
+        expect(size.measure()).andReturn(Optional.empty()).anyTimes();
+        replay(size);
+        return size;
     }
 
     private void advanceOnePeriod() {
@@ -175,7 +187,7 @@ class PeriodicSweepTest {
 
     private PeriodicSweep sweep(EnrolledProjects enrolled, Predicate<String> recovered,
             SweepStep... steps) {
-        return new PeriodicSweep(enrolled, recovered, List.of(steps), clock, selfWatch);
+        return new PeriodicSweep(enrolled, recovered, List.of(steps), clock, selfWatch, diskUse);
     }
 
     private String call(String tag, String projectId) {
@@ -218,7 +230,8 @@ class PeriodicSweepTest {
         var names = Arrays.stream(SweepStep.Name.values()).map(Enum::name).toList();
 
         assertEquals(List.of("PENDING_ENTRY_RECORDS", "WORKSPACE_ROWS", "ENDED_TASK_AND_JOB_RECORDS",
-                "FILESYSTEM_RESIDUE", "ROTATED_AUDIT_FILES"), names, "every residue removal is one step");
+                        "FILESYSTEM_RESIDUE", "ROTATED_AUDIT_FILES", "CLEANUP_CHECK"), names,
+                "every residue removal and the cleanup check is one step");
     }
 
     @Test
@@ -233,6 +246,35 @@ class PeriodicSweepTest {
                         call("second", p2)), calls, "every step must run for every project in order"),
                 () -> assertEquals(new PeriodicSweep.Summary(2, 0, 0), summary, "both projects must be swept"),
                 () -> assertFinishedLogged(2, 0, 0));
+    }
+
+    @Test
+    @DisplayName("the machine-wide cleanup check runs once without enrolled projects")
+    void machineCleanupCheckRunsWithoutEnrolledProjects() {
+        var cleanup = step(SweepStep.Name.CLEANUP_CHECK, "cleanup");
+
+        var summary = sweep(List::of, _ -> true, cleanup).runOnce(now);
+
+        assertAll("the machine-wide cleanup check",
+                () -> assertEquals(1, calls.size(), "the cleanup check runs once"),
+                () -> assertEquals("cleanup CLEANUP_CHECK machine " + now, calls.getFirst(),
+                        "the cleanup check is invoked machine-wide"),
+                () -> assertEquals(new PeriodicSweep.Summary(0, 0, 0), summary, "no project is counted"));
+    }
+
+    @Test
+    @DisplayName("each pass measures the machine store once through the port")
+    void shouldMeasureTheMachineStoreOncePerPass() {
+        MachineStoreSize size = createMock(MachineStoreSize.class);
+        expect(size.measure()).andReturn(Optional.empty()).times(2);
+        replay(size);
+        var sweep = new PeriodicSweep(() -> List.of(p1, p2), _ -> true,
+                List.of(step(SweepStep.Name.PENDING_ENTRY_RECORDS)), clock, selfWatch, size);
+
+        sweep.runOnce(now);
+        sweep.scheduledRun();
+
+        verify(size);
     }
 
     @Test
@@ -531,7 +573,7 @@ class PeriodicSweepTest {
         @DisplayName("a sweep built without the registry ticks without a null pointer and stamps nothing")
         void shouldTickWithoutARegistry() {
             var sweep = new PeriodicSweep(() -> List.of(p1), _ -> true,
-                    List.of(step(SweepStep.Name.PENDING_ENTRY_RECORDS)), clock);
+                    List.of(step(SweepStep.Name.PENDING_ENTRY_RECORDS)), clock, diskUse);
             sweep.start(executor);
 
             assertDoesNotThrow(executor.tick::run, "a registry-less tick must not throw");

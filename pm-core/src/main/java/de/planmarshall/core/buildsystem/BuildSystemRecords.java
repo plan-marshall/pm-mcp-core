@@ -11,9 +11,9 @@ package de.planmarshall.core.buildsystem;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -110,12 +110,21 @@ public final class BuildSystemRecords {
             throw BuildSystemRecordRefusal.invalid(fileName, "/records", "'records' is a JSON array");
         }
         var byId = new LinkedHashMap<String, BuildSystemRecord>();
+        var globOwners = new LinkedHashMap<String, String>();
         for (var index = 0; index < recordsNode.elements().size(); index++) {
             var buildSystem = BuildSystemRecordValidator.validate(recordsNode.elements().get(index),
                     fileName + "[records/" + index + "]", registries);
             if (byId.putIfAbsent(buildSystem.buildSystemId(), buildSystem) != null) {
                 throw BuildSystemRecordRefusal.invalid(fileName, "/records/" + index,
                         "the build system id '%s' occurs twice".formatted(buildSystem.buildSystemId()));
+            }
+            for (var classifyGlob : buildSystem.classifyGlobs()) {
+                var owner = globOwners.putIfAbsent(classifyGlob.glob(), buildSystem.buildSystemId());
+                if (owner != null) {
+                    throw BuildSystemRecordRefusal.invalid(fileName, "/records/" + index,
+                            "the glob '%s' is already claimed by the build system '%s'"
+                                    .formatted(classifyGlob.glob(), owner));
+                }
             }
         }
         return new BuildSystemRecords(byId);
@@ -151,29 +160,32 @@ public final class BuildSystemRecords {
      * @return the record of that id; empty when the catalogue holds none
      */
     public Optional<BuildSystemRecord> find(String id) {
-        return Optional.ofNullable(records.get(id));
+        return Optional.ofNullable(records.get(id)).filter(BuildSystemRecord::enabled);
     }
 
     /**
      * @param id the build system id
-     * @return the record of that id
-     * @throws IllegalArgumentException if the catalogue holds no record of the id
+     * @return the enabled record of that id
+     * @throws IllegalArgumentException if the catalogue holds no enabled record of the id
      */
     public BuildSystemRecord require(String id) {
-        var buildSystem = records.get(id);
-        if (buildSystem == null) {
-            throw new IllegalArgumentException("The build-system catalogue holds no record '%s'".formatted(id));
-        }
-        return buildSystem;
+        return find(id).orElseThrow(
+                () -> new IllegalArgumentException("The build-system catalogue holds no record '%s'".formatted(id)));
     }
 
-    /** @return the records, in the catalogue's order */
+    /** @return the enabled records, in the catalogue's order */
     public List<BuildSystemRecord> records() {
-        return List.copyOf(new ArrayList<>(records.values()));
+        return records.values().stream().filter(BuildSystemRecord::enabled).toList();
     }
 
-    /** @return the build system ids, in the catalogue's order */
+    /** @return the enabled build system ids, in the catalogue's order */
     public Set<String> ids() {
-        return records.keySet();
+        var ids = new LinkedHashSet<String>();
+        for (var buildSystem : records.values()) {
+            if (buildSystem.enabled()) {
+                ids.add(buildSystem.buildSystemId());
+            }
+        }
+        return Collections.unmodifiableSet(ids);
     }
 }

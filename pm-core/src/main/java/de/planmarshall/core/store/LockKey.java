@@ -59,6 +59,7 @@ public record LockKey(LockLevel level, Path lockFile, String id) implements Comp
     private static final String ENROLMENTS = "enrolments";
     private static final String MACHINE = "machine";
     private static final String ONBOARDINGS = "onboardings";
+    private static final String STATE = "state";
     private static final String PLAN_ID_PARAM = "planId";
 
     /** The id of the machine queue lock; it orders the key among the queue locks of the projects. */
@@ -352,7 +353,7 @@ public record LockKey(LockLevel level, Path lockFile, String id) implements Comp
      *         beside the append-only journal, so a write of the journal does not release it
      */
     public static LockKey reports(Path base) {
-        return new LockKey(LockLevel.LEAF, canonical(base).resolve("state").resolve("reports.jsonl"), "reports");
+        return new LockKey(LockLevel.LEAF, canonical(base).resolve(STATE).resolve("reports.jsonl"), "reports");
     }
 
     /**
@@ -361,7 +362,17 @@ public record LockKey(LockLevel level, Path lockFile, String id) implements Comp
      *         beside the append-only journal, so a write of the journal does not release it
      */
     public static LockKey cleanup(Path base) {
-        return new LockKey(LockLevel.LEAF, canonical(base).resolve("state").resolve("cleanup.jsonl"), "cleanup");
+        return new LockKey(LockLevel.LEAF, canonical(base).resolve(STATE).resolve("cleanup.jsonl"), "cleanup");
+    }
+
+    /**
+     * @param base the base directory of the runtime
+     * @return the leaf key of the usage-aggregate journal {@code state/usage-aggregate.jsonl}; its OS lock is taken on
+     *         the sidecar beside the append-only journal, so a write of the journal does not release it
+     */
+    public static LockKey usageAggregate(Path base) {
+        return new LockKey(LockLevel.LEAF, canonical(base).resolve(STATE).resolve("usage-aggregate.jsonl"),
+                "usage-aggregate");
     }
 
     /**

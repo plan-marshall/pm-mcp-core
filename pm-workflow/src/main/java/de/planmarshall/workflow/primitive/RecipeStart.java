@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -85,6 +86,12 @@ public class RecipeStart {
 
     /** The derived plan id is taken when the creation is re-checked. */
     public static final String PLAN_ID_TAKEN = StartGate.PLAN_ID_TAKEN;
+
+    /** The plan title is not one line of at most 200 characters. */
+    public static final String INVALID_TITLE = "invalid_title";
+
+    /** The most characters a plan title may have (Store Schemas § A plan's title). */
+    public static final int MAX_TITLE_LENGTH = 200;
 
     /** A parameter's {@code x-pm-options} list resolved no option, so the recipe cannot run. */
     public static final String PARAMETER_NO_OPTION = "parameter_no_option";
@@ -338,17 +345,19 @@ public class RecipeStart {
      * @param entryId     the pending entry that carries the chosen recipe
      * @param recipeKey   the chosen recipe key
      * @param recipeDigest the digest of the chosen recipe at the choice
-     * @param params      the validated parameters JSON
-     * @param title       the plan's title, changeable by the operator
-     * @param at          the creation instant; the plan id is derived from it
-     * @param planLocation the port that decides whether the derived plan id is free
-     * @param gate        the result of the start gate's re-check
-     * @param optionLists the server-resolved option lists, used when the parameters are re-checked
+     * @param params        the validated parameters JSON
+     * @param title         the plan's title, changeable by the operator
+     * @param at            the creation instant; the plan id is derived from it
+     * @param planLocation  the port that decides whether the derived plan id is free
+     * @param gate          the result of the start gate's re-check
+     * @param optionLists   the server-resolved option lists, used when the parameters are re-checked
+     * @param activeDomains the domains active in the project, which decide the recipes offered at the re-check
      * @since 0.1
      */
     @Builder
     public record CreateInput(EntryId entryId, String recipeKey, String recipeDigest, String params, String title,
-    Instant at, PlanLocationPort planLocation, StartGate.Decision gate, Map<String, List<String>> optionLists) {
+    Instant at, PlanLocationPort planLocation, StartGate.Decision gate, Map<String, List<String>> optionLists,
+    Set<String> activeDomains) {
 
         /**
          * @throws NullPointerException if a required component is {@code null}
@@ -363,7 +372,9 @@ public class RecipeStart {
             Objects.requireNonNull(planLocation, "planLocation");
             Objects.requireNonNull(gate, "gate");
             Objects.requireNonNull(optionLists, "optionLists");
+            Objects.requireNonNull(activeDomains, "activeDomains");
             optionLists = Map.copyOf(optionLists);
+            activeDomains = Set.copyOf(activeDomains);
         }
     }
 
@@ -418,7 +429,12 @@ public class RecipeStart {
         Objects.requireNonNull(input, "input");
         Objects.requireNonNull(registry, "registry");
         Objects.requireNonNull(port, "port");
-        var entry = registry.find(input.recipeKey());
+        var titleRefusal = titleRefusal(input.title());
+        if (titleRefusal.isPresent()) {
+            return titleRefusal.get();
+        }
+        var entry = registry.offered(input.activeDomains()).stream()
+                .filter(candidate -> candidate.recipeKey().equals(input.recipeKey())).findFirst();
         if (entry.isEmpty()) {
             return new CreationRefused(RECIPE_GONE, input.recipeKey());
         }
@@ -447,6 +463,28 @@ public class RecipeStart {
         }
         return creationOutcome(port.create(RecipePlanCreationPort.Request.builder().entryId(input.entryId())
                 .recipeKey(input.recipeKey()).params(params).planId(planId).title(input.title()).build()));
+    }
+
+    /**
+     * Validates the plan's title as the state store states it: one line of at most
+     * {@value #MAX_TITLE_LENGTH} characters.
+     *
+     * @param title the operator's title
+     * @return the refusal when the title is no such line; empty when it is valid
+     */
+    private static Optional<CreationRefused> titleRefusal(String title) {
+        var length = title.codePointCount(0, title.length());
+        if (length == 0 || title.isBlank()) {
+            return Optional.of(new CreationRefused(INVALID_TITLE, "the plan title is empty"));
+        }
+        if (title.indexOf('\n') >= 0 || title.indexOf('\r') >= 0) {
+            return Optional.of(new CreationRefused(INVALID_TITLE, "the plan title must be one line"));
+        }
+        if (length > MAX_TITLE_LENGTH) {
+            return Optional.of(new CreationRefused(INVALID_TITLE,
+                    "the plan title holds %d characters, at most %d".formatted(length, MAX_TITLE_LENGTH)));
+        }
+        return Optional.empty();
     }
 
     private static @Nullable CreationRefused gateRefusal(StartGate.Decision gate) {

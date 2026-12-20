@@ -94,7 +94,9 @@ the parameter and the rule; an option list resolving nothing is `parameter_no_op
 option set. `planId(recipeKey,
 instant)` renders `recipe-{recipe_key}-{yyyy-mm-dd-hh-mm-ss}` in UTC and pins the grammar; a 38-character key and a
 malformed id are refused. `create(input, registry, port)` re-checks the recipe digest over the descriptor and workflow
-text (gone `recipe_gone`, changed `recipe_changed`), the free plan id through `PlanLocationPort` (`plan_id_taken`), the
+text (gone `recipe_gone`, changed `recipe_changed`), the recipe's offer under the active domains (`recipe_gone` for a
+domain recipe whose domain is not active), the title as one non-blank line of at most 200 characters (`invalid_title`),
+the free plan id through `PlanLocationPort` (`plan_id_taken`), the
 `StartGate` decision and the parameters (with schema defaults applied); each refusal returns `CreationRefused` with
 its cause and calls no port. When all hold it calls `core.spi.RecipePlanCreationPort.create` once with the entry id,
 key, parameters, derived id and title.

@@ -1,0 +1,32 @@
+---
+name: landing.pull-request
+description: The pull-request landing variant written for the invariant tests.
+type: subworkflow
+icon: workflow.default
+entry: push
+entry: hand_back
+modification_date: 2026-01-15
+version: 0.1.0
+author: plan-marshall
+---
+# The pull-request landing variant of the fixture corpus: it lands only through git.commit_and_push and keeps the
+# finalize phase's identifiers, written for the invariant and unit-loader tests.
+workflow landing.pull-request version 1 format 1
+scope subworkflow
+entry push -> finalize.push-barrier
+entry hand_back -> finalize.hand-back
+
+state finalize.push-barrier
+    call git.commit_and_push(message_mode = auto_deliverable, push_mode = push)
+        done -> finalize.push-ready
+        stepped_out -> finalize.hand-back
+
+state finalize.push-ready
+    auto test.proceed
+        done -> finalize.hand-back
+
+state finalize.hand-back
+    skill pm/landing/finish
+    link next proceed ()
+        do test.proceed
+            done -> finalize.hand-back

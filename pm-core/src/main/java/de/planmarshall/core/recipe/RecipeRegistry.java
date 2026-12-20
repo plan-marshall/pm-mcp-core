@@ -33,6 +33,10 @@ import java.util.stream.Stream;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.store.ConfinementOutcome;
+import de.planmarshall.core.store.PathConfinement;
+import de.planmarshall.core.store.WorkspaceRoots;
+
 /**
  * The recipe registry over the three sources of recipes (Domain Extensions § A Recipe Is a Workflow, Where recipes come
  * from): the compiled recipes of the domains and built-ins, the machine's recipes
@@ -188,27 +192,30 @@ public final class RecipeRegistry {
                     + DESCRIPTOR_SUFFIX));
         }
         var compiledKeys = Set.copyOf(entries.keySet());
-        var machineDirectory = machineBase.resolve(MACHINE_DIRECTORY);
-        var machine = load(machineDirectory, MACHINE_DIRECTORY, Origin.MACHINE, compiledKeys);
+        var machine = load(machineBase, MACHINE_DIRECTORY, MACHINE_DIRECTORY, Origin.MACHINE, compiledKeys);
         for (var entry : machine.values()) {
             entries.put(entry.recipeKey(), entry);
         }
-        var projectDirectory = projectRoot.resolve(PROJECT_DIRECTORY);
-        var project = load(projectDirectory, PROJECT_DIRECTORY, Origin.PROJECT, compiledKeys);
+        var project = load(projectRoot, PROJECT_DIRECTORY, PROJECT_DIRECTORY, Origin.PROJECT, compiledKeys);
         for (var entry : project.values()) {
             entries.put(entry.recipeKey(), entry);
         }
         return new RecipeRegistry(entries);
     }
 
-    private static Map<String, RecipeEntry> load(Path directory, String label, Origin origin, Set<String> compiled) {
-        if (!directoryExists(directory)) {
+    private static Map<String, RecipeEntry> load(Path root, String relativeDirectory, String label, Origin origin,
+            Set<String> compiled) {
+        if (!exists(root, root.toString())) {
             return Map.of();
         }
-        requireReadableDirectory(directory);
+        var directory = confinedDirectory(root, relativeDirectory);
+        if (directory.isEmpty()) {
+            return Map.of();
+        }
+        var confined = directory.get();
         var descriptors = new TreeMap<String, Path>();
         var workflows = new TreeMap<String, Path>();
-        partition(listFiles(directory), descriptors, workflows);
+        partition(listFiles(confined), descriptors, workflows);
         var entries = new LinkedHashMap<String, RecipeEntry>();
         for (var descriptor : descriptors.entrySet()) {
             entries.put(descriptor.getKey(), loadEntry(descriptor, workflows, label, origin, compiled));
@@ -217,22 +224,40 @@ public final class RecipeRegistry {
         return entries;
     }
 
-    private static boolean directoryExists(Path directory) {
+    /**
+     * Confines the recipe directory to its level root after normalisation and link resolution; a symlinked
+     * {@code .marshall} or {@code recipes} directory that leaves the checkout (or the machine base) is refused. An
+     * absent directory is empty (not an error); a present path that is no directory is refused.
+     */
+    private static Optional<Path> confinedDirectory(Path root, String relativeDirectory) {
+        var outcome = PathConfinement.confine(new WorkspaceRoots(root.toAbsolutePath(), Set.of()), relativeDirectory);
+        if (outcome instanceof ConfinementOutcome.Rejected(var reason)) {
+            throw new IllegalArgumentException("the recipe directory '%s/%s' is refused: %s".formatted(root,
+                    relativeDirectory, reason));
+        }
+        var directory = ((ConfinementOutcome.Confined) outcome).path();
+        if (!exists(directory, labelFor(root, relativeDirectory))) {
+            return Optional.empty();
+        }
+        if (!Files.isDirectory(directory)) {
+            throw new IllegalArgumentException("the recipe directory '%s' is no readable directory".formatted(directory));
+        }
+        return Optional.of(directory);
+    }
+
+    private static String labelFor(Path root, String relativeDirectory) {
+        return root + "/" + relativeDirectory;
+    }
+
+    private static boolean exists(Path path, String description) {
         try {
-            Files.readAttributes(directory, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            Files.readAttributes(path, BasicFileAttributes.class);
             return true;
         } catch (NoSuchFileException _) {
             return false;
         } catch (IOException exception) {
-            throw new IllegalArgumentException("the recipe directory '%s' cannot be inspected: %s"
-                    .formatted(directory, exception.getMessage()), exception);
-        }
-    }
-
-    private static void requireReadableDirectory(Path directory) {
-        if (Files.isSymbolicLink(directory) || !Files.isDirectory(directory)) {
-            throw new IllegalArgumentException("the recipe directory '%s' is no readable directory".formatted(
-                    directory));
+            throw new IllegalArgumentException("the recipe path '%s' cannot be inspected: %s".formatted(description,
+                    exception.getMessage()), exception);
         }
     }
 

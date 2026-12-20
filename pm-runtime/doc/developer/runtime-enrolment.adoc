@@ -420,10 +420,15 @@ The reporting of a project whose recovery failed, on stderr and in `pm-operator 
 executable from the operator's login `PATH` (Domain Extensions § Catalogues as Data, Language Servers): it takes the
 records, the `language_id`s of the project's active domains and the `PATH` entries as values, reads no environment
 variable and starts no process. For each active language id that has a record it returns `Found(languageId,
-executablePath, args)` when the record's executable is an executable file inside the first `PATH` entry that holds
-it, or `NotFound(languageId, installHint)` with the record's install hint otherwise; a path outside a `PATH` entry
-is never returned. An active language id with no record yields no proposal, and a record with `enabled: false`
-yields `NotFound` without searching `PATH`, even when the executable exists. A found proposal's `binding(sha256)` is
+executablePath, args)` when the record's executable is an executable file inside the first absolute `PATH` entry that
+holds it, or `NotFound(languageId, installHint)` with the record's install hint otherwise; a relative `PATH` entry is
+ignored rather than resolved against the daemon's working directory, and a path outside a `PATH` entry is never
+returned. Symbolic links are followed by the executable check and the returned path is the in-entry path, not the link
+target. An active language id with no record is named as `MissingRecord(languageId)`, and a record with `enabled:
+false` is answered as `Disabled(languageId)` without searching `PATH`, even when the executable exists. The sealed
+proposal is `Found`, `NotFound`, `Disabled` and `MissingRecord` (ADR `runtime-enrolment/008`), and the guard that
+refuses a path escaping its entry is reached by its test through the package-private `resolveWithin`. A found
+proposal's `binding(sha256)` is
 the existing `ProjectEnrolment.LanguageServer(executablePath, sha256, args)` binding, keyed by the `language_id` in
 the enrolment's `language_servers`; verifying that binding before every launch is still owed to the assembly, and
 the runtime client today starts the supplied command directly

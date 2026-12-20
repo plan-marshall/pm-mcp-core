@@ -24,9 +24,9 @@ import org.jspecify.annotations.Nullable;
  * the unread reports (PM-WF-21, Runtime &amp; Interaction Model § Reports to the Operator).
  * <p>
  * The grouping is this view's; the journal contributes only {@code Fold.unread()}, the reports in the order their
- * {@code report} events were appended. The list sorts them newest first by {@code created_at}, the instant the
- * reported thing happened, and by the identity where two reports share that instant, so a page is stable between two
- * reads of the same journal.
+ * {@code report} events were appended. The list sorts them newest first by {@code created_at}, the sink-call instant
+ * the journal stamped, and by the identity where two reports share that instant, so a page is stable between two reads
+ * of the same journal.
  * <p>
  * A level a report does not name is one group with a {@code null} id: a report of the project names no epic and no
  * plan, and an epic's report names no plan. The groups are ordered by their id, the unnamed group first.

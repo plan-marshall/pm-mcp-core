@@ -64,7 +64,8 @@ A header or a log line with a value outside them, such as the former `recipe_ove
 `CompositionRequest`:: Everything one composition reads, as values: plan id, event, plan template, the templates by digest, the sub-units (`SubUnit`: reference and tree), facts, configuration hash, the optional digests, the waivers in force, the position, the version in force, the Phase 5 verification steps and the Phase 6 steps with their order (`Step`). `start` has no previous version, every other event needs one. The event and the `post_run` fact of the facts agree: `fallback` needs `returned` or `handed_back`, `empty_harvest` needs `empty_harvest`, every other event, `override` among them, leaves the fact unset. A carrying event (`config_adopted`, `waiver`, `override`, `fallback`, `empty_harvest`) after a version that read a realized footprint supplies the same footprint; a request whose footprint is missing or has another digest is refused with an `IllegalArgumentException` (<<_the_realized_footprint>>).
 `Waiver`:: A waiver in force: `met` marks its gate waived, `raise` names `<argument>:<policy>` and the new ceiling.
 `InstancePosition`:: The unit and state the plan is in, and the calling unit and state of every call-stack frame (`UnitState`).
-`PlanInstanceComposer`:: `compose(request)` returns a `CompositionResult`. Constructed with the `VerificationContext`, the verified default units, the default finalize roster, the rules, the `CompositionChecks` and a `Clock`.
+`PlanInstanceComposer`:: `compose(request, resolver)` resolves the units by level and returns a `CompositionResult`;
+`compose(request, project, resolver)` resolves and validates a known project; `compose(request, project)` composes a request whose units are supplied inline, validating a known project. Constructed with the `VerificationContext`, the verified default units, the default finalize roster, the rules, the `CompositionChecks` and a `Clock`.
 `CompositionChecks`:: The two ports of Rules 13 and 14 beyond the tree: the `RoleResolver` of the plan's effective role set and the project's `SkillCatalogue`; either may be `null` (`NONE` is the answered absence), so a preview composes without a project (<<_rules_13_and_14_at_composition>>).
 `CompositionResult`:: `Composed` with the `PlanInstance`, or `Refused` with a `Refusal` (`position_not_contained`, `invariant_failed`, `role_undefined`, `class_mismatch`, `quorum_invalid`, `quorum_not_diverse`, `skill_unresolved`) and every violation as one line.
 `PlanInstance`:: One version: number, header, composed unit and its printed text, the composed files it writes, and the `Verified` mark of the composer.
@@ -327,9 +328,9 @@ test's reach and owes the recorded signal
 (link:../adr/workflow-plan/021-the-landing-variant-is-checked-where-the-composition-binds-it.adoc[ADR 021]).
 The bound variant is the nearest level that set it, so a machine default that does not fit the project is refused for that
 project at its start exactly like a project's own choice — the caller resolves the level, and the reason names the
-variant, not the level. The one-argument
-overload `compose(request)` composes without the check, for a caller with no project known (a preview, or a unit test of
-the composition itself); no production caller of this repository composes a plan through it.
+variant, not the level. A caller with no project known passes a `null` project to `compose(request, project)` or
+composes through `compose(request, resolver)` (a preview, or a unit test of the composition itself); the old
+one-argument `compose(request)` overload is removed (link:../adr/workflow-unit/016-a-refused-level-is-a-typed-value.adoc[ADR workflow-unit/016]), and no production caller of this repository composes a plan without its project check.
 
 The machine's own check is not this class: `MachineDefaultsValidation` of `runtime.config` reads only what the machine
 provides (a provider for `landing.pull-request`) and never a repository.

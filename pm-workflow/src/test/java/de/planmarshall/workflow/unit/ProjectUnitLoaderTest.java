@@ -160,12 +160,10 @@ class ProjectUnitLoaderTest {
 
             assertAll(
                     () -> assertTrue(result.isVerified(), "the passing project loads verified"),
-                    () -> assertEquals(List.of(Phase.PLAN_UNIT, "phase-1-init", "phase-2-refine", "phase-3-outline",
-                                    "phase-4-plan", "phase-5-execute", "land", "phase-sanity-check",
-                                    "phase-6-finalize", "adjudicate.decisions", "replan", "git.commit_and_push",
-                                    "remediation.qgate-findings"),
-                            List.copyOf(result.units().keySet()),
-                            "every project unit is loaded, the plan unit first"),
+                    () -> assertEquals(UnitFixtures.expectedUnitIds(), List.copyOf(result.units().keySet()),
+                            "every registered fixture unit loads in inventory order"),
+                    () -> assertEquals(Phase.PLAN_UNIT, result.units().keySet().iterator().next(),
+                            "the plan unit is loaded first"),
                     () -> assertEquals(Optional.empty(), result.refusal(), "a verified load refuses nothing"),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
                             INFO.PROJECT_UNITS_VERIFIED.resolveIdentifierString()),
@@ -405,7 +403,7 @@ class ProjectUnitLoaderTest {
             defaults.put("replan", assertInstanceOf(ParseResult.Parsed.class, parsed,
                     "the default re-planning unit parses").definition());
             var loader = new ProjectUnitLoader(UnitFixtures.context(), defaults, InvariantFixtures.defaultRoster(),
-                    UnitFixtures.UNIT_FILES);
+                    UnitFixtures.UNIT_FILES, UnitLoadResult.verified(Map.of()));
 
             var result = loader.load(projectId, UnitFixtures.roots(project), List.of(), Set.of());
 
@@ -686,6 +684,7 @@ class ProjectUnitLoaderTest {
         var defaults = UnitFixtures.defaultUnits();
         var roster = InvariantFixtures.defaultRoster();
         var files = UnitFixtures.UNIT_FILES;
+        var verified = UnitLoadResult.verified(Map.of());
 
         assertAll(
                 () -> assertThrows(NullPointerException.class, () -> loader.load(null, roots, List.of(), Set.of()),
@@ -697,16 +696,19 @@ class ProjectUnitLoaderTest {
                 () -> assertThrows(NullPointerException.class, () -> loader.load(projectId, roots, List.of(), null),
                         "a null bound step set is refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new ProjectUnitLoader(null, defaults, roster, files),
+                        () -> new ProjectUnitLoader(null, defaults, roster, files, verified),
                         "a null verification context is refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new ProjectUnitLoader(context, null, roster, files),
+                        () -> new ProjectUnitLoader(context, null, roster, files, verified),
                         "null default units are refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new ProjectUnitLoader(context, defaults, null, files),
+                        () -> new ProjectUnitLoader(context, defaults, null, files, verified),
                         "a null roster is refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new ProjectUnitLoader(context, defaults, roster, null),
-                        "a null unit file list is refused"));
+                        () -> new ProjectUnitLoader(context, defaults, roster, null, verified),
+                        "a null unit file list is refused"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> new ProjectUnitLoader(context, defaults, roster, files, null),
+                        "a null machine load is refused"));
     }
 }

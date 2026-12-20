@@ -29,6 +29,7 @@ import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import org.easymock.CaptureType;
@@ -486,6 +487,98 @@ class DecisionLogTest {
                         "the counter should be counted with the transition"),
                 () -> assertEquals(List.of(decided("D-0001", null)), log.read().records(),
                         "the decision line should commit with the transition"));
+    }
+
+    @Test
+    @DisplayName("a batch appends a decided line and its correction in one transaction and refuses as a whole")
+    void batchAppendWritesOneBlock() {
+        writeStatus(plan, statusFor(plan));
+        var log = new DecisionLog(plan);
+        appendDecided(plan, log, "D-0001");
+        var refusedBefore = Files.exists(log.store()) ? log.read().records().size() : 0;
+
+        Optional<DecisionLog.Refusal> refused;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.lockKey());
+            var write = ScopeTransaction.open(transaction, plan, audit, CLOCK);
+            assertEquals("D-0002", log.allocateDecisionId(write), "the refused batch takes the next id");
+            refused = log.append(write, List.of(decided("D-0002", null), corrected("D-0009")));
+            assertFalse(write.isTarget(log.store()), "a refused batch adds no log target");
+        }
+        var batchId = "D-0002";
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.lockKey());
+            var write = ScopeTransaction.open(transaction, plan, audit, CLOCK);
+            assertEquals(batchId, log.allocateDecisionId(write), "the batch takes the next id");
+            assertEquals(Optional.empty(), log.append(write, List.of(decided(batchId, "D-0001"),
+                    corrected("D-0001"))), "the decided line and correction append in one block");
+            write.commit();
+        }
+
+        assertAll("The batch writes both lines in one commit",
+                () -> assertTrue(refused.isPresent(), "the unknown correction is refused"),
+                () -> assertTrue(refused.orElseThrow().detail().contains("D-0009"),
+                        "the refusal names the unknown correction"),
+                () -> assertEquals(refusedBefore, log.read().records().size() - 2,
+                        "the refused batch appended nothing"),
+                () -> assertEquals(3, log.read().records().size(), "the log holds the earlier and the batch lines"),
+                () -> assertEquals(decided("D-0002", "D-0001"), log.read().records().get(1),
+                        "the decided line follows the earlier line"),
+                () -> assertEquals(corrected("D-0001"), log.read().records().get(2),
+                        "the correction follows in the same batch"));
+    }
+
+    @Test
+    @DisplayName("an empty batch is refused and a null element is refused")
+    void emptyAndNullBatchRefused() {
+        var log = new DecisionLog(plan);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.lockKey());
+            var write = ScopeTransaction.open(transaction, plan, audit, CLOCK);
+            assertAll("The batch refuses empty and null elements",
+                    () -> assertThrows(IllegalArgumentException.class, () -> log.append(write, List.of()),
+                            "an empty batch is refused"),
+                    () -> assertThrows(NullPointerException.class,
+                            () -> log.append(write, Arrays.asList(decided("D-0001", null), null)),
+                            "a null decision is refused"));
+        }
+    }
+
+    @Test
+    @DisplayName("a duplicate decided identifier inside one batch is refused without adding a target")
+    void duplicateDecidedIdInBatchRefused() {
+        writeStatus(plan, statusFor(plan));
+        var log = new DecisionLog(plan);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.lockKey());
+            var write = ScopeTransaction.open(transaction, plan, audit, CLOCK);
+            assertEquals("D-0001", log.allocateDecisionId(write), "the batch allocates one decision id");
+            var refusal = log.append(write, List.of(decided("D-0001", null), decided("D-0001", null)));
+
+            assertAll("The duplicate decided id is refused before staging",
+                    () -> assertTrue(refusal.isPresent(), "the duplicate decided id is refused"),
+                    () -> assertTrue(refusal.orElseThrow().detail().contains("twice"),
+                            "the refusal names the duplicate occurrence"),
+                    () -> assertFalse(write.isTarget(log.store()), "the refused batch adds no log target"));
+        }
+    }
+
+    @Test
+    @DisplayName("an exhausted decision identifier capacity is refused before staging a status target")
+    void exhaustedCapacityRefused() {
+        writeStatus(plan, statusFor(plan).withCounters(IdentifierCounters.empty()
+                .with(IdentifierCounters.Kind.DECISION_ID, 9_999_999L)));
+        var log = new DecisionLog(plan);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.lockKey());
+            var write = ScopeTransaction.open(transaction, plan, audit, CLOCK);
+
+            assertAll("No decision id exists past seven digits",
+                    () -> assertThrows(IllegalStateException.class, () -> log.allocateDecisionId(write),
+                            "allocation refuses an id beyond seven digits"),
+                    () -> assertFalse(write.isTarget(new WorkflowStatusStore(plan).store()),
+                            "the exhausted allocation stages no status target"));
+        }
     }
 
     @Test

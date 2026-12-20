@@ -35,6 +35,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-e2e`)
 |none
 
+|The server-template catalogue in the assembly
+|PLAN-KIT-01 (Standing Constraints; ADR `core-catalogue/004`)
+|The shipped server-template records' content of the assembly's build test and the native-image registration of `catalogues/server-templates.json` in `pm-mcpd`; the registration of the catalogue's digest in `config_hash` and its entry in `EffectiveConfiguration.catalogues` have no production caller for any catalogue (closure Open Defect M2) and this plan adds no caller.
+|`plan-marshall-mcp` (`pm-mcp-server`, `pm-e2e`)
+|none
+
 |The local-config integrations membership check
 |PLAN-CL-93 (deliverable 3, review finding)
 |Wiring `ProviderCatalogue.checkIntegrations` into the local-config read path: `pm-core`'s `ConfigFileReader` cannot depend on `pm-runtime`, so the assembly's local-config read must reject an `integrations` key naming no effective provider record with `unknown_catalogue_record` (the helper is in `pm-runtime`).
@@ -1147,9 +1153,9 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |none
 
-|The native-image registration and `pm-e2e` load of the build-system and language-server catalogues, and the discovery job wiring
+|The `pm-e2e` load of the build-system and language-server catalogues, and the discovery job wiring
 |PLAN-AR-15 deliverables 2, 5 and 6 (package `catalogue-records`; `PM-WATCH-EXT-49`)
-|The native-image registration of `catalogues/build-systems.json` and `catalogues/language-servers.json`, the `pm-e2e` load of both, and the assembly discovery job wiring that calls the module discovery crawl and writes its facts; the registration of `catalogues/review-bots.json` is already in `pm-core`.
+|The `pm-e2e` load of both catalogues, and the assembly discovery job wiring that calls the module discovery crawl and writes its facts; the registration of `catalogues/review-bots.json` is already in `pm-core`. The native-image registration of `catalogues/build-systems.json` and `catalogues/language-servers.json` travels with its module (PLAN-AR-22 deliverable 1(d)); the native build of `pm-mcpd` in `plan-marshall-mcp` against the deployed `SNAPSHOT` is the verification owed outside.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
@@ -1165,9 +1171,15 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |none
 
-|The `IgnoredPathSource` adapter and its compile-level `IOException`
-|PLAN-AR-18 deliverable 6(b), 6(d) (package `domain-extensions-and-architecture`; `PM-WATCH-EXT-49`)
-|The assembly's `IgnoredPathSource` over `git.status` lists repository-relative ignored paths (the discovery crawl now rebases them to a nested project root and drops paths outside it), and `ignoredPaths()` declares `IOException`, a compile-level change for the adapter; the production `of`/`unreadable` factories are removed.
+|The `IgnoredPathSource` adapter, the removed factories and the two-argument `discover`
+|PLAN-AR-18 deliverable 6(b), 6(d) (package `domain-extensions-and-architecture`; `PM-WATCH-EXT-49`), corrected by PLAN-AR-25 deliverable 3
+|The assembly's `IgnoredPathSource` over `git.status` lists repository-relative ignored paths (the discovery crawl rebases them to a nested project root and drops paths outside it). The production `of`/`unreadable` factories are removed, a compile-level change for the adapter; `ignoredPaths()` already declared `IOException` at the parent of #1100. The public two-argument `ModuleDiscovery.discover(WorkspaceRoots, Path)` is removed too: no consumer in this repository calls it (grep over the repository), and the assembly's recompile is owed (R24).
+|`plan-marshall-mcp`
+|none
+
+|The native build of `pm-mcpd` against the listed edge-resolver instances
+|PLAN-AR-25 deliverable 1(c) (package `architecture-graph-and-queries`)
+|The native build of `pm-mcpd` in `plan-marshall-mcp` against `EdgeDerivationAxis.all()`'s explicitly listed resolver instances; the native-image behaviour is a hypothesis until that build runs.
 |`plan-marshall-mcp`
 |none
 
@@ -1189,6 +1201,24 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
+|The assembly wiring of the decision unit's classes
+|PLAN-CL-34 deliverables 2 to 4 (the PLAN-CL-33 landing, layer 2: the library half has no production caller)
+|The assembly wires `OwnWordsInterpretation`, `ReadBack`, `DecisionConfirmation`, `NoneFitsAndLater`, `WaiverRequestAnswer` and `DecisionScopes` from the states the state catalogue names; they are pure engine logic with no production caller in this repository.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`decision-engine`
+
+|The owed report's caller-side durable record and start hook
+|PLAN-CL-31 (deliverable 6; restored claim window)
+|The caller-side durable release record for a stop between the committed transition (or the stall that clears) and the sink call, and the runtime start entry point that calls `ReportJournal.recoverOwed` and `ReportJournal.recoverRewrite`; the report journal covers only a stop between the intent write and the journal append, and the next report-journal act recovers a rewrite before the start hook exists.
+|`plan-marshall-mcp` (the assembly, runtime start hook)
+|`operator-reports`
+
+|The periodic sweep's machine-store port wiring
+|PLAN-CL-31 (deliverable 8)
+|The assembly passes the `MachineStoreSize` port (`new DiskUse(base, clock)`) to `PeriodicSweep`'s constructor that carries the registry (six arguments: enrolled, recovered, steps, clock, selfWatch, diskUse); this supersedes the five-argument registry note of the self-watch wiring row above. The sweep calls `measure()` once on every periodic pass, and the assembly still reads `last()` into the metrics registry through `MetricsRecorder.recordMachineStoreSize`.
+|`plan-marshall-mcp` (the assembly, runtime start wiring)
+|`cleanup`
+
 |The filing caller of `SecurityCalibration.calibrate`
 |PLAN-CL-58 deliverable 1 and PLAN-CL-96 deliverable 6(a)
 |The assembly's filing route calls `SecurityCalibration.calibrate` with the finding's security facts (including `reproduced_test` and the cited job's failed tests) and the build jobs of the plan's run, so the calibrated severity and evidence level are written at filing; nothing in this repository calls it.
@@ -1205,6 +1235,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |PLAN-CL-58 deliverable 4 and PLAN-CL-96 deliverable 6(b)
 |The `BlamePort` adapter over `PLAN-PV-01` D4's `git.blame` in the assembly; it maps a binary-file answer to `BlameRead.Unreadable`, never to an empty `BlameRead.Lines`, because an empty or partial blame leaves the removed-guard candidate reported unreadable instead of unchanged.
 |`plan-marshall-mcp` (the git-blame adapter)
+|none
+
+|The assembly wiring of the unit levels, recipe registry and recipe start
+|PLAN-CL-63 deliverable 6(g) (landing of PLAN-CL-62)
+|The assembly builds `MachineUnitStore` and `MachineUnitLoader`, `ProjectUnitLoader` and `UnitResolver.of` from their loads and passes the resolver into `PlanInstanceComposer`; builds `RecipeRegistry.of` over the compiled, machine and project recipes; wires `RecipeStart` (the recipe choice, parameter validation and creation re-check) behind the start routes; and implements `RecipePlanCreationPort` over `CreateScopeSequence`. No production caller of these types exists in this repository.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The `DefaultTemplates` port change
+|PLAN-AR-22 deliverable 4(a)
+|The assembly's `VerifyNotResolvePipeline` construction over the changed `DefaultTemplates` port, which now returns `Optional<DefaultTemplates.DefaultTemplate>` carrying the template and its `release` or `machine` level; `RecordDefaultTemplates` takes the level for a machine-level record set.
+|`plan-marshall-mcp` (the assembly, job start)
 |none
 |===
 
@@ -1575,6 +1617,12 @@ Items whose recipient repository has no package for them. The operator names the
 |Pointer row: the enrolment's egress members (`egress_hosts`, `build_network`, `build_credential_files`) are staged PLAN-CL-73 deliverable 1, not unowned; evidence `PLAN-CL-73-build-egress-and-read-set.md` deliverable 1.
 |this repository (`PLAN-CL-73` deliverable 1)
 |`project-onboarding-unit`
+
+|The cache kinds of the filesystem residue
+|PLAN-CL-31 deliverable 8 (leftover of PLAN-CL-29 and PLAN-CL-30)
+|The periodic sweep's filesystem residue removes the daemon store directories, the job-private directories and the disposable temporary files of `.marshall/local/temp/`; the cache kinds the specification names (`01-startup-recovery-drain.adoc` § Periodic Sweep, `13-leases-integrity-testing.adoc` § Evidence-Based Removal Sweeps: "temporary files and caches") are not built and no staged plan owns them. `FilesystemResidueSweep.java`, `SweepStep.FILESYSTEM_RESIDUE`, ADR `runtime-start/027`, the `runtime.start` developer guide and `doc/plans/cleanup.adoc` name this row.
+|this repository (`pm-runtime`, `runtime.start`), `unowned` until the operator or orchestrator names the plan that carries them
+|`cleanup`
 |===
 
 == Not in this register

@@ -74,7 +74,7 @@ class ConfigFileKindPinTest {
                 p("fe8937a27a9a083b3eb7269db7f016455980d713e4e050bb77f83c17c3d97b54"));
         pins.put("de/planmarshall/runtime/lsp/language-server-v1.schema.json",
                 n("a language-server record is a type plus codec, not a versioned file kind",
-                        "685cbcb286200979019d35502f4898416298ddaaa80259a1eecb3c3a0bfbff43"));
+                        "65ea5affe105223a7b2a5a4e386e27d286274eb833402a6dc5d2b1cd5db9d419"));
         pins.put("de/planmarshall/runtime/security/web-devices.schema.json",
                 p("8e948e54a42b0679eb33f272986390141a7318ad0d492b168b0d5a90bbc1d63e"));
         pins.put("de/planmarshall/runtime/start/login-environment.schema.json",

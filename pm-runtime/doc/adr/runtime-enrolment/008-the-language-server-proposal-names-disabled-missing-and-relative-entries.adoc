@@ -1,0 +1,48 @@
+= ADR 008: The language-server proposal names disabled and missing records and refuses relative PATH entries
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+`LanguageServerProposal` answered a record with `enabled: false` as `NotFound` with its install hint, silently
+omitted an active language id without a record, and turned a relative `PATH` entry into an absolute path against the
+daemon's working directory, so a proposal could point into a project tree against the rule "never a path outside a
+PATH entry". Its `startsWith` guard was unreachable through a bare executable name.
+
+== Decision
+
+The sealed `Proposal` gains `Disabled(languageId)` and `MissingRecord(languageId)`; a disabled record answers
+`Disabled` and an active id without a record answers `MissingRecord`. A relative `PATH` entry is ignored, never
+resolved against the working directory. `resolveWithin(directory, executable)` is the one package-private resolution
+step, always applying the `startsWith` guard before the executable check and reached by the guard's test with an
+escaping name. Symbolic links are followed when the candidate is checked (`Files.isRegularFile` follows links), and
+the returned path is the in-entry path, not the link target; the Javadoc states the policy.
+
+== Alternatives considered
+
+* Answering a disabled record as `NotFound` with the install hint: rejected, because the operator would be told to
+  install a server the catalogue deliberately switches off.
+* Resolving a relative `PATH` entry against the daemon's working directory: rejected, because the proposal would
+  depend on where the daemon was started and could propose a path inside a project tree.
+* Rejecting symbolic links: rejected, because the `PATH` entry is the operator's and the in-entry path is still
+  inside the entry; the policy is stated and tested instead.
+
+== Consequences
+
+A disabled language is reported as disabled, a missing record is named instead of silently absent, a relative PATH
+entry cannot leak into a proposal, and the guard has a test that reaches it. Callers switch exhaustively over the
+sealed proposals.
+
+== Source
+
+* Spec: `.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-22-catalogue-records-leftovers.md`, deliverable 4(b).
+* Specification: `doc/specification/domain-extensions/07-catalogues.adoc#catalogue-language-servers`,
+  `doc/specification/job-runtime/04-confinement-and-environment.adoc`.

@@ -10,10 +10,8 @@
 package de.planmarshall.workflow.decision;
 
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
-import de.planmarshall.core.store.DecisionRecord;
 import de.planmarshall.core.store.WaiverRequest;
 import de.planmarshall.core.store.WaiverRequestOutcome;
 import lombok.experimental.UtilityClass;
@@ -123,16 +121,12 @@ public class WaiverRequestAnswer {
     }
 
     /**
-     * What answering a waiver request produced.
+     * What answering a waiver request produced. A waiver request is never a decision and this type produces no
+     * decision-log line.
      *
      * @since 0.1
      */
     public sealed interface Outcome permits Answered, Refused {
-
-        /**
-         * @return the decision-log line the answer writes; always empty because a waiver request is never a decision
-         */
-        Optional<DecisionRecord> decisionLogLine();
     }
 
     /**
@@ -153,11 +147,6 @@ public class WaiverRequestAnswer {
             Objects.requireNonNull(request, "request");
             Objects.requireNonNull(outcome, "outcome");
         }
-
-        @Override
-        public Optional<DecisionRecord> decisionLogLine() {
-            return Optional.empty();
-        }
     }
 
     /**
@@ -175,11 +164,6 @@ public class WaiverRequestAnswer {
         public Refused {
             Objects.requireNonNull(code, "code");
             Objects.requireNonNull(detail, "detail");
-        }
-
-        @Override
-        public Optional<DecisionRecord> decisionLogLine() {
-            return Optional.empty();
         }
     }
 

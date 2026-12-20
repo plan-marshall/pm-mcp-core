@@ -43,7 +43,12 @@ public final class DiscoveryTemplates {
      * @return the record's default template of the build system; empty for a build system without a discovery job
      */
     public static Optional<ProjectEnrolment.Argv> compiledDefault(ProjectEnrolment.BuildSystem buildSystem) {
-        return RECORDS.find(buildSystem.wireName())
+        return compiledDefault(RECORDS, buildSystem);
+    }
+
+    static Optional<ProjectEnrolment.Argv> compiledDefault(BuildSystemRecords records,
+            ProjectEnrolment.BuildSystem buildSystem) {
+        return records.find(buildSystem.wireName())
                 .map(BuildSystemRecord::discoveryTemplates)
                 .map(templates -> templates.get(TEMPLATE));
     }

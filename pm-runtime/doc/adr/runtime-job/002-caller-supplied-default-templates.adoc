@@ -25,15 +25,15 @@ They decide what a build verb runs for every project that enrols none and are pr
 The caller passes the implementation to the `VerifyNotResolvePipeline` constructor; tests supply their own defaults where they need to.
 
 2. **Enrolled before default, refused without either.**
-`ArgumentCheck` takes the enrolled template (source `enrolled`), else the default template (source `release`); with neither the job is refused as `verb_not_supported`.
+`ArgumentCheck` takes the enrolled template (source `enrolled`), else the default template and its reported level (`release` or `machine`) from `DefaultTemplates`; with neither the job is refused as `verb_not_supported`.
 A module-scoped job of a template without a module-argument group is refused as `verb_not_supported` too; a whole-tree job omits the group.
 
 3. **The source is recorded.**
 `VerifiedJob.templateSource()` and the job record's `template_source` member carry a `JobRecord.TemplateSource` value
-(the enum is the one declaration of the allowed values). The current compiled path produces `enrolled` or `release`
-only: `ArgumentCheck` labels every supplied fallback `release`, and no code path produces the enum's `machine` value.
-`machine` belongs to a machine-level build-system record supplied by the deferred catalogue level merge (PLAN-CL-93)
-and its runtime wiring, which are not built here.
+(the enum is the one declaration of the allowed values). `DefaultTemplates` returns `DefaultTemplate(template, source)`;
+`RecordDefaultTemplates` reports `release` for the shipped records and `machine` when built for a machine-level record
+set, and `ArgumentCheck` records the level the port reports. The assembly wiring that builds a machine-level record set
+and passes `MACHINE` remains owed outside (ADR `runtime-job/034`).
 
 == Alternatives Considered
 

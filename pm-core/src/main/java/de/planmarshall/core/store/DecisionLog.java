@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import java.io.ByteArrayOutputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -56,6 +57,7 @@ public final class DecisionLog {
     private static final String WORKSPACE_PARAMETER = WORKSPACE_DIRECTORY;
     private static final Pattern DECISION_ID = Pattern.compile("D-(\\d+)");
     private static final String DECISION_ID_FORMAT = "D-%04d";
+    private static final long MAX_DECISION_NUMBER = 9_999_999L;
 
     private final JournalScope scope;
     private final String storePath;
@@ -226,15 +228,25 @@ public final class DecisionLog {
                     .formatted(scope.pathBase(), lines.refused().getFirst().line()));
         }
         if (entry) {
-            return DECISION_ID_FORMAT.formatted(lines.highestDecisionNumber() + 1);
+            var next = lines.highestDecisionNumber() + 1;
+            if (next > MAX_DECISION_NUMBER) {
+                throw new IllegalStateException(
+                        "The decision log of %s has no decision id left".formatted(scope.pathBase()));
+            }
+            return DECISION_ID_FORMAT.formatted(next);
         }
         var highest = lines.highestDecisionNumber();
         var store = new WorkflowStatusStore(transaction.scope());
         var status = store.read(transaction).orElseThrow(() -> new IllegalStateException(
                 "The scope %s has no status document to allocate a decision id in"
                         .formatted(scope.pathBase())));
-        if (highest > status.counters().counter(IdentifierCounters.Kind.DECISION_ID)) {
-            store.update(transaction, current -> current.withCounters(current.counters()
+        var current = status.counters().counter(IdentifierCounters.Kind.DECISION_ID);
+        if (Math.max(highest, current) + 1 > MAX_DECISION_NUMBER) {
+            throw new IllegalStateException(
+                    "The scope %s has no decision id left".formatted(scope.pathBase()));
+        }
+        if (highest > current) {
+            store.update(transaction, currentStatus -> currentStatus.withCounters(currentStatus.counters()
                     .with(IdentifierCounters.Kind.DECISION_ID, highest)));
         }
         long next = IdentifierCounters.allocate(IdentifierCounters.Kind.DECISION_ID, transaction);
@@ -257,8 +269,30 @@ public final class DecisionLog {
      * @throws UncheckedIOException     if the log exists and cannot be read
      */
     public Optional<Refusal> append(ScopeTransaction transaction, DecisionRecord decision) {
-        Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(decision, "decision");
+        return append(transaction, List.of(decision));
+    }
+
+    /**
+     * Adds several decision record lines as one append target of the caller's transaction, in their order. The same
+     * checks as {@link #append(ScopeTransaction, DecisionRecord)} apply to every line, so a decided line and the
+     * correction of an earlier decision it takes can be written in one transaction and one block of the log.
+     *
+     * @param transaction an open transaction of this log's scope
+     * @param decisions   the records to append, at least one
+     * @return empty if the lines were added to the transaction; the refusal naming the reason otherwise, nothing added
+     * @throws IllegalArgumentException if the transaction belongs to another scope, the log is a target of the
+     *                                  transaction already, or the list is empty
+     * @throws NullPointerException     if a decision in the list is {@code null}
+     * @throws IllegalStateException    if the transaction was committed
+     * @throws UncheckedIOException     if the log exists and cannot be read
+     */
+    public Optional<Refusal> append(ScopeTransaction transaction, List<DecisionRecord> decisions) {
+        Objects.requireNonNull(transaction, "transaction");
+        var toAppend = List.copyOf(Objects.requireNonNull(decisions, "decisions"));
+        if (toAppend.isEmpty()) {
+            throw new IllegalArgumentException("An append to the decision log has at least one decision");
+        }
         WaiverLog.requireOwnScope(transaction, scope, "decision log");
         var lines = read();
         if (!lines.refused().isEmpty()) {
@@ -266,25 +300,44 @@ public final class DecisionLog {
                     "The decision log of %s holds a refused line %d and refuses every append"
                             .formatted(scope.pathBase(), lines.refused().getFirst().line())));
         }
-        var records = lines.records();
-        if (decision.event() == DecisionRecord.Event.CORRECTED
-                && !holdsDecision(records, decision.decisionId())) {
-            return Optional.of(new Refusal(
-                    "The corrected decision '%s' is not held by the decision log".formatted(decision.decisionId())));
-        }
-        if (decision.follows() != null && !holdsDecision(records, decision.follows())) {
-            return Optional.of(new Refusal(
-                    "The followed decision '%s' is not held by the decision log".formatted(decision.follows())));
-        }
-        if (decision.event() == DecisionRecord.Event.DECIDED) {
-            var refusal = decidedIdRefusal(transaction, lines, decision.decisionId());
-            if (refusal.isPresent()) {
-                return refusal;
-            }
+        var refusal = batchRefusal(transaction, lines, toAppend);
+        if (refusal.isPresent()) {
+            return refusal;
         }
         var block = new ByteArrayOutputStream();
-        block.writeBytes(WaiverLog.line(DecisionRecordCodec.write(decision)));
+        toAppend.forEach(decision -> block.writeBytes(WaiverLog.line(DecisionRecordCodec.write(decision))));
         transaction.append(storePath, block.toByteArray());
+        return Optional.empty();
+    }
+
+    /** Checks every line of a batch against the persisted log and the lines before it. */
+    private Optional<Refusal> batchRefusal(ScopeTransaction transaction, Lines lines,
+            List<DecisionRecord> toAppend) {
+        var records = lines.records();
+        var decidedIds = new HashSet<String>();
+        for (var decision : toAppend) {
+            if (decision.event() == DecisionRecord.Event.CORRECTED
+                    && !holdsDecision(records, decision.decisionId())) {
+                return Optional.of(new Refusal(
+                        "The corrected decision '%s' is not held by the decision log"
+                                .formatted(decision.decisionId())));
+            }
+            if (decision.follows() != null && !holdsDecision(records, decision.follows())) {
+                return Optional.of(new Refusal(
+                        "The followed decision '%s' is not held by the decision log"
+                                .formatted(decision.follows())));
+            }
+            if (decision.event() == DecisionRecord.Event.DECIDED) {
+                if (!decidedIds.add(decision.decisionId())) {
+                    return Optional.of(new Refusal(
+                            "The decision id '%s' occurs twice in the batch".formatted(decision.decisionId())));
+                }
+                var refusal = decidedIdRefusal(transaction, lines, decision.decisionId());
+                if (refusal.isPresent()) {
+                    return refusal;
+                }
+            }
+        }
         return Optional.empty();
     }
 

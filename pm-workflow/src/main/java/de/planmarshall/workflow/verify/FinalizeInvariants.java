@@ -23,6 +23,7 @@ import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.StepCompletionStatus;
+import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.LaneClass;
 import de.planmarshall.workflow.verify.CompiledInvariants.Check;
@@ -45,7 +46,8 @@ import org.jspecify.annotations.Nullable;
  * {@code push_mode} as the default unit does at the same state, and a call the default unit does not have either lies
  * after {@code finalize.create-pr} or binds a {@code push_mode} that a call of the default unit before the pull
  * request binds; {@code finalize.create-pr} is a state of the unit and lies on every path into
- * {@code finalize.merge-gate} where it does so in the default unit.</li>
+ * {@code finalize.merge-gate} where it does so in the default unit. The expanded call graph of the unit must hold the
+ * {@code phase-6-finalize} phase: a plan or recipe replacement that omits it is refused.</li>
  * <li>{@link InvariantId#INV_FIN_5}: {@code finalize.merge-gate} is a state of the unit and lies on every path into a
  * state that routes the outcome {@code merged} (other than {@code finalize.archive-plan}).</li>
  * <li>{@link InvariantId#INV_FIN_6}: every transition on {@code merged} or {@code pr_merged} (other than that of
@@ -160,6 +162,11 @@ final class FinalizeInvariants {
         var id = InvariantId.INV_FIN_4;
         reportSelfPushes(context);
         if (!context.expandedUnits().containsKey(Phase.FINALIZE.unitId())) {
+            if (context.reference().frontmatter().type() == UnitType.RECIPE
+                    || context.referenceExpandedUnits().containsKey(Phase.FINALIZE.unitId())) {
+                context.reportUnit(id, "the expanded call graph has no '%s' phase, where the landing and the merge path"
+                        .formatted(Phase.FINALIZE.unitId()) + " live");
+            }
             return;
         }
         var prePullRequestModes = prePullRequestModes(context);
@@ -177,7 +184,7 @@ final class FinalizeInvariants {
      */
     private static void reportSelfPushes(Context context) {
         for (var state : context.states()) {
-            if (CompiledInvariants.GIT_UNIT.equals(context.ownerOf(state.id()).orElse(""))) {
+            if (CompiledInvariants.GIT_UNIT.equals(context.ownerOf(state).orElse(""))) {
                 continue;
             }
             if (Context.primitiveId(state).filter(PUSH_PRIMITIVES::contains).isPresent()) {
@@ -223,7 +230,7 @@ final class FinalizeInvariants {
     }
 
     private static boolean afterPullRequest(Context context, StateNode state) {
-        return context.state(CREATE_PR).isPresent() && context.dominates(CREATE_PR, state.id());
+        return context.state(CREATE_PR).isPresent() && context.dominates(CREATE_PR, state);
     }
 
     private static boolean isCommitCall(StateNode state) {
@@ -254,7 +261,7 @@ final class FinalizeInvariants {
         for (var state : context.states()) {
             var merges = !ARCHIVE_PLAN.equals(state.id()) && !MERGE_GATE.equals(state.id())
                     && !Context.transitionsOn(state, MERGED).isEmpty();
-            if (merges && (gate.isEmpty() || !context.dominates(MERGE_GATE, state.id()))) {
+            if (merges && (gate.isEmpty() || !context.dominates(MERGE_GATE, state))) {
                 context.reportState(id, state, "a path reaches the merge in '%s' without passing '%s'"
                         .formatted(state.id(), MERGE_GATE));
             }
@@ -273,7 +280,7 @@ final class FinalizeInvariants {
                         .formatted(transition.outcomeName(), source.id(), BRANCH_CLEANUP));
             }
             var lateCall = source.behavior() instanceof StateBehavior.SubWorkflowCall
-                    && context.ownerOf(source.id()).flatMap(Phase::ofUnit)
+                    && context.ownerOf(source).flatMap(Phase::ofUnit)
                     .filter(phase -> phase == Phase.EXECUTE || phase == Phase.FINALIZE).isPresent();
             if (lateCall && CompiledInvariants.STEPPED_OUT.equals(transition.outcomeName())
                     && !CompiledInvariants.HAND_BACK.equals(transition.targetStateId())
@@ -310,6 +317,6 @@ final class FinalizeInvariants {
             OutcomeTransition transition) {
         return ARCHIVE_PLAN.equals(source.id()) || context.returnsThrough(source, transition, ARCHIVE_PLAN)
                 || (!(source.behavior() instanceof StateBehavior.SubWorkflowCall)
-                && context.dominates(ARCHIVE_PLAN, source.id()));
+                && context.dominates(ARCHIVE_PLAN, source));
     }
 }

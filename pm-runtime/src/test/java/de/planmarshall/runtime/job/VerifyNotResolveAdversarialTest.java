@@ -75,8 +75,10 @@ class VerifyNotResolveAdversarialTest {
     /** The caller's defaults: Maven {@code verify} with a module-argument group; nothing else. */
     private static final DefaultTemplates DEFAULTS = (buildSystem, verb) -> switch (buildSystem) {
         case MAVEN -> "verify".equals(verb)
-                ? Optional.of(new Argv(List.of(new Argv.Literal("verify"),
-                new Argv.ModuleGroup(List.of("-pl", "{module}")))))
+                ? Optional.of(new DefaultTemplates.DefaultTemplate(
+                new Argv(List.of(new Argv.Literal("verify"),
+                        new Argv.ModuleGroup(List.of("-pl", "{module}")))),
+                TemplateSource.RELEASE))
                 : Optional.empty();
         default -> Optional.empty();
     };

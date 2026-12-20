@@ -32,14 +32,18 @@ transaction (`LockOrder`), so a transition's transaction never holds it and the 
 
 **The owed report.** The writer writes the `report` event — its store-assigned id included — into the intent file beside
 the journal (`state/reports.jsonl.report-intent`) by one atomic rename under the leaf lock, appends the journal, and
-removes the intent only after the append returned. A stop leaves the intent, and `ReportJournal.recoverOwed` — every
-append runs it first — writes the owed reports and removes the intent. Because the intent holds the id the writer
-allocated, the recovery writes the report under that identity, and a report the journal already holds is not written
-again: delivery is at least once and the report id is its deduplication key.
+removes the intent only after the append returned. The durable window this code covers is a stop between the intent
+write and the journal append: a stop leaves the intent, and `ReportJournal.recoverOwed` — every append runs it first —
+writes the owed reports and removes the intent. Because the intent holds the id the writer allocated, the recovery
+writes the report under that identity, and a report the journal already holds is not written again. A stop between the
+committed transition and the sink call writes no intent; the caller-side durable release record and the start hook that
+calls `recoverOwed` are owed outside to `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`). A caller that hands a
+report over again after a failed append gets a second report: the retry first recovers the intent's report and then
+allocates a new id for its own report.
 
-**The instants.** `created_at` is the instant the thing happened, stamped when the transition calls the port; `sent_at` is
-the instant the journal appended the report. A report written at the next start after a stop therefore carries the later
-`sent_at`, and the reader can tell a late report from a late event.
+**The instants.** `created_at` is the sink-call instant, the journal's clock when the report is appended; `sent_at` is
+also the instant the journal appended the report. A report recovered at the next append after a stop therefore carries
+the later `sent_at`, and the reader can tell a late report from a late event.
 
 **The read acts.** One report, the ids named and all shown are one act with another list: one `read` event per call, with
 the channel, the device and the instant, and only for the reports still unread. The state is the journal's, not a
@@ -52,8 +56,9 @@ _Rejected_: the journal is machine-wide, and the reports of every project are on
 would make the journal's order depend on which project wrote first and would put a project lock into a transition that
 reports on the machine scope.
 2. *A fourth event for the owed report.*
-_Rejected_: the schema file `report-event.schema.json` declares exactly three events and stays byte-stable; an owed report
-is not an event of the journal but the same `report` event waiting for its append.
+_Rejected_: the schema file `report-event.schema.json` declares exactly three events (its digest is pinned by
+`ConfigFileKindPinTest`; the `created_at` description was clarified in place under version 1 by PLAN-CL-31); an owed
+report is not an event of the journal but the same `report` event waiting for its append.
 3. *Rewriting the journal to mark reports read.*
 _Rejected_: the specification says the journal is never rewritten and the one rewrite is the cleanup's. A read is one
 more append, and the fold is the state.
@@ -82,8 +87,11 @@ reports after a stop. The id in the intent is the id the journal keeps, and the 
   until the operator repairs the line or the intent.
 * The identity is the number above every id the journal and its intent carry, so two writers of one journal cannot
   allocate one id.
-* The `plan.hold_released` source writes through the same port and the same intent, so the reports of a stall that clears
-  survive a stop exactly as the reports of a scope transaction do.
+* The `plan.hold_released` source writes through the same port and the same intent, so a stop between its intent write
+  and the journal append leaves the report owed and the next append writes it once. A stop between the committed
+  transition (or the stall that cleared) and the sink call writes no intent and is not covered here: the caller-side
+  durable record and the start hook that runs `recoverOwed` are owed outside to `plan-marshall-mcp`. A retry after a
+  failed append yields two reports, the intent's and the retry's own.
 * `ReportJournalTest` and `HoldReleasedReportTest` pin the properties above, and `ReportEventSchemaParityTest` pins the
   record to the schema file.
 

@@ -25,6 +25,12 @@ call-resolved graph of the composed version.
   outcome. The expansion is verifier-only; nothing is inlined in storage.
 * The expansion is context-insensitive: a callee's states appear once, and a terminal returns to every call site that
   routes its outcome. The union is the conservative direction for a path guarantee.
+* The expansion keys every state by its unit and its local state id (`<unit>/<state>`): the specification defines the
+  same local id in two units by design (the plan unit's call state `finalize.hand-back` calls `phase-6-finalize` at its
+  entry `hand_back`, and the finalize phase declares a real state of that name). A bare key would merge the two states,
+  drop the real state at the first-in wins and replace the call state's edges; the qualified key keeps both states and
+  their edges apart. The local id stays the diagnostic id of the state node and of a violation, and the graph edges,
+  owners and graph nodes carry the qualified key.
 * The phase invariants apply to the plan unit (over the expansion) and to the phase sub-workflow whose states they
   judge (over its own graph), so each unit is held to its own part of the guarantee.
 * `INV-GEN-1` compares the terminals of the unit itself, never those of its expansion: a sub-workflow bound by another
@@ -46,6 +52,10 @@ A project unit is checked over its own graph; a composed plan over the union of 
 is written over the expansion, and its refusing case is a mutation of a phase unit. A context-insensitive expansion
 can report a path that no single call chain realises; the check must therefore name the unit and the state it reports,
 which every violation does.
+
+Amended 2026-12-19 (PLAN-CL-63 deliverable 5): the states, edges and owners of the expansion are keyed by unit and state
+(`<unit>/<state>`) in `CallGraphExpansion`, its two users `UnitGraph` and `CompiledInvariants`, and `DefaultPlanUnitTest`
+walks the keys. The local state id stays in the diagnostics.
 
 == Source
 

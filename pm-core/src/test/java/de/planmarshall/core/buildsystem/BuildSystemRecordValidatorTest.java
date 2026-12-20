@@ -18,18 +18,24 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
 import de.planmarshall.core.buildsystem.BuildSystemRecordRefusal.Outcome;
 import de.planmarshall.core.buildsystem.BuildSystemRecordValidator.Registries;
+import de.planmarshall.core.config.ConfigValueDomain;
+import de.planmarshall.core.config.EffectiveConfigKeys;
 import de.planmarshall.core.domain.BuildClass;
 import de.planmarshall.core.domain.BuildMapRole;
+import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
 
 /**
@@ -118,6 +124,57 @@ class BuildSystemRecordValidatorTest {
             var buildSystem = validate(mutated("\"enabled\": true", "\"enabled\": false"));
 
             assertFalse(buildSystem.enabled(), "The disabled switch is carried");
+        }
+
+        @Test
+        @DisplayName("a template key list is read in a stable order")
+        void templateKeysAreReadInStableOrder() {
+            var canonical = new LinkedHashMap<String, Argv>();
+            canonical.put("z-verb", Argv.of("z"));
+            canonical.put("a-verb", Argv.of("a"));
+            canonical.put("m-verb", Argv.of("m"));
+            var discovery = new LinkedHashMap<String, Argv>();
+            discovery.put("z-template", Argv.of("z"));
+            discovery.put("a-template", Argv.of("a"));
+            discovery.put("m-template", Argv.of("m"));
+            var buildSystem = BuildSystemRecord.builder().buildSystemId("maven").servedDomain("maven")
+                    .classifyGlobs(List.of()).wrappers(List.of()).canonicalTemplates(canonical)
+                    .discoveryTemplates(discovery).discovery("maven").logParser("maven").enabled(true).build();
+
+            assertAll(
+                    () -> assertEquals(List.of("a-verb", "m-verb", "z-verb"),
+                            List.copyOf(buildSystem.canonicalTemplates().keySet()),
+                            "Canonical templates are in sorted key order"),
+                    () -> assertEquals(List.of("a-template", "m-template", "z-template"),
+                            List.copyOf(buildSystem.discoveryTemplates().keySet()),
+                            "Discovery templates are in sorted key order"));
+        }
+
+        @Test
+        @DisplayName("a hyphenated record id validates as the budget-key prefix grammar")
+        void hyphenatedRecordIdValidates() {
+            var document = mutated("\"build_system_id\": \"maven\"", "\"build_system_id\": \"mvnd-tool\"");
+
+            var buildSystem = validate(document);
+            var idGrammar = BuildSystemRecordValidator.BUILD_SYSTEM_ID_PATTERN.replace("^", "").replace("$", "");
+
+            assertAll(
+                    () -> assertEquals("mvnd-tool", buildSystem.buildSystemId(),
+                            "The hyphenated record id is carried"),
+                    () -> assertTrue(JobRecord.BUDGET_KEY_PATTERN.startsWith(idGrammar + ":"),
+                            "The budget-key prefix is the record id grammar"));
+        }
+
+        @Test
+        @DisplayName("the canonical verbs are the effective configuration build verbs")
+        void canonicalVerbsAreTheConfigurationBuildVerbs() {
+            var key = EffectiveConfigKeys.find("workflow.plan.phase-5-execute.per_deliverable_verbs")
+                    .orElseThrow();
+            var list = (ConfigValueDomain.ListOf) key.domain();
+            var verbs = Set.copyOf(((ConfigValueDomain.Enumeration) list.element()).values());
+
+            assertEquals(BuildSystemRecordValidator.CANONICAL_VERBS, verbs,
+                    "The canonical verbs are the configuration's build verbs");
         }
     }
 
@@ -331,6 +388,75 @@ class BuildSystemRecordValidatorTest {
         void unparsableDocumentRefused() {
             assertEquals(Outcome.BUILD_SYSTEM_RECORD_UNREADABLE, refused("{\"build_system_id\":").outcome(),
                     "The document is not readable as JSON");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"none", "documentation", "marshall-plugin"})
+        @DisplayName("a reserved file-tree system id is refused as a record id")
+        void reservedFileTreeIdRefused(String id) {
+            var document = mutated("\"build_system_id\": \"maven\"", "\"build_system_id\": \"" + id + "\"");
+
+            assertRefused(refused(document), "build_system_id", Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("two globs claiming one file name in one record are refused")
+        void duplicateGlobInOneRecordRefused() {
+            var glob = "{ \"glob\": \"pom.xml\", \"role\": \"config\", \"build_class\": \"verify\" }";
+            var document = mutated(glob, glob + ", " + glob);
+
+            assertRefused(refused(document), "classify_globs", Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("two records claiming one glob are refused")
+        void duplicateGlobAcrossRecordsRefused() {
+            var second = fixture().replace("\"build_system_id\": \"maven\"", "\"build_system_id\": \"second\"");
+            var catalogue = ("{\"format_version\":1,\"records\":[" + fixture() + "," + second
+                    + "],\"retired\":[]}").getBytes(UTF_8);
+
+            var refusal = assertThrows(BuildSystemRecordRefusal.class,
+                    () -> BuildSystemRecords.parse(catalogue, "build-systems.json", REGISTRIES),
+                    "The duplicate glob across records is refused");
+            assertAll(
+                    () -> assertEquals(Outcome.BUILD_SYSTEM_RECORD_INVALID, refusal.outcome(),
+                            "The duplicate glob is an invalid record"),
+                    () -> assertTrue(refusal.getMessage().contains("pom.xml"),
+                            "The refusal names the duplicated glob"));
+        }
+
+        @Test
+        @DisplayName("a glob with a path separator is refused; a bare file name is accepted")
+        void globIsABareFileName() {
+            var onPath = mutated("\"glob\": \"pom.xml\"", "\"glob\": \"sub/pom.xml\"");
+            var bare = validate(fixture());
+
+            assertAll(
+                    () -> assertRefused(refused(onPath), "classify_globs", Outcome.BUILD_SYSTEM_RECORD_INVALID),
+                    () -> assertEquals("pom.xml", bare.classifyGlobs().getFirst().glob(),
+                            "The bare file-name glob is accepted"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"-D", "-Dfoo=bar", "-f", "-fother.xml", "-s", "-sother.xml", "--file",
+                "--file=pom.xml", "--settings", "--init-script"})
+        @DisplayName("a canonical template carrying a forbidden free flag is refused")
+        void forbiddenFreeFlagInCanonicalTemplateRefused(String flag) {
+            var document = mutated("\"verify\": [\"verify\"]",
+                    "\"verify\": [\"verify\", \"" + flag + "\"]");
+
+            assertRefused(refused(document), "canonical_templates", Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("matched control: a non-forbidden flag in a canonical template is accepted")
+        void allowedFlagInCanonicalTemplateAccepted() {
+            var document = mutated("\"verify\": [\"verify\"]", "\"verify\": [\"verify\", \"-Past\"]");
+
+            var buildSystem = validate(document);
+
+            assertEquals(Argv.of("verify", "-Past"), buildSystem.canonicalTemplates().get("verify"),
+                    "The non-forbidden flag is accepted");
         }
     }
 

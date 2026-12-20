@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -635,7 +636,7 @@ class DeriveVerificationTest {
         @Test
         @DisplayName("the guide's command order table is in the comparator's order")
         void guideOrderTableMatchesComparator() throws Exception {
-            var guide = Path.of("doc", "developer", "core-discovery.adoc");
+            var guide = coreDiscoveryGuide();
             var lines = Files.readAllLines(guide, StandardCharsets.UTF_8);
             var rows = new ArrayList<VerificationPlan.Command>();
             var inTable = false;
@@ -676,8 +677,52 @@ class DeriveVerificationTest {
         }
 
         @Test
-        @DisplayName("orders the derived plan's commands from a HashSet input deterministically")
+        @DisplayName("sorts a fixed list input by the comparator, so a removed sort fails the test")
         void ordersTheDerivedPlan() {
+            var unsorted = List.of(
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "verify",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "test-compile",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command("documentation", VerificationPlan.Scope.WHOLE_TREE, null,
+                            "asciidoc.verify-links", VerificationPlan.Kind.DOMAIN),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "compile",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "module-tests",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command("documentation", VerificationPlan.Scope.WHOLE_TREE, null,
+                            "asciidoc.validate", VerificationPlan.Kind.DOMAIN),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "module-tests",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "compile",
+                            VerificationPlan.Kind.BUILD));
+
+            var ordered = DeriveVerification.ordered(unsorted);
+
+            var expected = List.of(
+                    new VerificationPlan.Command("documentation", VerificationPlan.Scope.WHOLE_TREE, null,
+                            "asciidoc.validate", VerificationPlan.Kind.DOMAIN),
+                    new VerificationPlan.Command("documentation", VerificationPlan.Scope.WHOLE_TREE, null,
+                            "asciidoc.verify-links", VerificationPlan.Kind.DOMAIN),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "compile",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "module-tests",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "verify",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "compile",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "module-tests",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "test-compile",
+                            VerificationPlan.Kind.BUILD));
+            assertEquals(expected, ordered,
+                    "The fixed list input is sorted by comparator");
+        }
+
+        @Test
+        @DisplayName("derives the plan through the ordered seam so the plan carries the documented order")
+        void derivedPlanCarriesTheDocumentedOrder() {
             var plan = derive(List.of("doc/guide.adoc", "services/" + APP + "/pom.xml",
                             "services/" + APP + "/src/main/java/X.java", "services/" + APP + "/src/test/java/XTest.java"),
                     Set.of(MAVEN, DOCUMENTATION));
@@ -696,7 +741,44 @@ class DeriveVerificationTest {
                     new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "verify",
                             VerificationPlan.Kind.BUILD));
             assertEquals(expected, plan.commands(),
-                    "The derived plan follows the documented command order");
+                    "The derived plan follows the documented order");
+        }
+
+        @Test
+        @DisplayName("ranks whole-tree before module scope within one domain without the guide")
+        void ranksSameDomainCommandsByScope() {
+            var wholeTree = new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "verify",
+                    VerificationPlan.Kind.BUILD);
+            var module = new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "verify",
+                    VerificationPlan.Kind.BUILD);
+            var commands = new ArrayList<>(List.of(module, wholeTree));
+
+            commands.sort(DeriveVerification.COMMAND_ORDER);
+
+            assertAll("Same-domain commands rank whole-tree before module",
+                    () -> assertEquals(List.of(wholeTree, module), commands,
+                            "The scope order is fixed within one domain"),
+                    () -> assertEquals(APP, commands.get(1).module(), "The module-scoped command follows"));
+        }
+
+        private static Path coreDiscoveryGuide() {
+            var source = DeriveVerificationTest.class.getProtectionDomain().getCodeSource();
+            if (source == null) {
+                throw new IllegalStateException("The code source of DeriveVerificationTest is unknown");
+            }
+            try {
+                var location = Path.of(source.getLocation().toURI());
+                for (var candidate = location; candidate != null; candidate = candidate.getParent()) {
+                    var guide = candidate.resolve("pm-core").resolve("doc").resolve("developer")
+                            .resolve("core-discovery.adoc");
+                    if (Files.isRegularFile(guide)) {
+                        return guide;
+                    }
+                }
+                throw new IllegalStateException("core-discovery.adoc not found above " + location);
+            } catch (URISyntaxException e) {
+                throw new IllegalStateException("Cannot resolve the classpath location " + source.getLocation(), e);
+            }
         }
     }
 }

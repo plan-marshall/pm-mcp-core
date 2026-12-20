@@ -26,10 +26,12 @@ schema, and `LanguageServerRecords.compiled()` reads the shipped catalogue, whos
 the shipped languages and executables. `LanguageServerProposal` is a pure function from the records, the active
 language ids and the login `PATH` entries as values: for each active language id that has a record it returns a
 proposal for the record's executable found inside a `PATH` entry or the record's install hint when it is not found,
-and never a path outside a `PATH` entry. An active language id with no record yields no proposal; a record with
-`enabled: false` yields `NotFound` with its install hint without searching `PATH`, even when the executable exists. A
-confirmed proposal becomes the existing `ProjectEnrolment.LanguageServer(executablePath, sha256, args)` binding
-without a new enrolment member.
+and never a path outside a `PATH` entry. An active language id with no record is named as `MissingRecord`, and a
+record with `enabled: false` yields `Disabled` without searching `PATH`, even when the executable exists (extended by
+ADR `runtime-enrolment/008`, which also refuses relative `PATH` entries and states the symlink policy). A confirmed
+proposal becomes the existing `ProjectEnrolment.LanguageServer(executablePath, sha256, args)` binding without a new
+enrolment member. `LanguageServerRecordValidator` refuses an `install_hint` with a control or format character
+(ADR `runtime-lsp/004`).
 
 == Alternatives considered
 
