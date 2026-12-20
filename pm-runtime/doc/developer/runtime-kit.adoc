@@ -74,17 +74,20 @@ names a credential.
 
 The download goes to a temporary file `.kit-fetch-*.part` in the destination directory and is hashed while it is read.
 Only a matching digest moves it into place, named from the URL's last path segment (or `archive`); every refusal deletes
-the temporary file and leaves the directory as it found it. Same-origin redirects are followed by `cui-http`; a
-cross-origin redirect is followed only when its target is a valid HTTPS URL, by a fresh request that carries no
-credential, so the `Authorization` header is dropped at the hop.
+the temporary file, and if that removal fails the refusal detail names the cleanup failure. Same-origin redirects are
+followed by `cui-http` (at most one hop per request; the handler drains an intermediate same-origin redirect body with no
+bounded subscriber hook in `cui-http` 3.2); a cross-origin redirect is followed only when its target is a valid HTTPS URL,
+by a fresh request that carries no credential, so the `Authorization` header is dropped at the hop. The whole transfer's
+time bound covers the redirect chain and an active deadline closes a stalled body stream.
 
 == The Release Lookup
 
 `ReleaseLookup.lookup(Request)` takes `Request(URI releaseUrl, String recordedRelease, Instant recordedAt)` and answers
 a `Result`: `Newer(release, recordedPinAge)`, `None(recordedPinAge)` or `Failed(reasonCode, detail)`. The release
 document is a JSON object whose string member `latest_release` names the source's latest release; a body that is no such
-document is `malformed_response`, and an unreachable source or an unsuccessful status is `unreachable`. The age of the
-recorded pin is measured against the lookup's clock.
+document is `malformed_response`, and an unreachable source or an unsuccessful status is `unreachable`. The answer body is
+read bounded to `JsonDocument.MAX_BYTES` with an active read deadline, so an oversized or stalled answer is a failure
+rather than a heap or wait risk. The age of the recorded pin is measured against the lookup's clock.
 
 == The Credential of the Source's Origin
 
@@ -116,7 +119,9 @@ with item 18.
 `ArchiveFetcher` and `ReleaseLookup` are destination classes of the closed list, joined to
 `OutboundCallsArchTest.DESTINATION_CLASSES` by name with their specification sentences; they are no exemption of rule A
 (link:../adr/runtime-guard/001-the-kit-fetchers-are-destination-classes.adoc[ADR runtime-guard/001]). The exemption map
-did not grow. `SourceCredential` uses no HTTP client and is not a destination class.
+did not grow. `SourceCredential` uses no HTTP client and is not a destination class. `cui-http` 3.2's `HttpHandler`
+builder exposes no proxy configuration, so the operator's `proxy` setting is not bound here; the existing destination
+classes share that gap.
 
 == Specification Tracing
 

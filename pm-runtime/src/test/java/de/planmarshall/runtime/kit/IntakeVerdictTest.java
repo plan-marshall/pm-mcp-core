@@ -125,7 +125,8 @@ class IntakeVerdictTest {
     @DisplayName("the flag spans are returned beside the screener's spans, never merged into them")
     void flagSpansStayBesideScreenerSpans() {
         Supplier<String> cleanStub = () -> IntakeVerdict.CLEAN;
-        var screenerSpan = new AbsoluteAddressScan.Span(0, 4, "some", "screener_span");
+        var screenerSpan = new AbsoluteAddressScan.Span(0, 4, Generators.letterStrings(4, 8).next(),
+                "screener_span");
         var address = address();
 
         var outcome = IntakeVerdict.evaluate(cleanStub, List.of(screenerSpan),
@@ -140,6 +141,25 @@ class IntakeVerdictTest {
                         "the flag span keeps the absolute_url reason"),
                 () -> assertTrue(flagSpans.stream().noneMatch(span -> "screener_span".equals(span.reason())),
                         "the screener span is not merged into the flag spans"));
+    }
+
+    @Test
+    @DisplayName("the string-verdict evaluate overload computes the same flag")
+    void stringEvaluateOverload() {
+        var address = address();
+
+        var outcome = IntakeVerdict.evaluate(IntakeVerdict.CLEAN, List.of(),
+                Map.of(SKILL, "Visit " + address + " today"));
+
+        assertEquals(IntakeVerdict.SUSPICIOUS, outcome.verdict(),
+                "the string overload flags the address span");
+    }
+
+    @Test
+    @DisplayName("an unknown screener verdict fails closed to suspicious")
+    void unknownVerdictFailsClosed() {
+        assertEquals(IntakeVerdict.SUSPICIOUS, IntakeVerdict.verdictFor("other", Map.of()),
+                "An unknown verdict is suspicious");
     }
 
     @Test

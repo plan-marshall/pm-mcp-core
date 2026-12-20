@@ -40,10 +40,11 @@ public class AbsoluteAddressScan {
     public static final String REASON_ABSOLUTE_URL = "absolute_url";
 
     /**
-     * A scheme followed by {@code ://} and the address characters, stopping before whitespace and common delimiters.
-     * The scheme starts with a letter and continues with letters, digits, {@code +}, {@code .} or {@code -}.
+     * A scheme followed by {@code ://}, then the address characters up to whitespace or a quote; delimiters that belong
+     * to the address (an IPv6 authority in brackets, balanced path parentheses) are kept, while trailing sentence
+     * punctuation and unbalanced enclosing closers are trimmed.
      */
-    private static final Pattern ABSOLUTE_ADDRESS = Pattern.compile("[A-Za-z][A-Za-z0-9+.-]*://[^\\s<>\"'`)\\]]+");
+    private static final Pattern ABSOLUTE_ADDRESS = Pattern.compile("[A-Za-z][A-Za-z0-9+.-]*://[^\\s<>\"'`]*");
 
     private static final String TRAILING_PUNCTUATION = ".,;:!?";
 
@@ -97,14 +98,47 @@ public class AbsoluteAddressScan {
         var matcher = ABSOLUTE_ADDRESS.matcher(text);
         while (matcher.find()) {
             var start = matcher.start();
-            var end = matcher.end();
-            while (end > start && TRAILING_PUNCTUATION.indexOf(text.charAt(end - 1)) >= 0) {
-                end--;
-            }
+            var end = trimmedEnd(text, start, matcher.end());
             if (end > start) {
                 spans.add(new Span(start, end - start, text.substring(start, end), REASON_ABSOLUTE_URL));
             }
         }
         return List.copyOf(spans);
+    }
+
+    /**
+     * Trims sentence punctuation and unbalanced enclosing closers from the end of a matched address, repeating until
+     * the end is stable so that a closer followed by punctuation is removed too.
+     */
+    private static int trimmedEnd(String text, int start, int matchEnd) {
+        var end = matchEnd;
+        var previous = -1;
+        while (end != previous) {
+            previous = end;
+            while (end > start && TRAILING_PUNCTUATION.indexOf(text.charAt(end - 1)) >= 0) {
+                end--;
+            }
+            end = trimUnbalanced(text, start, end, ')', '(');
+            end = trimUnbalanced(text, start, end, ']', '[');
+        }
+        return end;
+    }
+
+    private static int trimUnbalanced(String text, int start, int end, char closing, char opening) {
+        while (end > start && text.charAt(end - 1) == closing
+                && count(text, start, end, closing) > count(text, start, end, opening)) {
+            end--;
+        }
+        return end;
+    }
+
+    private static int count(String text, int start, int end, char character) {
+        var count = 0;
+        for (var index = start; index < end; index++) {
+            if (text.charAt(index) == character) {
+                count++;
+            }
+        }
+        return count;
     }
 }

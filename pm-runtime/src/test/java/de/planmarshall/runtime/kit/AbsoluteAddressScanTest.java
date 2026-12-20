@@ -11,6 +11,7 @@ package de.planmarshall.runtime.kit;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -119,6 +120,50 @@ class AbsoluteAddressScanTest {
                 () -> assertEquals(address, spans.get(0).matchedText(), "the matched text is the address"),
                 () -> assertEquals(text.indexOf(address), spans.get(0).offset(),
                         "the span offset is the destination's start"));
+    }
+
+    @Test
+    @DisplayName("a scheme marker without a following address character is still a span")
+    void schemeMarkerAloneIsASpan() {
+        var text = "Marker " + address().substring(0, address().indexOf("://") + 3) + " alone";
+        var marker = text.substring("Marker ".length(), text.length() - " alone".length());
+
+        var spans = AbsoluteAddressScan.scan(Map.of(SKILL, text)).get(SKILL);
+
+        assertAll("the bare scheme marker is reported as an absolute address",
+                () -> assertEquals(1, spans.size(), "the marker yields one span"),
+                () -> assertEquals(marker, spans.get(0).matchedText(), "the matched text is the scheme marker"),
+                () -> assertEquals("Marker ".length(), spans.get(0).offset(),
+                        "the span offset is the marker's start"));
+    }
+
+    @Test
+    @DisplayName("bracketed authorities and balanced path parentheses stay in the address")
+    void bracketsAndBalancedParenthesesStay() {
+        var text = "Visit https://[::1]/api and https://example.test/a(b)c) now";
+
+        var spans = AbsoluteAddressScan.scan(Map.of(SKILL, text)).get(SKILL);
+
+        assertAll("address delimiters stay while enclosing closers are trimmed",
+                () -> assertEquals(2, spans.size(), "both addresses yield a span"),
+                () -> assertEquals("https://[::1]/api", spans.get(0).matchedText(),
+                        "the bracketed IPv6 authority stays whole"),
+                () -> assertEquals("https://example.test/a(b)c", spans.get(1).matchedText(),
+                        "balanced path parentheses stay and the closer is trimmed"));
+    }
+
+    @Test
+    @DisplayName("a span rejects a negative offset and a non-positive length")
+    void spanValidation() {
+        assertAll("the span contract validates its offsets",
+                () -> assertTrue(assertThrows(IllegalArgumentException.class,
+                                () -> new AbsoluteAddressScan.Span(-1, 1, address(), "absolute_url"),
+                                "a negative offset is refused").getMessage().contains("negative"),
+                        "Negative offset is refused"),
+                () -> assertTrue(assertThrows(IllegalArgumentException.class,
+                                () -> new AbsoluteAddressScan.Span(0, 0, address(), "absolute_url"),
+                                "a non-positive length is refused").getMessage().contains("positive"),
+                        "Zero length is refused"));
     }
 
     @ParameterizedTest(name = "{0}")

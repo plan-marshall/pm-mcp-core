@@ -9,6 +9,8 @@
  */
 package de.planmarshall.runtime.start.fixtures;
 
+import lombok.experimental.UtilityClass;
+
 import de.planmarshall.runtime.kit.ArchiveFetcher;
 import de.planmarshall.runtime.kit.ReleaseLookup;
 import de.planmarshall.runtime.kit.SourceCredential;
@@ -16,10 +18,8 @@ import de.planmarshall.runtime.kit.SourceCredential;
 /**
  * Control of the kit-caller guard: a start-up class that references the kit fetcher, which the guard must refuse.
  */
-public final class StartCallerFixture {
-
-    private StartCallerFixture() {
-    }
+@UtilityClass
+public class StartCallerFixture {
 
     /**
      * @return a fetcher from a class outside the operator-act path

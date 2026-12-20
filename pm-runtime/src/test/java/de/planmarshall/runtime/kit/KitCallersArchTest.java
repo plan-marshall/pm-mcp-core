@@ -41,7 +41,7 @@ class KitCallersArchTest {
 
     private static final String KIT_PACKAGE = "de.planmarshall.runtime.kit";
 
-    private static final List<String> CALLED_TYPES = List.of(ArchiveFetcher.class.getName(),
+    static final List<String> CALLED_TYPES = List.of(ArchiveFetcher.class.getName(),
             ReleaseLookup.class.getName());
 
     private static final ArchCondition<JavaClass> ONLY_THE_KIT_PACKAGE_CALLS = new ArchCondition<>(

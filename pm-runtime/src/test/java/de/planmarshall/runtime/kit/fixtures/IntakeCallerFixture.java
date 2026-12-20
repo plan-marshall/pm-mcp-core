@@ -9,6 +9,8 @@
  */
 package de.planmarshall.runtime.kit.fixtures;
 
+import lombok.experimental.UtilityClass;
+
 import de.planmarshall.runtime.kit.ArchiveFetcher;
 import de.planmarshall.runtime.kit.ReleaseLookup;
 import de.planmarshall.runtime.kit.SourceCredential;
@@ -17,10 +19,8 @@ import de.planmarshall.runtime.kit.SourceCredential;
  * Matched control of the kit-caller guard: the intake's own caller, in the kit package, is allowed to reference the kit
  * fetcher.
  */
-public final class IntakeCallerFixture {
-
-    private IntakeCallerFixture() {
-    }
+@UtilityClass
+public class IntakeCallerFixture {
 
     /**
      * @return a fetcher as the intake's operator-act path would construct it

@@ -27,6 +27,9 @@ import de.cuioss.test.mockwebserver.URIBuilder;
 import de.cuioss.test.mockwebserver.dispatcher.HttpMethodMapper;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -39,6 +42,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLContext;
+import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 import org.junit.jupiter.api.BeforeEach;
@@ -86,14 +90,14 @@ class ReleaseLookupTest {
         return Generators.letterStrings(3, 10).next();
     }
 
-    private static String header(RecordedRequest request, String name) {
+    private static Optional<String> header(RecordedRequest request, String name) {
         for (var headerName : request.getHeaders().names()) {
             if (headerName.equalsIgnoreCase(name)) {
                 var values = request.getHeaders().values(headerName);
-                return values.isEmpty() ? null : values.get(0);
+                return values.isEmpty() ? Optional.empty() : Optional.of(values.get(0));
             }
         }
-        return null;
+        return Optional.empty();
     }
 
     private ReleaseLookup lookup() {
@@ -102,6 +106,12 @@ class ReleaseLookupTest {
 
     private ReleaseLookup.Request request(String path, String recordedRelease, Instant recordedAt) {
         return new ReleaseLookup.Request(root.resolve(path), recordedRelease, recordedAt);
+    }
+
+    private static int freePort() throws IOException {
+        try (var socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            return socket.getLocalPort();
+        }
     }
 
     @Test
@@ -125,13 +135,14 @@ class ReleaseLookupTest {
                 () -> assertEquals(1, server.getRequestCount(), "the fixture server saw one request"),
                 () -> assertEquals("GET", sent.getMethod(), "the lookup is a GET request"),
                 () -> assertEquals(path, sent.getTarget(), "the lookup targets the source path"),
-                () -> assertEquals(ReleaseLookup.USER_AGENT, header(sent, "User-Agent"),
+                () -> assertEquals(Optional.of(ReleaseLookup.USER_AGENT), header(sent, "User-Agent"),
                         "the User-Agent is the compiled client name"),
                 () -> assertTrue(Set.of(":authority", ":scheme", "user-agent", "host", "connection")
                                 .containsAll(names),
                         "the lookup carries no other header name"),
                 () -> assertNull(sent.getBody(), "the lookup carries no body"),
-                () -> assertNull(header(sent, "Authorization"), "the lookup carries no credential"));
+                () -> assertTrue(header(sent, "Authorization").isEmpty(),
+                        "the lookup carries no credential"));
     }
 
     @Test
@@ -175,9 +186,9 @@ class ReleaseLookupTest {
         var anonymous = server.takeRequest(2, TimeUnit.SECONDS);
 
         assertAll("the credential goes only to the origin of its entry",
-                () -> assertEquals("Bearer " + secret, header(authenticated, "Authorization"),
+                () -> assertEquals(Optional.of("Bearer " + secret), header(authenticated, "Authorization"),
                         "the entry's credential is sent to the entry's origin"),
-                () -> assertNull(header(anonymous, "Authorization"),
+                () -> assertTrue(header(anonymous, "Authorization").isEmpty(),
                         "no credential is sent to another host"));
         verify(store);
         verify(otherStore);
@@ -207,7 +218,7 @@ class ReleaseLookupTest {
                         "the redirected lookup ends failed"),
                 () -> assertEquals(1, routing.requests().size(), "only the source host saw a request"),
                 () -> assertEquals(1, server.getRequestCount(), "the fixture saw only the initial request"),
-                () -> assertEquals("Bearer " + secret, header(sent, "Authorization"),
+                () -> assertEquals(Optional.of("Bearer " + secret), header(sent, "Authorization"),
                         "the source's request carries its entry's credential"));
         verify(store);
     }
@@ -238,5 +249,84 @@ class ReleaseLookupTest {
         var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup ends failed");
         assertEquals(ReleaseLookup.MALFORMED_RESPONSE, failed.reasonCode(),
                 "the failure code is malformed_response");
+    }
+
+    @Test
+    @DisplayName("a non-JSON answer is a malformed_response failure")
+    void nonJsonAnswerIsMalformedResponse() {
+        var path = "/" + word();
+        routing.on("GET", path, Routing.response(200, word(), Map.of()));
+
+        var result = lookup().lookup(request(path, word(), now.minus(Duration.ofDays(1))));
+
+        var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup ends failed");
+        assertEquals(ReleaseLookup.MALFORMED_RESPONSE, failed.reasonCode(),
+                "a non-JSON answer is malformed_response");
+    }
+
+    @Test
+    @DisplayName("an answer larger than the document bound is a malformed_response failure")
+    void oversizedAnswerIsMalformedResponse() {
+        var path = "/" + word();
+        var oversized = "{\"latest_release\":\"" + Generators.letterStrings(1, 1).next().repeat(70_000) + "\"}";
+        routing.on("GET", path, Routing.response(200, oversized, Map.of()));
+
+        var result = lookup().lookup(request(path, word(), now.minus(Duration.ofDays(1))));
+
+        var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup ends failed");
+        assertEquals(ReleaseLookup.MALFORMED_RESPONSE, failed.reasonCode(),
+                "an oversized answer is malformed_response");
+    }
+
+    @Test
+    @DisplayName("an invalid source URL is a failed lookup without a request")
+    void invalidSourceUrlIsFailed() {
+        var result = lookup().lookup(new ReleaseLookup.Request(URI.create("http://127.0.0.1/" + word()), word(), now));
+
+        var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup ends failed");
+        assertAll("an invalid URL is a failure without any request",
+                () -> assertEquals(ReleaseLookup.UNREACHABLE, failed.reasonCode(),
+                        "an invalid URL is unreachable"),
+                () -> assertEquals(0, server.getRequestCount(), "the fixture server saw no request"));
+    }
+
+    @Test
+    @DisplayName("a connection failure is a failed lookup, never no newer release")
+    void connectionFailureIsFailed() throws Exception {
+        var port = freePort();
+        var url = URI.create("https://127.0.0.1:" + port + "/" + word());
+
+        var result = new ReleaseLookup(SourceCredential.none(), sslContext, clock,
+                Duration.ofSeconds(2)).lookup(new ReleaseLookup.Request(url, word(), now));
+
+        var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup ends failed");
+        assertEquals(ReleaseLookup.UNREACHABLE, failed.reasonCode(), "a connection failure is unreachable");
+    }
+
+    @Test
+    @DisplayName("a stalled body times out and ends unreachable")
+    void stalledBodyTimesOut() {
+        var path = "/" + word();
+        routing.on("GET", path, new MockResponse.Builder().code(200).body("{\"latest_release\":\"x\"}")
+                .bodyDelay(2, TimeUnit.SECONDS).build());
+        var shortBound = new ReleaseLookup(SourceCredential.none(), sslContext, clock, Duration.ofMillis(300));
+
+        var result = shortBound.lookup(request(path, word(), now.minus(Duration.ofDays(1))));
+
+        var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup ends failed");
+        assertEquals(ReleaseLookup.UNREACHABLE, failed.reasonCode(), "a stalled body is unreachable");
+    }
+
+    @Test
+    @DisplayName("a recorded pin in the future reports a zero age")
+    void futureRecordedPinAgeIsZero() {
+        var path = "/" + word();
+        var latest = word();
+        routing.on("GET", path, Routing.json(200, "{\"latest_release\":\"" + latest + "\"}"));
+
+        var result = lookup().lookup(request(path, word(), now.plus(Duration.ofDays(1))));
+
+        var newer = assertInstanceOf(ReleaseLookup.Result.Newer.class, result, "a newer release is reported");
+        assertEquals(Duration.ZERO, newer.recordedPinAge(), "a future pin reports a zero age");
     }
 }

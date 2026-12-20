@@ -12,7 +12,9 @@ package de.planmarshall.runtime.kit;
 import de.cuioss.http.client.handler.HttpHandler;
 import de.cuioss.http.client.handler.RedirectNotAllowedException;
 import de.cuioss.http.client.handler.RedirectPolicy;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
@@ -21,6 +23,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.net.ssl.SSLContext;
 import org.jspecify.annotations.Nullable;
 
@@ -65,12 +70,13 @@ public final class ReleaseLookup {
     private final SourceCredential credential;
     private final @Nullable SSLContext sslContext;
     private final Clock clock;
+    private final Duration readTimeout;
 
     /**
      * @param credential the credential entries of the source origins
      */
     public ReleaseLookup(SourceCredential credential) {
-        this(credential, null, Clock.systemUTC());
+        this(credential, null, Clock.systemUTC(), Duration.ofSeconds(READ_TIMEOUT_SECONDS));
     }
 
     /**
@@ -79,9 +85,23 @@ public final class ReleaseLookup {
      * @param clock      the clock the age of the recorded pin is measured against
      */
     ReleaseLookup(SourceCredential credential, @Nullable SSLContext sslContext, Clock clock) {
+        this(credential, sslContext, clock, Duration.ofSeconds(READ_TIMEOUT_SECONDS));
+    }
+
+    /**
+     * @param credential  the credential entries of the source origins
+     * @param sslContext  the SSL context of the test fixture server; {@code null} for the secure default
+     * @param clock       the clock the age of the recorded pin is measured against
+     * @param readTimeout the lookup's whole time bound
+     */
+    ReleaseLookup(SourceCredential credential, @Nullable SSLContext sslContext, Clock clock, Duration readTimeout) {
         this.credential = Objects.requireNonNull(credential, "credential");
         this.sslContext = sslContext;
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.readTimeout = Objects.requireNonNull(readTimeout, "readTimeout");
+        if (readTimeout.isZero() || readTimeout.isNegative()) {
+            throw new IllegalArgumentException("The read timeout must be positive: " + readTimeout);
+        }
     }
 
     /**
@@ -178,18 +198,33 @@ public final class ReleaseLookup {
         if (!ArchiveFetcher.validatedHttps(url)) {
             return new Result.Failed(UNREACHABLE, "the source URL is not a valid HTTPS URL");
         }
-        try (var handler = handler(url)) {
+        var started = System.nanoTime();
+        var bound = remaining(readTimeout, started);
+        if (bound.isEmpty()) {
+            return new Result.Failed(UNREACHABLE, "the lookup timed out");
+        }
+        try (var handler = handler(url, bound.get())) {
             var builder = handler.requestBuilder().uri(url)
-                    .timeout(Duration.ofSeconds(READ_TIMEOUT_SECONDS))
+                    .timeout(bound.get())
                     .header(USER_AGENT_HEADER, USER_AGENT);
             credential.credentialFor(url)
                     .ifPresent(secret -> builder.header(AUTHORIZATION, "Bearer " + secret));
             builder.GET();
-            var answer = handler.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-            if (answer.statusCode() < 200 || answer.statusCode() >= 300) {
-                return new Result.Failed(UNREACHABLE, "the source answered HTTP " + answer.statusCode());
+            var answer = handler.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
+            try (var body = answer.body()) {
+                if (answer.statusCode() < 200 || answer.statusCode() >= 300) {
+                    return new Result.Failed(UNREACHABLE, "the source answered HTTP " + answer.statusCode());
+                }
+                var bodyBound = remaining(readTimeout, started);
+                if (bodyBound.isEmpty()) {
+                    return new Result.Failed(UNREACHABLE, "the lookup timed out");
+                }
+                var bytes = readBounded(body, JsonDocument.MAX_BYTES, bodyBound.get());
+                if (bytes.isEmpty()) {
+                    return new Result.Failed(MALFORMED_RESPONSE, "the answer exceeds the size bound");
+                }
+                return parse(new String(bytes.get(), StandardCharsets.UTF_8), request);
             }
-            return parse(answer.body(), request);
         } catch (RedirectNotAllowedException refusal) {
             return new Result.Failed(UNREACHABLE, "redirect refused: " + refusal.getReason());
         } catch (HttpTimeoutException _) {
@@ -206,16 +241,80 @@ public final class ReleaseLookup {
         }
     }
 
-    private HttpHandler handler(URI uri) {
+    private HttpHandler handler(URI uri, Duration bound) {
+        var seconds = (int) Math.max(1, Math.ceil(bound.toMillis() / 1000.0));
         var builder = HttpHandler.builder()
                 .uri(uri)
-                .connectionTimeoutSeconds(CONNECT_TIMEOUT_SECONDS)
-                .readTimeoutSeconds(READ_TIMEOUT_SECONDS)
+                .connectionTimeoutSeconds(Math.min(CONNECT_TIMEOUT_SECONDS, seconds))
+                .readTimeoutSeconds(seconds)
                 .redirectPolicy(RedirectPolicy.builder().maxHops(1).build());
         if (sslContext != null) {
             builder.sslContext(sslContext);
         }
         return builder.build();
+    }
+
+    private static Duration elapsed(long started) {
+        return Duration.ofNanos(System.nanoTime() - started);
+    }
+
+    private static Optional<Duration> remaining(Duration budget, long started) {
+        var left = budget.minus(elapsed(started));
+        return left.isZero() || left.isNegative() ? Optional.empty() : Optional.of(left);
+    }
+
+    /**
+     * Reads a response body up to {@code maxBytes}, actively closing the stream when the remaining time bound expires
+     * so a stalled read cannot block beyond the lookup's bound.
+     *
+     * @param body      the response body stream
+     * @param maxBytes  the largest body accepted
+     * @param remaining the time left for the read
+     * @return the body bytes, or empty when the body exceeded {@code maxBytes}
+     * @throws IOException on a stream failure or timeout
+     */
+    private static Optional<byte[]> readBounded(InputStream body, int maxBytes, Duration remaining) throws IOException {
+        if (remaining.isZero() || remaining.isNegative()) {
+            throw new HttpTimeoutException("the lookup timed out");
+        }
+        var timedOut = new AtomicBoolean();
+        var watchdog = Thread.ofVirtual().start(() -> {
+            try {
+                TimeUnit.NANOSECONDS.sleep(remaining.toNanos());
+            } catch (InterruptedException _) {
+                return;
+            }
+            timedOut.set(true);
+            try {
+                body.close();
+            } catch (IOException _) {
+                // The stream is already being abandoned after the timeout.
+            }
+        });
+        try (var out = new ByteArrayOutputStream()) {
+            var buffer = new byte[8192];
+            int read;
+            while ((read = body.read(buffer)) != -1) {
+                if (timedOut.get()) {
+                    throw new HttpTimeoutException("the lookup timed out");
+                }
+                out.write(buffer, 0, read);
+                if (out.size() > maxBytes) {
+                    return Optional.empty();
+                }
+            }
+            if (timedOut.get()) {
+                throw new HttpTimeoutException("the lookup timed out");
+            }
+            return Optional.of(out.toByteArray());
+        } catch (IOException failure) {
+            if (timedOut.get()) {
+                throw new HttpTimeoutException("the lookup timed out");
+            }
+            throw failure;
+        } finally {
+            watchdog.interrupt();
+        }
     }
 
     private Result parse(String body, Request request) {

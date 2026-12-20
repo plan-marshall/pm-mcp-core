@@ -36,6 +36,7 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLContext;
@@ -103,14 +104,14 @@ class ArchiveFetcherTest {
         }
     }
 
-    private static String header(RecordedRequest request, String name) {
+    private static Optional<String> header(RecordedRequest request, String name) {
         for (var headerName : request.getHeaders().names()) {
             if (headerName.equalsIgnoreCase(name)) {
                 var values = request.getHeaders().values(headerName);
-                return values.isEmpty() ? null : values.get(0);
+                return values.isEmpty() ? Optional.empty() : Optional.of(values.get(0));
             }
         }
-        return null;
+        return Optional.empty();
     }
 
     private void assertRefused(ArchiveFetcher.Result result, ArchiveFetchRefusal expected) {
@@ -142,6 +143,35 @@ class ArchiveFetcherTest {
     }
 
     @Test
+    @DisplayName("an invalid source URL is refused unreachable without a request")
+    void invalidSourceUrlRefused() {
+        var url = URI.create("http://127.0.0.1/" + word());
+
+        var result = fetcher.fetch(remote(url, digest(word().getBytes(StandardCharsets.UTF_8)), 1024,
+                Duration.ofSeconds(2)), destination);
+
+        var refused = assertInstanceOf(ArchiveFetcher.Result.Refused.class, result, "the fetch is refused");
+        assertAll("an invalid URL is refused before any request",
+                () -> assertEquals(ArchiveFetchRefusal.UNREACHABLE, refused.refusal(),
+                        "an invalid URL is unreachable"),
+                () -> assertEquals(0, routing.requests().size(), "the fixture server saw no request"));
+    }
+
+    @Test
+    @DisplayName("a missing local source is refused unreachable without a request")
+    void missingLocalSourceRefused() {
+        var missing = destination.resolve(word());
+
+        var result = fetcher.fetch(new ArchiveFetcher.Source.Local(missing), destination);
+
+        var refused = assertInstanceOf(ArchiveFetcher.Result.Refused.class, result, "the fetch is refused");
+        assertAll("a missing local path is refused before any request",
+                () -> assertEquals(ArchiveFetchRefusal.UNREACHABLE, refused.refusal(),
+                        "a missing local path is unreachable"),
+                () -> assertEquals(0, routing.requests().size(), "the fixture server saw no request"));
+    }
+
+    @Test
     @DisplayName("the request line, headers and absent body tell nothing about the machine")
     void requestCarriesNothingAboutTheMachine() throws Exception {
         var path = "/" + word();
@@ -160,14 +190,14 @@ class ArchiveFetcherTest {
         assertAll("the request carries only what the transfer needs",
                 () -> assertEquals("GET", recorded.getMethod(), "the request is a GET"),
                 () -> assertEquals(path, recorded.getTarget(), "the request targets the source path"),
-                () -> assertEquals(ArchiveFetcher.USER_AGENT, header(recorded, "User-Agent"),
+                () -> assertEquals(Optional.of(ArchiveFetcher.USER_AGENT), header(recorded, "User-Agent"),
                         "the User-Agent is the compiled client name"),
-                () -> assertFalse(header(recorded, "User-Agent").contains(root.getHost()),
+                () -> assertFalse(header(recorded, "User-Agent").orElse("").contains(root.getHost()),
                         "the User-Agent names no host fact"),
                 () -> assertTrue(allowedHeaderNames.containsAll(headerNames),
                         "the request carries no other header name"),
                 () -> assertNull(recorded.getBody(), "the request carries no body"),
-                () -> assertNull(header(recorded, "Authorization"),
+                () -> assertTrue(header(recorded, "Authorization").isEmpty(),
                         "the request carries no credential"));
     }
 

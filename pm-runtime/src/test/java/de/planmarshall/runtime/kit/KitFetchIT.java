@@ -217,7 +217,7 @@ class KitFetchIT {
         var mainClasses = new ClassFileImporter()
                 .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
                 .importPackages("de.planmarshall.runtime");
-        var called = Set.of(ArchiveFetcher.class.getName(), ReleaseLookup.class.getName());
+        var called = Set.copyOf(KitCallersArchTest.CALLED_TYPES);
         var separateCallers = mainClasses.stream()
                 .filter(javaClass -> !isKitPackage(javaClass))
                 .filter(javaClass -> javaClass.getDirectDependenciesFromSelf().stream()

@@ -16,7 +16,6 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -122,14 +121,14 @@ class SourceCredentialTest {
         }
     }
 
-    private static String header(RecordedRequest request, String name) {
+    private static Optional<String> header(RecordedRequest request, String name) {
         for (var headerName : request.getHeaders().names()) {
             if (headerName.equalsIgnoreCase(name)) {
                 var values = request.getHeaders().values(headerName);
-                return values.isEmpty() ? null : values.get(0);
+                return values.isEmpty() ? Optional.empty() : Optional.of(values.get(0));
             }
         }
-        return null;
+        return Optional.empty();
     }
 
     private String otherHost() {
@@ -186,11 +185,11 @@ class SourceCredentialTest {
                 () -> assertInstanceOf(ArchiveFetcher.Result.Fetched.class, first, "the first fetch succeeds"),
                 () -> assertInstanceOf(ArchiveFetcher.Result.Fetched.class, second, "the second fetch succeeds"),
                 () -> assertInstanceOf(ArchiveFetcher.Result.Fetched.class, third, "the third fetch succeeds"),
-                () -> assertEquals("Bearer " + secret, header(firstRequest, "Authorization"),
+                () -> assertEquals(Optional.of("Bearer " + secret), header(firstRequest, "Authorization"),
                         "the entry's credential is sent to its host"),
-                () -> assertNull(header(secondRequest, "Authorization"),
+                () -> assertTrue(header(secondRequest, "Authorization").isEmpty(),
                         "a host without an entry receives no credential"),
-                () -> assertNull(header(thirdRequest, "Authorization"),
+                () -> assertTrue(header(thirdRequest, "Authorization").isEmpty(),
                         "another origin's entry is never sent"));
         verify(store);
         verify(otherStore);
@@ -220,11 +219,39 @@ class SourceCredentialTest {
         var second = server.takeRequest(2, TimeUnit.SECONDS);
         assertAll("the credential is dropped at the cross-origin hop",
                 () -> assertInstanceOf(ArchiveFetcher.Result.Fetched.class, result, "the redirected fetch succeeds"),
-                () -> assertEquals("Bearer " + secret, header(first, "Authorization"),
+                () -> assertEquals(Optional.of("Bearer " + secret), header(first, "Authorization"),
                         "the first request carries the entry's credential"),
-                () -> assertNull(header(second, "Authorization"),
+                () -> assertTrue(header(second, "Authorization").isEmpty(),
                         "the cross-origin hop carries no Authorization"),
                 () -> assertEquals(toPath, second.getTarget(), "the redirect target is the source's path"));
+        verify(store);
+    }
+
+    @Test
+    @DisplayName("duplicate origin entries are refused")
+    void duplicateOriginEntriesRefused() {
+        SecretStore store = createMock(SecretStore.class);
+        replay(store);
+        var account = CredentialAccount.global("kit-" + word());
+
+        var duplicate = List.of(new SourceCredential.Entry(root, account),
+                new SourceCredential.Entry(root, account));
+
+        assertThrows(IllegalArgumentException.class, () -> new SourceCredential(store, duplicate),
+                "Two entries for one origin are refused");
+        verify(store);
+    }
+
+    @Test
+    @DisplayName("a non-HTTP target resolves to no credential")
+    void nonHttpTargetHasNoCredential() {
+        SecretStore store = createMock(SecretStore.class);
+        replay(store);
+        var credential = new SourceCredential(store,
+                List.of(new SourceCredential.Entry(root, CredentialAccount.global("kit-" + word()))));
+
+        assertTrue(credential.credentialFor(URI.create("urn:example:" + word())).isEmpty(),
+                "A non-HTTP target has no credential");
         verify(store);
     }
 
