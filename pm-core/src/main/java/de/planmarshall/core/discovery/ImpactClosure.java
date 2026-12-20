@@ -66,6 +66,9 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
     }
 
     /**
+     * Answers whether the module carries a repository-wide test source in the tracked listing, without path claims: the
+     * owning-module lookup is built from the module roots with an empty attribution table.
+     *
      * @param module       the discovered module facts
      * @param modules      all discovered modules, so a file below a nested module is attributed to the nested module
      * @param trackedPaths the tracked repository-relative paths behind the file-inventory seam
@@ -119,6 +122,9 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
     }
 
     /**
+     * Answers the ids of the repository-wide test modules under the suffix convention alone, without path claims: the
+     * owning-module lookup is built from the module roots with an empty attribution table.
+     *
      * @param modules      the discovered modules
      * @param trackedPaths the tracked repository-relative paths behind the file-inventory seam
      * @return the ids of the repository-wide test modules under the suffix convention alone, sorted
@@ -129,6 +135,9 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
     }
 
     /**
+     * Answers the ids of the repository-wide test modules with the persisted enrichment override, without path claims:
+     * the owning-module lookup is built from the module roots with an empty attribution table.
+     *
      * @param modules      the discovered modules
      * @param trackedPaths the tracked repository-relative paths behind the file-inventory seam
      * @param projectRoot  the project root whose persisted enrichment overrides the suffix convention, or
@@ -140,6 +149,18 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
         return repositoryWideTestModules(modules, trackedPaths, projectRoot, owningModuleOf(modules));
     }
 
+    /**
+     * Answers the ids of the repository-wide test modules with the persisted enrichment override and the caller's
+     * owning-module lookup, so a surviving path claim can move a whole-tree test to the claimed module.
+     *
+     * @param modules      the discovered modules
+     * @param trackedPaths the tracked repository-relative paths behind the file-inventory seam
+     * @param projectRoot  the project root whose persisted enrichment overrides the suffix convention, or
+     *                     {@code null} to apply the convention alone
+     * @param owningModule the owning-module lookup over the module roots and the surviving path claims
+     * @return the ids of the repository-wide test modules, sorted
+     * @throws NullPointerException if the modules, the tracked paths or the owning module is {@code null}
+     */
     public static List<String> repositoryWideTestModules(List<DiscoveredModuleFacts> modules,
             Set<String> trackedPaths, @Nullable Path projectRoot, OwningModule owningModule) {
         Objects.requireNonNull(modules);
