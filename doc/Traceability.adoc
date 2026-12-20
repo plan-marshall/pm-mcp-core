@@ -663,8 +663,8 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/CompositionRefu
 
 Implementation (the task envelope execution of `PLAN-CL-46`: the plan-task record and its codec, the envelope entity
 state machine and links, the early ends with the closed `yield_reason`, the return evaluation and the next-envelope
-allocation; and the durable delivered-answer sidecar with the task-keyed carried answer and the fail-closed resume
-gate):
+allocation; and the durable delivered-answer sidecar with the plan-task-keyed carried answer and the fail-closed
+resume gate):
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java[PlanTaskRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskCodec.java[PlanTaskCodec],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeEntity.java[EnvelopeEntity],

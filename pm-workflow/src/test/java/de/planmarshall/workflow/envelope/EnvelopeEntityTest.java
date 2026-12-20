@@ -84,13 +84,17 @@ class EnvelopeEntityTest {
     }
 
     private static PlanTaskRecord task(String taskId, String deliverable, Status status) {
+        return task(taskId, deliverable, status, List.of());
+    }
+
+    private static PlanTaskRecord task(String taskId, String deliverable, Status status, List<String> dependsOn) {
         var builder = PlanTaskRecord.builder()
                 .taskId(taskId)
                 .deliverableId(deliverable)
                 .title(title())
                 .profile(Profile.IMPLEMENTATION)
                 .status(status)
-                .dependsOn(List.of())
+                .dependsOn(dependsOn)
                 .skills(List.of())
                 .targetFiles(List.of())
                 .steps(List.of(Step.builder().stepNumber(1).description(title()).status(StepStatus.PENDING).build()));
@@ -371,6 +375,59 @@ class EnvelopeEntityTest {
                     () -> assertEquals(List.of("TASK-002", "TASK-004"), movedIds(result),
                             "The unfinished tasks move, the current one included"));
             verify(sink);
+        }
+
+        @Test
+        @DisplayName("infeasible marks the task, stops its transitive dependents and moves the rest")
+        void infeasibleMarksTheTaskAndStopsItsDependents() {
+            var disposition = Disposition.builder()
+                    .by(DispositionBy.WORKER)
+                    .reason(title())
+                    .evidence(title())
+                    .recordedAt(AT)
+                    .build();
+            var entity = EnvelopeEntity.start("envelope-1", List.of(
+                    pending("TASK-001", "D1"),
+                    task("TASK-002", "D1", Status.PENDING, List.of("TASK-001")),
+                    task("TASK-003", "D1", Status.PENDING, List.of("TASK-002")),
+                    pending("TASK-004", "D1")));
+
+            var result = entity.infeasible("TASK-001", disposition);
+
+            assertAll("The infeasible transition",
+                    () -> assertTrue(result.accepted(), "The infeasible transition is accepted"),
+                    () -> assertEquals(State.COMPLETED, result.entity().state(), "The entity completes"),
+                    () -> assertNull(result.yieldReason(), "An infeasible task records no yield reason"),
+                    () -> assertEquals(Status.INFEASIBLE, result.entity().currentTask().status(),
+                            "The current task becomes infeasible"),
+                    () -> assertEquals(disposition.evidence(),
+                            result.entity().currentTask().disposition().evidence(),
+                            "The infeasible task keeps the worker's evidence"),
+                    () -> assertEquals(List.of("TASK-004"),
+                            movedIds(result),
+                            "Only the independent task moves to the next envelope"));
+        }
+
+        @Test
+        @DisplayName("infeasible refuses an empty evidence")
+        void infeasibleRefusesEmptyEvidence() {
+            var disposition = Disposition.builder()
+                    .by(DispositionBy.WORKER)
+                    .reason(title())
+                    .evidence("")
+                    .recordedAt(AT)
+                    .build();
+
+            var result = pendingEntity().infeasible("TASK-001", disposition);
+
+            assertAll("The evidence check",
+                    () -> assertFalse(result.accepted(), "The empty evidence is refused"),
+                    () -> assertEquals(TaskRefusal.INVALID_LINK_ARGS, result.refusal(),
+                            "The refusal is invalid_link_args"));
+        }
+
+        private static EnvelopeEntity pendingEntity() {
+            return EnvelopeEntity.start("envelope-1", List.of(pending("TASK-001", "D1")));
         }
 
         @Test

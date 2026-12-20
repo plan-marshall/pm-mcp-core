@@ -10,9 +10,11 @@
 package de.planmarshall.workflow.envelope;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import de.planmarshall.core.queue.QueueTaskRecord.SignalAction;
@@ -349,22 +351,38 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
     }
 
     /**
-     * Reports the current plan task infeasible.
+     * Reports the current plan task infeasible and stops only its transitive dependents.
      *
-     * @param taskId   the infeasible task id
-     * @param evidence the worker's evidence
+     * @param taskId      the infeasible task id
+     * @param disposition the disposition carrying the worker's evidence
      * @return the transition result
      */
-    public Result infeasible(String taskId, String evidence) {
+    public Result infeasible(String taskId, PlanTaskRecord.Disposition disposition) {
         Objects.requireNonNull(taskId, "taskId");
-        Objects.requireNonNull(evidence, "evidence");
+        Objects.requireNonNull(disposition, "disposition");
         if (state != State.TASK_ACTIVE || !factsTaskId().equals(taskId)) {
             return Result.refused(this, TaskRefusal.LINK_NOT_AVAILABLE, "infeasible:" + taskId);
         }
-        var moved = moveUnfinished(currentIndex + 1, null, false);
-        var completed = copyWithState(State.COMPLETED, currentIndex, null, null, null);
-        return Result.accepted(completed, moved,
-                moved.isEmpty() ? null : nextEnvelopeId());
+        if (disposition.evidence() == null || disposition.evidence().isBlank()) {
+            return Result.refused(this, TaskRefusal.INVALID_LINK_ARGS, "evidence");
+        }
+        var current = currentTask();
+        if (current.status().terminal()) {
+            return Result.refused(this, TaskRefusal.LINK_NOT_AVAILABLE, "infeasible:" + taskId);
+        }
+        var infeasibleTask = current.infeasible(disposition);
+        var updatedTasks = new ArrayList<>(planTasks);
+        updatedTasks.set(currentIndex, infeasibleTask);
+        var blocked = transitiveDependents(taskId);
+        var moved = moveUnfinished(currentIndex + 1, null, false, blocked);
+        var completed = EnvelopeEntity.builder()
+                .envelopeId(envelopeId)
+                .state(State.COMPLETED)
+                .planTasks(updatedTasks)
+                .currentIndex(currentIndex)
+                .yieldReason(null)
+                .build();
+        return Result.accepted(completed, moved, moved.isEmpty() ? null : nextEnvelopeId());
     }
 
     /**
@@ -482,7 +500,7 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
             transaction.replace("tasks/" + moved.task().taskId() + ".json", PlanTaskCodec.write(moved.task()));
         }
         Objects.requireNonNull(metricsStore, "metricsStore");
-        metricsStore.append(transaction, withYieldReason(Objects.requireNonNull(row, "row"), result.yieldReason()));
+        metricsStore.recordYieldReason(transaction, Objects.requireNonNull(row, "row"), result.yieldReason());
     }
 
     private Result completedWithoutMove() {
@@ -492,16 +510,20 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
 
     private Result endEarly(MetricsRow.YieldReason reason, @Nullable String answerForAsking) {
         var moved = moveUnfinished(reason == MetricsRow.YieldReason.CHAIN_TAIL ? currentIndex + 1 : currentIndex,
-                answerForAsking, reason == MetricsRow.YieldReason.QUESTION);
+                answerForAsking, reason == MetricsRow.YieldReason.QUESTION, Set.of());
         var completed = copyWithState(State.COMPLETED, currentIndex, null, null, reason);
         return Result.accepted(completed, moved, moved.isEmpty() ? null : nextEnvelopeId());
     }
 
-    private List<MovedTask> moveUnfinished(int fromIndex, @Nullable String answerForAsking, boolean includeAsking) {
+    private List<MovedTask> moveUnfinished(int fromIndex, @Nullable String answerForAsking, boolean includeAsking,
+            Set<String> excludedTaskIds) {
         var moved = new ArrayList<MovedTask>();
         var target = nextEnvelopeId();
         for (var index = fromIndex; index < planTasks.size(); index++) {
             var task = planTasks.get(index);
+            if (excludedTaskIds.contains(task.taskId())) {
+                continue;
+            }
             if (task.status() != Status.PENDING && task.status() != Status.IN_PROGRESS) {
                 continue;
             }
@@ -511,6 +533,29 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
             moved.add(MovedTask.builder().task(task.withEnvelopeId(target)).facts(facts).build());
         }
         return List.copyOf(moved);
+    }
+
+    private Set<String> transitiveDependents(String taskId) {
+        var blockers = new HashSet<String>();
+        blockers.add(taskId);
+        var changed = true;
+        while (changed) {
+            changed = false;
+            for (var task : planTasks) {
+                if (blockers.contains(task.taskId())) {
+                    continue;
+                }
+                for (var dependency : task.dependsOn()) {
+                    if (blockers.contains(dependency)) {
+                        blockers.add(task.taskId());
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+        }
+        blockers.remove(taskId);
+        return Set.copyOf(blockers);
     }
 
     private boolean isChainTail(int index) {

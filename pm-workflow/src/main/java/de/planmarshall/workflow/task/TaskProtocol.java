@@ -109,8 +109,8 @@ public final class TaskProtocol {
     private final Object answerLock = new Object();
 
     @lombok.Builder
-    private record NextAnswerKey(QueueTaskRecord.Scope scope, String role, QueueTaskRecord.Kind kind, String entity,
-    String stateId) {
+    private record NextAnswerKey(QueueTaskRecord.Scope scope, String role, QueueTaskRecord.Kind kind,
+            String planTaskId) {
     }
 
     private record PendingAnswerTransfer(String queueTaskId, NextAnswerKey key, Answers answers) {
@@ -326,9 +326,9 @@ public final class TaskProtocol {
                         : ResumeGate.refuse(ResumeGate.Suspended.of(continuation,
                         suspendedHarnessVersions.apply(task).orElse(null)), current.get(), at);
                 if (refusal.isPresent()) {
-                    var answer = durableAnswer(task.queueTaskId());
+                    var answer = answersOf(durableAnswer(task.queueTaskId()).orElseThrow());
                     var settled = applyFallback(task, refusal.get(), at);
-                    fallen.add(new PendingNext(nextAnswerKey(task), answersOf(answer.orElseThrow())));
+                    fallen.add(new PendingNext(nextAnswerKey(task, answer), answer));
                     deletes.add(task.queueTaskId());
                     after.add(settled);
                     continue;
@@ -349,7 +349,7 @@ public final class TaskProtocol {
             if (carried != null) {
                 next = carried;
             } else {
-                var key = nextAnswerKey(selected);
+                var key = nextAnswerKey(selected, Answers.empty());
                 var pending = nextAnswers.get(key);
                 if (pending != null) {
                     next = pending;
@@ -369,8 +369,13 @@ public final class TaskProtocol {
         return queue.readDeliveredAnswer(Objects.requireNonNull(queueTaskId, ARG_QUEUE_TASK_ID));
     }
 
-    private static NextAnswerKey nextAnswerKey(QueueTaskRecord task) {
-        return new NextAnswerKey(task.scope(), task.role(), task.kind(), task.entity(), task.stateId());
+    private static NextAnswerKey nextAnswerKey(QueueTaskRecord task, Answers answers) {
+        var planTaskId = answers.items().stream()
+                .map(AnswerFact::planTaskId)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(task.entity());
+        return new NextAnswerKey(task.scope(), task.role(), task.kind(), planTaskId);
     }
 
     private static Answers answersOf(DeliveredAnswerRecord record) {
@@ -869,7 +874,8 @@ public final class TaskProtocol {
     private void rememberNextAnswer(QueueTaskRecord task) {
         var delivered = durableAnswer(task.queueTaskId());
         if (delivered.isPresent()) {
-            nextAnswers.merge(nextAnswerKey(task), answersOf(delivered.get()), Answers::plusAll);
+            var answers = answersOf(delivered.get());
+            nextAnswers.merge(nextAnswerKey(task, answers), answers, Answers::plusAll);
             queue.deleteDeliveredAnswer(task.queueTaskId());
         }
     }
@@ -1108,6 +1114,11 @@ public final class TaskProtocol {
         }
         var facts = currentFacts.apply(task);
         if (facts.isEmpty()) {
+            if (resumable(task)) {
+                var settled = applyFallback(task, FallbackReason.CONFIGURATION_CHANGED, at);
+                fallen.add(settled);
+                return settled;
+            }
             return task;
         }
         var suspended = ResumeGate.Suspended.of(continuation, suspendedHarnessVersions.apply(task).orElse(null));

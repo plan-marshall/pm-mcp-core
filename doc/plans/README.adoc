@@ -261,7 +261,7 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |Milestone 10; the client work of `pm-mcp-clients`
 
 |link:task-envelope-execution.adoc[`task-envelope-execution`]
-|Serial task envelopes of the writer role `implement`: the plan-task record and its statuses, the envelope entity unit with its states and links, the early ends and the closed `yield_reason`, the return evaluation `execute.evaluate-envelope-return`, the allocation of the next envelope at `execute.envelope-ready`, and the durable delivered answer with the task-keyed carried answer and the fail-closed resume gate
+|Serial task envelopes of the writer role `implement`: the plan-task record and its statuses, the envelope entity unit with its states and links, the early ends and the closed `yield_reason`, the return evaluation `execute.evaluate-envelope-return`, the allocation of the next envelope at `execute.envelope-ready`, and the durable delivered answer with the plan-task-keyed carried answer and the fail-closed resume gate
 |`done`
 |`phase-sub-workflows` (the execute unit); `decision-engine` (the question record of `ask:TASK-NNN`)
 |Milestone 9

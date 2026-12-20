@@ -87,18 +87,20 @@ public class EnvelopeReturn {
      *
      * @param submitted      whether the task recorded its required submits
      * @param yieldReason    the exit taken, or {@code null} when the task completed normally
+     * @param endedTaskId    the plan task that ended in this envelope, or {@code null} when unknown
      * @param countedAttempts the counted attempt ends, this one included
      * @param reOfferBudget  the compiled re-offer budget of the state
      * @param remediationTasks whether the finished plan tasks are remediation tasks
      * @since 0.1
      */
     @Builder
-    public record EnvelopeEnd(boolean submitted, MetricsRow.@Nullable YieldReason yieldReason, int countedAttempts,
-    int reOfferBudget, boolean remediationTasks) {
+    public record EnvelopeEnd(boolean submitted, MetricsRow.@Nullable YieldReason yieldReason,
+            @Nullable String endedTaskId, int countedAttempts, int reOfferBudget, boolean remediationTasks) {
 
         /**
          * @param submitted       whether the required submits were recorded
          * @param yieldReason     the exit taken
+         * @param endedTaskId     the plan task that ended in this envelope
          * @param countedAttempts the counted attempt ends
          * @param reOfferBudget   the re-offer budget
          * @param remediationTasks whether the finished tasks are remediation tasks
@@ -173,8 +175,7 @@ public class EnvelopeReturn {
         var allComplete = ordered.stream().allMatch(task -> task.status() == Status.COMPLETED);
         var infeasible = ordered.stream().anyMatch(task -> task.status() == Status.INFEASIBLE);
         var chainTails = chainTails(ordered);
-        var chainTailFinished = ordered.stream()
-                .anyMatch(task -> chainTails.contains(task.taskId()) && task.status() == Status.COMPLETED);
+        var chainTailFinished = chainTailFinished(end, ordered, chainTails);
         var finished = ordered.stream().filter(task -> task.status() == Status.COMPLETED).toList();
         if (!openQuestions.isEmpty()) {
             return outcome(Outcome.QUESTION_PENDING, null);
@@ -195,6 +196,18 @@ public class EnvelopeReturn {
             return outcome(Outcome.ALL_COMPLETE, null);
         }
         return Evaluation.builder().action(Action.LOST).handBack(runnable.isEmpty()).build();
+    }
+
+    private static boolean chainTailFinished(EnvelopeEnd end, List<PlanTaskRecord> ordered,
+            Set<String> chainTails) {
+        if (end.endedTaskId() != null && chainTails.contains(end.endedTaskId())) {
+            return ordered.stream()
+                    .anyMatch(task -> task.taskId().equals(end.endedTaskId())
+                            && task.status() == Status.COMPLETED);
+        }
+        return end.yieldReason() == MetricsRow.YieldReason.CHAIN_TAIL
+                && ordered.stream().anyMatch(task -> chainTails.contains(task.taskId())
+                        && task.status() == Status.COMPLETED);
     }
 
     /**

@@ -21,7 +21,7 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 * Requirements: link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-14[PM-WF-14], link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-5[PM-WF-5]
 * Specification: the sections the tasks name; link:../specification/state-catalogue/10-entity-units.adoc#state-catalogue-other[State Catalogue § Entity Units]; link:../specification/phase-workflows/03-q-gate-and-execute.adoc#_task_envelope_execution_independent_server_verification[Phase Workflows § Task Envelope Execution]; link:../specification/model-work/09-completion-usage-and-spend.adoc#return-evaluation[Model Work § Return Evaluation]
-* Watch: link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-1[PM-WATCH-DISP-1], link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-6[PM-WATCH-PHASE-6], link:../../../plan-marshall-documentation/doc/implementation-watch/cross-cutting.adoc#PM-WATCH-GEN-47[PM-WATCH-GEN-47]
+* Watch: link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-1[PM-WATCH-DISP-1], link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-6[PM-WATCH-PHASE-6], link:../../../plan-marshall-documentation/doc/implementation-watch/cross-cutting.adoc#PM-WATCH-GEN-47[PM-WATCH-GEN-47]. Kept open: no named test covers the yield-share metric of `PM-WATCH-DISP-1`, the Q-Gate tool-surface judgment of `PM-WATCH-PHASE-6` or the documentation item `PM-WATCH-GEN-47` (listed, not edited).
 
 == Done When
 

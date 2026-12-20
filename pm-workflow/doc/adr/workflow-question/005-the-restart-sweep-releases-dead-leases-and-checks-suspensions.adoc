@@ -22,7 +22,8 @@ naming one is a record that no worker can acknowledge or end.
 A task whose lease names a generation that is no longer alive releases the lease, keeps its continuation, ends an open
 attempt with `restart` and returns to `queued`; no task keeps a lease to a dead generation. A `suspended` task with a
 resume continuation is checked by `ResumeGate`; a refusal closes it `asked` with the reason recorded and moves any
-delivered answer to the next task of its scope and role, while an intact suspension stays suspended with no lease.
+delivered answer to the next task of its scope, role, kind and plan task, while an intact suspension stays suspended
+with no lease. A delivered answer whose current facts are unknown is refused, not kept.
 
 == Alternatives Considered
 

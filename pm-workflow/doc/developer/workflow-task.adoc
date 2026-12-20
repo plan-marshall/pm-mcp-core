@@ -199,8 +199,8 @@ transitions.
 * `fallback(call, reason, at)` — and `fallback(queueTaskId, reason, at)` for a suspended task the server holds no lease
   of — closes the task `asked` with its question id, records the reason on the continuation, drops the stored session
   and moves the delivered answer to the next task. The carried-next entry is keyed by the scope, the role, the task
-  kind, the entity and the state (not scope and role alone), so a consultation task selected first never takes another
-  task's answer; `endScope` prunes the entries of the ended scope.
+  kind and the plan task (the answer's plan task id, else the task's entity; not scope and role alone), so a
+  consultation task selected first never takes another task's answer; `endScope` prunes the entries of the ended scope.
 
 The form, the bounds and the fallback reasons are `workflow.question`'s
 (link:../adr/workflow-task/005-the-answer-is-delivered-in-memory-and-reopens-the-task.adoc[ADR 005], superseded by

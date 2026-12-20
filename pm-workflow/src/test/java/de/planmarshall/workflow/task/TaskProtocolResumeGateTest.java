@@ -84,7 +84,11 @@ class TaskProtocolResumeGateTest {
     }
 
     private static Answers answer() {
-        return Answers.empty().plus(new AnswerFact(QUESTION, null, "Which option?",
+        return answerFor(null);
+    }
+
+    private static Answers answerFor(String planTaskId) {
+        return Answers.empty().plus(new AnswerFact(QUESTION, planTaskId, "Which option?",
                 "option_" + Generators.letterStrings(1, 8).next().toLowerCase(Locale.ROOT),
                 "Option", "the operator's note", AnswerFact.Kind.CHOSEN));
     }
@@ -418,6 +422,74 @@ class TaskProtocolResumeGateTest {
                 () -> assertInstanceOf(WaitAnswer.Offered.class, workWait, "The work task is offered too"),
                 () -> assertEquals(delivered, ((WaitAnswer.Offered) workWait).answers(),
                         "The matching work task carries the answer"));
+    }
+
+    @Test
+    @DisplayName("the carried answer is keyed by its plan task and not by scope and role alone")
+    void carriedAnswerKeyedByPlanTask(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(TaskFixtures.queued(TASK, TaskFixtures.ROLE).entity("TASK-001").build());
+        var protocol = protocol(queue, locks);
+        var offered = protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), AT);
+        var executing = assertInstanceOf(CallResult.Accepted.class,
+                protocol.acknowledge(TaskFixtures.call(TaskFixtures.task(offered)), AT.plusSeconds(1)),
+                "the offered task is acknowledged").task();
+        var held = assertInstanceOf(CallResult.Accepted.class,
+                protocol.hold(TaskFixtures.call(executing), TaskFixtures.holdContinuation(), AT.plusSeconds(2)),
+                "the acknowledged task holds").task();
+        var delivered = answerFor("TASK-001");
+        protocol.answer(QUESTION, delivered, AT.plusSeconds(3));
+        protocol.fallback(TaskFixtures.call(held), FallbackReason.HOLD_EXPIRED, AT.plusSeconds(4));
+        queue.create(TaskFixtures.queued(OTHER, TaskFixtures.ROLE).entity("TASK-002").build());
+
+        var otherWait = protocol.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(5));
+        var otherOffered = assertInstanceOf(WaitAnswer.Offered.class, otherWait, "The other task is offered");
+        protocol.acknowledge(TaskFixtures.call(otherOffered.task(), TaskFixtures.SUCCESSOR), AT.plusSeconds(5));
+        protocol.submit(TaskFixtures.call(otherOffered.task(), TaskFixtures.SUCCESSOR), AT.plusSeconds(5));
+        queue.create(TaskFixtures.queued("qt-0000000000000003", TaskFixtures.ROLE).entity("TASK-001").build());
+        var matchingWait = protocol.wait(TaskFixtures.waitFor(TaskFixtures.THIRD), AT.plusSeconds(6));
+
+        assertAll("The plan-task key",
+                () -> assertInstanceOf(WaitAnswer.Offered.class, otherWait, "The other task is offered"),
+                () -> assertTrue(((WaitAnswer.Offered) otherWait).answers().isEmpty(),
+                        "The other plan task takes no carried answer"),
+                () -> assertInstanceOf(WaitAnswer.Offered.class, matchingWait, "The matching task is offered"),
+                () -> assertEquals(delivered, ((WaitAnswer.Offered) matchingWait).answers(),
+                        "The matching plan task carries the answer"));
+    }
+
+    @Test
+    @DisplayName("restartSweep refuses an answered suspension when the current facts are unknown")
+    void restartSweepRefusesUnknownFactsForDeliveredAnswer(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(suspendedTask(TASK, resumeContinuation(AT.plusSeconds(3600), TaskFixtures.DIGEST,
+                TaskFixtures.SESSION, "c".repeat(40))));
+        var protocol = protocol(queue, locks);
+        protocol.answer(QUESTION, answer(), AT.plusSeconds(4));
+
+        var sweep = protocol.restartSweep(generation -> true, task -> Optional.empty(),
+                task -> Optional.empty(), AT.plusSeconds(5));
+
+        assertAll("The fail-closed sweep",
+                () -> assertEquals(List.of(TASK), sweep.fellBack(), "The suspension falls back"),
+                () -> assertEquals(Status.CLOSED, queue.read(TASK).orElseThrow().status(),
+                        "The suspension closes asked"),
+                () -> assertEquals(FallbackReason.CONFIGURATION_CHANGED,
+                        queue.read(TASK).orElseThrow().continuation().fallbackReason(),
+                        "Unknown facts are refused by the sweep too"));
+    }
+
+    @Test
+    @DisplayName("the delivered-answer kinds match the answer fact vocabulary")
+    void answerKindsMatchTheAnswerFactVocabulary() {
+        var factKinds = java.util.Arrays.stream(AnswerFact.Kind.values())
+                .map(AnswerFact.Kind::wireName).collect(java.util.stream.Collectors.toSet());
+        var recordKinds = java.util.Arrays.stream(DeliveredAnswerRecord.AnswerKind.values())
+                .map(DeliveredAnswerRecord.AnswerKind::wireName).collect(java.util.stream.Collectors.toSet());
+
+        assertEquals(factKinds, recordKinds, "The two answer-kind vocabularies agree");
     }
 
     @Test

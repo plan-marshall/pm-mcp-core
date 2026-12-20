@@ -182,6 +182,29 @@ class EnvelopeAllocatorTest {
     }
 
     @Test
+    @DisplayName("keeps an explicit zero predicted cost without re-deriving it")
+    void keepsExplicitZeroPredictedCost() {
+        var task = PlanTaskRecord.builder()
+                .taskId("TASK-001")
+                .deliverableId("D1")
+                .title(text())
+                .profile(Profile.IMPLEMENTATION)
+                .status(Status.PENDING)
+                .dependsOn(List.of())
+                .costSize(CostSize.M)
+                .predictedCostTokens(0L)
+                .skills(List.of())
+                .targetFiles(List.of())
+                .steps(List.of(Step.builder().stepNumber(1).description(text()).status(StepStatus.PENDING).build()))
+                .build();
+
+        var allocation = EnvelopeAllocator.allocate(List.of(task), BUDGET, placements("TASK-001"), Set.of());
+
+        assertEquals(0L, allocation.envelopes().getFirst().totalPredictedCostTokens(),
+                "An explicit zero cost stays zero");
+    }
+
+    @Test
     @DisplayName("an empty runnable set ends the phase's loop")
     void emptyRunnableSetEndsTheLoop() {
         var tasks = List.of(task("TASK-001", "D1", Status.COMPLETED, List.of()));

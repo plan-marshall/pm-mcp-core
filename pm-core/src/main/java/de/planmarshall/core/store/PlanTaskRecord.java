@@ -263,8 +263,8 @@ List<Step> steps) {
             Objects.requireNonNull(by, "by");
             Objects.requireNonNull(reason, "reason");
             Objects.requireNonNull(recordedAt, "recordedAt");
-            if (reason.isBlank()) {
-                throw new IllegalArgumentException("The disposition reason must not be blank");
+            if (reason.isEmpty()) {
+                throw new IllegalArgumentException("The disposition reason must not be empty");
             }
         }
     }
@@ -291,13 +291,13 @@ List<Step> steps) {
             commands = List.copyOf(Objects.requireNonNull(commands, "commands"));
             criteria = List.copyOf(Objects.requireNonNull(criteria, "criteria"));
             for (var command : commands) {
-                if (command == null || command.isBlank()) {
-                    throw new IllegalArgumentException("A verification command must not be blank");
+                if (command == null || command.isEmpty()) {
+                    throw new IllegalArgumentException("A verification command must not be empty");
                 }
             }
             for (var criterion : criteria) {
-                if (criterion == null || criterion.isBlank()) {
-                    throw new IllegalArgumentException("A verification criterion must not be blank");
+                if (criterion == null || criterion.isEmpty()) {
+                    throw new IllegalArgumentException("A verification criterion must not be empty");
                 }
             }
         }
@@ -352,8 +352,8 @@ List<Step> steps) {
         if (!DELIVERABLE_ID.matcher(deliverableId).matches()) {
             throw new IllegalArgumentException("The deliverable id is no deliverable id: " + deliverableId);
         }
-        if (title.isBlank()) {
-            throw new IllegalArgumentException("The title must not be blank");
+        if (title.isEmpty()) {
+            throw new IllegalArgumentException("The title must not be empty");
         }
         dependsOn = List.copyOf(dependsOn);
         if (new HashSet<>(dependsOn).size() != dependsOn.size()) {

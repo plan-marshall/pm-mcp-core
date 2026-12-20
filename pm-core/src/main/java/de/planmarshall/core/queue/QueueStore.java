@@ -145,7 +145,16 @@ public final class QueueStore {
      */
     public Optional<DeliveredAnswerRecord> readDeliveredAnswer(String queueTaskId) {
         var file = deliveredAnswerPath(queueTaskId);
-        return StoreSnapshot.read(file).content().map(document -> DeliveredAnswerCodec.read(file, document));
+        return StoreSnapshot.read(file).content().map(document -> {
+            var record = DeliveredAnswerCodec.read(file, document);
+            if (!record.queueTaskId().equals(queueTaskId)) {
+                throw StoreRefusal.unreadable(file, DeliveredAnswerRecord.FORMAT_VERSION,
+                        "'queue_task_id' is '%s', not the '%s' of the file name"
+                                .formatted(record.queueTaskId(), queueTaskId),
+                        null);
+            }
+            return record;
+        });
     }
 
     /**

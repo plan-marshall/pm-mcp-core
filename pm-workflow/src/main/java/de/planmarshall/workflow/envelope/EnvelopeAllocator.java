@@ -134,7 +134,7 @@ public class EnvelopeAllocator {
         var next = nextEnvelopeNumber(ordered);
         var envelopes = new ArrayList<PackedEnvelope>();
         for (var segment : segments) {
-            var summaries = segment.stream().map(task -> summary(task, placements, budgetTokens)).toList();
+            var summaries = segment.stream().map(task -> summary(task, placements)).toList();
             for (var packed : EnvelopePacker.packEnvelopes(summaries, budgetTokens)) {
                 envelopes.add(relabel(packed, next++));
             }
@@ -194,17 +194,13 @@ public class EnvelopeAllocator {
         return highest + 1;
     }
 
-    private static PlannedTaskSummary summary(PlanTaskRecord task, Map<String, TaskPlacement> placements,
-            long budgetTokens) {
+    private static PlannedTaskSummary summary(PlanTaskRecord task, Map<String, TaskPlacement> placements) {
         var placement = placements.getOrDefault(task.taskId(), new TaskPlacement(DEFAULT_MODULE, DEFAULT_ROLE));
         var costSize = task.costSize() == null ? CostSize.M
                 : CostSize.valueOf(task.costSize().name());
         var predicted = task.predictedCostTokens() == null
                 ? SizeTokenTable.COMPILED_DEFAULTS.tokensFor(costSize)
                 : task.predictedCostTokens();
-        if (predicted == 0 && budgetTokens > 0) {
-            predicted = SizeTokenTable.COMPILED_DEFAULTS.tokensFor(costSize);
-        }
         return PlannedTaskSummary.builder()
                 .taskId(task.taskId())
                 .moduleId(placement.moduleId())
@@ -229,7 +225,7 @@ public class EnvelopeAllocator {
 
     /**
      * @param allocation an allocation
-     * @return the assigned envelope id of each task, in envelope order
+     * @return the assigned envelope id of each task, in unmodifiable envelope order
      */
     public static Map<String, String> envelopeByTask(Allocation allocation) {
         Objects.requireNonNull(allocation, "allocation");
@@ -239,7 +235,7 @@ public class EnvelopeAllocator {
                 byTask.put(taskId, envelope.envelopeId());
             }
         }
-        return Map.copyOf(byTask);
+        return java.util.Collections.unmodifiableMap(byTask);
     }
 
     /**

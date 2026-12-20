@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.PlanTaskRecord.Disposition;
 import de.planmarshall.core.store.PlanTaskRecord.DispositionBy;
@@ -96,9 +97,14 @@ class EnvelopeReturnTest {
         return EnvelopeEnd.builder().submitted(true).countedAttempts(0).reOfferBudget(2).build();
     }
 
+    private static EnvelopeEnd submittedChainTail() {
+        return EnvelopeEnd.builder().submitted(true).yieldReason(MetricsRow.YieldReason.CHAIN_TAIL)
+                .endedTaskId("TASK-001").countedAttempts(0).reOfferBudget(2).build();
+    }
+
     private static EnvelopeEnd submittedRemediation() {
-        return EnvelopeEnd.builder().submitted(true).countedAttempts(0).reOfferBudget(2)
-                .remediationTasks(true).build();
+        return EnvelopeEnd.builder().submitted(true).yieldReason(MetricsRow.YieldReason.CHAIN_TAIL)
+                .endedTaskId("TASK-001").countedAttempts(0).reOfferBudget(2).remediationTasks(true).build();
     }
 
     private static Outcome outcome(Evaluation evaluation) {
@@ -142,9 +148,20 @@ class EnvelopeReturnTest {
         void chainTail() {
             var tasks = List.of(completed("TASK-001", "D1"), pending("TASK-002", "D2"));
 
-            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of());
+            var evaluation = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of());
 
             assertEquals(Outcome.CHAIN_TAIL, outcome(evaluation), "A finished chain tail yields chain_tail");
+        }
+
+        @Test
+        @DisplayName("a historical chain tail does not return chain_tail for the next envelope")
+        void historicalChainTailDoesNotRepeat() {
+            var tasks = List.of(completed("TASK-001", "D1"), pending("TASK-002", "D2"));
+
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of());
+
+            assertEquals(Outcome.CONTINUE, outcome(evaluation),
+                    "A chain tail from an earlier envelope keeps the loop going");
         }
 
         @Test
@@ -202,7 +219,7 @@ class EnvelopeReturnTest {
         void infeasibleBeforeChainTail() {
             var tasks = List.of(completed("TASK-001", "D1"), infeasible("TASK-002", "D2"));
 
-            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of());
+            var evaluation = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of());
 
             assertEquals(Outcome.INFEASIBLE_PENDING, outcome(evaluation),
                     "infeasible_pending wins over chain_tail");
@@ -213,9 +230,46 @@ class EnvelopeReturnTest {
         void chainTailBeforeContinue() {
             var tasks = List.of(completed("TASK-001", "D1"), pending("TASK-002", "D2"));
 
-            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of());
+            var evaluation = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of());
 
             assertEquals(Outcome.CHAIN_TAIL, outcome(evaluation), "chain_tail wins over continue");
+        }
+
+        @Test
+        @DisplayName("question_pending precedes chain_tail and remediation_chain_tail")
+        void questionBeforeChainTails() {
+            var tasks = List.of(completed("TASK-001", "D1"), pending("TASK-002", "D2"));
+
+            var chain = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of(openQuestion()));
+            var remediation = EnvelopeReturn.evaluate(submittedRemediation(), tasks, List.of(openQuestion()));
+
+            assertAll("The question precedence over the chain tails",
+                    () -> assertEquals(Outcome.QUESTION_PENDING, outcome(chain),
+                            "question_pending wins over chain_tail"),
+                    () -> assertEquals(Outcome.QUESTION_PENDING, outcome(remediation),
+                            "question_pending wins over remediation_chain_tail"));
+        }
+
+        @Test
+        @DisplayName("question_pending precedes all_complete")
+        void questionBeforeAllComplete() {
+            var tasks = List.of(completed("TASK-001", "D1"), completed("TASK-002", "D2"));
+
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(openQuestion()));
+
+            assertEquals(Outcome.QUESTION_PENDING, outcome(evaluation),
+                    "question_pending wins over all_complete");
+        }
+
+        @Test
+        @DisplayName("infeasible_pending precedes remediation_chain_tail")
+        void infeasibleBeforeRemediation() {
+            var tasks = List.of(completed("TASK-001", "D1"), infeasible("TASK-002", "D2"));
+
+            var evaluation = EnvelopeReturn.evaluate(submittedRemediation(), tasks, List.of());
+
+            assertEquals(Outcome.INFEASIBLE_PENDING, outcome(evaluation),
+                    "infeasible_pending wins over remediation_chain_tail");
         }
 
         @Test
