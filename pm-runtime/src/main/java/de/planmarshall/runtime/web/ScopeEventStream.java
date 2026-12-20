@@ -76,7 +76,7 @@ public final class ScopeEventStream {
      * @throws NullPointerException     if a required value is {@code null}
      * @throws IllegalArgumentException if the name is not in the injected catalogue or the stream is closed
      */
-    public ScopeEvent publish(String name, ScopeEvent.Scope scope, Map<String, Object> data, Instant at) {
+    public synchronized ScopeEvent publish(String name, ScopeEvent.Scope scope, Map<String, Object> data, Instant at) {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(data, "data");
@@ -85,7 +85,7 @@ public final class ScopeEventStream {
             throw new IllegalArgumentException("The event name is not in the injected catalogue: " + name);
         }
         if (closedReason != null) {
-            throw new IllegalArgumentException("The stream is closed: " + closedReason);
+            throw new IllegalStateException("The stream is closed: " + closedReason);
         }
         var event = new ScopeEvent(name, scope, ++lastSeq, at, data);
         buffer.addLast(event);
@@ -102,7 +102,7 @@ public final class ScopeEventStream {
      * @param lastEventId the id the client last saw; {@code null} when it sends none
      * @return the missed events in sequence order, or a single {@code reset} event
      */
-    public List<ScopeEvent> resume(@Nullable String lastEventId) {
+    public synchronized List<ScopeEvent> resume(@Nullable String lastEventId) {
         if (lastEventId == null) {
             return List.of(resetEvent());
         }
@@ -139,41 +139,49 @@ public final class ScopeEventStream {
     }
 
     /**
-     * Closes the stream with its reason (`device_revoked`, `device_expired` and the others of the catalogue). A
-     * further publish is refused.
+     * Closes the stream with its reason (one of the catalogue's names, for example {@code device_revoked}). The
+     * {@value #STREAM_CLOSED} event carrying the reason is appended to the buffer, a reason outside the catalogue is
+     * refused, and a further publish is an {@link IllegalStateException}.
      *
-     * @param reason the reason the stream closed
+     * @param reason the reason the stream closed, in the injected catalogue
      * @throws NullPointerException     if the reason is {@code null}
-     * @throws IllegalArgumentException if the reason is blank
+     * @throws IllegalArgumentException if the reason is blank or not in the catalogue
      */
-    public void close(String reason) {
+    public synchronized void close(String reason) {
         Objects.requireNonNull(reason, "reason");
-        if (reason.isBlank()) {
-            throw new IllegalArgumentException("A closed stream carries a reason");
+        if (reason.isBlank() || !catalogue.contains(reason)) {
+            throw new IllegalArgumentException("A closed stream carries a catalogue reason: " + reason);
         }
-        if (closedReason == null) {
-            closedReason = reason;
+        if (closedReason != null) {
+            return;
+        }
+        closedReason = reason;
+        var event = new ScopeEvent(STREAM_CLOSED, new ScopeEvent.Scope("stream", runtimeId, null), ++lastSeq,
+                Instant.now(), Map.of("reason", reason));
+        buffer.addLast(event);
+        while (buffer.size() > BUFFER_CAPACITY) {
+            buffer.removeFirst();
         }
     }
 
     /** @return the reason the stream closed; empty while it is open */
-    public Optional<String> closedReason() {
+    public synchronized Optional<String> closedReason() {
         return Optional.ofNullable(closedReason);
     }
 
     /** @return whether the stream is closed */
-    public boolean isClosed() {
+    public synchronized boolean isClosed() {
         return closedReason != null;
     }
 
     /** @return the number of events currently held in the buffer */
-    public int bufferedCount() {
+    public synchronized int bufferedCount() {
         return buffer.size();
     }
 
     private ScopeEvent resetEvent() {
         lastResetSeq = ++lastSeq;
-        return new ScopeEvent(RESET, new ScopeEvent.Scope("stream", runtimeId, null), lastResetSeq, Instant.EPOCH,
+        return new ScopeEvent(RESET, new ScopeEvent.Scope("stream", runtimeId, null), lastResetSeq, Instant.now(),
                 Map.of());
     }
 

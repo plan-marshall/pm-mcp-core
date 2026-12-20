@@ -248,7 +248,7 @@ public final class OverdueWaitDetector {
      * Detects whether the scope is overdue from the CI-wait record of its current state and the awake-clock seam, and
      * keeps the episode. The expected duration, the beginning, the last observed change and the deferral come from the
      * stored {@link CiWaitRecord}; the spans are counted on awake time through the {@link SleepSpanObserver} and the
-     * {@link ProgressAwakeClock}; the deferred interval counts toward both spans.
+     * progress sleep-span stamps; the deferred interval counts toward both spans.
      *
      * @param view what the caller knows about the scope
      * @param now  the instant of the read
@@ -365,7 +365,7 @@ public final class OverdueWaitDetector {
      * @param stillInSweep whether the scope of the hold is still present in the sweep
      * @return the holds that were released, ordered by scope type and scope id
      */
-    public List<Hold> retireVanished(java.util.function.Predicate<Hold> stillInSweep) {
+    public synchronized List<Hold> retireVanished(java.util.function.Predicate<Hold> stillInSweep) {
         Objects.requireNonNull(stillInSweep, "stillInSweep");
         for (var key : List.copyOf(pendingReleases.keySet())) {
             announceReleases(key);
@@ -375,6 +375,7 @@ public final class OverdueWaitDetector {
             if (!stillInSweep.test(entry.getValue().hold())) {
                 var episode = overdue.remove(entry.getKey());
                 if (episode != null) {
+                    anchors.remove(entry.getKey());
                     pendingReleases.computeIfAbsent(entry.getKey(), ignored -> new ConcurrentLinkedQueue<>())
                             .add(episode.hold());
                     announcePending(entry.getKey());

@@ -77,13 +77,11 @@ class PlanNeedsOperatorTest {
                 .requestedAt(AT).outcome(outcome).build();
     }
 
-    private static PlanNeedsOperator.Records records(List<QuestionRecord> plan, List<WaiverRequest> waivers,
-            List<QuestionRecord> workspace) {
+    private static PlanNeedsOperator.Records records(List<QuestionRecord> plan, List<WaiverRequest> waivers) {
         PlanNeedsOperator.Records records = createMock(PlanNeedsOperator.Records.class);
         expect(records.scopePath()).andReturn(SCOPE).anyTimes();
         expect(records.planQuestions()).andReturn(plan).once();
         expect(records.waiverRequests()).andReturn(waivers).once();
-        expect(records.workspaceQuestions()).andReturn(workspace).once();
         replay(records);
         return records;
     }
@@ -93,9 +91,9 @@ class PlanNeedsOperatorTest {
     void openItemsYieldOneItemEach() {
         var records = records(
                 List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK),
-                        asked("Q-002", QuestionRecord.QuestionClass.ASK)),
-                List.of(waiver("WR-0001", null)),
-                List.of(asked("Q-003", QuestionRecord.QuestionClass.SETUP)));
+                        asked("Q-002", QuestionRecord.QuestionClass.ASK),
+                        asked("Q-003", QuestionRecord.QuestionClass.SETUP)),
+                List.of(waiver("WR-0001", null)));
         var source = new PlanNeedsOperator("plan-fixture", records);
 
         var entries = source.contributions();
@@ -140,9 +138,10 @@ class PlanNeedsOperatorTest {
 
         assertAll(
                 () -> assertEquals(SCOPE, records.scopePath(), "the scope path names the plan"),
-                () -> assertEquals(List.of(Kind.DECISION, Kind.WAIVER_REQUEST, Kind.SETUP),
-                        entries.stream().map(Entry::kind).toList(), "the stores yield the three open kinds"),
-                () -> assertEquals(1L, entries.getLast().count(), "the workspace setup question is counted"));
+                () -> assertEquals(List.of(Kind.DECISION, Kind.WAIVER_REQUEST),
+                        entries.stream().map(Entry::kind).toList(),
+                        "the plan store yields its own open kinds without multiplying workspace setup"),
+                () -> assertEquals(1L, entries.get(1).count(), "the waiver request is counted once"));
     }
 
     @Test
@@ -172,8 +171,7 @@ class PlanNeedsOperatorTest {
     void closedItemsAreAbsent() {
         var records = records(
                 List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK), answered("Q-001")),
-                List.of(waiver("WR-0001", WaiverRequestOutcome.DECLINED)),
-                List.of());
+                List.of(waiver("WR-0001", WaiverRequestOutcome.DECLINED)));
         var source = new PlanNeedsOperator("plan-fixture", records);
 
         var entries = source.contributions();
@@ -188,7 +186,7 @@ class PlanNeedsOperatorTest {
         var records = records(
                 List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK),
                         asked("Q-002", QuestionRecord.QuestionClass.REVIEW)),
-                List.of(), List.of());
+                List.of());
         var source = new PlanNeedsOperator("plan-fixture", records);
 
         var entries = source.contributions();

@@ -77,14 +77,20 @@ public final class NeedsOperator {
      * @param available whether every source answered
      * @since 0.1
      */
-    public record Summary(List<NeedsOperatorSource.Entry> entries, boolean available) {
+    public record Summary(List<NeedsOperatorSource.Entry> entries, List<NeedsOperatorSource.Kind> unavailableKinds) {
 
-        /** Copies the entries. */
+        /** Copies the entries and the unavailable kinds. */
         public Summary {
             entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
             for (var entry : entries) {
                 Objects.requireNonNull(entry, "entries[]");
             }
+            unavailableKinds = List.copyOf(Objects.requireNonNull(unavailableKinds, "unavailableKinds"));
+        }
+
+        /** @return whether every source answered */
+        public boolean available() {
+            return unavailableKinds.isEmpty();
         }
 
         /** @return whether nothing needs the operator */
@@ -126,17 +132,30 @@ public final class NeedsOperator {
      * @throws NullPointerException if the collection or a source is {@code null}
      */
     public static Summary summarize(Collection<? extends NeedsOperatorSource> sources) {
+        return summarize(sources, null);
+    }
+
+    private static Summary summarize(Collection<? extends NeedsOperatorSource> sources, @Nullable ScopeType scope) {
         Objects.requireNonNull(sources, SOURCES);
         var merged = new EnumMap<NeedsOperatorSource.Kind, NeedsOperatorSource.Entry>(
                 NeedsOperatorSource.Kind.class);
-        var available = true;
+        var unavailable = java.util.EnumSet.noneOf(NeedsOperatorSource.Kind.class);
         for (var source : sources) {
             Objects.requireNonNull(source, "sources[]");
             var contributions = contributionsOf(source);
             if (contributions == null) {
-                available = false;
+                for (var kind : NeedsOperatorSource.Kind.values()) {
+                    if (scope == null || fitsScope(scope, kind)) {
+                        unavailable.add(kind);
+                    }
+                }
             } else {
-                mergeInto(merged, contributions);
+                for (var entry : contributions) {
+                    Objects.requireNonNull(entry, "contribution");
+                    if (scope == null || fitsScope(scope, entry.kind())) {
+                        mergeInto(merged, entry);
+                    }
+                }
             }
         }
         var entries = new ArrayList<NeedsOperatorSource.Entry>();
@@ -146,7 +165,15 @@ public final class NeedsOperator {
                 entries.add(entry);
             }
         }
-        return new Summary(entries, available);
+        return new Summary(entries, List.copyOf(unavailable));
+    }
+
+    private static boolean fitsScope(ScopeType scope, NeedsOperatorSource.Kind kind) {
+        return switch (kind) {
+            case CREDENTIAL, BUNDLE_DRIFT, CLEANUP_DUE -> scope == ScopeType.MACHINE;
+            case DECISION, WAIVER_REQUEST, LANDING_FAILED, FINDINGS -> scope != ScopeType.MACHINE;
+            default -> true;
+        };
     }
 
     private static @Nullable List<NeedsOperatorSource.Entry> contributionsOf(NeedsOperatorSource source) {
@@ -159,13 +186,10 @@ public final class NeedsOperator {
     }
 
     private static void mergeInto(EnumMap<NeedsOperatorSource.Kind, NeedsOperatorSource.Entry> merged,
-            List<NeedsOperatorSource.Entry> contributions) {
-        for (var entry : contributions) {
-            Objects.requireNonNull(entry, "contribution");
-            merged.merge(entry.kind(), entry,
-                    (first, next) -> new NeedsOperatorSource.Entry(first.kind(),
-                            first.count() + next.count(), first.address()));
-        }
+            NeedsOperatorSource.Entry entry) {
+        merged.merge(entry.kind(), entry,
+                (first, next) -> new NeedsOperatorSource.Entry(first.kind(),
+                        first.count() + next.count(), first.address()));
     }
 
     /**
@@ -176,7 +200,7 @@ public final class NeedsOperator {
      */
     public static Summary summarize(ScopeType scope, Collection<? extends NeedsOperatorSource> sources) {
         Objects.requireNonNull(scope, SCOPE);
-        return summarize(sources);
+        return summarize(sources, scope);
     }
 
     /**

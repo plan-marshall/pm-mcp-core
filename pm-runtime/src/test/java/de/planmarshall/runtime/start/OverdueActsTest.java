@@ -280,22 +280,21 @@ class OverdueActsTest {
     }
 
     @Test
-    @DisplayName("a port's UncheckedIOException during an overdue act is answered store_unreadable")
-    void portFailureDuringOverdueActIsStoreUnreadable() {
+    @DisplayName("a port failure during an overdue act carries its own cause")
+    void portFailureDuringOverdueActCarriesOwnCause() {
         var hold = overdueHold();
-        expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
         expect(observation.observeNow(anyObject()))
                 .andThrow(new UncheckedIOException(new IOException("store down"))).once();
-        audit.append(anyObject());
-        expectLastCall().once();
-        replay(currentHolds, observation, cancel, audit);
+        replay(observation);
 
-        var outcome = acts().act(request(hold, OverdueActs.OBSERVE_NOW, false, null));
+        var outcome = new OverdueActs(observation, cancel).act(request(hold, OverdueActs.OBSERVE_NOW, false, null),
+                hold);
 
         var refused = assertInstanceOf(HoldActs.Outcome.Refused.class, outcome, "the port failure is refused");
-        assertAll(
-                () -> assertEquals("store_unreadable", refused.refusal(), "the refusal names the unreadable store"),
+        assertAll("the refusal names the observation failure as its own cause",
+                () -> assertEquals("observation_failed", refused.refusal(),
+                        "the refusal is observation_failed, not store_unreadable"),
                 () -> assertNotNull(refused.detail(), "the refusal carries its detail"));
-        verify(currentHolds, observation, cancel, audit);
+        verify(observation);
     }
 }

@@ -90,15 +90,20 @@ public final class OverdueActs {
     }
 
     private HoldActs.Outcome observeNow(HoldActs.ActRequest request, Hold presented) {
-        var result = observation.observeNow(WaitObservation.Request.builder()
-                .scopeType(presented.scopeType().wireName())
-                .scopeId(presented.scopeId())
-                .holdId(presented.holdId())
-                .waitId(waitId(presented))
-                .reason(request.reason())
-                .channel(request.channel())
-                .deviceId(request.deviceId())
-                .build());
+        WaitObservation.Result result;
+        try {
+            result = observation.observeNow(WaitObservation.Request.builder()
+                    .scopeType(presented.scopeType().wireName())
+                    .scopeId(presented.scopeId())
+                    .holdId(presented.holdId())
+                    .waitId(waitId(presented))
+                    .reason(request.reason())
+                    .channel(request.channel())
+                    .deviceId(request.deviceId())
+                    .build());
+        } catch (java.io.UncheckedIOException failure) {
+            return new HoldActs.Outcome.Refused("observation_failed", failure.getMessage());
+        }
         return switch (result) {
             case WaitObservation.Observed _ -> new HoldActs.Outcome.Released();
             case WaitObservation.Refused(var cause) -> new HoldActs.Outcome.Refused("observation_refused",
@@ -110,15 +115,20 @@ public final class OverdueActs {
         if (!request.confirmed()) {
             return new HoldActs.Outcome.Refused("unconfirmed", "cancel_run is confirmed first");
         }
-        var result = cancel.cancelRuns(RunCancelPort.Request.builder()
-                .scopeType(presented.scopeType().wireName())
-                .scopeId(presented.scopeId())
-                .holdId(presented.holdId())
-                .waitId(waitId(presented))
-                .reason(request.reason())
-                .channel(request.channel())
-                .deviceId(request.deviceId())
-                .build());
+        RunCancelPort.Result result;
+        try {
+            result = cancel.cancelRuns(RunCancelPort.Request.builder()
+                    .scopeType(presented.scopeType().wireName())
+                    .scopeId(presented.scopeId())
+                    .holdId(presented.holdId())
+                    .waitId(waitId(presented))
+                    .reason(request.reason())
+                    .channel(request.channel())
+                    .deviceId(request.deviceId())
+                    .build());
+        } catch (java.io.UncheckedIOException failure) {
+            return new HoldActs.Outcome.Refused("cancel_failed", failure.getMessage());
+        }
         return switch (result) {
             case RunCancelPort.Cancelled _ -> new HoldActs.Outcome.Released();
             case RunCancelPort.Refused(var cause) -> new HoldActs.Outcome.Refused("cancel_refused",

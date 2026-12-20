@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,7 +33,8 @@ class ScopeEventStreamTest {
 
     private static final Instant AT = Instant.parse("2026-10-29T08:00:00Z");
     private static final String RUNTIME = "runtime-1";
-    private static final Set<String> CATALOGUE = Set.of("state.entered", "needs_operator.changed", "step.closed");
+    private static final Set<String> CATALOGUE = Set.of("state.entered", "needs_operator.changed", "step.closed",
+            "stream.closed", "device_revoked");
     private static final ScopeEvent.Scope SCOPE = new ScopeEvent.Scope("plan", "plan-fixture", "project-fixture");
 
     private static ScopeEventStream stream() {
@@ -123,14 +125,58 @@ class ScopeEventStreamTest {
     @DisplayName("a closed stream carries its reason and refuses a further publish")
     void closedStreamCarriesReason() {
         var stream = stream();
+        var first = publish(stream, "state.entered");
         stream.close("device_revoked");
+        var closedEvent = stream.resume(stream.idOf(first)).getLast();
 
         assertAll(
                 () -> assertTrue(stream.isClosed(), "the stream reports itself closed"),
                 () -> assertEquals("device_revoked", stream.closedReason().orElseThrow(),
                         "the closed stream carries its reason"),
-                () -> assertThrows(IllegalArgumentException.class, () -> publish(stream, "state.entered"),
-                        "a closed stream refuses a further publish"));
+                () -> assertEquals(ScopeEventStream.STREAM_CLOSED, closedEvent.name(),
+                        "the closed stream produces the stream.closed event"),
+                () -> assertEquals("device_revoked", closedEvent.data().get("reason"),
+                        "the stream.closed event carries the reason"),
+                () -> assertThrows(IllegalStateException.class, () -> publish(stream, "state.entered"),
+                        "a closed stream refuses a further publish"),
+                () -> assertThrows(IllegalArgumentException.class, () -> stream().close("not_a_catalogue_reason"),
+                        "a close reason outside the catalogue is refused"));
+    }
+
+    @Test
+    @DisplayName("the reset event carries a real instant, never the epoch")
+    void resetCarriesRealInstant() {
+        var stream = stream();
+
+        var reset = stream.resume(null).getFirst();
+
+        assertTrue(reset.at().isAfter(Instant.EPOCH), "the reset event carries a real instant");
+    }
+
+    @Test
+    @DisplayName("concurrent publishes and resumes are serialised without losing an event")
+    void concurrentPublishesAndResumes() throws Exception {
+        var stream = stream();
+        var first = publish(stream, "state.entered");
+        var threads = new ArrayList<Thread>();
+        for (var worker = 0; worker < 4; worker++) {
+            threads.add(Thread.startVirtualThread(() -> {
+                for (var index = 0; index < 50; index++) {
+                    publish(stream, "state.entered");
+                    stream.resume(RUNTIME + ":1");
+                }
+            }));
+        }
+        for (var thread : threads) {
+            thread.join();
+        }
+
+        var all = stream.resume(stream.idOf(first));
+
+        assertAll("concurrent publishes and resumes are serialised",
+                () -> assertEquals(200, all.size(), "every published event is delivered"),
+                () -> assertEquals(200, all.stream().map(ScopeEvent::seq).distinct().count(),
+                        "every event carries a distinct sequence"));
     }
 
     @Test

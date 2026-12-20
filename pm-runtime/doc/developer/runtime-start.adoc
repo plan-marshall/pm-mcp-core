@@ -347,7 +347,7 @@ The detection has two entry points. `detect(View, Wait, Instant)` derives the ho
 that already has the spans. `detect(View, Instant)` derives them from the real sources: the expected duration, the
 beginning, the last observed change and the deferral come from the scope's `CiWaitRecord` keyed by its current state
 in `status.ci_waits` (PLAN-CL-18; the writer that opens and observes the record is `PLAN-CL-55` deliverable 5); the
-spans run on awake time through the `SleepSpanObserver` and the `ProgressAwakeClock` (`ProgressAwakeStamps`), so no
+spans run on awake time through the `SleepSpanObserver` and the progress sleep-span stamps (`ProgressAwakeStamps`), so no
 sleep span makes a wait overdue and an open hold stays open over one; and the time a provider deferred (the interval
 from the last observation to the deferral instant) is subtracted from the awake spans and added back, so it counts
 toward both without double counting. An observation that saw no change does not restart the last observed change

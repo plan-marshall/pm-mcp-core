@@ -130,9 +130,9 @@ class NeedsOperatorTest {
     }
 
     @Test
-    @DisplayName("yields the same closed order at each of the four scopes")
+    @DisplayName("yields the closed order at each of the four scopes")
     void closedOrderAtEachScope() {
-        var kinds = closedOrder().subList(0, 4);
+        var kinds = List.of(Kind.OPERATOR_WAIT, Kind.INTEGRITY_HOLD, Kind.STALLED, Kind.SETUP);
         var source = repeatedSource(
                 kinds.reversed().stream().map(kind -> entry(kind, 1, null)).toArray(Entry[]::new));
 
@@ -141,6 +141,53 @@ class NeedsOperatorTest {
             assertEquals(kinds, summary.entries().stream().map(Entry::kind).toList(),
                     "each of the four scopes lists the kinds in closed order");
         }
+    }
+
+    @Test
+    @DisplayName("scope restricts the kinds: machine keeps machine kinds, project keeps project kinds")
+    void scopeRestrictsKinds() {
+        var source = repeatedSource(entry(Kind.DECISION, 1, null), entry(Kind.CREDENTIAL, 1, null),
+                entry(Kind.SETUP, 1, null));
+
+        var machine = NeedsOperator.summarize(ScopeType.MACHINE, List.of(source));
+        var project = NeedsOperator.summarize(ScopeType.PROJECT, List.of(source));
+
+        assertAll("each scope composes its own kinds",
+                () -> assertEquals(List.of(Kind.SETUP, Kind.CREDENTIAL),
+                        machine.entries().stream().map(Entry::kind).toList(),
+                        "the machine keeps machine kinds and setup"),
+                () -> assertEquals(List.of(Kind.DECISION, Kind.SETUP),
+                        project.entries().stream().map(Entry::kind).toList(),
+                        "the project keeps project kinds and setup"));
+    }
+
+    @Test
+    @DisplayName("a failed source names the kinds it makes unavailable")
+    void failedSourceNamesUnavailableKinds() {
+        NeedsOperatorSource failing = createMock(NeedsOperatorSource.class);
+        expect(failing.contributions()).andThrow(new IllegalStateException("store unavailable"));
+        replay(failing);
+
+        var summary = NeedsOperator.summarize(ScopeType.PLAN, List.of(failing));
+
+        assertAll("a failed source reports unavailable kinds, not one flag",
+                () -> assertFalse(summary.available(), "the summary is unavailable"),
+                () -> assertFalse(summary.unavailableKinds().isEmpty(), "the unavailable kinds are listed"),
+                () -> assertTrue(summary.unavailableKinds().contains(Kind.DECISION),
+                        "the plan kinds are named unavailable"));
+    }
+
+    @Test
+    @DisplayName("the workspace setup count is not multiplied by the number of plans")
+    void workspaceSetupNotMultiplied() {
+        var workspaceSetup = source(entry(Kind.SETUP, 1, "/api/v1/projects/project-1/workspace/setup/Q-001"));
+        var project = NeedsOperator.summarize(ScopeType.PROJECT, List.of(workspaceSetup));
+
+        assertAll("the workspace setup appears once",
+                () -> assertEquals(1L, project.entries().stream().filter(entry -> entry.kind() == Kind.SETUP)
+                        .findFirst().orElseThrow().count(), "the setup count is one, not one per plan"),
+                () -> assertEquals(List.of(Kind.SETUP), project.entries().stream().map(Entry::kind).toList(),
+                        "the project summary carries the workspace setup"));
     }
 
     @Test

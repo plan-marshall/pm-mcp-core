@@ -40,9 +40,9 @@ import de.planmarshall.core.store.WorkflowStatus;
 class RunningWorkTest {
 
     private static final Instant T0 = Instant.parse("2026-10-29T08:00:00Z");
-    private static final NeedsOperator.Summary EMPTY = new NeedsOperator.Summary(List.of(), true);
+    private static final NeedsOperator.Summary EMPTY = new NeedsOperator.Summary(List.of(), List.of());
     private static final NeedsOperator.Summary WAITING = new NeedsOperator.Summary(
-            List.of(new Entry(Kind.DECISION, 1, "/api/v1/plans/plan-1/decisions/Q-001")), true);
+            List.of(new Entry(Kind.DECISION, 1, "/api/v1/plans/plan-1/decisions/Q-001")), List.of());
 
     private static RunningWork.PlanFacts plan(String planId, String phase, Instant createdAt,
             NeedsOperator.Summary needsOperator) {
@@ -178,6 +178,19 @@ class RunningWorkTest {
         assertThrows(IllegalArgumentException.class, () -> InFlightLanding.builder().projectId("project-a")
                 .kind("git.land-unknown").state("git.land-unknown.state").startedAt(T0).build(),
                 "a landing kind outside KINDS is refused");
+    }
+
+    @Test
+    @DisplayName("a paused plan adds no needs-operator item")
+    void pausedPlanAddsNoItem() {
+        var paused = RunningWork.PlanFacts.builder().planId("plan-a").title("Plan a").phase("phase-5-execute")
+                .state("execute.task").activity(WorkflowStatus.Activity.PAUSED).needsOperator(EMPTY)
+                .tokens(PlanTokens.empty("plan-a")).createdAt(T0).phaseEnteredAt(T0).build();
+
+        assertAll("a paused plan adds no needs-operator item",
+                () -> assertEquals("plan-a", paused.planId(), "the fixture plan is named"),
+                () -> assertEquals(WorkflowStatus.Activity.PAUSED, paused.activity(), "the plan is paused"),
+                () -> assertTrue(paused.needsOperator().empty(), "a paused plan needs no operator item"));
     }
 
     @Test
