@@ -18,10 +18,10 @@ Watch items for the link:../specification/kits.adoc[Kits Specification]: the lab
 
 Anchor:: link:../specification/kits/01-items-and-registry.adoc#kit-shipped-labels[Kits § Labels of the Shipped Skills],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]
-Hazard:: An optional skill that carries no technology — neither the one the applicability rule that promotes it
-detects nor a narrower one declared beside it — has nothing that says where it applies: it is either delivered to
-every task of its ecosystem as if it were a default, or never delivered, and either goes unnoticed until a plan's kit
-is read.
+Hazard:: An optional skill that carries no technology — neither the descriptor's own when the descriptor is a
+technology (`kit.technology`) nor a narrower one its `kit.skills.<name>` record declares — has nothing that says where
+it applies: it is either delivered to every task of its ecosystem as if it were a default, or never delivered, and
+either goes unnoticed until a plan's kit is read.
 Guard:: The build check of the shipped labels fails on a fixture descriptor that lists an optional skill without a
 technology — neither the descriptor's `kit.technology` nor `kit.skills.<name>.technology` is declared — naming the
 descriptor and the skill; an applicability rule that promotes an optional skill does not itself declare a technology,

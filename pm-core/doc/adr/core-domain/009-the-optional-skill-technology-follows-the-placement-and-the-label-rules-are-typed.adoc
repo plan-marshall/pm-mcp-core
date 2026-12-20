@@ -1,0 +1,53 @@
+= 009: The optional-skill technology follows the placement and the label rules are typed
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+The Kits specification derives an optional skill's technology from the placement: the descriptor's own technology
+when the descriptor is a technology (`kit.technology`, whose applicability rules are that technology's detection
+rule), and otherwise a narrower technology its `kit.skills.<name>` record declares. The earlier wording, "the one
+the applicability rule that promotes it detects", contradicted the specification. The validator already refused an
+optional skill with neither technology; the other clauses of the same paragraph — every technology of a skill
+belongs to the skill's ecosystem, every technology has a detection rule, and a per-skill technology is narrower than
+the descriptor's — were not enforced, the `kit.skills` key grammar disagreed with the skill short-name grammar, and
+`ShippedLabelsCheck` classified a refusal by searching its detail text and took its registries from the descriptors
+under check.
+
+== Decision
+
+The placement wording is the rule in the specification, the package file and the guide. `DomainDescriptorValidator`
+refuses a technology descriptor without an applicability rule and a `kit.skills` entry no listed skill names, both
+with a typed `DomainDescriptorRefusal.Reason`, and the `kit.skills` key grammar equals the skill short-name grammar
+`[a-z0-9][a-z0-9-]{0,63}` (a short name may start with a digit; the schema changes in place under version 1 per R13).
+`ShippedLabelsCheck.check(Path, Set<String>, Set<String>)` takes the skill and language-server registries from its
+caller, reports `unknown_implementation` against them, classifies a violated rule by the refusal's typed reason, and
+reports a per-skill technology that is not narrower than its descriptor's technology.
+
+== Alternatives considered
+
+* Keeping the promoting-rule wording and changing the validator to consult the promoting rule: rejected, because it
+  contradicts Kits § Labels of the Shipped Skills and adopts a misreading the orchestrator retired.
+* Comparing the refusal detail text: rejected, because a message edit changes the reported rule silently.
+* Letting `ShippedLabelsCheck` derive its registries from the descriptors: rejected, because a descriptor then always
+  validates against its own skill references and `unknown_implementation` can never fire.
+
+== Consequences
+
+The schema changes in place under `format_version: 1`, pinned by `ConfigFileKindPinTest` with this ADR. Every caller
+of `ShippedLabelsCheck` supplies the skill and language-server ids; the assembly's build test supplies the shipped skill
+index and the language-server catalogue.
+
+== Source
+
+* Spec: `.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-22-catalogue-records-leftovers.md`, deliverable 2.
+* Specification: `doc/specification/kits/01-items-and-registry.adoc#kit-shipped-labels`,
+  `doc/specification/domain-extensions/01-four-axis-architecture.adoc#kit-labels-of-shipped-skills`.

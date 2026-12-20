@@ -28,7 +28,7 @@
     },
     "subject": { "$ref": "#/$defs/text", "description": "report only: one line." },
     "body": { "$ref": "#/$defs/text", "description": "report only." },
-    "created_at": { "type": "string", "format": "date-time", "description": "report only: when it happened." },
+    "created_at": { "type": "string", "format": "date-time", "description": "report only: the sink-call instant the journal stamped it." },
     "sent_at": { "type": "string", "format": "date-time", "description": "report only: when the clients could first read it." },
     "detail": { "type": ["string", "null"], "description": "report only: the local-API path of its detail, null where there is none." },
     "report_ids": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/report_id" }, "description": "read and deleted." },

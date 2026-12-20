@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
@@ -46,7 +47,7 @@ class AnswerRequestTest {
 
     private static AnswerRequest.AnswerRequestBuilder builder() {
         return AnswerRequest.builder().questionId("Q-001").revision(1).parts(Map.of("Q-001", chosen()))
-                .channel(QuestionChannel.CLI).decisionId("D-0001");
+                .channel(QuestionChannel.CLI);
     }
 
     @Test
@@ -92,11 +93,13 @@ class AnswerRequestTest {
     }
 
     @Test
-    @DisplayName("a decision id outside its form is refused")
-    void decisionIdOutsideItsForm() {
-        var request = builder().decisionId("D-1");
+    @DisplayName("the request carries no decision id, the log allocates it in the transaction")
+    void carriesNoDecisionId() {
+        var request = builder().build();
 
-        assertThrows(IllegalArgumentException.class, request::build, "a short decision id should be refused");
+        assertFalse(Arrays.stream(request.getClass().getRecordComponents())
+                        .anyMatch(component -> "decisionId".equals(component.getName())),
+                "the request carries no decision id component");
     }
 
     @Test

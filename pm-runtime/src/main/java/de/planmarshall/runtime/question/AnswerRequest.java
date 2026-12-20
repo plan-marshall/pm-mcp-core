@@ -27,29 +27,27 @@ import de.planmarshall.core.store.QuestionRecord.ChatReference;
  * The request names the decision by the {@code question_id} of its first question and the revision it answers, and gives
  * an answer per part it answers. The channel is no field a client sends: the runtime records it from the transport of
  * the request ({@code cli} on the runtime's socket, {@code web} on a paired device's listener with its
- * {@code deviceId}). The request names the decision-log record the answer names, which the caller appends in the same
- * transaction of the decision's scope.
+ * {@code deviceId}, or {@code quorum} for the answer a decided set takes). The request carries no decision id: the
+ * answer transaction allocates the decision-log record of an operator's answer from the scope's decision log.
  *
- * @param scopeId     the scope of the decision; {@code null} or empty for the workspace
- * @param questionId  the question id of the decision's first question
- * @param revision    the revision the answer answers
- * @param parts       the answer per question id of the decision's parts
- * @param channel     the channel the runtime recorded from the transport
- * @param deviceId    the paired device of a web answer, {@code dev-} and 12 hex digits; {@code null} otherwise
- * @param decisionId the decision-log record the answered line names, {@code D-} and 4 to 7 digits
- * @param afterChat   whether the answer followed a chat in the decision
- * @param chat        the chat and the turn the answer followed; {@code null} when it followed none
+ * @param scopeId         the scope of the decision; {@code null} or empty for the workspace
+ * @param questionId      the question id of the decision's first question
+ * @param revision        the revision the answer answers
+ * @param parts           the answer per question id of the decision's parts
+ * @param channel         the channel the runtime recorded from the transport
+ * @param deviceId        the paired device of a web answer, {@code dev-} and 12 hex digits; {@code null} otherwise
+ * @param afterChat       whether the answer followed a chat in the decision
+ * @param chat            the chat and the turn the answer followed; {@code null} when it followed none
  * @param noneFitsOffered whether _none fits_ is offered by the decision: a part may be answered _none fits_ where it
- *                    is, and the runtime raises it from the decision's declaration, never a client
+ *                        is, and the runtime raises it from the decision's declaration, never a client
  * @since 0.1
  */
 @Builder
 public record AnswerRequest(@Nullable String scopeId, String questionId, int revision,
-Map<String, PartAnswer> parts, QuestionChannel channel, @Nullable String deviceId, String decisionId,
+Map<String, PartAnswer> parts, QuestionChannel channel, @Nullable String deviceId,
 boolean afterChat, @Nullable ChatReference chat, boolean noneFitsOffered) {
 
     private static final Pattern QUESTION_ID = Pattern.compile("Q-\\d{3,6}");
-    private static final Pattern DECISION_ID = Pattern.compile("D-\\d{4,7}");
     private static final Pattern DEVICE_ID = Pattern.compile("dev-[0-9a-f]{12}");
 
     /**
@@ -61,16 +59,12 @@ boolean afterChat, @Nullable ChatReference chat, boolean noneFitsOffered) {
         Objects.requireNonNull(questionId, "questionId");
         Objects.requireNonNull(parts, "parts");
         Objects.requireNonNull(channel, "channel");
-        Objects.requireNonNull(decisionId, "decisionId");
         parts = Collections.unmodifiableMap(new LinkedHashMap<>(parts));
         if (!QUESTION_ID.matcher(questionId).matches()) {
             throw new IllegalArgumentException("Not a question id (Q- and 3 to 6 digits): " + questionId);
         }
         if (revision < 1) {
             throw new IllegalArgumentException("A revision counts from 1: " + revision);
-        }
-        if (!DECISION_ID.matcher(decisionId).matches()) {
-            throw new IllegalArgumentException("Not a decision id (D- and 4 to 7 digits): " + decisionId);
         }
         if ((channel == QuestionChannel.WEB) != (deviceId != null)) {
             throw new IllegalArgumentException("A web answer names its device, and no other channel does");

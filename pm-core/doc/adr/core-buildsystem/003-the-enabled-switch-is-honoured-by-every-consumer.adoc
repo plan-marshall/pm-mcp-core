@@ -1,0 +1,44 @@
+= ADR 003: The enabled switch is honoured by every consumer of a record
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+`BuildSystemRecord`, `LanguageServerRecord` and `DomainDescriptor` carry the reserved `enabled` switch, and the
+catalogue contract says a record switched off is absent from the effective catalogue. `BuildSystemRecords.find`,
+`ids` and `records` ignored it, `DomainCatalog` kept a disabled descriptor, and `DomainDescriptor.builder()` left the
+primitive `enabled` at `false` while the validator defaulted it to `true`.
+
+== Decision
+
+`BuildSystemRecords.find`, `require`, `records` and `ids` omit disabled records, so every consumer that reads them —
+`ModuleDiscovery`, `DiscoveryTemplates`, `RecordDefaultTemplates`, `BuildOutputParser` and the compiled registries —
+honours the switch. `ModuleDiscovery` also skips a disabled record when it builds its descriptor map.
+`DomainCatalog.of` omits a descriptor whose `active()` is false, so a disabled domain is offered and resolved nowhere.
+`DomainDescriptor`'s builder declares `enabled` as `true`, matching the validator default.
+
+== Alternatives considered
+
+* Dropping `enabled` from the records and their schemas: rejected, because the catalogue contract reserves the
+  switch for the level mechanism and the schemas already carry it at version 1.
+* Checking `enabled` at every consumer by hand: rejected, because hiding a switched-off record in the catalogue
+  reader keeps one enforcement point.
+
+== Consequences
+
+A record switched off supplies no parser, template or discovery descriptor and a disabled domain is absent from the
+catalogue; a builder user gets the validator's enabled default. The level mechanism (PLAN-CL-93) still composes the
+effective catalogue before these readers are called.
+
+== Source
+
+* Spec: `.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-22-catalogue-records-leftovers.md`, deliverable 4(c).
+* Specification: `doc/specification/domain-extensions/07-catalogues.adoc#catalogue-merge`.

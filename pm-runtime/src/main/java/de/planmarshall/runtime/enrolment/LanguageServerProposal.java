@@ -30,22 +30,28 @@ import de.planmarshall.runtime.lsp.LanguageServerRecords;
  * <p>
  * The function takes the records, the {@code language_id}s of the project's active domains and the entries of the
  * operator's login {@code PATH} as values: it reads no environment variable and starts no process. For each active
- * language id it answers the record's executable as found in the first {@code PATH} entry that holds an executable of
- * that name, or the record's {@code install_hint} when it is not found. The executable is a bare name resolved inside
- * its {@code PATH} entry; a path outside the entry is never returned. A found proposal becomes the enrolment's
- * existing binding {@link LanguageServer} with the confirmed digest and the record's arguments.
+ * language id it names an active language without a record as {@link MissingRecord}, answers a record switched off as
+ * {@link Disabled}, and otherwise answers the record's executable as found in the first absolute {@code PATH} entry
+ * that holds an executable of that name, or the record's {@code install_hint} when it is not found. A relative
+ * {@code PATH} entry is ignored rather than resolved against the daemon's working directory. The executable is a bare
+ * name resolved inside its {@code PATH} entry; a path outside the entry is never returned. Symbolic links are
+ * followed when the entry is checked ({@code Files.isRegularFile} follows links), and the returned path is the
+ * in-entry path under the entry, not the link target. A found proposal becomes the enrolment's existing binding
+ * {@link LanguageServer} with the confirmed digest and the record's arguments.
  *
  * @since 0.1
  */
 @UtilityClass
 public final class LanguageServerProposal {
 
+    private static final String LANGUAGE_ID = "languageId";
+
     /**
      * One proposal for one active language.
      *
      * @since 0.1
      */
-    public sealed interface Proposal permits Found, NotFound {
+    public sealed interface Proposal permits Found, NotFound, Disabled, MissingRecord {
 
         /** @return the language id the proposal is for */
         String languageId();
@@ -65,7 +71,7 @@ public final class LanguageServerProposal {
          * @throws NullPointerException if a component is {@code null}
          */
         public Found {
-            Objects.requireNonNull(languageId, "languageId");
+            Objects.requireNonNull(languageId, LANGUAGE_ID);
             Objects.requireNonNull(executablePath, "executablePath");
             args = List.copyOf(Objects.requireNonNull(args, "args"));
         }
@@ -92,8 +98,40 @@ public final class LanguageServerProposal {
          * @throws NullPointerException if a component is {@code null}
          */
         public NotFound {
-            Objects.requireNonNull(languageId, "languageId");
+            Objects.requireNonNull(languageId, LANGUAGE_ID);
             Objects.requireNonNull(installHint, "installHint");
+        }
+    }
+
+    /**
+     * The record of the language is switched off ({@code enabled: false}).
+     *
+     * @param languageId the language id
+     * @since 0.1
+     */
+    public record Disabled(String languageId) implements Proposal {
+
+        /**
+         * @throws NullPointerException if the language id is {@code null}
+         */
+        public Disabled {
+            Objects.requireNonNull(languageId, LANGUAGE_ID);
+        }
+    }
+
+    /**
+     * The active language id has no record in the language-server catalogue.
+     *
+     * @param languageId the active language id
+     * @since 0.1
+     */
+    public record MissingRecord(String languageId) implements Proposal {
+
+        /**
+         * @throws NullPointerException if the language id is {@code null}
+         */
+        public MissingRecord {
+            Objects.requireNonNull(languageId, LANGUAGE_ID);
         }
     }
 
@@ -113,6 +151,8 @@ public final class LanguageServerProposal {
             var languageServer = records.find(languageId);
             if (languageServer.isPresent()) {
                 proposals.add(propose(languageServer.get(), pathEntries));
+            } else {
+                proposals.add(new MissingRecord(languageId));
             }
         }
         return List.copyOf(proposals);
@@ -121,13 +161,13 @@ public final class LanguageServerProposal {
     /**
      * @param record     the language-server record
      * @param pathEntries the entries of the operator's login {@code PATH}
-     * @return the found executable or the record's install hint
+     * @return the found executable, the record's install hint or {@link Disabled} when the record is switched off
      */
     public static Proposal propose(LanguageServerRecord languageServer, List<String> pathEntries) {
         Objects.requireNonNull(languageServer, "languageServer");
         Objects.requireNonNull(pathEntries, "pathEntries");
         if (!languageServer.enabled()) {
-            return new NotFound(languageServer.languageId(), languageServer.installHint());
+            return new Disabled(languageServer.languageId());
         }
         return findExecutable(languageServer.executable(), pathEntries)
                 .<Proposal>map(path -> new Found(languageServer.languageId(), path, languageServer.args()))
@@ -153,7 +193,26 @@ public final class LanguageServerProposal {
             return Optional.empty();
         }
         try {
-            var directory = Path.of(entry).toAbsolutePath().normalize();
+            var directory = Path.of(entry);
+            if (!directory.isAbsolute()) {
+                return Optional.empty();
+            }
+            return resolveWithin(directory.normalize(), executable);
+        } catch (InvalidPathException _) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Resolves a bare executable name inside an absolute, normalized {@code PATH} entry, refusing a path that escapes
+     * the entry. A symbolic link is followed by {@link Files#isRegularFile}; the path returned is the in-entry path.
+     *
+     * @param directory  the absolute, normalized {@code PATH} entry
+     * @param executable the executable name
+     * @return the in-entry executable path, or empty when it would leave the entry or is not executable
+     */
+    static Optional<Path> resolveWithin(Path directory, String executable) {
+        try {
             var candidate = directory.resolve(executable).normalize();
             if (!candidate.startsWith(directory)) {
                 return Optional.empty();

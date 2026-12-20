@@ -38,9 +38,8 @@ import org.jspecify.annotations.Nullable;
  */
 public record BuildTimings(Map<String, KeyTimings> keys) {
 
-    /** The pattern of a budget key (Timeouts &amp; Budgets Specification, Job Budgets). */
-    public static final Pattern BUDGET_KEY =
-            Pattern.compile("[a-z][a-z0-9_]{0,31}:[a-z][a-z0-9.-]{0,63}(@[A-Za-z0-9][A-Za-z0-9_.-]{0,56})?");
+    /** The pattern of a budget key (Timeouts &amp; Budgets Specification, Job Budgets); the job record's grammar. */
+    public static final Pattern BUDGET_KEY = Pattern.compile(JobRecord.BUDGET_KEY_PATTERN);
 
     /** The format version of a build-timings store document that is read and written. */
     public static final int FORMAT_VERSION = 1;

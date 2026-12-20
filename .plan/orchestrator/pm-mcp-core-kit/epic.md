@@ -33,8 +33,9 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 
 ## Queue annotations
 
-- PLAN-KIT-01 (WS-01, 2 deliverables): admitted. The first to emit; PLAN-KIT-02 and PLAN-KIT-05 wait for it.
-- PLAN-KIT-02 (WS-01, 4): blocked on PLAN-KIT-01. Shares `RuntimeLogMessages.java` and the generated `doc/log-messages/pm-runtime.adoc` with
+- PLAN-KIT-01 (WS-01, 2 deliverables): SHIPPED 2026-12-19 as #1105 (`559669a8c`), landing `landings/PLAN-KIT-01.md`. The records live in `pm-core`
+  (ADR `core-catalogue/004`), the specification table moved `server-templates` there. PLAN-KIT-02 and PLAN-KIT-05 are unblocked by it.
+- PLAN-KIT-02 (WS-01, 4): was blocked on PLAN-KIT-01, now admitted on dependencies. Shares `RuntimeLogMessages.java` and the generated `doc/log-messages/pm-runtime.adoc` with
   closure plans that log in `pm-runtime` (PLAN-CL-72 and PLAN-CL-94 running); the cross-check weighs the shared documents up to 4.0, so the
   operator is asked at its emit.
 - PLAN-KIT-03 (WS-02, 5): admitted; at the cap of 5 deliverables. Appends to `OutboundCallsArchTest.java`, as PLAN-CL-74 (staged) does; the git half of the Guard of
@@ -76,10 +77,18 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 
 ## Open Defects
 
-_None._
+- 2026-12-19, PLAN-KIT-01 landing incomplete: inbox message `rb-kit-01-server-template-catalogue-001` carries `total_tokens=unknown` and
+  `plugin_version=unknown` (`inbox landing-check`: `complete: false`, `missing_keys` those two). The landing was reconciled as far as its facts go;
+  a manual paste from that run may still surface what the inbox did not. Not a defect of the code.
 
 ## Watches
 
+- PLAN-KIT-01 three-layer findings, kept in `landings/PLAN-KIT-01.md` (default profile: minors stay in the record). Read by PLAN-KIT-02 at its
+  verify-first and by the second `decompose`: L3-1 `TemplateVerdict` answers `catalogue_unreadable` for an absent template when ANY finding is
+  refused, a retired key or an unrelated key included (latent, shipped `retired` is empty); L1-2 / L3-3 the spec said "replaces as a whole" but
+  the catalogue merges `patch`, and the matched-control test cannot tell the two apart; L3-2 required members are `Set.of`, so which absent
+  member a finding names varies per run; L3-4 duplicate-key refusal is untested at release level and with the flag off. Open: whether the
+  registry's pin is the form `CatalogueLoader.digest` writes (lowercase hex, no algorithm prefix) — the intake that writes it does not exist yet.
 - GAP, decided 2026-12-16 (see `## Decisions`): no plan builds the machine's kit registry stores
   (`store-schemas/12-machine-stores.adoc#kit-registry`), the labels and the match rule (`kits/03-labels-and-match.adoc`), the intake driver
   (`kits/02-intake.adoc`), the levels engine or the per-task selection (`PM-WATCH-TOOL-26`): the open Milestone 13 lines `roadmap.adoc:902`,

@@ -31,9 +31,10 @@ import de.planmarshall.core.store.JsonlStoreFile.Refused;
  * <p>
  * The file exists only while a report is owed. The writer writes it durably, by one atomic rename under the leaf lock
  * of the journal, before it appends the journal, and removes it only after the journal holds every line it owes. A stop
- * between the two leaves the intent, and the next append of the journal — or the recovery of the runtime's start —
- * writes the owed reports once and removes the intent. A report the journal already holds is not written again, so a
- * removal that failed rewrites nothing: delivery is at least once and the report id is its deduplication key.
+ * between the two leaves the intent, and the next append or read act of the journal writes the owed reports once and
+ * removes the intent; the start hook that also calls {@code ReportJournal.recoverOwed} is owed outside to
+ * {@code plan-marshall-mcp}. A report the journal already holds is not written again, so a removal that failed rewrites
+ * nothing: delivery is at least once and the report id is its deduplication key.
  *
  * @param file    the intent file; kept absolute and normalized
  * @param lockKey the key of the lock that guards the journal and its intent

@@ -1,7 +1,9 @@
 {
   "resources": {
     "includes": [
-      { "pattern": "\\Qcatalogues/providers.json\\E" }
+      { "pattern": "\\Qcatalogues/providers.json\\E" },
+      { "pattern": "\\Qcatalogues/language-servers.json\\E" },
+      { "pattern": "\\Qde/planmarshall/runtime/lsp/language-server-v1.schema.json\\E" }
     ]
   }
 }

@@ -21,6 +21,7 @@ import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.DecisionPart;
 import de.planmarshall.core.store.DecisionPart.AnswerType;
 import de.planmarshall.core.store.DecisionPart.PartOption;
+import de.planmarshall.core.store.DecisionPart.Recommendation;
 import de.planmarshall.core.store.DecisionRecord;
 import de.planmarshall.core.store.DecisionRecord.Decider;
 import de.planmarshall.core.store.DecisionRecord.Evidence;
@@ -137,6 +138,25 @@ public class OwnWordsInterpretation {
                 throw new IllegalArgumentException("The operator's words are not blank");
             }
         }
+
+        /**
+         * Refuses a recommendation that leaked into the facts: its rationale is no part of the question or of the
+         * options the interpreting task receives.
+         *
+         * @param recommendation the recommendation of the part
+         * @throws IllegalArgumentException if the recommendation's rationale occurs in the facts
+         */
+        public void refuseRecommendation(Recommendation recommendation) {
+            Objects.requireNonNull(recommendation, "recommendation");
+            var rationale = recommendation.rationale();
+            var leaks = question.contains(rationale)
+                    || options.stream().anyMatch(option -> option.label().contains(rationale)
+                    || option.description().contains(rationale)
+                    || option.consequences().contains(rationale));
+            if (leaks) {
+                throw new IllegalArgumentException("a recommendation leaks into the task facts");
+            }
+        }
     }
 
     /**
@@ -208,21 +228,36 @@ public class OwnWordsInterpretation {
     }
 
     /**
-     * The server's check of one result against the part and the operator's words.
+     * The server's check of one result against the part and the operator's words. A value is produced by
+     * {@link OwnWordsInterpretation#check(DecisionPart, String, Result)} alone.
      *
-     * @param result       the result as submitted; an effective unclear result when the check failed
-     * @param refusal      the reason the result counts as unclear; {@code null} when the check passed
-     * @param measurements the server's checks as decision-log measurements
      * @since 0.1
      */
-    public record Checked(Result result, @Nullable String refusal, List<Measurement> measurements) {
+    public static final class Checked {
 
-        /**
-         * @throws NullPointerException if the result or measurements are {@code null}
-         */
-        public Checked {
-            Objects.requireNonNull(result, RESULT);
-            measurements = List.copyOf(measurements);
+        private final Result result;
+        private final @Nullable String refusal;
+        private final List<Measurement> measurements;
+
+        private Checked(Result result, @Nullable String refusal, List<Measurement> measurements) {
+            this.result = Objects.requireNonNull(result, RESULT);
+            this.refusal = refusal;
+            this.measurements = List.copyOf(measurements);
+        }
+
+        /** @return the result as submitted; an effective unclear result when the check failed */
+        public Result result() {
+            return result;
+        }
+
+        /** @return the reason the result counts as unclear; {@code null} when the check passed */
+        public @Nullable String refusal() {
+            return refusal;
+        }
+
+        /** @return the server's checks as decision-log measurements */
+        public List<Measurement> measurements() {
+            return measurements;
         }
 
         /** @return whether the check passed */
@@ -339,7 +374,11 @@ public class OwnWordsInterpretation {
      */
     public static TaskFacts taskFacts(DecisionPart part, String words) {
         Objects.requireNonNull(part, "part");
-        return new TaskFacts(part.questionText(), part.options(), words);
+        var facts = new TaskFacts(part.questionText(), part.options(), words);
+        if (part.recommendation() != null) {
+            facts.refuseRecommendation(part.recommendation());
+        }
+        return facts;
     }
 
     /**
@@ -356,7 +395,9 @@ public class OwnWordsInterpretation {
         Objects.requireNonNull(part, "part");
         Objects.requireNonNull(words, WORDS);
         Objects.requireNonNull(result, RESULT);
-        var passagesOccur = !result.passages().isEmpty() && result.passages().stream().allMatch(words::contains);
+        var passagesChecked = result.kind() != ResultKind.UNCLEAR || !result.passages().isEmpty();
+        var passagesOccur = passagesChecked && !result.passages().isEmpty()
+                && result.passages().stream().allMatch(words::contains);
         var measurements = new ArrayList<Measurement>();
         String refusal = null;
         switch (result.kind()) {
@@ -387,9 +428,11 @@ public class OwnWordsInterpretation {
             }
             case UNCLEAR -> measurements.add(measurement("result_unclear", true));
         }
-        measurements.add(measurement("passages_occur", passagesOccur));
-        if (refusal == null && !passagesOccur) {
-            refusal = "passage_not_in_words";
+        if (passagesChecked) {
+            measurements.add(measurement("passages_occur", passagesOccur));
+            if (refusal == null && !passagesOccur) {
+                refusal = "passage_not_in_words";
+            }
         }
         return new Checked(result, refusal, measurements);
     }

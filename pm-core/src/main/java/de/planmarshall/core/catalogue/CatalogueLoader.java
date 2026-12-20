@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -82,6 +83,9 @@ public final class CatalogueLoader {
     Set<CatalogueLevel> changedLevels, boolean enabled) {
     }
 
+    private record Site(CatalogueLevel level, String fileName, String pointer) {
+    }
+
     /**
      * Loads one effective catalogue.
      *
@@ -139,9 +143,11 @@ public final class CatalogueLoader {
             return;
         }
         var index = 0;
+        var seenKeys = new HashSet<String>();
         for (var record : request.releaseRecords()) {
             var pointer = "/" + RECORDS_FIELD + "/" + index++;
-            applyRecord(request, CatalogueLevel.RELEASE, file, pointer, record, effective, refused);
+            applyRecord(request, new Site(CatalogueLevel.RELEASE, file, pointer), record, seenKeys, effective,
+                    refused);
         }
     }
 
@@ -197,9 +203,10 @@ public final class CatalogueLoader {
             return;
         }
         var records = root.member(RECORDS_FIELD).orElseThrow().elements();
+        var seenKeys = new HashSet<String>();
         for (var index = 0; index < records.size(); index++) {
-            applyRecord(request, level, fileName, "/" + RECORDS_FIELD + "/" + index, records.get(index), effective,
-                    refused);
+            applyRecord(request, new Site(level, fileName, "/" + RECORDS_FIELD + "/" + index), records.get(index),
+                    seenKeys, effective, refused);
         }
     }
 
@@ -233,8 +240,11 @@ public final class CatalogueLoader {
         return true;
     }
 
-    private static void applyRecord(CatalogueRequest request, CatalogueLevel level, String fileName, String pointer,
-            JsonNode record, Map<String, Working> effective, List<CatalogueFinding> refused) {
+    private static void applyRecord(CatalogueRequest request, Site site, JsonNode record, Set<String> seenKeys,
+            Map<String, Working> effective, List<CatalogueFinding> refused) {
+        var level = site.level();
+        var fileName = site.fileName();
+        var pointer = site.pointer();
         var descriptor = request.descriptor();
         if (!record.isObject()) {
             refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, pointer,
@@ -250,6 +260,12 @@ public final class CatalogueLoader {
         if (request.retired().contains(key.get())) {
             refused.add(finding(Code.RETIRED_CATALOGUE_RECORD, descriptor, level, fileName, pointer,
                     "the key " + key.get() + " is retired"));
+            return;
+        }
+        if (descriptor.refuseDuplicateKeys() && !seenKeys.add(key.get())) {
+            refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName,
+                    pointer + "/" + descriptor.keyMember(), "the member " + descriptor.keyMember()
+                    + " repeats the key " + key.get() + " at level " + level.wireName()));
             return;
         }
         var lower = effective.get(key.get());

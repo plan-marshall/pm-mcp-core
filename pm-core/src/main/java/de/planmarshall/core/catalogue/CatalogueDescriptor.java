@@ -30,6 +30,7 @@ import org.jspecify.annotations.Nullable;
  *                             file that holds one of them carries an HMAC sidecar
  * @param mergeMode            the merge mode of the catalogue
  * @param levels               the levels the catalogue has
+ * @param refuseDuplicateKeys  whether a key repeated inside one level's records is refused at its first repetition
  * @param implementationMember the member naming a compiled implementation, or {@code null} when the catalogue has none
  * @param implementations      the closed compiled set of implementation ids
  * @param validator            the validator of the effective record
@@ -37,7 +38,7 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record CatalogueDescriptor(String catalogue, String keyMember, Set<String> teamSettableMembers,
-Set<String> sealedMembers, MergeMode mergeMode, Set<CatalogueLevel> levels,
+Set<String> sealedMembers, MergeMode mergeMode, Set<CatalogueLevel> levels, boolean refuseDuplicateKeys,
 @Nullable String implementationMember, Set<String> implementations, CatalogueValidator validator) {
 
     /**

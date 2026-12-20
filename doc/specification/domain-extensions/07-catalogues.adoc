@@ -272,13 +272,13 @@ member and its value. Team-settable members stay in their team files and are not
 
 |Local MCP server templates (<<catalogue-server-templates>>)
 |`template_id`
-|`classpath:/catalogues/server-templates.json` of `pm-runtime`
+|`classpath:/catalogues/server-templates.json` of `pm-core`
 |release, machine
 |none
 |every member
 |patch
 |none: the pool-process launcher
-|`server-template-v1.schema.json` of `pm-runtime`, to be created
+|`server-template-v1.schema.json` of `pm-core`
 
 |Providers (<<catalogue-providers>>)
 |`provider_id`
@@ -397,14 +397,16 @@ after its idle timeout (link:../timeouts/02-runtime-leases-operator-web.adoc#run
 |`package` |The pin of what is started: a package with its version and SHA-256 digest, or an executable with its SHA-256 digest.
 |`argv` |The launch arguments, telemetry switched off.
 |`env` |The allowlist of environment variable names passed to the server.
-|`egress_hosts` |The hosts the server may reach.
+|`egress_hosts` |The `host:port` destinations the server is intended to reach.
 |`state` |`per_worker` or `shared`.
 |`tools_by_role_class` |The tools allowed per role class.
 |`enabled` |The reserved switch.
 |===
 
 The levels are the release and the machine; every member is operator-only and the machine file carries the HMAC
-sidecar. A kit item names `template_id@version` (link:../kits/01-items-and-registry.adoc#kit-registry[Kits Specification, The Machine Registry]).
+sidecar. A duplicate `template_id` inside one level's `records[]` is refused with `catalogue_record_invalid` at the
+pointer of the key member, and only the first entry of that key is considered; the record of the level below stays in
+force when that entry fails validation. A kit item names `template_id@version` (link:../kits/01-items-and-registry.adoc#kit-registry[Kits Specification, The Machine Registry]).
 When the effective record of that `template_id` carries another `version` or another pin, the item is
 `update_available` and is not started until `kit update` has run the intake on the effective record, whose screening of
 the server's tool descriptions applies to a shipped and to a machine record alike

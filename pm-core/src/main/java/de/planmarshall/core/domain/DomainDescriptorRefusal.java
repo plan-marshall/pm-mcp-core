@@ -54,14 +54,28 @@ public final class DomainDescriptorRefusal extends RuntimeException {
         }
     }
 
+    /** The typed rule a refusal of {@link Outcome#DESCRIPTOR_INVALID} names, for callers that classify it. */
+    public enum Reason {
+        /** A refusal outside the named label rules. */
+        NONE,
+        /** An optional skill carries no technology. */
+        OPTIONAL_SKILL_WITHOUT_TECHNOLOGY,
+        /** A descriptor that is a technology carries no applicability rule. */
+        TECHNOLOGY_DETECTION_RULE,
+        /** A {@code kit.skills} record names no listed skill of its descriptor. */
+        ORPHAN_KIT_SKILL
+    }
+
     private final Outcome outcome;
+    private final Reason reason;
     private final String document;
     private final String pointer;
     private final String detail;
 
-    private DomainDescriptorRefusal(Outcome outcome, String document, String pointer, String detail) {
+    private DomainDescriptorRefusal(Outcome outcome, Reason reason, String document, String pointer, String detail) {
         super("%s: %s at '%s': %s".formatted(document, outcome.code(), pointer, detail));
         this.outcome = outcome;
+        this.reason = Objects.requireNonNull(reason, "reason");
         this.document = Objects.requireNonNull(document, "document");
         this.pointer = pointer;
         this.detail = detail;
@@ -73,7 +87,7 @@ public final class DomainDescriptorRefusal extends RuntimeException {
      * @return the refusal
      */
     public static DomainDescriptorRefusal unreadable(String document, String detail) {
-        return new DomainDescriptorRefusal(Outcome.DESCRIPTOR_UNREADABLE, document, "", detail);
+        return new DomainDescriptorRefusal(Outcome.DESCRIPTOR_UNREADABLE, Reason.NONE, document, "", detail);
     }
 
     /**
@@ -83,7 +97,7 @@ public final class DomainDescriptorRefusal extends RuntimeException {
      * @return the refusal
      */
     public static DomainDescriptorRefusal unreadable(String document, String pointer, String detail) {
-        return new DomainDescriptorRefusal(Outcome.DESCRIPTOR_UNREADABLE, document, pointer, detail);
+        return new DomainDescriptorRefusal(Outcome.DESCRIPTOR_UNREADABLE, Reason.NONE, document, pointer, detail);
     }
 
     /**
@@ -93,7 +107,18 @@ public final class DomainDescriptorRefusal extends RuntimeException {
      * @return the refusal
      */
     public static DomainDescriptorRefusal invalid(String document, String pointer, String detail) {
-        return new DomainDescriptorRefusal(Outcome.DESCRIPTOR_INVALID, document, pointer, detail);
+        return invalid(document, pointer, Reason.NONE, detail);
+    }
+
+    /**
+     * @param document the descriptor file, as a representation names it
+     * @param pointer  the JSON Pointer of the member that broke a rule
+     * @param reason   the typed label rule the refusal names
+     * @param detail   what is wrong with it
+     * @return the refusal
+     */
+    public static DomainDescriptorRefusal invalid(String document, String pointer, Reason reason, String detail) {
+        return new DomainDescriptorRefusal(Outcome.DESCRIPTOR_INVALID, reason, document, pointer, detail);
     }
 
     /**
@@ -103,7 +128,7 @@ public final class DomainDescriptorRefusal extends RuntimeException {
      * @return the refusal
      */
     public static DomainDescriptorRefusal unresolved(String document, String pointer, String detail) {
-        return new DomainDescriptorRefusal(Outcome.DESCRIPTOR_UNRESOLVED, document, pointer, detail);
+        return new DomainDescriptorRefusal(Outcome.DESCRIPTOR_UNRESOLVED, Reason.NONE, document, pointer, detail);
     }
 
     /**
@@ -113,12 +138,17 @@ public final class DomainDescriptorRefusal extends RuntimeException {
      * @return the refusal
      */
     public static DomainDescriptorRefusal unknownImplementation(String document, String pointer, String detail) {
-        return new DomainDescriptorRefusal(Outcome.UNKNOWN_IMPLEMENTATION, document, pointer, detail);
+        return new DomainDescriptorRefusal(Outcome.UNKNOWN_IMPLEMENTATION, Reason.NONE, document, pointer, detail);
     }
 
     /** @return why the descriptor was refused */
     public Outcome outcome() {
         return outcome;
+    }
+
+    /** @return the typed rule a {@link Outcome#DESCRIPTOR_INVALID} refusal names; {@link Reason#NONE} otherwise */
+    public Reason reason() {
+        return reason;
     }
 
     /** @return the code of {@link #outcome()} in a representation */

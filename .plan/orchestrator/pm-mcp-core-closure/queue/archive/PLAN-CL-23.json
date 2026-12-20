@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-23",
+  "slug": "plan-process-tree-and-events",
+  "workstream": "WS-05",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-23-plan-process-tree-and-events",
+  "pr": "1101",
+  "landing": "landings/PLAN-CL-23.md",
+  "seq": 23
+}
