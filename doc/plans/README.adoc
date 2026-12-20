@@ -249,7 +249,7 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |Milestone 2; Milestone 6 (the CI wait the hold watches)
 
 |link:process-designer.adoc[`process-designer`]
-|Designing a plan's process: the validation with its composition dry-run, placing and removing at machine and project level (the project's as a short landing) without an audit record over the designable set, installed-units read model and `UnitNames` confinement built by PLAN-CL-63, the catalogue of building blocks
+|Designing a plan's process: the catalogue of building blocks, validation with its composition dry-run and placing/removing decisions built by PLAN-CL-64 over the designable set, installed-units read model and `UnitNames` confinement of PLAN-CL-63; the project-level write and short landing `git.land-unit` (PLAN-CL-66), the designer endpoints and the web app remain
 |`open`
 |`phase-sub-workflows` (the default units as phase sub-workflows); `start-source-intake` (the short landings)
 |Milestone 11; the client work of `pm-mcp-clients`

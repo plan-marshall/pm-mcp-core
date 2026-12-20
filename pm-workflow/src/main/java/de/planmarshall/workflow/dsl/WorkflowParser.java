@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -107,23 +108,38 @@ public final class WorkflowParser {
     private static final String CLOSE_BRACKET = "]";
     private static final String OPEN_PAREN = "(";
     private static final String CLOSE_PAREN = ")";
-    private static final String KEYWORD_SCOPE = "scope";
-    private static final String KEYWORD_START = "start";
-    private static final String KEYWORD_ENTRY = "entry";
-    private static final String KEYWORD_RESULT = "result";
-    private static final String KEYWORD_DECLARE = "declare";
-    private static final String KEYWORD_COMPOSITE_JOB = "composite_job";
-    private static final String KEYWORD_QUESTION = "question";
-    private static final String KEYWORD_CONSULT = "consult";
+    private static final String KEYWORD_SCOPE = GrammarClause.SCOPE.keyword();
+    private static final String KEYWORD_START = GrammarClause.START.keyword();
+    private static final String KEYWORD_ENTRY = GrammarClause.ENTRY.keyword();
+    private static final String KEYWORD_RESULT = GrammarClause.RESULT.keyword();
+    private static final String KEYWORD_DECLARE = GrammarClause.DECLARE.keyword();
+    private static final String KEYWORD_COMPOSITE_JOB = GrammarClause.COMPOSITE_JOB.keyword();
+    private static final String KEYWORD_QUESTION = GrammarClause.QUESTION.keyword();
+    private static final String KEYWORD_CONSULT = GrammarClause.CONSULT.keyword();
     private static final String KEYWORD_SCHEMA = "schema";
-    private static final String KEYWORD_GUARD = "guard";
-    private static final String KEYWORD_LINK = "link";
-    private static final String KEYWORD_STATE = "state";
+    private static final String KEYWORD_GUARD = GrammarClause.GUARD.keyword();
+    private static final String KEYWORD_LINK = GrammarClause.LINK.keyword();
+    private static final String KEYWORD_STATE = GrammarClause.STATE.keyword();
     private static final String KEYWORD_LIST = "list";
-    private static final String KEYWORD_INT = "int";
-    private static final String KEYWORD_ENUM = "enum";
-    private static final String KEYWORD_EACH = "each";
-    private static final String KEYWORD_NOT = "not";
+    private static final String KEYWORD_EACH = GrammarClause.EACH.keyword();
+    private static final String KEYWORD_NOT = GrammarClause.NOT.keyword();
+    private static final String KEYWORD_MIGRATE = GrammarClause.MIGRATE.keyword();
+    private static final String KEYWORD_DECIDE = GrammarClause.DECIDE.keyword();
+    private static final String KEYWORD_TERMINAL = GrammarClause.TERMINAL.keyword();
+    private static final String KEYWORD_SKILL = GrammarClause.SKILL.keyword();
+    private static final String KEYWORD_FACTS = GrammarClause.FACTS.keyword();
+    private static final String KEYWORD_FILLS = GrammarClause.FILLS.keyword();
+    private static final String KEYWORD_ASK = GrammarClause.ASK.keyword();
+    private static final String KEYWORD_FRESH = GrammarClause.FRESH.keyword();
+    private static final String KEYWORD_AUTO = GrammarClause.AUTO.keyword();
+    private static final String KEYWORD_JOB = GrammarClause.JOB.keyword();
+    private static final String KEYWORD_CALL = GrammarClause.CALL.keyword();
+    private static final String KEYWORD_DO = GrammarClause.DO.keyword();
+    private static final String KEYWORD_DEPENDS_ON_CONFIG = GrammarClause.DEPENDS_ON_CONFIG.keyword();
+    private static final String KEYWORD_AND = GrammarClause.AND.keyword();
+    private static final String KEYWORD_OR = GrammarClause.OR.keyword();
+    private static final String KEYWORD_DERIVED_FROM = GrammarClause.DERIVED_FROM.keyword();
+    private static final String KEYWORD_LLM = GrammarClause.LLM.keyword();
 
     private static final String EXPECTED_BUT_FOUND = "expected %s but found '%s'";
     private static final String EXPECTED_BUT_UNIT_ENDS = "expected %s but the unit ends";
@@ -153,8 +169,8 @@ public final class WorkflowParser {
             .map(QuestionRecord.QuestionClass::wireName)
             .collect(Collectors.toUnmodifiableSet());
 
-    private static final Set<String> BODY_KEYWORDS = Set.of("auto", "job", KEYWORD_COMPOSITE_JOB, "call",
-            KEYWORD_QUESTION, KEYWORD_LINK);
+    private static final Set<String> BODY_KEYWORDS = Set.of(KEYWORD_AUTO, KEYWORD_JOB, KEYWORD_COMPOSITE_JOB,
+            KEYWORD_CALL, KEYWORD_QUESTION, KEYWORD_LINK);
 
     private static final Pattern PARAM_NAME = Pattern.compile("[a-z][a-z0-9_]*");
     private static final Pattern SEGMENT = Pattern.compile("[a-z][a-z0-9-]*");
@@ -250,7 +266,7 @@ public final class WorkflowParser {
             throw refuseExpected("the 'start <state>' line or an 'entry <name> -> <state>' line");
         }
         var migrations = new ArrayList<StateMigration>();
-        while (nextStatementIs("migrate")) {
+        while (nextStatementIs(KEYWORD_MIGRATE)) {
             migrations.add(parseMigration());
         }
         var states = new LinkedHashMap<String, StateNode>();
@@ -282,7 +298,7 @@ public final class WorkflowParser {
      * derives from nothing.
      */
     private Map<String, Integer> parseDerivedFrom(LineCursor header, String id, UnitOrigin origin) {
-        if (!header.hasNext() || !header.peek().is("derived_from")) {
+        if (!header.hasNext() || !header.peek().is(KEYWORD_DERIVED_FROM)) {
             return Map.of();
         }
         var keyword = header.next("the keyword 'derived_from'");
@@ -337,7 +353,7 @@ public final class WorkflowParser {
 
     private void parseDeclarations(Map<String, ValueDeclaration> declarations,
             Map<String, DecisionDeclaration> decisions) {
-        while (nextStatementIs(KEYWORD_DECLARE) || nextStatementIs("decide")) {
+        while (nextStatementIs(KEYWORD_DECLARE) || nextStatementIs(KEYWORD_DECIDE)) {
             var line = nextLine();
             var keyword = line.next("'declare' or 'decide'");
             if (keyword.is(KEYWORD_DECLARE)) {
@@ -365,10 +381,10 @@ public final class WorkflowParser {
 
     private DecisionDeclaration decision(LineCursor line, SourceLocation location) {
         var mode = line.next("'ask' or 'quorum'");
-        if (mode.is("ask")) {
+        if (mode.is(KEYWORD_ASK)) {
             return new DecisionDeclaration.Ask(location);
         }
-        if (!mode.is("quorum")) {
+        if (!mode.is(GrammarClause.QUORUM.keyword())) {
             throw refuse(RefusalRule.STRUCTURE, mode, EXPECTED_BUT_FOUND, "'ask' or 'quorum'", mode.text());
         }
         line.expect(OPEN_PAREN);
@@ -403,15 +419,15 @@ public final class WorkflowParser {
             throw refuse(RefusalRule.DUPLICATE_ID, idToken, "the state '%s' is declared twice", id);
         }
         @Nullable TerminalOutcome terminal = null;
-        if (line.consumeIf("terminal")) {
+        if (line.consumeIf(KEYWORD_TERMINAL)) {
             var outcome = outcomeName(line);
             var outcomeClass = keyword(line, OutcomeClass.class, "an outcome class");
             terminal = new TerminalOutcome(outcome, outcomeClass);
         }
         line.expectEnd();
-        @Nullable String skillPath = nextStatementIs("skill") ? parseSkill() : null;
-        @Nullable String factsPrimitiveId = nextStatementIs("facts") ? parseFacts() : null;
-        StateNode.Fills fills = nextStatementIs("fills") ? parseFills() : null;
+        @Nullable String skillPath = nextStatementIs(KEYWORD_SKILL) ? parseSkill() : null;
+        @Nullable String factsPrimitiveId = nextStatementIs(KEYWORD_FACTS) ? parseFacts() : null;
+        StateNode.Fills fills = nextStatementIs(KEYWORD_FILLS) ? parseFills() : null;
         StateBehavior behavior = terminal != null ? new StateBehavior.TerminalState() : parseBody();
         states.put(id, new StateNode(id, terminal, skillPath, factsPrimitiveId, fills, behavior, location(keyword)));
     }
@@ -459,9 +475,9 @@ public final class WorkflowParser {
         }
         return switch (firstOfNextLine().text()) {
             case "auto" -> parseAuto();
-            case "job", KEYWORD_COMPOSITE_JOB -> parseJob();
+            case "job", "composite_job" -> parseJob();
             case "call" -> parseCall();
-            case KEYWORD_QUESTION -> parseQuestion();
+            case "question" -> parseQuestion();
             default -> new StateBehavior.InteractiveLinks(parseLinks(true));
         };
     }
@@ -477,7 +493,7 @@ public final class WorkflowParser {
     private StateBehavior parseJob() {
         var line = nextLine();
         var keyword = line.next("'job' or 'composite_job'");
-        if (keyword.is("job") && line.hasNext() && line.peek().is("llm") && !line.peekIs(1, DOT)) {
+        if (keyword.is(KEYWORD_JOB) && line.hasNext() && line.peek().is(KEYWORD_LLM) && !line.peekIs(1, DOT)) {
             return parseModelJob(line);
         }
         var primitive = primitiveId(line);
@@ -486,7 +502,7 @@ public final class WorkflowParser {
     }
 
     private StateBehavior parseModelJob(LineCursor line) {
-        line.expect("llm");
+        line.expect(KEYWORD_LLM);
         var entityKind = checkedIdentifier(line, "an entity kind");
         line.expect("role");
         @Nullable String roleName = null;
@@ -523,10 +539,10 @@ public final class WorkflowParser {
      * @return the form the state declares
      */
     private static StateBehavior.AskForm parseAskForm(LineCursor line) {
-        if (!line.consumeIf("ask")) {
+        if (!line.consumeIf(KEYWORD_ASK)) {
             return StateBehavior.AskForm.NONE;
         }
-        return line.consumeIf("fresh") ? StateBehavior.AskForm.ASK_FRESH : StateBehavior.AskForm.ASK;
+        return line.consumeIf(KEYWORD_FRESH) ? StateBehavior.AskForm.ASK_FRESH : StateBehavior.AskForm.ASK;
     }
 
     private StateBehavior parseCall() {
@@ -611,7 +627,7 @@ public final class WorkflowParser {
         }
         line.expectEnd();
         @Nullable GuardSpec guard = nextStatementIs(KEYWORD_GUARD) ? parseGuard() : null;
-        var action = statement("do", "the 'do <primitive>' action of the link");
+        var action = statement(KEYWORD_DO, "the 'do <primitive>' action of the link");
         var primitive = primitiveId(action);
         action.expectEnd();
         return new LinkSpec(relation, idPattern.toString(), form, params, guard,
@@ -633,7 +649,7 @@ public final class WorkflowParser {
         var expr = guardExpr(line, 0);
         line.expectEnd();
         var keys = new ArrayList<String>();
-        if (nextStatementIs("depends_on_config")) {
+        if (nextStatementIs(KEYWORD_DEPENDS_ON_CONFIG)) {
             var config = nextLine();
             config.next("the keyword 'depends_on_config'");
             config.expect(OPEN_BRACKET);
@@ -648,7 +664,7 @@ public final class WorkflowParser {
 
     private GuardExpr guardExpr(LineCursor line, int depth) {
         var left = guardTerm(line, depth);
-        while (line.consumeIf("or")) {
+        while (line.consumeIf(KEYWORD_OR)) {
             left = new GuardExpr.Or(left, guardTerm(line, depth));
         }
         return left;
@@ -656,7 +672,7 @@ public final class WorkflowParser {
 
     private GuardExpr guardTerm(LineCursor line, int depth) {
         var left = guardFactor(line, depth);
-        while (line.consumeIf("and")) {
+        while (line.consumeIf(KEYWORD_AND)) {
             left = new GuardExpr.And(left, guardFactor(line, depth));
         }
         return left;
@@ -682,16 +698,26 @@ public final class WorkflowParser {
     private GuardExpr guardAtom(LineCursor line) {
         var what = "a guard (in_worktree, has_open_findings, all_tasks_completed or predicate:<primitive>)";
         var atom = line.next(what);
-        return switch (atom.kind() == Token.Kind.IDENT ? atom.text() : "") {
-            case "in_worktree" -> new GuardExpr.InWorktree();
-            case "has_open_findings" -> new GuardExpr.HasOpenFindings();
-            case "all_tasks_completed" -> new GuardExpr.AllTasksCompleted();
-            case "predicate" -> {
+        var kind = atom.kind() == Token.Kind.IDENT ? GuardKind.fromKeyword(atom.text()) : Optional.<GuardKind>empty();
+        if (kind.isEmpty()) {
+            throw refuse(RefusalRule.STRUCTURE, atom, EXPECTED_BUT_FOUND, what, atom.text());
+        }
+        return switch (kind.get()) {
+            case IN_WORKTREE -> new GuardExpr.InWorktree();
+            case HAS_OPEN_FINDINGS -> new GuardExpr.HasOpenFindings();
+            case ALL_TASKS_COMPLETED -> new GuardExpr.AllTasksCompleted();
+            case PREDICATE -> {
                 line.expect(COLON);
                 yield new GuardExpr.CustomPredicate(primitiveId(line));
             }
-            default -> throw refuse(RefusalRule.STRUCTURE, atom, EXPECTED_BUT_FOUND, what, atom.text());
         };
+    }
+
+    /**
+     * @return the grammar keywords and clauses the parser admits, the table the process designer's catalogue reads
+     */
+    public static List<GrammarClause> clauses() {
+        return List.of(GrammarClause.values());
     }
 
     private List<OutcomeTransition> parseTransitions() {
@@ -762,8 +788,8 @@ public final class WorkflowParser {
                 var range = intRange(line);
                 yield new ParamType.Text(range.low(), range.high());
             }
-            case KEYWORD_INT -> intType(line);
-            case KEYWORD_ENUM -> enumValues(line);
+            case "int" -> intType(line);
+            case "enum" -> enumValues(line);
             case KEYWORD_SCHEMA -> new ParamType.SchemaRef(schemaName(line));
             default -> throw refuse(RefusalRule.STRUCTURE, type, EXPECTED_BUT_FOUND,
                     "a type (text, int, enum, schema or list)", type.text());

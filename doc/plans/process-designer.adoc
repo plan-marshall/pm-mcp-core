@@ -10,12 +10,9 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 == Tasks
 
-The specification sections named are the single statement of what each task builds. The loader of project-owned units (`project-units-and-invariants`) and the frontmatter parser and interface rules (link:../../pm-workflow/doc/developer/workflow-verify.adoc#interface-rules[Workflow Verification Developer Guide § Interface Rules and Unit Types]) are built and extended here.
+The specification sections named are the single statement of what each task builds. PLAN-CL-63 built the designable set, the installed-units read model and `UnitNames` confinement; PLAN-CL-64 built the catalogue, the validation with its dry run and the placing and removal decisions. The tasks below remain.
 
-. *No first copy*: the setup and the loader without copied default units, adoption through `config_drift`: § Designable Workflow Units; link:../specification/domain-extensions/06-configuration.adoc#config-snapshot[Domain Extensions § Configuration Snapshot, Composition Rules & Adoption].
-. *The catalogue in two scopes, validation with its dry-run*: over the installed-units read model built by PLAN-CL-63 and the levels of PLAN-CL-62: link:../specification/workflow-dsl/04-ast-node-model.adoc#process-designer[Workflow DSL § Designing a Process].
-. *Placing and removing* at machine and project level, with the routes and the validation over `UnitNames` (the name grammar, designable refusals and path confinement built by PLAN-CL-63): § Designing a Process.
-. *Project level as a short landing* `git.land-unit`: link:../specification/state-catalogue/18-plan-unit-axes-short-landings.adoc#state-catalogue-short-landings[State Catalogue § Short Landings].
+. *Project level as a short landing* `git.land-unit`: the project-level write of an accepted placing or removal and the short landing: link:../specification/workflow-dsl/04-ast-node-model.adoc#process-designer[Workflow DSL § Designing a Process]; link:../specification/state-catalogue/18-plan-unit-axes-short-landings.adoc#state-catalogue-short-landings[State Catalogue § Short Landings].
 . *The designer endpoints on the web listeners*: link:../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#local-api[Runtime Model § Local API]; link:../../../plan-marshall-documentation/doc/specification/cli-and-security/03-web-server.adoc#web-proxy[CLI & Security § API Access & Device Secret].
 
 Left out: a unit designed for one plan only and its promotion; a model's help in designing; the designer of the web app.
@@ -32,4 +29,4 @@ The starting set of the trace matrix of the project skill `traced-implementation
 == Done When
 
 * Watch: no watch item is anchored to these sections; the tests below are the guards.
-* Tests: a set-up project without copied units; a machine unit adopted through `config_drift`; validation of a fixture with each error kind and of a valid one, the dry run with no project enrolled; the placing refusals each with its fixture; the catalogue of both scopes compared with the registries, every offered block inserted into a fixture unit validating, its digest after a placing and an upgrade; a project unit taken only once landed, per landing variant, a failed landing as a hold; no audit record; every endpoint on the web listeners.
+* Tests: a project unit taken only once landed, per landing variant, a failed landing as a hold; a running plan adopting it through `config_drift` once its worktree holds it; no audit record; every endpoint on the web listeners with the device secret.
