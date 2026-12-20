@@ -48,14 +48,15 @@ class WorkerParametersTest {
     class CompiledProfiles {
 
         @Test
-        @DisplayName("claude is eligible and declares its silence grace and idle wake-ups, but no acknowledgement deadline")
+        @DisplayName("claude is eligible and declares its acknowledgement deadline, silence grace and idle wake-ups")
         void claude() {
             var parameters = WorkerParameters.of(shipped("claude"));
 
+            // The shipped pm-api claude profile declares 15 seconds (operator selected update 2026-12-20).
             assertAll("claude worker parameters",
                     () -> assertTrue(parameters.eligible(), "claude may run workers"),
-                    () -> assertNull(parameters.ackDeadlineSeconds(),
-                            "claude declares no acknowledgement deadline"),
+                    () -> assertEquals(15, parameters.ackDeadlineSeconds(),
+                            "claude has an acknowledgement deadline of 15"),
                     () -> assertFalse(parameters.ackInformational(), "claude's acknowledgement is not informational"),
                     () -> assertEquals(30, parameters.silenceGraceSeconds(), "claude's silence grace is 30 seconds"),
                     () -> assertEquals(3, parameters.idleWakeups(), "claude recycles after 3 idle wake-ups"),
