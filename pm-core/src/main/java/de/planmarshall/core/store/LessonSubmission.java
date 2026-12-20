@@ -171,7 +171,7 @@ public final class LessonSubmission {
         }
         return rule != null
                 ? Optional.of(refused(Refusal.RULE_ON_NON_ARCH_CATEGORY,
-                        "A rule belongs to the category 'arch-constraint', not to '" + category.wireName() + "'"))
+                "A rule belongs to the category 'arch-constraint', not to '" + category.wireName() + "'"))
                 : Optional.empty();
     }
 
@@ -181,7 +181,7 @@ public final class LessonSubmission {
         }
         return body.length() > MAX_BODY_LENGTH
                 ? Optional.of(refused(Refusal.BODY_OVER_BOUND,
-                        "A lesson body is at most %d characters".formatted(MAX_BODY_LENGTH)))
+                "A lesson body is at most %d characters".formatted(MAX_BODY_LENGTH)))
                 : Optional.empty();
     }
 
@@ -205,7 +205,7 @@ public final class LessonSubmission {
         }
         return isPathLike(planId)
                 ? Optional.of(refused(Refusal.CALLER_PATH_AS_SOURCE,
-                        "The plan reference is an identifier, not a caller path: " + planId))
+                "The plan reference is an identifier, not a caller path: " + planId))
                 : Optional.empty();
     }
 
@@ -216,7 +216,7 @@ public final class LessonSubmission {
         }
         return reference.kind() == Source.Kind.LESSON && LessonId.parse(reference.ref()).isEmpty()
                 ? Optional.of(refused(Refusal.INVALID_LESSON_REFERENCE,
-                        "A lesson source names a lesson id: " + reference.ref()))
+                "A lesson source names a lesson id: " + reference.ref()))
                 : Optional.empty();
     }
 
