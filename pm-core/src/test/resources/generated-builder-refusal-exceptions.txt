@@ -183,3 +183,6 @@ de.planmarshall.core.store.WorkflowStatus$PendingCondition=validated
 de.planmarshall.core.store.WorkflowStatus$Slot=validated
 de.planmarshall.core.store.WorkflowStatus$TaskEntry=validated
 de.planmarshall.core.store.WorkflowStatus=validated
+de.planmarshall.core.store.PlanTaskRecord=validated
+de.planmarshall.core.queue.DeliveredAnswerRecord=validated
+de.planmarshall.core.queue.DeliveredAnswerRecord$Item=validated

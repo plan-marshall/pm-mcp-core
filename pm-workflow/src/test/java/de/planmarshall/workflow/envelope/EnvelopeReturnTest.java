@@ -1,0 +1,402 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.envelope;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Instant;
+import java.util.List;
+
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.store.MetricsRow;
+import de.planmarshall.core.store.PlanTaskRecord;
+import de.planmarshall.core.store.PlanTaskRecord.Disposition;
+import de.planmarshall.core.store.PlanTaskRecord.DispositionBy;
+import de.planmarshall.core.store.PlanTaskRecord.Profile;
+import de.planmarshall.core.store.PlanTaskRecord.Status;
+import de.planmarshall.core.store.PlanTaskRecord.Step;
+import de.planmarshall.core.store.PlanTaskRecord.StepStatus;
+import de.planmarshall.core.store.QuestionEvent;
+import de.planmarshall.core.store.QuestionRecord;
+import de.planmarshall.workflow.envelope.EnvelopeReturn.Action;
+import de.planmarshall.workflow.envelope.EnvelopeReturn.EnvelopeEnd;
+import de.planmarshall.workflow.envelope.EnvelopeReturn.Evaluation;
+import de.planmarshall.workflow.envelope.EnvelopeReturn.Outcome;
+
+/**
+ * The pure return evaluation {@code execute.evaluate-envelope-return}: each closed outcome, the fixed precedence for
+ * the pairs that can hold together, the re-offer budget and {@code lost}/{@code hand_back}, and the matched control of
+ * an envelope that completed all its tasks.
+ */
+@EnableGeneratorController
+@DisplayName("Envelope return evaluation")
+class EnvelopeReturnTest {
+
+    private static final Instant AT = Instant.parse("2026-12-20T10:15:30Z");
+
+    private static String text() {
+        return Generators.letterStrings(5, 18).next();
+    }
+
+    private static PlanTaskRecord task(String taskId, String deliverable, Status status, List<String> dependsOn) {
+        var builder = PlanTaskRecord.builder()
+                .taskId(taskId)
+                .deliverableId(deliverable)
+                .title(text())
+                .profile(Profile.IMPLEMENTATION)
+                .status(status)
+                .dependsOn(dependsOn)
+                .skills(List.of())
+                .targetFiles(List.of())
+                .steps(List.of(Step.builder().stepNumber(1).description(text()).status(StepStatus.PENDING).build()));
+        if (status == Status.INFEASIBLE) {
+            builder.disposition(Disposition.builder().by(DispositionBy.WORKER).reason(text()).recordedAt(AT).build());
+        } else if (status == Status.REMOVED) {
+            builder.disposition(Disposition.builder().by(DispositionBy.MODEL).reason(text()).recordedAt(AT).build());
+        }
+        return builder.build();
+    }
+
+    private static PlanTaskRecord pending(String id, String deliverable) {
+        return task(id, deliverable, Status.PENDING, List.of());
+    }
+
+    private static PlanTaskRecord completed(String id, String deliverable) {
+        return task(id, deliverable, Status.COMPLETED, List.of());
+    }
+
+    private static PlanTaskRecord infeasible(String id, String deliverable) {
+        return task(id, deliverable, Status.INFEASIBLE, List.of());
+    }
+
+    private static PlanTaskRecord inProgress(String id, String deliverable) {
+        return task(id, deliverable, Status.IN_PROGRESS, List.of());
+    }
+
+    private static PlanTaskRecord removed(String id, String deliverable) {
+        return task(id, deliverable, Status.REMOVED, List.of());
+    }
+
+    private static QuestionRecord openQuestion() {
+        return QuestionRecord.builder().event(QuestionEvent.ASKED).questionId("Q-001")
+                .questionClass(QuestionRecord.QuestionClass.TASK).origin(QuestionRecord.Origin.SERVER)
+                .sourceEntity("envelope-1").questionSet("Q-001").revision(1)
+                .decision(new QuestionRecord.Decision(text(), text(), "", List.of(),
+                        QuestionRecord.Reversibility.REVERSIBLE))
+                .envelope("{}").at(AT).build();
+    }
+
+    private static EnvelopeEnd submitted() {
+        return EnvelopeEnd.builder().submitted(true).countedAttempts(0).reOfferBudget(2).build();
+    }
+
+    private static EnvelopeEnd submittedChainTail() {
+        return EnvelopeEnd.builder().submitted(true).yieldReason(MetricsRow.YieldReason.CHAIN_TAIL)
+                .endedTaskId("TASK-001").countedAttempts(0).reOfferBudget(2).build();
+    }
+
+    private static EnvelopeEnd submittedRemediation() {
+        return EnvelopeEnd.builder().submitted(true).yieldReason(MetricsRow.YieldReason.CHAIN_TAIL)
+                .endedTaskId("TASK-001").countedAttempts(0).reOfferBudget(2).remediationTasks(true).build();
+    }
+
+    private static Outcome outcome(Evaluation evaluation) {
+        assertEquals(Action.OUTCOME, evaluation.action(), "The evaluation returns a closed outcome");
+        return evaluation.outcome();
+    }
+
+    @Nested
+    @DisplayName("each outcome alone")
+    class EachOutcome {
+
+        @Test
+        @DisplayName("question_pending when an open question exists")
+        void questionPending() {
+            var tasks = List.of(pending("TASK-001", "D1"));
+
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(openQuestion()));
+
+            assertAll("The question_pending outcome",
+                    () -> assertEquals(Outcome.QUESTION_PENDING, outcome(evaluation),
+                            "An open question yields question_pending"),
+                    () -> assertNull(evaluation.trigger(), "No trigger is raised for a question"));
+        }
+
+        @Test
+        @DisplayName("infeasible_pending raises the infeasible trigger when nothing can run")
+        void infeasiblePending() {
+            var tasks = List.of(infeasible("TASK-001", "D1"));
+
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of());
+
+            assertAll("The infeasible_pending outcome",
+                    () -> assertEquals(Outcome.INFEASIBLE_PENDING, outcome(evaluation),
+                            "An infeasible task yields infeasible_pending alone"),
+                    () -> assertEquals("infeasible", evaluation.trigger(),
+                            "The infeasible trigger is raised as a value"));
+        }
+
+        @Test
+        @DisplayName("chain_tail when a non-remediation chain tail finished and tasks remain")
+        void chainTail() {
+            var tasks = List.of(completed("TASK-001", "D1"), pending("TASK-002", "D2"));
+
+            var evaluation = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of());
+
+            assertEquals(Outcome.CHAIN_TAIL, outcome(evaluation), "A finished chain tail yields chain_tail");
+        }
+
+        @Test
+        @DisplayName("a historical chain tail does not return chain_tail for the next envelope")
+        void historicalChainTailDoesNotRepeat() {
+            var tasks = List.of(completed("TASK-001", "D1"), pending("TASK-002", "D2"));
+
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of());
+
+            assertEquals(Outcome.CONTINUE, outcome(evaluation),
+                    "A chain tail from an earlier envelope keeps the loop going");
+        }
+
+        @Test
+        @DisplayName("remediation_chain_tail when the finished tasks are remediation tasks")
+        void remediationChainTail() {
+            var tasks = List.of(completed("TASK-001", "D1"), pending("TASK-002", "D2"));
+
+            var evaluation = EnvelopeReturn.evaluate(submittedRemediation(), tasks, List.of());
+
+            assertEquals(Outcome.REMEDIATION_CHAIN_TAIL, outcome(evaluation),
+                    "A remediation chain tail yields remediation_chain_tail");
+        }
+
+        @Test
+        @DisplayName("continue when runnable tasks remain")
+        void continueOutcome() {
+            var tasks = List.of(pending("TASK-001", "D1"));
+
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of());
+
+            assertEquals(Outcome.CONTINUE, outcome(evaluation), "Runnable tasks yield continue");
+        }
+
+        @Test
+        @DisplayName("continue when only an in-progress task remains after a context yield")
+        void continueWithInProgressTask() {
+            var tasks = List.of(inProgress("TASK-001", "D1"));
+            var end = EnvelopeEnd.builder().submitted(true).yieldReason(MetricsRow.YieldReason.CONTEXT)
+                    .countedAttempts(0).reOfferBudget(2).build();
+
+            var evaluation = EnvelopeReturn.evaluate(end, tasks, List.of());
+
+            assertEquals(Outcome.CONTINUE, outcome(evaluation),
+                    "An in-progress task remains resumable work");
+        }
+
+        @Test
+        @DisplayName("removed tasks do not block all_complete for retained work")
+        void removedTaskDoesNotBlockAllComplete() {
+            var tasks = List.of(completed("TASK-001", "D1"), removed("TASK-002", "D2"));
+
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of());
+
+            assertEquals(Outcome.ALL_COMPLETE, outcome(evaluation),
+                    "Removed tasks are ignored for completion");
+        }
+
+        @Test
+        @DisplayName("a finished final chain tail precedes all_complete")
+        void finalChainTailPrecedesAllComplete() {
+            var tasks = List.of(completed("TASK-001", "D1"));
+
+            var chain = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of());
+            var remediation = EnvelopeReturn.evaluate(submittedRemediation(), tasks, List.of());
+
+            assertAll("The final chain-tail precedence",
+                    () -> assertEquals(Outcome.CHAIN_TAIL, outcome(chain),
+                            "The final chain tail commits before all_complete"),
+                    () -> assertEquals(Outcome.REMEDIATION_CHAIN_TAIL, outcome(remediation),
+                            "The final remediation chain tail commits before all_complete"));
+        }
+
+        @Test
+        @DisplayName("all_complete as the matched control of a completed envelope")
+        void allCompleteMatchedControl() {
+            var tasks = List.of(completed("TASK-001", "D1"), completed("TASK-002", "D2"));
+
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of());
+
+            assertAll("The all_complete control",
+                    () -> assertEquals(Outcome.ALL_COMPLETE, outcome(evaluation),
+                            "Completed tasks yield all_complete"),
+                    () -> assertFalse(evaluation.handBack(), "No fallback follows all_complete"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the precedence order")
+    class Precedence {
+
+        @Test
+        @DisplayName("question_pending precedes infeasible_pending")
+        void questionBeforeInfeasible() {
+            var tasks = List.of(infeasible("TASK-001", "D1"));
+
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(openQuestion()));
+
+            assertEquals(Outcome.QUESTION_PENDING, outcome(evaluation),
+                    "question_pending wins over infeasible_pending");
+        }
+
+        @Test
+        @DisplayName("infeasible_pending precedes chain_tail")
+        void infeasibleBeforeChainTail() {
+            var tasks = List.of(completed("TASK-001", "D1"), infeasible("TASK-002", "D2"));
+
+            var evaluation = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of());
+
+            assertEquals(Outcome.INFEASIBLE_PENDING, outcome(evaluation),
+                    "infeasible_pending wins over chain_tail");
+        }
+
+        @Test
+        @DisplayName("chain_tail precedes continue")
+        void chainTailBeforeContinue() {
+            var tasks = List.of(completed("TASK-001", "D1"), pending("TASK-002", "D2"));
+
+            var evaluation = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of());
+
+            assertEquals(Outcome.CHAIN_TAIL, outcome(evaluation), "chain_tail wins over continue");
+        }
+
+        @Test
+        @DisplayName("question_pending precedes chain_tail and remediation_chain_tail")
+        void questionBeforeChainTails() {
+            var tasks = List.of(completed("TASK-001", "D1"), pending("TASK-002", "D2"));
+
+            var chain = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of(openQuestion()));
+            var remediation = EnvelopeReturn.evaluate(submittedRemediation(), tasks, List.of(openQuestion()));
+
+            assertAll("The question precedence over the chain tails",
+                    () -> assertEquals(Outcome.QUESTION_PENDING, outcome(chain),
+                            "question_pending wins over chain_tail"),
+                    () -> assertEquals(Outcome.QUESTION_PENDING, outcome(remediation),
+                            "question_pending wins over remediation_chain_tail"));
+        }
+
+        @Test
+        @DisplayName("question_pending precedes all_complete")
+        void questionBeforeAllComplete() {
+            var tasks = List.of(completed("TASK-001", "D1"), completed("TASK-002", "D2"));
+
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(openQuestion()));
+
+            assertEquals(Outcome.QUESTION_PENDING, outcome(evaluation),
+                    "question_pending wins over all_complete");
+        }
+
+        @Test
+        @DisplayName("infeasible_pending precedes remediation_chain_tail")
+        void infeasibleBeforeRemediation() {
+            var tasks = List.of(completed("TASK-001", "D1"), infeasible("TASK-002", "D2"));
+
+            var evaluation = EnvelopeReturn.evaluate(submittedRemediation(), tasks, List.of());
+
+            assertEquals(Outcome.INFEASIBLE_PENDING, outcome(evaluation),
+                    "infeasible_pending wins over remediation_chain_tail");
+        }
+
+        @Test
+        @DisplayName("remediation_chain_tail precedes continue")
+        void remediationBeforeContinue() {
+            var tasks = List.of(completed("TASK-001", "D1"), pending("TASK-002", "D2"));
+
+            var evaluation = EnvelopeReturn.evaluate(submittedRemediation(), tasks, List.of());
+
+            assertEquals(Outcome.REMEDIATION_CHAIN_TAIL, outcome(evaluation),
+                    "remediation_chain_tail wins over continue");
+        }
+
+        @Test
+        @DisplayName("question_pending precedes continue")
+        void questionBeforeContinue() {
+            var tasks = List.of(pending("TASK-001", "D1"));
+
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(openQuestion()));
+
+            assertEquals(Outcome.QUESTION_PENDING, outcome(evaluation), "question_pending wins over continue");
+        }
+
+        @Test
+        @DisplayName("every closed outcome declares its precedence in the specified order")
+        void precedenceOrderFollowsTheClosedList() {
+            var expected = List.of(Outcome.QUESTION_PENDING, Outcome.INFEASIBLE_PENDING, Outcome.CHAIN_TAIL,
+                    Outcome.REMEDIATION_CHAIN_TAIL, Outcome.CONTINUE, Outcome.ALL_COMPLETE);
+            var actual = List.of(Outcome.values());
+
+            assertEquals(expected, actual, "The closed outcomes stay in the precedence order");
+        }
+    }
+
+    @Nested
+    @DisplayName("the re-offer budget, lost and hand_back")
+    class ReOffer {
+
+        @Test
+        @DisplayName("re-offers within the budget and ends lost with hand_back when spent")
+        void reOfferThenLostThenHandBack() {
+            var tasks = List.of(infeasible("TASK-001", "D1"));
+            var within = EnvelopeReturn.evaluate(
+                    EnvelopeEnd.builder().submitted(false).countedAttempts(2).reOfferBudget(2).build(),
+                    tasks, List.of());
+            var spent = EnvelopeReturn.evaluate(
+                    EnvelopeEnd.builder().submitted(false).countedAttempts(3).reOfferBudget(2).build(),
+                    tasks, List.of());
+
+            assertAll("The re-offer budget",
+                    () -> assertEquals(Action.RE_OFFER, within.action(), "The budget still allows a re-offer"),
+                    () -> assertFalse(within.handBack(), "A re-offer takes no fallback"),
+                    () -> assertEquals(Action.LOST, spent.action(), "The spent budget closes the task lost"),
+                    () -> assertTrue(spent.handBack(), "No runnable task leaves the exit hand_back"));
+        }
+
+        @Test
+        @DisplayName("lost keeps the loop going when another task can run")
+        void lostWithoutHandBack() {
+            var tasks = List.of(pending("TASK-001", "D1"));
+
+            var evaluation = EnvelopeReturn.evaluate(
+                    EnvelopeEnd.builder().submitted(false).countedAttempts(3).reOfferBudget(2).build(),
+                    tasks, List.of());
+
+            assertAll("The lost task with a runnable task",
+                    () -> assertEquals(Action.LOST, evaluation.action(), "The spent budget closes the task lost"),
+                    () -> assertFalse(evaluation.handBack(), "A runnable task prevents hand_back"));
+        }
+
+        @Test
+        @DisplayName("the re-offer decision boundary is owned by the budget")
+        void reOfferBoundary() {
+            assertAll("The budget boundary",
+                    () -> assertEquals(Action.RE_OFFER, EnvelopeReturn.reOfferDecision(0, 0),
+                            "A budget of zero allows the first re-offer"),
+                    () -> assertEquals(Action.LOST, EnvelopeReturn.reOfferDecision(1, 0),
+                            "A budget of zero closes on the second counted end"));
+        }
+    }
+}

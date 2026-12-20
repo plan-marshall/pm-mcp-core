@@ -1296,6 +1296,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The callers of `QuestionLog.withdraw` and `QuestionLog.cancel` that write the `decision.closed_elsewhere` report with the closing channel `withdrawn` or `cancelled` through `ReportSink`; the answer endpoint writes the `answered` report after the closing transaction committed, and the other two have no production caller at `5e1cef34`.
 |`plan-marshall-mcp` (`pm-mcp-server`, the question routes)
 |`decision-engine`
+
+|The end-to-end scenario matrix of PLAN-CL-72 deliverables 2 and 3
+|PLAN-CL-46 deliverable 6(e) (from landing PLAN-CL-72)
+|The end-to-end scenario matrix (hold after acknowledgement, resume in a new generation, each fallback reason, missing acknowledgement, token budget while holding, restart with a suspended task, hold outside the budget) cannot be built in this repository because `pm-workflow` and `pm-runtime` may not depend on each other and the `tests` jars are the assembly's. The assembly starts the resumed generation from the stored session and its transport calls `TaskProtocol.checkResume`, `TaskProtocol.restartSweep`, `TaskProtocol.resumeUnacknowledged` and `QuestionContinuation.afterBudget`; no production caller of the gate, the sweep, `resumeUnacknowledged` or `afterBudget` exists in this repository.
+|`plan-marshall-mcp` (the assembly; `pm-mcp-server`)
+|none
 |===
 
 == To `pm-mcp-clients`

@@ -12,8 +12,10 @@ package de.planmarshall.workflow.plan;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -165,6 +167,21 @@ class EndedWorkTest {
                 () -> assertEquals(List.of("epic-ended", "plan-archived"),
                         items.stream().map(EndedWork.Item::id).toList(),
                         "the tombstones and the open epic stay out of the list"));
+    }
+
+    @Test
+    @DisplayName("an invalid epic directory name is wrapped as a read failure")
+    void invalidEpicDirectoryNameIsWrapped(@TempDir Path base) throws Exception {
+        var projectId = "project-fixture";
+        var store = new ProjectStore(base, projectId);
+        Files.createDirectories(store.directory(ProjectStore.Directory.EPICS).resolve("bad name"));
+
+        var failure = assertThrows(UncheckedIOException.class,
+                () -> EndedWork.endedEpics(base, projectId, id -> Optional.empty()),
+                "The invalid epic directory is a read failure");
+
+        assertTrue(failure.getMessage().contains("bad name"),
+                "The read failure names the invalid epic directory");
     }
 
     @Test
