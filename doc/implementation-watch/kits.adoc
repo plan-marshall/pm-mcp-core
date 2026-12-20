@@ -94,6 +94,20 @@ fetch beyond its bound, end the intake `refused` with nothing written. Matched c
 checkout path are read in place without a request. A fixture private source whose host has a credential entry is
 fetched with that credential; the same source on a host without an entry is fetched without one, and no request carries
 the credential of another origin.
+Remaining:: Implemented for the archive half on 2026-12-20: the bounded HTTPS archive download `ArchiveFetcher` (hashes
+into a temporary file and moves it into place only on a matching SHA-256; refuses `digest_mismatch`, `too_large`,
+`timed_out`, `redirect_refused` and `unreachable` leaving nothing behind; sends only the request), the read-only
+`ReleaseLookup` of a newer release of an archive or release-asset source on `kit check` (a failed lookup is
+`unreachable` or `malformed_response`, never "no newer release"; the git commit lookup is the providers epic's), the
+origin rule `SourceCredential` over the recorded credential store (no new store; no credential sent to another origin,
+stripped at a cross-origin redirect), the caller guard `KitCallersArchTest` (only the kit package references the two
+fetchers) and the integration guard `KitFetchIT` against a recording fixture archive server are in `pm-runtime` package
+`runtime.kit` (PLAN-KIT-03, ADRs `runtime-guard/001`; the two classes are joined to
+`OutboundCallsArchTest.DESTINATION_CLASSES` by name, not to the exemption map). The git fetch of a pin, its destination
+class and the recording fixture git host half of the Guard remain owed to the providers epic
+(`pm-mcp-core-providers`). The intake driver that calls the fetchers, the `kit add`, `kit update` and `kit check` acts
+and their screens, and the registry stores the fetched item is recorded in are owed to `plan-marshall-mcp` and
+`pm-mcp-clients`; both are recorded in `doc/plans/owed-outside.adoc`.
 Source:: design review.
 
 == Selection per Task
