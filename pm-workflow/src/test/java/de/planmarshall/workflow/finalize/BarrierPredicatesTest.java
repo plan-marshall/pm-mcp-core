@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.Generators;
@@ -37,6 +38,12 @@ import de.planmarshall.core.findings.FindingStatus;
 import de.planmarshall.core.findings.FindingType;
 import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.findings.ResolveState;
+import de.planmarshall.core.findings.ReviewParticipationRecord;
+import de.planmarshall.core.findings.ReviewParticipationRecord.Evidence;
+import de.planmarshall.core.findings.ReviewParticipationRecord.RosterClass;
+import de.planmarshall.core.findings.ReviewParticipationRecord.RosterProvenance;
+import de.planmarshall.core.findings.ReviewParticipationRecord.ShaSource;
+import de.planmarshall.core.findings.ReviewParticipationRecord.State;
 import de.planmarshall.core.findings.Severity;
 import de.planmarshall.core.findings.SuppressReason;
 import de.planmarshall.core.findings.TransmitOutcome;
@@ -49,7 +56,16 @@ import de.planmarshall.core.store.WaiverRecord.ReasonClass;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.finalize.BarrierPredicates.EvaluatedFindings;
 import de.planmarshall.workflow.finalize.BarrierPredicates.IndeterminateFindings;
+import de.planmarshall.workflow.finalize.BarrierPredicates.ParticipationMissing;
+import de.planmarshall.workflow.finalize.BarrierPredicates.ParticipationOutcome;
+import de.planmarshall.workflow.finalize.BarrierPredicates.ParticipationSatisfied;
+import de.planmarshall.workflow.finalize.BarrierPredicates.ParticipationUnestablished;
+import de.planmarshall.workflow.finalize.BarrierPredicates.RequiredBot;
+import de.planmarshall.workflow.finalize.BarrierPredicates.RequiredRoster;
 import de.planmarshall.workflow.finalize.BarrierPredicates.Result;
+import de.planmarshall.workflow.finalize.BarrierPredicates.ReviewCurrency;
+import de.planmarshall.workflow.finalize.BarrierPredicates.ReviewState;
+import de.planmarshall.workflow.finalize.BarrierPredicates.ReviewedShaCarrier;
 import de.planmarshall.workflow.finalize.BarrierPredicates.Verdict;
 
 /**
@@ -457,6 +473,176 @@ class BarrierPredicatesTest {
                     () -> assertTrue(result.unhandled().isEmpty(), "no facts are listed on indeterminate"),
                     () -> assertEquals("ledger unreadable", result.indeterminateReason(),
                             "the store reason is carried"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Predicate 2: required-bot participation")
+    class BotParticipation {
+
+        private String botKind() {
+            return "b" + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        }
+
+        private String login(String prefix) {
+            return prefix + Generators.letterStrings(3, 10).next().toLowerCase(Locale.ROOT);
+        }
+
+        private ReviewParticipationRecord participation(String botKind, State state, String covered,
+                String reviewerLogin, Instant evidenceCreated) {
+            return ReviewParticipationRecord.builder()
+                    .formatVersion(ReviewParticipationRecord.FORMAT_VERSION)
+                    .prNumber(Generators.integers(1, 9_999).next())
+                    .round(Generators.integers(1, 9).next())
+                    .botKind(botKind)
+                    .state(state)
+                    .rosterClass(RosterClass.REQUIRED)
+                    .rosterProvenance(RosterProvenance.ANSWERED)
+                    .headAtObservation(head())
+                    .coveredCommitSha(covered)
+                    .shaSource(covered == null ? null : ShaSource.STRUCTURED)
+                    .reviewerLogin(reviewerLogin)
+                    .evidence(evidenceCreated == null ? null
+                            : new Evidence(Evidence.Kind.REVIEW_OBJECT,
+                                    "obj-" + Generators.integers(1, 999).next(), evidenceCreated, null))
+                    .refusal(null)
+                    .observedAt(instant())
+                    .build();
+        }
+
+        private RequiredRoster roster(RequiredBot... bots) {
+            return new RequiredRoster(List.of(bots), RosterProvenance.ANSWERED);
+        }
+
+        @ParameterizedTest
+        @EnumSource(State.class)
+        @DisplayName("each record state satisfies only participated and participated_but_empty")
+        void eachStateOfARecord(State state) {
+            var bot = botKind();
+            var author = login("a");
+            var head = head();
+            var record = participation(bot, state, head, author, null);
+            var required = roster(new RequiredBot(bot, author, ReviewedShaCarrier.STRUCTURED));
+
+            var outcome = BarrierPredicates.botParticipation(required, List.of(record), head,
+                    ReviewCurrency.AFTER_LAST_PUSH, null);
+
+            if (state == State.PARTICIPATED || state == State.PARTICIPATED_BUT_EMPTY) {
+                var satisfied = org.junit.jupiter.api.Assertions.assertInstanceOf(ParticipationSatisfied.class, outcome,
+                        "a participating state should satisfy Predicate 2");
+                assertEquals(ReviewState.Kind.REVIEWED, satisfied.reviewState().kind(),
+                        "a satisfied non-empty roster is reviewed");
+            } else {
+                var missing = org.junit.jupiter.api.Assertions.assertInstanceOf(ParticipationMissing.class, outcome,
+                        "another state should not satisfy Predicate 2");
+                assertAll("Missing state",
+                        () -> assertFalse(outcome.satisfied(), "the predicate should fail on the state"),
+                        () -> assertEquals("state:" + state.wireName(), missing.missing().getFirst().reason(),
+                                "the reason names the record state"));
+            }
+        }
+
+        @Test
+        @DisplayName("a covered commit with a mismatched author never satisfies the predicate")
+        void authorMismatchNeverSatisfies() {
+            var bot = botKind();
+            var author = login("a");
+            var other = login("x");
+            var head = head();
+            var record = participation(bot, State.PARTICIPATED, head, other, null);
+            var required = roster(new RequiredBot(bot, author, ReviewedShaCarrier.STRUCTURED));
+
+            var outcome = BarrierPredicates.botParticipation(required, List.of(record), head,
+                    ReviewCurrency.EXACT_SHA, null);
+
+            var missing = org.junit.jupiter.api.Assertions.assertInstanceOf(ParticipationMissing.class, outcome,
+                    "an author mismatch should fail Predicate 2");
+            assertAll("Author mismatch",
+                    () -> assertFalse(outcome.satisfied(), "the SHA match alone never satisfies"),
+                    () -> assertEquals("author_mismatch", missing.missing().getFirst().reason(),
+                            "the reason names the author mismatch"));
+        }
+
+        @Test
+        @DisplayName("both currency modes with the carrier-less bot")
+        void currencyModesWithCarrierlessBot() {
+            var bot = botKind();
+            var author = login("a");
+            var head = head();
+            var pushedAt = instant();
+            var required = roster(new RequiredBot(bot, author, ReviewedShaCarrier.NONE));
+            var evidenceAfter = participation(bot, State.PARTICIPATED, null, author, pushedAt.plusSeconds(60));
+            var evidenceBefore = participation(bot, State.PARTICIPATED, null, author, pushedAt.minusSeconds(60));
+            var coveredHead = participation(bot, State.PARTICIPATED, head, author, null);
+            var coveredOther = participation(bot, State.PARTICIPATED, head(), author, pushedAt.plusSeconds(60));
+
+            var afterPass = BarrierPredicates.botParticipation(required, List.of(evidenceAfter), head,
+                    ReviewCurrency.AFTER_LAST_PUSH, pushedAt);
+            var exactFail = BarrierPredicates.botParticipation(required, List.of(evidenceAfter), head,
+                    ReviewCurrency.EXACT_SHA, pushedAt);
+            var beforeFail = BarrierPredicates.botParticipation(required, List.of(evidenceBefore), head,
+                    ReviewCurrency.AFTER_LAST_PUSH, pushedAt);
+            var coveredHeadPass = BarrierPredicates.botParticipation(required, List.of(coveredHead), head,
+                    ReviewCurrency.EXACT_SHA, null);
+            var coveredOtherFail = BarrierPredicates.botParticipation(required, List.of(coveredOther), head,
+                    ReviewCurrency.AFTER_LAST_PUSH, pushedAt);
+
+            assertAll("Currency modes",
+                    () -> assertTrue(afterPass.satisfied(), "carrier-less evidence after the push satisfies"),
+                    () -> assertFalse(exactFail.satisfied(), "exact_sha refuses carrier-less evidence"),
+                    () -> assertFalse(beforeFail.satisfied(), "evidence before the last push fails"),
+                    () -> assertTrue(coveredHeadPass.satisfied(), "a covered HEAD satisfies exact_sha"),
+                    () -> assertFalse(coveredOtherFail.satisfied(),
+                            "evidence naming another commit never passes"));
+        }
+
+        @Test
+        @DisplayName("a bot with no participation record is reported as missing")
+        void missingRecord() {
+            var bot = botKind();
+            var head = head();
+            var required = roster(new RequiredBot(bot, login("a"), ReviewedShaCarrier.STRUCTURED));
+
+            var outcome = BarrierPredicates.botParticipation(required, List.of(), head,
+                    ReviewCurrency.AFTER_LAST_PUSH, null);
+
+            var missing = org.junit.jupiter.api.Assertions.assertInstanceOf(ParticipationMissing.class, outcome,
+                    "a missing record should fail Predicate 2");
+            assertEquals("no_record", missing.missing().getFirst().reason(),
+                    "the reason names the missing record");
+        }
+
+        @Test
+        @DisplayName("the three review states are reviewed, vacuous and unreviewed_by_waiver")
+        void threeReviewStates() {
+            var bot = botKind();
+            var author = login("a");
+            var head = head();
+            var reviewed = BarrierPredicates.botParticipation(
+                    roster(new RequiredBot(bot, author, ReviewedShaCarrier.STRUCTURED)),
+                    List.of(participation(bot, State.PARTICIPATED, head, author, null)), head,
+                    ReviewCurrency.AFTER_LAST_PUSH, null);
+            var vacuous = BarrierPredicates.botParticipation(
+                    new RequiredRoster(List.of(), RosterProvenance.ANSWERED), List.of(), head,
+                    ReviewCurrency.AFTER_LAST_PUSH, null);
+            var unestablished = BarrierPredicates.botParticipation(
+                    new RequiredRoster(List.of(), RosterProvenance.NEVER_ASKED), List.of(), head,
+                    ReviewCurrency.AFTER_LAST_PUSH, null);
+            var waiver = ReviewState.unreviewedByWaiver(waiverId(), head);
+
+            assertAll("Review states",
+                    () -> assertEquals(ReviewState.Kind.REVIEWED,
+                            ((ParticipationSatisfied) reviewed).reviewState().kind(),
+                            "a satisfied non-empty roster is reviewed"),
+                    () -> assertEquals(ReviewState.Kind.VACUOUS,
+                            ((ParticipationSatisfied) vacuous).reviewState().kind(),
+                            "an answered empty roster is vacuous"),
+                    () -> org.junit.jupiter.api.Assertions.assertInstanceOf(ParticipationUnestablished.class,
+                            unestablished, "an unanswered empty roster is unestablished"),
+                    () -> assertEquals(ReviewState.Kind.UNREVIEWED_BY_WAIVER, waiver.kind(),
+                            "a review waiver records unreviewed_by_waiver"),
+                    () -> assertEquals(head, waiver.uncoveredCommitSha(),
+                            "the unreviewed state names the uncovered commit"));
         }
     }
 }

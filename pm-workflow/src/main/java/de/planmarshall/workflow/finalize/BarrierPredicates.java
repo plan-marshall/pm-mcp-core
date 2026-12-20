@@ -12,6 +12,7 @@ package de.planmarshall.workflow.finalize;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -22,14 +23,18 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+import de.planmarshall.core.catalogue.EffectiveRecord;
 import de.planmarshall.core.findings.Disposition;
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.FindingStatus;
 import de.planmarshall.core.findings.FindingType;
 import de.planmarshall.core.findings.Resolution;
+import de.planmarshall.core.findings.ReviewParticipationRecord;
+import de.planmarshall.core.findings.ReviewParticipationRecord.RosterProvenance;
 import de.planmarshall.core.findings.Severity;
 import de.planmarshall.core.findings.TransmitOutcome;
+import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.store.WaiverRecord;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
@@ -233,6 +238,354 @@ public class BarrierPredicates {
         public boolean satisfied() {
             return verdict == Verdict.SATISFIED;
         }
+    }
+
+    /** The team setting {@code review.currency} of the review currency test. */
+    public enum ReviewCurrency {
+        /** The covered commit must equal {@code HEAD}. */
+        EXACT_SHA("exact_sha"),
+        /** The covered commit equals {@code HEAD}, or carrier-less evidence is later than the last push. */
+        AFTER_LAST_PUSH("after_last_push");
+
+        private final String wireName;
+
+        ReviewCurrency(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the wire name of the setting */
+        public String wireName() {
+            return wireName;
+        }
+
+        /**
+         * @param wireName the name of a setting value
+         * @return the currency of that name; empty if no value has it
+         */
+        public static Optional<ReviewCurrency> fromWireName(String wireName) {
+            return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
+        }
+    }
+
+    /** The registry member {@code reviewed_sha_carrier} of a required bot. */
+    public enum ReviewedShaCarrier {
+        /** The provider's structured commit id. */
+        STRUCTURED("structured"),
+        /** The registry's {@code reviewed_sha_pattern} in the body. */
+        BODY_PATTERN("body_pattern"),
+        /** The bot carries no reviewed commit. */
+        NONE("none");
+
+        private final String wireName;
+
+        ReviewedShaCarrier(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the wire name of the carrier */
+        public String wireName() {
+            return wireName;
+        }
+
+        /**
+         * @param wireName the name of a carrier value
+         * @return the carrier of that name; empty if no value has it
+         */
+        public static Optional<ReviewedShaCarrier> fromWireName(String wireName) {
+            return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
+        }
+    }
+
+    /**
+     * One required bot of the roster with its registered identity.
+     *
+     * @param botKind            the review-bot registry key
+     * @param authorLogin        the registered {@code author_login} the reviewer login must equal
+     * @param reviewedShaCarrier the registered {@code reviewed_sha_carrier}
+     */
+    public record RequiredBot(String botKind, String authorLogin, ReviewedShaCarrier reviewedShaCarrier) {
+
+        /**
+         * @throws NullPointerException     if a component is {@code null}
+         * @throws IllegalArgumentException if the bot kind or the login is blank
+         */
+        public RequiredBot {
+            Objects.requireNonNull(botKind, "botKind");
+            Objects.requireNonNull(authorLogin, "authorLogin");
+            Objects.requireNonNull(reviewedShaCarrier, "reviewedShaCarrier");
+            if (botKind.isBlank() || authorLogin.isBlank()) {
+                throw new IllegalArgumentException("a required bot names its kind and author login");
+            }
+        }
+
+        /**
+         * Reads the required bot from an effective review-bot registry record.
+         *
+         * @param botKind the review-bot registry key
+         * @param record  the effective record
+         * @return the required bot
+         * @throws IllegalArgumentException if the record lacks {@code author_login} or a known
+         *                                  {@code reviewed_sha_carrier}
+         */
+        public static RequiredBot fromEffectiveRecord(String botKind, EffectiveRecord record) {
+            Objects.requireNonNull(record, "record");
+            var authorLogin = Optional.ofNullable(record.members().get("author_login")).flatMap(JsonNode::text)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "the review-bot record " + botKind + " names no author_login"));
+            var carrier = Optional.ofNullable(record.members().get("reviewed_sha_carrier")).flatMap(JsonNode::text)
+                    .flatMap(ReviewedShaCarrier::fromWireName)
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "the review-bot record " + botKind + " names no reviewed_sha_carrier"));
+            return new RequiredBot(botKind, authorLogin, carrier);
+        }
+    }
+
+    /**
+     * The required-bot roster with the team's answer provenance.
+     *
+     * @param bots       the required bots
+     * @param provenance whether the team answered the roster question
+     */
+    public record RequiredRoster(List<RequiredBot> bots, RosterProvenance provenance) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public RequiredRoster {
+            bots = List.copyOf(Objects.requireNonNull(bots, "bots"));
+            Objects.requireNonNull(provenance, "provenance");
+        }
+    }
+
+    /**
+     * The {@code review_state} the merge record carries: {@code reviewed}, {@code vacuous} or
+     * {@code unreviewed_by_waiver}, the last with the waiver id and the commit no review covered.
+     *
+     * @param kind               which review state
+     * @param waiverId           the review waiver that admitted the merge; {@code null} unless unreviewed by waiver
+     * @param uncoveredCommitSha the commit no review covered; {@code null} unless unreviewed by waiver
+     */
+    public record ReviewState(Kind kind, @Nullable String waiverId, @Nullable String uncoveredCommitSha) {
+
+        /** The closed values of {@code review_state}. */
+        public enum Kind {
+            /** Every required bot satisfied Predicate 2. */
+            REVIEWED("reviewed"),
+            /** The answered required-bot roster is empty. */
+            VACUOUS("vacuous"),
+            /** The merge proceeded under a consumed review waiver. */
+            UNREVIEWED_BY_WAIVER("unreviewed_by_waiver");
+
+            private final String wireName;
+
+            Kind(String wireName) {
+                this.wireName = wireName;
+            }
+
+            /** @return the wire name of the state */
+            public String wireName() {
+                return wireName;
+            }
+        }
+
+        /**
+         * @throws NullPointerException     if the kind is {@code null}
+         * @throws IllegalArgumentException if the waiver id and uncovered commit are not both set exactly for
+         *                                  {@link Kind#UNREVIEWED_BY_WAIVER}
+         */
+        public ReviewState {
+            Objects.requireNonNull(kind, "kind");
+            var unreviewed = kind == Kind.UNREVIEWED_BY_WAIVER;
+            if (unreviewed != (waiverId != null && uncoveredCommitSha != null)) {
+                throw new IllegalArgumentException(
+                        "the waiver id and uncovered commit are set exactly for unreviewed_by_waiver");
+            }
+        }
+
+        /** @return the reviewed state */
+        public static ReviewState reviewed() {
+            return new ReviewState(Kind.REVIEWED, null, null);
+        }
+
+        /** @return the vacuous state */
+        public static ReviewState vacuous() {
+            return new ReviewState(Kind.VACUOUS, null, null);
+        }
+
+        /**
+         * @param waiverId           the review waiver that admitted the merge
+         * @param uncoveredCommitSha the commit no review covered
+         * @return the unreviewed-by-waiver state
+         */
+        public static ReviewState unreviewedByWaiver(String waiverId, String uncoveredCommitSha) {
+            return new ReviewState(Kind.UNREVIEWED_BY_WAIVER, waiverId, uncoveredCommitSha);
+        }
+    }
+
+    /**
+     * One required bot that failed Predicate 2.
+     *
+     * @param botKind the review-bot registry key
+     * @param reason  why the bot did not satisfy the predicate
+     */
+    public record MissingBot(String botKind, String reason) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public MissingBot {
+            Objects.requireNonNull(botKind, "botKind");
+            Objects.requireNonNull(reason, "reason");
+        }
+    }
+
+    /** The outcome of Predicate 2. */
+    public sealed interface ParticipationOutcome
+            permits ParticipationSatisfied, ParticipationMissing, ParticipationUnestablished {
+
+        /** @return whether Predicate 2 holds */
+        boolean satisfied();
+    }
+
+    /**
+     * Predicate 2 holds for a non-empty required set.
+     *
+     * @param reviewState the review state, {@code reviewed}
+     */
+    public record ParticipationSatisfied(ReviewState reviewState) implements ParticipationOutcome {
+
+        /**
+         * @throws NullPointerException if the review state is {@code null}
+         */
+        public ParticipationSatisfied {
+            Objects.requireNonNull(reviewState, "reviewState");
+        }
+
+        @Override
+        public boolean satisfied() {
+            return true;
+        }
+    }
+
+    /**
+     * Predicate 2 fails on missing review evidence of a non-empty required set.
+     *
+     * @param missing the required bots without qualifying participation
+     */
+    public record ParticipationMissing(List<MissingBot> missing) implements ParticipationOutcome {
+
+        /**
+         * @throws NullPointerException if the list or an element is {@code null}
+         */
+        public ParticipationMissing {
+            missing = List.copyOf(Objects.requireNonNull(missing, "missing"));
+            missing.forEach(bot -> Objects.requireNonNull(bot, "bot"));
+        }
+
+        @Override
+        public boolean satisfied() {
+            return false;
+        }
+    }
+
+    /** Predicate 2 fails because the required-bot roster question was never answered. */
+    public record ParticipationUnestablished() implements ParticipationOutcome {
+
+        @Override
+        public boolean satisfied() {
+            return false;
+        }
+    }
+
+    /**
+     * Evaluates Predicate 2: every required bot has a participation record of state {@code participated} or
+     * {@code participated_but_empty} whose {@code reviewer_login} equals the registered {@code author_login} and that
+     * passes the review currency test for the head. A SHA match without an author match never satisfies.
+     *
+     * @param required       the required-bot roster with its answer provenance
+     * @param records        the participation records of the plan
+     * @param head           the current {@code HEAD}
+     * @param currency       the team's review-currency setting
+     * @param branchPushedAt the instant of the branch's last push; {@code null} when none is recorded
+     * @return the outcome, satisfied as {@code reviewed} or {@code vacuous}, or the missing bots
+     */
+    public static ParticipationOutcome botParticipation(RequiredRoster required,
+            List<ReviewParticipationRecord> records, String head, ReviewCurrency currency,
+            @Nullable Instant branchPushedAt) {
+        Objects.requireNonNull(required, "required");
+        Objects.requireNonNull(records, "records");
+        Objects.requireNonNull(head, "head");
+        Objects.requireNonNull(currency, "currency");
+        if (required.bots().isEmpty()) {
+            if (required.provenance() == RosterProvenance.ANSWERED) {
+                return new ParticipationSatisfied(ReviewState.vacuous());
+            }
+            return new ParticipationUnestablished();
+        }
+        var missing = new ArrayList<MissingBot>();
+        for (var bot : required.bots()) {
+            if (!hasQualifyingRecord(bot, records, head, currency, branchPushedAt)) {
+                missing.add(new MissingBot(bot.botKind(),
+                        missingReason(bot, records, head, currency, branchPushedAt)));
+            }
+        }
+        if (missing.isEmpty()) {
+            return new ParticipationSatisfied(ReviewState.reviewed());
+        }
+        return new ParticipationMissing(missing);
+    }
+
+    private static boolean hasQualifyingRecord(RequiredBot bot, List<ReviewParticipationRecord> records, String head,
+            ReviewCurrency currency, @Nullable Instant branchPushedAt) {
+        for (var record : records) {
+            if (Objects.equals(record.botKind(), bot.botKind())
+                    && Objects.equals(record.reviewerLogin(), bot.authorLogin())
+                    && isParticipating(record)
+                    && currencyPasses(record, bot.reviewedShaCarrier(), head, currency, branchPushedAt)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String missingReason(RequiredBot bot, List<ReviewParticipationRecord> records, String head,
+            ReviewCurrency currency, @Nullable Instant branchPushedAt) {
+        var forBot = records.stream().filter(record -> Objects.equals(record.botKind(), bot.botKind())).toList();
+        if (forBot.isEmpty()) {
+            return "no_record";
+        }
+        var participating = forBot.stream().filter(BarrierPredicates::isParticipating).toList();
+        if (participating.isEmpty()) {
+            return "state:" + forBot.getFirst().state().wireName();
+        }
+        var sameAuthor = participating.stream()
+                .filter(record -> Objects.equals(record.reviewerLogin(), bot.authorLogin())).toList();
+        if (sameAuthor.isEmpty()) {
+            return "author_mismatch";
+        }
+        var current = sameAuthor.stream()
+                .anyMatch(record -> currencyPasses(record, bot.reviewedShaCarrier(), head, currency, branchPushedAt));
+        return current ? "not_participating" : "stale_evidence";
+    }
+
+    private static boolean isParticipating(ReviewParticipationRecord record) {
+        return record.state() == ReviewParticipationRecord.State.PARTICIPATED
+                || record.state() == ReviewParticipationRecord.State.PARTICIPATED_BUT_EMPTY;
+    }
+
+    private static boolean currencyPasses(ReviewParticipationRecord record, ReviewedShaCarrier carrier, String head,
+            ReviewCurrency currency, @Nullable Instant branchPushedAt) {
+        var covered = record.coveredCommitSha();
+        if (covered != null) {
+            return covered.equals(head);
+        }
+        if (currency == ReviewCurrency.EXACT_SHA || carrier != ReviewedShaCarrier.NONE) {
+            return false;
+        }
+        if (branchPushedAt == null || record.evidence() == null) {
+            return false;
+        }
+        return record.evidence().createdAt().isAfter(branchPushedAt);
     }
 
     /**
