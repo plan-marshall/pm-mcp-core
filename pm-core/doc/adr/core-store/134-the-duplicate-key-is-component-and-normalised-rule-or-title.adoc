@@ -1,0 +1,58 @@
+= ADR core-store/134: The Duplicate Key Is Component and Normalised Rule or Title
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-20
+
+== Context
+
+Duplicate detection of lessons had no implementation. The specification keys duplicates on (`component`, normalised
+`rule`) for `arch-constraint` lessons and on (`component`, normalised `title`) for every other category, never on the
+component alone: two lessons on one component are usually different defects (Store Schemas § Lesson Record, Upstream
+Release, Duplicates). The watch item PM-WATCH-STORE-16 records the hazard that a key by component alone merged two
+different defects, while a key too fine filed one defect four times under different spellings of its component.
+
+== Decision
+
+`UpstreamRelease.release` checks duplicates before it appends the promotion entry:
+
+* The key domain is `arch-constraint` with the rule or every other category with the title; a lesson of the other
+  domain is never compared, so an `arch-constraint` rule does not collide with a title.
+* The compared value is normalised: Unicode NFC, lower case in `Locale.ROOT`, every whitespace run collapsed to one
+  space and the ends stripped. The component is compared exactly.
+* The compared population is the lessons of the same component and key domain that resolve `found` with a verified
+  digest and are not `retired`; the `no_duplicate` verdict carries its count and ids and the matching ids are listed
+  separately.
+* A duplicate refuses the release with the verdict `duplicate` and the same check, and the lesson is not promoted. A
+  lesson whose `promotions[]` already names the destination is reported `already_promoted` before the duplicate check.
+
+== Alternatives Considered
+
+* Key on the component alone: the hazard of PM-WATCH-STORE-16; two different defects on one component became one.
+* Compare raw titles and rules: a case variant or a whitespace difference would be a different key and the duplicate
+  would be filed again.
+* Raise the duplicate as an advisory note beside a completed release: the release would already have appended the
+  promotion entry for a duplicate, and the caller would have to undo it.
+* Read the directory layout to find shipped components: the audience classification never inspects the repository
+  layout; the catalogue is the caller's input.
+
+== Consequences
+
+* `UpstreamReleaseTest` proves two lessons on one component with different titles are `no_duplicate` with the compared
+  population, two with one normalised title are a duplicate, and `arch-constraint` lessons key on their normalised rule.
+* The duplicate key is the same one the corpus routing campaign names for its idempotent re-run.
+* The comparison reads the store's lock-free listing under the caller's transaction; a lesson whose digest is not
+  verified is not compared.
+
+== Source
+
+* link:../../../../doc/specification/store-schemas/10-job-and-lesson-records.adoc#lesson-record[Store Schemas § Lesson
+  Record] (Upstream Release, Duplicates, Promotion Provenance)
+* link:../../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-16[PM-WATCH-STORE-16] and
+  link:../../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-15[PM-WATCH-STORE-15]
+* link:../../../../doc/plans/lesson-lifecycle.adoc[Work Package `lesson-lifecycle`]
