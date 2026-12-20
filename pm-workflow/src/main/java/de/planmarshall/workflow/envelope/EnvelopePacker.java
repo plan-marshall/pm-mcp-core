@@ -22,12 +22,13 @@ import lombok.experimental.UtilityClass;
  * The deterministic packing of the ordered plan tasks into envelopes ({@code EnvelopePacker}).
  * <p>
  * The packer runs Next-Fit in task order: it closes the open envelope when the next task targets another module, is
- * served by another role, or would push the envelope past the budget; a task whose predicted cost alone exceeds the
- * budget sits alone. The execution profile is no sharing criterion. An envelope whose summed predicted cost stays
- * below {@link #MIN_JOB_TOKENS} is then merged into its adjacent envelope of the same module and role, the preceding
- * one first, else the following one; without such a neighbour it stays alone and reports
- * {@link PackedEnvelope#belowMinimum()}. Every envelope is a contiguous slice of the input, so the dependency order
- * of the input is kept, and the envelopes are named {@code envelope-1}, {@code envelope-2}, … in order.
+ * served by another role, carries another {@code tools} set, or would push the envelope past the budget; a task whose
+ * predicted cost alone exceeds the budget sits alone. The execution profile is no sharing criterion. An envelope whose
+ * summed predicted cost stays below {@link #MIN_JOB_TOKENS} is then merged into its adjacent envelope of the same
+ * module, role and {@code tools} set, the preceding one first, else the following one; without such a neighbour it
+ * stays alone and reports {@link PackedEnvelope#belowMinimum()}. Every envelope is a contiguous slice of the input, so
+ * the dependency order of the input is kept, and the envelopes are named {@code envelope-1}, {@code envelope-2}, … in
+ * order.
  * <p>
  * The packer never derives a task's cost; it only sums the stamped {@link PlannedTaskSummary#predictedCostTokens()}.
  * <p>
@@ -64,13 +65,14 @@ public class EnvelopePacker {
      * @param moduleId            the module the task targets
      * @param role                the role the execute unit names for the task
      * @param skillUris           the skills of the task
+     * @param tools               the tools the task carries
      * @param costSize            the task's cost size
      * @param predictedCostTokens the task's stamped predicted tokens
      * @param dependsOnTaskIds    the ids of the tasks the task depends on
      */
     @Builder
     public record PlannedTaskSummary(String taskId, String moduleId, String role, Set<String> skillUris,
-    CostSize costSize, long predictedCostTokens, List<String> dependsOnTaskIds) {
+    Set<String> tools, CostSize costSize, long predictedCostTokens, List<String> dependsOnTaskIds) {
 
         /**
          * Copies the collections.
@@ -79,6 +81,7 @@ public class EnvelopePacker {
          * @param moduleId            the module the task targets
          * @param role                the role the execute unit names for the task
          * @param skillUris           the skills of the task
+         * @param tools               the tools the task carries
          * @param costSize            the task's cost size
          * @param predictedCostTokens the task's stamped predicted tokens
          * @param dependsOnTaskIds    the ids of the tasks the task depends on
@@ -90,12 +93,14 @@ public class EnvelopePacker {
             Objects.requireNonNull(moduleId, "moduleId");
             requireRoleName(role, "task " + taskId);
             Objects.requireNonNull(skillUris, "skillUris");
+            Objects.requireNonNull(tools, "tools");
             Objects.requireNonNull(costSize, "costSize");
             Objects.requireNonNull(dependsOnTaskIds, "dependsOnTaskIds");
             if (predictedCostTokens < 0) {
                 throw new IllegalArgumentException("The predicted cost must not be negative: " + predictedCostTokens);
             }
             skillUris = Set.copyOf(skillUris);
+            tools = Set.copyOf(tools);
             dependsOnTaskIds = List.copyOf(dependsOnTaskIds);
         }
     }
@@ -108,20 +113,22 @@ public class EnvelopePacker {
      * @param role                     the role that serves all its tasks
      * @param taskIds                  the ids of its tasks, in task order
      * @param unionSkillUris           the distinct skills of its tasks, sorted
+     * @param tools                    the tools set all its tasks share
      * @param totalPredictedCostTokens the sum of its tasks' predicted tokens
      */
     @Builder
     public record PackedEnvelope(String envelopeId, String moduleId, String role, List<String> taskIds,
-    List<String> unionSkillUris, long totalPredictedCostTokens) {
+    List<String> unionSkillUris, Set<String> tools, long totalPredictedCostTokens) {
 
         /**
-         * Copies the lists.
+         * Copies the collections.
          *
          * @param envelopeId               the envelope's id
          * @param moduleId                 the module all its tasks target
          * @param role                     the role that serves all its tasks
          * @param taskIds                  the ids of its tasks, in task order
          * @param unionSkillUris           the distinct skills of its tasks, sorted
+         * @param tools                    the tools set all its tasks share
          * @param totalPredictedCostTokens the sum of its tasks' predicted tokens
          * @throws IllegalArgumentException if the role is no role name ({@link RoleName})
          */
@@ -131,6 +138,7 @@ public class EnvelopePacker {
             requireRoleName(role, "envelope " + envelopeId);
             taskIds = List.copyOf(taskIds);
             unionSkillUris = List.copyOf(unionSkillUris);
+            tools = Set.copyOf(Objects.requireNonNull(tools, "tools"));
         }
 
         /**
@@ -187,7 +195,8 @@ public class EnvelopePacker {
     }
 
     private static boolean canShareEnvelope(PlannedTaskSummary first, PlannedTaskSummary candidate) {
-        return first.moduleId().equals(candidate.moduleId()) && first.role().equals(candidate.role());
+        return first.moduleId().equals(candidate.moduleId()) && first.role().equals(candidate.role())
+                && first.tools().equals(candidate.tools());
     }
 
     /**
@@ -267,6 +276,7 @@ public class EnvelopePacker {
                         .distinct()
                         .sorted()
                         .toList())
+                .tools(head.tools())
                 .totalPredictedCostTokens(total(group))
                 .build();
     }
