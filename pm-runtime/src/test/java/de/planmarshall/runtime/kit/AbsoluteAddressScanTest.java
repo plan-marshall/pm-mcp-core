@@ -125,8 +125,9 @@ class AbsoluteAddressScanTest {
     @Test
     @DisplayName("a scheme marker without a following address character is still a span")
     void schemeMarkerAloneIsASpan() {
-        var text = "Marker " + address().substring(0, address().indexOf("://") + 3) + " alone";
-        var marker = text.substring("Marker ".length(), text.length() - " alone".length());
+        var address = address();
+        var marker = address.substring(0, address.indexOf("://") + 3);
+        var text = "Marker " + marker + " alone";
 
         var spans = AbsoluteAddressScan.scan(Map.of(SKILL, text)).get(SKILL);
 
