@@ -14,8 +14,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -192,5 +194,18 @@ class InstalledUnitsTest {
                         "the recipe row carries its machine text"),
                 () -> assertTrue(machineRecipe.find("project-recipe").isPresent(),
                         "a supplied designable recipe key is a machine row"));
+    }
+
+    @Test
+    @DisplayName("refuses a null copy before freezing the copies map")
+    void refusesNullCopy() {
+        var copies = new LinkedHashMap<UnitResolver.Level, InstalledUnits.Copy>();
+        copies.put(UnitResolver.Level.MACHINE, null);
+
+        var refused = assertThrows(NullPointerException.class,
+                () -> new InstalledUnit("replan", copies, UnitResolver.Level.MACHINE),
+                "a null copy is refused by the constructor");
+
+        assertTrue(refused.getMessage().contains("copy"), "the refusal names the null copy");
     }
 }

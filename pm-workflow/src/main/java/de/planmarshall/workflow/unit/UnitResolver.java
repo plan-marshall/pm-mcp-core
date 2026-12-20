@@ -170,7 +170,9 @@ public final class UnitResolver {
         Objects.requireNonNull(project, PROJECT_LEVEL);
         var winners = new LinkedHashMap<String, Resolved>();
         var levels = new java.util.EnumMap<Level, Map<String, Resolved>>(Level.class);
-        for (var level : List.of(Level.COMPILED, Level.MACHINE, Level.PROJECT)) {
+        var levelValues = Level.values();
+        for (var index = levelValues.length - 1; index >= 0; index--) {
+            var level = levelValues[index];
             var units = switch (level) {
                 case COMPILED -> compiled;
                 case MACHINE -> machine;

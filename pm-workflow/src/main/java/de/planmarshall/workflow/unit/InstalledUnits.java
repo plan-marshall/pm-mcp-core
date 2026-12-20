@@ -71,7 +71,12 @@ public class InstalledUnits {
             Objects.requireNonNull(unit, "unit");
             Objects.requireNonNull(copies, "copies");
             Objects.requireNonNull(inForce, "inForce");
-            copies = Collections.unmodifiableMap(new LinkedHashMap<>(copies));
+            var snapshot = new LinkedHashMap<UnitResolver.Level, Copy>();
+            for (var entry : copies.entrySet()) {
+                snapshot.put(Objects.requireNonNull(entry.getKey(), "level"),
+                        Objects.requireNonNull(entry.getValue(), "copy"));
+            }
+            copies = Collections.unmodifiableMap(snapshot);
         }
 
         /**
@@ -145,8 +150,7 @@ public class InstalledUnits {
      * @throws NullPointerException if an argument or an element is {@code null}
      */
     public static View project(UnitResolver resolver, Collection<String> designableRecipeKeys) {
-        return view(resolver, List.of(UnitResolver.Level.PROJECT, UnitResolver.Level.MACHINE,
-                UnitResolver.Level.COMPILED), designableRecipeKeys);
+        return view(resolver, List.of(UnitResolver.Level.values()), designableRecipeKeys);
     }
 
     /**
@@ -170,8 +174,8 @@ public class InstalledUnits {
      * @throws NullPointerException if an argument or an element is {@code null}
      */
     public static View machine(UnitResolver resolver, Collection<String> designableRecipeKeys) {
-        return view(resolver, List.of(UnitResolver.Level.MACHINE, UnitResolver.Level.COMPILED),
-                designableRecipeKeys);
+        return view(resolver, java.util.Arrays.stream(UnitResolver.Level.values())
+                .filter(level -> level != UnitResolver.Level.PROJECT).toList(), designableRecipeKeys);
     }
 
     private static View view(UnitResolver resolver, List<UnitResolver.Level> levels,
