@@ -65,10 +65,12 @@ The eight Axis-C resolvers live in `de.planmarshall.core.domain`, implement the 
 directed module dependency edges as pure functions over `WorkspaceDiscoveryContext` (Domain Extensions § Sealed Java
 Interfaces for Axes A–D; § Edge Derivation Merge). A resolver is invoked by its `resolverId`, never by a file pattern,
 and the merge decides admissibility: a non-`RAN` result carries zero edges, and a candidate naming an unknown module is
-dropped with a `merge: ` note. Each resolver also states its own edge scope through `mayDeriveEdgesFor(module)` (the
-build-system resolvers by their build system, `markdown` over every module, `project-script` over every module with
-its absent script clean), and the architecture queries derive from that metadata which resolver reports must be clean
-before adjacency or impact is answered.
+dropped with a `merge: ` note. Each resolver implements `mayDeriveEdgesFor(module)` explicitly — the build-system
+resolvers by their own build-system constant, `markdown` and `project-script` over every module with the script's
+absent state clean, `lsp` over none until its milestone — never from the resolver id equalling a build-system name;
+the architecture queries derive from that metadata which resolver reports must be clean before adjacency or impact is
+answered. `EdgeDerivationAxis.all()` is derived from the sealed permits by reflection and ordered by resolver id, so a
+permitted resolver cannot be omitted (`EdgeDerivationAxisTest`).
 
 `WorkspaceDiscoveryContext(repositoryRoot, modules, jobFacts, edgeResolverJobs)` is widened by PLAN-AR-06 with the
 per-module parsed discovery job facts (`jobFacts`, module id to job-fact key to `DiscoveryJobOutput`) and the recorded
@@ -188,13 +190,16 @@ from a `ResolverCall` to a result.
 attributors)` answers an `AttributionTable(claimsByDescendingLength, collisions, attributorReports)`, whose
 `attributePath(rawFilePath)` is the lookup of a file path.
 
-`bounds(normalizedPrefix, normalizedPath)` is the one segment-boundary test of the package — a path lies below a prefix
-when it equals it or continues it after a `/` — and both lookups call it: `attributePath` here and `OwningModule.owner`
-of `core.discovery`.
+`bounds(normalizedPrefix, normalizedPath)` is the segment-boundary rule of the package — a path lies below a prefix
+when it equals it or continues it after a `/` — and the attribution lookup `attributePath` calls it; `OwningModule` of
+`core.discovery` applies the same segment-boundary rule through its prefix map (a path and its ancestor prefixes are
+looked up longest first), so the two lookups apply the same rule.
 
 * `normalizeSpelling(raw)` is the one normalizer of the claim side and the lookup side, and it is spelling-only: it
-  trims, folds backslashes to `/`, strips leading `./` runs and trailing slashes. It touches no filesystem, resolves no
-  symbolic link, collapses no `..` and strips no leading `/`; whether a prefix is admissible is the claim policy.
+  trims, folds backslashes to `/`, strips leading `./` runs in one index scan (linear in the length of the run) and
+  trailing slashes. It touches no filesystem, resolves no symbolic link, collapses no `..` and strips no leading `/`;
+  whether a prefix is admissible is the claim policy. A drive-relative spelling such as `C:x` is refused as an absolute
+  spelling, like `C:/x` and a leading `/`.
 * A claim survives only if it is well-formed and its normalized prefix bounds a subtree inside the repository and names a
   discovered module. A blank or root-level prefix, an absolute one (a leading `/` or a drive letter) and any prefix with
   a `..` segment are dropped with a `merge: ` note naming the claim and the reason; a dot-relative `./doc` is normalized
@@ -234,13 +239,28 @@ enrichment; ADR core-architecture/007). The document requires `format_version` (
 id. `read(projectRoot, module, modulePath)` answers a closed `Reading`: `Present(file, enrichment)` with the parsed
 document as an opaque `JsonValue`, `Absent(file)` when the file does not exist, or `Refused(refusal)` where the
 `Refusal(file, rule, detail)` names the repository-relative file and the closed rule it broke. The reader never throws a
-schema error, confines the canonical path to the project root, bounds the document to 1 MiB and reads through a secure
-directory stream without following links, so a link appearing after the containment check is refused. The closed rules
-are `undeclared_member`, `missing_format_version`, `unknown_format_version`, `wrong_member_type`, `missing_member`,
+schema error, refuses a module id outside the identifier grammar (`invalid_module_id`) before building a path, resolves
+the requested path's real path and confines it to the project root, bounds the document to 1 MiB and re-opens it from
+the canonical root through a `SecureDirectoryStream` with `NOFOLLOW_LINKS` at every component, so a component replaced by
+a link after the containment check is refused. A symbolic link already present when the path is resolved is followed by
+that resolution and read when its target lies inside the root; a target outside the root is `outside_project_root`. A
+filesystem whose directory streams are not `SecureDirectoryStream`s, or whose paths cannot be resolved, refuses a
+present file as `unreadable_document` (the choice taken at the outline of PLAN-AR-18 deliverable 1).
+
+The document rules are derived from the schema resource at class-load time: the declared properties, their JSON
+types, `const` (format version 1), `enum` (the purpose values), `required`, `additionalProperties` and nested `items`.
+The Java validator adds only what the JSON Schema cannot state here — the stable `module_path` subject binding, the
+file-level refusals (empty, oversized, malformed, not regular, unreadable, outside the root), the module-id grammar
+check and the missing-versus-unknown `format_version` distinction. `EnrichmentFileSchemaParityTest` derives its
+documents from the schema and holds `EnrichmentFile` and the JSON Schema to agreement on accept and refuse, so a
+property a schema change adds fails the build when the reader does not know it. The closed rules are
+`undeclared_member`, `missing_format_version`, `unknown_format_version`, `wrong_member_type`, `missing_member`,
 `invalid_value`, `empty_document`, `oversized_document`, `not_regular_file`, `malformed_document`,
-`unreadable_document`, `outside_project_root` and `subject_mismatch`. The `modules/{module_id}` query of
-`ArchitectureQueries` carries the refusal as the typed `enrichmentRefusal` member of its answer and answers the module
-without its enrichment; an absent file is no refusal and leaves both members unset (PM-WATCH-EXT-43).
+`unreadable_document`, `outside_project_root`, `subject_mismatch`, `invalid_module_id` and `invalid_path`. The
+`modules/{module_id}` query of `ArchitectureQueries` carries the refusal as the typed `enrichmentRefusal` member of its
+answer and answers the module without its enrichment; an absent file is no refusal and leaves both members unset
+(PM-WATCH-EXT-43). `EnrichmentFileReaderArchTest` holds that no other class accesses the enrichment directory or schema
+constants or calls `relativePath`, and that `ArchitectureQueries` is the one caller of `read`.
 
 == Invariants and Failure Modes
 * *Tokens, never money*: no type of the package holds or renders a currency amount, and a cost line always ends in the

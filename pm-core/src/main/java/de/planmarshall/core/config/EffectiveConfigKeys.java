@@ -9,6 +9,8 @@
  */
 package de.planmarshall.core.config;
 
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -170,6 +172,13 @@ public final class EffectiveConfigKeys {
      */
     public static List<EffectiveConfigKey> all() {
         return TABLE;
+    }
+
+    /**
+     * @return the canonical build verbs the configuration admits, in declaration order, immutable
+     */
+    public static Set<String> buildVerbs() {
+        return Collections.unmodifiableSet(new LinkedHashSet<>(((ConfigValueDomain.Enumeration) BUILD_VERB).values()));
     }
 
     /**

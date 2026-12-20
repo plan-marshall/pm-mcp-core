@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-KIT-01",
-  "slug": "server-template-catalogue",
+  "id": "PLAN-AR-25",
+  "slug": "architecture-queries-second-leftovers",
   "workstream": "WS-01",
   "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 1
+  "seq": 25
 }

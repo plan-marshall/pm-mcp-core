@@ -1,0 +1,44 @@
+= ADR 034: The default-template port reports its level and the template source is tied to build jobs
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+`ArgumentCheck` labelled every fallback template `release` whatever the `DefaultTemplates` port supplied, so
+`machine` was in the enum but no code path could set it. `JobRecord` accepted a `template_source` on any job kind and
+only its documentation tied the member to `kind=build`.
+
+== Decision
+
+`DefaultTemplates` returns `DefaultTemplate(template, source)`, where the source is `release` or `machine`; the port
+rejects any other source. `RecordDefaultTemplates` carries the level it was built for (`release` by default, `machine`
+when constructed with a machine-level record set) and passes it through, and `ArgumentCheck` records the source the
+port reports. `JobRecord` refuses a `template_source` on a non-build kind, and the `job-record` schema states the tie
+in place under `format_version: 1` (R13), pinned by `JobRecordSchemaParityTest` and `ConfigFileKindPinTest`.
+
+== Alternatives considered
+
+* Keeping the source derived in `ArgumentCheck` from the record set: rejected, because the port is the caller's seam
+  and the level is the port's fact (ADR `runtime-job/002`).
+* Requiring a non-null `template_source` on every build job in the schema: rejected here, because records written
+  before the member existed (including test fixtures) carry `null`; the member is tied to the build kind, not made
+  mandatory.
+
+== Consequences
+
+`release` and `machine` are both reachable through the port; the assembly that supplies a machine-level record set
+passes `MACHINE` to `RecordDefaultTemplates`. The `DefaultTemplates` port signature is a change for the assembly in
+`plan-marshall/plan-marshall-mcp` (R24).
+
+== Source
+
+* Spec: `.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-22-catalogue-records-leftovers.md`, deliverable 4(a).
+* Specification: `doc/specification/job-runtime/03-confinement-and-environment.adoc`, canonical build verb templates.

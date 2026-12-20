@@ -1,0 +1,54 @@
+= ADR 004: The server-template records live in pm-core beside the catalogue mechanism
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-19.
+
+== Context
+
+Domain Extensions § The Catalogues lists the local MCP server template catalogue as a resource of `pm-runtime`, beside
+the provider catalogue. PLAN-KIT-01's Standing Constraints decide the package and module of the records at the
+verify-first by one rule: when the validator needs no type of `pm-runtime`, the records live in `pm-core` beside
+`core.catalogue`; when the verify-first finds a `pm-runtime` type the validator must be handed, they live beside
+`ProviderCatalogue` in `pm-runtime` and the plan says why here.
+
+The verify-first found no such type. `CatalogueValidator` is a function of `JsonNode` alone
+(`CatalogueDescriptor.java:41`, `CatalogueValidator.java:32`), and the only compiled type the validator names, the
+role classes of `tools_by_role_class`, is `de.planmarshall.core.role.RoleClass` in `pm-core`
+(`RoleClass.java:22`). The catalogue has no implementation member and no provider type.
+
+== Decision
+
+The server-template record family lives in `pm-core`, package `de.planmarshall.core.catalogue`: `ServerTemplate` (the
+typed record and its package pin and state), `ServerTemplateCatalogue` (the descriptor with `refuseDuplicateKeys` for
+the loader's per-level seen keys, the validator, the shipped resource reader and the typed lookup), `TemplateRef` and
+`TemplateVerdict`, the closed schema `de/planmarshall/core/catalogue/server-template-v1.schema.json` and the shipped
+`catalogues/server-templates.json` with its entry in `pm-core`'s native-image resource configuration, beside the
+review-bot catalogue's entry. The catalogue table of Domain Extensions § The Catalogues and the module listing of
+`domain-extensions.adoc` name `pm-core` for this catalogue. The shipped release holds no record, because the
+specification names no shipped server template.
+
+== Alternatives Considered
+
+Placing the records beside `ProviderCatalogue` in `pm-runtime` was not taken: nothing in the validator or the record
+family needs a `pm-runtime` type, and the catalogue mechanism, the role classes and the shipped review-bot catalogue
+already live in `pm-core`, whose native-image resource configuration already carries the review-bot catalogue; the
+registration of the build-system catalogue remains owed outside as `CatalogueNativeImageTest` records.
+
+== Consequences
+
+`pm-core` ships and validates the local MCP server template records and the kit item reference and verdict; no
+production caller registers the catalogue digest in `config_hash` or publishes it in `EffectiveConfiguration.catalogues`
+(closure Open Defect M2, as for every catalogue), and this plan adds no caller. The pool-process launcher remains
+PLAN-KIT-02's, and the assembly's build test and the native-image registration of the shipped catalogue in `pm-mcpd`
+are owed to `plan-marshall/plan-marshall-mcp`.
+
+== Source
+
+PLAN-KIT-01 deliverable 1; link:../../../../doc/specification/domain-extensions/07-catalogues.adoc#catalogue-server-templates[Domain
+Extensions § Local MCP Server Templates]; PLAN-KIT-01 Standing Constraints.

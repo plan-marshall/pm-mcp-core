@@ -9,6 +9,9 @@
  */
 package de.planmarshall.core.discovery;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -16,7 +19,10 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -27,6 +33,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.build.IgnoredPathSource;
 import de.planmarshall.core.store.ConfinementOutcome;
 import de.planmarshall.core.store.WorkspaceRoots;
 
@@ -39,8 +46,19 @@ import de.planmarshall.core.store.WorkspaceRoots;
 @DisplayName("Module discovery crawl")
 class ModuleDiscoveryTest {
 
+    private static IgnoredPathSource emptySource() {
+        IgnoredPathSource source = createMock(IgnoredPathSource.class);
+        try {
+            expect(source.ignoredPaths()).andReturn(List.of());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        replay(source);
+        return source;
+    }
+
     private static ModuleDiscoverySnapshot discover(Path root) {
-        var outcome = ModuleDiscovery.discover(new WorkspaceRoots(root, Set.of()), root);
+        var outcome = ModuleDiscovery.discover(new WorkspaceRoots(root, Set.of()), root, emptySource());
         assertInstanceOf(DiscoveryOutcome.Discovered.class, outcome, "An enrolled root is discovered");
         return ((DiscoveryOutcome.Discovered) outcome).snapshot();
     }
@@ -330,7 +348,7 @@ class ModuleDiscoveryTest {
         @Test
         @DisplayName("refuses a path outside the project root")
         void refusesAPathOutsideTheRoot(@TempDir Path enrolled, @TempDir Path outside) {
-            var outcome = ModuleDiscovery.discover(new WorkspaceRoots(enrolled, Set.of()), outside);
+            var outcome = ModuleDiscovery.discover(new WorkspaceRoots(enrolled, Set.of()), outside, emptySource());
 
             var refused = assertInstanceOf(DiscoveryOutcome.Refused.class, outcome,
                     "A path outside the root is refused");

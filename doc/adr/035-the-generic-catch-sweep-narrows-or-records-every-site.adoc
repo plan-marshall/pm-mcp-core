@@ -106,7 +106,8 @@ unchanged:
 | `pm-runtime/.../runtime/worker/WorkerGradingHarness.java:299 release` | NECESSARY by contract text | `ItemWorktrees.release` is the assembly's port and its contract says an implementation may fail with any runtime exception (`ItemWorktrees.java`); the fault is logged and must not replace the item's answer. `WorkerGradingHarnessTest.throwingReleaseKeepsTheAnswer` (`IllegalStateException`) fails if narrowed. |
 | `pm-runtime/.../runtime/worker/WorkerGradingHarness.java:378 rotate` | NECESSARY by contract text | The rotation reads `GradingWorkers.generation` and ends the worker through `WorkerEnding.forceEnd` -> `WorkerStarter.cancel`, whose contract allows any runtime exception (`SupervisorEnvironment.java`); the fault is logged and the worktree released in `finally` so the outcome survives. `WorkerGradingHarnessTest.aThrowingCloseIsReported` (`IllegalStateException`) fails if narrowed. |
 | `pm-core/.../core/architecture/DerivationMerge.java:202 invoke` | NECESSARY | Domain Extensions § Edge Derivation Merge, rule 5 names the `RuntimeException` handler; `ResolverCall.deriveEdges` declares `ResolverException` and an unchecked failure must become an `ERROR` result without aborting the merge. `DerivationMergeTest.Hardening.foldsAnUncheckedFailureIntoAnErrorResult` (`IllegalStateException`) fails if narrowed. |
-| `pm-core/.../core/architecture/PathAttributionMerge.java:349 register` | NECESSARY | Domain Extensions § Path Attribution Merge, rule 3 names the `RuntimeException` handler; `AttributorCall.claimPaths` declares `AttributorException` and an unchecked failure must report `ERROR` while siblings contribute. `PathAttributionMergeTest.isolatesAnUncheckedFailure` (`IllegalStateException`) fails if narrowed. |
+| `pm-core/.../core/architecture/PathAttributionMerge.java:352 register` | NECESSARY | Domain Extensions § Path Attribution Merge, rule 3 names the `RuntimeException` handler; `AttributorCall.claimPaths` declares `AttributorException` and an unchecked failure must report `ERROR` while siblings contribute. `PathAttributionMergeTest.isolatesAnUncheckedFailure` (`IllegalStateException`) fails if narrowed. |
+| `pm-core/.../core/discovery/ModuleDiscovery.java:266 ignoredPaths` | NECESSARY | Domain Extensions § Live Crawl names the unreadable diagnostic for an I/O failure, an unchecked exception or a null result of the ignored-path seam (PLAN-AR-18 deliverable 6(c)); the assembly adapter over `git.status` may fail any runtime way. `ModuleDiscoveryReactorOnlyTest.throwingSourceIsDiagnosed` (`IllegalStateException`) and `nullSourceIsDiagnosed` fail if the diagnostic is dropped. |
 
 The narrowed site `pm-runtime/.../runtime/job/GitConfigurationListing.java:274` catches `InvalidPathException` and fails the
 resolution closed for a malformed `PATH` entry; it is not in the table because it is no longer a generic catch.
@@ -134,8 +135,8 @@ resolution closed for a malformed `PATH` entry; it is not in the table because i
 
 == Consequences
 
-* The kept generic catches of production code are the 23 `NECESSARY` sites of the table and the five class (b) sites
-  (28 in all); each carries a `@SuppressWarnings` with its reason and, for class (c), the context section or ADR; the
+* The kept generic catches of production code are the 24 `NECESSARY` sites of the table and the five class (b) sites
+  (29 in all); each carries a `@SuppressWarnings` with its reason and, for class (c), the context section or ADR; the
   specification itself names none of them except the two merge handlers. The two `AuditSink.append` sites of
   `SubprocessJobRunner` catch `RuntimeException` again and are `NECESSARY by contract text`.
 * `GitConfigurationListing.resolveProgram` catches only `InvalidPathException` and answers empty for a malformed `PATH`

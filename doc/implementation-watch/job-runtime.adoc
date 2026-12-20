@@ -203,6 +203,10 @@ no listening TCP socket; no job record is written and no slot taken. A `per_work
 ends on drain and on stop; after a simulated runtime crash the instance ends when its `stdin` closes. Matched control:
 a template the catalogue does not hold is refused before spawn, and a remote upstream server is called without a pool
 process.
+Remaining:: The server-template record family, its validator, its shipped catalogue and the kit item verdict
+(`TemplateRef`, `TemplateVerdict`) are built in `pm-core` (PLAN-KIT-01, ADR `core-catalogue/004`); the pool-process
+launcher, its confinement and egress proxy, the owner lifecycle and the integration tests of the Guard remain owed to
+PLAN-KIT-02 and the assembly.
 Source:: design review.
 
 == Linux Filesystem Confinement (Landlock)

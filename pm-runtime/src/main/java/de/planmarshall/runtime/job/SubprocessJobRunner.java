@@ -1697,12 +1697,12 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         // the end of the process is observed: the cancel door closes here and the cause it returns is the one read;
         // the settlement runs in close(), so an error of the audit stays primary and a settlement fault is suppressed
         try (var _ = (CloseAction) () -> settleEnded(job, Ended.builder()
-                .spawnedAt(spawnedAt)
-                .endedAt(endedAt)
-                .exitValue(exit.value())
-                .termination(job.closeCancelDoor().orElse(null))
-                .cancelBeforeGroup(cancelBeforeGroup)
-                .build(), observedLength)) {
+                     .spawnedAt(spawnedAt)
+                     .endedAt(endedAt)
+                     .exitValue(exit.value())
+                     .termination(job.closeCancelDoor().orElse(null))
+                     .cancelBeforeGroup(cancelBeforeGroup)
+                     .build(), observedLength)) {
             auditSurvivors(job, job.sweepTree());
         }
         return exit.interrupted();
@@ -1936,12 +1936,12 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             TerminationProtocol.@Nullable Report endedReport = report;
             // the settlement runs in close(), so an error of the audit stays primary and a settlement fault is suppressed
             try (var _ = (CloseAction) () -> settleEnded(job, Ended.builder()
-                    .spawnedAt(spawnedAt)
-                    .endedAt(endedAt)
-                    .exitValue(exit.value())
-                    .termination(endedCause)
-                    .cancelBeforeGroup(endedReport != null && endedReport.cancelBeforeGroup())
-                    .build(), observedLength)) {
+                         .spawnedAt(spawnedAt)
+                         .endedAt(endedAt)
+                         .exitValue(exit.value())
+                         .termination(endedCause)
+                         .cancelBeforeGroup(endedReport != null && endedReport.cancelBeforeGroup())
+                         .build(), observedLength)) {
                 auditSurvivors(job, job.sweepTree());
             }
         } finally {

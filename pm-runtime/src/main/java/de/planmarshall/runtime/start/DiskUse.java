@@ -28,8 +28,9 @@ import de.planmarshall.runtime.metrics.MachineStoreSize;
 
 /**
  * The disk use of the machine store (Runtime Lifecycle § The Runtime's Metrics, Periodic Sweep): the size of
- * {@code <PM_MCP_BASE>/machine/} measured by the periodic pass and recorded with the instant it was measured at, for
- * the metric {@code runtime.disk.machine_store} through the port PLAN-CL-26 declares ({@link MachineStoreSize}).
+ * {@code <PM_MCP_BASE>/machine/} measured by the periodic pass ({@code PeriodicSweep}) and by the operator's
+ * {@code sweep --apply} ({@code SweepRun}), and recorded with the instant it was measured at, for the metric
+ * {@code runtime.disk.machine_store} through the port PLAN-CL-26 declares ({@link MachineStoreSize}).
  * <p>
  * A size that cannot be measured is {@code unavailable}, never {@code 0}: {@link #measure()} answers empty and the
  * last measurement, if there is one, stays what it was. The port's {@link #measure()} performs the measurement and

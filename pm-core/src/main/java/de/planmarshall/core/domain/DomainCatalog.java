@@ -52,7 +52,11 @@ public final class DomainCatalog {
     public static DomainCatalog of(Iterable<DomainDescriptor> descriptors) {
         var byId = new TreeMap<String, DeclarativeDomainAxisA>();
         for (var descriptor : descriptors) {
-            var axis = new DeclarativeDomainAxisA(Objects.requireNonNull(descriptor, "descriptor"));
+            var checked = Objects.requireNonNull(descriptor, "descriptor");
+            if (!checked.active()) {
+                continue;
+            }
+            var axis = new DeclarativeDomainAxisA(checked);
             if (byId.put(axis.domainId(), axis) != null) {
                 throw new IllegalArgumentException("The domain id occurs twice: " + axis.domainId());
             }

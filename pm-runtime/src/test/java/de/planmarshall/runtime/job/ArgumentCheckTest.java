@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.buildsystem.BuildSystemRecords;
 import de.planmarshall.core.store.JobRecord.TemplateSource;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ArgumentSchema;
@@ -83,14 +84,19 @@ class ArgumentCheckTest {
     /** The caller's defaults: Maven {@code verify} and {@code test}, npm {@code test}; nothing else. */
     private static final DefaultTemplates DEFAULTS = (buildSystem, verb) -> switch (buildSystem) {
         case MAVEN -> switch (verb) {
-            case "verify" -> Optional.of(Argv.of("clean", "verify"));
-            case "test" -> Optional.of(new Argv(List.of(new Argv.Literal("test"),
+            case "verify" -> release(Argv.of("clean", "verify"));
+            case "test" -> release(new Argv(List.of(new Argv.Literal("test"),
                     new Argv.ModuleGroup(List.of("-pl", "{module}", "-am")))));
             default -> Optional.empty();
         };
-        case NPM -> "test".equals(verb) ? Optional.of(Argv.of("test")) : Optional.empty();
+        case NPM -> "test".equals(verb) ? release(Argv.of("test")) : Optional.empty();
         default -> Optional.empty();
     };
+
+    private static Optional<DefaultTemplates.DefaultTemplate> release(Argv argv) {
+        return Optional.of(new DefaultTemplates.DefaultTemplate(argv, TemplateSource.RELEASE));
+    }
+
 
     private JobEnrolmentFixture fixture;
     private ProjectEnrolment enrolment;
@@ -435,6 +441,13 @@ class ArgumentCheckTest {
         @Test
         @DisplayName("the machine template source is in the closed set with its wire name")
         void machineSourceIsInTheClosedSet() {
+            DefaultTemplates machineDefaults = new RecordDefaultTemplates(
+                    BuildSystemRecords.compiled(), TemplateSource.MACHINE);
+            var stage = ArgumentCheck.check(enrolment, machineDefaults,
+                    fixture.request(fixture.root.toString(), maven("compile", null)));
+            var arguments = assertInstanceOf(VerifyNotResolvePipeline.Stage.Passed.class, stage,
+                    "The machine default passes the check");
+
             assertAll(
                     () -> assertEquals("enrolled", TemplateSource.ENROLLED.wireName(),
                             "The enrolled source carries its wire name"),
@@ -442,10 +455,11 @@ class ArgumentCheckTest {
                             "The release source carries its wire name"),
                     () -> assertEquals("machine", TemplateSource.MACHINE.wireName(),
                             "The machine source is in the closed set"),
-                    () -> assertEquals(3, TemplateSource.values().length,
-                            "The template source set has three values"),
                     () -> assertEquals(TemplateSource.RELEASE, passed(maven("test", module)).source(),
-                            "The default fallback is the release level"));
+                            "The release port reports the release level"),
+                    () -> assertEquals(TemplateSource.MACHINE,
+                            ((ArgumentCheck.Arguments) arguments.value()).source(),
+                            "The machine port reports the machine level"));
         }
 
         @Test

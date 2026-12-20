@@ -25,7 +25,14 @@ The register of everything this repository owes to, or waits for from, another r
 |link:catalogue-records.adoc[`catalogue-records`]
 |The domain, build-system and language-server records, their closed schemas, validators, registries and shipped files,
 and the labels check over the shipped descriptors; owed outside to `plan-marshall-mcp`
-|`open`
+|`done`
+|nothing
+|Milestone 6
+|`server-template-catalogue`
+|The local MCP server template records: the closed schema `server-template-v1`, the validator with its refusing
+fixtures, the shipped `server-templates.json` and the kit item reference `TemplateRef` with `TemplateVerdict`; owed
+outside to `plan-marshall-mcp`
+|`done`
 |nothing
 |Milestone 6
 |`z3-deferred-code-removal`

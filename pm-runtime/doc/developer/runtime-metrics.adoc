@@ -17,24 +17,29 @@ Metrics]).
 * `MetricCatalogue` — the closed catalogue: twenty figures, each with its name, kind, unit, closed label names, required
   label names, the label values it closes and the owner that records it. `work.waits` is the counter whose label `kind`
   is one `WaitReason` of `core.store` (link:../../../pm-core/doc/developer/core-store.adoc[`core.store`]).
-* `MetricsRecorder` — the recording call of each owner the plan owns: the waits, the jobs, the workers, the tasks (the
-  queue's depth is the `queued` state), the scopes, the slots, the locks and leases, and the machine store's size. A wait
-  is opened and ended; the end writes the `wait` rows of the interval and counts them.
+* `MetricsRecorder` — the recording call of each owner the plan owns: the jobs, the workers, the tasks (the queue's
+  depth is the `queued` state), the scopes, the slots, the locks and leases, and the machine store's size. A start
+  restores the waits from the plans' metrics stores and the model gauges from their stored task rows and the
+  machine's usage aggregate through `UsageRows`; the wait rows are written by the workflow engine's `WaitSlices` seam
+  (PLAN-CL-23).
 * `ModelWindows` — the models' windows of calls and tokens (`hour`, `today`, `7d`) per model and role, from the task rows
   of the plans' metrics stores and, for a plan the cleanup deleted, from the machine's usage aggregate through the
   `UsageRows` port of `core.spi`.
 * `MetricsSnapshot` — every figure of the catalogue at one instant; `MetricsChanges` — the figures that changed, at most
   once per `MetricsEventInterval` of `core.config` (one second).
-* `MachineStoreSize` — the port of the `runtime.disk.machine_store` figure, implemented by the periodic sweep of the
-  cleanup (PLAN-CL-29); until it lands the figure is `unavailable`.
+* `MachineStoreSize` — the port of the `runtime.disk.machine_store` figure, implemented by `DiskUse` of `runtime.start`;
+  `measure()` walks the machine store and records the size with its instant and `last()` answers that last measurement
+  without walking again. The periodic sweep calls `measure()` on every pass (PLAN-CL-31), and the operator's
+  `sweep --apply` measures the store as well; a store that cannot be read reads `unavailable`, never `0`.
 
 **No production owner calls any of this yet.** The runtime's start sequence, its job runner, its supervisor, its queue and
 the transport are the specification's owners, and none of them is wired to `MetricsRecorder`, `ModelWindows` or
 `MetricsChanges` in this repository: the runtime's recovery and its owners are other plans' code (the start sequence's
 figures are PLAN-V2-42's task 1, the assembly's status resource is `pm-mcp-server`'s). Until that wiring lands, **every
 figure of the catalogue reads `unavailable`**, and the recording calls are an API the plans that own the call sites use.
-Thirteen figures have a recording method (`work.*`, `models.calls`, the three `models.*` token figures and
-`runtime.disk.machine_store`); seven have none —
+Twelve figures have a recording method (`work.jobs`, `work.workers`, `work.tasks`, `work.scopes`, `work.slots`,
+`work.locks`, `work.leases`, `models.calls`, the three `models.*` token figures and `runtime.disk.machine_store`);
+`work.waits` is restored from stored wait rows by `restore()`. Seven have none —
 `runtime.uptime`, `runtime.memory.heap`, `runtime.memory.resident`, `runtime.cpu` and `runtime.listeners` (the start
 sequence's and the transport's) and `models.errors` and `models.retries` (the attempt-end transaction's) — and are listed
 as not built in the landing message and the pull request.
@@ -71,28 +76,30 @@ The catalogue is the one place a figure is declared. The label names are the spe
 `runtime.version` with its build and `runtime.started_at` are text, not figures of a registry of counters, gauges and
 timers: the system view reads them from the runtime's stamp (ADR `runtime-metrics/001`).
 
-== Waiting, and the Wait Rows
+== Wait Rows and the Restored Figures
 
-The waits this plan owns are `build`, `model_job` and `git`. A wait is opened with `MetricsRecorder.beginWait(reason,
-phase)` and ended with `WaitHandle.end(transaction)`:
-* the end derives the slices of the interval with `PauseSlices` over the sleep spans the runtime observed
-  (`SleepSpanObserver`), so a wait that crossed a sleep span yields its own row beside a `paused` slice with
-  `deliberate: true`;
-* the rows are written through the plan's `MetricsStore` in the caller's scope transaction, and each is counted into
-  `work.waits`;
-* a wait still open writes nothing, and a wait ends at most once.
+The wait rows and the restore of the figures are one chain: the workflow engine's `WaitSlices` seam is the one writer
+of `pm-workflow`'s `wait` rows (PLAN-CL-23; ADR `core-store/108`), including the runtime's `build`, `model_job` and
+`git` waits, and the recorder of this package reads the plan's metrics store at the start. The `integrity_hold` row
+is written directly by its owner `HoldActs` (PLAN-CL-17); no second `pm-workflow` writer exists.
 
-The rows of the other reasons belong to their owners and are written through the workflow engine's seam (ADR
-`core-store/108`): `operator_wait`, the operator's pause and `server_retry` are PLAN-CL-23's; `ci`, `merge_queue` and
-`provider_rate_limit` PLAN-CL-55's; `merge_mutex` PLAN-CL-55 deliverable 1's; `prerequisite` PLAN-CL-43's;
-`review_bot_window` PLAN-CL-51 deliverable 5's; `integrity_hold` PLAN-CL-17's.
+When the runtime's start sequence wires the recorder it calls `restore()` and `restoreGauges()`:
 
-When the runtime's start sequence wires the recorder, it calls `restore()`, which counts the waits the plan's store already
-holds, and `restoreGauges(snapshot)`, which sets every gauge a snapshot of the recovered state carries — so a restart
-rebuilds the figures from the state instead of resetting them. The durable source of a gauge is its owner's recovered
-state (the job records, the lease stores, the status documents); this plan supplies the calls, the owners supply the state
-(owed outside, and no caller exists yet). A wait whose append fails stays open: it is neither stored nor counted, and the
-caller may end it again.
+* `restore()` counts the waits the plans' metrics stores hold, one measured figure per `WaitReason` of `work.waits`;
+  an empty store reads every reason as a measured zero, never `unavailable`. The call is idempotent: a second call
+  adds only the rows the stores gained since the first and never counts a row twice. The live increment of `work.waits`
+  during a run is not recorded by this class and remains owed to the assembly's wiring.
+* `restoreGauges()` fills the `models.*` windows from the stored task rows of every plan store the recorder was
+  constructed with and the machine's usage aggregate through the `UsageRows` port. A figure the sources cannot give
+  stays `unavailable`, never a fabricated zero.
+
+The writer seam is ready for all thirteen reasons. The callers wired in this plan are `operator_wait`, the operator's
+`paused` row and the engine's `server_retry` backoff, plus `build`, `model_job` and `git` entered and left by the
+engine through the same seam. The other callers are not built here: `ci`, `merge_queue`, `merge_mutex` and
+`provider_rate_limit` are PLAN-CL-55's, `prerequisite` is PLAN-CL-43's and `review_bot_window` is PLAN-CL-51
+deliverable 5's; each calls the same seam through its own port. `integrity_hold` is written directly by its owner
+`HoldActs` (PLAN-CL-17). A zero figure for a reason whose caller is not built is no evidence that no such wait
+occurred: the seam is ready for that caller, and the zero is only the absence of stored rows.
 
 == The Models' Windows
 
@@ -104,7 +111,9 @@ caller may end it again.
 A task row contributes one call and its measured token figures; a usage-aggregate row contributes its calls and its three
 token figures to `today` and `7d` only. The aggregate writes one row per deletion, per UTC day, project, model and role,
 and `ModelWindows` is the reader that folds the rows of one key by summation — a deleted plan keeps `today` and `7d` and
-no hourly split: its current-hour figure stays `unavailable`, never a fabricated zero. A window is measured only when
+no hourly split: its current-hour figure stays `unavailable`, never a fabricated zero. A same-day aggregate keeps the
+`hour` figure unavailable even beside live rows, because that aggregate can carry calls of the current hour; an
+aggregate that cannot overlap the current hour leaves a live model's empty current hour as an explicit zero. A window is measured only when
 every row it rests on was read and every token figure was measured: an unreadable store, and a window whose rows carry an
 unmeasured total (or a floor), answer `unavailable`, never `0`; a window the sources were read for and no row matched is
 an explicit zero, which is what a live model that made no call in an hour shows. A task row whose model or role is blank is
@@ -124,30 +133,33 @@ the instances a previous fill recorded unavailable before it sets them.
 == Invariants and Failure Modes
 
 * *A figure outside the catalogue is refused, never silently dropped*: the registry names the figure or the label.
-* *A wait without a reason is refused*: `work.waits` requires the label `kind`, and the recorder takes a `WaitReason`.
+* *A wait without a reason is refused*: `work.waits` requires the label `kind`, and `restore()` restores every
+  `WaitReason`.
 * *`unavailable` is never `0`*: a gauge nothing measured, an unreadable store and an unmeasured token total all read
   `unavailable`; a measured `0` is a value of its own.
 * *A wait row always carries a phase*: it is written to a plan's metrics store, never to an epic's or the workspace's.
 * *A wait is deliberate exactly when its reason is*: `WaitReason.deliberate()` is the schema's rule, and `WaitRow` refuses
   a row whose `deliberate` disagrees with its reason.
-* *The held and paused states of a scope are refused*: `recordScopes` refuses `held` and `paused`, and `restoreGauges`
-  skips such values, because the hold is PLAN-CL-17's figure and the pause PLAN-CL-14's, and this plan never sets either.
-* *A wait that ends before it starts is refused, and stays open*: a backward wall-clock step is no interval, so the end
-  throws with the reason named and the handle can be ended again.
+* *The held and paused states of a scope are refused*: `recordScopes` refuses `held` and `paused`, because the hold is
+  PLAN-CL-17's figure and the pause PLAN-CL-14's, and this plan never sets either.
 * *One instant per derivation and fill*: `derive` and `fill` read the clock once, so a fill that crosses a midnight cannot
   mix the two days' windows.
-* *The count and the rows are not atomic with the caller's commit*: an abandoned transaction leaves a `work.waits` count
-  the store does not hold; the handle is closed and `restore` rebuilds the count from the rows at the next start.
-* *The held and paused states read `unavailable` until their owners land* — PLAN-CL-17's hold record and PLAN-CL-14's
-  pause record — and so does `runtime.disk.machine_store` until PLAN-CL-29 implements its port.
+* *A restore is idempotent and an empty store is zero*: `restore()` adds only the difference between the stores' rows
+  and the registry's measured count and sets every reason to a measured zero when the stores are empty.
+* *A gauge without a source stays unavailable*: `restoreGauges()` reads only the plans' stored task rows and the
+  machine's usage aggregate; the held and paused states of a scope stay `unavailable` until their owners implement a
+  durable source; `runtime.disk.machine_store` is measured on every periodic sweep pass and by `sweep --apply` through
+  `MachineStoreSize` (PLAN-CL-31).
 * *No production owner records yet*: every figure reads `unavailable` until the runtime's start sequence, its owners and
-  the assembly call the recording API; the landing message lists the seven figures without a recording call as not built.
+  the assembly call the recording API; the landing message lists the figures without a recording call as not built.
 
 == Testing
 
 The catalogue is tested over the registry it builds (`MetricCatalogueTest`); the recorder over a real plan store, a
-file lock manager and mocked clock and port (`MetricsRecorderTest`); the windows over real metrics stores and a
-usage-aggregate row (`ModelWindowsTest`); the snapshot and the feed with a mocked clock (`MetricsChangesTest`). The
+file lock manager and mocked clock and port (`MetricsRecorderTest`), including the restores from the stored rows; the
+wait rows themselves are tested at their writer seam (`WaitSlicesTest` of `pm-workflow`); the windows over real
+metrics stores and a usage-aggregate row (`ModelWindowsTest`); the snapshot and the feed with a mocked clock
+(`MetricsChangesTest`). The
 interval is pinned to the specification's row by `MetricsEventIntervalTest` in `pm-core`.
 
 == Specification Tracing

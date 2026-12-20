@@ -62,11 +62,31 @@ import org.junit.jupiter.api.io.TempDir;
  * <li>{@code de/planmarshall/core/store/change-ledger-record.schema.json}: adds {@code baseline_debt_only} to the closed
  * proof-source enumeration in place under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc} and PLAN-AR-19.</li>
+ * <li>{@code de/planmarshall/core/store/report-event.schema.json}: clarifies the {@code created_at} description as the
+ * sink-call instant in place under {@code format_version: 1} — decided by ADR
+ * {@code pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc} and PLAN-CL-31.</li>
  * <li>{@code de/planmarshall/core/findings/finding-record.schema.json}: ties {@code finding_type} to {@code source} and
  * adds {@code security.reproduced_test}, in place under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-findings/009-the-finding-type-member-and-the-in-place-version-1-rollback.adoc} and
  * {@code pm-core/doc/adr/core-findings/010-the-reproduced-test-binding-and-the-held-seam-rules.adoc}, for
  * PLAN-CL-96 deliverables 2 and 6(a).</li>
+ * <li>{@code de/planmarshall/core/domain/domain-descriptor-v1.schema.json}: aligns the {@code kit.skills} key grammar
+ * and the skill short-name grammar on {@code [a-z0-9][a-z0-9-]{0,63}} in place under {@code format_version: 1} per R13
+ * — decided by ADR
+ * {@code pm-core/doc/adr/core-domain/009-the-optional-skill-technology-follows-the-placement-and-the-label-rules-are-typed.adoc},
+ * for PLAN-AR-22 deliverable 2.</li>
+ * <li>{@code de/planmarshall/core/store/job-record.schema.json}: aligns the budget-key prefix with the build-system
+ * id grammar (a hyphen is admitted) in place under {@code format_version: 1} per R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/132-the-job-record-budget-key-accepts-the-build-system-id-grammar.adoc}, for
+ * PLAN-AR-22 deliverable 3(c); and ties {@code template_source} to {@code kind=build} (a non-build job carries null)
+ * — decided by ADR
+ * {@code pm-runtime/doc/adr/runtime-job/034-the-default-template-level-and-the-template-source-kind-tie.adoc}, for
+ * PLAN-AR-22 deliverable 4(a).</li>
+ * <li>{@code de/planmarshall/core/store/build-timings.schema.json}: aligns the budget-key prefix with the build-system
+ * id grammar (a hyphen is admitted), sharing {@code JobRecord.BUDGET_KEY_PATTERN} in place under
+ * {@code format_version: 1} per R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/132-the-job-record-budget-key-accepts-the-build-system-id-grammar.adoc}, for
+ * PLAN-AR-22 deliverable 3(c).</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -80,10 +100,14 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/analysis/analysis-result.schema.json",
                 p("49e5cd75ced06572b0800d65c40c4d65c8f2da2a078feb561e7f8fa68c280d25"));
         pins.put("de/planmarshall/core/architecture/enriched.schema.json",
-                p("76a93875f4446837d0de9deba0d986a19d83fa3f7ffe103cf23d9b1341a6fe85"));
+                a("pm-core/doc/adr/core-architecture/007-the-enrichment-file-is-closed-by-a-schema-and-degrades-by-a-typed-refusal.adoc",
+                        "18c0b966cb5eab06a3d52623c5f2683d24329949de8212d75263363c4887e6bc"));
         pins.put("de/planmarshall/core/buildsystem/build-system-v1.schema.json",
                 n("a build-system record is a type plus codec, not a versioned file kind",
                         "102cef75d40f6c9728f38a8cb95ba79a7b8c519182f5a11ec4a32d4e5bcc1b38"));
+        pins.put("de/planmarshall/core/catalogue/server-template-v1.schema.json",
+                n("a server-template record is a type plus validator, not a versioned file kind",
+                        "0ac0859fada2d51cb352d6028d658fbe56160c4cb573318981951edda3228221"));
         pins.put("de/planmarshall/core/config/config-build-map.schema.json",
                 p("9350122fc1cabee3e7d3dc598767be3aadb647fc64b46125ab60f331c9b9d70f"));
         pins.put("de/planmarshall/core/config/config-domains.schema.json",
@@ -101,7 +125,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/config/role-assignments.schema.json",
                 p("2f00d61f8cdd487eea43659759ecba71992aba375de7079d9bfd3b630c473207"));
         pins.put("de/planmarshall/core/domain/domain-descriptor-v1.schema.json",
-                p("c7471ea9894b02c86be7fd3db5df003d307f666673e16c492b30e88f6a36fc65"));
+                a("pm-core/doc/adr/core-domain/009-the-optional-skill-technology-follows-the-placement-and-the-label-rules-are-typed.adoc",
+                        "7fe9f1da2db55bd55f5902a5de47db72e0b27f5d0cf997676df8b9db51b118db"));
         pins.put("de/planmarshall/core/findings/finding-record.schema.json",
                 a("pm-core/doc/adr/core-findings/010-the-reproduced-test-binding-and-the-held-seam-rules.adoc",
                         "f33975b626eee209ce4729d6f36d740f9a3c5d740c964d3b979dbf7be4b6e2aa"));
@@ -145,6 +170,8 @@ class ConfigFileKindPinTest {
     }
 
     private static void pinStore(Map<String, Pin> pins) {
+        pins.put("de/planmarshall/core/store/archive-tombstone.schema.json",
+                p("dbfe131db76b3c6de616f774405e2d0a194f3c90e257adfb543aa41f2a571ae3"));
         pins.put("de/planmarshall/core/store/audit-head.schema.json",
                 p("4db029b3e168214c78f522d7944cc88a6e74571b1640f630da15c4a7c7fab6b9"));
         pins.put("de/planmarshall/core/store/audit-index-entry.schema.json",
@@ -152,7 +179,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/audit-record.schema.json",
                 p("c7f2215ad8dae2540215872e94adc04b0732e17454bb1f7cd72620e360780489"));
         pins.put("de/planmarshall/core/store/build-timings.schema.json",
-                p("f20e3183fe26def50e5ba5a902dec1b5850e360bb6c2be48e141dfee92f6666a"));
+                a("pm-core/doc/adr/core-store/132-the-job-record-budget-key-accepts-the-build-system-id-grammar.adoc",
+                        "c0e94cc54d6019fe929a66f5dba8297d7fd3fad3a454aaba392fa308f00a0356"));
         pins.put("de/planmarshall/core/store/change-ledger-record.schema.json",
                 a("pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc",
                         "afebe75095b1ac17ee4e0a930d314a640c9e394bac71101e03aed3979baedc3b"));
@@ -203,8 +231,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/intent.schema.json",
                 p("2ee188725d4423b4cc7342faa20d13ae6a6a5c32db8014a8863f6556c0447b56"));
         pins.put("de/planmarshall/core/store/job-record.schema.json",
-                a("pm-core/doc/adr/core-store/072-the-job-record-egress-is-a-nullable-enumeration.adoc",
-                        "24e999edcec2be11dc734de60a0746a60142b24ce0bd5fe30594f1e29835e2f1"));
+                a("pm-runtime/doc/adr/runtime-job/034-the-default-template-level-and-the-template-source-kind-tie.adoc",
+                        "c467dbed300c3d7525f56e44c6fddb8e91643887162f883b8a129a6e5005a280"));
         pins.put("de/planmarshall/core/store/landing-envelope.schema.json",
                 n("a landing envelope is a type plus codec, not a versioned file kind",
                         "7b12bc4c1491827304e32bf49fdcf153aefcebd463a2ed8b7d0880dc08ef1ba5"));
@@ -246,7 +274,8 @@ class ConfigFileKindPinTest {
                 n("a replan record is a type plus codec, not a versioned file kind",
                         "5de8df9a54a1e4cbb8356f4f51ccbabc5ba1439256211e715aae5292abbce591"));
         pins.put("de/planmarshall/core/store/report-event.schema.json",
-                p("597ff99bf663e08653b6816b2b6be3e8fdebb2336ef413814f989cc5a2dd4490"));
+                a("pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc",
+                        "1925b84f408c3551793ddafda929d679d8bb56e5dd29a3a062d19075c65bd4af"));
         pins.put("de/planmarshall/core/store/review-draft.schema.json",
                 a("pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc",
                         "5913c40da5c72c8dc5f3215de52702340f381af3689fb294f572cd8e2e0f5300"));
@@ -260,6 +289,8 @@ class ConfigFileKindPinTest {
                 p("f2dc1434a3690db710b5188a866c48638597baeac06dbe8e93b59186c066b7bb"));
         pins.put("de/planmarshall/core/store/task-record.schema.json",
                 p("1b0f59b838f3d6f18f605428969ba2d0d41b3c7c3423661826baf0ed8cc2f529"));
+        pins.put("de/planmarshall/core/store/usage-aggregate.schema.json",
+                p("26316435549d186abbf9d840edd6b0382a049fba66263103745b2b17b4e94f3d"));
         pins.put("de/planmarshall/core/store/waiver-request.schema.json",
                 n("a waiver request is a type plus codec, not a versioned file kind",
                         "8fba9fd385fc57c3357441941a9954ff8c91b7aa874b51a3dfb38b33e5bcb277"));

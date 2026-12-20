@@ -22,6 +22,7 @@ import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.config.EffectiveConfigKeys;
 import de.planmarshall.core.domain.BuildClass;
 import de.planmarshall.core.domain.BuildMapRole;
 import de.planmarshall.core.id.RoleName;
@@ -90,10 +91,17 @@ public class BuildSystemRecordValidator {
     /** The discovery-template-name grammar. */
     public static final String TEMPLATE_NAME_PATTERN = "^[a-z][a-z0-9-]{0,63}$";
 
-    /** The canonical build verb set of the identifier registry. */
-    static final Set<String> CANONICAL_VERBS = Set.of("clean", "compile", "test-compile", "module-tests",
-            "integration-tests", "e2e", "coverage", "benchmark", "mutation", "quality-gate", "arch-gate", "verify",
-            "install", "clean-install", "package");
+    /** The canonical build verb set, the effective configuration's closed build-verb set. */
+    static final Set<String> CANONICAL_VERBS = EffectiveConfigKeys.buildVerbs();
+
+    /** The reserved file-tree system ids, which are no build-system record ids. */
+    static final Set<String> RESERVED_IDS = Set.of("none", "documentation", "marshall-plugin");
+
+    /** The forbidden short free flags of a canonical template, matched as prefixes. */
+    public static final List<String> FORBIDDEN_SHORT_FLAGS = List.of("-D", "-f", "-s");
+
+    /** The forbidden long free flags of a canonical template, matched alone or with {@code =value}. */
+    public static final List<String> FORBIDDEN_LONG_FLAGS = List.of("--file", "--settings", "--init-script");
 
     /** The log_parser implementation id of an enrolled project script. */
     public static final String PROJECT_SCRIPT = "project-script";
@@ -169,6 +177,11 @@ public class BuildSystemRecordValidator {
             requireMembers(root, "", REQUIRED);
             var buildSystemId = id(required(root, "", NAME_BUILD_SYSTEM_ID), pointer("", NAME_BUILD_SYSTEM_ID),
                     NAME_BUILD_SYSTEM_ID, BUILD_SYSTEM_ID, "a build system id");
+            if (RESERVED_IDS.contains(buildSystemId)) {
+                throw BuildSystemRecordRefusal.invalid(document, pointer("", NAME_BUILD_SYSTEM_ID),
+                        "'%s' is reserved for the file-tree systems and is no build system record id"
+                                .formatted(buildSystemId));
+            }
             var servedDomain = id(required(root, "", NAME_SERVED_DOMAIN), pointer("", NAME_SERVED_DOMAIN),
                     NAME_SERVED_DOMAIN, SERVED_DOMAIN, "a domain id");
             var classifyGlobs = classifyGlobs(required(root, "", NAME_CLASSIFY_GLOBS));
@@ -212,6 +225,7 @@ public class BuildSystemRecordValidator {
             var pointer = pointer("", NAME_CLASSIFY_GLOBS);
             var elements = array(node, pointer, NAME_CLASSIFY_GLOBS, 0, 256);
             var globs = new ArrayList<BuildSystemRecord.ClassifyGlob>();
+            var seenGlobs = new LinkedHashSet<String>();
             for (var index = 0; index < elements.size(); index++) {
                 var elementPointer = pointer + "/" + index;
                 var element = elements.get(index);
@@ -222,6 +236,14 @@ public class BuildSystemRecordValidator {
                 if (glob.isBlank()) {
                     throw BuildSystemRecordRefusal.invalid(document, pointer(elementPointer, NAME_GLOB),
                             "'glob' is not blank");
+                }
+                if (glob.contains("/") || glob.contains("\\") || ".".equals(glob) || "..".equals(glob)) {
+                    throw BuildSystemRecordRefusal.invalid(document, pointer(elementPointer, NAME_GLOB),
+                            "'glob' is a bare file name, not a path: '%s'".formatted(glob));
+                }
+                if (!seenGlobs.add(glob)) {
+                    throw BuildSystemRecordRefusal.invalid(document, pointer(elementPointer, NAME_GLOB),
+                            "the glob '%s' occurs twice in the record".formatted(glob));
                 }
                 var role = enumValue(required(element, elementPointer, NAME_ROLE), pointer(elementPointer, NAME_ROLE),
                         NAME_ROLE, BuildMapRole::fromWire);
@@ -263,6 +285,7 @@ public class BuildSystemRecordValidator {
                 throw BuildSystemRecordRefusal.invalid(document, pointer, "'%s' is a JSON object".formatted(name));
             }
             var templates = new LinkedHashMap<String, Argv>();
+            var canonical = allowedNames != null;
             for (var member : node.members().entrySet()) {
                 var key = member.getKey();
                 if (allowedNames != null && !allowedNames.contains(key)) {
@@ -273,12 +296,12 @@ public class BuildSystemRecordValidator {
                     throw BuildSystemRecordRefusal.invalid(document, pointer(pointer, key),
                             "not %s: '%s'".formatted(what, key));
                 }
-                templates.put(key, template(member.getValue(), pointer(pointer, key)));
+                templates.put(key, template(member.getValue(), pointer(pointer, key), canonical));
             }
             return templates;
         }
 
-        private Argv template(JsonNode node, String pointer) {
+        private Argv template(JsonNode node, String pointer, boolean canonical) {
             var elements = array(node, pointer, "template", 1, 64);
             var argv = new ArrayList<Argv.Element>();
             var groups = 0;
@@ -293,6 +316,9 @@ public class BuildSystemRecordValidator {
                                 "an argument is not empty");
                     }
                     rejectPlaceholders(value, elementPointer, false);
+                    if (canonical) {
+                        rejectForbiddenFlag(value, elementPointer);
+                    }
                     literals++;
                     argv.add(new Argv.Literal(value));
                 } else if (element.isArray()) {
@@ -301,7 +327,7 @@ public class BuildSystemRecordValidator {
                         throw BuildSystemRecordRefusal.invalid(document, elementPointer,
                                 "a template has at most one module-argument group");
                     }
-                    argv.add(new Argv.ModuleGroup(moduleGroup(element, elementPointer)));
+                    argv.add(new Argv.ModuleGroup(moduleGroup(element, elementPointer, canonical)));
                 } else {
                     throw BuildSystemRecordRefusal.invalid(document, elementPointer,
                             "a template element is a string or a module-argument group");
@@ -314,7 +340,7 @@ public class BuildSystemRecordValidator {
             return new Argv(argv);
         }
 
-        private List<String> moduleGroup(JsonNode node, String pointer) {
+        private List<String> moduleGroup(JsonNode node, String pointer, boolean canonical) {
             var elements = node.elements();
             if (elements.isEmpty()) {
                 throw BuildSystemRecordRefusal.invalid(document, pointer, "a module-argument group is not empty");
@@ -328,6 +354,9 @@ public class BuildSystemRecordValidator {
                     throw BuildSystemRecordRefusal.invalid(document, elementPointer, "a module argument is not empty");
                 }
                 rejectPlaceholders(value, elementPointer, true);
+                if (canonical) {
+                    rejectForbiddenFlag(value, elementPointer);
+                }
                 moduleSlot |= value.contains("{module}");
                 arguments.add(value);
             }
@@ -345,6 +374,21 @@ public class BuildSystemRecordValidator {
                     throw BuildSystemRecordRefusal.invalid(document, pointer, moduleGroup
                             ? "a module-argument group names no placeholder but {module}: '%s'".formatted(matcher.group())
                             : "a literal argument carries no placeholder: '%s'".formatted(matcher.group()));
+                }
+            }
+        }
+
+        private void rejectForbiddenFlag(String value, String pointer) {
+            for (var flag : FORBIDDEN_SHORT_FLAGS) {
+                if (value.startsWith(flag)) {
+                    throw BuildSystemRecordRefusal.invalid(document, pointer,
+                            "a canonical template argument is the forbidden free flag '%s'".formatted(flag));
+                }
+            }
+            for (var flag : FORBIDDEN_LONG_FLAGS) {
+                if (value.equals(flag) || value.startsWith(flag + "=")) {
+                    throw BuildSystemRecordRefusal.invalid(document, pointer,
+                            "a canonical template argument is the forbidden free flag '%s'".formatted(flag));
                 }
             }
         }

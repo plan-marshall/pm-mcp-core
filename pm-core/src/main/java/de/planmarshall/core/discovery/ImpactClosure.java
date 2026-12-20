@@ -9,13 +9,20 @@
  */
 package de.planmarshall.core.discovery;
 
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.architecture.EnrichmentFile;
+import de.planmarshall.core.architecture.PathAttributionMerge;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 
 /**
@@ -23,9 +30,12 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
  * {@code impact?modules={csv}}): the given modules, their transitive reverse dependents, every repository-wide test
  * module and the {@code derive-verification} set those modules resolve.
  * <p>
- * A repository-wide test module is a module that carries at least one test source whose class name states a whole-tree
- * check: a file under a test source root whose simple name ends with {@code ArchTest.java},
- * {@code ArchitectureTest.java}, {@code NamingTest.java}, {@code WholeTreeTest.java} or {@code RepositoryTest.java}.
+ * A repository-wide test module is, by the suffix convention, a module that carries at least one test source whose
+ * class name states a whole-tree check: a file under a test source root whose simple name ends with
+ * {@code ArchTest.java}, {@code ArchitectureTest.java}, {@code NamingTest.java}, {@code WholeTreeTest.java} or
+ * {@code RepositoryTest.java}. A module's persisted enrichment may declare the boolean
+ * {@code repository_wide_test_module} to override the convention in either direction: {@code true} selects the module
+ * without such a test and {@code false} excludes a module that carries one; an absent member keeps the convention.
  * Such a module verifies the whole tree, so the closure includes it whether or not it depends on the given modules.
  *
  * @param modules                   the given modules, sorted
@@ -39,7 +49,8 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
 public record ImpactClosure(List<String> modules, List<String> reverseDependents,
 List<String> repositoryWideTestModules, List<String> closure, VerificationPlan verification) {
 
-    private static final List<String> WHOLE_TREE_TEST_SUFFIXES = List.of("ArchTest.java", "ArchitectureTest.java",
+    /** The default suffix convention of a repository-wide test source, in class-name ending order. */
+    public static final List<String> WHOLE_TREE_TEST_SUFFIXES = List.of("ArchTest.java", "ArchitectureTest.java",
             "NamingTest.java", "WholeTreeTest.java", "RepositoryTest.java");
 
     /**
@@ -65,13 +76,15 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
         Objects.requireNonNull(module, "module");
         Objects.requireNonNull(modules, "modules");
         Objects.requireNonNull(trackedPaths, "trackedPaths");
+        var owning = owningModuleOf(modules);
+        var prefix = modulePathPrefix(module);
         for (var path : trackedPaths) {
-            var normalized = path.replace('\\', '/');
-            var owner = owningModule(modules, normalized);
-            if (owner.isEmpty() || !owner.get().moduleId().equals(module.moduleId())) {
+            var normalized = PathAttributionMerge.normalizeSpelling(path);
+            var owner = owning.owner(normalized);
+            if (owner.isEmpty() || !owner.get().equals(module.moduleId())) {
                 continue;
             }
-            var relative = relativeTo(module, normalized);
+            var relative = normalized.startsWith(prefix) ? normalized.substring(prefix.length()) : normalized;
             if (isRepositoryWideTestFile(relative)) {
                 return true;
             }
@@ -79,39 +92,18 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
         return false;
     }
 
-    /**
-     * Finds the module that owns a repository-relative path: the module with the longest path prefix, the root module
-     * ({@code .} or blank) carrying the empty prefix.
-     *
-     * @param modules the discovered modules
-     * @param path    the repository-relative path or module path
-     * @return the owning module; empty when no module bounds the path
-     */
-    static Optional<DiscoveredModuleFacts> owningModule(List<DiscoveredModuleFacts> modules, String path) {
-        var normalized = path.replace('\\', '/');
-        DiscoveredModuleFacts best = null;
-        var bestLength = -1;
+    private static OwningModule owningModuleOf(List<DiscoveredModuleFacts> modules) {
+        var roots = new LinkedHashMap<String, String>();
         for (var module : modules) {
-            var prefix = modulePathPrefix(module);
-            if (!prefix.isEmpty() && !normalized.startsWith(prefix)) {
-                continue;
-            }
-            if (prefix.length() > bestLength) {
-                best = module;
-                bestLength = prefix.length();
-            }
+            roots.put(module.path(), module.moduleId());
         }
-        return Optional.ofNullable(best);
+        return OwningModule.of(roots,
+                new PathAttributionMerge.AttributionTable(List.of(), List.of(), List.of()));
     }
 
     private static String modulePathPrefix(DiscoveredModuleFacts module) {
         var modulePath = module.path().replace('\\', '/');
         return modulePath.isBlank() || ".".equals(modulePath) ? "" : modulePath + "/";
-    }
-
-    private static String relativeTo(DiscoveredModuleFacts module, String normalized) {
-        var prefix = modulePathPrefix(module);
-        return prefix.isEmpty() ? normalized : normalized.substring(prefix.length());
     }
 
     /**
@@ -129,18 +121,66 @@ List<String> repositoryWideTestModules, List<String> closure, VerificationPlan v
     /**
      * @param modules      the discovered modules
      * @param trackedPaths the tracked repository-relative paths behind the file-inventory seam
-     * @return the ids of the repository-wide test modules whose tracked paths carry a matching test source, sorted
+     * @return the ids of the repository-wide test modules under the suffix convention alone, sorted
      */
     public static List<String> repositoryWideTestModules(List<DiscoveredModuleFacts> modules,
             Set<String> trackedPaths) {
+        return repositoryWideTestModules(modules, trackedPaths, null);
+    }
+
+    /**
+     * @param modules      the discovered modules
+     * @param trackedPaths the tracked repository-relative paths behind the file-inventory seam
+     * @param projectRoot  the project root whose persisted enrichment overrides the suffix convention, or
+     *                     {@code null} to apply the convention alone
+     * @return the ids of the repository-wide test modules, sorted
+     */
+    public static List<String> repositoryWideTestModules(List<DiscoveredModuleFacts> modules,
+            Set<String> trackedPaths, @Nullable Path projectRoot) {
+        return repositoryWideTestModules(modules, trackedPaths, projectRoot, owningModuleOf(modules));
+    }
+
+    public static List<String> repositoryWideTestModules(List<DiscoveredModuleFacts> modules,
+            Set<String> trackedPaths, @Nullable Path projectRoot, OwningModule owningModule) {
         Objects.requireNonNull(modules);
         Objects.requireNonNull(trackedPaths);
+        Objects.requireNonNull(owningModule);
+        var pathsByOwner = pathsByOwner(trackedPaths, owningModule);
         var ids = new TreeSet<String>();
         for (var module : modules) {
-            if (isRepositoryWideTestModule(module, modules, trackedPaths)) {
+            if (selectsRepositoryWideTest(module, projectRoot, pathsByOwner)) {
                 ids.add(module.moduleId());
             }
         }
         return List.copyOf(ids);
+    }
+
+    private static Map<String, List<String>> pathsByOwner(Set<String> trackedPaths, OwningModule owningModule) {
+        var pathsByOwner = new HashMap<String, List<String>>();
+        for (var tracked : trackedPaths) {
+            var normalized = PathAttributionMerge.normalizeSpelling(tracked);
+            owningModule.owner(normalized).ifPresent(owner ->
+                    pathsByOwner.computeIfAbsent(owner, ignored -> new ArrayList<>()).add(normalized));
+        }
+        return pathsByOwner;
+    }
+
+    private static boolean selectsRepositoryWideTest(DiscoveredModuleFacts module, @Nullable Path projectRoot,
+            Map<String, List<String>> pathsByOwner) {
+        if (projectRoot != null) {
+            var override = EnrichmentFile.repositoryWideTestModuleOverride(projectRoot, module.moduleId(),
+                    module.path());
+            if (override.isPresent()) {
+                return Boolean.TRUE.equals(override.get());
+            }
+        }
+        var prefix = modulePathPrefix(module);
+        for (var path : pathsByOwner.getOrDefault(module.moduleId(), List.of())) {
+            var relative = path.startsWith(prefix) ? path.substring(prefix.length()) : path;
+            if (isRepositoryWideTestFile(relative)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

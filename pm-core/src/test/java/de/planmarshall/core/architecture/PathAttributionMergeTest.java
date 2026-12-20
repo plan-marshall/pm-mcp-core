@@ -16,9 +16,11 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -145,7 +147,7 @@ class PathAttributionMergeTest {
 
         @ParameterizedTest(name = "{0} normalizes to {1}")
         @CsvSource(delimiter = '|', textBlock = """
-                '  a/b  '   | a/b
+                '  a/b  '   | '  a/b  '
                 '././a'     | a
                 'a\\b'      | a/b
                 'a/b///'    | a/b
@@ -158,10 +160,22 @@ class PathAttributionMergeTest {
                 '\\'        | /
                 'a//b'      | a//b
                 """)
-        @DisplayName("trims, folds backslashes, strips leading ./ runs and trailing slashes only")
+        @DisplayName("preserves whitespace, folds backslashes, strips leading ./ runs and trailing slashes only")
         void normalizesTheSpellingOnly(String raw, String expected) {
             assertEquals(expected, PathAttributionMerge.normalizeSpelling(raw),
                     "The normalizer is spelling-only");
+        }
+
+        @Test
+        @DisplayName("strips a long ./ run in linear time")
+        void normalizesALongDotSlashRunLinearly() {
+            var raw = "./".repeat(200_000) + "a/b";
+
+            var normalized = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                    () -> PathAttributionMerge.normalizeSpelling(raw),
+                    "The normalizer must be linear in the ./ run");
+
+            assertEquals("a/b", normalized, "The long ./ run is stripped");
         }
     }
 
@@ -380,7 +394,7 @@ class PathAttributionMergeTest {
 
             var deepest = table.claimsByDescendingLength().getFirst();
             assertAll("The longest-prefix lookup",
-                    () -> assertEquals(inner, table.attributePath(" ./" + deepest.normalizedPrefix() + "\\" + file + "/")
+                    () -> assertEquals(inner, table.attributePath("./" + deepest.normalizedPrefix() + "\\" + file + "/")
                             .orElseThrow().targetModule(), "The longest prefix wins and the path is normalized"),
                     () -> assertEquals(outer, table.attributePath(folder + "/" + file).orElseThrow().targetModule(),
                             "The shorter prefix still resolves its own files"),

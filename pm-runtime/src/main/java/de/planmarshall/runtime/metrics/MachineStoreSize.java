@@ -17,9 +17,9 @@ import java.util.Optional;
  * The port of the figure {@code runtime.disk.machine_store}: the size of the machine's store as the periodic sweep
  * measured it (Runtime Lifecycle Specification § The Runtime's Metrics, and § Periodic Sweep).
  * <p>
- * The measurement belongs to the sweep of the one cleanup ({@code PLAN-CL-29}), which implements this port in its own
- * module and hands the figure over; until that lands, the port answers none and the figure reads {@code unavailable},
- * never {@code 0} (operator decision 2026-12-11, grilling pass 2, H5).
+ * {@link #measure()} walks the store and records the measured size with its instant; {@link #last()} answers the last
+ * measurement without walking again. {@code DiskUse} of {@code runtime.start} implements the port, and the periodic
+ * sweep measures the store on every pass; a store that cannot be read answers empty, never {@code 0}.
  *
  * @since 0.1
  */

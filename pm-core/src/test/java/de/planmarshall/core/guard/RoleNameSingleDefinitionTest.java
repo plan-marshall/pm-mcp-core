@@ -83,7 +83,7 @@ class RoleNameSingleDefinitionTest {
      */
     private static final Map<String, String> NOT_COMPARABLE = Map.of(
             "pm-core/src/main/resources/de/planmarshall/core/domain/domain-descriptor-v1.schema.json "
-                    + "^skill://pm/domain/[a-z][a-z0-9-]{1,31}/[a-z0-9][a-z0-9-]*$",
+                    + "^skill://pm/domain/[a-z][a-z0-9-]{1,31}/[a-z0-9][a-z0-9-]{0,63}$",
             "the grammar is one segment of the skill URI pattern of a domain descriptor, not a name pattern of its "
                     + "own");
 

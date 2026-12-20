@@ -2605,7 +2605,9 @@ class SubprocessJobRunnerTest {
             fixture.enrol();
             FakePmExec.install(home, FakePmExec.Mode.REPORT);
             DefaultTemplates verifyTemplate = (buildSystem, verb) -> "verify".equals(verb)
-                    ? Optional.of(new Argv(List.of(new Argv.Literal("verify")))) : Optional.empty();
+                    ? Optional.of(new DefaultTemplates.DefaultTemplate(new Argv(List.of(new Argv.Literal("verify"))),
+                    JobRecord.TemplateSource.RELEASE))
+                    : Optional.empty();
             runner = runner(new TerminationProtocol(ProcessGroupSignals.system()), environment(),
                     new BuildOutputParser(), request -> Optional.empty(), null, Map.of(),
                     fixture.pipeline(verifyTemplate));

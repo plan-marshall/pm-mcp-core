@@ -628,6 +628,14 @@ class EnrolmentCodecTest {
         }
 
         @Test
+        @DisplayName("a hyphenated build-system command budget key is admitted")
+        void hyphenatedBudgetKey() {
+            assertAll("the command budget shares the record grammar",
+                    () -> assertEquals(1L, budgets("mvnd-tool:compile").commandBudgets().get("mvnd-tool:compile"),
+                            "The hyphenated build-system budget key is admitted"));
+        }
+
+        @Test
         @DisplayName("a budget key of the longest grammar, 155 characters, is admitted and one character more is not")
         void budgetKeyLength() {
             var longest = "m".repeat(32) + ":" + "v".repeat(64) + "@" + "M".repeat(57);

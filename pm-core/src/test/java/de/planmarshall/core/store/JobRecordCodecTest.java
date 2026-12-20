@@ -66,6 +66,36 @@ class JobRecordCodecTest {
 
     private static final Path FILE = Path.of("/pm-base/projects/sample/jobs/b-0123456789abcdef.json");
 
+    @Test
+    @DisplayName("a non-build job carrying a template source is refused")
+    void nonBuildJobWithTemplateSourceRefused() {
+        var ci = new JobId("c-0123456789abcdef");
+        var builder = base(ci, PLAN_SCOPE).templateSource(JobRecord.TemplateSource.RELEASE);
+
+        assertThrows(IllegalArgumentException.class, builder::build,
+                "A non-build job carries no template source");
+    }
+
+    @Test
+    @DisplayName("the enrolled and machine template sources round-trip through the codec")
+    void enrolledAndMachineTemplateSourcesRoundTrip() {
+        for (var source : List.of(JobRecord.TemplateSource.ENROLLED, JobRecord.TemplateSource.MACHINE)) {
+            var job = base(BUILD_ID, PLAN_SCOPE).templateSource(source).build();
+            var read = JobRecordCodec.read(FILE, JobRecordCodec.write(job));
+
+            assertEquals(source, read.templateSource(), "The template source round-trips: " + source);
+        }
+    }
+
+    @Test
+    @DisplayName("a hyphenated build-system id is a valid budget key prefix")
+    void hyphenatedBuildSystemIdIsAValidBudgetKey() {
+        var job = base(BUILD_ID, PLAN_SCOPE).budgetKey("mvnd-tool:compile").build();
+
+        assertEquals("mvnd-tool:compile", job.budgetKey(),
+                "A record id with a hyphen forms a valid budget key");
+    }
+
     /** The builder of the record of a process job that waits for a slot. */
     static JobRecord.JobRecordBuilder base(JobId jobId, Scope scope) {
         var build = jobId.kind() == JobId.Kind.BUILD || jobId.kind() == JobId.Kind.PROJECT_SCRIPT;
