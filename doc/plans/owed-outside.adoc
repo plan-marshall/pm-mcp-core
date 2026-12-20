@@ -667,6 +667,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`process-designer`
 
+|The validate answer's structure record
+|PLAN-CL-64 deliverable 4
+|The `pm-api` record of the validate answer's structure — each state's line, transitions with a state-id or exit target, called unit and entry, and each entry's bound state and line — and its rendering in the clients; the engine's structure is `WorkflowStructure` in `pm-workflow`.
+|`pm-mcp-clients` (`pm-api`) and `plan-marshall-mcp`
+|`process-designer`
+
 |The project-level placing unit
 |staged `PLAN-CL-66` (process-designer-project-placing)
 |The unit text of the compiled sub-workflow `git-land-unit`, its routes and wiring, the registration of any primitive it needs, and the raise of `config_drift` at the phase handshake from that plan's verdict.

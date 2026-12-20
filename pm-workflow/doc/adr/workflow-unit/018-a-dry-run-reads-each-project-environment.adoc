@@ -1,0 +1,87 @@
+= ADR 018: A Dry Run Reads Each Project's Environment
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-20
+
+== Context
+
+Workflow DSL § Designing a Process, items 3 and 4, require validation of a unit exactly as its level loads it, with a
+dry-run composition of a plan instance with the unit in place against the project's effective configuration, roles,
+skills and providers. The validation takes a project or the machine as its target. For a machine target the dry run
+runs against every enrolled project the unit would reach, each finding naming its project; with no enrolled project the
+dry run is `not_run` with the reason `no_project`. The dry run starts nothing and stores nothing.
+
+The composition rules and the role, quorum and skill checks read the project's effective configuration, role resolver,
+skill catalogue, facts and provider digest (Rules 13 and 14); a machine-level unit is in force in every project unless
+the project holds its own copy. A placing and a removal re-validate in the same request: a machine removal validates
+the unit of the next level, and a placing is refused `conflict` when the unit it replaces changed meanwhile. The
+placing decision returns the change to write; the machine write goes through the confined path of `UnitNames` and the
+project-level write belongs to PLAN-CL-66.
+
+== Decision
+
+`UnitValidation` in `workflow.unit` is the validation entry point. `UnitValidation.validate(Request)` takes the unit's
+text, kind, name and origin, the `Target` — `ProjectTarget(Environment)` or `MachineTarget(UnitResolver,
+List<Environment> enrolledProjects)` — and checks, in stage order and returning every finding with its rule or
+invariant, line, column and optional project id:
+
+1. the reserved author (`author_reserved`) before the parse, as the loaders do;
+2. the frontmatter and the parse (`FRONTMATTER`, the parser's `STRUCTURE` and other refusal rules);
+3. the compiled format (`format_outdated`, `format_newer`);
+4. Rules 1 to 12 of the static verifier (`WorkflowValidator`), including the interface rules;
+5. the declaration bounds (`DeclarationBounds`);
+6. the finalize pipeline for the plan unit (`FinalizePipelineValidator`);
+7. the compiled invariants including `INV-AXIS-1` (`CompiledInvariants`) when a compiled default of the unit's id is
+   the reference; a recipe or other id without a compiled default skips that reference comparison.
+
+The dry run then composes in memory through `PlanInstanceComposer` with a resolver holding the candidate at the project
+or machine level, `CompositionChecks(roles, skills)`, the project's facts, config hash and provider digest, and
+`PlanProcessStates.derive(instance, List.of())` for the composed process's nodes, each `planned` or `not_in_plan` with
+its prune reason. For a project target one dry run is reported. For a machine target the loop visits every enrolled
+project whose resolver holds no project-level copy of the unit, runs the dry run at the machine level, and stamps each
+finding with its project id; a project holding its own copy is not reached. With no enrolled project the result carries
+one `DryRun` with status `NOT_RUN` and reason `NO_PROJECT` (`no_project`). Nothing is started and no store is written.
+
+`UnitPlacement` in `workflow.unit` returns the decision of a placing or removal as a value: `Accepted(Change(file,
+operation, text))` or `Refused(code, message, findings)`. `UnitNames.confine` runs first, so `unit_name_invalid` and
+`unit_not_designable` are returned before anything is touched; a machine act with no enrolled project is refused
+`no_project_to_compose`; a placing over a unit whose digest differs from `expectedDigest` is refused `conflict`; a
+placing re-validates the candidate through `UnitValidation` and adds `unit_invalid` with every finding (a declared
+identifier differing from the request name is `unit_name_invalid`); a removal validates the unit of the next level
+through `UnitValidation` — for a machine removal against every enrolled project it would reach — and refuses
+`unit_invalid` with each failing project's findings. `UnitPlacement.apply` writes an accepted machine change through
+`UnitNames.place`/`UnitNames.remove`; a project-level change is returned for PLAN-CL-66 to write. Neither act appends an
+audit record.
+
+== Alternatives Considered
+
+1. *Validate a machine unit once against a synthetic project environment.* Rejected: the roles, skills and facts of
+   each project differ, a failing project must be named, and a project holding its own copy must not be reached.
+2. *Persist the dry-run composition to the plan-instance store and read the process resource.* Rejected: the dry run
+   must start nothing and store nothing; composing in memory over `PlanInstanceComposer` and deriving the nodes over
+   `PlanProcessStates` gives the same process form without a write.
+3. *Let the placement decide from the static checks alone and let the composition run later.* Rejected: Rules 13 and
+   14 and a conflicting project state belong to the same request, and a removal changes the next level's effective
+   unit.
+
+== Consequences
+
+`UnitValidationTest` covers a frontmatter error, a parse error, a rule violation, an invariant violation including
+`INV-AXIS-1`, the composed process, a machine unit failing for one of two enrolled projects naming that project, a
+project with its own copy not reached, the `not_run`/`no_project` case and store-snapshot equality. `UnitPlacementTest`
+covers each refusal code with nothing written, the conflicting digest and accepted unchanged control, a machine removal
+that breaks a project refused naming it, the confined machine write, the project change returned without a write and the
+unchanged audit file. Two decisions follow from the sources: the dry run reads each project's environment in turn, and
+the machine write alone is confined here.
+
+== Source
+
+link:../../../../doc/plans/process-designer.adoc[Work package `process-designer`], PLAN-CL-64 deliverables 2 and 3,
+link:../../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#process-designer[Workflow DSL § Designing a
+Process], `UnitValidation`, `UnitPlacement`.
