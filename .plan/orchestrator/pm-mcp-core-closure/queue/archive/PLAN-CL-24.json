@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-24",
+  "slug": "needs-operator-overview-and-ended-work",
+  "workstream": "WS-05",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-24-needs-operator-overview-and-ended-work",
+  "pr": "1118",
+  "landing": "landings/PLAN-CL-24.md",
+  "seq": 24
+}
