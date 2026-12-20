@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -104,6 +105,92 @@ class RoleTopicsTest {
 
         assertEquals(Set.of(Topic.OWN), topics.topics(),
                 "the labeller role still grades on its own items");
+    }
+
+    @Test
+    @DisplayName("the kit-item topic has the wire name kit-item")
+    void kitItemWireName() {
+        assertAll(
+                () -> assertEquals("kit-item", Topic.KIT_ITEM.wireName(),
+                        "the kit-item topic keeps its wire name"),
+                () -> assertEquals(Optional.of(Topic.KIT_ITEM), Topic.fromWireName("kit-item"),
+                        "the kit-item wire name resolves"));
+    }
+
+    @Test
+    @DisplayName("a zero_tool role with kit-item items holds kit-item beside own")
+    void zeroToolRoleGetsKitItemBesideOwn() {
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var kitItem = "kit-item/" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var items = List.of(item(topic + "/own", ROLE, ImportedItem.ReviewStatus.CONFIRMED),
+                item(kitItem, ROLE, ImportedItem.ReviewStatus.CONFIRMED));
+
+        var topics = RoleTopics.of(ROLE, RoleClass.ZERO_TOOL, items);
+
+        assertEquals(Set.of(Topic.OWN, Topic.KIT_ITEM), topics.topics(),
+                "the zero tool role holds kit-item beside own");
+    }
+
+    @Test
+    @DisplayName("a zero_tool role without kit-item items does not get the topic")
+    void zeroToolRoleWithoutKitItemItems() {
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var items = List.of(item(topic + "/own", ROLE, ImportedItem.ReviewStatus.CONFIRMED));
+
+        var topics = RoleTopics.of(ROLE, RoleClass.ZERO_TOOL, items);
+
+        assertAll(
+                () -> assertTrue(topics.contains(Topic.OWN), "the own topic is present"),
+                () -> assertFalse(topics.contains(Topic.KIT_ITEM), "the kit-item topic is absent"));
+    }
+
+    @Test
+    @DisplayName("a role with only kit-item items cannot qualify on kit-item alone")
+    void kitItemOnlyRoleIsNotQualifiable() {
+        var kitItem = "kit-item/" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var items = List.of(item(kitItem, ROLE, ImportedItem.ReviewStatus.CONFIRMED));
+
+        var topics = RoleTopics.of(ROLE, RoleClass.ZERO_TOOL, items);
+
+        assertAll(
+                () -> assertTrue(topics.isEmpty(), "the own topic stays required"),
+                () -> assertFalse(topics.contains(Topic.KIT_ITEM), "kit-item alone gives no topic"));
+    }
+
+    @Test
+    @DisplayName("a non-zero_tool role never gets the kit-item topic")
+    void nonZeroToolRoleDoesNotGetKitItem() {
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var kitItem = "kit-item/" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var items = List.of(item(topic + "/own", ROLE, ImportedItem.ReviewStatus.CONFIRMED),
+                item(kitItem, ROLE, ImportedItem.ReviewStatus.CONFIRMED));
+
+        var topics = RoleTopics.of(ROLE, RoleClass.READ_ONLY, items);
+
+        assertEquals(Set.of(Topic.OWN), topics.topics(),
+                "only a zero tool role gets kit-item");
+    }
+
+    @Test
+    @DisplayName("the topic items select each topic on its own items")
+    void kitItemTopicItemsAreSelectedOnTheirOwn() {
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var kitItem = "kit-item/" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var foreignRole = "f" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var own = item(topic + "/own", ROLE, ImportedItem.ReviewStatus.CONFIRMED);
+        var kit = item(kitItem, ROLE, ImportedItem.ReviewStatus.CONFIRMED);
+        var foreign = item("kit-item/" + CoreGenerators.lowerCaseWords(3, 10).next(), foreignRole,
+                ImportedItem.ReviewStatus.CONFIRMED);
+        var retired = item("kit-item/" + CoreGenerators.lowerCaseWords(3, 10).next() + "-r", ROLE,
+                ImportedItem.ReviewStatus.RETIRED);
+
+        var items = List.of(own, kit, foreign, retired);
+
+        assertAll(
+                () -> assertEquals(List.of(kit), RoleTopics.items(items, Topic.KIT_ITEM, ROLE),
+                        "kit-item items are selected for the topic"),
+                () -> assertEquals(List.of(own), RoleTopics.items(items, Topic.OWN, ROLE),
+                        "kit-item items are not own items"));
     }
 
     @Test

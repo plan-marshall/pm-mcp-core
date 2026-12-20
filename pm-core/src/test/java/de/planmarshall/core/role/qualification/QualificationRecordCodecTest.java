@@ -454,6 +454,46 @@ class QualificationRecordCodecTest {
     }
 
     @Test
+    @DisplayName("a record with a kit-item topic result is read and written")
+    void kitItemTopicRoundTrips() {
+        var fresh = new QualificationRecord.FormResult(
+                Map.of(Topic.OWN, new QualificationRecord.TopicResult(new BigDecimal("90"),
+                                new BigDecimal("10"), 10),
+                        Topic.KIT_ITEM, new QualificationRecord.TopicResult(new BigDecimal("84"),
+                                new BigDecimal("12"), 8)),
+                18, TokenTotal.measured(1_000), 100);
+        var entry = new QualificationRecord(QualificationFixtures.ROLE, DIGEST,
+                QualificationFixtures.configuration(), CORPUS_REVISION,
+                Map.of(RoleForm.FRESH, fresh), null, 0, null, QualificationFixtures.GRADED_AT, List.of());
+
+        var document = QualificationRecordCodec.write(entry);
+        var read = QualificationRecordCodec.read(directory.resolve("kit-item.json"), document);
+        var text = new String(document, StandardCharsets.UTF_8);
+
+        assertAll(
+                () -> assertEquals(entry, read, "the kit-item topic survives the round trip"),
+                () -> assertTrue(text.contains("\"kit-item\":{\"agreement\":84"),
+                        "the written record carries the kit-item topic"),
+                () -> assertTrue(text.contains("\"format_version\":1"),
+                        "the record keeps format version one"));
+    }
+
+    @Test
+    @DisplayName("a topic name outside the three is still refused")
+    void unknownTopicIsRefused() {
+        var file = directory.resolve("review-code.json");
+        var document = text().replace("\"own\"", "\"elsewhere\"").getBytes(StandardCharsets.UTF_8);
+
+        var refused = assertThrows(StoreRefusal.class, () -> QualificationRecordCodec.read(file, document),
+                "a topic outside the closed set is refused");
+
+        assertAll(
+                () -> assertEquals(file, refused.file(), "the refusal names the record file"),
+                () -> assertTrue(refused.getMessage().contains("elsewhere"),
+                        "the refusal names the unknown topic"));
+    }
+
+    @Test
     @DisplayName("the record's topic accessor finds the fresh topic result")
     void topicAccessor() {
         var entry = fullRecord();

@@ -25,12 +25,14 @@ import de.planmarshall.core.role.corpus.ImportedItem;
  * The topics a role's qualification record must hold (Model Work § Corpus Topics of a Role). The topics are defined by
  * the {@code role} field of the corpus items, never by their paths: the items whose {@code role} names the role are its
  * {@code own} items, and the generic items ({@code role: worker}) are the {@code generic} ones for every role of the
- * classes {@code writer} and {@code read_only}.
+ * classes {@code writer} and {@code read_only}. The items of a {@code zero_tool} role that name the prompt
+ * {@code kit-item} — the item's own {@code topic} field is {@code kit-item} — are the topic {@code kit-item} beside
+ * {@code own}.
  * <p>
  * Only items with {@code review.status} {@code draft} or {@code confirmed} count; items of the topic {@code judge/}
  * grade no role. A {@code writer} or {@code read_only} role without items of its own has the topic {@code generic}
- * alone; a {@code zero_tool} role has the topic {@code own} alone and, without items of its own, no topics at all, so it
- * cannot qualify.
+ * alone; a {@code zero_tool} role has the topic {@code own} alone (and {@code kit-item} beside it when it has such
+ * items) and, without items of its own, no topics at all, so it cannot qualify on {@code kit-item} alone.
  *
  * @param topics the topics the record must hold; unmodifiable, in declaration order
  * @since 0.1
@@ -61,11 +63,14 @@ public record RoleTopics(Set<Topic> topics) {
         Objects.requireNonNull(role, "role");
         Objects.requireNonNull(items, "items");
         var topics = EnumSet.noneOf(Topic.class);
-        if (counted(items, item -> role.equals(item.role()))) {
+        if (counted(items, item -> role.equals(item.role()) && !namesKitItemPrompt(item))) {
             topics.add(Topic.OWN);
         }
         if (counted(items, item -> GENERIC_ROLE.equals(item.role()))) {
             topics.add(Topic.GENERIC);
+        }
+        if (counted(items, item -> role.equals(item.role()) && namesKitItemPrompt(item))) {
+            topics.add(Topic.KIT_ITEM);
         }
         return new RoleTopics(topics);
     }
@@ -75,6 +80,7 @@ public record RoleTopics(Set<Topic> topics) {
      * @param roleClass the role's class
      * @param items     the items of the corpus
      * @return the topics the role's record must hold, with the generic topic only for a role that can be graded on it
+     *         and {@code kit-item} only beside {@code own} for a {@code zero_tool} role
      */
     public static RoleTopics of(String role, RoleClass roleClass, List<ImportedItem> items) {
         Objects.requireNonNull(roleClass, "roleClass");
@@ -82,6 +88,9 @@ public record RoleTopics(Set<Topic> topics) {
         var topics = EnumSet.noneOf(Topic.class);
         if (all.contains(Topic.OWN)) {
             topics.add(Topic.OWN);
+            if (roleClass == RoleClass.ZERO_TOOL && all.contains(Topic.KIT_ITEM)) {
+                topics.add(Topic.KIT_ITEM);
+            }
         }
         if (roleClass != RoleClass.ZERO_TOOL && all.contains(Topic.GENERIC)) {
             topics.add(Topic.GENERIC);
@@ -137,9 +146,19 @@ public record RoleTopics(Set<Topic> topics) {
         Objects.requireNonNull(items, "items");
         Objects.requireNonNull(topic, "topic");
         Objects.requireNonNull(role, "role");
-        return selected(items, topic == Topic.GENERIC
-                ? item -> GENERIC_ROLE.equals(item.role())
-                : item -> role.equals(item.role()));
+        return selected(items, switch (topic) {
+            case GENERIC -> item -> GENERIC_ROLE.equals(item.role());
+            case OWN -> item -> role.equals(item.role()) && !namesKitItemPrompt(item);
+            case KIT_ITEM -> item -> role.equals(item.role()) && namesKitItemPrompt(item);
+        });
+    }
+
+    /**
+     * @param item a corpus item
+     * @return {@code true} if the item's own {@code topic} field names the prompt {@code kit-item}
+     */
+    private static boolean namesKitItemPrompt(ImportedItem item) {
+        return Topic.KIT_ITEM.wireName().equals(item.topic());
     }
 
     private static List<ImportedItem> selected(List<ImportedItem> items, Predicate<ImportedItem> membership) {

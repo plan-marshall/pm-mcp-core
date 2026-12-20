@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.qualification.QualificationCheck.Code;
 import de.planmarshall.core.store.QualificationSettings;
@@ -163,6 +164,54 @@ class QualificationCheckTest {
                 () -> assertFalse(verdict.qualified(), "a role without a topic cannot qualify"),
                 () -> assertEquals(List.of(Code.NO_TOPICS), codes(verdict),
                         "the verdict names the absent topics"));
+    }
+
+    @Test
+    @DisplayName("the kit-item topic is required and judged like every other topic")
+    void kitItemTopicIsRequiredAndJudged() {
+        var topics = new RoleTopics(EnumSet.of(Topic.OWN, Topic.KIT_ITEM));
+        var complete = QualificationFixtures.qualification(Map.of(Topic.OWN, NINETY, Topic.KIT_ITEM, NINETY));
+        var missingKitItem = QualificationFixtures.qualification(Map.of(Topic.OWN, NINETY));
+        var kitItemBelowLevel = QualificationFixtures.qualification(
+                Map.of(Topic.OWN, NINETY, Topic.KIT_ITEM, new BigDecimal("70")));
+        var kitItemBelowBaseline = QualificationFixtures.recordWithBaseline(
+                Map.of(Topic.OWN, new BigDecimal("100"), Topic.KIT_ITEM, NINETY), new BigDecimal("85"));
+
+        var completeVerdict = check(topics).check(QualificationFixtures.ROLE, complete,
+                QualificationFixtures.DIGEST, QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
+        var missingVerdict = check(topics).check(QualificationFixtures.ROLE, missingKitItem,
+                QualificationFixtures.DIGEST, QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
+        var levelVerdict = check(topics).check(QualificationFixtures.ROLE, kitItemBelowLevel,
+                QualificationFixtures.DIGEST, QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
+        var baselineVerdict = check(topics).check(QualificationFixtures.ROLE, kitItemBelowBaseline,
+                QualificationFixtures.DIGEST, QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
+
+        assertAll(
+                () -> assertTrue(completeVerdict.qualified(), "the complete record qualifies"),
+                () -> assertTrue(codes(missingVerdict).contains(Code.MISSING_TOPIC),
+                        "a missing kit-item topic is refused"),
+                () -> assertTrue(codes(levelVerdict).contains(Code.BELOW_AGREEMENT_LEVEL),
+                        "kit-item is judged by the agreement level"),
+                () -> assertTrue(codes(baselineVerdict).contains(Code.BELOW_CONSTANT_BASELINE),
+                        "kit-item is judged by its constant baseline"));
+    }
+
+    @Test
+    @DisplayName("a role with only kit-item items cannot qualify")
+    void kitItemOnlyRoleCannotQualify() {
+        var kitItem = "kit-item/" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var topics = RoleTopics.of(QualificationFixtures.ROLE, RoleClass.ZERO_TOOL,
+                List.of(QualificationFixtures.item(kitItem, QualificationFixtures.ROLE, "clean").build()));
+        var qualification = QualificationFixtures.qualification(Map.of(Topic.KIT_ITEM, NINETY));
+
+        var verdict = new QualificationCheck(topics, QualificationFixtures.corpus(),
+                QualificationFixtures.settings()).check(QualificationFixtures.ROLE, qualification,
+                QualificationFixtures.DIGEST, QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
+
+        assertAll(
+                () -> assertFalse(verdict.qualified(), "kit-item alone qualifies no form"),
+                () -> assertEquals(List.of(Code.NO_TOPICS), codes(verdict),
+                        "the role has no corpus topic without own items"));
     }
 
     @Test
