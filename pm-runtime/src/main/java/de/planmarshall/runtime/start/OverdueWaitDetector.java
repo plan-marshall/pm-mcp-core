@@ -19,7 +19,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.OptionalLong;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -30,7 +29,6 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.config.LimitProperties;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
-import de.planmarshall.core.service.ProgressAwakeClock;
 import de.planmarshall.core.store.AuditRecord;
 import de.planmarshall.core.store.CiWaitRecord;
 import de.planmarshall.core.store.JournalScopeType;
@@ -87,7 +85,6 @@ public final class OverdueWaitDetector {
     private final AuditSink auditSink;
     private final OperatorPort operator;
     private final SleepSpanObserver observer;
-    private final ProgressAwakeClock progress;
     private final Map<String, Episode> overdue = new ConcurrentHashMap<>();
     private final Map<String, Queue<Hold>> pendingReleases = new ConcurrentHashMap<>();
     private final Map<String, Map<Instant, AwakeAnchor>> anchors = new ConcurrentHashMap<>();
@@ -106,21 +103,9 @@ public final class OverdueWaitDetector {
      * @param observer  the observer of the sleep spans the awake span excludes
      */
     public OverdueWaitDetector(AuditSink auditSink, OperatorPort operator, SleepSpanObserver observer) {
-        this(auditSink, operator, observer, new ProgressAwakeStamps());
-    }
-
-    /**
-     * @param auditSink where the one {@code plan_overdue} record of an episode is handed over
-     * @param operator  the port that announces the hold to the operator's clients
-     * @param observer  the observer of the sleep spans the awake span excludes
-     * @param progress  the awake-clock stamps the workflow engine records at each progress
-     */
-    public OverdueWaitDetector(AuditSink auditSink, OperatorPort operator, SleepSpanObserver observer,
-            ProgressAwakeClock progress) {
         this.auditSink = Objects.requireNonNull(auditSink, "auditSink");
         this.operator = Objects.requireNonNull(operator, "operator");
         this.observer = Objects.requireNonNull(observer, "observer");
-        this.progress = Objects.requireNonNull(progress, "progress");
     }
 
     /**
@@ -366,7 +351,39 @@ public final class OverdueWaitDetector {
     }
 
     private static boolean reached(Duration elapsed, Duration expected, long factor) {
+        if (expected.isZero()) {
+            return false;
+        }
         return elapsed.dividedBy(factor).compareTo(expected) >= 0;
+    }
+
+    /**
+     * Releases every overdue episode whose scope vanished from the sweep: the caller passes a predicate over the hold
+     * that answers whether the scope was still in the sweep. A vanished scope's episode is released and announced as
+     * {@link #HOLD_RELEASED}, so its hold does not stand for ever.
+     *
+     * @param stillInSweep whether the scope of the hold is still present in the sweep
+     * @return the holds that were released, ordered by scope type and scope id
+     */
+    public List<Hold> retireVanished(java.util.function.Predicate<Hold> stillInSweep) {
+        Objects.requireNonNull(stillInSweep, "stillInSweep");
+        for (var key : List.copyOf(pendingReleases.keySet())) {
+            announceReleases(key);
+        }
+        var released = new ArrayList<Hold>();
+        for (var entry : overdue.entrySet()) {
+            if (!stillInSweep.test(entry.getValue().hold())) {
+                var episode = overdue.remove(entry.getKey());
+                if (episode != null) {
+                    pendingReleases.computeIfAbsent(entry.getKey(), ignored -> new ConcurrentLinkedQueue<>())
+                            .add(episode.hold());
+                    announcePending(entry.getKey());
+                    released.add(episode.hold());
+                }
+            }
+        }
+        released.sort(Comparator.comparing((Hold hold) -> hold.scopeType().wireName()).thenComparing(Hold::scopeId));
+        return List.copyOf(released);
     }
 
     /**
@@ -403,12 +420,6 @@ public final class OverdueWaitDetector {
      * comparable to this observer.
      */
     private Duration awakeSpan(String projectId, WorkflowStatus status, Instant from, Instant now, List<SleepSpan> spans) {
-        if (from.equals(status.updatedAt())) {
-            var stamped = stampedSeconds(projectId, status);
-            if (stamped.isPresent()) {
-                return Duration.ofSeconds(stamped.getAsLong());
-            }
-        }
         var awakeNow = observer.awakeNanos();
         var scopeKey = key(projectId, status);
         var anchor = anchors.computeIfAbsent(scopeKey, ignored -> new ConcurrentHashMap<>())
@@ -422,18 +433,6 @@ public final class OverdueWaitDetector {
         var sleepNanos = Math.min(anchor.wallElapsedNanos(), anchor.sleepNanos());
         var elapsedNanos = anchor.wallElapsedNanos() - sleepNanos + awakeSince;
         return Duration.ofNanos(Math.max(0L, elapsedNanos));
-    }
-
-    private OptionalLong stampedSeconds(String projectId, WorkflowStatus status) {
-        var stamp = progress.lastAwake(projectId, status.scopeType(), status.scopeId());
-        if (stamp.isEmpty()) {
-            return OptionalLong.empty();
-        }
-        var awakeStamp = stamp.getAsLong();
-        var awakeNow = observer.awakeNanos();
-        return awakeNow >= awakeStamp && awakeNow - awakeStamp <= observer.awakeLifetimeNanos()
-                ? OptionalLong.of(Duration.ofNanos(awakeNow - awakeStamp).toSeconds())
-                : OptionalLong.empty();
     }
 
     private static long overlapNanos(List<SleepSpan> spans, Instant from, Instant to) {
@@ -515,6 +514,7 @@ public final class OverdueWaitDetector {
             facts.put("wait_seconds", Long.toString(effective.longRunning().toSeconds()));
         }
         facts.put("expected_duration_seconds", Long.toString(expected.toSeconds()));
+        facts.put("deferred_seconds", Long.toString(wait.deferredByProvider().toSeconds()));
         var awaited = Awaited.builder()
                 .kind(Awaited.Kind.WAIT)
                 .id(status.state())

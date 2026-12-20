@@ -455,6 +455,27 @@ class JobEnvironmentComposerTest {
         }
     }
 
+    @Nested
+    @DisplayName("a speech job")
+    class Speech {
+
+        @Test
+        @DisplayName("forSpeech carries no PM_MCP_JOB_ID and only the speech environment rows")
+        void forSpeechEnvironment() {
+            var executable = absolute().resolve("whisper.cpp");
+
+            var environment = composer().forSpeech(executable, new JobId(jobIds(JobId.Kind.SPEECH).next()));
+
+            assertAll("the speech environment carries no job id",
+                    () -> assertEquals(executable.getParent().toString(), environment.get("PATH"),
+                            "PATH is the program's directory"),
+                    () -> assertFalse(environment.containsKey("PM_MCP_JOB_ID"),
+                            "forSpeech carries no PM_MCP_JOB_ID"),
+                    () -> assertEquals(TMP.toString(), environment.get("TMPDIR"),
+                            "TMPDIR is the composer's /tmp"));
+        }
+    }
+
     @Test
     @DisplayName("the credential vocabulary covers the documented patterns over generated name prefixes")
     void credentialVocabulary() {

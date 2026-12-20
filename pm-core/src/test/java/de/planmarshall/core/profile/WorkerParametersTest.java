@@ -56,7 +56,7 @@ class WorkerParametersTest {
             assertAll("claude worker parameters",
                     () -> assertTrue(parameters.eligible(), "claude may run workers"),
                     () -> assertEquals(15, parameters.ackDeadlineSeconds(),
-                            "claude has an acknowledgement deadline of 15"),
+                            "claude's acknowledgement deadline is 15 seconds"),
                     () -> assertFalse(parameters.ackInformational(), "claude's acknowledgement is not informational"),
                     () -> assertEquals(30, parameters.silenceGraceSeconds(), "claude's silence grace is 30 seconds"),
                     () -> assertEquals(3, parameters.idleWakeups(), "claude recycles after 3 idle wake-ups"),

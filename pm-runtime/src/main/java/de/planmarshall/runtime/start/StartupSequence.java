@@ -22,6 +22,7 @@ import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.speech.SpeechTranscription;
 
 /**
  * Steps 1 to 5 of the runtime's startup sequence, run before the HTTP server binds the socket
@@ -123,6 +124,7 @@ AuditSink auditSink) {
      * @return the outcome; on {@link Outcome.Ready} the caller keeps the lock for the process lifetime
      * @throws IOException if a file operation fails
      */
+    @SuppressWarnings("java:S1181") // The lock is released on every failed startup step, whatever its failure class.
     public Outcome run(SecureRandom random) throws IOException {
         var acquired = RuntimeLock.tryAcquire(paths.runtimeLock());
         if (acquired.isEmpty()) {
@@ -137,10 +139,12 @@ AuditSink auditSink) {
                 lock.close();
                 return new Outcome.Refused(violation.get());
             }
+            SpeechTranscription.sweepLogs(paths.base());
             var verification = boundedVerification();
             new RuntimeTokenFile(paths.runtimeToken()).writeFresh(random);
             return new Outcome.Ready(lock, verification);
-        } catch (IOException e) {
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (IOException | RuntimeException | Error e) {
             lock.closeAfterFailure(e);
             throw e;
         }

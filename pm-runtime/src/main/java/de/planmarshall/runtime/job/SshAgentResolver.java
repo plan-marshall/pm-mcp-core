@@ -63,10 +63,17 @@ public class SshAgentResolver {
         for (var line : sshGOutput.split("\\R")) {
             var trimmed = line.strip();
             if (trimmed.regionMatches(true, 0, IDENTITY_AGENT + " ", 0, IDENTITY_AGENT.length() + 1)) {
-                found = trimmed.substring(IDENTITY_AGENT.length() + 1).strip();
+                found = unquote(trimmed.substring(IDENTITY_AGENT.length() + 1).strip());
             }
         }
         return found;
+    }
+
+    private static String unquote(String value) {
+        if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+            return value.substring(1, value.length() - 1);
+        }
+        return value;
     }
 
     /**
@@ -118,7 +125,10 @@ public class SshAgentResolver {
             return new Resolution(null, "the IdentityAgent path has an unsupported token: " + value);
         }
         var path = Path.of(expanded);
-        return new Resolution(path.toAbsolutePath().normalize(), missing(path));
+        if (!path.isAbsolute()) {
+            return new Resolution(null, "the IdentityAgent path is not absolute: " + value);
+        }
+        return new Resolution(path.normalize(), missing(path));
     }
 
     private static boolean isEnvironmentName(String name) {

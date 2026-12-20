@@ -34,7 +34,7 @@ link:../pm-core/doc/adr/core-store/111-the-unenrolment-record-is-written-by-the-
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-2[PM-ARCH-2]
 
-Implementation (of the "local, no telemetry" claim as the closed list of outbound calls: the static architecture rule over `pm-runtime` and `pm-core`; the integration test behind a recording test network that the same specification section names is not implemented): link:../pm-runtime/src/test/java/de/planmarshall/runtime/guard/OutboundCallsArchTest.java[OutboundCallsArchTest] (the primitive rule, the destination list, the exemption map and the allow-list)
+Implementation (of the "local, no telemetry" claim as the closed list of outbound calls: the static architecture rule over `pm-runtime` and `pm-core`; the integration test behind a recording test network that the same specification section names is not implemented, while the kit's archive half has its own recording fixture guard in `KitFetchIT`): link:../pm-runtime/src/test/java/de/planmarshall/runtime/guard/OutboundCallsArchTest.java[OutboundCallsArchTest] (the primitive rule, the destination list, the exemption map and the allow-list)
 
 Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/guard/OutboundCallsArchTest.java[OutboundCallsArchTest] (one control fixture per hazard, two positive controls, and the two symmetry tests that make each list load-bearing)
 
@@ -50,6 +50,32 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/LessonAudiencesTest.jav
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Scope Stores Developer Guide § The Lesson Store],
 link:../pm-core/doc/adr/core-store/134-the-duplicate-key-is-component-and-normalised-rule-or-title.adoc[ADR core-store/134]
+
+Implementation (PLAN-KIT-03's share of the closed list of outbound calls: the kit's fetches are destination classes
+joined to the guard's allow-list by name and none is a new exemption. `ArchiveFetcher` downloads an archive at its pin
+over HTTPS through `cui-http`'s client with TLS 1.2+ and HTTPS-only redirects, validates the URL through the
+`de.cuioss.http.security` pipelines, hashes into a temporary file in the intake directory and moves it into place only
+on a matching SHA-256, refuses `digest_mismatch`, `too_large`, `timed_out`, `redirect_refused` and `unreachable`
+leaving nothing behind, and sends only a `GET` with the compiled client name and no body; `ReleaseLookup` makes the one
+read-only request for a newer release of an archive or release-asset source, reporting a newer release or none with the
+age of the recorded pin and failing `unreachable` or `malformed_response`, never no newer release; `KitCallersArchTest`
+shows that only the kit package references the two fetchers and `KitFetchIT` is the integration guard against a
+recording fixture archive server. The git fetch of a pin and the recording fixture git host belong to the providers
+epic): link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/ArchiveFetcher.java[ArchiveFetcher],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/ArchiveFetchRefusal.java[ArchiveFetchRefusal],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/ReleaseLookup.java[ReleaseLookup]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/ArchiveFetcherTest.java[ArchiveFetcherTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/ReleaseLookupTest.java[ReleaseLookupTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitCallersArchTest.java[KitCallersArchTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitFetchIT.java[KitFetchIT],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/guard/OutboundCallsArchTest.java[OutboundCallsArchTest] (the kit
+destination entries and the exemption-map test)
+
+Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Fetches Developer Guide],
+link:../pm-runtime/doc/developer/runtime-guard.adoc[Outbound-Call Guard Developer Guide],
+link:../pm-runtime/doc/adr/runtime-guard/001-the-kit-fetchers-are-destination-classes.adoc[ADR runtime-guard/001],
+link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-30[PM-WATCH-TOOL-30]
 
 [#PM-ARCH-4]
 === PM-ARCH-4: Stateless Requests & Explicit Scope Addressing
@@ -497,6 +523,67 @@ Documentation: link:../pm-workflow/doc/developer/workflow-primitive.adoc[Workflo
 link:../pm-workflow/doc/adr/workflow-primitive/001-start-decisions-are-pure-fact-functions-over-ports.adoc[ADR workflow-primitive/001]
 
 == link:../../plan-marshall-documentation/doc/requirements/02-workflow.adoc[Workflow]
+
+Implementation (the plan's process as a tree with its node states, path and context, the events of the process and
+their closed names, the plan's timeline by cursor, the counters with their caps and the running job and open CI wait
+against their budget, and the wait-slice writer seam recording the typed `wait` rows; routes and `pm-api` types are the
+assembly's):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanProcessTree.java[PlanProcessTree],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/ProcessNode.java[ProcessNode],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/ProcessContext.java[ProcessContext],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/ProcessEvents.java[ProcessEvents],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanTimeline.java[PlanTimeline],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanCounters.java[PlanCounters],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/JobProgress.java[JobProgress],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/StepFirings.java[StepFirings],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanProcessLayout.java[PlanProcessLayout],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WaitSlices.java[WaitSlices]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanProcessTreeTest.java[PlanProcessTreeTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ProcessEventsTest.java[ProcessEventsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanTimelineTest.java[PlanTimelineTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanCountersTest.java[PlanCountersTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/WaitSlicesTest.java[WaitSlicesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanActivityActsTest.java[PlanActivityActsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanProcessStatesUnitLevelTest.java[PlanProcessStatesUnitLevelTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanProcessLayoutTest.java[PlanProcessLayoutTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-plan.adoc[Plan Instance Developer Guide],
+link:../pm-workflow/doc/developer/workflow-engine.adoc[Workflow Engine Developer Guide],
+link:../pm-workflow/doc/adr/workflow-plan/036-the-node-id-is-the-path-of-state-ids.adoc[ADR workflow-plan/036],
+link:../pm-core/doc/adr/core-store/108-the-wait-row-is-typed-and-the-pause-slices-derive-it.adoc[ADR core-store/108],
+link:../pm-runtime/doc/adr/runtime-metrics/002-the-snapshot-is-complete-and-the-feed-is-interval-gated.adoc[ADR runtime-metrics/002]
+
+Implementation (the operator's resources of the overview: the `needs_operator` summary composed from store-owner
+sources with the plan and hold producers, the running work of the enrolled projects and the project detail, the scope
+event stream with its envelope, injected catalogue and bounded resume buffer, and ended work read from the archive and
+the epic status; the routes, transport and client types are owed outside):
+link:../pm-core/src/main/java/de/planmarshall/core/service/NeedsOperator.java[NeedsOperator],
+link:../pm-core/src/main/java/de/planmarshall/core/service/NeedsOperatorSource.java[NeedsOperatorSource],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldNeedsOperator.java[HoldNeedsOperator],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanNeedsOperator.java[PlanNeedsOperator],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/InFlightLandingStatePort.java[InFlightLandingStatePort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/RunningWork.java[RunningWork],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/ProjectDetail.java[ProjectDetail],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/web/ScopeEventStream.java[ScopeEventStream],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/web/ScopeEvent.java[ScopeEvent],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/EndedWork.java[EndedWork]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/service/NeedsOperatorTest.java[NeedsOperatorTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/HoldNeedsOperatorTest.java[HoldNeedsOperatorTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanNeedsOperatorTest.java[PlanNeedsOperatorTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/RunningWorkTest.java[RunningWorkTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/EndedWorkTest.java[EndedWorkTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/web/ScopeEventStreamTest.java[ScopeEventStreamTest]
+
+Documentation: link:../pm-core/doc/developer/core-service.adoc[Service Interfaces Developer Guide],
+link:../pm-workflow/doc/developer/workflow-plan.adoc[Plan Instance Developer Guide],
+link:../pm-runtime/doc/developer/runtime-web.adoc[Runtime Web Developer Guide],
+link:../pm-core/doc/adr/core-service/002-the-needs-operator-summary-is-composed-from-store-owner-sources.adoc[ADR core-service/002],
+link:../pm-workflow/doc/adr/workflow-plan/038-running-work-is-a-stable-order-over-the-enrolled-projects.adoc[ADR workflow-plan/038],
+link:../pm-workflow/doc/adr/workflow-plan/039-ended-work-leaves-out-deleted-plans-and-epics.adoc[ADR workflow-plan/039],
+link:../pm-workflow/doc/adr/workflow-plan/040-the-timeline-sequence-is-a-stable-identity-key.adoc[ADR workflow-plan/040],
+link:../pm-runtime/doc/adr/runtime-web/002-the-scope-event-stream-checks-an-injected-catalogue-and-holds-1000-events.adoc[ADR runtime-web/002]
 
 [#PM-WF-1]
 === PM-WF-1: Hypermedia State Representation (HATEOAS)
@@ -2895,6 +2982,34 @@ Documentation: link:../pm-workflow/doc/developer/workflow-plan.adoc#_rules_13_an
 link:../pm-workflow/doc/developer/workflow-model.adoc[The One Model Caller Developer Guide],
 link:../pm-workflow/doc/adr/workflow-model/003-the-model-identity-of-a-quorum.adoc[ADR workflow-model/003]
 
+[#PM-SKILL-6]
+=== PM-SKILL-6: Kits of Skills and MCP Servers
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]
+
+Implementation (PLAN-KIT-03's share: the kit's archive fetch, release lookup and origin credential rule on the closed
+outbound list, and the pure absolute-address scan with its verdict function for level 2 of the intake. `SourceCredential`
+takes the operator's credential entries and the recorded `SecretStore`, matches the origin by scheme, host and effective
+port and reads the secret on every call without adding a new store; the fetchers carry it only to the source's own
+origin and send none across a cross-origin redirect. `AbsoluteAddressScan` returns per-file spans of every scheme
+followed by `://` with offset, length, matched text and reason `absolute_url` in prose, inline code, a fenced block of
+any language and a supporting file, and `IntakeVerdict` flags a `clean` verdict with a span suspicious, computing the
+flag from the cleaned text on every call and returning the flag spans beside the screener's spans. The scan has no
+caller outside `IntakeVerdict` until the intake driver exists; the intake driver, the `kit add`, `kit update` and `kit check` acts
+and their screens, the registry stores and the route of `kit-intake.screen` sending a `clean` verdict with a flag span
+to `kit-intake.suspicious` are owed outside to `plan-marshall-mcp` and `pm-mcp-clients`, and the git fetch of a pin to
+the providers epic): link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/SourceCredential.java[SourceCredential],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/AbsoluteAddressScan.java[AbsoluteAddressScan],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/IntakeVerdict.java[IntakeVerdict]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/SourceCredentialTest.java[SourceCredentialTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/AbsoluteAddressScanTest.java[AbsoluteAddressScanTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/IntakeVerdictTest.java[IntakeVerdictTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Fetches Developer Guide],
+link:../pm-runtime/doc/adr/runtime-guard/001-the-kit-fetchers-are-destination-classes.adoc[ADR runtime-guard/001],
+link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-31[PM-WATCH-TOOL-31]
+
 == link:../../plan-marshall-documentation/doc/requirements/04-tools.adoc[Tools]
 
 [#PM-TOOL-1]
@@ -3838,6 +3953,20 @@ link:../pm-providers/pm-provider-git/doc/developer/provider-git.adoc[Cache Repos
 link:../pm-runtime/doc/developer/runtime-credentials.adoc#_provider_verification[Credential Stores Developer Guide § Provider Verification],
 link:../pm-runtime/doc/adr/runtime-credentials/011-a-providers-answer-is-redacted-before-a-check-line-carries-it.adoc[ADR runtime-credentials/011],
 link:../pm-core/doc/adr/core-queue/008-the-journal-masks-at-its-write-boundary.adoc[ADR core-queue/008]
+
+Implementation (PLAN-KIT-03's share: the origin rule of the kit's fetches. `SourceCredential` reads the credential entry
+of the source's origin from the existing recorded `secret store` and adds no new store; a request to a host with an entry
+carries that entry's credential, one to a host without one carries none, no request carries the credential of another
+origin, and a cross-origin redirect drops the `Authorization` header at the hop; the secret is never logged, put in an
+exception message or carried in a refusal type):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/SourceCredential.java[SourceCredential],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/ArchiveFetcher.java[ArchiveFetcher],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/ReleaseLookup.java[ReleaseLookup]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/SourceCredentialTest.java[SourceCredentialTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/ReleaseLookupTest.java[ReleaseLookupTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Fetches Developer Guide]
 
 == link:../../plan-marshall-documentation/doc/requirements/08-security.adoc[Security]
 

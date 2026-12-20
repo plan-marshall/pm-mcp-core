@@ -74,6 +74,8 @@ class MachineConfigurationProviderFindingsTest {
                         read.findings().getFirst().code(), "the finding code is unknown_catalogue_record"),
                 () -> assertEquals("/providers/" + ghost, read.findings().getFirst().pointer(),
                         "the finding points at the provider key"),
+                () -> assertTrue(read.findings().getFirst().pointer().startsWith("/providers/"),
+                        "the pointer names the providers member"),
                 () -> assertEquals(DocumentsMode.COPY, read.documentsMode(), "documents_mode comes back"),
                 () -> assertEquals(14, read.cleanup().plansAfterDays().days(),
                         "the cleanup durations come back"),
@@ -81,22 +83,63 @@ class MachineConfigurationProviderFindingsTest {
     }
 
     @Test
-    @DisplayName("the store reads such a document and rewrites it without the key")
-    void storeRewritesWithoutTheKey() throws Exception {
+    @DisplayName("a write of another member keeps every skipped provider key, and the read reports the findings")
+    void unrelatedWriteKeepsSkippedKeys() throws Exception {
+        var escaped = ghost + "/a~b";
+        Files.writeString(file, document("{\"" + ghost + "\":{\"available\":true},"
+                + "\"" + escaped + "\":{\"available\":false}}"));
+
+        var snapshot = store.read();
+        store.writeDocumentsMode(DocumentsMode.MOVE, snapshot.revision());
+        var rewritten = Files.readString(file);
+        var after = store.read();
+        store.writeTranscribe(TranscribeConfiguration.off(), after.revision());
+        var afterTranscribe = Files.readString(file);
+        var escapedPointer = "/providers/" + escaped.replace("~", "~0").replace("/", "~1");
+
+        assertAll("an unrelated write keeps every provider key it skipped on read",
+                () -> assertEquals(2, snapshot.findings().size(), "the read reports both skipped keys"),
+                () -> assertEquals(escapedPointer, snapshot.findings().get(1).pointer(),
+                        "the pointer escapes the raw key"),
+                () -> assertEquals(2, snapshot.findingMessages().size(), "the findings reader reports each finding"),
+                () -> assertTrue(snapshot.findingMessages().getFirst().contains(ghost),
+                        "the finding message names the key"),
+                () -> assertTrue(MachineConfigurationCodec.read(file, rewritten.getBytes(UTF_8)).findings().stream()
+                                .anyMatch(finding -> escapedPointer.equals(finding.pointer())),
+                        "documents mode keeps the escaped key"),
+                () -> assertTrue(MachineConfigurationCodec.read(file, afterTranscribe.getBytes(UTF_8)).findings()
+                                .stream().anyMatch(finding -> escapedPointer.equals(finding.pointer())),
+                        "transcribe write keeps the escaped key"),
+                () -> assertEquals(2, after.findings().size(), "the rewritten document still reports the keys"));
+    }
+
+    @Test
+    @DisplayName("the operator's providers write changes the providers member")
+    void operatorProvidersWriteChangesProviders() throws Exception {
         Files.writeString(file, document("{\"" + ghost + "\":{\"available\":true}}"));
 
         var snapshot = store.read();
         store.writeProviders(ProviderDefaults.none(), snapshot.revision());
-        var rewritten = Files.readString(file);
         var reread = store.read();
 
-        assertAll("the store rewrites the document without the unknown key",
-                () -> assertEquals(1, snapshot.findings().size(), "the read reports the key as a finding"),
-                () -> assertEquals(CatalogueFinding.Code.UNKNOWN_CATALOGUE_RECORD,
-                        snapshot.findings().getFirst().code(), "the read's finding names the code"),
-                () -> assertFalse(rewritten.contains(ghost), "the rewritten document drops the key"),
-                () -> assertTrue(reread.providers().providers().isEmpty(), "no provider survives the rewrite"),
+        assertAll("the operator's act writes the providers member",
+                () -> assertTrue(reread.providers().providers().isEmpty(), "the member is empty on the act"),
                 () -> assertTrue(reread.findings().isEmpty(), "the rewritten document has no finding"));
+    }
+
+    @Test
+    @DisplayName("a finding message escapes a line break in an unknown provider key")
+    void findingMessageEscapesLineBreaks() throws Exception {
+        Files.writeString(file, document("{\"" + ghost + "\\n" + ghost + "\":{\"available\":true}}"));
+
+        var snapshot = store.read();
+        var message = snapshot.findingMessages().getFirst();
+
+        assertAll("an unknown key with a newline renders one line",
+                () -> assertTrue(snapshot.findings().getFirst().pointer().contains("\n"),
+                        "the structured pointer keeps the raw newline"),
+                () -> assertTrue(message.contains("\\n"), "the rendered message escapes the line break"),
+                () -> assertFalse(message.contains("\n"), "the rendered message stays on one line"));
     }
 
     @Test

@@ -61,7 +61,17 @@ No class of `pm-runtime` may depend on `de.cuioss.http.client..` except the dest
 
 |`de.planmarshall.runtime.speech.SpeechProviderClient`
 |the speech provider's transcription behind its consent (Model Work § Speech Transcription (`transcribe`), link:{spec}/model-work/01-roles-and-configuration.adoc#transcribe-role[`01-roles-and-configuration.adoc`])
+
+|`de.planmarshall.runtime.kit.ArchiveFetcher`
+|the kit's fetch of an item's source at its pin on the operator's `kit add` or `kit update` (Credentials & Enrolment § The Kit's Fetches, link:{spec}/credentials-and-enrolment/03-audit-and-outbound-https.adoc#kit-fetches[`03-audit-and-outbound-https.adoc`])
+
+|`de.planmarshall.runtime.kit.ReleaseLookup`
+|the kit's lookup of a newer release of an item's source on the operator's `kit check` (Credentials & Enrolment § The Kit's Fetches, link:{spec}/credentials-and-enrolment/03-audit-and-outbound-https.adoc#kit-fetches[`03-audit-and-outbound-https.adoc`])
 |===
+
+`ArchiveFetcher` and `ReleaseLookup` are destination classes of the closed list, joined to the allow-list by name; they are
+no exemption of rule A, because both send through `cui-http`'s `HttpHandler` and open no connection of their own
+(link:../adr/runtime-guard/001-the-kit-fetchers-are-destination-classes.adoc[ADR runtime-guard/001]).
 
 `de.cuioss.http.security..` — the validation pipelines of `IngestionValidator` — stays free: a pipeline validates a URL or a header and opens no connection.
 Rule B does not look at `pm-core`: the build already forbids `cui-http` there.

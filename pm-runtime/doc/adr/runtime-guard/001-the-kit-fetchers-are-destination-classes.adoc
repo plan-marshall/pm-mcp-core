@@ -1,0 +1,61 @@
+= ADR runtime-guard/001: The kit's fetchers are destination classes of the closed list, not a new exemption
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-20
+
+== Context
+
+Credentials & Enrolment § Closed List of Outbound Calls names the kit's fetch of an item's source at its pin and its
+lookup of a newer release as outbound calls, each made only on an operator act of the kit, and § The Kit's Fetches
+states that the destination classes of these fetches are on the allow-list of the outbound-call guard. The guard's
+rule B admits the `cui-http` client to the destination classes of the closed list, one entry per class, each with its
+specification sentence; rule A exempts only classes that open a connection of their own, and an exemption is the
+exception the specification names by class.
+
+The kit's two fetching classes, `ArchiveFetcher` and `ReleaseLookup`, send through `cui-http`'s `HttpHandler` like the
+speech provider's client and the loopback endpoint client. They open no socket, no HTTP client and no URL connection
+of their own, so they need no entry of the exemption map.
+
+== Decision
+
+`ArchiveFetcher` and `ReleaseLookup` are destination classes of the closed list: `OutboundCallsArchTest.DESTINATION_CLASSES`
+gains exactly one entry per class, each carrying the sentence of `credentials-and-enrolment/03-audit-and-outbound-https.adoc#kit-fetches`
+and `#closed-outbound-list` it implements, and the specification names both classes. The exemption map of rule A does
+not grow: it keeps its four entries, and a test asserts it. Rule B's matched control, a class that uses the `cui-http`
+client and is on no entry, is still refused by rule B; the symmetry test still fails on an unlisted user and on a dead
+entry, so a rename of either class without its entry fails the guard.
+
+The classes use `cui-http`'s `HttpHandler` for TLS 1.2+ and origin-pinned bearer token transmission with the
+`Authorization` header stripped at a cross-origin redirect; each composes its URL and its path and query through the
+`de.cuioss.http.security` validation pipelines, and each sends only the transfer — a `GET` with the compiled client name
+and, where the source's origin has a credential entry, that entry's credential.
+
+== Alternatives Considered
+
+Add the kit's packages to the exemption map of rule A:: Rejected. The fetchers open no connection of their own; an
+exemption would admit every future connection of the two classes without a specification sentence, and the closed list
+is joined by name, never widened by package or exemption.
+
+Reuse `SpeechProviderClient` or `EndpointClient` as a shared HTTP helper:: Rejected. Those classes are bound to their own
+destination (the speech provider's base URL and the loopback endpoint's profile), and the kit's two calls differ in their
+bounds, their streaming hash and their release document. A shared helper that used `cui-http` would itself be a
+destination class with its own entry; the two classes keep their destination-specific policy and the guard lists them.
+
+== Consequences
+
+The kit's fetches are visible on the guard's closed list beside the other destination classes, and the guard's
+specification-naming test keeps the specification and the allow-list coupled. `SourceCredential` reads the credential of
+the source's origin from the existing recorded credential store and adds no new store; it uses no HTTP client and is
+not a destination class. The git fetch of a pin remains the providers epic's and adds its own destination class there.
+
+== Source
+
+Plan PLAN-KIT-03 (Deliverable 3), work package
+link:../../../../doc/plans/README.adoc[`kit-fetches`]; link:../../../../doc/specification/credentials-and-enrolment/03-audit-and-outbound-https.adoc#kit-fetches[Credentials & Enrolment § The Kit's Fetches];
+link:../../../../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-30[PM-WATCH-TOOL-30].

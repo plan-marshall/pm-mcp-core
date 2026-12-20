@@ -115,9 +115,19 @@ authentication, the expected subject alternative names are present, the fingerpr
 `:`-separated hex pairs, the private key parses as an EC key, a second `loadOrCreate` reuses the fingerprint, and the
 directory is `0700` with the key file `0600`.
 
+== Events per Scope (`ScopeEventStream`)
+
+`ScopeEvent` is the envelope of one event: name, scope (`kind`, `id`, `project_id`), sequence id, instant and data.
+`ScopeEventStream` treats event names as opaque and checks each against the injected closed set the assembly composes;
+it refuses a name outside it. It keeps the last 1000 events per stream, encodes ids as `{runtimeId}:{seq}`, answers a
+resume with the missed events or one `reset` event when the id is older than the buffer, unknown, or from a previous
+runtime, and a closed stream carries its reason (`device_revoked`, `device_expired` and the others of the catalogue)
+and refuses a further publish (link:../adr/runtime-web/002-the-scope-event-stream-checks-an-injected-catalogue-and-holds-1000-events.adoc[ADR 002]).
+
 == Specification Tracing
 
 * Specification: link:{spec}/credentials-and-enrolment/03-audit-and-outbound-https.adoc[Credentials & Enrolment § Audit
   and Outbound HTTPS], link:{spec}/timeouts/02-runtime-leases-operator-web.adoc[Timeouts § Runtime, Leases, Operator and
   Web] (the listener exposure and the default port)
-* Requirements: link:{docs}/Requirements.adoc#PM-SEC-7[PM-SEC-7], link:{docs}/Requirements.adoc#PM-WORK-7[PM-WORK-7]
+* Requirements: link:{docs}/Requirements.adoc#PM-SEC-7[PM-SEC-7], link:{docs}/Requirements.adoc#PM-WORK-7[PM-WORK-7],
+  link:{docs}/Requirements.adoc#PM-ARCH-11[PM-ARCH-11]

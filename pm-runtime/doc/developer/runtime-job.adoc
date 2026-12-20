@@ -696,15 +696,28 @@ Every refused case has its matched positive control in the same configuration: t
 == Speech jobs, local transcription and the provider
 
 `JobId.Kind.SPEECH` (`s`) names a `speech` job in the machine scope under the fixed budget `speech:transcribe` (60 s,
-`SpeechBudget`, never learned or escalated). `SubprocessJobRunner.startSpeech` verifies the program's path and digest
-(`SpeechStart`), runs it with `JobConfinementComposer.forSpeech` (empty socket list, no network) and the recording on
-its standard input. The `runtime.speech` package holds `SpeechModelCheck` (only `whisper.cpp` on the login `PATH`,
-real-time factor, longest recording in time), `SpeechTranscription` (recording bounds 120 s / 8 MB as
-`invalid_arguments`, text read and scrubbed from the log) and `SpeechProviderClient` (the one provider destination
-class on the closed outbound list, multipart/form-data POST, no connection with the consent off). `SshAgentResolver`
-reads the `IdentityAgent` forms of `ssh -G` for the enrolment's `ssh_agent_socket`, which `addAgentSockets` lists for a
-CLI-variant git job. See
-link:../adr/runtime-job/030-the-speech-job-budget-and-provider-destination.adoc[ADR runtime-job/030].
+`SpeechBudget`, never learned or escalated). `SubprocessJobRunner.startSpeech` refuses without the operator's consent
+(`consent_required`), verifies the program's path and digest (`SpeechStart`), stages the recording byte for byte in a
+private file behind a small wrapper, keeps the program's stderr in a sidecar and its stdout in the job log, and runs
+with `JobConfinementComposer.forSpeech` (empty socket list; Landlock does not restrict address families, so refusing an
+outbound connection is the launcher's and no such refusal is claimed here). The `runtime.speech` package holds
+`SpeechModelCheck` (only `whisper.cpp` on the login `PATH`, found and digested without following links, a real 16 kHz
+mono WAV fixed sample run through the speech job as the probe, real-time factor, longest recording in time),
+`SpeechTranscription` (recording bounds 120 s / 8 MB as `invalid_arguments`, the text read and scrubbed from the log
+byte-safely on every path, the failure reason a closed code, and `local` refused `local_transcription_unavailable`
+until the launcher can refuse an outbound connection), `SpeechLogs` (the byte-safe scrub and the startup sweep of
+speech logs) and `SpeechProviderClient` (the one provider destination class on the closed outbound list, URL checked
+by its parts, `toString` hiding the credential and the transcript, response capped, 10 s connect and one 60 s total
+bound, multipart/form-data POST, no connection with the consent off or bound to another provider). `SshAgentResolver`
+reads the `IdentityAgent` forms of `ssh -G` (quoted paths included; a relative path is refused) and
+`SshAgentEnrolment` is the producer seam recording the socket for the enrolment, which `addAgentSockets` lists for a
+CLI-variant git job; the onboarding wiring of that seam is owed in the assembly. See
+link:../adr/runtime-job/030-the-speech-job-budget-and-provider-destination.adoc[ADR runtime-job/030] and
+link:../adr/runtime-job/035-the-local-speech-refusal-and-the-wrapper-contract.adoc[ADR runtime-job/035].
+
+For `build` and `project_script` jobs the read set is the listed one with no denied paths, while the launcher does not
+yet parse `--listed-read`: the launch vector carries the flag and the interim state is recorded in
+link:../adr/runtime-job/036-the-build-read-set-is-listed-until-the-launcher-parses-it.adoc[ADR runtime-job/036].
 
 == The Upstream Server Pool Seams
 

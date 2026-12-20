@@ -1322,6 +1322,37 @@ class HoldActsTest {
     }
 
     @Test
+    @DisplayName("accept-edit of a deleted store with no current digest refuses rebaseline_stale")
+    void acceptEditDeletedStoreWithoutCurrentDigestRefuses() throws Exception {
+        GitBaseline git = createMock(GitBaseline.class);
+        HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
+        var acts = storeActs(git, enrol);
+        var recorded = "recorded-content".getBytes(StandardCharsets.UTF_8);
+        var cause = WorkflowStatus.Integrity.builder()
+                .kind("store_tampered")
+                .store(STORE)
+                .recordedSize((long) recorded.length)
+                .recordedDigest(StoreDigest.of(recorded).sha256())
+                .parts(List.of())
+                .build();
+        var scope = commitBreachedPlan(PLAN, List.of(cause), null);
+        var hold = acts.integrityHold(AuditRecord.Scope.PLAN, PLAN).orElseThrow();
+        Files.delete(scope.resolve(STORE));
+        replay(git, enrol);
+
+        var outcome = acts.act(integrityRequest(hold, "accept-edit", Map.of("store", STORE), true));
+
+        var refused = assertInstanceOf(HoldActs.Outcome.Refused.class, outcome,
+                "the missing store without a current digest is refused");
+        assertAll(
+                () -> assertEquals("rebaseline_stale", refused.refusal(),
+                        "the refusal names the stale rebaseline"),
+                () -> assertFalse(refused.detail().isBlank(), "the refusal carries its reason"),
+                () -> assertTrue(conditionOf(scope).isPresent(), "the hold stays standing after the refusal"));
+        verify(git, enrol);
+    }
+
+    @Test
     @DisplayName("accept-edit refuses when the store's current digest differs from the cause's shown digest")
     void acceptEditStaleStoreRefused() throws Exception {
         GitBaseline git = createMock(GitBaseline.class);
@@ -1421,8 +1452,8 @@ class HoldActsTest {
     }
 
     @Test
-    @DisplayName("a scope whose status document is unreadable still answers cancel without throwing")
-    void unreadableStatusAnswersCancel() throws Exception {
+    @DisplayName("a scope whose status document is unreadable answers a store_unreadable refusal for cancel")
+    void unreadableStatusAnswersRefusal() throws Exception {
         GitBaseline git = createMock(GitBaseline.class);
         HoldActs.EnrolmentRebaseline enrol = createMock(HoldActs.EnrolmentRebaseline.class);
         var acts = storeActs(git, enrol);

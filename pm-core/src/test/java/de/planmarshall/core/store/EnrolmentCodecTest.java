@@ -27,6 +27,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -344,7 +346,11 @@ class EnrolmentCodecTest {
                     Arguments.of("[64:ff9b::5db8:d822]:443"),
                     Arguments.of("[64:ff9b:1:5db8:d822::1]:443"),
                     Arguments.of("[::ffff:93.184.216.34]:443"),
-                    Arguments.of("[::93.184.216.34]:443"));
+                    Arguments.of("[::93.184.216.34]:443"),
+                    Arguments.of("198.51.101.1:443"),
+                    Arguments.of("REPO.Example.COM:443"),
+                    Arguments.of("bücher.example:443"),
+                    Arguments.of("93.184.216.34.:443"));
         }
 
         static Stream<Arguments> refused() {
@@ -372,8 +378,24 @@ class EnrolmentCodecTest {
                     Arguments.of("[fc00::1]:443"),
                     Arguments.of("[ff02::1]:443"),
                     Arguments.of("[64:ff9b::7f00:1]:443"),
+                    Arguments.of("[2001:db8::1]:443"),
                     Arguments.of("[2002:7f00:1::443]"),
-                    Arguments.of("a".repeat(253) + ".:65535"));
+                    Arguments.of("a".repeat(253) + ".:65535"),
+                    Arguments.of(".:443"),
+                    Arguments.of("..:443"),
+                    Arguments.of("192.0.2.1:443"),
+                    Arguments.of("198.51.100.1:443"),
+                    Arguments.of("203.0.113.1:443"),
+                    Arguments.of("10.0.0.1.:443"),
+                    Arguments.of("127.1:443"),
+                    Arguments.of("2130706433:443"),
+                    Arguments.of("0x7f.1:443"),
+                    Arguments.of("0177.0.0.1:443"),
+                    Arguments.of("user@host:443"),
+                    Arguments.of("host/path:443"),
+                    Arguments.of("bad\\nhost:443"),
+                    Arguments.of("bad\\u0000host:443"),
+                    Arguments.of("a".repeat(254) + ".example:443"));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -394,6 +416,23 @@ class EnrolmentCodecTest {
                     "\"egress_hosts\":[\"" + host + "\"]");
 
             assertThrows(StoreRefusal.class, () -> read(document), "the refused egress host is rejected");
+        }
+
+        @Test
+        @DisplayName("the egress host list is bounded at 64 entries")
+        void hostListBounded() {
+            var sixtyFour = IntStream.range(0, 64).mapToObj(index -> "\"h" + index + ".example:443\"")
+                    .collect(Collectors.joining(","));
+            var sixtyFive = IntStream.range(0, 65).mapToObj(index -> "\"h" + index + ".example:443\"")
+                    .collect(Collectors.joining(","));
+            var atBound = mutate(FULL, "\"egress_hosts\":[\"repo.example.com:443\"]",
+                    "\"egress_hosts\":[" + sixtyFour + "]");
+            var overBound = mutate(FULL, "\"egress_hosts\":[\"repo.example.com:443\"]",
+                    "\"egress_hosts\":[" + sixtyFive + "]");
+
+            assertAll("the egress host list is bounded at 64 entries",
+                    () -> assertEquals(64, read(atBound).egressHosts().size(), "64 egress hosts are accepted"),
+                    () -> assertThrows(StoreRefusal.class, () -> read(overBound), "65 egress hosts are refused"));
         }
     }
 

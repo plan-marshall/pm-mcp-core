@@ -87,7 +87,7 @@ public final class RuntimeLock implements AutoCloseable {
         }
     }
 
-    private static void closeAfterFailure(FileChannel channel, IOException failure) {
+    private static void closeAfterFailure(FileChannel channel, Throwable failure) {
         try {
             channel.close();
         } catch (IOException suppressed) {
@@ -112,7 +112,7 @@ public final class RuntimeLock implements AutoCloseable {
      *
      * @param failure the exception of the failed step
      */
-    void closeAfterFailure(IOException failure) {
+    void closeAfterFailure(Throwable failure) {
         closeAfterFailure(channel, failure);
     }
 }

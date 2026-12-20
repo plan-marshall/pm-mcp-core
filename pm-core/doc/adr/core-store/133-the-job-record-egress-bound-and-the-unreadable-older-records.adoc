@@ -1,0 +1,39 @@
+= ADR 133: The job record egress bound and the unreadable older records
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-20.
+
+== Context
+
+PLAN-CL-95 deliverable 8 closes the build egress edges: the refused-destination set, the recorded admitted hosts and
+the job record's `egress_hosts` are bounded at 64, and the egress audit record carries only the shaped destination.
+The pre-1.0 format stays at version 1 (R13): the schema changes in place by a version note.
+
+== Decision
+
+`JobRecord`/`job-record.schema.json` bound `egress_hosts` at 64 (`maxItems: 64`); the format version stays 1 and the
+schema description names the R13 note. The on-disk consequence is stated: job records and worker blocks written
+before the plan (a build record without `egress`, a worker without `endpoints`, `profile_source` or `profile_digest`)
+are unreadable and there is no migration, because pre-1.0 replaces version 1 in place.
+
+== Alternatives Considered
+
+* A version bump with a migration reader. Rejected: R13 keeps format version 1 and pre-1.0 allows no older-version
+  reader.
+
+== Consequences
+
+* Existing job records of the older shapes must be removed or rewritten by the operator; a record carrying more than
+  64 `egress_hosts` is refused.
+* The refused-destination set, recorded admitted hosts and the audit destination are bounded and shaped.
+
+== Source
+
+* plan `PLAN-CL-95-transcribe-completion`, deliverables 7(d) and 8(a), (f)
+* `ProjectEnrolment.java`, `job-record.schema.json`, `BuildEgress.java`, `WorkerEgressProxy.java`

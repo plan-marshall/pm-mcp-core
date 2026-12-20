@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-KIT-03",
-  "slug": "kit-fetches",
-  "workstream": "WS-02",
+  "id": "PLAN-CL-98",
+  "slug": "shared-leftovers-three",
+  "workstream": "WS-11",
   "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 3
+  "seq": 98
 }
