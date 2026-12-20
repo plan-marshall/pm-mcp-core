@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -85,6 +86,26 @@ class JobRecordCodecTest {
 
             assertEquals(source, read.templateSource(), "The template source round-trips: " + source);
         }
+    }
+
+    @Test
+    @DisplayName("a build record refuses more than 64 egress hosts on construction and on decode")
+    void egressHostsBounded() {
+        var sixtyFour = IntStream.range(0, 64).mapToObj(index -> "h" + index + ".example:443").toList();
+        var sixtyFive = IntStream.range(0, 65).mapToObj(index -> "h" + index + ".example:443").toList();
+        var atBound = base(BUILD_ID, PLAN_SCOPE).egressHosts(sixtyFour).build();
+        var atBoundDocument = new String(JobRecordCodec.write(atBound), StandardCharsets.UTF_8);
+        var overBoundDocument = atBoundDocument.replace("\"h0.example:443\"",
+                "\"h0.example:443\",\"h64.example:443\"");
+
+        var roundTripped = JobRecordCodec.read(FILE, atBoundDocument.getBytes(StandardCharsets.UTF_8));
+        assertEquals(64, roundTripped.egressHosts().size(), "the build record round-trips 64 egress hosts");
+        var overBoundBuilder = base(BUILD_ID, PLAN_SCOPE).egressHosts(sixtyFive);
+        assertThrows(IllegalArgumentException.class, overBoundBuilder::build,
+                "constructing a record with 65 egress hosts is refused");
+        var overBoundBytes = overBoundDocument.getBytes(StandardCharsets.UTF_8);
+        assertThrows(StoreRefusal.class, () -> JobRecordCodec.read(FILE, overBoundBytes),
+                "decoding a record with 65 egress hosts is refused");
     }
 
     @Test

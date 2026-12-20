@@ -713,18 +713,30 @@ public class MachineConfigurationCodec {
         }
 
         private void copyProviders(JsonParser parser, JsonGenerator generator) throws IOException {
-            var read = providers(parser, file, integrityKey, audit, findings);
+            var raw = captureCurrentStructure(parser);
+            ProviderDefaults read;
+            try (var rawParser = StrictJson.factory().createParser(raw)) {
+                rawParser.nextToken();
+                read = providers(rawParser, file, integrityKey, audit, findings);
+            }
             providers = read;
             if (replacement != null) {
                 writeProviders(generator, replacement);
             } else {
                 generator.writeFieldName(FIELD_PROVIDERS);
-                generator.writeStartObject();
-                for (var entry : read.providers().entrySet()) {
-                    writeProvider(generator, entry.getKey(), entry.getValue());
+                try (var rawParser = StrictJson.factory().createParser(raw)) {
+                    rawParser.nextToken();
+                    generator.copyCurrentStructure(rawParser);
                 }
-                generator.writeEndObject();
             }
+        }
+
+        private static byte[] captureCurrentStructure(JsonParser parser) throws IOException {
+            var out = new ByteArrayOutputStream();
+            try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
+                generator.copyCurrentStructure(parser);
+            }
+            return out.toByteArray();
         }
 
         private void copySources(JsonParser parser, JsonGenerator generator) throws IOException {
@@ -1032,7 +1044,7 @@ public class MachineConfigurationCodec {
                     findings.add(CatalogueFinding.builder()
                             .code(CatalogueFinding.Code.UNKNOWN_CATALOGUE_RECORD)
                             .catalogue(ProviderCatalogue.CATALOGUE).level(CatalogueLevel.MACHINE)
-                            .file(file.getFileName().toString()).pointer("/providers/" + key)
+                            .file(file.getFileName().toString()).pointer("/providers/" + pointerEscape(key))
                             .reason("the key " + key + " names no provider record").build());
                     parser.skipChildren();
                     continue;
@@ -1044,6 +1056,10 @@ public class MachineConfigurationCodec {
             } catch (IllegalArgumentException e) {
                 throw unreadable(DETAIL_FORMAT.formatted(FIELD_PROVIDERS, e.getMessage()), e);
             }
+        }
+
+        private static String pointerEscape(String key) {
+            return key.replace("~", "~0").replace("/", "~1");
         }
 
         private static ProviderDefault providerDefault(JsonParser parser, Provider provider) throws IOException {

@@ -1373,9 +1373,33 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |none
 
 |The launcher's behaviour for a `speech` job
-|PLAN-CL-74 deliverable 4(c) (package `transcribe`)
-|The launcher's behaviour for a `speech` job under `pm-exec` (the runtime composes the vector and the confinement with no socket).
+|PLAN-CL-74 deliverable 4(c) and PLAN-CL-95 deliverable 1(c) (package `transcribe`)
+|The launcher's behaviour for a `speech` job under `pm-exec`: an option that refuses an outbound connection while admitting no socket path; until it lands the local speech method is refused with `local_transcription_unavailable`. This option is the condition that lifts that refusal.
 |`pm-mcp-clients` (`pm-exec`)
+|none
+
+|The launcher's `--listed-read` mode for a build job
+|PLAN-CL-73 deliverable 1 and PLAN-CL-95 deliverable 7(a) (package `job-confinement-and-environment`)
+|The build and project-script read set is listed with an empty deny list; the launcher does not parse `--listed-read` yet, so the interim state is recorded in ADR runtime-job/036 and the launch vector carries the flag.
+|`pm-mcp-clients` (`pm-exec`)
+|none
+
+|The `ssh -G` enrolment producer wiring
+|PLAN-CL-95 deliverable 4(b) (package `transcribe`)
+|The producer seam `SshAgentEnrolment` records `ssh_agent_socket` in this repository; the onboarding wiring that starts the `ssh -G` job at enrolment and calls the seam is the assembly's.
+|`plan-marshall-mcp` (onboarding wiring)
+|none
+
+|`POST /api/v1/transcriptions` and the daemon's `Permissions-Policy`
+|PLAN-CL-74 provenance and PLAN-CL-95 deliverable 5(d) (package `transcribe`)
+|The local API route that receives a recording and returns the text, and the daemon's `Permissions-Policy` for the microphone and the browser recognition, are the assembly's.
+|`plan-marshall-mcp`
+|none
+
+|The real `pm-exec` and `whisper.cpp` runs and the program name
+|PLAN-CL-74 deliverable 4(c) and PLAN-CL-95 deliverable 5(d) (package `transcribe`)
+|The real launcher's speech confinement, the real `whisper.cpp` run with its model (the program name `whisper.cpp` against `whisper-cli` is decided on that run), on an operator host; the local path is proven against a scripted stand-in here.
+|the operator (an operator host)
 |none
 
 |The three speech consent kinds in `pm-api` `ConsentKind`

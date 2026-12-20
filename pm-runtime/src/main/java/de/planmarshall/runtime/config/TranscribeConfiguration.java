@@ -19,6 +19,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.Consent;
 import de.planmarshall.core.config.ConsentKind;
+import de.planmarshall.core.config.ProviderUrl;
 import de.planmarshall.core.config.TranscribeMethods;
 
 /**
@@ -28,7 +29,8 @@ import de.planmarshall.core.config.TranscribeMethods;
  * check recorded and the speech provider behind the {@code transcribe_provider} consent.
  * <p>
  * The machine's methods are the outer bound a project may only narrow, and a method is allowed only after its consent:
- * {@code local} needs a remembered {@code scan_speech_model}, {@code browser} a remembered {@code transcribe_browser}
+ * {@code local} needs a recorded {@code localModel} (a withdrawn {@code scan_speech_model} leaves a checked local
+ * model in use), {@code browser} a remembered {@code transcribe_browser}
  * and {@code provider} a remembered {@code transcribe_provider} whose binding names this provider's id and base URL.
  * Another provider asks again, and a withdrawn consent leaves the method out of use.
  *
@@ -46,7 +48,6 @@ public record TranscribeConfiguration(List<String> methods, @Nullable LocalModel
 
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern PROVIDER_ID = Pattern.compile("[a-z][a-z0-9-]{0,31}");
-    private static final Pattern BASE_URL = Pattern.compile("https://[^/@]+/?");
     private static final Pattern CREDENTIAL_KEY = Pattern.compile("[a-z0-9][a-z0-9-]{1,62}[a-z0-9]");
 
     /**
@@ -119,7 +120,7 @@ public record TranscribeConfiguration(List<String> methods, @Nullable LocalModel
             if (!PROVIDER_ID.matcher(providerId).matches()) {
                 throw new IllegalArgumentException("Not a provider id of the speech provider: " + providerId);
             }
-            if (!BASE_URL.matcher(baseUrl).matches()) {
+            if (!ProviderUrl.isHttpsBaseUrl(baseUrl)) {
                 throw new IllegalArgumentException("Not a base URL of the speech provider: " + baseUrl);
             }
             if (modelId.isBlank() || modelId.length() > 128) {
@@ -169,7 +170,7 @@ public record TranscribeConfiguration(List<String> methods, @Nullable LocalModel
 
     private boolean isAllowed(String method, Collection<Consent> remembered) {
         return switch (method) {
-            case "local" -> remembered.stream().anyMatch(consent -> consent.kind() == ConsentKind.SCAN_SPEECH_MODEL);
+            case "local" -> localModel != null;
             case "browser" -> remembered.stream()
                     .anyMatch(consent -> consent.kind() == ConsentKind.TRANSCRIBE_BROWSER);
             case "provider" -> provider != null && remembered.stream().anyMatch(this::coversProvider);

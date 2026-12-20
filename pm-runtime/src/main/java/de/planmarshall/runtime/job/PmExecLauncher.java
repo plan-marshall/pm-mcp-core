@@ -12,7 +12,6 @@ package de.planmarshall.runtime.job;
 import de.cuioss.tools.logging.CuiLogger;
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -20,6 +19,7 @@ import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -95,14 +95,14 @@ public final class PmExecLauncher {
      * @param argv             the verified argument vector; its first element is the verified absolute executable
      * @param environment      the complete environment of the job, the allowlist of its confinement; nothing of the
      *                         runtime's own environment is added
-     * @param stdin            the in-memory input of the job, written as UTF-8; {@code null} for {@code /dev/null}
+     * @param stdin            the in-memory input of the job, written byte for byte; {@code null} for {@code /dev/null}
      * @param log              the job log, which receives {@code stdout} and {@code stderr}
      * @param confinement      the write set, the extra read paths and the read-denied paths of the job
      * @since 0.1
      */
     @Builder
     public record Launch(Path workingDirectory, List<String> argv, Map<String, String> environment,
-    @Nullable String stdin, Path log, JobConfinement confinement) {
+    byte @Nullable [] stdin, Path log, JobConfinement confinement) {
 
         /**
          * A launch without a composed confinement, for a caller that passes none.
@@ -114,7 +114,7 @@ public final class PmExecLauncher {
          * @param log              the job log
          */
         public Launch(Path workingDirectory, List<String> argv, Map<String, String> environment,
-                @Nullable String stdin, Path log) {
+                byte @Nullable [] stdin, Path log) {
             this(workingDirectory, argv, environment, stdin, log, JobConfinement.none());
         }
 
@@ -134,6 +134,42 @@ public final class PmExecLauncher {
             environment = Map.copyOf(Objects.requireNonNull(environment, "environment"));
             Objects.requireNonNull(log, "log");
             Objects.requireNonNull(confinement, "confinement");
+            if (stdin != null) {
+                stdin = stdin.clone();
+            }
+        }
+
+        /** @return a copy of the in-memory input; {@code null} when the job has none */
+        @Override
+        public byte @Nullable [] stdin() {
+            return stdin == null ? null : stdin.clone();
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) {
+                return true;
+            }
+            if (!(other instanceof Launch(var otherWorkingDirectory, var otherArgv, var otherEnvironment,
+                    var otherStdin, var otherLog, var otherConfinement))) {
+                return false;
+            }
+            return Objects.equals(workingDirectory, otherWorkingDirectory) && Objects.equals(argv, otherArgv)
+                    && Objects.equals(environment, otherEnvironment) && Arrays.equals(stdin, otherStdin)
+                    && Objects.equals(log, otherLog) && Objects.equals(confinement, otherConfinement);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(workingDirectory, argv, environment, Arrays.hashCode(stdin), log,
+                    confinement);
+        }
+
+        @Override
+        public String toString() {
+            return "Launch[workingDirectory=%s, argv=%s, environment=%d vars, stdin=%s, log=%s, confinement=%s]"
+                    .formatted(workingDirectory, argv, environment.size(),
+                            stdin == null ? "none" : stdin.length + " bytes", log, confinement);
         }
 
         /**
@@ -144,7 +180,7 @@ public final class PmExecLauncher {
          * @param confinement the confinement of the job
          * @return the launch of the verified job
          */
-        public static Launch of(VerifiedJob job, Map<String, String> environment, @Nullable String stdin, Path log,
+        public static Launch of(VerifiedJob job, Map<String, String> environment, byte @Nullable [] stdin, Path log,
                 JobConfinement confinement) {
             Objects.requireNonNull(job, "job");
             return new Launch(job.workingDirectory(), job.argv(), environment, stdin, log, confinement);
@@ -157,7 +193,7 @@ public final class PmExecLauncher {
          * @param log         the job log
          * @return the launch of the verified job, without a composed confinement
          */
-        public static Launch of(VerifiedJob job, Map<String, String> environment, @Nullable String stdin, Path log) {
+        public static Launch of(VerifiedJob job, Map<String, String> environment, byte @Nullable [] stdin, Path log) {
             return of(job, environment, stdin, log, JobConfinement.none());
         }
     }
@@ -223,7 +259,7 @@ public final class PmExecLauncher {
         createLog(launch.log());
         var process = builder.start();
         if (launch.stdin() != null) {
-            writeInput(process, launch.stdin().getBytes(StandardCharsets.UTF_8));
+            writeInput(process, launch.stdin());
         }
         return new Launched(process, process.pid());
     }
