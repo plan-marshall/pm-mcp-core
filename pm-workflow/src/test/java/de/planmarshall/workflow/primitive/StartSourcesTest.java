@@ -38,6 +38,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.spi.CredentialIdentity;
 import de.planmarshall.core.spi.GrantCheckPort;
@@ -63,6 +64,7 @@ import de.planmarshall.core.store.SourceManifest;
 import de.planmarshall.core.store.SourceManifest.Kind;
 import de.planmarshall.core.store.SourceManifest.Trust;
 import de.planmarshall.core.store.SourceManifest.Verdict;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.primitive.StartSourceOffer.Offers;
 import de.planmarshall.workflow.primitive.StartSources.ChatOrigin;
 import de.planmarshall.workflow.primitive.StartSources.LessonCheck;
@@ -80,6 +82,7 @@ import org.jspecify.annotations.Nullable;
  * request through the provider and grant ports, the lesson with its premise check, the local changes, the back
  * transitions and the pull request's base-branch write.
  */
+@EnableGeneratorController
 @DisplayName("Start sources")
 class StartSourcesTest {
 
@@ -537,7 +540,8 @@ class StartSourcesTest {
         var submitted = LessonSubmission.Submission.builder().title("A lesson").component("core")
                 .category(LessonFrontMatter.Category.BUG).rule(null).remedy(remedy)
                 .provenance(LessonFrontMatter.Provenance.OPERATOR_ACTION).body("the lesson body").build();
-        var facts = LessonSubmission.CreatingTransition.builder().planId("plan-start-sources")
+        var facts = LessonSubmission.CreatingTransition.builder()
+                .planId("plan-" + CoreGenerators.lowerCaseWords(3, 10).next())
                 .references(List.of(new LessonFrontMatter.Source(LessonFrontMatter.Source.Kind.OPERATOR_ACTION,
                         "test", null)))
                 .writingTaskGivenUntrustedText(false).planReadThirdPartyContent(false).build();

@@ -26,9 +26,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.function.Function;
 import org.easymock.CaptureType;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -67,15 +69,15 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @DisplayName("Upstream release")
 class UpstreamReleaseTest {
 
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-20T09:00:00Z"), ZoneOffset.UTC);
-    private static final Instant NOW = CLOCK.instant();
-    private static final String SERVER_VERSION = "0.1.2304";
     private static final Set<String> SHIPPED = Set.of("default:ci-verify");
     private static final String SHIPPED_COMPONENT = "default:ci-verify";
 
     @TempDir
     Path base;
 
+    private Instant now;
+    private Clock clock;
+    private String serverVersion;
     private String project;
     private JournalScope lessons;
     private LessonStore store;
@@ -84,6 +86,10 @@ class UpstreamReleaseTest {
 
     @BeforeEach
     void createStore() throws IOException {
+        now = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+        clock = Clock.fixed(now, ZoneOffset.UTC);
+        serverVersion = "%d.%d.%d".formatted(Generators.integers(0, 9).next(), Generators.integers(0, 9).next(),
+                Generators.integers(0, 9).next());
         project = CoreGenerators.lowerCaseWords(4, 12).next();
         lessons = JournalScope.lessons(base, project);
         Files.createDirectories(lessons.pathBase());
@@ -95,7 +101,7 @@ class UpstreamReleaseTest {
     private <T> T inTransaction(Function<ScopeTransaction, T> work) {
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(lessons.lockKey());
-            var write = ScopeTransaction.open(transaction, lessons, audit, CLOCK);
+            var write = ScopeTransaction.open(transaction, lessons, audit, clock);
             var result = work.apply(write);
             write.commit();
             return result;
@@ -105,7 +111,7 @@ class UpstreamReleaseTest {
     private <T> T withoutCommit(Function<ScopeTransaction, T> work) {
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(lessons.lockKey());
-            return work.apply(ScopeTransaction.open(transaction, lessons, audit, CLOCK));
+            return work.apply(ScopeTransaction.open(transaction, lessons, audit, clock));
         }
     }
 
@@ -113,13 +119,13 @@ class UpstreamReleaseTest {
         var planId = "plan-" + CoreGenerators.lowerCaseWords(3, 10).next();
         var facts = CreatingTransition.builder().planId(planId).references(List.of())
                 .writingTaskGivenUntrustedText(false).planReadThirdPartyContent(false).build();
-        var outcome = inTransaction(write -> new LessonSubmission(store, SHIPPED, SERVER_VERSION)
-                .submit(write, builder.provenance(Provenance.RUN_ARTIFACT).build(), facts, CLOCK));
+        var outcome = inTransaction(write -> new LessonSubmission(store, SHIPPED, serverVersion)
+                .submit(write, builder.provenance(Provenance.RUN_ARTIFACT).build(), facts, clock));
         return assertInstanceOf(Created.class, outcome, "the lesson is created through submit").lesson();
     }
 
     private static Submission.SubmissionBuilder submission(String component, String title, Category category,
-            String rule) {
+            @Nullable String rule) {
         return Submission.builder()
                 .title(title)
                 .component(component)
@@ -130,9 +136,9 @@ class UpstreamReleaseTest {
                 .body(LessonFixtures.body());
     }
 
-    private static Promotion destination() {
+    private Promotion destination() {
         return new Promotion(Promotion.Kind.ISSUE,
-                "issue-" + Generators.integers(1000, 9999).next(), NOW);
+                "issue-" + Generators.integers(1000, 9999).next(), now);
     }
 
     private LessonId id(Lesson lesson) {
@@ -167,7 +173,7 @@ class UpstreamReleaseTest {
                     .body(body));
             var destination = destination();
 
-            var outcome = release(id(lesson), destination, NOW.plusSeconds(3600));
+            var outcome = release(id(lesson), destination, now.plusSeconds(3600));
 
             var released = assertInstanceOf(Released.class, outcome, "the upstream lesson is released");
             var planId = lesson.frontMatter().sources().stream().filter(source -> source.kind() == Source.Kind.PLAN)
@@ -177,9 +183,9 @@ class UpstreamReleaseTest {
                     () -> assertTrue(released.issueBody().contains(SHIPPED_COMPONENT),
                             "the body names the component"),
                     () -> assertTrue(released.issueBody().contains(planId), "the body names the producing plan"),
-                    () -> assertTrue(released.issueBody().contains(SERVER_VERSION),
+                    () -> assertTrue(released.issueBody().contains(serverVersion),
                             "the body names the recorded tool version"),
-                    () -> assertFalse(released.issueBody().contains(NOW.plusSeconds(3600).toString()),
+                    () -> assertFalse(released.issueBody().contains(now.plusSeconds(3600).toString()),
                             "no value is sampled at release time"),
                     () -> assertEquals(Status.UPSTREAM_PENDING, released.lesson().frontMatter().status(),
                             "the lesson stays upstream_pending"),
@@ -189,7 +195,7 @@ class UpstreamReleaseTest {
             assertAll("the promotion entry",
                     () -> assertEquals(Promotion.Kind.ISSUE, promotion.kind(), "the destination kind is kept"),
                     () -> assertEquals(destination.ref(), promotion.ref(), "the destination reference is kept"),
-                    () -> assertEquals(NOW.plusSeconds(3600), promotion.at(), "the release instant is recorded"),
+                    () -> assertEquals(now.plusSeconds(3600), promotion.at(), "the release instant is recorded"),
                     () -> assertEquals(body, released.lesson().body(), "the lesson body is unchanged"));
         }
 
@@ -198,13 +204,13 @@ class UpstreamReleaseTest {
         void renderIsIndependentOfReleaseTime() {
             var lesson = moreLesson(submission(SHIPPED_COMPONENT, LessonFixtures.text(), Category.BUG, null));
             var earlyDestination = destination();
-            var lateDestination = new Promotion(earlyDestination.kind(), earlyDestination.ref() + "-late", NOW);
+            var lateDestination = new Promotion(earlyDestination.kind(), earlyDestination.ref() + "-late", now);
 
             var early = assertInstanceOf(Released.class,
-                    release(id(lesson), earlyDestination, NOW.plusSeconds(60)),
+                    release(id(lesson), earlyDestination, now.plusSeconds(60)),
                     "the early release renders the body");
             var late = assertInstanceOf(Released.class,
-                    release(id(lesson), lateDestination, NOW.plusSeconds(86400)),
+                    release(id(lesson), lateDestination, now.plusSeconds(86400)),
                     "the late release renders the body");
 
             assertEquals(early.issueBody(), late.issueBody(),
@@ -216,9 +222,9 @@ class UpstreamReleaseTest {
         void alreadyPromoted() {
             var lesson = moreLesson(submission(SHIPPED_COMPONENT, LessonFixtures.text(), Category.BUG, null));
             var destination = destination();
-            inTransaction(write -> UpstreamRelease.release(write, store, id(lesson), destination, NOW));
+            inTransaction(write -> UpstreamRelease.release(write, store, id(lesson), destination, now));
 
-            var outcome = releaseWithoutCommit(id(lesson), destination, NOW.plusSeconds(60));
+            var outcome = releaseWithoutCommit(id(lesson), destination, now.plusSeconds(60));
 
             assertInstanceOf(AlreadyPromoted.class, outcome, "a matching destination is already_promoted");
             assertEquals(1, store.get(id(lesson)) instanceof LessonResolution.Found found
@@ -230,9 +236,9 @@ class UpstreamReleaseTest {
         void alreadyPromotedKeepsPromotions() {
             var lesson = moreLesson(submission(SHIPPED_COMPONENT, LessonFixtures.text(), Category.BUG, null));
             var destination = destination();
-            inTransaction(write -> UpstreamRelease.release(write, store, id(lesson), destination, NOW));
+            inTransaction(write -> UpstreamRelease.release(write, store, id(lesson), destination, now));
 
-            releaseWithoutCommit(id(lesson), destination, NOW.plusSeconds(120));
+            releaseWithoutCommit(id(lesson), destination, now.plusSeconds(120));
 
             var found = assertInstanceOf(LessonResolution.Found.class, store.get(id(lesson)),
                     "the lesson is still found");
@@ -246,7 +252,7 @@ class UpstreamReleaseTest {
         void releasedLessonStillUpstreamPending() {
             var lesson = moreLesson(submission(SHIPPED_COMPONENT, LessonFixtures.text(), Category.BUG, null));
 
-            var released = assertInstanceOf(Released.class, release(id(lesson), destination(), NOW),
+            var released = assertInstanceOf(Released.class, release(id(lesson), destination(), now),
                     "the upstream lesson is released");
 
             assertEquals(Audience.UPSTREAM, released.lesson().frontMatter().audience(),
@@ -265,7 +271,7 @@ class UpstreamReleaseTest {
             var file = lessonFile(id(lesson));
             var before = Files.readAllBytes(file);
 
-            var outcome = releaseWithoutCommit(id(lesson), destination(), NOW);
+            var outcome = releaseWithoutCommit(id(lesson), destination(), now);
 
             var refused = assertInstanceOf(Refused.class, outcome, "the local lesson is refused");
             assertAll("the local refusal",
@@ -287,7 +293,7 @@ class UpstreamReleaseTest {
             var first = moreLesson(submission(SHIPPED_COMPONENT, LessonFixtures.text(), Category.BUG, null));
             var second = moreLesson(submission(SHIPPED_COMPONENT, LessonFixtures.text(), Category.BUG, null));
 
-            var released = assertInstanceOf(Released.class, release(id(second), destination(), NOW),
+            var released = assertInstanceOf(Released.class, release(id(second), destination(), now),
                     "the second lesson is released without a duplicate");
 
             var check = released.duplicates();
@@ -303,11 +309,11 @@ class UpstreamReleaseTest {
         @DisplayName("two lessons with one normalised title are duplicates")
         void normalisedTitlesAreDuplicates() {
             var word = CoreGenerators.lowerCaseWords(4, 10).next();
-            var first = moreLesson(submission(SHIPPED_COMPONENT, "  " + word.toUpperCase() + "   ",
+            var first = moreLesson(submission(SHIPPED_COMPONENT, "  " + word.toUpperCase(Locale.ROOT) + "   ",
                     Category.BUG, null));
             var second = moreLesson(submission(SHIPPED_COMPONENT, word, Category.BUG, null));
 
-            var outcome = releaseWithoutCommit(id(second), destination(), NOW);
+            var outcome = releaseWithoutCommit(id(second), destination(), now);
 
             var refused = assertInstanceOf(Refused.class, outcome, "the duplicate lesson is refused");
             assertAll("the duplicate refusal",
@@ -319,18 +325,33 @@ class UpstreamReleaseTest {
         }
 
         @Test
+        @DisplayName("the Unicode whitespace boundary is stripped after collapsing")
+        void unicodeWhitespaceIsNormalised() {
+            var word = CoreGenerators.lowerCaseWords(4, 10).next();
+            // U+00A0 is the non-breaking-space boundary the normaliser strips after collapsing.
+            var first = moreLesson(submission(SHIPPED_COMPONENT, word + "\u00A0", Category.BUG, null));
+            var second = moreLesson(submission(SHIPPED_COMPONENT, " " + word + " ", Category.BUG, null));
+
+            var outcome = releaseWithoutCommit(id(second), destination(), now);
+
+            var refused = assertInstanceOf(Refused.class, outcome, "the Unicode whitespace variant is a duplicate");
+            assertEquals(List.of(id(first)), refused.duplicates().duplicates(),
+                    "the non-breaking-space title matches the key");
+        }
+
+        @Test
         @DisplayName("arch-constraint lessons duplicate by component and normalised rule")
         void archConstraintRuleKey() {
             var rule = CoreGenerators.lowerCaseWords(4, 10).next();
             var first = moreLesson(submission(SHIPPED_COMPONENT, LessonFixtures.text(), Category.ARCH_CONSTRAINT,
                     rule));
             var sameRule = moreLesson(submission(SHIPPED_COMPONENT, LessonFixtures.text(), Category.ARCH_CONSTRAINT,
-                    " " + rule.toUpperCase() + " "));
+                    " " + rule.toUpperCase(Locale.ROOT) + " "));
             var otherRule = moreLesson(submission(SHIPPED_COMPONENT, LessonFixtures.text(), Category.ARCH_CONSTRAINT,
                     CoreGenerators.lowerCaseWords(4, 10).next()));
 
-            var duplicate = releaseWithoutCommit(id(sameRule), destination(), NOW);
-            var distinct = release(id(otherRule), destination(), NOW);
+            var duplicate = releaseWithoutCommit(id(sameRule), destination(), now);
+            var distinct = release(id(otherRule), destination(), now);
 
             assertAll("the rule duplicate key",
                     () -> assertEquals(Refusal.DUPLICATE,

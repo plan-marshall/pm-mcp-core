@@ -295,6 +295,30 @@ class LessonSubmissionTest {
             var created = assertInstanceOf(Created.class, outcome, "a body at the bound is accepted");
             assertEquals(body.length(), created.lesson().body().length(), "the body keeps the bound length");
         }
+
+        @Test
+        @DisplayName("the bound counts Unicode code points, not UTF-16 units")
+        void acceptsSupplementaryCodePointAtTheBound() {
+            var supplementary = "\uD83D\uDE00";
+            var body = "a".repeat(MAX_BODY - 1) + supplementary;
+
+            var outcome = submit(submissionBuilder().body(body).build(), transitionBuilder().build());
+
+            var created = assertInstanceOf(Created.class, outcome, "a body of 16384 code points is accepted");
+            assertEquals(body, created.lesson().body(), "the body keeps its supplementary character");
+        }
+
+        @Test
+        @DisplayName("a body that cannot be encoded as UTF-8 is refused without a write")
+        void refusesUnencodableBody() {
+            var body = "bad" + (char) 0xD800;
+            var outcome = withoutCommit(write -> submission().submit(write, submissionBuilder().body(body).build(),
+                    transitionBuilder().build(), CLOCK));
+
+            assertEquals(Refusal.UNENCODABLE_BODY,
+                    assertInstanceOf(Refused.class, outcome, "an unpaired surrogate is refused").refusal(),
+                    "the refusal names the encoding rule");
+        }
     }
 
     @Test

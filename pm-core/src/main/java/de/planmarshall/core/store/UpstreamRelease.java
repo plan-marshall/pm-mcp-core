@@ -130,8 +130,8 @@ public class UpstreamRelease {
      */
     static String normalise(String value) {
         var folded = Normalizer.normalize(Objects.requireNonNull(value, "value"), Normalizer.Form.NFC)
-                .toLowerCase(Locale.ROOT).strip();
-        return WHITESPACE.matcher(folded).replaceAll(" ");
+                .toLowerCase(Locale.ROOT);
+        return WHITESPACE.matcher(folded).replaceAll(" ").strip();
     }
 
     private static DuplicateCheck duplicates(ScopeTransaction transaction, LessonStore store, LessonId lessonId,

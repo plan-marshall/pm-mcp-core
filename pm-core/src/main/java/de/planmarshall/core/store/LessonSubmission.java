@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,7 +42,7 @@ import de.planmarshall.core.store.LessonFrontMatter.Source;
  */
 public final class LessonSubmission {
 
-    /** The longest body the creating transition admits, in characters. */
+    /** The longest body the creating transition admits, in Unicode code points. */
     public static final int MAX_BODY_LENGTH = 16384;
 
     private final LessonStore store;
@@ -179,7 +180,10 @@ public final class LessonSubmission {
         if (body.isBlank()) {
             return Optional.of(refused(Refusal.BLANK_BODY, "A lesson body must not be blank"));
         }
-        return body.length() > MAX_BODY_LENGTH
+        if (!StandardCharsets.UTF_8.newEncoder().canEncode(body)) {
+            return Optional.of(refused(Refusal.UNENCODABLE_BODY, "A lesson body must be UTF-8 encodable"));
+        }
+        return body.codePointCount(0, body.length()) > MAX_BODY_LENGTH
                 ? Optional.of(refused(Refusal.BODY_OVER_BOUND,
                 "A lesson body is at most %d characters".formatted(MAX_BODY_LENGTH)))
                 : Optional.empty();
@@ -239,7 +243,7 @@ public final class LessonSubmission {
      * @param rule       the recurrence key of an {@code arch-constraint} lesson; {@code null} otherwise
      * @param remedy     what would have prevented the mistake, with its kind
      * @param provenance what the lesson derives from
-     * @param body       the Markdown body, 1 to 16384 characters
+     * @param body       the Markdown body, 1 to 16384 Unicode code points
      * @since 0.1
      */
     @Builder(toBuilder = true)
@@ -335,7 +339,9 @@ public final class LessonSubmission {
         RULE_ON_NON_ARCH_CATEGORY("rule_on_non_arch_category"),
         /** The body is blank. */
         BLANK_BODY("blank_body"),
-        /** The body is longer than {@link LessonSubmission#MAX_BODY_LENGTH}. */
+        /** The body cannot be encoded as UTF-8, for example an unpaired surrogate. */
+        UNENCODABLE_BODY("unencodable_body"),
+        /** The body is longer than {@link LessonSubmission#MAX_BODY_LENGTH} code points. */
         BODY_OVER_BOUND("body_over_bound"),
         /** The creating transition names no plan. */
         MISSING_PLAN("missing_plan"),

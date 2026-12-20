@@ -31,7 +31,11 @@ import de.planmarshall.core.store.LessonFrontMatter.Status;
  * arch-constraint Recurrence; PM-ARCH-2): an add whose {@code rule} matches an active {@code arch-constraint} lesson
  * reinforces it — increments {@code recurrence_count}, refreshes {@code last_seen} and keeps {@code derived_from_untrusted}
  * true when the add carries an untrusted fact — instead of allocating a new lesson; every other add is created through
- * {@link LessonSubmission}. The submission's validation runs before a reinforcement acts.
+ * {@link LessonSubmission}. The submission's validation runs before a reinforcement acts. The transaction's staged
+ * targets are read before the committed listing, so two matching adds in one transaction reinforce the staged lesson
+ * rather than creating a second, and the stopped journal of the scope is recovered first. The references of a
+ * reinforcing add are not recorded — the stored body and its {@code sources[]} stay — so a lesson cited only among
+ * them does not enter the persisted derivation; only the add's two untrusted facts extend the mark.
  * <p>
  * The quiet-window retirement is the operator's sweep act, never the automatic sweep: {@link #quietCandidates} lists
  * the active {@code arch-constraint} lessons whose {@code last_seen} lies before the window with their evidence, and
@@ -182,32 +186,74 @@ public class ArchConstraintRecurrence {
 
     private static Optional<Reinforced> reinforceMatching(ScopeTransaction transaction, LessonStore store, String rule,
             boolean derivedFromUntrusted, Instant now) {
+        store.recover(transaction);
         var target = UpstreamRelease.normalise(rule);
+        for (var path : transaction.targetPaths()) {
+            var staged = stagedReinforcement(transaction, path, target, derivedFromUntrusted, now);
+            if (staged.isPresent()) {
+                return staged;
+            }
+        }
         for (var resolution : store.list()) {
-            if (!(resolution instanceof LessonResolution.Found listed)) {
-                continue;
+            var committed = committedReinforcement(transaction, store, resolution, target, derivedFromUntrusted, now);
+            if (committed.isPresent()) {
+                return committed;
             }
-            var locked = store.get(transaction, listed.lessonId());
-            if (!(locked instanceof LessonResolution.Found found)) {
-                continue;
-            }
-            var frontMatter = found.lesson().frontMatter();
-            if (frontMatter.status() != Status.ACTIVE || frontMatter.category() != Category.ARCH_CONSTRAINT
-                    || frontMatter.rule() == null
-                    || !UpstreamRelease.normalise(frontMatter.rule()).equals(target)) {
-                continue;
-            }
-            var previous = frontMatter.recurrenceCount();
-            var next = frontMatter.toBuilder()
-                    .recurrenceCount(previous == null ? LessonFrontMatter.MIN_RECURRENCE_COUNT : previous + 1)
-                    .lastSeen(LocalDate.ofInstant(now, ZoneOffset.UTC))
-                    .derivedFromUntrusted(frontMatter.derivedFromUntrusted() || derivedFromUntrusted)
-                    .build();
-            var reinforced = new Lesson(next, found.lesson().body());
-            transaction.replace(LessonStore.storePath(found.lessonId()), LessonCodec.encode(reinforced));
-            return Optional.of(new Reinforced(found.lessonId(), reinforced));
         }
         return Optional.empty();
+    }
+
+    private static Optional<Reinforced> stagedReinforcement(ScopeTransaction transaction, String path, String target,
+            boolean derivedFromUntrusted, Instant now) {
+        var lessonId = LessonId.fromFileName(path);
+        if (lessonId.isEmpty()) {
+            return Optional.empty();
+        }
+        var content = transaction.targetContent(path);
+        if (content.isEmpty() || !(LessonCodec.decode(content.get()) instanceof LessonCodec.Readable readable)) {
+            return Optional.empty();
+        }
+        var frontMatter = readable.lesson().frontMatter();
+        if (!matches(frontMatter, target)) {
+            return Optional.empty();
+        }
+        var reinforced = reinforceLesson(frontMatter, readable.lesson().body(), derivedFromUntrusted, now);
+        transaction.replaceTargetContent(path, LessonCodec.encode(reinforced));
+        return Optional.of(new Reinforced(lessonId.get(), reinforced));
+    }
+
+    private static Optional<Reinforced> committedReinforcement(ScopeTransaction transaction, LessonStore store,
+            LessonResolution resolution, String target, boolean derivedFromUntrusted, Instant now) {
+        if (!(resolution instanceof LessonResolution.Found listed)) {
+            return Optional.empty();
+        }
+        var locked = store.get(transaction, listed.lessonId());
+        if (!(locked instanceof LessonResolution.Found found)) {
+            return Optional.empty();
+        }
+        var frontMatter = found.lesson().frontMatter();
+        if (!matches(frontMatter, target)) {
+            return Optional.empty();
+        }
+        var reinforced = reinforceLesson(frontMatter, found.lesson().body(), derivedFromUntrusted, now);
+        transaction.replace(LessonStore.storePath(found.lessonId()), LessonCodec.encode(reinforced));
+        return Optional.of(new Reinforced(found.lessonId(), reinforced));
+    }
+
+    private static boolean matches(LessonFrontMatter frontMatter, String target) {
+        return frontMatter.status() == Status.ACTIVE && frontMatter.category() == Category.ARCH_CONSTRAINT
+                && frontMatter.rule() != null && UpstreamRelease.normalise(frontMatter.rule()).equals(target);
+    }
+
+    private static Lesson reinforceLesson(LessonFrontMatter frontMatter, String body, boolean derivedFromUntrusted,
+            Instant now) {
+        var previous = frontMatter.recurrenceCount();
+        var next = frontMatter.toBuilder()
+                .recurrenceCount(previous == null ? LessonFrontMatter.MIN_RECURRENCE_COUNT : previous + 1)
+                .lastSeen(LocalDate.ofInstant(now, ZoneOffset.UTC))
+                .derivedFromUntrusted(frontMatter.derivedFromUntrusted() || derivedFromUntrusted)
+                .build();
+        return new Lesson(next, body);
     }
 
     /**

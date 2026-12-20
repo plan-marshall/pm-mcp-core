@@ -276,6 +276,23 @@ public final class LessonStore {
         };
     }
 
+    /**
+     * Recovers a stopped transaction of the lesson scope under the lock of the caller's transaction, before a listing
+     * that does not read through {@link #get(ScopeTransaction, LessonId)}.
+     *
+     * @param transaction an open transaction of the lesson scope, which holds the lesson store lock
+     * @throws IllegalArgumentException if the transaction belongs to another scope
+     * @throws StoreRefusal             if the journal cannot be rolled forward
+     */
+    void recover(ScopeTransaction transaction) {
+        requireOwnScope(transaction);
+        if (JournalRecovery.recover(transaction.lockTransaction(), scope, transaction.auditSink())
+                instanceof JournalRecovery.InvariantViolation violation) {
+            throw StoreRefusal.unreadable(scope.journalFile(), TransactionJournal.FORMAT_VERSION,
+                    "the journal of the lesson store could not be rolled forward: " + violation.stores(), null);
+        }
+    }
+
     /** Decodes the bytes just read, and reports a file that no longer has the digest that was verified. */
     private LessonResolution verified(LessonId lessonId, Path file, ScopeIntegrity.Verified verified) {
         var content = read(file);

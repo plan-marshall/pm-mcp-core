@@ -1378,7 +1378,8 @@ non-empty sources and the body; the store writes `derived_from_untrusted` as the
 
 **The creating transition.** `LessonSubmission` is the `submit:lesson` transition (PM-WF-31, PM-IMPL-2): it validates
 the submitted members — `title`, `component`, the closed `category`, `rule` required for `arch-constraint` and absent
-otherwise, the remedy with its kind, the provenance and a body of 1 to 16384 characters — and returns a `Refused` value
+otherwise, the remedy with its kind, the provenance and a body of 1 to 16384 Unicode code points that encodes as
+UTF-8 — and returns a `Refused` value
 without a target or a file on a violation. It derives the audience with `LessonAudiences.classify(component,
 shippedComponents)` from the catalogue the runtime gives it (no file of the repository is read; the comparison is exact
 and case-sensitive, so a project-prefixed component, an unprefixed one and a case-variant of a shipped identifier are
@@ -1400,8 +1401,11 @@ Unicode NFC, lower case, whitespace collapse and strip; the `no_duplicate` verdi
 **The `arch-constraint` recurrence and the quiet window.** `ArchConstraintRecurrence.add` validates the submission
 before it acts, and reinforces the active `arch-constraint` lesson whose normalised rule matches the submission
 (increments `recurrence_count`, refreshes `last_seen`, allocates no id and changes no body, and keeps
-`derived_from_untrusted` true when the add carries an untrusted fact); otherwise it creates the lesson through
-`LessonSubmission`.
+`derived_from_untrusted` true when the add carries an untrusted fact); it recovers a stopped journal and reads the
+transaction's staged targets before the committed listing, so two matching adds in one transaction reinforce the first
+staged lesson; otherwise it creates the lesson through `LessonSubmission`. The references of a reinforcing add are
+discarded, so a lesson cited only among them does not enter the persisted derivation; only the add's two untrusted
+facts extend the mark.
 `quietCandidates(store, quietDays, today)` lists the active `arch-constraint` lessons resolved `found` with a verified
 digest whose `last_seen` lies before `today - quietDays` with their evidence, and `applyQuietRetirement` retires that
 evidence with the verdict `obsolete`; a lesson at the boundary date is inside the window and survives, a claimed lesson

@@ -29,6 +29,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
@@ -44,6 +45,7 @@ import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SourceManifest.Trust;
 import de.planmarshall.core.store.SourceManifest.Verdict;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.primitive.StartSources.LessonAvailable;
 import de.planmarshall.workflow.primitive.StartSources.LessonCheck;
 import de.planmarshall.workflow.primitive.StartSources.LessonUnavailable;
@@ -57,6 +59,7 @@ import de.planmarshall.workflow.task.TestLocks;
  * anyway, retire, remove), the remedy kind check in the manifest source, and the clean and changed local-changes
  * checkouts.
  */
+@EnableGeneratorController
 @DisplayName("Lesson and local-changes sources")
 class StartSourceLessonLocalTest {
 
@@ -120,7 +123,8 @@ class StartSourceLessonLocalTest {
         var submitted = LessonSubmission.Submission.builder().title("A lesson").component("core")
                 .category(LessonFrontMatter.Category.BUG).rule(null).remedy(remedy)
                 .provenance(LessonFrontMatter.Provenance.OPERATOR_ACTION).body("the lesson body").build();
-        var facts = LessonSubmission.CreatingTransition.builder().planId("plan-lesson-source")
+        var planId = "plan-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var facts = LessonSubmission.CreatingTransition.builder().planId(planId)
                 .references(List.of(new LessonFrontMatter.Source(LessonFrontMatter.Source.Kind.OPERATOR_ACTION,
                         "test", null)))
                 .writingTaskGivenUntrustedText(untrusted).planReadThirdPartyContent(false).build();

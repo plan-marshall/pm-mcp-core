@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.function.Function;
 import org.easymock.CaptureType;
@@ -279,6 +280,31 @@ class ArchConstraintRecurrenceTest {
                     () -> assertEquals(lessonId, second.lessonId(), "the reinforced id is the first lesson"),
                     () -> assertTrue(stored(lessonId).frontMatter().derivedFromUntrusted(),
                             "the reinforcement sets the untrusted mark"));
+        }
+
+        @Test
+        @DisplayName("reinforces a lesson staged in the same transaction instead of staging a second")
+        void secondAddInSameTransactionReinforcesStagedLesson() {
+            var rule = "rule-" + CoreGenerators.lowerCaseWords(4, 10).next();
+            var later = Clock.fixed(NOW.plusSeconds(86_400), ZoneOffset.UTC);
+            var outcomes = inTransaction(write -> List.of(
+                    ArchConstraintRecurrence.add(write, store, submission(),
+                            arch(rule, LessonFixtures.text(), LessonFixtures.body()).build(), facts(), CLOCK),
+                    ArchConstraintRecurrence.add(write, store, submission(),
+                            arch(" " + rule.toUpperCase(Locale.ROOT) + " ", LessonFixtures.text(),
+                                    LessonFixtures.body()).build(), facts(), later)));
+
+            var first = assertInstanceOf(Created.class, outcomes.getFirst(), "the first add stages a lesson");
+            var second = assertInstanceOf(Reinforced.class, outcomes.get(1),
+                    "the second add reinforces the staged lesson");
+
+            assertAll("the staged reinforcement",
+                    () -> assertEquals(first.lessonId(), second.lessonId(), "the staged lesson keeps its id"),
+                    () -> assertEquals(1, store.list().size(), "only one lesson is committed"),
+                    () -> assertEquals(2, stored(first.lessonId()).frontMatter().recurrenceCount(),
+                            "the staged count is incremented"),
+                    () -> assertEquals(LocalDate.of(2026, 12, 21), stored(first.lessonId()).frontMatter().lastSeen(),
+                            "the staged last-seen date is refreshed"));
         }
     }
 
