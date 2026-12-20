@@ -55,7 +55,7 @@ public final class BuildEgress implements AutoCloseable {
     private final Egress egress;
     private final @Nullable String proxyUrl;
     private final List<String> configuredHosts;
-    private final Set<String> refusedHosts;
+    private final BoundedDestinations refusedHosts;
 
     /** Explicit resolver and connector seams for tests that observe destinations without opening a connection. */
     record Seams(WorkerEgressProxy.Resolver resolver, WorkerEgressProxy.TunnelConnector connector) {
@@ -67,11 +67,11 @@ public final class BuildEgress implements AutoCloseable {
     }
 
     private final boolean recordMode;
-    private final Set<String> recordedAdmitted;
+    private final BoundedDestinations recordedAdmitted;
 
     private BuildEgress(@Nullable WorkerEgressProxy proxy, Egress egress, @Nullable String proxyUrl,
-            List<String> configuredHosts, Set<String> refusedHosts, boolean recordMode,
-            Set<String> recordedAdmitted) {
+            List<String> configuredHosts, BoundedDestinations refusedHosts, boolean recordMode,
+            BoundedDestinations recordedAdmitted) {
         this.proxy = proxy;
         this.egress = egress;
         this.proxyUrl = proxyUrl;
@@ -128,11 +128,11 @@ public final class BuildEgress implements AutoCloseable {
         Objects.requireNonNull(admitted, "admitted");
         if (enrolment.buildNetwork() == ProjectEnrolment.BuildNetwork.OPEN) {
             var outbound = machineOutboundProxy == null ? null : validProxy(machineOutboundProxy);
-            return new BuildEgress(null, Egress.OPEN, outbound, List.of(), Set.of(), false,
-                    ConcurrentHashMap.newKeySet());
+            return new BuildEgress(null, Egress.OPEN, outbound, List.of(), new BoundedDestinations(), false,
+                    new BoundedDestinations());
         }
-        var refused = ConcurrentHashMap.<String>newKeySet();
-        var recorded = ConcurrentHashMap.<String>newKeySet();
+        var refused = new BoundedDestinations();
+        var recorded = new BoundedDestinations();
         AuditSink jobAudit = event -> {
             if (AuditEvent.EGRESS_REFUSED.equals(event.event())) {
                 audit.append(AuditEvent.egressRefusedJob(jobId,
@@ -143,11 +143,11 @@ public final class BuildEgress implements AutoCloseable {
             }
         };
         Consumer<String> captured = host -> {
-            if (addBounded(recorded, host)) {
+            if (recorded.add(host)) {
                 admitted.accept(host);
             }
         };
-        Consumer<String> refusedCallback = host -> addBounded(refused, host);
+        Consumer<String> refusedCallback = refused::add;
         var proxy = seams != null
                 ? WorkerEgressProxy.startForBuild(jobId, enrolment.egressHosts(), refusedCallback, jobAudit,
                 recordMode, captured, new WorkerEgressProxy.Connections(seams.resolver(), seams.connector()))
@@ -157,13 +157,20 @@ public final class BuildEgress implements AutoCloseable {
                 recordMode, recorded);
     }
 
-    /** Adds the destination when it is new and the bounded set still has room, atomically. */
-    private static boolean addBounded(Set<String> destinations, String destination) {
-        synchronized (destinations) {
-            if (destinations.contains(destination) || destinations.size() >= MAX_DESTINATIONS) {
+    /** The bounded destination set: the check and the add are one atomic step. */
+    private static final class BoundedDestinations {
+
+        private final Set<String> values = ConcurrentHashMap.newKeySet();
+
+        synchronized boolean add(String destination) {
+            if (values.contains(destination) || values.size() >= MAX_DESTINATIONS) {
                 return false;
             }
-            return destinations.add(destination);
+            return values.add(destination);
+        }
+
+        List<String> sorted() {
+            return values.stream().sorted().toList();
         }
     }
 
@@ -189,14 +196,14 @@ public final class BuildEgress implements AutoCloseable {
      *         the distinct hosts the proxy admitted, sorted; empty with the open network
      */
     public List<String> admittedHosts() {
-        return recordMode ? recordedAdmitted.stream().sorted().toList() : configuredHosts;
+        return recordMode ? recordedAdmitted.sorted() : configuredHosts;
     }
 
     /**
      * @return the distinct destinations the proxy refused so far, sorted
      */
     public List<String> refusedHosts() {
-        return refusedHosts.stream().sorted().toList();
+        return refusedHosts.sorted();
     }
 
     /**

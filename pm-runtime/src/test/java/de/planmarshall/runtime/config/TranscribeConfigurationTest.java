@@ -197,8 +197,9 @@ class TranscribeConfigurationTest {
         var initial = store.read();
         store.writeDocumentsMode(DocumentsMode.COPY, initial.revision());
         var staleRevision = initial.revision();
+        var transcribe = machine();
 
-        assertThrows(SettingsConflict.class, () -> store.writeTranscribe(machine(), staleRevision),
+        assertThrows(SettingsConflict.class, () -> store.writeTranscribe(transcribe, staleRevision),
                 "the stale transcribe write answers SettingsConflict");
     }
 

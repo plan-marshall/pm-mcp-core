@@ -1102,6 +1102,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * @throws UncheckedIOException if a record or the job-private directory cannot be written
      * @throws StoreRefusal         if a record of the machine store cannot be read
      */
+    @SuppressWarnings("java:S1181") // A failed speech start removes its staged files before any failure is rethrown.
     public JobRunner.StartResult startSpeech(SpeechStart request, boolean consented) {
         Objects.requireNonNull(request, ARG_REQUEST);
         if (!consented) {

@@ -98,15 +98,14 @@ class JobRecordCodecTest {
         var overBoundDocument = atBoundDocument.replace("\"h0.example:443\"",
                 "\"h0.example:443\",\"h64.example:443\"");
 
-        assertAll("a build record accepts 64 egress hosts and refuses 65",
-                () -> assertEquals(64, JobRecordCodec.read(FILE, atBoundDocument.getBytes(StandardCharsets.UTF_8))
-                        .egressHosts().size(), "the build record round-trips 64 egress hosts"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> base(BUILD_ID, PLAN_SCOPE).egressHosts(sixtyFive).build(),
-                        "constructing a record with 65 egress hosts is refused"),
-                () -> assertThrows(StoreRefusal.class,
-                        () -> JobRecordCodec.read(FILE, overBoundDocument.getBytes(StandardCharsets.UTF_8)),
-                        "decoding a record with 65 egress hosts is refused"));
+        var roundTripped = JobRecordCodec.read(FILE, atBoundDocument.getBytes(StandardCharsets.UTF_8));
+        assertEquals(64, roundTripped.egressHosts().size(), "the build record round-trips 64 egress hosts");
+        var overBoundBuilder = base(BUILD_ID, PLAN_SCOPE).egressHosts(sixtyFive);
+        assertThrows(IllegalArgumentException.class, overBoundBuilder::build,
+                "constructing a record with 65 egress hosts is refused");
+        var overBoundBytes = overBoundDocument.getBytes(StandardCharsets.UTF_8);
+        assertThrows(StoreRefusal.class, () -> JobRecordCodec.read(FILE, overBoundBytes),
+                "decoding a record with 65 egress hosts is refused");
     }
 
     @Test

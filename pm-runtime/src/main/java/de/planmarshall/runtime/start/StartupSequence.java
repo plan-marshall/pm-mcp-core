@@ -124,6 +124,7 @@ AuditSink auditSink) {
      * @return the outcome; on {@link Outcome.Ready} the caller keeps the lock for the process lifetime
      * @throws IOException if a file operation fails
      */
+    @SuppressWarnings("java:S1181") // The lock is released on every failed startup step, whatever its failure class.
     public Outcome run(SecureRandom random) throws IOException {
         var acquired = RuntimeLock.tryAcquire(paths.runtimeLock());
         if (acquired.isEmpty()) {
@@ -142,12 +143,8 @@ AuditSink auditSink) {
             var verification = boundedVerification();
             new RuntimeTokenFile(paths.runtimeToken()).writeFresh(random);
             return new Outcome.Ready(lock, verification);
-            // The lock is released on every failed startup step, whatever its failure class.
             // cui-rewrite:disable InvalidExceptionUsageRecipe
-        } catch (IOException | RuntimeException e) {
-            lock.closeAfterFailure(e);
-            throw e;
-        } catch (Error e) {
+        } catch (IOException | RuntimeException | Error e) {
             lock.closeAfterFailure(e);
             throw e;
         }

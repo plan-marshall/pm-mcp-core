@@ -282,8 +282,10 @@ class SpeechTranscriptionTest {
     @Test
     @DisplayName("the model check probes the real speech job and measures the sample")
     void modelProbeThroughSpeechJob() throws Exception {
-        install(("#!/bin/sh\nwhile [ \"$#\" -gt 0 ]; do if [ \"$1\" = \"-f\" ]; then cat \"$2\"; "
-                + "sleep 0.1; exit 0; fi; shift; done\n").getBytes(UTF_8));
+        install("""
+                #!/bin/sh
+                while [ "$#" -gt 0 ]; do if [ "$1" = "-f" ]; then cat "$2"; sleep 0.1; exit 0; fi; shift; done
+                """.getBytes(UTF_8));
         var digest = SpeechModelCheck.digest(program);
 
         var outcome = SpeechModelCheck.probe(runner, fixture.base, program, digest, Duration.ofSeconds(30));
