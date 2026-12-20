@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-34",
+  "slug": "decision-setup-and-entry-scopes",
+  "workstream": "WS-06",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-34-decision-setup-and-entry-scopes",
+  "pr": "1106",
+  "landing": "landings/PLAN-CL-34.md",
+  "seq": 34
+}
