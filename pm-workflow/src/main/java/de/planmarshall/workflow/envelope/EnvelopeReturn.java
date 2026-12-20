@@ -161,18 +161,17 @@ public class EnvelopeReturn {
         Objects.requireNonNull(tasks, "tasks");
         Objects.requireNonNull(openQuestions, "openQuestions");
         var ordered = PlanTaskRecord.topologicalOrder(tasks);
+        var runnable = PlanTaskRecord.runnableTasks(ordered);
+        var inProgress = ordered.stream().filter(task -> task.status() == Status.IN_PROGRESS).toList();
+        var hasWork = !runnable.isEmpty() || !inProgress.isEmpty();
         if (!end.submitted()) {
             if (end.countedAttempts() > end.reOfferBudget()) {
-                var runnable = PlanTaskRecord.runnableTasks(ordered);
-                return Evaluation.builder()
-                        .action(Action.LOST)
-                        .handBack(runnable.isEmpty())
-                        .build();
+                return Evaluation.builder().action(Action.LOST).handBack(!hasWork).build();
             }
             return Evaluation.builder().action(Action.RE_OFFER).handBack(false).build();
         }
-        var runnable = PlanTaskRecord.runnableTasks(ordered);
-        var allComplete = ordered.stream().allMatch(task -> task.status() == Status.COMPLETED);
+        var allComplete = ordered.stream()
+                .allMatch(task -> task.status() == Status.COMPLETED || task.status() == Status.REMOVED);
         var infeasible = ordered.stream().anyMatch(task -> task.status() == Status.INFEASIBLE);
         var chainTails = chainTails(ordered);
         var chainTailFinished = chainTailFinished(end, ordered, chainTails);
@@ -180,22 +179,22 @@ public class EnvelopeReturn {
         if (!openQuestions.isEmpty()) {
             return outcome(Outcome.QUESTION_PENDING, null);
         }
-        if (infeasible && runnable.isEmpty()) {
+        if (infeasible && !hasWork) {
             return outcome(Outcome.INFEASIBLE_PENDING, "infeasible");
         }
-        if (!allComplete && chainTailFinished && !end.remediationTasks()) {
+        if (chainTailFinished && !end.remediationTasks()) {
             return outcome(Outcome.CHAIN_TAIL, null);
         }
-        if (!allComplete && chainTailFinished && end.remediationTasks() && !finished.isEmpty()) {
+        if (chainTailFinished && end.remediationTasks() && !finished.isEmpty()) {
             return outcome(Outcome.REMEDIATION_CHAIN_TAIL, null);
         }
-        if (!allComplete && !runnable.isEmpty()) {
+        if (!allComplete && hasWork) {
             return outcome(Outcome.CONTINUE, null);
         }
         if (allComplete) {
             return outcome(Outcome.ALL_COMPLETE, null);
         }
-        return Evaluation.builder().action(Action.LOST).handBack(runnable.isEmpty()).build();
+        return Evaluation.builder().action(Action.LOST).handBack(!hasWork).build();
     }
 
     private static boolean chainTailFinished(EnvelopeEnd end, List<PlanTaskRecord> ordered,

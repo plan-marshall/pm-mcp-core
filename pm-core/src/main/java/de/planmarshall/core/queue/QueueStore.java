@@ -296,7 +296,8 @@ public final class QueueStore {
      * @throws InternalFaultException if the lock must not be acquired after the locks the transaction holds
      */
     public List<QueueTaskRecord> updateAll(UnaryOperator<List<QueueTaskRecord>> revision) {
-        return updateAll(revision, transaction -> {
+        return updateAllInternal(revision, transaction -> {
+        }, transaction -> {
         });
     }
 
@@ -315,8 +316,33 @@ public final class QueueStore {
      */
     public List<QueueTaskRecord> updateAll(UnaryOperator<List<QueueTaskRecord>> revision,
             Consumer<LockTransaction> sideEffect) {
+        return updateAllInternal(revision, sideEffect, transaction -> {
+        });
+    }
+
+    /**
+     * Revises every record of the store in one transaction, under the queue lock, and runs a side effect after the
+     * changed records are written, while the lock is still held: a deletion or an accompanying write that must not
+     * happen before the task records it belongs to are durable.
+     *
+     * @param revision     what becomes of the records
+     * @param afterWrites  the side effect after the changed records are written
+     * @return the records after the revision, in id order
+     * @throws StoreRefusal         if a record is in another format version or unreadable
+     * @throws UncheckedIOException if the queue or a record cannot be read or written
+     * @throws InternalFaultException if the lock must not be acquired after the locks the transaction holds
+     */
+    public List<QueueTaskRecord> updateAllAfter(UnaryOperator<List<QueueTaskRecord>> revision,
+            Consumer<LockTransaction> afterWrites) {
+        return updateAllInternal(revision, transaction -> {
+        }, afterWrites);
+    }
+
+    private List<QueueTaskRecord> updateAllInternal(UnaryOperator<List<QueueTaskRecord>> revision,
+            Consumer<LockTransaction> beforeWrites, Consumer<LockTransaction> afterWrites) {
         Objects.requireNonNull(revision, "revision");
-        Objects.requireNonNull(sideEffect, "sideEffect");
+        Objects.requireNonNull(beforeWrites, "beforeWrites");
+        Objects.requireNonNull(afterWrites, "afterWrites");
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(lockKey);
             var before = readAll();
@@ -334,12 +360,13 @@ public final class QueueStore {
                 }
             }
             after.forEach(QueueTaskRecord::validate);
-            sideEffect.accept(transaction);
+            beforeWrites.accept(transaction);
             for (var index = 0; index < after.size(); index++) {
                 if (!after.get(index).equals(before.get(index))) {
                     write(transaction, after.get(index));
                 }
             }
+            afterWrites.accept(transaction);
             return List.copyOf(after);
         }
     }

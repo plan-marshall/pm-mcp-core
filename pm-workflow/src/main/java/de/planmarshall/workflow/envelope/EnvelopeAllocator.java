@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.envelope;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -109,16 +110,19 @@ public class EnvelopeAllocator {
         var chainTails = EnvelopeReturn.chainTails(ordered);
         var runnable = ordered.stream()
                 .filter(task -> task.status() == PlanTaskRecord.Status.PENDING)
-                .filter(task -> task.envelopeId() == null)
                 .filter(task -> !blocked(ordered, task))
                 .toList();
         if (runnable.isEmpty()) {
             return Allocation.builder().envelopes(List.of()).endsPhaseLoop(true).build();
         }
+        var unassigned = runnable.stream().filter(task -> task.envelopeId() == null).toList();
+        if (unassigned.isEmpty()) {
+            return Allocation.builder().envelopes(List.of()).endsPhaseLoop(false).build();
+        }
         var segments = new ArrayList<List<PlanTaskRecord>>();
         var current = new ArrayList<PlanTaskRecord>();
         PlanTaskRecord previous = null;
-        for (var task : runnable) {
+        for (var task : unassigned) {
             var startsNew = previous == null
                     || chainTails.contains(previous.taskId())
                     || remediationTaskIds.contains(task.taskId()) != remediationTaskIds.contains(previous.taskId());
@@ -137,7 +141,8 @@ public class EnvelopeAllocator {
         for (var segment : segments) {
             var summaries = segment.stream().map(task -> summary(task, placements)).toList();
             for (var packed : EnvelopePacker.packEnvelopes(summaries, budgetTokens)) {
-                envelopes.add(relabel(packed, next++));
+                envelopes.add(relabel(packed, next));
+                next = next.add(BigInteger.ONE);
             }
         }
         return Allocation.builder().envelopes(envelopes).endsPhaseLoop(false).build();
@@ -180,8 +185,8 @@ public class EnvelopeAllocator {
         return false;
     }
 
-    private static int nextEnvelopeNumber(List<PlanTaskRecord> tasks) {
-        var highest = 0;
+    private static BigInteger nextEnvelopeNumber(List<PlanTaskRecord> tasks) {
+        var highest = BigInteger.ZERO;
         for (var task : tasks) {
             var envelopeId = task.envelopeId();
             if (envelopeId == null) {
@@ -189,10 +194,10 @@ public class EnvelopeAllocator {
             }
             var matcher = ENVELOPE_ID.matcher(envelopeId);
             if (matcher.matches()) {
-                highest = Math.max(highest, Integer.parseInt(matcher.group(1)));
+                highest = highest.max(new BigInteger(matcher.group(1)));
             }
         }
-        return highest + 1;
+        return highest.add(BigInteger.ONE);
     }
 
     private static PlannedTaskSummary summary(PlanTaskRecord task, Map<String, TaskPlacement> placements) {
@@ -214,7 +219,7 @@ public class EnvelopeAllocator {
                 .build();
     }
 
-    private static PackedEnvelope relabel(PackedEnvelope envelope, int number) {
+    private static PackedEnvelope relabel(PackedEnvelope envelope, BigInteger number) {
         return PackedEnvelope.builder()
                 .envelopeId("envelope-" + number)
                 .moduleId(envelope.moduleId())

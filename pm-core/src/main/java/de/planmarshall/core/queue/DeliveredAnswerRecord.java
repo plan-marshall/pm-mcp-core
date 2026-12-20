@@ -46,6 +46,8 @@ Instant deliveredAt, List<Item> answers) {
     private static final Pattern QUESTION_ID = Pattern.compile("Q-\\d{3,6}");
     private static final Pattern TASK_ID = Pattern.compile("TASK-\\d{3,}");
     private static final Pattern GENERATION = Pattern.compile("l-[0-9a-f]{16}");
+    private static final Pattern BRANCH = Pattern.compile("[a-z][a-z0-9_]{1,31}");
+    private static final List<String> BRANCH_RESERVED = List.of("value", "own");
 
     /**
      * One delivered answer item.
@@ -81,6 +83,23 @@ Instant deliveredAt, List<Item> answers) {
             }
             if (questionText.isBlank() || branchKey.isBlank() || label.isBlank()) {
                 throw new IllegalArgumentException("The question text, branch key and label must not be blank");
+            }
+            if (questionText.codePointCount(0, questionText.length()) > 500) {
+                throw new IllegalArgumentException("'question_text' has at most 500 characters");
+            }
+            if (branchKey.codePointCount(0, branchKey.length()) > 400) {
+                throw new IllegalArgumentException("'branch_key' has at most 400 characters");
+            }
+            for (var key : branchKey.split("\\+", -1)) {
+                if (!BRANCH_RESERVED.contains(key) && !BRANCH.matcher(key).matches()) {
+                    throw new IllegalArgumentException("Not a branch key: " + key);
+                }
+            }
+            if (label.codePointCount(0, label.length()) > 2000) {
+                throw new IllegalArgumentException("'label' has at most 2000 characters");
+            }
+            if (text != null && text.codePointCount(0, text.length()) > 6000) {
+                throw new IllegalArgumentException("'text' has at most 6000 characters");
             }
         }
     }

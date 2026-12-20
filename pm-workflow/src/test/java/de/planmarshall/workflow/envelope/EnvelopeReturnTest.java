@@ -68,6 +68,8 @@ class EnvelopeReturnTest {
                 .steps(List.of(Step.builder().stepNumber(1).description(text()).status(StepStatus.PENDING).build()));
         if (status == Status.INFEASIBLE) {
             builder.disposition(Disposition.builder().by(DispositionBy.WORKER).reason(text()).recordedAt(AT).build());
+        } else if (status == Status.REMOVED) {
+            builder.disposition(Disposition.builder().by(DispositionBy.MODEL).reason(text()).recordedAt(AT).build());
         }
         return builder.build();
     }
@@ -82,6 +84,14 @@ class EnvelopeReturnTest {
 
     private static PlanTaskRecord infeasible(String id, String deliverable) {
         return task(id, deliverable, Status.INFEASIBLE, List.of());
+    }
+
+    private static PlanTaskRecord inProgress(String id, String deliverable) {
+        return task(id, deliverable, Status.IN_PROGRESS, List.of());
+    }
+
+    private static PlanTaskRecord removed(String id, String deliverable) {
+        return task(id, deliverable, Status.REMOVED, List.of());
     }
 
     private static QuestionRecord openQuestion() {
@@ -183,6 +193,45 @@ class EnvelopeReturnTest {
             var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of());
 
             assertEquals(Outcome.CONTINUE, outcome(evaluation), "Runnable tasks yield continue");
+        }
+
+        @Test
+        @DisplayName("continue when only an in-progress task remains after a context yield")
+        void continueWithInProgressTask() {
+            var tasks = List.of(inProgress("TASK-001", "D1"));
+            var end = EnvelopeEnd.builder().submitted(true).yieldReason(MetricsRow.YieldReason.CONTEXT)
+                    .countedAttempts(0).reOfferBudget(2).build();
+
+            var evaluation = EnvelopeReturn.evaluate(end, tasks, List.of());
+
+            assertEquals(Outcome.CONTINUE, outcome(evaluation),
+                    "An in-progress task remains resumable work");
+        }
+
+        @Test
+        @DisplayName("removed tasks do not block all_complete for retained work")
+        void removedTaskDoesNotBlockAllComplete() {
+            var tasks = List.of(completed("TASK-001", "D1"), removed("TASK-002", "D2"));
+
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of());
+
+            assertEquals(Outcome.ALL_COMPLETE, outcome(evaluation),
+                    "Removed tasks are ignored for completion");
+        }
+
+        @Test
+        @DisplayName("a finished final chain tail precedes all_complete")
+        void finalChainTailPrecedesAllComplete() {
+            var tasks = List.of(completed("TASK-001", "D1"));
+
+            var chain = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of());
+            var remediation = EnvelopeReturn.evaluate(submittedRemediation(), tasks, List.of());
+
+            assertAll("The final chain-tail precedence",
+                    () -> assertEquals(Outcome.CHAIN_TAIL, outcome(chain),
+                            "The final chain tail commits before all_complete"),
+                    () -> assertEquals(Outcome.REMEDIATION_CHAIN_TAIL, outcome(remediation),
+                            "The final remediation chain tail commits before all_complete"));
         }
 
         @Test

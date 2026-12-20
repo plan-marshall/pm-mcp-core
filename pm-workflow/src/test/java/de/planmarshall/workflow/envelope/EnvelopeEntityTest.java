@@ -300,6 +300,34 @@ class EnvelopeEntityTest {
                     () -> assertEquals("unknown parameter own_calls", result.detail(),
                             "The refusal says the parameter is unknown"));
         }
+
+        @Test
+        @DisplayName("keeps the next envelope id beyond the signed integer range")
+        void nextEnvelopeIdHasNoSignedOverflow() {
+            var maxInt = EnvelopeEntity.start("envelope-2147483647", List.of(pending("TASK-001", "D1")));
+            var beyondInt = EnvelopeEntity.start("envelope-2147483648", List.of(pending("TASK-001", "D1")));
+
+            assertAll("The unbounded envelope numbering",
+                    () -> assertEquals("envelope-2147483648", maxInt.nextEnvelopeId(),
+                            "The largest int id advances to the next integer"),
+                    () -> assertEquals("envelope-2147483649", beyondInt.nextEnvelopeId(),
+                            "An id beyond the int range advances without overflow"));
+        }
+
+        @Test
+        @DisplayName("parse returns empty for blank link components")
+        void parseRefusesBlankLinkComponents() {
+            assertAll("The blank link components",
+                    () -> assertTrue(EnvelopeLinks.parse("ack: ").isEmpty(),
+                            "A blank qualifier yields no parsed link"),
+                    () -> assertTrue(EnvelopeLinks.parse(" :TASK-001").isEmpty(),
+                            "A blank action yields no parsed link"),
+                    () -> assertEquals(new EnvelopeLinks.Link("ack", null),
+                            EnvelopeLinks.parse("ack").orElseThrow(), "A bare action stays valid"),
+                    () -> assertEquals(new EnvelopeLinks.Link("submit", "TASK-001"),
+                            EnvelopeLinks.parse("submit:TASK-001").orElseThrow(),
+                            "An action and qualifier stay valid"));
+        }
     }
 
     @Nested

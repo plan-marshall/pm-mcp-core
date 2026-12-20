@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.envelope;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -245,8 +246,8 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
      * @return the envelope id the remaining tasks move to, {@code envelope-(M+1)}
      */
     public String nextEnvelopeId() {
-        var number = Integer.parseInt(envelopeId.substring("envelope-".length()));
-        return "envelope-" + (number + 1);
+        var number = new BigInteger(envelopeId.substring("envelope-".length()));
+        return "envelope-" + number.add(BigInteger.ONE);
     }
 
     /**

@@ -50,10 +50,11 @@ suspended continuation and closes a refused one `asked` with the reason recorded
 closes an offered suspension whose generation missed the acknowledgement; `TaskProtocol.restartSweep` releases leases of
 generations that no longer exist, checks suspended tasks through the same gate and leaves an intact suspension suspended
 (ADR 005). The delivered answer is the durable `DeliveredAnswerRecord` beside the queue task record
-(ADR `core-queue/014`); `TaskProtocol.wait()` applies the gate before offering a suspended task and refuses unknown
-facts. A task that fell back retains its delivered answer for the next task of its scope, role, task kind and plan
-task (the answer's plan task id, else the task entity; a next envelope task matches the carried plan-task answers) as
-`facts.answers`, carried on `WaitAnswer.Offered`; `endScope` prunes the entries of the ended scope
+(ADR `core-queue/014`); `TaskProtocol.wait()` applies the gate before offering a suspended or requeued resume
+continuation and refuses unknown facts. A task that fell back retains its delivered answer for the next task of its
+scope, role, task kind and plan task (the answer's plan task id, else the task entity; a next envelope task matches
+the carried plan-task answers) as `facts.answers`, carried on `WaitAnswer.Offered`, including a successor already
+selected in the same wait; `endScope` prunes the entries of the ended scope
 (link:../adr/workflow-task/009-the-delivered-answer-is-durable-and-the-resume-gate-fails-closed.adoc[ADR workflow-task/009]).
 The engine's `<state>.asked` wiring, the envelope's `ask:TASK-NNN` path, the adapter
 that hands the runtime's values into the gate and starts the resumed generation, and the wiring of
@@ -76,7 +77,8 @@ guide states the contract they must keep. The entry identity is the caller's: pa
   is refused even when another fact would also refuse, an absent resume limit is refused as `resume_expired`, and every
   comparison fact is fail-closed: an unknown stored configuration digest, harness version or worktree head refuses
   `configuration_changed`, `harness_changed` or `worktree_moved`. The gate never starts a worker: the caller checks the
-  suspension through the gate before starting the resumed generation, and `wait()` does not offer a resume without it.
+  suspended or requeued resume continuation through the gate before starting the resumed generation, and `wait()`
+  does not offer a resume without it.
 * A budget-ended hold falls back with `not_allowed` where no resume is open, and suspends with its resume limit where
   one is open.
 

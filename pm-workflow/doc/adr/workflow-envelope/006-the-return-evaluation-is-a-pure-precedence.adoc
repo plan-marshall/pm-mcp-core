@@ -23,10 +23,13 @@ that ended without its submits is re-offered to the re-offer budget, closes `los
 * `EnvelopeReturn.evaluate` is a pure function over `EnvelopeEnd`, the `PlanTaskRecord` list and the open
   `QuestionRecord` list; it reads no store and no clock.
 * The closed `Outcome` enum is ordered as the precedence list and the evaluation applies it top to bottom.
-  `infeasible_pending` requires an infeasible task and no runnable task and carries the `infeasible` trigger as a
-  value for `PLAN-CL-43`. An envelope whose plan tasks are all completed returns `all_complete` (the matched control).
+  `infeasible_pending` requires an infeasible task and no runnable or resumable (in-progress) task and carries the
+  `infeasible` trigger as a value for `PLAN-CL-43`. Removed tasks are ignored when checking completion of the retained
+  work; an envelope whose retained plan tasks are all completed returns `all_complete` (the matched control). A
+  finished chain tail, including the final deliverable's, is selected before `all_complete`, so its commit and build
+  still run.
 * A task that ended without its submits answers `RE_OFFER` while the counted attempts stay within the re-offer budget
-  and `LOST` once the budget is spent; `handBack` is true when no runnable plan task remains.
+  and `LOST` once the budget is spent; `handBack` is true when no runnable or resumable plan task remains.
 
 == Alternatives Considered
 

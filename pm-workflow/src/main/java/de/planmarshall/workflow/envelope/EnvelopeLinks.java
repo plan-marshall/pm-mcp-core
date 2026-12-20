@@ -152,11 +152,16 @@ public class EnvelopeLinks {
         }
         var separator = identifier.indexOf(':');
         if (separator < 0) {
-            return Optional.of(new Link(identifier, null));
+            return identifier.isBlank() ? Optional.empty() : Optional.of(new Link(identifier, null));
         }
         if (separator == 0 || separator == identifier.length() - 1 || identifier.indexOf(':', separator + 1) >= 0) {
             return Optional.empty();
         }
-        return Optional.of(new Link(identifier.substring(0, separator), identifier.substring(separator + 1)));
+        var action = identifier.substring(0, separator);
+        var qualifier = identifier.substring(separator + 1);
+        if (action.isBlank() || qualifier.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.of(new Link(action, qualifier));
     }
 }

@@ -92,6 +92,43 @@ class DeliveredAnswerCodecTest {
                 () -> assertEquals(1, DeliveredAnswerRecord.FORMAT_VERSION, "The format version stays 1"));
     }
 
+    @Test
+    @DisplayName("validates the answer items against the consumer's constraints")
+    void validatesAnswerItems() {
+        var expected = deliveredAnswer();
+        var document = new String(DeliveredAnswerCodec.write(expected), StandardCharsets.UTF_8);
+        var questionText = expected.answers().getFirst().questionText();
+        var label = expected.answers().getFirst().label();
+        var text = expected.answers().getFirst().text();
+        var badBranch = document.replace("\"branch_key\":\"option_a\"", "\"branch_key\":\"Option A\"");
+        var longQuestion = document.replace("\"question_text\":\"" + questionText + "\"",
+                "\"question_text\":\"" + "a".repeat(501) + "\"");
+        var longLabel = document.replace("\"label\":\"" + label + "\"",
+                "\"label\":\"" + "a".repeat(2001) + "\"");
+        var longText = document.replace("\"text\":\"" + text + "\"",
+                "\"text\":\"" + "a".repeat(6001) + "\"");
+        var multiKey = document.replace("\"branch_key\":\"option_a\"",
+                "\"branch_key\":\"option_a+option_b\"");
+
+        assertAll("The answer item constraints",
+                () -> assertThrows(StoreRefusal.class,
+                        () -> DeliveredAnswerCodec.read(FILE, badBranch.getBytes(StandardCharsets.UTF_8)),
+                        "An invalid branch key is refused"),
+                () -> assertThrows(StoreRefusal.class,
+                        () -> DeliveredAnswerCodec.read(FILE, longQuestion.getBytes(StandardCharsets.UTF_8)),
+                        "An over-long question text is refused"),
+                () -> assertThrows(StoreRefusal.class,
+                        () -> DeliveredAnswerCodec.read(FILE, longLabel.getBytes(StandardCharsets.UTF_8)),
+                        "An over-long label is refused"),
+                () -> assertThrows(StoreRefusal.class,
+                        () -> DeliveredAnswerCodec.read(FILE, longText.getBytes(StandardCharsets.UTF_8)),
+                        "An over-long text is refused"),
+                () -> assertEquals("option_a+option_b",
+                        DeliveredAnswerCodec.read(FILE, multiKey.getBytes(StandardCharsets.UTF_8))
+                                .answers().getFirst().branchKey(),
+                        "A multi-key branch is accepted"));
+    }
+
     @Nested
     @DisplayName("the strict refusals")
     class Refusals {

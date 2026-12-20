@@ -180,6 +180,40 @@ class EnvelopeAllocatorTest {
     }
 
     @Test
+    @DisplayName("yielded tasks already in an envelope keep the phase loop going")
+    void yieldedTasksAlreadyAssignedKeepTheLoopAlive() {
+        var first = pending("TASK-001", "D1", List.of());
+        var second = pending("TASK-002", "D1", List.of("TASK-001"));
+        var yielded = EnvelopeEntity.start("envelope-1", List.of(first, second)).yieldEnvelope();
+        var moved = yielded.movedTasks().stream().map(EnvelopeEntity.MovedTask::task).toList();
+
+        var allocation = EnvelopeAllocator.allocate(moved, BUDGET,
+                placements("TASK-001", "TASK-002"), Set.of());
+
+        assertAll("The yielded envelope continuation",
+                () -> assertTrue(allocation.envelopes().isEmpty(), "No new envelope is allocated"),
+                () -> assertFalse(allocation.endsPhaseLoop(),
+                        "The existing next envelope keeps the phase loop going"));
+    }
+
+    @Test
+    @DisplayName("numbers the next envelopes beyond the signed integer range")
+    void numbersEnvelopesBeyondSignedIntRange() {
+        var assigned = task("TASK-001", "D1", Status.COMPLETED, List.of()).withEnvelopeId("envelope-2147483647");
+        var tasks = List.of(
+                assigned,
+                pending("TASK-002", "D2", List.of()),
+                pending("TASK-003", "D3", List.of()));
+
+        var allocation = EnvelopeAllocator.allocate(tasks, BUDGET,
+                placements("TASK-001", "TASK-002", "TASK-003"), Set.of());
+
+        assertEquals(List.of("envelope-2147483648", "envelope-2147483649"),
+                allocation.envelopes().stream().map(PackedEnvelope::envelopeId).toList(),
+                "The next envelope numbers exceed the signed int range");
+    }
+
+    @Test
     @DisplayName("keeps an explicit zero predicted cost without re-deriving it")
     void keepsExplicitZeroPredictedCost() {
         var task = PlanTaskRecord.builder()

@@ -24,9 +24,10 @@ delivered. The operator decided on 2026-12-19 that a delivered answer is made du
 * The record carries the queue task id, the question id, the generation that received the answer (nullable when no
   attempt or lease exists), the delivery instant and the answer items with their closed kind. The codec refuses an
   unknown member, a duplicated member, an absent required member and another format version.
-* `QueueStore` writes, reads and deletes the record through the queue's atomic store seam under the queue lock; the
-  write runs in the deciding transaction of the delivery. A record whose queue task no longer exists is refused and
-  swept by the restart sweep (`QueueStore.sweepOrphanDeliveredAnswers`).
+* `QueueStore` writes and deletes the record through the queue's atomic store seam under the queue lock; the write
+  runs in the deciding transaction of the delivery. Reads take no lock through `StoreSnapshot`, as every queue read;
+  atomic replacement gives a reader a whole file, never queue-lock synchronization. A record whose queue task no
+  longer exists is refused and swept by the restart sweep (`QueueStore.sweepOrphanDeliveredAnswers`).
 * `format_version` stays `1` (R13). An older reader that does not know the sidecar ignores the file and reads the
   queue task record unchanged; a reader of this version refuses an unreadable or foreign version record as every
   store codec does.
@@ -40,7 +41,8 @@ delivered. The operator decided on 2026-12-19 that a delivered answer is made du
 == Consequences
 
 A suspended task answered before a restart is offered for resume with the answer after it; the answer record is
-removed when the answer is acknowledged, carried to the next task or the scope ends.
+removed when the answer is acknowledged, carried to the next task or the scope ends, always after the task record it
+belongs to is written, and a leftover record is reconciled on the next wait or restart sweep.
 
 == Source
 

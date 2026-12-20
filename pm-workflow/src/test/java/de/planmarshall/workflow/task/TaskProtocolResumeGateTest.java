@@ -598,6 +598,95 @@ class TaskProtocolResumeGateTest {
                         "An unknown fact is refused, not accepted"));
     }
 
+    @Test
+    @DisplayName("a queued successor receives the fallback answer in the same wait")
+    void queuedSuccessorReceivesFallbackAnswerInSameWait(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(suspendedTask(TASK, resumeContinuation(AT.plusSeconds(3600), TaskFixtures.DIGEST,
+                TaskFixtures.SESSION, "c".repeat(40))));
+        var protocol = protocol(queue, locks);
+        var delivered = answer();
+        protocol.answer(QUESTION, delivered, AT.plusSeconds(4));
+        queue.create(TaskFixtures.queued(OTHER, TaskFixtures.ROLE).build());
+
+        var next = protocol.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(5));
+
+        assertAll("The same-wait fallback answer",
+                () -> assertInstanceOf(WaitAnswer.Offered.class, next, "The queued successor is offered"),
+                () -> assertEquals(OTHER, ((WaitAnswer.Offered) next).task().queueTaskId(),
+                        "The successor task is offered"),
+                () -> assertEquals(delivered, ((WaitAnswer.Offered) next).answers(),
+                        "The same wait carries the fallback answer"));
+    }
+
+    @Test
+    @DisplayName("a requeued resume continuation is gated before it is offered again")
+    void requeuedResumeContinuationIsGated(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(suspendedTask(TASK, resumeContinuation(AT.plusSeconds(3600), TaskFixtures.DIGEST,
+                TaskFixtures.SESSION, "c".repeat(40))));
+        var protocol = protocolWithResumeFacts(queue, locks);
+        var delivered = answer();
+        protocol.answer(QUESTION, delivered, AT.plusSeconds(4));
+        protocol.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(5));
+        var sweep = protocol.restartSweep(generation -> false, task -> Optional.of(intactCurrent()),
+                task -> Optional.of("1.5.0"), AT.plusSeconds(6));
+        var requeued = queue.read(TASK).orElseThrow();
+
+        var refusedWait = protocol.wait(TaskFixtures.waitFor(TaskFixtures.THIRD), AT.plusSeconds(4000));
+        var closed = queue.read(TASK).orElseThrow();
+        queue.create(TaskFixtures.queued(OTHER, TaskFixtures.ROLE).build());
+        var nextWait = protocol.wait(TaskFixtures.waitFor(TaskFixtures.THIRD), AT.plusSeconds(4001));
+
+        assertAll("The requeued resume continuation",
+                () -> assertEquals(Status.QUEUED, requeued.status(),
+                        "The dead resumed lease requeues the task"),
+                () -> assertEquals(ContinuationForm.RESUME, requeued.continuation().form(),
+                        "The requeued task keeps its resume continuation"),
+                () -> assertTrue(sweep.fellBack().isEmpty(),
+                        "The sweep leaves the requeued offer to the wait gate"),
+                () -> assertEquals(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.NO_TASK), refusedWait,
+                        "The expired requeued resume is not offered"),
+                () -> assertEquals(Status.CLOSED, closed.status(),
+                        "The expired requeued resume falls back"),
+                () -> assertEquals(FallbackReason.RESUME_EXPIRED, closed.continuation().fallbackReason(),
+                        "The fallback records resume_expired"),
+                () -> assertInstanceOf(WaitAnswer.Offered.class, nextWait, "The successor task is offered"),
+                () -> assertEquals(delivered, ((WaitAnswer.Offered) nextWait).answers(),
+                        "The successor carries the answer"));
+    }
+
+    @Test
+    @DisplayName("a leftover answer of a closed asked task is carried to the next task")
+    void leftoverAnswerOfClosedAskedTaskIsCarried(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(suspendedTask(TASK, resumeContinuation(AT.plusSeconds(3600), TaskFixtures.DIGEST,
+                TaskFixtures.SESSION, "c".repeat(40))));
+        var protocol = protocol(queue, locks);
+        var delivered = answer();
+        protocol.answer(QUESTION, delivered, AT.plusSeconds(4));
+        var sidecar = queue.readDeliveredAnswer(TASK).orElseThrow();
+        protocol.fallback(TASK, FallbackReason.RESUME_EXPIRED, AT.plusSeconds(5));
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(queue.lockKey());
+            queue.writeDeliveredAnswer(lock, sidecar);
+        }
+        queue.create(TaskFixtures.queued(OTHER, TaskFixtures.ROLE).build());
+        var restarted = protocol(queue, locks);
+
+        var next = restarted.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(6));
+
+        assertAll("The recovered leftover answer",
+                () -> assertInstanceOf(WaitAnswer.Offered.class, next, "The successor task is offered"),
+                () -> assertEquals(delivered, ((WaitAnswer.Offered) next).answers(),
+                        "The successor carries the recovered answer"),
+                () -> assertTrue(queue.readDeliveredAnswer(TASK).isEmpty(),
+                        "The leftover answer record is removed"));
+    }
+
     private static void assertRefusal(Path base, Continuation continuation, String suspendedHarness,
             ResumeGate.Current current, FallbackReason expected) {
         var locks = new TestLocks();
