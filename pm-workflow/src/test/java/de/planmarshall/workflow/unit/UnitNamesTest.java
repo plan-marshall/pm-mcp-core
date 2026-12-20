@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -305,5 +306,27 @@ class UnitNamesTest {
                 () -> assertFalse(Files.exists(machine.file()), "the machine file is gone"),
                 () -> assertFalse(Files.exists(dotted.file()), "the dotted machine file is gone"),
                 () -> assertFalse(Files.exists(project.file()), "the project file is gone"));
+    }
+
+    @Test
+    @DisplayName("a failed placement preserves the existing target and leaves no staging file")
+    void failedPlacementPreservesTarget() throws Exception {
+        var workflows = Files.createDirectories(machineBase.resolve("workflows"));
+        var target = Files.createDirectories(workflows.resolve("replan.pmwf"));
+        Files.writeString(target.resolve("marker"), "keep", StandardCharsets.UTF_8);
+
+        var refused = refusalOf(place(UnitResolver.Level.MACHINE, Kind.WORKFLOW, "replan", "new text"));
+
+        assertAll(
+                () -> assertEquals(UnitNames.UNIT_STORE_IO_FAILED, refused.code(),
+                        "the failed placement is a store I/O refusal"),
+                () -> assertTrue(Files.isDirectory(target), "the existing target is preserved"),
+                () -> assertEquals("keep", Files.readString(target.resolve("marker"), StandardCharsets.UTF_8),
+                        "the existing target content survives"),
+                () -> {
+                    try (var listing = Files.list(workflows)) {
+                        assertEquals(List.of(target), listing.toList(), "no staging file is left behind");
+                    }
+                });
     }
 }

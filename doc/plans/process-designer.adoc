@@ -14,7 +14,7 @@ The specification sections named are the single statement of what each task buil
 
 . *No first copy*: the setup and the loader without copied default units, adoption through `config_drift`: § Designable Workflow Units; link:../specification/domain-extensions/06-configuration.adoc#config-snapshot[Domain Extensions § Configuration Snapshot, Composition Rules & Adoption].
 . *The catalogue in two scopes, validation with its dry-run*: over the installed-units read model built by PLAN-CL-63 and the levels of PLAN-CL-62: link:../specification/workflow-dsl/04-ast-node-model.adoc#process-designer[Workflow DSL § Designing a Process].
-. *Placing and removing* at machine and project level, with the routes, their audit and the validation over `UnitNames` (the name grammar, designable refusals and path confinement built by PLAN-CL-63): § Designing a Process.
+. *Placing and removing* at machine and project level, with the routes and the validation over `UnitNames` (the name grammar, designable refusals and path confinement built by PLAN-CL-63): § Designing a Process.
 . *Project level as a short landing* `git.land-unit`: link:../specification/state-catalogue/18-plan-unit-axes-short-landings.adoc#state-catalogue-short-landings[State Catalogue § Short Landings].
 . *The designer endpoints on the web listeners*: link:../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#local-api[Runtime Model § Local API]; link:../../../plan-marshall-documentation/doc/specification/cli-and-security/03-web-server.adoc#web-proxy[CLI & Security § API Access & Device Secret].
 

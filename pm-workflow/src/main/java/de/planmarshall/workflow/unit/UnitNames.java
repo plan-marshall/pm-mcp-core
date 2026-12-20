@@ -11,9 +11,14 @@ package de.planmarshall.workflow.unit;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -213,8 +218,8 @@ public class UnitNames {
     }
 
     /**
-     * Places a unit at the level: validates its name, designability and confinement, then writes its text to the
-     * confined file.
+     * Places a unit at the level: validates its name, designability and confinement, then stages its text beside the
+     * target and replaces the target atomically where the filesystem supports it.
      *
      * @param level              the target level
      * @param kind               the kind of named unit
@@ -232,16 +237,76 @@ public class UnitNames {
         if (!(confined instanceof Accepted(var file))) {
             return confined;
         }
+        var parent = file.getParent();
+        if (parent == null) {
+            return new Refused(UNIT_STORE_IO_FAILED, "the unit file '%s' has no parent directory".formatted(file));
+        }
+        var created = new ArrayList<Path>();
+        Path staged = null;
         try {
-            var parent = file.getParent();
-            if (parent != null) {
-                Files.createDirectories(parent);
-            }
-            Files.writeString(file, text, StandardCharsets.UTF_8);
+            created.addAll(createDirectories(parent));
+            staged = Files.createTempFile(parent, ".unit-", ".tmp");
+            Files.writeString(staged, text, StandardCharsets.UTF_8);
+            moveReplacing(staged, file);
+            staged = null;
             return confined;
         } catch (IOException exception) {
+            deleteQuietly(staged);
+            deleteCreatedDirectories(created);
             return new Refused(UNIT_STORE_IO_FAILED, "the unit file '%s' cannot be written: %s".formatted(file,
                     exception.getMessage()));
+        }
+    }
+
+    private static List<Path> createDirectories(Path directory) throws IOException {
+        var missing = new ArrayList<Path>();
+        for (var current = directory; current != null && !Files.exists(current); current = current.getParent()) {
+            missing.add(current);
+        }
+        var created = new ArrayList<Path>();
+        for (var index = missing.size() - 1; index >= 0; index--) {
+            var path = missing.get(index);
+            try {
+                Files.createDirectory(path);
+                created.add(path);
+            } catch (FileAlreadyExistsException exception) {
+                if (!Files.isDirectory(path)) {
+                    throw exception;
+                }
+            } catch (IOException exception) {
+                deleteCreatedDirectories(created);
+                throw exception;
+            }
+        }
+        return created;
+    }
+
+    private static void moveReplacing(Path source, Path target) throws IOException {
+        try {
+            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException exception) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private static void deleteQuietly(Path path) {
+        if (path == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException _) {
+            // Best-effort cleanup of the staging file on a refused placement.
+        }
+    }
+
+    private static void deleteCreatedDirectories(List<Path> created) {
+        for (var index = created.size() - 1; index >= 0; index--) {
+            try {
+                Files.deleteIfExists(created.get(index));
+            } catch (IOException _) {
+                // Best-effort cleanup of directories created by a refused placement.
+            }
         }
     }
 

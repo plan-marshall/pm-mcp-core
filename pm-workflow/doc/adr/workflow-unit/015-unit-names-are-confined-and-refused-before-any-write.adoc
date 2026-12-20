@@ -30,7 +30,12 @@ is its canonical unit-file name (`DesignableUnits.fileName(name)`: dots and unde
 canonical file lies below the canonical target directory. A malformed or escaping name is refused `unit_name_invalid`;
 a well-formed non-designable name `unit_not_designable`; an I/O failure of an accepted placement or removal
 `unit_store_io_failed`. Outcomes are values (`Accepted`, `Refused`); a refusal is returned before any directory is
-created, file written or file removed. `place` and `remove` write/delete only the confined path.
+created, file written or file removed; `place` stages the text in a temporary file beside the target, replaces the
+target with an atomic move where supported and removes the temporary file and any directories it created on failure,
+so an existing copy survives a refused placement. `place` and `remove` write/delete only the confined path. Aliases
+canonicalizing to one file name address the same unit file; content validation is the placing route's concern
+(PLAN-CL-64). A recipe removal handles the workflow file only; removing or keeping the descriptor as one recipe
+operation belongs to the assembly.
 
 == Alternatives Considered
 

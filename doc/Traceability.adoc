@@ -3855,6 +3855,19 @@ Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.ado
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[ADR provider-ci/023],
 link:../pm-providers/pm-provider-github/doc/adr/provider-github/001-a-granted-query-holds-no-scope-of-its-own.adoc[ADR provider-github/001]
 
+Implementation (the confinement of a directory or file saved from untrusted input at the workflow stores: the recipe
+registry confines `.marshall/recipes` and `<PM_MCP_BASE>/recipes` through `PathConfinement` after normalisation and link
+resolution, and `UnitNames` validates a canonical unit name and confines its target below `<PM_MCP_BASE>/workflows`,
+`<PM_MCP_BASE>/recipes`, `.marshall/config` or `.marshall/recipes` before any write or delete): link:../pm-core/src/main/java/de/planmarshall/core/recipe/RecipeRegistry.java[RecipeRegistry],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitNames.java[UnitNames],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PathConfinement.java[PathConfinement]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/recipe/RecipeRegistryTest.java[RecipeRegistryTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitNamesTest.java[UnitNamesTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-unit.adoc#_unit_names_and_confinement[Workflow Units Developer Guide § Unit Names and Confinement],
+link:../pm-workflow/doc/adr/workflow-unit/015-unit-names-are-confined-and-refused-before-any-write.adoc[ADR workflow-unit/015]
+
 [#PM-SEC-3]
 === PM-SEC-3: Operator Channel Isolation (Operator CLI & Paired Web Devices)
 
@@ -4090,19 +4103,6 @@ link:../pm-runtime/doc/adr/runtime-audit/001-audit-trail-in-its-own-package.adoc
 link:../pm-runtime/doc/adr/runtime-audit/002-rotation-limits-supplied-by-the-caller.adoc[ADR runtime-audit/002],
 link:../pm-runtime/doc/adr/runtime-audit/003-head-keyed-by-the-enrolment-integrity-key.adoc[ADR runtime-audit/003],
 link:../pm-runtime/doc/adr/runtime-audit/004-verification-never-repairs-and-survives-rotation.adoc[ADR runtime-audit/004]
-
-Implementation (the confinement of a directory or file saved from untrusted input at the workflow stores: the recipe
-registry confines `.marshall/recipes` and `<PM_MCP_BASE>/recipes` through `PathConfinement` after normalisation and link
-resolution, and `UnitNames` validates a canonical unit name and confines its target below `<PM_MCP_BASE>/workflows`,
-`<PM_MCP_BASE>/recipes`, `.marshall/config` or `.marshall/recipes` before any write or delete): link:../pm-core/src/main/java/de/planmarshall/core/recipe/RecipeRegistry.java[RecipeRegistry],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitNames.java[UnitNames],
-link:../pm-core/src/main/java/de/planmarshall/core/store/PathConfinement.java[PathConfinement]
-
-Verified by: link:../pm-core/src/test/java/de/planmarshall/core/recipe/RecipeRegistryTest.java[RecipeRegistryTest],
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitNamesTest.java[UnitNamesTest]
-
-Documentation: link:../pm-workflow/doc/developer/workflow-unit.adoc#_unit_names_and_confinement[Workflow Units Developer Guide § Unit Names and Confinement],
-link:../pm-workflow/doc/adr/workflow-unit/015-unit-names-are-confined-and-refused-before-any-write.adoc[ADR workflow-unit/015]
 
 [#PM-SEC-8]
 === PM-SEC-8: Consent Before Acting
