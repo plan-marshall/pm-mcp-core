@@ -43,8 +43,8 @@ Instant deliveredAt, List<Item> answers) {
     /** The current format version of the delivered-answer record. */
     public static final int FORMAT_VERSION = 1;
 
-    private static final Pattern QUESTION_ID = Pattern.compile("Q-[0-9]{3,6}");
-    private static final Pattern TASK_ID = Pattern.compile("TASK-[0-9]{3,}");
+    private static final Pattern QUESTION_ID = Pattern.compile("Q-\\d{3,6}");
+    private static final Pattern TASK_ID = Pattern.compile("TASK-\\d{3,}");
     private static final Pattern GENERATION = Pattern.compile("l-[0-9a-f]{16}");
 
     /**

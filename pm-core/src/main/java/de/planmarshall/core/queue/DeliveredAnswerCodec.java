@@ -69,25 +69,25 @@ public class DeliveredAnswerCodec {
     private static final String FIELD_KIND = "kind";
 
     /**
-     * @param record the delivered-answer record
+     * @param deliveredAnswer the delivered-answer record
      * @return the record as one JSON object, UTF-8 encoded
      */
-    public static byte[] write(DeliveredAnswerRecord record) {
-        Objects.requireNonNull(record, "record");
+    public static byte[] write(DeliveredAnswerRecord deliveredAnswer) {
+        Objects.requireNonNull(deliveredAnswer, "deliveredAnswer");
         var out = new ByteArrayOutputStream();
         try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
             generator.writeStartObject();
             generator.writeNumberField(FIELD_FORMAT_VERSION, DeliveredAnswerRecord.FORMAT_VERSION);
-            generator.writeStringField(FIELD_QUEUE_TASK_ID, record.queueTaskId());
-            generator.writeStringField(FIELD_QUESTION_ID, record.questionId());
-            if (record.generationId() == null) {
+            generator.writeStringField(FIELD_QUEUE_TASK_ID, deliveredAnswer.queueTaskId());
+            generator.writeStringField(FIELD_QUESTION_ID, deliveredAnswer.questionId());
+            if (deliveredAnswer.generationId() == null) {
                 generator.writeNullField(FIELD_GENERATION_ID);
             } else {
-                generator.writeStringField(FIELD_GENERATION_ID, record.generationId());
+                generator.writeStringField(FIELD_GENERATION_ID, deliveredAnswer.generationId());
             }
-            writeInstant(generator, FIELD_DELIVERED_AT, record.deliveredAt());
+            writeInstant(generator, FIELD_DELIVERED_AT, deliveredAnswer.deliveredAt());
             generator.writeArrayFieldStart(FIELD_ANSWERS);
-            for (var item : record.answers()) {
+            for (var item : deliveredAnswer.answers()) {
                 generator.writeStartObject();
                 generator.writeStringField(FIELD_QUESTION_ID, item.questionId());
                 if (item.planTaskId() == null) {

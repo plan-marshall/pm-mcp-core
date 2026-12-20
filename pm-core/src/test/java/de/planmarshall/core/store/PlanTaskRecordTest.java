@@ -45,6 +45,7 @@ import de.planmarshall.core.store.PlanTaskRecord.Verification;
  */
 @EnableGeneratorController
 @DisplayName("Plan-task record and codec")
+@SuppressWarnings("java:S5778") // the lambdas name the refused call; hoisting its arguments hides the case
 class PlanTaskRecordTest {
 
     private static final String SCHEMA = "de/planmarshall/core/store/task-record.schema.json";
@@ -113,9 +114,9 @@ class PlanTaskRecordTest {
         @Test
         @DisplayName("a full record is written in schema order and passes the schema")
         void fullRecordPassesSchema() {
-            var record = fullRecord();
+            var planTask = fullRecord();
 
-            var document = PlanTaskCodec.write(record);
+            var document = PlanTaskCodec.write(planTask);
             var schema = SchemaValidation.compile(SchemaResource.text(SCHEMA));
             var schemaObject = SchemaResource.load(SCHEMA);
             var violations = SchemaValidation.validate(schema, new String(document, StandardCharsets.UTF_8));
@@ -123,7 +124,7 @@ class PlanTaskRecordTest {
 
             assertAll("The full record",
                     () -> assertTrue(violations.isEmpty(), "The written record passes its schema"),
-                    () -> assertEquals(record, readBack, "The record round-trips through the codec"),
+                    () -> assertEquals(planTask, readBack, "The record round-trips through the codec"),
                     () -> assertEquals(16, SchemaParity.members(document).size(),
                             "The full record writes every schema member"),
                     () -> assertEquals(SchemaParity.properties(schemaObject), SchemaParity.members(document),
@@ -133,30 +134,30 @@ class PlanTaskRecordTest {
         @Test
         @DisplayName("a minimal record omitting optional members passes the schema")
         void minimalRecordPassesSchema() {
-            var record = base("TASK-007", "D2", Status.PENDING).build();
+            var planTask = base("TASK-007", "D2", Status.PENDING).build();
 
-            var document = PlanTaskCodec.write(record);
+            var document = PlanTaskCodec.write(planTask);
             var schema = SchemaValidation.compile(SchemaResource.text(SCHEMA));
             var violations = SchemaValidation.validate(schema, new String(document, StandardCharsets.UTF_8));
 
             assertAll("The minimal record",
                     () -> assertTrue(violations.isEmpty(), "The minimal record passes its schema"),
-                    () -> assertEquals(record, PlanTaskCodec.read(FILE, document),
+                    () -> assertEquals(planTask, PlanTaskCodec.read(FILE, document),
                             "The minimal record round-trips"));
         }
 
         @Test
         @DisplayName("an infeasible record carries its disposition and passes the schema")
         void infeasibleRecordPassesSchema() {
-            var record = base("TASK-003", "D3", Status.INFEASIBLE).build();
+            var planTask = base("TASK-003", "D3", Status.INFEASIBLE).build();
 
-            var document = PlanTaskCodec.write(record);
+            var document = PlanTaskCodec.write(planTask);
             var schema = SchemaValidation.compile(SchemaResource.text(SCHEMA));
             var violations = SchemaValidation.validate(schema, new String(document, StandardCharsets.UTF_8));
 
             assertAll("The infeasible record",
                     () -> assertTrue(violations.isEmpty(), "The infeasible record passes its schema"),
-                    () -> assertEquals(record, PlanTaskCodec.read(FILE, document),
+                    () -> assertEquals(planTask, PlanTaskCodec.read(FILE, document),
                             "The infeasible record round-trips"));
         }
 
@@ -184,10 +185,10 @@ class PlanTaskRecordTest {
         void everyStatusRoundTrips() {
             var schema = SchemaValidation.compile(SchemaResource.text(SCHEMA));
             for (var status : Status.values()) {
-                var record = base("TASK-001", "D1", status).build();
-                var document = PlanTaskCodec.write(record);
+                var planTask = base("TASK-001", "D1", status).build();
+                var document = PlanTaskCodec.write(planTask);
                 var violations = SchemaValidation.validate(schema, new String(document, StandardCharsets.UTF_8));
-                assertEquals(record, PlanTaskCodec.read(FILE, document),
+                assertEquals(planTask, PlanTaskCodec.read(FILE, document),
                         "The " + status.wireName() + " record round-trips");
                 assertTrue(violations.isEmpty(),
                         "The " + status.wireName() + " record passes its schema");

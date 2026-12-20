@@ -59,6 +59,8 @@ public final class QueueStore {
     /** The suffix of a delivered-answer record beside its queue task record. */
     public static final String ANSWER_SUFFIX = ".answer.json";
 
+    private static final String ARG_TRANSACTION = "transaction";
+
     private final Path directory;
     private final LockKey lockKey;
     private final LockManager lockManager;
@@ -146,14 +148,14 @@ public final class QueueStore {
     public Optional<DeliveredAnswerRecord> readDeliveredAnswer(String queueTaskId) {
         var file = deliveredAnswerPath(queueTaskId);
         return StoreSnapshot.read(file).content().map(document -> {
-            var record = DeliveredAnswerCodec.read(file, document);
-            if (!record.queueTaskId().equals(queueTaskId)) {
+            var deliveredAnswer = DeliveredAnswerCodec.read(file, document);
+            if (!deliveredAnswer.queueTaskId().equals(queueTaskId)) {
                 throw StoreRefusal.unreadable(file, DeliveredAnswerRecord.FORMAT_VERSION,
                         "'queue_task_id' is '%s', not the '%s' of the file name"
-                                .formatted(record.queueTaskId(), queueTaskId),
+                                .formatted(deliveredAnswer.queueTaskId(), queueTaskId),
                         null);
             }
-            return record;
+            return deliveredAnswer;
         });
     }
 
@@ -161,18 +163,18 @@ public final class QueueStore {
      * Writes the delivered-answer record of one task through the queue's atomic store file, under the queue lock the
      * transaction holds, so it is written in the deciding transaction of the delivery.
      *
-     * @param transaction a transaction that holds the queue lock
-     * @param record      the delivered-answer record
+     * @param transaction     a transaction that holds the queue lock
+     * @param deliveredAnswer the delivered-answer record
      * @throws IllegalArgumentException if the transaction does not hold the queue lock
      * @throws UncheckedIOException     if the record cannot be written
      */
-    public void writeDeliveredAnswer(LockTransaction transaction, DeliveredAnswerRecord record) {
-        Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(record, "record");
+    public void writeDeliveredAnswer(LockTransaction transaction, DeliveredAnswerRecord deliveredAnswer) {
+        Objects.requireNonNull(transaction, ARG_TRANSACTION);
+        Objects.requireNonNull(deliveredAnswer, "deliveredAnswer");
         requireQueueLock(transaction);
         createDirectory();
-        new AtomicStoreFile(deliveredAnswerPath(record.queueTaskId()), lockKey).write(transaction,
-                DeliveredAnswerCodec.write(record));
+        new AtomicStoreFile(deliveredAnswerPath(deliveredAnswer.queueTaskId()), lockKey).write(transaction,
+                DeliveredAnswerCodec.write(deliveredAnswer));
     }
 
     /**
@@ -184,7 +186,7 @@ public final class QueueStore {
      * @throws UncheckedIOException     if the record cannot be deleted
      */
     public void deleteDeliveredAnswer(LockTransaction transaction, String queueTaskId) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, ARG_TRANSACTION);
         requireQueueLock(transaction);
         try {
             Files.deleteIfExists(deliveredAnswerPath(queueTaskId));
@@ -241,7 +243,7 @@ public final class QueueStore {
      * @throws UncheckedIOException     if a record cannot be deleted
      */
     public List<String> sweepOrphanDeliveredAnswers(LockTransaction transaction) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, ARG_TRANSACTION);
         requireQueueLock(transaction);
         var existing = new TreeSet<String>();
         queueTaskIds().forEach(id -> existing.add(id.value()));

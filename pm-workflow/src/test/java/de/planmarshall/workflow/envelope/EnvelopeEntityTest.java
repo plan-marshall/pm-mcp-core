@@ -73,6 +73,7 @@ import de.planmarshall.workflow.task.TestLocks;
  */
 @EnableGeneratorController
 @DisplayName("Envelope entity state machine")
+@SuppressWarnings("java:S5778") // the lambdas stage the refused commit; hoisting the crash setup hides the case
 class EnvelopeEntityTest {
 
     private static final Instant AT = Instant.parse("2026-12-20T10:15:30Z");

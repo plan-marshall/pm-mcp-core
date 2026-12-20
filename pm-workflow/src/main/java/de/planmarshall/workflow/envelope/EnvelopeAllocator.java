@@ -42,7 +42,7 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public class EnvelopeAllocator {
 
-    private static final Pattern ENVELOPE_ID = Pattern.compile("^envelope-([0-9]+)$");
+    private static final Pattern ENVELOPE_ID = Pattern.compile("^envelope-(\\d+)$");
     private static final String DEFAULT_MODULE = "plan";
     private static final String DEFAULT_ROLE = "implement";
 
@@ -167,15 +167,15 @@ public class EnvelopeAllocator {
             if (!seen.add(dependency)) {
                 continue;
             }
-            var record = byId.get(dependency);
-            if (record == null) {
+            var dependencyTask = byId.get(dependency);
+            if (dependencyTask == null) {
                 return true;
             }
-            if (record.status() == PlanTaskRecord.Status.INFEASIBLE
-                    || record.status() == PlanTaskRecord.Status.REMOVED) {
+            if (dependencyTask.status() == PlanTaskRecord.Status.INFEASIBLE
+                    || dependencyTask.status() == PlanTaskRecord.Status.REMOVED) {
                 return true;
             }
-            stack.addAll(record.dependsOn());
+            stack.addAll(dependencyTask.dependsOn());
         }
         return false;
     }

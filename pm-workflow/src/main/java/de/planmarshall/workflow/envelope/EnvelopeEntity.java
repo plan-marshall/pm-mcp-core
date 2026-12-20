@@ -54,8 +54,9 @@ import org.jspecify.annotations.Nullable;
 public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord> planTasks, int currentIndex,
 @Nullable String pendingQuestionId, @Nullable String answer, MetricsRow.@Nullable YieldReason yieldReason) {
 
-    private static final Pattern ENVELOPE_ID = Pattern.compile("^envelope-[0-9]+$");
+    private static final Pattern ENVELOPE_ID = Pattern.compile("^envelope-\\d+$");
     private static final String ANSWER_FACT = "answers";
+    private static final String ARG_TASK_ID = "taskId";
 
     /** The three states of the envelope entity unit. */
     public enum State {
@@ -256,14 +257,14 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
      * @return the transition result
      */
     public Result submit(String taskId, List<?> ownCalls) {
-        Objects.requireNonNull(taskId, "taskId");
+        Objects.requireNonNull(taskId, ARG_TASK_ID);
         if (state != State.TASK_ACTIVE) {
             return Result.refused(this, TaskRefusal.LINK_NOT_AVAILABLE, "submit in " + state.wireName());
         }
         if (!factsTaskId().equals(taskId)) {
             return Result.refused(this, TaskRefusal.LINK_NOT_AVAILABLE, "submit:" + taskId);
         }
-        if (ownCalls != null && !ownCalls.isEmpty()) {
+        if (!ownCalls.isEmpty()) {
             return Result.refused(this, TaskRefusal.INVALID_LINK_ARGS, "unknown parameter own_calls");
         }
         if (currentIndex + 1 >= planTasks.size()) {
@@ -296,7 +297,7 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
      * @return the transition result
      */
     public Result ask(String taskId, String questionId, @Nullable String answer, boolean continues) {
-        Objects.requireNonNull(taskId, "taskId");
+        Objects.requireNonNull(taskId, ARG_TASK_ID);
         Objects.requireNonNull(questionId, "questionId");
         if (state != State.TASK_ACTIVE || !factsTaskId().equals(taskId)) {
             return Result.refused(this, TaskRefusal.LINK_NOT_AVAILABLE, "ask:" + taskId);
@@ -358,7 +359,7 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
      * @return the transition result
      */
     public Result infeasible(String taskId, PlanTaskRecord.Disposition disposition) {
-        Objects.requireNonNull(taskId, "taskId");
+        Objects.requireNonNull(taskId, ARG_TASK_ID);
         Objects.requireNonNull(disposition, "disposition");
         if (state != State.TASK_ACTIVE || !factsTaskId().equals(taskId)) {
             return Result.refused(this, TaskRefusal.LINK_NOT_AVAILABLE, "infeasible:" + taskId);
@@ -522,16 +523,13 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
         var target = nextEnvelopeId();
         for (var index = fromIndex; index < planTasks.size(); index++) {
             var task = planTasks.get(index);
-            if (excludedTaskIds.contains(task.taskId())) {
-                continue;
+            if (!excludedTaskIds.contains(task.taskId())
+                    && (task.status() == Status.PENDING || task.status() == Status.IN_PROGRESS)) {
+                var facts = index == currentIndex && includeAsking && answerForAsking != null
+                        ? Map.of(ANSWER_FACT, answerForAsking)
+                        : Map.<String, String>of();
+                moved.add(MovedTask.builder().task(task.withEnvelopeId(target)).facts(facts).build());
             }
-            if (task.status() != Status.PENDING && task.status() != Status.IN_PROGRESS) {
-                continue;
-            }
-            var facts = index == currentIndex && includeAsking && answerForAsking != null
-                    ? Map.of(ANSWER_FACT, answerForAsking)
-                    : Map.<String, String>of();
-            moved.add(MovedTask.builder().task(task.withEnvelopeId(target)).facts(facts).build());
         }
         return List.copyOf(moved);
     }

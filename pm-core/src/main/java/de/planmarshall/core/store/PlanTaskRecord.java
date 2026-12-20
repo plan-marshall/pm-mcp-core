@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.PriorityQueue;
@@ -51,9 +52,9 @@ List<Step> steps) {
     /** The current format version of the record. */
     public static final int FORMAT_VERSION = 1;
 
-    private static final Pattern TASK_ID = Pattern.compile("^TASK-[0-9]{3,}$");
-    private static final Pattern DELIVERABLE_ID = Pattern.compile("^D[0-9]+$");
-    private static final Pattern ENVELOPE_ID = Pattern.compile("^envelope-[0-9]+$");
+    private static final Pattern TASK_ID = Pattern.compile("^TASK-\\d{3,}$");
+    private static final Pattern DELIVERABLE_ID = Pattern.compile("^D\\d+$");
+    private static final Pattern ENVELOPE_ID = Pattern.compile("^envelope-\\d+$");
 
     /** The closed profiles of a plan task. */
     public enum Profile {
@@ -507,6 +508,17 @@ List<Step> steps) {
      */
     public static List<PlanTaskRecord> topologicalOrder(List<PlanTaskRecord> tasks) {
         Objects.requireNonNull(tasks, "tasks");
+        var byId = indexById(tasks);
+        var indegree = new HashMap<String, Integer>();
+        var dependents = new HashMap<String, List<String>>();
+        for (var task : tasks) {
+            indegree.put(task.taskId(), task.dependsOn().size());
+            registerDependencies(byId, dependents, task);
+        }
+        return kahnOrder(byId, indegree, dependents);
+    }
+
+    private static Map<String, PlanTaskRecord> indexById(List<PlanTaskRecord> tasks) {
         var byId = new LinkedHashMap<String, PlanTaskRecord>();
         for (var task : tasks) {
             Objects.requireNonNull(task, "task");
@@ -514,25 +526,29 @@ List<Step> steps) {
                 throw new IllegalArgumentException("The task id " + task.taskId() + " occurs twice");
             }
         }
-        var indegree = new HashMap<String, Integer>();
-        var dependents = new HashMap<String, List<String>>();
-        for (var task : tasks) {
-            indegree.put(task.taskId(), task.dependsOn().size());
-            for (var dependency : task.dependsOn()) {
-                if (!byId.containsKey(dependency)) {
-                    throw new IllegalArgumentException("task_dependency_unresolved: " + task.taskId()
-                            + " depends on the unknown task " + dependency);
-                }
-                dependents.computeIfAbsent(dependency, _ -> new ArrayList<>()).add(task.taskId());
+        return byId;
+    }
+
+    private static void registerDependencies(Map<String, PlanTaskRecord> byId,
+            Map<String, List<String>> dependents, PlanTaskRecord task) {
+        for (var dependency : task.dependsOn()) {
+            if (!byId.containsKey(dependency)) {
+                throw new IllegalArgumentException("task_dependency_unresolved: " + task.taskId()
+                        + " depends on the unknown task " + dependency);
             }
+            dependents.computeIfAbsent(dependency, _ -> new ArrayList<>()).add(task.taskId());
         }
+    }
+
+    private static List<PlanTaskRecord> kahnOrder(Map<String, PlanTaskRecord> byId,
+            Map<String, Integer> indegree, Map<String, List<String>> dependents) {
         var ready = new PriorityQueue<String>();
         indegree.forEach((id, degree) -> {
             if (degree == 0) {
                 ready.add(id);
             }
         });
-        var ordered = new ArrayList<PlanTaskRecord>(tasks.size());
+        var ordered = new ArrayList<PlanTaskRecord>(byId.size());
         while (!ready.isEmpty()) {
             var id = ready.poll();
             ordered.add(byId.get(id));
@@ -543,7 +559,7 @@ List<Step> steps) {
                 }
             }
         }
-        if (ordered.size() != tasks.size()) {
+        if (ordered.size() != byId.size()) {
             throw new IllegalArgumentException("task_dependency_cycle: the task graph carries a cycle");
         }
         return List.copyOf(ordered);

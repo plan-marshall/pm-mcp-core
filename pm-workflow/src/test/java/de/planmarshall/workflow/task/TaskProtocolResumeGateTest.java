@@ -322,16 +322,16 @@ class TaskProtocolResumeGateTest {
         var first = protocol(queue, locks);
         var delivered = answer();
         first.answer(QUESTION, delivered, AT.plusSeconds(6));
-        var record = queue.readDeliveredAnswer(TASK).orElseThrow();
+        var storedAnswer = queue.readDeliveredAnswer(TASK).orElseThrow();
         var restarted = protocolWithResumeFacts(queue, locks);
 
         var resumed = restarted.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(7));
 
         assertAll("The durable delivered answer",
-                () -> assertEquals(QUESTION, record.questionId(), "The record names the answered question"),
-                () -> assertEquals(TaskFixtures.GENERATION, record.generationId(),
+                () -> assertEquals(QUESTION, storedAnswer.questionId(), "The record names the answered question"),
+                () -> assertEquals(TaskFixtures.GENERATION, storedAnswer.generationId(),
                         "The record names the generation that received the answer"),
-                () -> assertEquals(AT.plusSeconds(6), record.deliveredAt(),
+                () -> assertEquals(AT.plusSeconds(6), storedAnswer.deliveredAt(),
                         "The record carries the delivery instant"),
                 () -> assertInstanceOf(WaitAnswer.Answered.class, resumed,
                         "The restarted protocol offers the suspension with its answer"),

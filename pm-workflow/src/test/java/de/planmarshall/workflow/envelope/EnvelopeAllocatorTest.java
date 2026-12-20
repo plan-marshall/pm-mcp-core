@@ -14,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +45,6 @@ import de.planmarshall.workflow.envelope.EnvelopePacker.PackedEnvelope;
 class EnvelopeAllocatorTest {
 
     private static final long BUDGET = 1_000_000L;
-    private static final Instant AT = Instant.parse("2026-12-20T10:15:30Z");
 
     private static String text() {
         return Generators.letterStrings(5, 18).next();
@@ -137,7 +135,7 @@ class EnvelopeAllocatorTest {
         var second = pending("TASK-002", "D1", List.of("TASK-001"));
         var yielded = EnvelopeEntity.start("envelope-1", List.of(first, second)).yieldEnvelope();
         var moved = yielded.entity().state() == State.COMPLETED;
-        var movedTasks = yielded.movedTasks().stream().map(movedTask -> movedTask.task()).toList();
+        var movedTasks = yielded.movedTasks().stream().map(EnvelopeEntity.MovedTask::task).toList();
         var next = pending("TASK-003", "D1", List.of());
 
         var allocation = EnvelopeAllocator.allocate(List.of(movedTasks.get(0), movedTasks.get(1), next), BUDGET,

@@ -67,6 +67,7 @@ import de.planmarshall.core.store.PlanTaskRecord.Verification;
 public class PlanTaskCodec {
 
     private static final String RECORD = "plan-task record";
+    private static final String DETAIL_FORMAT = "%s: %s";
 
     private static final String FIELD_TASK_ID = "task_id";
     private static final String FIELD_DELIVERABLE_ID = "deliverable_id";
@@ -242,7 +243,7 @@ public class PlanTaskCodec {
         try {
             return task.build();
         } catch (IllegalArgumentException e) {
-            throw unreadable("%s: %s".formatted(RECORD, e.getMessage()), e);
+            throw unreadable(DETAIL_FORMAT.formatted(RECORD, e.getMessage()), e);
         }
     }
 
@@ -270,7 +271,7 @@ public class PlanTaskCodec {
         try {
             return new Disposition(by, reason, evidence, recordedAt);
         } catch (IllegalArgumentException e) {
-            throw unreadable("%s: %s".formatted(FIELD_DISPOSITION, e.getMessage()), e);
+            throw unreadable(DETAIL_FORMAT.formatted(FIELD_DISPOSITION, e.getMessage()), e);
         }
     }
 
@@ -293,7 +294,7 @@ public class PlanTaskCodec {
         try {
             return new Verification(commands, criteria, manual);
         } catch (IllegalArgumentException e) {
-            throw unreadable("%s: %s".formatted(FIELD_VERIFICATION, e.getMessage()), e);
+            throw unreadable(DETAIL_FORMAT.formatted(FIELD_VERIFICATION, e.getMessage()), e);
         }
     }
 
@@ -319,7 +320,7 @@ public class PlanTaskCodec {
         try {
             return new Step(stepNumber, description, status);
         } catch (IllegalArgumentException e) {
-            throw unreadable("%s: %s".formatted(name, e.getMessage()), e);
+            throw unreadable(DETAIL_FORMAT.formatted(name, e.getMessage()), e);
         }
     }
 

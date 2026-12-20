@@ -33,19 +33,21 @@ import org.jspecify.annotations.Nullable;
 public class EnvelopeLinks {
 
     /** The acknowledgement of a delivered answer or an offer. */
-    public static final String ACK = "ack";
+    public static final String ACK_ACTION = "ack";
 
     /** The action of completing the current plan task. */
-    public static final String SUBMIT = "submit";
+    public static final String SUBMIT_ACTION = "submit";
 
     /** The action of asking a question for the current plan task. */
-    public static final String ASK = "ask";
+    public static final String ASK_ACTION = "ask";
 
     /** The action of reporting the current plan task infeasible. */
-    public static final String INFEASIBLE = "infeasible";
+    public static final String INFEASIBLE_ACTION = "infeasible";
 
     /** The action of yielding the remaining plan tasks. */
-    public static final String YIELD = "yield";
+    public static final String YIELD_ACTION = "yield";
+
+    private static final String ARG_TASK_ID = "taskId";
 
     /**
      * A parsed link identifier: the action and its optional qualifier.
@@ -83,7 +85,7 @@ public class EnvelopeLinks {
      * @return the {@code submit:TASK-NNN} link
      */
     public static String submit(String taskId) {
-        return SUBMIT + ":" + Objects.requireNonNull(taskId, "taskId");
+        return SUBMIT_ACTION + ":" + Objects.requireNonNull(taskId, ARG_TASK_ID);
     }
 
     /**
@@ -91,7 +93,7 @@ public class EnvelopeLinks {
      * @return the {@code ask:TASK-NNN} link
      */
     public static String ask(String taskId) {
-        return ASK + ":" + Objects.requireNonNull(taskId, "taskId");
+        return ASK_ACTION + ":" + Objects.requireNonNull(taskId, ARG_TASK_ID);
     }
 
     /**
@@ -99,7 +101,7 @@ public class EnvelopeLinks {
      * @return the {@code infeasible:TASK-NNN} link
      */
     public static String infeasible(String taskId) {
-        return INFEASIBLE + ":" + Objects.requireNonNull(taskId, "taskId");
+        return INFEASIBLE_ACTION + ":" + Objects.requireNonNull(taskId, ARG_TASK_ID);
     }
 
     /**
@@ -107,14 +109,14 @@ public class EnvelopeLinks {
      * @return the {@code yield:envelope-M} link
      */
     public static String yieldEnvelope(String envelopeId) {
-        return YIELD + ":" + Objects.requireNonNull(envelopeId, "envelopeId");
+        return YIELD_ACTION + ":" + Objects.requireNonNull(envelopeId, "envelopeId");
     }
 
     /**
      * @return the {@code ack} link
      */
     public static String ack() {
-        return ACK;
+        return ACK_ACTION;
     }
 
     /**

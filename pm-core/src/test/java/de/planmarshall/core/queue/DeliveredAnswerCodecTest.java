@@ -36,13 +36,14 @@ import de.planmarshall.core.store.StoreRefusal;
  */
 @EnableGeneratorController
 @DisplayName("Delivered answer record codec")
+@SuppressWarnings("java:S5778") // the lambdas name the refused call; hoisting its argument hides the case
 class DeliveredAnswerCodecTest {
 
     private static final Path FILE = Path.of("queue/qt-0000000000000001.answer.json");
     private static final Instant AT = Instant.parse("2026-12-20T10:15:30Z");
 
     // The ids and the kind are the wire format; the texts are generated.
-    private static DeliveredAnswerRecord record() {
+    private static DeliveredAnswerRecord deliveredAnswer() {
         return DeliveredAnswerRecord.builder()
                 .queueTaskId("qt-0000000000000001")
                 .questionId("Q-001")
@@ -65,14 +66,14 @@ class DeliveredAnswerCodecTest {
     void queueStoreRefusesAnotherTaskId(@TempDir Path base) throws Exception {
         var queue = QueueStore.ofProject(base, "project-a", new TestLocks());
         Files.createDirectories(queue.directory());
-        var record = record();
+        var expected = deliveredAnswer();
         Files.write(queue.deliveredAnswerPath("qt-0000000000000001"),
-                DeliveredAnswerCodec.write(record));
+                DeliveredAnswerCodec.write(expected));
         Files.copy(queue.deliveredAnswerPath("qt-0000000000000001"),
                 queue.deliveredAnswerPath("qt-0000000000000002"));
 
         assertAll("The delivered-answer record identity",
-                () -> assertEquals(record, queue.readDeliveredAnswer("qt-0000000000000001").orElseThrow(),
+                () -> assertEquals(expected, queue.readDeliveredAnswer("qt-0000000000000001").orElseThrow(),
                         "The matching file name reads the record"),
                 () -> assertThrows(StoreRefusal.class, () -> queue.readDeliveredAnswer("qt-0000000000000002"),
                         "A record naming another task is refused"));
@@ -81,13 +82,13 @@ class DeliveredAnswerCodecTest {
     @Test
     @DisplayName("round-trips the record with its answer, generation and delivery instant")
     void roundTrips() {
-        var record = record();
+        var expected = deliveredAnswer();
 
-        var document = DeliveredAnswerCodec.write(record);
+        var document = DeliveredAnswerCodec.write(expected);
         var read = DeliveredAnswerCodec.read(FILE, document);
 
         assertAll("The round trip",
-                () -> assertEquals(record, read, "The record round-trips through the codec"),
+                () -> assertEquals(expected, read, "The record round-trips through the codec"),
                 () -> assertEquals(1, DeliveredAnswerRecord.FORMAT_VERSION, "The format version stays 1"));
     }
 
@@ -106,7 +107,7 @@ class DeliveredAnswerCodecTest {
         @Test
         @DisplayName("refuses an unknown member")
         void refusesUnknownMember() {
-            var document = new String(DeliveredAnswerCodec.write(record()), StandardCharsets.UTF_8);
+            var document = new String(DeliveredAnswerCodec.write(deliveredAnswer()), StandardCharsets.UTF_8);
             var withUnknown = document.replaceFirst("\\{", "{\"unexpected\":1,");
 
             var refusal = assertThrows(StoreRefusal.class,
@@ -120,7 +121,7 @@ class DeliveredAnswerCodecTest {
         @Test
         @DisplayName("refuses a duplicated member")
         void refusesDuplicatedMember() {
-            var document = new String(DeliveredAnswerCodec.write(record()), StandardCharsets.UTF_8);
+            var document = new String(DeliveredAnswerCodec.write(deliveredAnswer()), StandardCharsets.UTF_8);
             var duplicated = document.replaceFirst("\"question_id\":\"Q-001\",",
                     "\"question_id\":\"Q-001\",\"question_id\":\"Q-001\",");
 
@@ -134,7 +135,7 @@ class DeliveredAnswerCodecTest {
         @Test
         @DisplayName("refuses an absent required member")
         void refusesMissingMember() {
-            var document = new String(DeliveredAnswerCodec.write(record()), StandardCharsets.UTF_8);
+            var document = new String(DeliveredAnswerCodec.write(deliveredAnswer()), StandardCharsets.UTF_8);
             var withoutQuestion = document.replaceFirst("\"question_id\":\"Q-001\",", "");
 
             var refusal = assertThrows(StoreRefusal.class,
@@ -148,7 +149,7 @@ class DeliveredAnswerCodecTest {
         @Test
         @DisplayName("refuses an unknown answer kind and another format version")
         void refusesUnknownKindAndVersion() {
-            var document = new String(DeliveredAnswerCodec.write(record()), StandardCharsets.UTF_8);
+            var document = new String(DeliveredAnswerCodec.write(deliveredAnswer()), StandardCharsets.UTF_8);
             var unknownKind = document.replace("\"kind\":\"chosen\"", "\"kind\":\"guessed\"");
             var otherVersion = document.replace("\"format_version\":1", "\"format_version\":2");
 

@@ -45,6 +45,7 @@ import de.planmarshall.core.queue.QueueTaskRecord.SignalAction;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.workflow.hypermedia.AnswerFact;
 import de.planmarshall.workflow.hypermedia.Answers;
@@ -383,14 +384,14 @@ public final class TaskProtocol {
     private MatchedNext matchingNextAnswers(QueueTaskRecord selected) {
         var entity = selected.entity();
         List<NextAnswerKey> keys;
-        if (entity.matches("TASK-[0-9]{3,}")) {
+        if (entity.matches("TASK-\\d{3,}")) {
             var exact = new NextAnswerKey(selected.scope(), selected.role(), selected.kind(), entity);
             keys = nextAnswers.containsKey(exact) ? List.of(exact) : List.of();
-        } else if (entity.matches("envelope-[0-9]+")) {
+        } else if (entity.matches("envelope-\\d+")) {
             keys = nextAnswers.keySet().stream()
                     .filter(key -> key.scope().equals(selected.scope()) && key.role().equals(selected.role())
                             && key.kind() == selected.kind()
-                            && key.planTaskId().matches("(TASK-[0-9]{3,}|envelope-[0-9]+)"))
+                            && key.planTaskId().matches("(TASK-\\d{3,}|envelope-\\d+)"))
                     .sorted(Comparator.comparing(NextAnswerKey::planTaskId))
                     .toList();
         } else {
@@ -404,9 +405,9 @@ public final class TaskProtocol {
         return new MatchedNext(keys, merged);
     }
 
-    private static Answers answersOf(DeliveredAnswerRecord record) {
-        var items = new ArrayList<AnswerFact>(record.answers().size());
-        for (var item : record.answers()) {
+    private static Answers answersOf(DeliveredAnswerRecord deliveredAnswer) {
+        var items = new ArrayList<AnswerFact>(deliveredAnswer.answers().size());
+        for (var item : deliveredAnswer.answers()) {
             items.add(AnswerFact.builder()
                     .questionId(item.questionId())
                     .planTaskId(item.planTaskId())
@@ -780,14 +781,14 @@ public final class TaskProtocol {
             }, transaction -> {
                 var found = target.get();
                 if (!ambiguous.get() && found != null) {
-                    var record = DeliveredAnswerRecord.builder()
+                    var deliveredAnswer = DeliveredAnswerRecord.builder()
                             .queueTaskId(found.queueTaskId())
                             .questionId(questionId)
                             .generationId(generationOf(found))
                             .deliveredAt(at)
                             .answers(items)
                             .build();
-                    queue.writeDeliveredAnswer(transaction, record);
+                    queue.writeDeliveredAnswer(transaction, deliveredAnswer);
                 }
             });
             if (ambiguous.get()) {
@@ -1331,38 +1332,40 @@ public final class TaskProtocol {
         synchronized (answerLock) {
             var closed = new AtomicReference<>(0);
             var scopeTaskIds = new ArrayList<String>();
-            var after = queue.updateAll(records -> {
-                var count = 0;
-                var updated = new ArrayList<QueueTaskRecord>(records.size());
-                for (var task : records) {
-                    if (task.scope().type() == type && scopeId.equals(task.scope().id())) {
-                        scopeTaskIds.add(task.queueTaskId());
-                    }
-                    if (isOpenTaskOfScope(task, type, scopeId)) {
-                        updated.add(withdrawn(task, at));
-                        count++;
-                    } else {
-                        updated.add(task);
-                    }
-                }
-                closed.set(count);
-                return updated;
-            }, transaction -> {
-                for (var taskId : scopeTaskIds) {
-                    if (queue.readDeliveredAnswer(taskId).isPresent()) {
-                        queue.deleteDeliveredAnswer(transaction, taskId);
-                    }
-                }
-            });
+            var after = queue.updateAll(records -> endScopeRecords(records, type, scopeId, at, closed, scopeTaskIds),
+                    transaction -> deleteDeliveredAnswers(transaction, scopeTaskIds));
             pruneDeliveries(after);
             nextAnswers.keySet().removeIf(key -> key.scope().type() == type && scopeId.equals(key.scope().id()));
             return closed.get();
         }
     }
 
-    private static boolean isOpenTaskOfScope(QueueTaskRecord task, ScopeType type, String scopeId) {
-        return task.status() != Status.CLOSED && task.scope().type() == type
-                && scopeId.equals(task.scope().id());
+    private static List<QueueTaskRecord> endScopeRecords(List<QueueTaskRecord> records, ScopeType type,
+            String scopeId, Instant at, AtomicReference<Integer> closed, List<String> scopeTaskIds) {
+        var count = 0;
+        var updated = new ArrayList<QueueTaskRecord>(records.size());
+        for (var task : records) {
+            var inScope = task.scope().type() == type && scopeId.equals(task.scope().id());
+            if (inScope) {
+                scopeTaskIds.add(task.queueTaskId());
+            }
+            if (inScope && task.status() != Status.CLOSED) {
+                updated.add(withdrawn(task, at));
+                count++;
+            } else {
+                updated.add(task);
+            }
+        }
+        closed.set(count);
+        return updated;
+    }
+
+    private void deleteDeliveredAnswers(LockTransaction transaction, List<String> taskIds) {
+        for (var taskId : taskIds) {
+            if (queue.readDeliveredAnswer(taskId).isPresent()) {
+                queue.deleteDeliveredAnswer(transaction, taskId);
+            }
+        }
     }
 
     /** The task as the end leaves it: no lease or continuation, closed `lost`/`withdrawn` at or after its offer. */
