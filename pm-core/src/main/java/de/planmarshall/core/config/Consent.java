@@ -55,12 +55,11 @@ Channel channel, @Nullable String deviceId, @Nullable ProviderBinding provider) 
     public record ProviderBinding(String providerId, String baseUrl) {
 
         private static final Pattern PROVIDER_ID = Pattern.compile("[a-z][a-z0-9-]{0,31}");
-        private static final Pattern BASE_URL = Pattern.compile("https://[^/@]+/?");
 
         /**
          * @throws NullPointerException     if either component is {@code null}
          * @throws IllegalArgumentException if the provider id is outside its grammar or the base URL is not an
-         *                                  HTTP(S) base URL without credentials
+         *                                  HTTPS base URL without credentials
          */
         public ProviderBinding {
             Objects.requireNonNull(providerId, "providerId");
@@ -68,7 +67,7 @@ Channel channel, @Nullable String deviceId, @Nullable ProviderBinding provider) 
             if (!PROVIDER_ID.matcher(providerId).matches()) {
                 throw new IllegalArgumentException("Not a provider id of a consent: " + providerId);
             }
-            if (!BASE_URL.matcher(baseUrl).matches()) {
+            if (!ProviderUrl.isHttpsBaseUrl(baseUrl)) {
                 throw new IllegalArgumentException("Not a base URL of a consent provider: " + baseUrl);
             }
         }

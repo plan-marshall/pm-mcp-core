@@ -17,11 +17,15 @@ import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Collection;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.config.Consent;
+import de.planmarshall.core.config.ConsentKind;
+import de.planmarshall.core.config.ProviderUrl;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.ProfileRefusal;
@@ -32,8 +36,8 @@ import de.planmarshall.core.profile.ProfileRefusal;
  * {@code multipart/form-data} to its base URL's {@code /v1/audio/transcriptions} with the fields {@code file} (the WAV
  * recording), {@code model} and {@code response_format} {@code json}, answered with {@code {"text": …}}, within the 60
  * second transcription bound. The client calls through {@code cui-http} with the provider's credential; with
- * {@code transcribe_provider} off it opens no connection at all. Neither the recording nor the text is logged,
- * audited or stored.
+ * {@code transcribe_provider} off, or a consent bound to another provider, it opens no connection at all. Neither the
+ * recording nor the text is logged, audited or stored, and neither prints through {@code toString}.
  *
  * @since 0.1
  */
@@ -46,15 +50,28 @@ public final class SpeechProviderClient {
 
     private static final String TRANSCRIPTION_FAILED = TranscriptionBounds.TRANSCRIPTION_FAILED;
 
-    /** The connect timeout of the provider's call, in seconds. */
-    public static final int CONNECT_TIMEOUT_SECONDS = 5;
+    /** The connect timeout of the provider's call, in seconds (Timeouts &amp; Budgets § outbound HTTPS). */
+    public static final int CONNECT_TIMEOUT_SECONDS = 10;
 
     /** The read timeout of the provider's call, the 60 second transcription bound, in seconds. */
     public static final int READ_TIMEOUT_SECONDS = 60;
 
+    /** The largest response body read from the provider, in bytes. */
+    public static final int MAX_RESPONSE_BYTES = 1_048_576;
+
+    /**
+     * Enables or disables the named test seam of cleartext loopback HTTP; production code never calls it.
+     *
+     * @param allowed whether loopback HTTP is admitted for this test
+     */
+    static void allowLoopbackCleartextForTests(boolean allowed) {
+        ProviderUrl.allowLoopbackCleartextForTests(allowed);
+    }
+
     /**
      * One call of the speech provider.
      *
+     * @param providerId the provider id the consent is bound to
      * @param baseUrl    the provider's base URL
      * @param modelId    the provider's model id
      * @param credential the provider's credential; {@code null} when none
@@ -65,36 +82,37 @@ public final class SpeechProviderClient {
     @Builder
     // java:S6218 does not apply: the compact constructor and accessor clone the recording array on both sides.
     @SuppressWarnings("java:S6218")
-    public record ProviderCall(String baseUrl, String modelId, @Nullable String credential, byte[] wav,
-    Duration duration) {
+    public record ProviderCall(String providerId, String baseUrl, String modelId, @Nullable String credential,
+    byte[] wav, Duration duration) {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}
-         * @throws IllegalArgumentException if the base URL is no HTTP(S) URL or the model id is blank
+         * @throws IllegalArgumentException if the model id is blank
          */
         public ProviderCall {
+            Objects.requireNonNull(providerId, "providerId");
             Objects.requireNonNull(baseUrl, "baseUrl");
             Objects.requireNonNull(modelId, "modelId");
             Objects.requireNonNull(wav, "wav");
             Objects.requireNonNull(duration, "duration");
-            if (!allowedProviderUrl(baseUrl)) {
-                throw new IllegalArgumentException("Not an HTTPS base URL of the speech provider: " + baseUrl);
-            }
             if (modelId.isBlank()) {
                 throw new IllegalArgumentException("The speech provider model id is blank");
             }
             wav = wav.clone();
         }
 
-        private static boolean allowedProviderUrl(String baseUrl) {
-            return baseUrl.startsWith("https://") || baseUrl.startsWith("http://127.0.0.1:")
-                    || baseUrl.startsWith("http://[::1]:");
-        }
-
         /** @return a copy of the recording bytes */
         @Override
         public byte[] wav() {
             return wav.clone();
+        }
+
+        /** @return a description that never prints the credential or the recording */
+        @Override
+        public String toString() {
+            return "ProviderCall[providerId=%s, baseUrl=%s, modelId=%s, credential=%s, wav=%d bytes, duration=%s]"
+                    .formatted(providerId, baseUrl, modelId, credential == null ? "none" : "redacted",
+                            wav.length, duration);
         }
     }
 
@@ -113,6 +131,12 @@ public final class SpeechProviderClient {
         /** @throws NullPointerException if the text is {@code null} */
         public Text {
             Objects.requireNonNull(text, "text");
+        }
+
+        /** @return a description that never prints the transcript */
+        @Override
+        public String toString() {
+            return "Text[text=redacted]";
         }
     }
 
@@ -134,24 +158,29 @@ public final class SpeechProviderClient {
     }
 
     /**
-     * Calls the provider for one recording.
+     * Calls the provider for one recording. The call site checks the remembered consent and its provider binding
+     * itself: a consent bound to another provider, or none, opens no connection.
      *
-     * @param call    the provider, its credential and the recording
-     * @param allowed whether the {@code transcribe_provider} consent is remembered for this provider; when
-     *                {@code false} no connection is opened
+     * @param call       the provider, its credential and the recording
+     * @param remembered the remembered consents
      * @return the provider's text, or why the call was refused or failed
      */
-    public Result call(ProviderCall call, boolean allowed) {
+    public Result call(ProviderCall call, Collection<Consent> remembered) {
         Objects.requireNonNull(call, "call");
+        Objects.requireNonNull(remembered, "remembered");
         var violation = TranscriptionBounds.violation(call.duration(), call.wav().length);
         if (violation.isPresent()) {
             return new Refused(violation.get().reasonCode(), violation.get().detail());
         }
-        if (!allowed) {
+        var parsed = ProviderUrl.parseBaseUrl(call.baseUrl());
+        if (parsed.isEmpty()) {
+            return new Refused(TRANSCRIPTION_FAILED, "the provider base URL is not a valid HTTPS base URL");
+        }
+        if (!consentCovers(call, remembered)) {
             return new Refused("transcription_not_allowed",
                     "the transcribe_provider consent is not remembered for this provider");
         }
-        var uri = uri(call.baseUrl());
+        var uri = transcriptionUri(parsed.get());
         var boundary = "pm-mcp-" + UUID.randomUUID().toString().replace("-", "");
         var loopbackCleartext = "http".equalsIgnoreCase(uri.getScheme());
         try (var handler = HttpHandler.builder().uri(uri)
@@ -159,17 +188,25 @@ public final class SpeechProviderClient {
                      .readTimeoutSeconds(READ_TIMEOUT_SECONDS)
                      .allowInsecureHttp(loopbackCleartext).build()) {
             var request = handler.requestBuilder().uri(uri)
+                    .timeout(Duration.ofSeconds(READ_TIMEOUT_SECONDS))
                     .header("Content-Type", "multipart/form-data; boundary=" + boundary);
             if (call.credential() != null) {
                 request.header("Authorization", "Bearer " + call.credential());
             }
             request.POST(BodyPublishers.ofByteArray(multipart(boundary, call)));
-            var answer = handler.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            var answer = handler.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
+            byte[] body;
+            try (var stream = answer.body()) {
+                body = stream.readNBytes(MAX_RESPONSE_BYTES + 1);
+            }
             if (answer.statusCode() < 200 || answer.statusCode() > 299) {
                 return new Refused(TRANSCRIPTION_FAILED,
                         "the provider answered %d".formatted(answer.statusCode()));
             }
-            return parseText(answer.body());
+            if (body.length > MAX_RESPONSE_BYTES) {
+                return new Refused(TRANSCRIPTION_FAILED, "the provider answer is larger than the response cap");
+            }
+            return parseText(new String(body, StandardCharsets.UTF_8));
         } catch (IOException | IllegalArgumentException | IllegalStateException e) {
             return new Refused(TRANSCRIPTION_FAILED,
                     "the provider could not be reached: " + e.getClass().getSimpleName());
@@ -179,12 +216,26 @@ public final class SpeechProviderClient {
         }
     }
 
+    private static boolean consentCovers(ProviderCall call, Collection<Consent> remembered) {
+        return remembered.stream().anyMatch(consent -> consent.kind() == ConsentKind.TRANSCRIBE_PROVIDER
+                && consent.provider() != null
+                && consent.provider().providerId().equals(call.providerId())
+                && consent.provider().baseUrl().equals(call.baseUrl()));
+    }
+
     /**
      * @param baseUrl the provider's base URL
      * @return the transcription URL of the base URL
+     * @throws IllegalArgumentException if the base URL is not a valid HTTPS base URL
      */
     public static URI uri(String baseUrl) {
-        var trimmed = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        return transcriptionUri(ProviderUrl.valid(baseUrl, false)
+                .orElseThrow(() -> new IllegalArgumentException("Not a speech provider base URL: " + baseUrl)));
+    }
+
+    private static URI transcriptionUri(URI base) {
+        var text = base.toString();
+        var trimmed = text.endsWith("/") ? text.substring(0, text.length() - 1) : text;
         return URI.create(trimmed + PATH);
     }
 
