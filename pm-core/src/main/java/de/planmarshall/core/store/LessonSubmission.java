@@ -126,47 +126,98 @@ public final class LessonSubmission {
     Optional<Refused> validate(Submission submitted, CreatingTransition facts) {
         Objects.requireNonNull(submitted, "submitted");
         Objects.requireNonNull(facts, "facts");
-        if (submitted.title().isBlank()) {
-            return Optional.of(refused(Refusal.BLANK_TITLE, "A lesson title must not be blank"));
+        var memberRefusal = validateMembers(submitted);
+        if (memberRefusal.isPresent()) {
+            return memberRefusal;
         }
-        if (submitted.component().isBlank()) {
-            return Optional.of(refused(Refusal.BLANK_COMPONENT, "A lesson component must not be blank"));
+        return validateFacts(facts);
+    }
+
+    private static Optional<Refused> validateMembers(Submission submitted) {
+        var titleRefusal = validateTitle(submitted.title());
+        if (titleRefusal.isPresent()) {
+            return titleRefusal;
         }
+        var componentRefusal = validateComponent(submitted.component());
+        if (componentRefusal.isPresent()) {
+            return componentRefusal;
+        }
+        var ruleRefusal = validateRule(submitted);
+        if (ruleRefusal.isPresent()) {
+            return ruleRefusal;
+        }
+        return validateBody(submitted.body());
+    }
+
+    private static Optional<Refused> validateTitle(String title) {
+        return title.isBlank()
+                ? Optional.of(refused(Refusal.BLANK_TITLE, "A lesson title must not be blank"))
+                : Optional.empty();
+    }
+
+    private static Optional<Refused> validateComponent(String component) {
+        return component.isBlank()
+                ? Optional.of(refused(Refusal.BLANK_COMPONENT, "A lesson component must not be blank"))
+                : Optional.empty();
+    }
+
+    private static Optional<Refused> validateRule(Submission submitted) {
         var category = submitted.category();
         var rule = submitted.rule();
         if (category == Category.ARCH_CONSTRAINT) {
-            if (rule == null || rule.isBlank()) {
-                return Optional.of(refused(Refusal.MISSING_RULE, "An arch-constraint lesson requires a rule"));
-            }
-        } else if (rule != null) {
-            return Optional.of(refused(Refusal.RULE_ON_NON_ARCH_CATEGORY,
-                    "A rule belongs to the category 'arch-constraint', not to '" + category.wireName() + "'"));
+            return rule == null || rule.isBlank()
+                    ? Optional.of(refused(Refusal.MISSING_RULE, "An arch-constraint lesson requires a rule"))
+                    : Optional.empty();
         }
-        if (submitted.body().isBlank()) {
+        return rule != null
+                ? Optional.of(refused(Refusal.RULE_ON_NON_ARCH_CATEGORY,
+                        "A rule belongs to the category 'arch-constraint', not to '" + category.wireName() + "'"))
+                : Optional.empty();
+    }
+
+    private static Optional<Refused> validateBody(String body) {
+        if (body.isBlank()) {
             return Optional.of(refused(Refusal.BLANK_BODY, "A lesson body must not be blank"));
         }
-        if (submitted.body().length() > MAX_BODY_LENGTH) {
-            return Optional.of(refused(Refusal.BODY_OVER_BOUND,
-                    "A lesson body is at most %d characters".formatted(MAX_BODY_LENGTH)));
-        }
-        if (facts.planId().isBlank()) {
-            return Optional.of(refused(Refusal.MISSING_PLAN, "The creating transition requires a plan"));
-        }
-        if (isPathLike(facts.planId())) {
-            return Optional.of(refused(Refusal.CALLER_PATH_AS_SOURCE,
-                    "The plan reference is an identifier, not a caller path: " + facts.planId()));
+        return body.length() > MAX_BODY_LENGTH
+                ? Optional.of(refused(Refusal.BODY_OVER_BOUND,
+                        "A lesson body is at most %d characters".formatted(MAX_BODY_LENGTH)))
+                : Optional.empty();
+    }
+
+    private static Optional<Refused> validateFacts(CreatingTransition facts) {
+        var planRefusal = validatePlan(facts.planId());
+        if (planRefusal.isPresent()) {
+            return planRefusal;
         }
         for (var reference : facts.references()) {
-            if (isPathLike(reference.ref())) {
-                return Optional.of(refused(Refusal.CALLER_PATH_AS_SOURCE,
-                        "A source reference is an identifier, not a caller path: " + reference.ref()));
-            }
-            if (reference.kind() == Source.Kind.LESSON && LessonId.parse(reference.ref()).isEmpty()) {
-                return Optional.of(refused(Refusal.INVALID_LESSON_REFERENCE,
-                        "A lesson source names a lesson id: " + reference.ref()));
+            var referenceRefusal = validateReference(reference);
+            if (referenceRefusal.isPresent()) {
+                return referenceRefusal;
             }
         }
         return Optional.empty();
+    }
+
+    private static Optional<Refused> validatePlan(String planId) {
+        if (planId.isBlank()) {
+            return Optional.of(refused(Refusal.MISSING_PLAN, "The creating transition requires a plan"));
+        }
+        return isPathLike(planId)
+                ? Optional.of(refused(Refusal.CALLER_PATH_AS_SOURCE,
+                        "The plan reference is an identifier, not a caller path: " + planId))
+                : Optional.empty();
+    }
+
+    private static Optional<Refused> validateReference(Source reference) {
+        if (isPathLike(reference.ref())) {
+            return Optional.of(refused(Refusal.CALLER_PATH_AS_SOURCE,
+                    "A source reference is an identifier, not a caller path: " + reference.ref()));
+        }
+        return reference.kind() == Source.Kind.LESSON && LessonId.parse(reference.ref()).isEmpty()
+                ? Optional.of(refused(Refusal.INVALID_LESSON_REFERENCE,
+                        "A lesson source names a lesson id: " + reference.ref()))
+                : Optional.empty();
     }
 
     private static Refused refused(Refusal refusal, String detail) {

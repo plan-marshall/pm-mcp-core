@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
@@ -46,6 +47,8 @@ public class UpstreamRelease {
 
     private static final Pattern WHITESPACE = Pattern.compile("\\p{IsWhite_Space}+");
     private static final String UNKNOWN_PLAN = "unknown";
+    private static final String LESSON_ID = "lessonId";
+    private static final String LESSON = "lesson";
 
     /**
      * Releases an {@code upstream} lesson to the given destination at the given instant.
@@ -62,7 +65,7 @@ public class UpstreamRelease {
             Promotion destination, Instant now) {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(store, "store");
-        Objects.requireNonNull(lessonId, "lessonId");
+        Objects.requireNonNull(lessonId, LESSON_ID);
         Objects.requireNonNull(destination, "destination");
         Objects.requireNonNull(now, "now");
         var resolution = store.get(transaction, lessonId);
@@ -107,15 +110,15 @@ public class UpstreamRelease {
      * @return the rendered issue body
      */
     public static String renderIssueBody(Lesson lesson) {
-        Objects.requireNonNull(lesson, "lesson");
+        Objects.requireNonNull(lesson, LESSON);
         var frontMatter = lesson.frontMatter();
         var planId = frontMatter.sources().stream()
                 .filter(source -> source.kind() == Source.Kind.PLAN)
                 .map(Source::ref)
                 .findFirst()
                 .orElse(UNKNOWN_PLAN);
-        return "Component: %s\nPlan: %s\nTool version: %s\n\n%s".formatted(frontMatter.component(), planId,
-                frontMatter.toolVersion(), lesson.body());
+        return "Component: " + frontMatter.component() + "\nPlan: " + planId + "\nTool version: "
+                + frontMatter.toolVersion() + "\n\n" + lesson.body();
     }
 
     /**
@@ -138,22 +141,13 @@ public class UpstreamRelease {
         var compared = new ArrayList<LessonId>();
         var matching = new ArrayList<LessonId>();
         for (var resolution : store.list()) {
-            if (!(resolution instanceof LessonResolution.Found listed) || listed.lessonId().equals(lessonId)) {
-                continue;
-            }
-            var locked = store.get(transaction, listed.lessonId());
-            if (!(locked instanceof LessonResolution.Found found)) {
-                continue;
-            }
-            var other = found.lesson().frontMatter();
-            if (other.status() == Status.RETIRED || !other.component().equals(frontMatter.component())
-                    || (other.category() == Category.ARCH_CONSTRAINT) != arch) {
-                continue;
-            }
-            compared.add(found.lessonId());
-            var otherKey = normalise(arch ? other.rule() : other.title());
-            if (otherKey.equals(key)) {
-                matching.add(found.lessonId());
+            var found = comparable(transaction, store, lessonId, frontMatter, resolution);
+            if (found.isPresent()) {
+                var other = found.get().lesson().frontMatter();
+                compared.add(found.get().lessonId());
+                if (normalise(arch ? other.rule() : other.title()).equals(key)) {
+                    matching.add(found.get().lessonId());
+                }
             }
         }
         return DuplicateCheck.builder()
@@ -162,6 +156,24 @@ public class UpstreamRelease {
                 .comparedIds(List.copyOf(compared))
                 .duplicates(List.copyOf(matching))
                 .build();
+    }
+
+    private static Optional<LessonResolution.Found> comparable(ScopeTransaction transaction, LessonStore store,
+            LessonId lessonId, LessonFrontMatter frontMatter, LessonResolution resolution) {
+        if (!(resolution instanceof LessonResolution.Found listed) || listed.lessonId().equals(lessonId)) {
+            return Optional.empty();
+        }
+        var locked = store.get(transaction, listed.lessonId());
+        if (!(locked instanceof LessonResolution.Found found)) {
+            return Optional.empty();
+        }
+        var other = found.lesson().frontMatter();
+        var arch = frontMatter.category() == Category.ARCH_CONSTRAINT;
+        if (other.status() == Status.RETIRED || !other.component().equals(frontMatter.component())
+                || (other.category() == Category.ARCH_CONSTRAINT) != arch) {
+            return Optional.empty();
+        }
+        return Optional.of(found);
     }
 
     /**
@@ -191,8 +203,8 @@ public class UpstreamRelease {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Released {
-            Objects.requireNonNull(lessonId, "lessonId");
-            Objects.requireNonNull(lesson, "lesson");
+            Objects.requireNonNull(lessonId, LESSON_ID);
+            Objects.requireNonNull(lesson, LESSON);
             Objects.requireNonNull(issueBody, "issueBody");
             Objects.requireNonNull(duplicates, "duplicates");
         }
@@ -209,8 +221,8 @@ public class UpstreamRelease {
 
         /** @throws NullPointerException if a component is {@code null} */
         public AlreadyPromoted {
-            Objects.requireNonNull(lessonId, "lessonId");
-            Objects.requireNonNull(lesson, "lesson");
+            Objects.requireNonNull(lessonId, LESSON_ID);
+            Objects.requireNonNull(lesson, LESSON);
         }
     }
 
@@ -229,7 +241,7 @@ public class UpstreamRelease {
 
         /** @throws NullPointerException if a required component is {@code null} */
         public Refused {
-            Objects.requireNonNull(lessonId, "lessonId");
+            Objects.requireNonNull(lessonId, LESSON_ID);
             Objects.requireNonNull(refusal, "refusal");
             Objects.requireNonNull(detail, "detail");
         }
