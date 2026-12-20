@@ -216,9 +216,12 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
     }
 
     private static @Nullable List<Item> reopenedItems(CleanupJournal.Fold fold, Instant at) {
+        var jobs = fold.jobs();
         CleanupJournal.Job expired = null;
-        for (var job : fold.jobs()) {
-            if (job.state() == JobState.POSTPONED && job.remindAt() != null && !job.remindAt().isAfter(at)) {
+        for (var index = 0; index < jobs.size(); index++) {
+            var job = jobs.get(index);
+            if (job.state() == JobState.POSTPONED && job.remindAt() != null && !job.remindAt().isAfter(at)
+                    && !alreadyReopened(jobs, index, job)) {
                 expired = job;
             }
         }
@@ -228,6 +231,26 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
         var allowed = new LinkedHashSet<>(
                 fold.populationInput(expired.items().stream().map(Item::ref).toList()));
         return expired.items().stream().filter(item -> allowed.contains(item.ref())).toList();
+    }
+
+    /**
+     * A postponed job whose items were already reopened as a later job is retired: it must not be selected again, or
+     * it would shadow every newly due item for ever. A later job overlaps it when it carries at least one of its item
+     * references.
+     */
+    private static boolean alreadyReopened(List<CleanupJournal.Job> jobs, int index, CleanupJournal.Job postponed) {
+        var refs = postponed.items().stream().map(Item::ref).collect(java.util.stream.Collectors.toSet());
+        if (refs.isEmpty()) {
+            return false;
+        }
+        for (var later : jobs.subList(index + 1, jobs.size())) {
+            for (var item : later.items()) {
+                if (refs.contains(item.ref())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean blocksFormation(CleanupJournal.Job job, Instant at) {

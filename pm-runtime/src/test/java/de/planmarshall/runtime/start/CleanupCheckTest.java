@@ -472,6 +472,47 @@ class CleanupCheckTest {
     }
 
     @Test
+    @DisplayName("a reopened postponed job is retired and a new due item forms its own job")
+    void reopenedPostponedJobIsRetired() {
+        var firstPlan = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        writeArchivedPlan(firstPlan, OLD, false);
+        var check = check(30, 30);
+        check.run(project, NOW);
+        var firstJob = onlyJob();
+        var remindAt = NOW.plus(1, ChronoUnit.DAYS);
+        var decisions = new CleanupDecisions(journal, clock);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(journal.lockKey());
+            decisions.remind(transaction, audit::add, firstJob.jobId(), remindAt, Channel.CLI, null);
+        }
+        check.run(project, remindAt.plusSeconds(1));
+        var reopened = jobs().get(1);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(journal.lockKey());
+            decisions.ignore(transaction, audit::add, reopened.jobId(), Channel.CLI, null);
+        }
+        var secondPlan = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        writeArchivedPlan(secondPlan, OLD, false);
+        var reportsBefore = reports.fold().reports().size();
+
+        check.run(project, remindAt.plus(2, ChronoUnit.DAYS));
+
+        var allJobs = jobs();
+        var third = allJobs.getLast();
+        var firstRefs = firstJob.items().stream().map(item -> item.ref()).toList();
+        var thirdRefs = third.items().stream().map(item -> item.ref()).toList();
+        assertAll("the reopened postponed job is retired",
+                () -> assertEquals(3, allJobs.size(), "three checks form three jobs in total"),
+                () -> assertEquals(1, third.items().size(), "the third job holds only the new due item"),
+                () -> assertEquals(secondPlan, third.items().getFirst().ref().id(),
+                        "the third job names the new due plan"),
+                () -> assertTrue(thirdRefs.stream().noneMatch(firstRefs::contains),
+                        "the third job re-offers none of the reopened items"),
+                () -> assertEquals(reportsBefore + 1, reports.fold().reports().size(),
+                        "the third check writes one new cleanup due report"));
+    }
+
+    @Test
     @DisplayName("an open job contributes one cleanup_due item and a decided job none")
     void openJobContributesCleanupDue() {
         var planId = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
