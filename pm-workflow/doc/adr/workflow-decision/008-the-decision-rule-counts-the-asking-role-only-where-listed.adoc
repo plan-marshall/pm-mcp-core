@@ -1,0 +1,50 @@
+= ADR 008: The Decision Rule Counts the Asking Role Only Where Listed
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-20
+
+== Context
+
+The decision rule of a quorum (Model Work § Decision Rule; `PM-WATCH-DISP-45`) decides a question when every listed
+role voted for the same choice — the same option, the same set of options or the same value — each with confidence at
+least the declared score, and otherwise escalates with the first of `role_unavailable`, `disagreement` and `below_score`.
+The asking role votes its recommendation with its confidence where the declaration lists it, without a vote task; where
+it is not listed its recommendation is shown to the operator only. A missing vote (a task ended `lost` or `infeasible`,
+re-offers spent or the vote wait expired) never counts as agreement, and a mixed set is delivered whole.
+
+== Decision
+
+`QuorumRule.decide(questions, askingRole)` takes for each question its part, declared score, listed roles and the
+vote-task ballots, and builds the asking role's ballot from the part's recommendation only when `askingRole` is one of
+the listed roles. A choice is the closed `Choice` value `Option`, `Options` (sorted, distinct, equal by set) or `Value`
+(equal numerically by `compareTo`); choices compare by `same`. A listed role without a ballot or with no chosen option
+or confidence makes the question missing and the set escalates `role_unavailable` first, then `disagreement` when two
+votes of one question differ, then `below_score` when the votes agree and one confidence is below the score. The
+outcome is `Decided` with each question's agreed choice or `Escalated` carrying the set's reason and each question's
+ballots; `Ballot.toDecisionVote` converts a ballot to the store's `DecisionVote` with a task outcome `lost` and a null
+branch key for a missing answer.
+
+== Alternatives Considered
+
+Letting the asking role's recommendation act as a vote everywhere was rejected: the specification counts it only where
+the declaration lists that role. Treating a missing vote as an abstention or as agreement was rejected: the
+specification requires the reason `role_unavailable` and says a missing vote never counts as agreement. Comparing a
+set of options by recorded order was rejected: the same set in another order is the same choice, and the vote facts
+already sort the options.
+
+== Consequences
+
+`QuorumRuleTest` covers one fixture per reason, the reason order when two hold, a missing vote under unanimous
+agreement, the score exactly at and one below its edge, the asking role's recommendation counted only where listed,
+the same set or value, and a mixed set escalated whole; the record tests carry the set's reason to every question.
+
+== Source
+
+`PLAN-CL-37` deliverable 4; `doc/specification/model-work/10-decision-quorum.adoc` § Decision Rule;
+`doc/specification/state-catalogue/13-question-adjudication.adoc` § `adjudicate.decide`.
