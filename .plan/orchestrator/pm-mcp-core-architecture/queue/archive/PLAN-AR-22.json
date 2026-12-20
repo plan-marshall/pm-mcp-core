@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-AR-22",
+  "slug": "catalogue-records-leftovers",
+  "workstream": "WS-04",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "ar-22-catalogue-records-leftovers",
+  "pr": "1108",
+  "landing": "landings/PLAN-AR-22.md",
+  "seq": 22
+}

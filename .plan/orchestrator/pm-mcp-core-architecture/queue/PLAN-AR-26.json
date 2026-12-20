@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-AR-22",
-  "slug": "catalogue-records-leftovers",
+  "id": "PLAN-AR-26",
+  "slug": "catalogue-records-second-leftovers",
   "workstream": "WS-04",
-  "status": "running",
+  "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 22
+  "seq": 26
 }
