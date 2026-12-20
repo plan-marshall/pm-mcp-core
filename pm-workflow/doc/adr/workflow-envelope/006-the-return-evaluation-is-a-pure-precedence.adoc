@@ -1,0 +1,46 @@
+= ADR workflow-envelope 006: The Return Evaluation Is a Pure Precedence
+
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-20
+
+== Context
+
+`execute.evaluate-envelope-return` decides what follows an envelope task from the persisted plan-task statuses, the
+open questions and the envelope's recorded end. The specification fixes six closed outcomes and their precedence:
+`question_pending`, `infeasible_pending`, `chain_tail`, `remediation_chain_tail`, `continue`, `all_complete`; a task
+that ended without its submits is re-offered to the re-offer budget, closes `lost` once it is spent, and the exit
+`hand_back` follows when no task can run.
+
+== Decision
+
+* `EnvelopeReturn.evaluate` is a pure function over `EnvelopeEnd`, the `PlanTaskRecord` list and the open
+  `QuestionRecord` list; it reads no store and no clock.
+* The closed `Outcome` enum is ordered as the precedence list and the evaluation applies it top to bottom.
+  `infeasible_pending` requires an infeasible task and no runnable task and carries the `infeasible` trigger as a
+  value for `PLAN-CL-43`. An envelope whose plan tasks are all completed returns `all_complete` (the matched control).
+* A task that ended without its submits answers `RE_OFFER` while the counted attempts stay within the re-offer budget
+  and `LOST` once the budget is spent; `handBack` is true when no runnable plan task remains.
+
+== Alternatives Considered
+
+* Reading the queue record inside the evaluation: refused; the evaluation reads persisted plan-task and question
+  records only, as the specification states.
+* Raising the infeasible trigger directly in this plan: refused by orchestrator decision E-17; the outcome carries
+  the trigger value for `PLAN-CL-43`.
+
+== Consequences
+
+The decision is deterministic and unit-tested for each outcome alone, for the pairs that can hold together and for the
+re-offer boundary; `execute.replan` consumes the trigger value without re-deriving it.
+
+== Source
+
+Orchestrator decision E-17 (2026-12-11); Plan `PLAN-CL-46` deliverable 4; Phase Workflows § Task Envelope Execution,
+item 1; Model Work § Return Evaluation.
