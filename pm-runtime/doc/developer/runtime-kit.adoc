@@ -1,0 +1,126 @@
+= The Kit's Fetches (`runtime.kit`) Developer Guide
+:spec: ../../../doc/specification
+:toc:
+:toclevels: 3
+:nofooter:
+
+:docs: ../../../../plan-marshall-documentation/doc
+:req: ../../../../plan-marshall-documentation/doc/requirements
+:src: ../../src/main/java/de/planmarshall/runtime/kit
+:test: ../../src/test/java/de/planmarshall/runtime/kit
+
+== Purpose
+
+_Requirements:_ link:{docs}/Requirements.adoc#PM-SKILL-6[PM-SKILL-6], link:{docs}/Requirements.adoc#PM-ARCH-2[PM-ARCH-2], link:{req}/07-credentials.adoc#PM-CRED-5[PM-CRED-5]
+
+Package `de.planmarshall.runtime.kit` of `pm-runtime` holds the kit's fetches on the closed outbound list
+(link:{spec}/credentials-and-enrolment/03-audit-and-outbound-https.adoc#kit-fetches[Credentials & Enrolment § The Kit's
+Fetches]; link:{spec}/kits/02-intake.adoc#kit-intake[Kits § Intake]): the bounded archive download checked against its
+SHA-256, the lookup of a newer release of an item's source on `kit check`, the credential rule of the source's origin and
+the intake's server-side flag on an absolute address in a skill's cleaned text. The implementation watch items are
+link:../../../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-30[PM-WATCH-TOOL-30] and
+link:../../../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-31[PM-WATCH-TOOL-31].
+
+The fetchers are plain classes with no entry point that runs by itself: only the kit's operator-act path calls them,
+never start-up, a plan run or a schedule. `KitCallersArchTest` proves that no main class outside the kit package
+references either class and that the intake's own caller inside the package is allowed. The intake driver, the `kit add`,
+`kit update` and `kit check` acts and their screens, and the registry stores are owed to the assembly and the clients
+(`doc/plans/owed-outside.adoc`); the git fetch of a pin and its destination class belong to the providers epic.
+
+== Main Types
+
+[cols="1,4",options="header"]
+|===
+|Type |What it is
+
+|`ArchiveFetcher` |The archive download: a `GET` over HTTPS through `cui-http`'s `HttpHandler` with TLS 1.2+, HTTPS-only
+redirects and the `de.cuioss.http.security` URL validation pipelines. It takes a remote archive URL with its expected
+SHA-256 and its size and time bounds, or a local directory or checkout path read in place. It hashes while it reads into
+a temporary file in the intake directory, moves the file into place only after the digest check, and returns the placed
+location; the request carries only the transfer, a `GET` with the compiled `User-Agent` (`plan-marshall-mcp-kit`) and,
+when the source's origin has a credential entry, its `Authorization`, and no body.
+
+|`ArchiveFetchRefusal` |The typed refusals of the download: `digest_mismatch`, `too_large`, `timed_out`,
+`redirect_refused` and `unreachable`. Each leaves nothing behind in the destination directory.
+
+|`ReleaseLookup` |The lookup on `kit check`: read-only, one request to the source's host, sending only the transfer and
+writing nothing. It serves the release of an archive or release-asset source only; the lookup of a commit of a git
+source is a bounded operation of kind `git` and belongs to the providers epic. It reports a newer release or none, with
+the age of the recorded pin; a failed lookup is `unreachable` or `malformed_response`, never "no newer release"
+(ADR-019).
+
+|`SourceCredential` |The origin rule over the existing `runtime.credentials` `SecretStore`: a target URL carries the
+credential of the entry whose origin equals the target's origin, and no credential otherwise. The secret is read from
+the recorded store on every call and never cached, logged, put in an exception message or carried in a refusal type;
+the plan adds no new store.
+|===
+
+== The Archive Download
+
+`ArchiveFetcher.fetch(Source, Path)` accepts a `Source.Remote(URI url, String expectedSha256, Limits limits)` with
+`Limits(long maxBytes, Duration timeBound)`, or a `Source.Local(Path path)` read in place without a request (a local
+directory or a checkout path). A refusal is a `Result.Refused(ArchiveFetchRefusal, String detail)`; the detail never
+names a credential.
+
+[cols="1,3",options="header"]
+|===
+|Refusal |When
+
+|`digest_mismatch` |The downloaded bytes' SHA-256 differs from the expected one.
+|`too_large` |The body is larger than `maxBytes`.
+|`timed_out` |The transfer did not finish inside `timeBound`.
+|`redirect_refused` |A redirect pointed to a non-HTTPS URL or exceeded the hop bound.
+|`unreachable` |The source could not be reached, answered with an unsuccessful status, or gave no valid HTTPS URL.
+|===
+
+The download goes to a temporary file `.kit-fetch-*.part` in the destination directory and is hashed while it is read.
+Only a matching digest moves it into place, named from the URL's last path segment (or `archive`); every refusal deletes
+the temporary file and leaves the directory as it found it. Same-origin redirects are followed by `cui-http`; a
+cross-origin redirect is followed only when its target is a valid HTTPS URL, by a fresh request that carries no
+credential, so the `Authorization` header is dropped at the hop.
+
+== The Release Lookup
+
+`ReleaseLookup.lookup(Request)` takes `Request(URI releaseUrl, String recordedRelease, Instant recordedAt)` and answers
+a `Result`: `Newer(release, recordedPinAge)`, `None(recordedPinAge)` or `Failed(reasonCode, detail)`. The release
+document is a JSON object whose string member `latest_release` names the source's latest release; a body that is no such
+document is `malformed_response`, and an unreachable source or an unsuccessful status is `unreachable`. The age of the
+recorded pin is measured against the lookup's clock.
+
+== The Credential of the Source's Origin
+
+`SourceCredential` takes the machine's recorded `SecretStore` and the operator's credential entries, each an `Entry(URI
+origin, CredentialAccount account)`. `credentialFor(URI target)` normalizes the origin to `scheme://host[:port]`
+(lower-case scheme and host, default port omitted), matches it exactly and reads the account's secret from the store on
+every call; a different scheme, host or port resolves to no credential. A store failure fails closed with no credential.
+The credential is sent as `Authorization: Bearer <secret>` only to the request for the source's own origin; a redirect to
+another host sends none.
+
+== The Absolute-Address Scan
+
+`AbsoluteAddressScan` takes a skill's cleaned files (path to text) and returns, per file, the spans `(offset, length,
+matched text, reason absolute_url)` of every absolute address, a scheme followed by `://`, written bare in prose or
+inside inline code, a fenced block of any language or a supporting file. It is a text scan rather than a consumer of
+`IngestionValidator`'s `commonmark` tree: that parser is built without the autolink extension, so a bare address stays
+plain text and only a `Link` node is checked, and the scan must report offsets in the cleaned file for every occurrence.
+A link to such an address is level 1's concern and is not refused by this scan.
+
+`IntakeVerdict` computes the flag from the cleaned text on every call and never from a cached verdict: it returns
+`suspicious` for a screener verdict of `clean` with at least one span and for a verdict that is already `suspicious`, and
+`clean` only for `clean` with no span. The flag's spans are returned beside the screener's spans, never merged into
+them. The scan has no production caller until the intake driver exists; the route of `kit-intake.screen` sending a
+`clean` verdict with a flag span to `kit-intake.suspicious` is unit text of `plan-marshall-mcp`, owed outside with item
+18.
+
+== The Outbound-Call Guard
+
+`ArchiveFetcher` and `ReleaseLookup` are destination classes of the closed list, joined to
+`OutboundCallsArchTest.DESTINATION_CLASSES` by name with their specification sentences; they are no exemption of rule A
+(link:../adr/runtime-guard/001-the-kit-fetchers-are-destination-classes.adoc[ADR runtime-guard/001]). The exemption map
+did not grow. `SourceCredential` uses no HTTP client and is not a destination class.
+
+== Specification Tracing
+
+* Specification: link:{spec}/credentials-and-enrolment/03-audit-and-outbound-https.adoc#kit-fetches[Credentials & Enrolment § The Kit's Fetches], link:{spec}/credentials-and-enrolment/03-audit-and-outbound-https.adoc#closed-outbound-list[§ Closed List of Outbound Calls], link:{spec}/kits/01-items-and-registry.adoc#kit-registry[Kits § The Machine Registry], link:{spec}/kits/02-intake.adoc#kit-intake[Kits § Intake]
+* Requirements: link:{docs}/Requirements.adoc#PM-SKILL-6[PM-SKILL-6], link:{docs}/Requirements.adoc#PM-ARCH-2[PM-ARCH-2], link:{req}/07-credentials.adoc#PM-CRED-5[PM-CRED-5]
+* Implementation watch: link:../../../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-30[PM-WATCH-TOOL-30], link:../../../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-31[PM-WATCH-TOOL-31]

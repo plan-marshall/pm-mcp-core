@@ -170,7 +170,17 @@ class OutboundCallsArchTest {
             new DestinationClass("de.planmarshall.runtime.speech.SpeechProviderClient", "speech provider",
                     "Credentials & Enrolment § Closed List of Outbound Calls: the speech provider's transcription "
                             + "behind its consent (transcribe_provider, Model Work § Speech Transcription "
-                            + "(transcribe))"));
+                            + "(transcribe))"),
+            new DestinationClass("de.planmarshall.runtime.kit.ArchiveFetcher",
+                    "the kit's fetch of an item's source at its pin",
+                    "Credentials & Enrolment § Closed List of Outbound Calls: the kit's fetch of an item's source at "
+                            + "its pin on the operator's kit add or kit update (Credentials & Enrolment § The Kit's "
+                            + "Fetches)"),
+            new DestinationClass("de.planmarshall.runtime.kit.ReleaseLookup",
+                    "the kit's lookup of a newer release of an item's source",
+                    "Credentials & Enrolment § Closed List of Outbound Calls: the kit's lookup of a newer release of "
+                            + "an item's source on the operator's kit check (Credentials & Enrolment § The Kit's "
+                            + "Fetches)"));
 
     /** The names of {@link #DESTINATION_CLASSES}: the allow-list rule B refuses every other user against. */
     private static final Set<String> ALLOW_LIST = DESTINATION_CLASSES.stream()
@@ -439,6 +449,28 @@ class OutboundCallsArchTest {
                     .toList();
 
             assertEquals(List.of(), unnamed, "Each sentence names its destination's reason");
+        }
+
+        @Test
+        @DisplayName("the kit's destination classes are joined to the allow-list by name")
+        void kitDestinationClassesAreListed() {
+            var names = DESTINATION_CLASSES.stream().map(DestinationClass::name).toList();
+
+            assertAll("the kit's destination classes are on the closed list",
+                    () -> assertTrue(names.contains("de.planmarshall.runtime.kit.ArchiveFetcher"),
+                            "ArchiveFetcher is a destination class"),
+                    () -> assertTrue(names.contains("de.planmarshall.runtime.kit.ReleaseLookup"),
+                            "ReleaseLookup is a destination class"));
+        }
+
+        @Test
+        @DisplayName("the exemption map did not grow for the kit classes")
+        void exemptionMapDidNotGrow() {
+            assertAll("the kit classes added no exemption entry",
+                    () -> assertEquals(4, EXEMPTIONS.size(), "The exemption map keeps its four entries"),
+                    () -> assertFalse(EXEMPTIONS.keySet().stream()
+                                    .anyMatch(name -> name.startsWith("de.planmarshall.runtime.kit.")),
+                            "No kit class is on the exemption map"));
         }
 
         @Test
