@@ -382,17 +382,17 @@ class BuildingBlockCatalogueTest {
             case "derived_from" -> new Fixture("catalogue", unit("catalogue", "subworkflow", "", "entry: main",
                     "exit: done", "workflow catalogue version 1 format 1 " + template, "scope subworkflow",
                     "entry main -> catalogue.block",
-                    "state catalogue.block\n    auto test.proceed\n        done -> catalogue.done\n"
-                            + "state catalogue.done terminal done success\n"), UnitOrigin.PROJECT);
+                    "state catalogue.block\n    auto test.proceed\n        done -> catalogue.done\nstate catalogue.done terminal done success\n"),
+                    UnitOrigin.PROJECT);
             case "scope" -> new Fixture("catalogue", unit("catalogue", "subworkflow", "", "entry: main",
                     "exit: done", "workflow catalogue version 1 format 1", template, "entry main -> catalogue.block",
-                    "state catalogue.block\n    auto test.proceed\n        done -> catalogue.done\n"
-                            + "state catalogue.done terminal done success\n"), UnitOrigin.PROJECT);
+                    "state catalogue.block\n    auto test.proceed\n        done -> catalogue.done\nstate catalogue.done terminal done success\n"),
+                    UnitOrigin.PROJECT);
             case "result" -> new Fixture("catalogue", unit("catalogue", "subworkflow", "", "entry: main",
                     "exit: done", "workflow catalogue version 1 format 1", "scope subworkflow\n" + template,
                     "entry main -> catalogue.block",
-                    "state catalogue.block\n    auto test.proceed\n        done -> catalogue.done\n"
-                            + "state catalogue.done terminal done success\n"), UnitOrigin.PROJECT);
+                    "state catalogue.block\n    auto test.proceed\n        done -> catalogue.done\nstate catalogue.done terminal done success\n"),
+                    UnitOrigin.PROJECT);
             case "declare" -> keywordDeclarationFixture(block, "declare ");
             case "decide", "quorum" -> keywordDeclarationFixture(block, "decide ");
             case "start" -> new Fixture("catalogue", unit("catalogue", "task", "", "", "exit: done",
@@ -405,8 +405,8 @@ class BuildingBlockCatalogueTest {
             case "migrate" -> new Fixture("catalogue", unit("catalogue", "subworkflow", "", "entry: main",
                     "exit: done", "workflow catalogue version 1 format 1", "scope subworkflow",
                     "entry main -> catalogue.block\n" + template,
-                    "state catalogue.block\n    auto test.proceed\n        done -> catalogue.done\n"
-                            + "state catalogue.done terminal done success\n"), UnitOrigin.PROJECT);
+                    "state catalogue.block\n    auto test.proceed\n        done -> catalogue.done\nstate catalogue.done terminal done success\n"),
+                    UnitOrigin.PROJECT);
             case "state" -> new Fixture("catalogue", unit("catalogue", "subworkflow", "", "entry: main",
                     "exit: done", "workflow catalogue version 1 format 1", "scope subworkflow",
                     "entry main -> catalogue.example",

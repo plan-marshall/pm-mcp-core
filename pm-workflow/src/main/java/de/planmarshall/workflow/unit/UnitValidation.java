@@ -93,7 +93,7 @@ public class UnitValidation {
     public static final String NO_PROJECT = "no_project";
 
     /** The wire name of a dry-run status that did not run; its no-project reason is {@link #NO_PROJECT}. */
-    public static final String NOT_RUN = "not_run";
+    public static final String NOT_RUN = DryRunStatus.NOT_RUN.wireName();
 
     /**
      * The resolved target of a validation: a project, or the machine with its enrolled projects.
@@ -428,8 +428,8 @@ public class UnitValidation {
 
     private static Result dryRun(Request request, WorkflowDefinition unit, List<Finding> findings) {
         var target = request.target();
-        if (target instanceof ProjectTarget project) {
-            var run = dryRunProject(request, project.environment(), unit, false);
+        if (target instanceof ProjectTarget(Environment environment)) {
+            var run = dryRunProject(request, environment, unit, false);
             findings.addAll(run.findings());
             return new Result(findings, List.of(run.dryRun()), unit);
         }
@@ -598,7 +598,7 @@ public class UnitValidation {
             project.put(unit.id(), unit);
         }
         return switch (UnitResolver.of(compiled, UnitLoadResult.verified(machine), UnitLoadResult.verified(project))) {
-            case UnitResolver.Accepted accepted -> Optional.of(accepted.resolver());
+            case UnitResolver.Accepted(var resolved) -> Optional.of(resolved);
             case UnitResolver.Refused _ -> Optional.empty();
         };
     }
@@ -629,8 +629,8 @@ public class UnitValidation {
 
     private static UnitResolver staticResolver(Target target) {
         return switch (target) {
-            case ProjectTarget project -> project.environment().resolver();
-            case MachineTarget machine -> machine.resolver();
+            case ProjectTarget(Environment environment) -> environment.resolver();
+            case MachineTarget(var resolver, _) -> resolver;
         };
     }
 

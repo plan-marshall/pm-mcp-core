@@ -376,7 +376,7 @@ public class UnitPlacement {
         }
         var resolver = switch (UnitResolver.of(compiled, UnitLoadResult.verified(machine),
                 UnitLoadResult.verified(project))) {
-            case UnitResolver.Accepted accepted -> accepted.resolver();
+            case UnitResolver.Accepted(var resolved) -> resolved;
             case UnitResolver.Refused refused -> throw new IllegalStateException(
                     "the levels refuse after removing '%s': %s".formatted(name, refused.level()));
         };

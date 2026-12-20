@@ -790,7 +790,7 @@ public final class WorkflowParser {
             }
             case "int" -> intType(line);
             case "enum" -> enumValues(line);
-            case "schema" -> new ParamType.SchemaRef(schemaName(line));
+            case KEYWORD_SCHEMA -> new ParamType.SchemaRef(schemaName(line));
             default -> throw refuse(RefusalRule.STRUCTURE, type, EXPECTED_BUT_FOUND,
                     "a type (text, int, enum, schema or list)", type.text());
         };

@@ -160,9 +160,7 @@ class UnitValidationTest {
         void axisInvariantViolation() {
             var text = WorkflowPrinter.print(DesignerFixtures.defaultUnits().get("landing.pull-request"))
                     .replace("author: plan-marshall", "author: designer-author")
-                    .replace("    call git.commit_and_push(message_mode = auto_deliverable, push_mode = push)\n"
-                            + "        done -> finalize.push-ready\n"
-                            + "        stepped_out -> finalize.hand-back\n",
+                    .replace("    call git.commit_and_push(message_mode = auto_deliverable, push_mode = push)\n        done -> finalize.push-ready\n        stepped_out -> finalize.hand-back\n",
                             "    auto test.proceed\n        done -> finalize.push-ready\n");
 
             var result = validateProject("landing.pull-request", text, UnitOrigin.PROJECT);
@@ -295,8 +293,7 @@ class UnitValidationTest {
         @DisplayName("a candidate sub-workflow the plan does not reach is still checked for roles")
         void unreachedCandidateCheckedForRoles() {
             var text = VALID.replace("state catalogue.block\n    auto test.proceed\n        done -> catalogue.done",
-                    "state catalogue.block\n    job llm change role worker\n        approved -> catalogue.done"
-                            + "\n        lost -> catalogue.done");
+                    "state catalogue.block\n    job llm change role worker\n        approved -> catalogue.done\n        lost -> catalogue.done");
             var environment = Environment.builder().projectId("project-a").resolver(DesignerFixtures.resolver())
                     .roles(role -> new RoleResolution.Undefined(role, null, "the role is absent"))
                     .skills(DesignerFixtures.skills()).facts(DesignerFixtures.facts())

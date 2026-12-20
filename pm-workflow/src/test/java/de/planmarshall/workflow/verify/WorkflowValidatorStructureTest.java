@@ -12,6 +12,7 @@ package de.planmarshall.workflow.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -97,8 +98,6 @@ class WorkflowValidatorStructureTest {
         var unit = unit();
         var structure = WorkflowStructure.of(unit);
         var start = state(structure, "flow.begin");
-        var call = state(structure, "flow.invoke");
-        var done = state(structure, "flow.done");
 
         assertAll(
                 () -> assertTrue(InvariantFixtures.validator().verify(unit).passed(),
@@ -147,7 +146,7 @@ class WorkflowValidatorStructureTest {
         var target = call.call();
 
         assertAll(
-                () -> assertTrue(target != null, "a call state carries its call target"),
+                () -> assertNotNull(target, "a call state carries its call target"),
                 () -> assertEquals(new CallTarget("phase-1-init", "start"), target,
                         "the call target names the unit and entry"),
                 () -> assertEquals(List.of("deep -> done", "light -> done", "land -> done", "adopt -> done",
