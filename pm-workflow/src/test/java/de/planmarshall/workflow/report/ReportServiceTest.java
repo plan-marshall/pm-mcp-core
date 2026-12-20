@@ -43,6 +43,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.store.ArchiveTombstone;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ReportChannel;
@@ -162,7 +163,7 @@ class ReportServiceTest {
             var project = store.projectId();
             var epic = identifier("epic");
             var deletedAt = Instant.parse("2026-12-06T12:00:00Z");
-            writeTombstone(store.directory(ProjectStore.Directory.EPICS).resolve(epic), epic, deletedAt);
+            writeEpicTombstone(store.directory(ProjectStore.Directory.EPICS).resolve(epic), epic, deletedAt);
             append(ReportKind.EPIC_THROUGH, ReportFrom.epic(project, epic), null);
 
             var links = service.unread().reports().getFirst();
@@ -522,7 +523,7 @@ class ReportServiceTest {
     }
 
     /**
-     * Writes one tombstone with the members the specification names.
+     * Writes one plan tombstone with the members the specification names.
      *
      * @param directory the entry the tombstone lies in
      * @param id        the id the tombstone names
@@ -530,10 +531,25 @@ class ReportServiceTest {
      */
     private static void writeTombstone(Path directory, String id, Instant deletedAt) throws IOException {
         Files.createDirectories(directory);
-        var tombstone = ("{\"format_version\":1,\"plan_id\":\"%s\",\"title\":\"t\",\"outcome\":\"merged\","
-                + "\"ended_at\":\"%s\",\"deleted_at\":\"%s\",\"job_id\":\"l-0123456789abcdef\"}")
-                .formatted(id, FIRST, deletedAt);
-        Files.writeString(directory.resolve(ReportLinks.TOMBSTONE), tombstone, StandardCharsets.UTF_8);
+        var tombstone = ArchiveTombstone.write(
+                ArchiveTombstone.plan(id, "t", "merged", FIRST, deletedAt, "cln-0001"));
+        Files.writeString(directory.resolve(ReportLinks.TOMBSTONE), new String(tombstone, StandardCharsets.UTF_8),
+                StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Writes one epic tombstone with the members the specification names.
+     *
+     * @param directory the entry the tombstone lies in
+     * @param id        the id the tombstone names
+     * @param deletedAt the instant the cleanup deleted the entry
+     */
+    private static void writeEpicTombstone(Path directory, String id, Instant deletedAt) throws IOException {
+        Files.createDirectories(directory);
+        var tombstone = ArchiveTombstone.write(
+                ArchiveTombstone.epic(id, "t", "completed", FIRST, deletedAt, "cln-0001"));
+        Files.writeString(directory.resolve(ReportLinks.TOMBSTONE), new String(tombstone, StandardCharsets.UTF_8),
+                StandardCharsets.UTF_8);
     }
 
     /** @return where the projects of the machine are: this one project */

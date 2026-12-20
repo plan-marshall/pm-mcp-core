@@ -116,6 +116,13 @@ public enum InvariantId {
     /** The re-planning unit equals the default except its task role and declarations; no question link. */
     INV_REPLAN_1("INV-REPLAN-1", List.of("replan"), null),
 
+    /**
+     * Plan behaviour axes: a landing variant lands only through {@code git.commit_and_push} and runs after every check
+     * and review of the finalize phase; a method variant only orders the implementing and testing tasks; an asking
+     * variant only adds operator waits at the named points.
+     */
+    INV_AXIS_1("INV-AXIS-1", AxisVariants.axes().stream().map(axis -> axis + ".*").toList(), null),
+
     /** The six stages of the commit sub-workflow in order, its exit contract, capped loops, no force push. */
     INV_GIT_1("INV-GIT-1", List.of("git.commit_and_push"), null),
 

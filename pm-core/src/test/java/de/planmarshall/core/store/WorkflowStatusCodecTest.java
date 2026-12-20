@@ -103,7 +103,7 @@ class WorkflowStatusCodecTest {
             + "\"commit_attempt_caps\":{\"change_set\":{\"staged_tree\":\"0123456789abcdef0123456789abcdef01234567\","
             + "\"message_digest\":\"" + "a".repeat(64) + "\",\"attempts\":2},"
             + "\"frame\":{\"frame_id\":\"finalize.settle-commit\",\"tasks\":1}},"
-            + "\"outline_loop_backs\":1,\"policy_counters\":{\"ci-failure\":{\"retry_used\":1,\"renewed_from\":"
+            + "\"outline_loop_backs\":1,\"outline_review_revisions\":2,\"policy_counters\":{\"ci-failure\":{\"retry_used\":1,\"renewed_from\":"
             + "{\"retry_used\":0,\"fix_used\":1,\"replan_id\":\"RP-1\"},\"fix_used\":2,\"last_retry\":{\"reason\":"
             + "\"flaky\",\"fingerprints\":[\"" + "a".repeat(64) + "\"]}}},\"waiver_requests\":[]," + METADATA + ","
             + STEPS + ","
@@ -144,9 +144,26 @@ class WorkflowStatusCodecTest {
             + "\"phase\":\"aborted\",\"outcome\":\"cancelled\",\"terminal_reason\":null,\"instance_version\":null,"
             + "\"setup_aspect\":null,\"state\":\"plan.aborted\",\"call_stack\":[],\"slots\":{},"
             + "\"loop_back_iteration\":0,\"retry_counters\":{},\"commit_attempt_caps\":null,"
-            + "\"outline_loop_backs\":0,\"policy_counters\":{},\"waiver_requests\":[],"
+            + "\"outline_loop_backs\":0,\"outline_review_revisions\":0,\"policy_counters\":{},\"waiver_requests\":[],"
             + "\"active_jobs\":{},\"active_job\":null,\"active_tasks\":{},\"pending_condition\":null,"
             + "\"updated_at\":\"2026-10-12T10:04:00Z\"}";
+
+    @Test
+    @DisplayName("outline_review_revisions is typed and round-trips")
+    void outlineReviewRevisionsRoundTrips() {
+        var status = read(DOCUMENT).withOutlineReviewRevisions(4);
+
+        var bytes = WorkflowStatusCodec.write(status);
+        var read = WorkflowStatusCodec.read(FILE, bytes);
+
+        assertAll(
+                () -> assertEquals(2, read(DOCUMENT).outlineReviewRevisions(),
+                        "the outline review revisions should be typed"),
+                () -> assertEquals(4, read.outlineReviewRevisions(),
+                        "the outline review revisions should round-trip"),
+                () -> assertTrue(new String(bytes, UTF_8).contains("\"outline_review_revisions\":4"),
+                        "the outline review revisions should be written"));
+    }
 
     @Test
     @DisplayName("watch_restarts is typed and round-trips when non-zero")
@@ -437,6 +454,8 @@ class WorkflowStatusCodecTest {
                             "the arg provenance should be typed"),
                     () -> assertEquals(2, status.loopBackIteration(), "the loop-back iteration should be typed"),
                     () -> assertEquals(1, status.outlineLoopBacks(), "the outline loop-backs should be typed"),
+                    () -> assertEquals(2, status.outlineReviewRevisions(),
+                            "the outline review revisions should be typed"),
                     () -> assertEquals(2, status.policyCounters().get("ci-failure").fixUsed(),
                             "the policy counter should be typed"),
                     () -> assertEquals(1, status.retryCounters().attemptsOf(RetryRule.SYNC_FAILED,

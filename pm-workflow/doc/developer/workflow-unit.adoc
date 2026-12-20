@@ -25,10 +25,13 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 
 [horizontal]
 `DefaultUnitLoader`:: Reads the named unit files from a classpath root through a given class loader, parses them as `UnitOrigin.DEFAULT` and verifies every unit with Rules 1-12, Rule 5 against the released state names included. The root is a constructor parameter (link:../adr/workflow-unit/001-default-units-from-a-classpath-root.adoc[ADR 001]).
-`ProjectUnitLoader`:: Reads the project-ownable files from `.marshall/config/` of a project, parses them as `UnitOrigin.PROJECT` and runs the seven verification stages below.
+`ProjectUnitLoader`:: Reads the project-ownable files from `.marshall/config/` of a project, parses them as `UnitOrigin.PROJECT` and runs the seven verification stages below. Its machine level is a `UnitLoadResult`; a refused machine load refuses every project load and its findings are carried unchanged (link:../adr/workflow-unit/016-a-refused-level-is-a-typed-value.adoc[ADR 016]).
 `MachineUnitStore`:: The `pm-core` store of the machine level, `<PM_MCP_BASE>/workflows/`; it confines a unit name to the directory, bounds the file bytes and reads strict UTF-8, answering absent, present or refused. `pm-workflow` opens no machine path itself.
-`MachineUnitLoader`:: Reads the present machine units through `MachineUnitStore`, parses them as `UnitOrigin.MACHINE` and verifies them against the same compiled defaults and invariants; an absent machine unit is no finding.
-`UnitResolver`:: The one precedence rule for the loader and the composition: the project copy, then the machine copy, then the compiled default, only an absent copy deferring. It publishes the level in force as `ConfigUnit` rows and yields the `UnitReference` with the level's origin (`default`, `machine`, `project`).
+`MachineUnitLoader`:: Reads the present machine units through `MachineUnitStore`, parses them as `UnitOrigin.MACHINE` and verifies them against the same compiled defaults and invariants; an absent machine unit is no finding. It logs INFO `MACHINE_UNITS_VERIFIED` and WARN `MACHINE_UNIT_REFUSED` and maps the store's refusal kinds to `UnitFinding.Kind` (`CONFINEMENT`, `NOT_REGULAR`, `TOO_LARGE`, `UNREADABLE`).
+`UnitResolver`:: The one precedence rule for the loader and the composition: the project copy, then the machine copy, then the compiled default, only an absent copy deferring. It publishes the level in force as `ConfigUnit` rows, yields the `UnitReference` with the level's origin (`default`, `machine`, `project`), resolves within a scope (`resolve(id, scope)`) and exposes each level's map (`resolvedAt(level)`); `of(compiled, machine, project)` returns the typed `UnitResolver.Resolution`, `Accepted` or `Refused` (link:../adr/workflow-unit/016-a-refused-level-is-a-typed-value.adoc[ADR 016]).
+`DesignableUnits`:: The one closed registry of the designable unit names — unit ids and their canonical unit-file names — and the verdict `designable` or `compiled_only` per name, the recipe verdict by the compiled recipe keys, the canonical file name (`<stem>.pmwf`, dots and underscores mapped to hyphens) and the axis variants' closed lists from `AxisVariants` (link:../adr/workflow-unit/013-the-designable-units-are-one-closed-registry.adoc[ADR 013]).
+`InstalledUnits`:: The installed-units read model: for the project scope the designable units with their project, machine and compiled copies (text and digest) and the level in force; for the machine scope the machine and compiled copies only. It reads the `UnitResolver` and holds no precedence of its own; designable recipe workflow keys from the `RecipeRegistry` are supplied to the recipe-aware overloads (link:../adr/workflow-unit/014-the-installed-units-read-the-resolver.adoc[ADR 014]).
+`UnitNames`:: The canonical unit-name grammar (`state_id` for workflow units, the recipe key for recipe workflows), the designable-set refusal and the path confinement of placing and removing at machine and project level, all returned as `Accepted` or `Refused` values before anything is touched (link:../adr/workflow-unit/015-unit-names-are-confined-and-refused-before-any-write.adoc[ADR 015]).
 `VerificationContext`:: The inputs of the static verifier the assembly supplies once: the `PrimitiveRegistry`, the entity kinds, the question classes, the parameter schemas and the units compiled into the release that no project owns, such as the entity units. Each verification builds its `WorkflowCatalog` from these units plus the units being loaded.
 `UnitFinding`:: One finding: its `Kind`, a code, the file, the line and a message. A finding is a value, never an exception (link:../adr/workflow-unit/003-findings-refuse-the-lifecycle-never-a-default.adoc[ADR 003]).
 `UnitLoadResult`:: The verified units by identifier, or every finding and no unit; `refusal()` yields the `config_invalid` refusal that the assembly applies to the plan lifecycle.
@@ -146,12 +149,97 @@ and takes every template and sub-unit it holds from the resolved level in force,
 simple file name only, bounds the file at `ProjectUnitLoader.MAX_UNIT_FILE_BYTES`, decodes strict UTF-8 and answers
 `Absent`, `Present` or `Refused(kind, reason)`. `MachineUnitLoader` separates the records like the project loader and answers a
 `UnitLoadResult` whose findings carry `workflows/<file>` and the line. `UnitResolver` is the one precedence rule: its
-`resolve(id)` names the unit, its `Level` and the digest of its printed text; `configUnits()` publishes one
-`ConfigUnit` row per resolved unit with origin `project`, `machine` or `default`; and `reference()` yields the
-`UnitReference` with the level's origin (`origin: machine` for the machine level) for a composition. `UnitResolver.of`
-refuses a load result that carries a finding
-before any compiled fallback can stand in for the refused level. The instance header names `origin: machine` and the
-codec reads it back (ADR `workflow-unit/012`).
+`resolve(id)` names the unit, its `Level` and the digest of its printed text; `resolve(id, scope)` restricts the
+resolution to the levels of a scope; `resolvedAt(level)` exposes each level's copies before precedence;
+`configUnits()` publishes one `ConfigUnit` row per resolved unit with origin `project`, `machine` or `default`; and
+`reference()` yields the `UnitReference` with the level's origin (`origin: machine` for the machine level) for a
+composition. `UnitResolver.of` returns a typed `Resolution` — `Accepted` with the resolver when every load verified,
+`Refused(level, refusal)` with the refused level and its typed refusal otherwise — so a refused load never reaches a
+resolver as an empty map (ADR `workflow-unit/016`). The instance header names `origin: machine` and the codec reads it
+back (ADR `workflow-unit/012`).
+
+`CompiledInvariants` (`workflow.verify`) checks a recipe template against the recipe template itself with the general
+and applicable plan-wide invariants; a project or machine replacement of the plan unit that omits `phase-5-execute` or
+`phase-6-finalize` is refused by `INV-EXEC-2` or `INV-FIN-4`, and a recipe that omits either shared phase is refused
+the same way (ADR `workflow-plan/035`). The call-resolved graph that the invariants read keys every state, edge and
+owner by unit and local state id (`<unit>/<state>`); the local id stays in diagnostics (ADR `workflow-verify/033`).
+
+== The Designable Set
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-22[PM-WF-22]_
+
+`DesignableUnits` is the one closed registry of the names a project or the machine may design, place and resolve by
+level (Workflow DSL § Designable Workflow Units, Levels & Compiled Invariants, item 1):
+
+* the phase sub-workflows `phase-1-init` to `phase-6-finalize` and `phase-sanity-check`;
+* the `land` lane, `sanity-check`, `git.commit_and_push`, `replan`, `adjudicate.decisions` and the closed prefix
+  `remediation.*`;
+* the variants of the three plan behaviour axes, from the closed lists of `AxisVariants`: `landing.pull-request`,
+  `landing.main`, `landing.files`, `method.test-first`, `method.tests-after`, `ask.every-phase`, `ask.key-points` and
+  `ask.questions-only`. A variant is changed, never added;
+* a recipe's workflow by its recipe key, unless the key belongs to a built-in or domain recipe
+  (`recipeVerdict(recipeKey, compiledRecipeKeys)` returns `compiled_only` for those).
+
+Every other unit identifier is `compiled_only` — the plan unit, `chat`, onboarding, bootstrap, entity, task-protocol,
+decision and short-landing units, axis variants outside their closed list and compiled recipe keys. `verdict` accepts
+the unit id with or without `.pmwf` and the canonical unit-file name with `.pmwf` (`verdict("git-commit-and-push.pmwf")`
+and `verdict("git.commit_and_push")` both answer `designable`); `fileName(unitId)` maps an identifier to the canonical
+file name (`git-commit-and-push.pmwf`, `landing-pull-request.pmwf`), replacing dots and underscores with hyphens.
+`ChatUnitContract.isDesignable`, `InstalledUnits` and `UnitNames` read this registry; `DesignableUnitsTest` pins it to
+the specification's item 1 (unit ids and canonical file names), the compiled-only controls, the order and the recipe
+verdict.
+
+== The Installed Units
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-22[PM-WF-22]_
+
+`InstalledUnits` is the read model the process designer and the catalogue show: per designable unit, the copies each
+level of the scope holds (whether a copy exists, its printed text and its digest) and the level in force. The project
+scope (`InstalledUnits.project(resolver)`) covers the project, machine and compiled levels; the machine scope
+(`InstalledUnits.machine(resolver)`) covers the machine and compiled levels only, so a machine-level unit is designed
+with no project chosen. The recipe-aware overloads (`InstalledUnits.project(resolver, designableRecipeKeys)` and
+`InstalledUnits.machine(resolver, designableRecipeKeys)`) also list the workflow units of the machine's and the
+project's recipes whose keys the caller supplies from the `RecipeRegistry`; a compiled recipe key is never listed.
+The rows and the level in force come from `UnitResolver.resolve(id, scope)` and `resolvedAt(level)`; the model holds no
+precedence of its own (ADR `workflow-unit/014`). A compiled-only unit is never
+listed, and a unit absent from the scope is not a row. A copy's digest is the resolver's digest of its printed text, the
+value the composition reference records: the instance header's template or bound sub-unit reference names the same
+digest (`RecipeCompositionTest`). `InstalledUnitsTest` covers a fixture with a copy at one, two and three levels, the
+machine scope and the compiled-only exclusion.
+
+== Unit Names and Confinement
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-22[PM-WF-22], link:../../../../plan-marshall-documentation/doc/requirements/08-security.adoc#PM-SEC-6[PM-SEC-6]_
+
+`UnitNames` answers every act that names a unit to place or remove at the machine or the project level:
+
+* A workflow unit name must match the canonical `state_id` grammar of the identifier registry
+  (`UnitNames.isValidName`, at most 64 characters, segments `[a-z][a-z0-9_-]{0,31}` separated by dots), so no path
+  separator, no `..` and no absolute path; a recipe workflow name must be a valid `RecipeDescriptor` key.
+* A well-formed workflow name must be designable (`DesignableUnits.isDesignable`); a recipe key must not belong to a
+  built-in or domain recipe (`DesignableUnits.recipeVerdict`).
+* The target file of a workflow unit is its canonical unit-file name (`DesignableUnits.fileName(name)`:
+  `<stem>.pmwf`, dots and underscores replaced by hyphens, for example `git-commit-and-push.pmwf` and
+  `landing-pull-request.pmwf`); a recipe workflow uses `<recipeKey>.pmwf`. The target path is confined with
+  `PathConfinement` after normalisation and link resolution to its level root and directory:
+  `<PM_MCP_BASE>/workflows/`, `<PM_MCP_BASE>/recipes/`, `.marshall/config/` or `.marshall/recipes/`. A symbolic link
+  that leaves the root or the directory is refused.
+
+The outcome is a value: `Accepted(file)` with the canonical confined path, or `Refused(code, detail)` with
+`unit_name_invalid` (malformed name or escaping path), `unit_not_designable` (non-designable well-formed name) or
+`unit_store_io_failed` (an I/O failure of an accepted write or delete). A refused placement or removal creates no
+directory, writes no file and removes nothing; `place` stages the text in a temporary file beside the target and
+replaces the target with an atomic move, refusing `unit_store_io_failed` when the filesystem does not support atomic
+replacement instead of risking an undefined target. On a failed placement the staging file and newly created directories
+are removed on a best-effort basis; cleanup itself failing leaves only residue, not a changed target. A symbolic-link
+unit file is refused `unit_name_invalid` before any write or delete, so an operation never follows a link to another
+store asset. `remove` deletes the confined file; `confine` checks the name and path without touching the filesystem.
+Aliases that canonicalize to the same file name address the same unit file; validation of the declared unit id is the
+placing route's concern (PLAN-CL-64).
+`UnitNamesTest` covers separators, `..`, absolute paths, over-long names, malformed recipe keys, `chat`, the plan unit, a
+new axis variant, a built-in recipe key, symlinked files and directories leaving the root, the designable workflow
+controls at both levels (including the dotted-id to hyphenated-file mapping) and the designable recipe controls at both
+levels.
 
 === Project Step Binding
 
@@ -241,8 +329,8 @@ enumeration are converted as they are.
 
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
 
-`UnitFinding.Kind` is the closed set `PARSE`, `FORMAT`, `MISSING`, `RULE`, `INVARIANT`, `DECLARATION`, `PIPELINE`, `PROJECT_STEP_UNBOUND` and `CONFINEMENT`.
-The code of a finding is the name of the parser refusal or verification rule, the wire id of the invariant, `format_outdated` or `format_newer`, `declaration_invalid`, the name of the pipeline rule, `project_step_unbound`, `unit_missing`, `unit_unreadable`, `unit_too_large`, `duplicate_unit_id`, `author_reserved` or `path_traversal_rejected`, or one of the merge codes `not_a_plan_part`, `mixed_formats`, `mixed_origins` and `declaration_in_plan_part`.
+`UnitFinding.Kind` is the closed set `PARSE`, `FORMAT`, `MISSING`, `RULE`, `INVARIANT`, `DECLARATION`, `PIPELINE`, `PROJECT_STEP_UNBOUND`, `CONFINEMENT`, `NOT_REGULAR`, `TOO_LARGE` and `UNREADABLE`.
+The code of a finding is the name of the parser refusal or verification rule, the wire id of the invariant, `format_outdated` or `format_newer`, `declaration_invalid`, the name of the pipeline rule, `project_step_unbound`, `unit_missing`, `unit_unreadable`, `unit_too_large`, `duplicate_unit_id`, `author_reserved` or `path_traversal_rejected`, or one of the merge codes `not_a_plan_part`, `mixed_formats`, `mixed_origins` and `declaration_in_plan_part`. The machine loader maps the store's `NOT_REGULAR`, `TOO_LARGE` and `UNREADABLE` (including `NOT_UTF8`) to the kinds of those names; its WARN `MACHINE_UNIT_REFUSED` names file, line and code, and a verified machine load logs INFO `MACHINE_UNITS_VERIFIED`.
 
 `UnitLoadResult` holds either units or findings: its constructor refuses a result with both, `verified(units)` builds the one and `refused(findings)` the other, and a refused result needs at least one finding.
 `refusal()` is empty for a verified result and otherwise the `Refusal` `config_invalid` naming the file, line and message of the first finding.
@@ -264,12 +352,15 @@ var machineLoader = new MachineUnitLoader(context, defaults.units(), defaultRost
 var machine = machineLoader.load();
 // a refused machine load applies its refusal to the plan lifecycle
 
-var loader = new ProjectUnitLoader(context, defaults.units(), defaultRoster, unitFiles, machine.units());
+var loader = new ProjectUnitLoader(context, defaults.units(), defaultRoster, unitFiles, machine);
 UnitLoadResult result = loader.load(projectId, new WorkspaceRoots(projectRoot, liveWorktrees),
         projectSteps, boundStepIds);
 result.refusal().ifPresent(refusal -> { /* the assembly refuses plan start or resume: config_invalid, file, line */ });
 
-var resolver = UnitResolver.of(defaults.units(), machine, result);
+var resolver = switch (UnitResolver.of(defaults.units(), machine, result)) {
+    case UnitResolver.Accepted(var resolved) -> resolved;
+    case UnitResolver.Refused refused -> throw new IllegalStateException(refused.refusal().message());
+};
 // the composed version's templates and sub-units take the level in force from the resolver
 ----
 
@@ -296,12 +387,13 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
 
-The tests of the module read the thirteen units of `src/test/resources/unit-fixtures/defaults/`, written for the tests
+The tests of the module read the sixteen units of `src/test/resources/unit-fixtures/defaults/`, written for the tests
 and never copied from the product: the plan unit `plan.pmwf`, the seven phase sub-workflows `init.pmwf`, `refine.pmwf`,
 `outline.pmwf`, `phase-4-plan.pmwf`, `execute.pmwf`, `phase-sanity-check.pmwf` and `finalize.pmwf`, the land lane
-`land.pmwf`, and the project-ownable sub-workflows `adjudicate-decisions.pmwf`, `replan.pmwf`,
-`git-commit-and-push.pmwf` and `remediation-qgate-findings.pmwf`. `InvariantFixtures` of `workflow.verify` reads them,
-with the primitives and entity kinds they name.
+`land.pmwf`, the project-ownable sub-workflows `adjudicate-decisions.pmwf`, `replan.pmwf`,
+`git-commit-and-push.pmwf` and `remediation-qgate-findings.pmwf`, and the three default axis variants
+`landing-pull-request.pmwf`, `method-test-first.pmwf` and `ask-every-phase.pmwf`. `InvariantFixtures` of `workflow.verify`
+reads them, with the primitives and entity kinds they name.
 
 The lanes are routes of the plan unit at `phases.init`: `phase-1-init` leaves on one exit per lane, chosen at
 `init.ready` (link:../adr/workflow-unit/008-lanes-as-routes-of-the-fixture-plan-unit.adoc[ADR 008]).
@@ -337,7 +429,14 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 `UnitFixtures` builds a fixture project in a `@TempDir`: the units of `unit-fixtures/defaults/` (shared with the invariant tests through `InvariantFixtures`) in its `.marshall/config/`, with named mutations applied.
 `DefaultUnitLoaderTest` loads the fixture defaults from that root and writes broken defaults into a temporary directory read through its own class loader.
 `ProjectUnitLoaderTest` and `ProjectStepBindingTest` cover every refusal of a project load and every binding disagreement; the log records are asserted with cui-test-juli-logger.
-The plan unit and the seven phase sub-workflows are eight of the thirteen units of the fixture corpus, each verified on its own (`DefaultUnitLoaderTest`); a project unit with the author `plan-marshall`, `Plan-Marshall`, `PLAN-MARSHALL`, a full-width form or a zero-width character is refused with `author_reserved` at its file and line, a near miss such as `plan-marshal` loads, and a file at the size cap loads while one byte and four times past it are refused with `unit_too_large` (`ProjectUnitLoaderTest`).
+`DesignableUnitsTest` pins the closed designable set and the recipe verdict; `InstalledUnitsTest` covers the project and
+machine scopes with one, two and three levels; `UnitNamesTest` covers the name grammar, the designable-set refusals and
+path confinement; `MachineUnitLoaderTest` covers the machine levels, refusal kinds and log records.
+The plan unit and the seven phase sub-workflows are eight of the sixteen units of the fixture corpus, each verified on
+its own (`DefaultUnitLoaderTest`); a project unit with the author `plan-marshall`, `Plan-Marshall`, `PLAN-MARSHALL`, a
+full-width form or a zero-width character is refused with `author_reserved` at its file and line, a near miss such as
+`plan-marshal` loads, and a file at the size cap loads while one byte and four times past it are refused with
+`unit_too_large` (`ProjectUnitLoaderTest`).
 Every unit text of the tests opens with its frontmatter: `plan-marshall` as author for a unit loaded as a default, a person's name for a unit loaded as a project unit.
 `DefaultPlanUnitTest` (`workflow.verify`) proves the phases each lane of the fixture plan unit enters, and
 `DefaultPlanRunTest` (`workflow.engine`) runs the plan unit end to end (<<_the_fixture_corpus>>).
@@ -346,4 +445,4 @@ Every unit text of the tests opens with its frontmatter: `plan-marshall` as auth
 
 * Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]
 * Specification: link:../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#project-owned-units[Workflow DSL § Project-Owned Workflow Units & Compiled Invariants], link:../../../doc/specification/workflow-dsl/02-units-jobs-decisions.adoc#workflow-definition-units[Workflow DSL § Workflow Definition Units]
-* Decisions: `pm-workflow/doc/adr/workflow-unit/` ADRs 001 to 012; the reserved author in link:../adr/workflow-unit/005-author-plan-marshall-reserved-to-the-binary.adoc[ADR 005], its normalised comparison and the file size bound in link:../adr/workflow-unit/006-reserved-author-compared-normalised.adoc[ADR 006], the plan unit that calls its phases in link:../adr/workflow-unit/007-the-plan-unit-calls-its-phases.adoc[ADR 007], the lanes as routes of the fixture plan unit in link:../adr/workflow-unit/008-lanes-as-routes-of-the-fixture-plan-unit.adoc[ADR 008], the fact-kind registry without a list of its own in link:../adr/workflow-unit/009-the-fact-kind-registry-has-no-list-of-its-own.adoc[ADR 009], the one factory without a hidden default in link:../adr/workflow-unit/010-one-factory-no-hidden-default.adoc[ADR 010], the configuration key whose domain no input type expresses in link:../adr/workflow-unit/011-a-key-whose-domain-no-input-type-expresses-carries-none.adoc[ADR 011], and the levels and the unit resolver in link:../adr/workflow-unit/012-the-unit-resolves-by-level-in-loader-and-composition.adoc[ADR 012]
+* Decisions: `pm-workflow/doc/adr/workflow-unit/` ADRs 001 to 016; the reserved author in link:../adr/workflow-unit/005-author-plan-marshall-reserved-to-the-binary.adoc[ADR 005], its normalised comparison and the file size bound in link:../adr/workflow-unit/006-reserved-author-compared-normalised.adoc[ADR 006], the plan unit that calls its phases in link:../adr/workflow-unit/007-the-plan-unit-calls-its-phases.adoc[ADR 007], the lanes as routes of the fixture plan unit in link:../adr/workflow-unit/008-lanes-as-routes-of-the-fixture-plan-unit.adoc[ADR 008], the fact-kind registry without a list of its own in link:../adr/workflow-unit/009-the-fact-kind-registry-has-no-list-of-its-own.adoc[ADR 009], the one factory without a hidden default in link:../adr/workflow-unit/010-one-factory-no-hidden-default.adoc[ADR 010], the configuration key whose domain no input type expresses in link:../adr/workflow-unit/011-a-key-whose-domain-no-input-type-expresses-carries-none.adoc[ADR 011], the levels and the unit resolver in link:../adr/workflow-unit/012-the-unit-resolves-by-level-in-loader-and-composition.adoc[ADR 012], the designable registry in link:../adr/workflow-unit/013-the-designable-units-are-one-closed-registry.adoc[ADR 013], the installed units in link:../adr/workflow-unit/014-the-installed-units-read-the-resolver.adoc[ADR 014], the name confinement in link:../adr/workflow-unit/015-unit-names-are-confined-and-refused-before-any-write.adoc[ADR 015] and the typed refused level in link:../adr/workflow-unit/016-a-refused-level-is-a-typed-value.adoc[ADR 016]

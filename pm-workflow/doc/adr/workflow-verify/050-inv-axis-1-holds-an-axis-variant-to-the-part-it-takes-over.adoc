@@ -1,0 +1,55 @@
+= ADR 050: INV-AXIS-1 Holds an Axis Variant to the Part It Takes Over
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+Workflow DSL § Plan Behaviour Axes defines an axis's variants as a closed list: a variant is changed, never added. A
+landing variant lands only through `git.commit_and_push` and runs after every check and review of the finalize phase; a
+method variant only orders the implementing and testing tasks and keeps `INV-EXEC-2`; an asking variant only adds
+operator waits at the named points. Without a compiled invariant a project or machine variant could drop the commit
+call, replace a task state or remove an operator wait and pass every existing check.
+
+== Decision
+
+`INV-AXIS-1` (`AxisInvariants` in `workflow.verify`) applies to the unit ids `landing.*`, `method.*` and `ask.*`. The
+variant name must be a member of the closed list of its axis (`AxisVariants`); its declarations are checked by
+`DeclarationBounds`. Against the default variant of the same axis it requires:
+
+* a landing variant to keep `git.commit_and_push` where its default calls it and not to add a call of
+  `git.commit_and_push` its default lacks,
+  to keep every state in the `finalize.` namespace, to complete no finalize step of order below 11 (before the checks
+  and reviews of the finalize phase), and never to run a commit or push primitive itself, whether directly or through a
+  link action;
+* a method or asking variant to keep every non-terminal state of its default variant and its surface states, no state to
+  run a job, call, surface or step completion, a default operator wait or surface to remain its kind, and no state or
+  link action to run a commit or push primitive itself.
+
+A missing default state is reported so a method variant that drops a task and an asking variant that removes a wait
+violate the invariant; the shipped default variants of the fixture corpus pass the matched control. The declaration
+findings are mapped by `CompiledInvariants.declarationViolations` like those of `INV-ADJ-1` and `INV-REPLAN-1`.
+
+== Alternatives Considered
+
+1. *Check each axis in the phase invariant that owns its call site.* Rejected: the landing, method and asking variants
+   are units of their own, and a variant must be refused on its own load before any composition.
+2. *Open the list of variants.* Rejected by the specification: a variant is changed, never added.
+
+== Consequences
+
+The closed lists live once in `AxisVariants` and are read by `DesignableUnits`, `PlanFacts` and `INV-AXIS-1`. The three
+default variants join the fixture corpus (sixteen units). `CompiledInvariantsTest` covers a landing variant without the
+commit call, a method variant dropping a task state and an asking variant removing its wait, beside the passing
+control.
+
+== Source
+
+* Plan `PLAN-CL-63`, Deliverable 1.
+* Workflow DSL § Plan Behaviour Axes; § Designable Workflow Units, Levels & Compiled Invariants (`INV-AXIS-1`).

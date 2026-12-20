@@ -837,7 +837,75 @@ class RecipeStartTest {
         private CreateInput input(String key, String digest, String params, PlanLocationPort location,
                 StartGate.Decision gate, String title) {
             return CreateInput.builder().entryId(ENTRY).recipeKey(key).recipeDigest(digest).params(params)
-                    .title(title).at(AT).planLocation(location).gate(gate).optionLists(Map.of()).build();
+                    .title(title).at(AT).planLocation(location).gate(gate).optionLists(Map.of())
+                    .activeDomains(Set.of()).build();
+        }
+
+        @Test
+        @DisplayName("refuses a domain recipe whose domain is not active and accepts it when active")
+        void offeredByActiveDomain() {
+            var descriptor = descriptor("domain-recipe", "pm-dev-java", null, Kind.DISCOVERED_MODULES);
+            var registry = registry(descriptor);
+            var entry = registry.find("domain-recipe").orElseThrow();
+            var planId = RecipeStart.planId("domain-recipe", AT);
+            var title = Generators.letterStrings(5, 30).next();
+
+            RecipePlanCreationPort refusalPort = createMock(RecipePlanCreationPort.class);
+            replay(refusalPort);
+            var refused = RecipeStart.create(CreateInput.builder().entryId(ENTRY).recipeKey("domain-recipe")
+                    .recipeDigest(RecipeStart.digest(entry)).params("{}").title(title).at(AT)
+                    .planLocation(createMock(PlanLocationPort.class)).gate(new StartGate.Ready()).optionLists(Map.of())
+                    .activeDomains(Set.of()).build(), registry, refusalPort);
+
+            PlanLocationPort location = createMock(PlanLocationPort.class);
+            RecipePlanCreationPort port = createMock(RecipePlanCreationPort.class);
+            expect(location.isFree(planId)).andReturn(true);
+            expect(port.create(EasyMock.anyObject(RecipePlanCreationPort.Request.class)))
+                    .andReturn(new RecipePlanCreationPort.Created(planId));
+            replay(location, port);
+            var accepted = RecipeStart.create(CreateInput.builder().entryId(ENTRY).recipeKey("domain-recipe")
+                    .recipeDigest(RecipeStart.digest(entry)).params("{}").title(title).at(AT)
+                    .planLocation(location).gate(new StartGate.Ready()).optionLists(Map.of())
+                    .activeDomains(Set.of("pm-dev-java")).build(), registry, port);
+
+            verify(port);
+            assertAll(
+                    () -> assertInstanceOf(RecipeStart.CreationRefused.class, refused,
+                            "an inactive domain recipe is refused"),
+                    () -> assertEquals(RecipeStart.RECIPE_GONE,
+                            ((RecipeStart.CreationRefused) refused).reason(),
+                            "an inactive domain recipe is refused as gone"),
+                    () -> assertInstanceOf(RecipeStart.Created.class, accepted,
+                            "an active domain recipe is created"));
+        }
+
+        @Test
+        @DisplayName("refuses an empty, multi-line or over-long title without touching the location or the port")
+        void refusesInvalidTitle() {
+            var descriptor = descriptor("code-review", null, null, Kind.DISCOVERED_MODULES);
+            var registry = registry(descriptor);
+            var entry = registry.find("code-review").orElseThrow();
+            PlanLocationPort location = createMock(PlanLocationPort.class);
+            RecipePlanCreationPort port = createMock(RecipePlanCreationPort.class);
+            replay(location, port);
+
+            var empty = RecipeStart.create(input("code-review", RecipeStart.digest(entry), "{}", location,
+                    new StartGate.Ready(), " "), registry, port);
+            var multiline = RecipeStart.create(input("code-review", RecipeStart.digest(entry), "{}", location,
+                    new StartGate.Ready(), "one\ntwo"), registry, port);
+            var longTitle = RecipeStart.create(input("code-review", RecipeStart.digest(entry), "{}", location,
+                    new StartGate.Ready(), "a".repeat(RecipeStart.MAX_TITLE_LENGTH + 1)), registry, port);
+
+            assertAll(
+                    () -> assertEquals(RecipeStart.INVALID_TITLE,
+                            ((RecipeStart.CreationRefused) empty).reason(),
+                            "an empty title is invalid_title"),
+                    () -> assertEquals(RecipeStart.INVALID_TITLE,
+                            ((RecipeStart.CreationRefused) multiline).reason(),
+                            "a multi-line title is invalid_title"),
+                    () -> assertEquals(RecipeStart.INVALID_TITLE,
+                            ((RecipeStart.CreationRefused) longTitle).reason(),
+                            "a title of 201 characters is invalid_title"));
         }
 
         @Test

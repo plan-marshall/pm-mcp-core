@@ -773,4 +773,50 @@ class AuditEventTest {
                                 null, null, null, null),
                         "an overdue record needs its overdue instant"));
     }
+
+    @Test
+    @DisplayName("a cleanup deletion names kind, id, project, job, channel and size, leaving project out when none")
+    void cleanupDeletedRecordsTheDeletedItem() {
+        var kind = Generators.letterStrings(3, 8).next();
+        var id = CoreGenerators.lowerCaseWords(3, 8).next();
+        var project = CoreGenerators.lowerCaseWords(3, 8).next();
+        var job = "cln-" + Generators.strings("0123456789", 4, 4).next();
+        var channel = "cli";
+        var size = Generators.longs(1, 10_000).next();
+
+        var withProject = AuditEvent.cleanupDeleted(kind, id, project, job, channel, size);
+        var withoutProject = AuditEvent.cleanupDeleted(kind, id, null, job, channel, size);
+
+        assertAll(
+                () -> assertEquals("cleanup_deleted", withProject.event(), "cleanup deletion event name"),
+                () -> assertEquals("store", withProject.category(), "cleanup deletion category is store"),
+                () -> assertEquals("succeeded", withProject.outcome(), "cleanup deletion outcome is succeeded"),
+                () -> assertEquals(Map.of(AuditEvent.DETAIL_KIND, kind, AuditEvent.DETAIL_ID, id,
+                                AuditEvent.DETAIL_PROJECT_ID, project, AuditEvent.DETAIL_JOB_ID, job,
+                                AuditEvent.DETAIL_CHANNEL, channel, AuditEvent.DETAIL_SIZE_BYTES, size),
+                        withProject.details(), "cleanup deletion details name project and size"),
+                () -> assertFalse(withoutProject.details().containsKey(AuditEvent.DETAIL_PROJECT_ID),
+                        "a cleanup deletion without a project leaves the key out"));
+    }
+
+    @Test
+    @DisplayName("a cleanup deletion refuses a missing kind, id, job or channel")
+    void cleanupDeletedRefusesMissingValues() {
+        var kind = Generators.letterStrings(3, 8).next();
+        var id = CoreGenerators.lowerCaseWords(3, 8).next();
+
+        assertAll(
+                () -> assertThrows(NullPointerException.class,
+                        () -> AuditEvent.cleanupDeleted(null, id, null, "cln-0001", "cli", 1),
+                        "a cleanup deletion needs a kind"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> AuditEvent.cleanupDeleted(kind, null, null, "cln-0001", "cli", 1),
+                        "a cleanup deletion needs an id"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> AuditEvent.cleanupDeleted(kind, id, null, null, "cli", 1),
+                        "a cleanup deletion needs a job"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> AuditEvent.cleanupDeleted(kind, id, null, "cln-0001", null, 1),
+                        "a cleanup deletion needs a channel"));
+    }
 }

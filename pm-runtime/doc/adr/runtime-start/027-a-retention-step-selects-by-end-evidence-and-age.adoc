@@ -46,8 +46,9 @@ kind.
 * The questions file and the metrics document are read and rewritten directly by the sweep, because `QuestionLog`
   has no removal operation and `MetricsStore` has no removal method; the findings, the decision log and the screen
   verdicts are read and rewritten directly as well. No store of `core.store` removes a row the sweep removes.
-* The cache kinds the specification names are not built; they are owed to a follow-up plan of the closure epic,
-  named in the step's Javadoc, the `SweepStep.FILESYSTEM_RESIDUE` constant, this ADR and the developer guide.
+* The cache kinds the specification names are not built; they are recorded as unowned in `doc/plans/owed-outside.adoc`
+  (§ Unowned) until the operator names the plan that carries them, and that row is named in the step's Javadoc, the
+  `SweepStep.FILESYSTEM_RESIDUE` constant, this ADR, the developer guide and `doc/plans/cleanup.adoc`.
 
 == Source
 

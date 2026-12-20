@@ -11,7 +11,7 @@ Accepted
 
 == Context
 
-A project-owned unit satisfies thirty compiled invariants (`INV-GEN-*`, the phase invariants of the plan unit, and the unit invariants of `adjudicate.decisions`, `replan`, `git.commit_and_push` and the remediation units). Many are path properties stated relative to the default unit: a state lies on every path, or the unit equals the default unit except its declarations.
+A project-owned unit satisfies thirty-one compiled invariants (`INV-GEN-*`, the phase invariants of the plan unit, `INV-AXIS-1` for the axis variants, and the unit invariants of `adjudicate.decisions`, `replan`, `git.commit_and_push` and the remediation units). Many are path properties stated relative to the default unit: a state lies on every path, or the unit equals the default unit except its declarations.
 The static verifier already reports `Violation` values named by the closed `VerificationRule`, whose constants carry the number of a specification rule.
 The operator decided (question q2 of the work package) to place one checker class per phase or unit kind behind one list of invariant ids.
 
@@ -29,7 +29,7 @@ The invariants become further constants of `VerificationRule`, reported as `Viol
 *Rejected*: a `VerificationRule` names a static verification rule of the specification by its number, and the verifier runs over every unit; the invariants apply to project units only, are named by wire ids and need a reference unit. Mixing them would blur both vocabularies.
 
 2. **One class for all invariants**:
-*Rejected*: the checks of the phases are independent of one another, and one class holding thirty path checks would be hard to review.
+*Rejected*: the checks of the phases are independent of one another, and one class holding thirty-one path checks would be hard to review.
 
 == Consequences
 

@@ -276,7 +276,10 @@ class ProductRegistriesWiringTest {
                 .build();
         var composer = new PlanInstanceComposer(context, List.of(template), List.of(), noRules(),
                 CompositionChecks.NONE, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
-        return composer.compose(request);
+        var resolver = assertInstanceOf(UnitResolver.Accepted.class, UnitResolver.of(Map.of(),
+                        UnitLoadResult.verified(Map.of()), UnitLoadResult.verified(Map.of())),
+                "the empty fixture levels build a resolver").resolver();
+        return composer.compose(request, resolver);
     }
 
     private static CompositionRules noRules() {
@@ -310,7 +313,8 @@ class ProductRegistriesWiringTest {
             throw new UncheckedIOException(e);
         }
         var reference = parseDefault(referenceFile);
-        var loader = new ProjectUnitLoader(context, Map.of(reference.id(), reference), List.of(), List.of(file));
+        var loader = new ProjectUnitLoader(context, Map.of(reference.id(), reference), List.of(), List.of(file),
+                UnitLoadResult.verified(Map.of()));
         return loader.load("wiring-project", UnitFixtures.roots(project), List.of(), Set.of());
     }
 

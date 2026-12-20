@@ -64,7 +64,7 @@ public record ReportLinks(ReportJournal.Report report, @Nullable EntityAddress p
     /** The tombstone member carrying the instant the cleanup deleted the entry. */
     static final String MEMBER_DELETED_AT = "deleted_at";
 
-    /** The format version a plan's tombstone declares; an epic's tombstone carries none. */
+    /** The format version a plan's and an epic's tombstone declares. */
     private static final int TOMBSTONE_FORMAT_VERSION = 1;
 
     /** The parser of the tombstones. */
@@ -163,8 +163,8 @@ public record ReportLinks(ReportJournal.Report report, @Nullable EntityAddress p
     }
 
     /**
-     * Reads the instant of a tombstone. An epic's tombstone carries no {@code format_version} where a plan's does, so
-     * the member is read where it is present and never required.
+     * Reads the instant of a tombstone. Both a plan's and an epic's tombstone carry {@code format_version}; a document
+     * without it is still read for the earlier epic tombstones that predate the schema.
      *
      * @param tombstone the tombstone {@code deleted.json} of a deleted plan or epic
      * @return the instant the cleanup deleted the entry

@@ -19,7 +19,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -42,6 +44,7 @@ import de.planmarshall.workflow.decision.OwnWordsInterpretation.Checked;
 import de.planmarshall.workflow.decision.OwnWordsInterpretation.Result;
 import de.planmarshall.workflow.decision.OwnWordsInterpretation.ResultKind;
 import de.planmarshall.workflow.decision.OwnWordsInterpretation.TaskEnd;
+import de.planmarshall.workflow.decision.OwnWordsInterpretation.TaskFacts;
 
 /**
  * The interpretation of the operator's own words and the clarification bound (Model Work § Answers in the Operator's
@@ -119,6 +122,33 @@ class OwnWordsInterpretationTest {
                             "the option consequences are carried"),
                     () -> assertEquals(words, facts.words(), "the facts carry the operator words"),
                     () -> assertFalse(facts.toString().contains(rationale), "no recommendation leaks into facts"));
+        }
+
+        @Test
+        @DisplayName("a recommendation leaking into the task facts is refused")
+        void recommendationLeakIsRefused() {
+            var option = branchKey();
+            var rationale = Generators.letterStrings(15, 40).next();
+            var recommendation = new Recommendation(option, 77, rationale);
+            var words = Generators.letterStrings(20, 50).next();
+            var leaked = new TaskFacts(rationale, List.of(option(option)), words);
+
+            var partWithRationale = DecisionPart.builder().partKey("part").questionText(rationale)
+                    .decisionKind(DecisionKind.APPROACH).answerType(AnswerType.ONE)
+                    .options(List.of(option(option), option(branchKey()))).recommendation(recommendation)
+                    .ownWords(true).note(false).delegation(false).build();
+
+            assertAll("A recommendation in the facts is refused",
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> leaked.refuseRecommendation(recommendation),
+                            "a facts question carrying the rationale is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> OwnWordsInterpretation.taskFacts(partWithRationale, words),
+                            "taskFacts refuses a question carrying the recommendation"),
+                    () -> assertFalse(Arrays.stream(TaskFacts.class.getRecordComponents())
+                                    .anyMatch(component -> component.getName().toLowerCase(Locale.ROOT)
+                                            .contains("recommendation")),
+                            "the facts record carries no recommendation component"));
         }
 
         @Test
@@ -203,6 +233,33 @@ class OwnWordsInterpretationTest {
                     () -> assertEquals(ResultKind.UNCLEAR, refused.effective().kind(),
                             "the forbidden delegation becomes unclear"),
                     () -> assertTrue(allowed.passed(), "an allowed delegation should pass"));
+        }
+
+        @Test
+        @DisplayName("a genuine unclear result without passages reports no failed passage check")
+        void unclearWithoutPassagesIsNoPassageFailure() {
+            var part = part(true, false, null);
+            var words = Generators.letterStrings(20, 50).next();
+            var unclear = Result.builder().kind(ResultKind.UNCLEAR).passages(List.of())
+                    .reading(Generators.letterStrings(5, 20).next())
+                    .confidence(Generators.integers(0, 100).next()).build();
+
+            var checked = OwnWordsInterpretation.check(part, words, unclear);
+
+            assertAll("An unclear result without passages reports no false passage check",
+                    () -> assertTrue(checked.passed(), "the check accepts the unclear result"),
+                    () -> assertEquals(ResultKind.UNCLEAR, checked.effective().kind(),
+                            "the effective result stays unclear"),
+                    () -> assertFalse(checked.measurements().stream()
+                                    .anyMatch(measurement -> "passages_occur".equals(measurement.name())),
+                            "no passages_occur measurement is added without passages"));
+        }
+
+        @Test
+        @DisplayName("a checked result cannot be built around the server check")
+        void checkedIsBuiltByCheckOnly() {
+            assertEquals(0, Checked.class.getConstructors().length,
+                    "the checked result exposes no public constructor");
         }
 
         @Test
@@ -310,7 +367,8 @@ class OwnWordsInterpretationTest {
             var words = Generators.letterStrings(10, 30).next();
             var reply = Generators.letterStrings(5, 20).next();
             var combined = OwnWordsInterpretation.addReply(words, reply);
-            var aboveBound = new Checked(result(ResultKind.UNCLEAR, null, null, words), null, List.of());
+            var aboveBound = OwnWordsInterpretation.check(part(true, false, null), words,
+                    result(ResultKind.UNCLEAR, null, null, words));
 
             assertAll("A reply extends the words",
                     () -> assertTrue(combined.startsWith(words), "the words keep their prefix"),

@@ -23,7 +23,8 @@ This guide covers the stores of a scope that `pm-core` adds on top of the store 
   `runtime.audit` of `pm-runtime`
   (link:../../../pm-runtime/doc/developer/runtime-audit.adoc[Audit Trail (`runtime.audit`)]);
 * the report journal `state/reports.jsonl` of the machine scope, with its leaf lock, its fold, its identity and the
-  durable intent that carries a report a committed transition still owes (<<_the_report_journal>>);
+  durable intent that carries a report owed by a stop between its intent write and the journal append
+  (<<_the_report_journal>>);
 * the cleanup journal `state/cleanup.jsonl` of the machine scope, its records, codec, id allocation, fold, decisions and
   kept list, and the recurring-waiver count over the audit log (<<_the_cleanup_journal>>);
 * the job record `jobs/<job_id>.json` of a project, of the machine scope and of an onboarding entry, its identifier and
@@ -62,8 +63,8 @@ are the scope members whose writers other plans own: the
 position (`scope_type`, `scope_id`, `title`, `phase`, `state`, `call_stack` with its `CallFrame` records and `BoundArg`
 values), the scope's creation and phase instants (`created_at`, `phase_entered_at`), the epic's end
 (`terminal_reason`), the workspace's setup aspect (`setup_aspect`, see
-<<_the_scopes_title_its_instants_and_the_epics_terminal_reason>>), the loop-back accounting
-(`loop_back_iteration`, `outline_loop_backs`, `policy_counters`), the retry counts
+<<_the_scope_s_title_its_instants_and_the_epic_s_terminal_reason>>), the loop-back accounting
+(`loop_back_iteration`, `outline_loop_backs`, `outline_review_revisions`, `policy_counters`), the retry counts
 (`retry_counters`), the watch-restart counter (`watch_restarts`), the two caps of the commit sub-process
 (`commit_attempt_caps`, see <<_commit_attempt_caps>>), the
 bindings of the current state (`active_job`, `active_jobs`, `active_tasks`), the condition
@@ -73,9 +74,9 @@ version in force of a plan (`instance_version`, see <<_the_instance_version_in_f
 <<_the_ci_wait_record>>), the scope's identifier counters (`counters`, see
 <<_identifier_counters_and_the_allocator>>), the intent amendments (`amendments`, see
 <<_the_decision_log_and_its_decider_kinds>>), the typed step records (`steps`, see <<_typed_step_records>>) and
-`updated_at`. Every other member the codec carries is kept in `retained()` as the raw JSON text it was read with; the
-one member a later plan owns (`outline_review_revisions`) is not carried yet, so a document carrying it is
-refused as an undeclared member (see <<_adding_a_typed_member>>). The engine updates the record through its `with…` and `toBuilder()` copies; the
+`updated_at`. Every other member the codec carries is kept in `retained()` as the raw JSON text it was read with; a
+document carrying a member outside the schema is refused as an undeclared member, and no schema member is owed (see
+<<_adding_a_typed_member>>). The engine updates the record through its `with…` and `toBuilder()` copies; the
 constructor checks every closed value, so a copy with a value outside the schema cannot be built.
 `RetryCounters`:: The typed value of the member `retry_counters` (see <<_retry_counters>>).
 `CommitAttemptCaps`:: The typed value of the member `commit_attempt_caps` (see <<_commit_attempt_caps>>).
@@ -121,8 +122,8 @@ and `pr_merged` are the hand-back of a plan whose pull request was observed clos
 * *Required instants*: a document without `created_at` or `phase_entered_at` is refused; the two are the only members
   the schema requires of this plan beyond the ones the codec already required.
 * *Verbatim remainder*: a member the schema declares, the engine does not own and the codec carries is re-emitted
-  unchanged; the engine never rewrites what another component owns. A declared member the codec does not carry yet
-  (`outline_review_revisions`) is refused as an undeclared member instead (see <<_adding_a_typed_member>>).
+  unchanged; the engine never rewrites what another component owns. Every declared member is carried: an undeclared
+  member is refused (see <<_adding_a_typed_member>>).
 * *Closed schema*: a member the schema does not declare, or a member twice, is refused.
 * *Journal-only writes*: the status is written only as a target of a `ScopeTransaction` of its scope, so a state change
   and the writes of the other stores of the same transaction are one journaled write.
@@ -156,10 +157,10 @@ never a mix.
 
 === Adding a Typed Member
 
-The codec carries the member names of the closed schema except those a later plan owns (`WorkflowStatusCodec.MEMBERS`);
-the ones the engine owns are `TYPED_MEMBERS`, every other one is retained. A member the codec does not carry at all is
-refused as an undeclared member: the codec is closed, so a document carrying it does not read until the plan that owns
-it adds it. A later package that needs to read or write a member types it without a
+The codec carries every member name of the closed schema (`WorkflowStatusCodec.MEMBERS`); the ones the engine owns are
+`TYPED_MEMBERS`, every other one is retained. A member the codec does not carry at all is
+refused as an undeclared member: the codec is closed, so a document carrying it does not read until its plan adds it. A
+later package that needs to read or write a member types it without a
 format change:
 
 . add the component to `WorkflowStatus` with its check in the compact constructor;
@@ -172,10 +173,19 @@ codec did not declare at all — `created_at` and `phase_entered_at` before PLAN
 the change, so a document written without it does not read after it. Format version 1 is replaced in place: there is no
 reader of an older document (R13).
 
-One member of the schema is not in the codec until the plan that owns it adds it: `outline_review_revisions`
-(PLAN-CL-42, with the outline review); a document carrying it is refused as an undeclared member until then.
-`WorkflowStatusSchemaParityTest` excludes exactly the members the codec does not carry yet, so a member is covered by the
-parity as soon as its plan adds it.
+No schema member is owed any more: `outline_review_revisions` (PLAN-CL-42, with the outline review) was the last member
+the codec did not carry and is now typed in its schema position, after `outline_loop_backs` and before
+`policy_counters`.
+`WorkflowStatusSchemaParityTest` therefore excludes no member and fails on any schema member the codec does not carry.
+
+`outline_review_revisions` is the count of `revise` answers of the outline review of a light plan.
+`LoopBackBudget.outlineReviewRevision` computes the charged status (default budget 3, the default of the `fix` budget of
+`qgate-findings`, hard cap 5, never reset) or an exhaustion with the fallback `returned`; it neither persists the status
+nor routes the transition. The `outline.route-review` handler must charge every light-plan `revise` through
+`LoopBackBudget.outlineReviewRevision`, persist a granted charge's status in the routing transaction and take `returned`
+on exhaustion; that unit text and its wiring are owed to `plan-marshall-mcp` and are not built here. It is a plan
+scope's member, 0 on the other scopes, and the count survives a restart through the status document;
+`WorkflowStatusCodecTest` round-trips it and `OutlineReviewRevisionsTest` pins its accounting.
 
 === The CI-Wait Record
 
@@ -250,11 +260,11 @@ The `phase` member is one value of the closed set `WorkflowStatus.PHASES`: the s
 (link:../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#phase-sub-workflows[Store Schemas §
 Phases as Sub-Workflows]); a value the code does not know is refused by the codec and by every schema.
 
-`WorkflowStatusSchemaParityTest` runs the member parity again, with `outline_review_revisions` the only
-exclusion, and compares the terminal reasons, the title's maximum and the setup aspect's grammar with the schema's;
-`WorkflowStatusCodecTest` round-trips the five members and refuses a missing instant, a non-epic terminal
-reason and a malformed title or setup aspect; `WorkflowEngineTest` proves the start's three writes and that a phase
-change moves only `phase_entered_at`
+`WorkflowStatusSchemaParityTest` compares every member of the codec with the schema with no exclusion, and compares
+the terminal reasons, the title's maximum and the setup aspect's grammar with the schema's;
+`WorkflowStatusCodecTest` round-trips the members including `outline_review_revisions` and refuses a missing instant, a
+non-epic terminal reason and a malformed title or setup aspect; `WorkflowEngineTest` proves the start's three writes and
+that a phase change moves only `phase_entered_at`
 (link:../adr/core-store/100-the-scope-members-are-typed-and-the-terminal-reason-is-epic-only.adoc[ADR core-store 100]).
 
 === The Instance Version in Force
@@ -838,8 +848,9 @@ The reports to the operator are records of the machine scope in one append-only 
 `state/reports.jsonl.lock` beside it, as the audit log's). A report is a `ReportEvent` of the three events the
 schema file `report-event.schema.json` declares, which the strict `ReportEventCodec` writes and reads: `report` (a
 report sent), `read` (reports marked read, for every device of the machine) and `deleted` (read reports the cleanup
-deleted). A report's state, unread or read, is the fold of its events; the journal is never rewritten, and the one
-journaled rewrite of read reports is the cleanup's (PLAN-CL-31).
+deleted). A report's state, unread or read, is the fold of its events; the journal is appended by every report and read
+act, and the one rewrite of the journal is the cleanup's journaled swap of read reports
+(link:../adr/core-store/131-the-report-journal-is-rewritten-through-a-journaled-swap.adoc[ADR core-store/131]).
 
 The kinds are the closed catalogue of `ReportKind`, the fifteen kinds with their wire names. The subject and the
 body are message keys and arguments, never text of their own: the subject key is `report.subject.` and the body key
@@ -857,14 +868,18 @@ carry.
 
 === The Owed Report
 
-A transition that committed owes its report, and a stop before the journal holds it must not lose it. The writer writes
-the complete `report` event — its id and `sent_at` included — into the intent file beside the journal
+The durable window this repository covers is a stop between the intent write and the journal append. The writer writes
+the complete `report` event — the id it allocated included — into the intent file beside the journal
 (`state/reports.jsonl.report-intent`, `ReportIntentFile`) by one atomic rename under the leaf lock, appends the
 journal, and removes the intent only after the append. A stop leaves the intent, and `ReportJournal.recoverOwed` — which
 every append runs first — writes the owed reports once; the fold keeps one report per id, and a report the journal
-already holds is not written again, so a repeated recovery changes nothing. `created_at` stays the instant the thing
-happened; `sent_at` is the instant the journal appended the report, so a report written at the next start after a stop
-carries the later `sent_at`.
+already holds is not written again. `created_at` is the sink-call instant (the journal's clock at the append); `sent_at`
+is the instant the journal appended the report, so a report recovered after a stop carries the later `sent_at`. A stop
+between the committed transition and the sink call writes no intent; the caller-side durable release record and the
+start hook that calls `recoverOwed` are owed outside to `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`). A caller
+that hands a report over again after a failed append gets a second report: the retry recovers the report the intent
+still holds under its id and then allocates a new id for its own report, and the fold keeps both. `ReportJournalTest`
+pins the window and the retry.
 
 === The Writer Seam
 
@@ -881,7 +896,21 @@ owed to the plans that own their transitions.
 One report, the ids named and all shown are one act with another list: `ReportJournal.markRead` appends one `read` event
 with the channel and the device, and only for the reports still unread, so marking a report twice changes nothing and
 appends nothing. A report read on one device is read on every device. An id that is not in the journal is refused with
-its own refusal. Unread reports are never removed by this code.
+`UnknownReportException` carrying that id, while a bad argument is an `IllegalArgumentException` and never that type.
+The cleanup's journaled rewrite is the only act that removes read reports; unread reports are never removed.
+
+=== The Journaled Rewrite
+
+The cleanup removes read reports through `ReportJournal.removeRead`: under the journal's leaf lock it writes the
+surviving events — the reports not removed, the read events filtered to the surviving ids — and one `deleted` event at
+the end carrying the cleanup job id, the removed ids and `last_report_id` as the highest id the journal ever carried,
+to `state/reports.jsonl.rewrite`, forces it to disk, writes the marker `state/reports.jsonl.rewrite-journal`, replaces
+the journal by one atomic rename, forces the directory and removes the marker. An unread report is never removed; a
+requested id that is absent or still unread is skipped, and no rewrite happens when nothing remains to remove.
+`ReportJournal.recoverRewrite` completes a marked rewrite whose new file is still there, removes a marker whose new
+file has already been moved into place, and discards a new file that has no marker; `append`, `markRead` and
+`removeRead` run it first, and the start hook that also calls `recoverOwed` is owed outside to `plan-marshall-mcp`
+(`doc/plans/owed-outside.adoc`).
 
 === Invariants
 
@@ -891,7 +920,8 @@ its own refusal. Unread reports are never removed by this code.
 * The fold is the state of the journal: it never guesses. A line the codec refuses is named with its number while the
   other lines stay readable, and a torn tail is repaired by the next append.
 * A report written from the intent keeps the id and `created_at` its intent carries; the append stamps `at` and
-  `sent_at` with its own instant, and a report the journal already holds is not written again.
+  `sent_at` with its own instant, and a report the journal already holds is not written again. A retry after a failed
+  append writes the intent's report and then a new report of its own.
 
 === Failure Modes
 
@@ -907,25 +937,39 @@ read act is refused until the operator repairs the line, because the journal all
 not establish.
 
 |A stop between the intent and the append
-|The intent stays, and the next append or `recoverOwed` writes the owed report once, with the later `sent_at`; a
-report the journal already holds is not written again.
+|The intent stays, and the next append or read act or `recoverOwed` writes the owed report once, with the later
+`sent_at`; a report the journal already holds is not written again.
+
+|A stop between the committed transition and the sink call
+|No intent is written and the report is lost; the window is owed outside to `plan-marshall-mcp` (caller-side durable
+record and start hook).
+
+|A caller's retry after a failed append
+|The retry recovers the intent's report and appends its own new report; two reports result and the fold keeps both.
 
 |A torn tail
 |A read taken meanwhile sees the complete lines only; the next append cuts the tail and writes the record of the
 repair.
 
 |A read act naming a report that is not in the journal
-|`IllegalArgumentException` naming the report; nothing is appended.
+|`UnknownReportException` carrying the report id; nothing is appended. A bad argument is an `IllegalArgumentException`
+and never the unknown-report type.
 
 |An intent line that is no `report` event
 |`StoreRefusal` naming the intent; nothing is appended, and the intent stays for the operator.
+
+|A stop at any step of the journaled rewrite
+|The next `recoverRewrite` completes the marked swap or discards an incomplete new file; the journal holds the old or
+the new events, never a partial file, and no report is lost.
 |===
 
 Tested by `ReportEventCodecTest` and `ReportEventSchemaParityTest` (the three events, the refusals, the members and the
 required lists against the schema file), `ReportKindTest` (the catalogue against the schema's `kind` enumeration, the
 subject keys, the detail kinds), `ReportJournalTest` (the fold, the reload, the id after a `deleted` event, two
-concurrent appends, a torn tail, the owed report and its idempotence, the read acts) and `HoldReleasedReportTest` (the
-one source, its origin, and the owed report written once at the next start).
+concurrent appends, a torn tail, the owed report and its idempotence, the read acts, the unknown report's own refusal),
+`ReportJournalRewriteTest` (the removal of read reports, the id after `last_report_id`, the three crash states of the
+rewrite and the waiting append) and `HoldReleasedReportTest` (the one source, its origin, the clock of `created_at`,
+the argument maps and the owed report written once by the next report act).
 
 [#_the_cleanup_journal]
 == The Cleanup Journal
@@ -1008,6 +1052,58 @@ reload, the state, the counts and size, the kept list, two concurrent appends, t
 (the three acts, the first decision, the kept list and release, the population input, the unknown job),
 `RecurringWaiversTest` (the recurring gate, the window, the rotated files, the count across a store deletion) and
 `LockKeyTest` and `LockOrderTest` (the leaf key and its place in the lock order).
+
+[#_the_usage_aggregate]
+== The Usage Aggregate
+_Requirement: link:{docs}/Requirements.adoc#PM-ARCH-10[PM-ARCH-10]_
+
+The machine's usage aggregate `<PM_MCP_BASE>/state/usage-aggregate.jsonl` is one append-only journal of the machine scope
+with its own leaf lock (`LockKey.usageAggregate`, the OS lock on the state sidecar). Before the cleanup removes an
+archived plan's or an archived epic's metrics rows, what the metrics rows used is added to it, one row per UTC day,
+project, model and role, in tokens with their coverage (Store Schemas § Machine Stores, Usage aggregate). The rows
+survive the deletion so the models' windows keep counting the deleted work.
+
+`UsageAggregateRow` is one row, with the strict codec `UsageAggregateRowCodec` and the schema file
+`usage-aggregate.schema.json`: `format_version` 1, `day`, `project_id`, `model`, `role`, `calls`, `tokens_in`,
+`tokens_out`, `total_tokens` (integers or `unmeasured`), `tasks`, `tasks_unmeasured`, `total_is_floor`, `added_at` and
+exactly one of `plan_id` and `epic_id`. A row with both identifiers or neither is refused naming both members.
+`UsageAggregateRow.fromMetrics` groups the task rows of a plan's or epic's `metrics.json` by day, model and role and
+keeps the measured figures, the unmeasured task count and the floor marker. `UsageAggregateRowStore` appends rows in a
+transaction holding the leaf lock, folds the journal for its raw rows, and implements the `UsageRows` port of
+`core.spi` (`rows()` answers the stored figures for the models' windows). The rows are not the never-persisted
+`UsageAggregate` of a scope's metrics rows.
+
+=== Invariants
+
+* A row names exactly one of `plan_id` and `epic_id`; both or neither is refused naming both members.
+* A token figure that is unmeasured stays `unmeasured`, never `0`; `total_is_floor` is true exactly while
+  `tasks_unmeasured` is above zero.
+* The aggregate rows of a plan or an epic are written before its first file is removed and are not written again when
+  rows of the same scope are already stored, so a cut between the aggregate and the deletion leaves the item deletable
+  without changing the figures.
+
+=== Failure Modes
+
+|===
+|Failure |Effect
+
+|An append without the leaf lock
+|`InternalFaultException`; nothing is written.
+
+|A line the codec refuses
+|The read refuses naming the file; an unreadable store is never an empty one.
+
+|A row with both or neither of `plan_id` and `epic_id`
+|`IllegalArgumentException` naming both members; the row is not built or written.
+
+|A metrics store that cannot be read before a deletion
+|The deletion fails as `delete_failed` with `store_refusal`; no file of the plan or epic is removed.
+|===
+
+Tested by `UsageAggregateRowStoreTest` (the plan and epic rows, the both-or-neither refusal, the figures equal before
+and after a reload, the port rows), `UsageAggregateRowSchemaParityTest` (the members, pattern, bounds and validation of
+both rows) and `PlanDeletionTest` / `EpicDeletionTest` (the aggregate before the first file, the resumable cut and the
+figures across the deletion and a restart).
 
 [#_job_records]
 == Job Records
@@ -1513,7 +1609,8 @@ stored beside the log: the read model derives it from the lines on every read
 
 [horizontal]
 `DecisionStructure`:: The decision as the operator meets it: the address, the current revision, the first question's
-`Decision` (title, header, description, evidence, reversibility), what it blocks and the parts with their support.
+`Decision` (title, header, description, evidence, reversibility, and `revisits` naming the standing decision the
+decision reopens, `@Nullable`), what it blocks and the parts with their support.
 `read(address, lines, blocks, votes)` returns the structure, or nothing when the log holds no `asked` line of the first
 question.
 `DecisionBlocks`:: What a decision blocks (`plan`, `epic`, `setup`, `entry`, `task`, `nothing`), derived on every read by
@@ -1530,7 +1627,8 @@ carries its branch key, label, trade-off description and consequences. `read(que
 envelope)` answers a `PartRead` — the part, or why the text is none — never an exception. The reader enforces the
 envelope schema's bounds while reading: a part of the answer type `one` or `several` carries its recommendation and two
 to five options, a part of the answer type `value` carries no options and a `null` recommendation, and a recommendation
-names an offered option.
+names an offered option. The option bound is checked while the options array is read: a sixth option is refused before
+the rest of the array is parsed.
 `ChatReference`:: Of an `answered` line whose answer followed a chat: the chat id and the turn whose proposal the
 answer took — the turn id is absent where the operator answered in words of their own. The transcript itself is the
 chat store's under `chat/` of the decision's scope — display data outside the transaction journal (Store Schemas
@@ -1711,6 +1809,12 @@ owes keeps the journal as the intent of those records, and it must stay under `p
 the writer. It answers `Done(archived)` or `Faulted(archived, faults)`. A plan present under both directories, an ended
 plan whose transaction journal is still open, and a plan whose status cannot be read, is a fault naming its id; it is
 never arbitrated. A plan that is not ended stays.
+`ArchiveTombstone`:: The tombstone `deleted.json` the cleanup leaves in `archive/<plan_id>/` or `epics/<epic_id>/`
+when it deletes the entry: `format_version` 1, exactly one of `plan_id` and `epic_id`, the title, the plan's outcome or
+the epic's terminal reason, `ended_at`, `deleted_at` and the cleanup `job_id`. The strict reader/writer and the schema
+file `archive-tombstone.schema.json` refuse both or neither id and the other kind's member; `PlanLocation` answers a
+plan's tombstone as `Deleted`, the archive writer refuses to move over one, and `ReportLinks` reads its `deleted_at` for
+the report detail's deleted date.
 
 Candidates come from positive evidence only: a directory of `plans/` whose name is an identifier that is not the
 pending-entry form (`ent-` and hex digits). The status decides whether the plan is ended; a directory without one is
@@ -1770,8 +1874,8 @@ Resolution): a plan has exactly one directory, so the answer is one of four in t
 
 |`Live(directory)` |`plans/<plan_id>/mcp/status.json` exists and is readable
 |`Archived(directory)` |`archive/<plan_id>/` holds the archived status; the archive is read only for its callers
-|`Deleted(tombstone)` |the archive entry holds only `deleted.json`; the id stays taken, and the tombstone's date is the
-tombstone's own until PLAN-CL-31 fixes its schema, so the caller reads it
+|`Deleted(tombstone)` |the archive entry holds only `deleted.json`; the id stays taken, and the tombstone's date is
+the `deleted_at` of its `ArchiveTombstone`
 |`Absent()` |neither directory exists: the error code `scope_not_found`
 |===
 
@@ -3944,7 +4048,9 @@ names #427 replaced: `decisions` and the decider `model` are refused, not read
 
 `IntentAcceptance` checks what needs the plan: an `operator` or `quorum` decision cites a part of an answered question
 record of this plan through the matching channel, a `fact` decision names an evidence path that exists (or a `pm://`
-URI), and every claim an epic seeds appears among the `source_claims`. `EpicIntent` derives those claims from the plan row's own
+URI), and every claim an epic seeds appears among the `source_claims`. It also derives the refine score's evidence class
+from the clarification round's answers the caller hands in (<<_the_evidence_class_of_the_refine_score>>). `EpicIntent`
+derives those claims from the plan row's own
 `done_when` and the epic's non-goals. It also checks what needs the entry point: a record submitted through
 `submit:refine` carries at least one non-goal (server check 7, non-goals on the deep lane), refused otherwise with a
 detail naming `non_goals`; the light envelope's `submit:outline` and a re-planning accept a record without one. The
@@ -3953,6 +4059,29 @@ rule lives in the acceptance and not in the record's bounds, because the record 
 `ClarifiedRequestRenderer` renders `## Clarified Request` from the current record, each item with its identifier, and
 lists the role's own calls under their own heading. Each criterion is rendered with its kind and its `verified_by`;
 the non-goals, like the constraints and the assumptions, get their heading only when the record holds one.
+
+[#_the_evidence_class_of_the_refine_score]
+=== The Evidence Class of the Refine Score
+
+_Specification: link:{spec}/phase-workflows/01-planning-phases-1-2.adoc#quality-dimensions[Phase Workflows § Six
+Quality Dimensions], Evidence Class; ADR core-store/132._
+
+The evidence class of a refine score is derived at read time from the plan's own records and is never stored: no status
+member and no schema change carry it. `IntentAcceptance.evidenceClass(planId, roundAnswers)` takes the plan's identifier
+and the answers the caller selected from this plan's clarification round; it answers
+`EvidenceClass.OPERATOR_ANSWERED` when at least one answer has channel `web` or `cli`, and
+`EvidenceClass.SELF_ASSESSMENT` otherwise; an answer of the `quorum` channel never counts, and an answer of another plan
+is ignored. The helper reads no store: selecting this plan's clarification-round answers and adding the derived entry to
+the refine task's facts are the caller's work. `IntentAcceptance.evidenceClassFact` renders the class as the
+`evidence_class` entry of the facts map; adding that entry to the refine task's facts is owed to `plan-marshall-mcp`
+(the `refine` unit text and its route) and is not built here. The input of the submission plays no part: an all-`100`
+score derives nothing by itself, and `RefineSubmission` refuses a payload that names an `evidence_class` with
+`invalid_link_args`.
+
+Tested by `RefineSubmissionTest` (all six dimensions at `100` with an unanswered round, a `web` or `cli` answer, a
+quorum answer, another plan's answer, the class read twice with no store written, the facts entry, and the refused
+submitted class). The decision is
+link:../adr/core-store/132-the-evidence-class-is-derived-on-read-and-not-stored.adoc[ADR core-store/132].
 
 == The Plan Overrides
 
@@ -4513,7 +4642,10 @@ own log holds plus one. `append(transaction, record)` adds the line as an append
 line requires its identifier to have been allocated by the same transaction, and the append refuses with a `Refusal`
 naming the reason when the log holds a refused line (fail closed), when a `corrected` line or a `follows` names a
 decision the log does not hold, or when a decided line carries no allocation of the transaction; nothing is added to
-the transaction then. A read reports a torn tail and refused lines with their line numbers while the lines around them
+the transaction then. `append(transaction, List<DecisionRecord>)` appends several lines as one block of the same
+transaction, in their order, with the same checks for every line (an empty batch is an `IllegalArgumentException`, a
+`null` element a `NullPointerException`), so a decided line and the correction of an earlier decision it takes share
+one append target. A read reports a torn tail and refused lines with their line numbers while the lines around them
 stay readable; that read is the engine read behind the resource `pm://plan/{plan_id}/decision-log`, whose binding is
 `plan-marshall-mcp`'s.
 `DecisionFacts`:: The facts of a judgment decision: `write(transaction, toonValue)` encodes the canonical TOON text

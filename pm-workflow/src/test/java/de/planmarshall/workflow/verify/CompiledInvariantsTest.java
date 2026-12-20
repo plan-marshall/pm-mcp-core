@@ -76,6 +76,9 @@ class CompiledInvariantsTest {
     private static final String PHASE_FOUR_FILE = "phase-4-plan.pmwf";
     private static final String EXECUTE_FILE = "execute.pmwf";
     private static final String FINALIZE_FILE = "finalize.pmwf";
+    private static final String LANDING_FILE = "landing-pull-request.pmwf";
+    private static final String METHOD_FILE = "method-test-first.pmwf";
+    private static final String ASKING_FILE = "ask-every-phase.pmwf";
 
     /** The completion of the branch cleanup as the finalize fixture writes it. */
     private static final String CLEANUP_COMPLETION = "            completes default:branch-cleanup as done";
@@ -142,13 +145,14 @@ class CompiledInvariantsTest {
         }
 
         @Test
-        @DisplayName("the passing units are the plan unit, its seven phase units and the four project-ownable"
-                + " sub-workflows")
+        @DisplayName("the passing units are the plan unit, its seven phase units, the four project-ownable"
+                + " sub-workflows and the three axis-variant defaults")
         void unitSet() {
-            assertEquals(List.of(PLAN_UNIT, "phase-1-init", "phase-2-refine", "phase-3-outline", "phase-4-plan",
-                            "phase-5-execute", "land", "phase-sanity-check", "phase-6-finalize", "adjudicate.decisions",
-                            "replan", "git.commit_and_push", "remediation.qgate-findings"), unitIds(),
-                    "the thirteen passing units of the fixture set");
+            assertAll(
+                    () -> assertEquals(InvariantFixtures.sources().keySet().stream()
+                                    .map(InvariantFixtures::unitOf).toList(), unitIds(),
+                            "the passing units are the fixture inventory in order"),
+                    () -> assertEquals(PLAN_UNIT, unitIds().getFirst(), "the plan unit is the first unit"));
         }
 
         @Test
@@ -395,6 +399,91 @@ class CompiledInvariantsTest {
         }
 
         @Test
+        @DisplayName("a plan replacement that omits the shared execute phase is refused by INV-EXEC-2")
+        void planWithoutExecuteRefused() {
+            var mutations = List.of(
+                    new Mutation("the start call of execute becomes an auto state", PLAN_FILE, """
+                                call phase-5-execute entry start
+                                    done -> phases.sanity-check
+                                    rework -> phases.rework-gate
+                                    returned -> plan.return
+                                    stepped_out -> plan.return\
+                            """, """
+                                auto test.proceed
+                                    done -> phases.sanity-check\
+                            """),
+                    new Mutation("the land call of execute becomes an auto state", PLAN_FILE, """
+                                call phase-5-execute entry land
+                                    done -> phases.sanity-check
+                                    rework -> phases.rework-gate
+                                    returned -> plan.return
+                                    stepped_out -> plan.return\
+                            """, """
+                                auto test.proceed
+                                    done -> phases.sanity-check\
+                            """),
+                    new Mutation("the reentry call of execute becomes an auto state", PLAN_FILE, """
+                                call phase-5-execute entry reentry
+                                    done -> phases.sanity-check
+                                    rework -> phases.rework-gate
+                                    returned -> plan.return
+                                    stepped_out -> plan.return\
+                            """, """
+                                auto test.proceed
+                                    done -> phases.sanity-check\
+                            """));
+            var found = violationsOf(InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, mutations));
+
+            assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_EXEC_2
+                            && violation.message().contains("phase-5-execute")),
+                    "the plan without the execute phase is refused by INV-EXEC-2");
+        }
+
+        @Test
+        @DisplayName("a plan replacement that omits the shared finalize phase is refused by INV-FIN-4")
+        void planWithoutFinalizeRefused() {
+            var mutations = List.of(
+                    new Mutation("the start call of finalize becomes an auto state", PLAN_FILE, """
+                                call phase-6-finalize entry start
+                                    completed -> completed
+                                    handed_back -> handed_back
+                                    returned -> returned
+                                    reentry -> phases.reentry-gate
+                                    stepped_out -> plan.return\
+                            """, """
+                                auto test.proceed
+                                    done -> completed\
+                            """),
+                    new Mutation("the hand-back call of finalize becomes an auto state", PLAN_FILE, """
+                                call phase-6-finalize entry hand_back
+                                    completed -> completed
+                                    handed_back -> handed_back
+                                    returned -> returned
+                                    reentry -> handed_back
+                                    stepped_out -> plan.return\
+                            """, """
+                                auto test.proceed
+                                    done -> completed\
+                            """),
+                    new Mutation("the adopt call of finalize becomes an auto state", PLAN_FILE, """
+                                call phase-6-finalize entry adopt
+                                    completed -> completed
+                                    handed_back -> handed_back
+                                    returned -> returned
+                                    reentry -> handed_back
+                                    stepped_out -> plan.return\
+                            """, """
+                                auto test.proceed
+                                    done -> completed\
+                            """));
+            var found = violationsOf(InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, mutations));
+
+            assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_FIN_4
+                            && violation.message().contains("phase-6-finalize")),
+                    "the plan without the finalize phase is refused by INV-FIN-4");
+        }
+
+        @Test
         @DisplayName("every invariant has a refusing case")
         void everyInvariantHasRefusingCase() {
             assertEquals(EnumSet.allOf(InvariantId.class), EnumSet.copyOf(CASES.keySet()),
@@ -406,6 +495,139 @@ class CompiledInvariantsTest {
         void everyInvariantHasCheck() {
             assertEquals(EnumSet.allOf(InvariantId.class), CompiledInvariants.checkedIds(),
                     "every invariant has a compiled check");
+        }
+
+        @Test
+        @DisplayName("a landing variant that lands without git.commit_and_push violates INV-AXIS-1")
+        void landingWithoutGitCallViolatesAxisInvariant() {
+            var mutation = new Mutation("a landing variant without git.commit_and_push", LANDING_FILE, """
+                        call git.commit_and_push(message_mode = auto_deliverable, push_mode = push)
+                            done -> finalize.push-ready
+                            stepped_out -> finalize.hand-back\
+                    """, """
+                        auto test.proceed
+                            done -> finalize.push-ready\
+                    """);
+            var found = violationsOf(InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(mutation)));
+
+            assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_AXIS_1
+                            && violation.message().contains("git.commit_and_push")),
+                    "a landing variant without git commit violates INV-AXIS-1");
+        }
+
+        @Test
+        @DisplayName("a method variant that drops a task state violates INV-AXIS-1")
+        void methodDroppingTaskViolatesAxisInvariant() {
+            var dropTask = List.of(
+                    new Mutation("a method variant drops its test task", METHOD_FILE, """
+                            state method-test-first.test-task
+                                auto test.proceed
+                                    done -> method-test-first.implement-task
+
+                            """, ""),
+                    new Mutation("the order state bypasses the dropped test task", METHOD_FILE,
+                            "        done -> method-test-first.test-task", "        done -> method-test-first.done"));
+            var found = violationsOf(InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, dropTask));
+
+            assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_AXIS_1
+                            && violation.message().contains("method-test-first.test-task")),
+                    "the method variant dropping a task violates INV-AXIS-1");
+        }
+
+        @Test
+        @DisplayName("an asking variant that removes its operator wait violates INV-AXIS-1")
+        void askingRemovingWaitViolatesAxisInvariant() {
+            var mutation = new Mutation("an asking variant without its operator wait", ASKING_FILE,
+                    "    question clarification\n        answered -> ask-every-phase.done",
+                    "    auto test.proceed\n        done -> ask-every-phase.done");
+            var found = violationsOf(InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(mutation)));
+
+            assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_AXIS_1
+                            && violation.message().contains("operator wait")),
+                    "an asking variant without operator wait violates INV-AXIS-1");
+        }
+
+        @Test
+        @DisplayName("a landing variant that adds a git call beyond its default violates INV-AXIS-1")
+        void landingAddedGitCallViolatesAxisInvariant() {
+            var mutation = new Mutation("a landing variant with an added git call", LANDING_FILE, """
+                    state finalize.push-ready
+                        auto test.proceed
+                            done -> finalize.hand-back\
+                    """, """
+                    state finalize.push-ready
+                        call git.commit_and_push(message_mode = auto_deliverable, push_mode = push)
+                            done -> finalize.hand-back
+                            stepped_out -> finalize.hand-back\
+                    """);
+            var found = violationsOf(InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(mutation)));
+
+            assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_AXIS_1
+                            && "finalize.push-ready".equals(violation.stateId())
+                            && violation.message().contains("adds a call of 'git.commit_and_push'")),
+                    "an added landing git call violates INV-AXIS-1");
+        }
+
+        @Test
+        @DisplayName("a landing variant whose link action runs a commit primitive violates INV-AXIS-1")
+        void landingLinkActionCommitViolatesAxisInvariant() {
+            var mutation = new Mutation("the landing operator link runs the commit primitive", LANDING_FILE,
+                    "        do test.proceed\n            done -> finalize.hand-back",
+                    "        do git.stage-and-commit\n            done -> finalize.hand-back");
+            var found = violationsOf(InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(mutation)));
+
+            assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_AXIS_1
+                            && "finalize.hand-back".equals(violation.stateId())
+                            && violation.message().contains("git.stage-and-commit")),
+                    "a landing link action commit violates INV-AXIS-1");
+        }
+
+        @Test
+        @DisplayName("an asking variant that adds an interactive surface violates INV-AXIS-1")
+        void askingAddedSurfaceViolatesAxisInvariant() {
+            var mutation = new Mutation("an asking variant with an added surface state", ASKING_FILE, """
+                    state ask-every-phase.confirm
+                        question clarification
+                            answered -> ask-every-phase.done\
+                    """, """
+                    state ask-every-phase.confirm
+                        question clarification
+                            answered -> ask-every-phase.surface
+
+                    state ask-every-phase.surface
+                        link next proceed ()
+                            do test.proceed
+                                done -> ask-every-phase.done\
+                    """);
+            var found = violationsOf(InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(mutation)));
+
+            assertTrue(found.stream().anyMatch(violation -> violation.id() == InvariantId.INV_AXIS_1
+                            && "ask-every-phase.surface".equals(violation.stateId())
+                            && violation.message().contains("InteractiveLinks")),
+                    "an asking variant surface violates INV-AXIS-1");
+        }
+
+        @Test
+        @DisplayName("a root-owned refine.analyze state does not replace the refine phase's required deep entry")
+        void rootOwnedRefineAnalyzeKeepsPhaseBarrier() {
+            var units = InvariantFixtures.mutatedUnits(UnitOrigin.PROJECT, List.of(
+                    new Mutation("a root state named refine.analyze before the refine phase", PLAN_FILE, """
+                            state phases.refine
+                                call phase-2-refine entry start\
+                            """, """
+                            state refine.analyze
+                                auto test.proceed
+                                    done -> phases.refine
+
+                            state phases.refine
+                                call phase-2-refine entry start\
+                            """),
+                    new Mutation("the deep outcome passes the root-owned refine.analyze", PLAN_FILE,
+                            "        deep -> phases.refine", "        deep -> refine.analyze")));
+            var found = violationsOf(units);
+
+            assertEquals(List.of(), found.stream().filter(violation -> violation.id() == InvariantId.INV_REFINE_1)
+                    .toList(), "phase refine.analyze resolves the deep entry");
         }
 
         @Test
@@ -778,6 +1000,15 @@ class CompiledInvariantsTest {
                     "the interface of the default unit is matched");
         }
 
+        @Test
+        @DisplayName("a project unit that only rewords an input description passes INV-GEN-1")
+        void passesRewordedDescription() {
+            var unit = InvariantFixtures.mutatedUnit(InvariantFixtures.INTERFACE_INPUT_REWORDED);
+
+            assertEquals(List.of(), generalOne(unit),
+                    "a reworded input description is outside the interface");
+        }
+
         /** @return the fixture sources with the plan unit's frontmatter declaring the given type */
         private static Map<String, String> sourcesWithPlanType(String type) {
             var sources = InvariantFixtures.sources();
@@ -950,10 +1181,10 @@ class CompiledInvariantsTest {
         }
 
         @Test
-        @DisplayName("the list holds the thirty invariants of the specification")
+        @DisplayName("the list holds the thirty-one invariants of the specification")
         void thirtyInvariants() {
             assertAll(
-                    () -> assertEquals(30, InvariantId.values().length, "the specification lists thirty invariants"),
+                    () -> assertEquals(31, InvariantId.values().length, "the specification lists thirty-one invariants"),
                     () -> assertEquals(Optional.empty(), InvariantId.ofWireId("INV-GEN-6"),
                             "INV-GEN-6 is no wire identifier"));
         }
@@ -1098,6 +1329,14 @@ class CompiledInvariantsTest {
                         "declare vote_wait_seconds = 30"),
                 change(InvariantId.INV_REPLAN_1, "the re-planning task asks the user", REPLAN_FILE,
                         "job llm change role planner", "job llm change role planner ask", "state replan.assess"),
+                change(InvariantId.INV_AXIS_1, "a landing variant lands without git.commit_and_push", LANDING_FILE, """
+                            call git.commit_and_push(message_mode = auto_deliverable, push_mode = push)
+                                done -> finalize.push-ready
+                                stepped_out -> finalize.hand-back\
+                        """, """
+                            auto test.proceed
+                                done -> finalize.push-ready\
+                        """, "state finalize.push-barrier"),
                 change(InvariantId.INV_GIT_1, "an unknown push state continues to the verification", GIT_FILE,
                         "        push_state_unknown -> git.stepped-out\n\nstate git.lease-push",
                         "        push_state_unknown -> git.verify\n\nstate git.lease-push",

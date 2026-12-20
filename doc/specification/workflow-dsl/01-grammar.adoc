@@ -273,7 +273,7 @@ _Implementation watch: link:../../implementation-watch/workflow-dsl.adoc#PM-WATC
 == Unit Frontmatter
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-5[PM-IMPL-5: Declarative Workflow DSL & Automated Diagram Generation]_
 
-_Implementation watch: link:../../implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-39[PM-WATCH-DSL-39], link:../../implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-41[PM-WATCH-DSL-41]_
+_Implementation watch: link:../../implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-41[PM-WATCH-DSL-41]_
 
 Every `.pmwf` file opens with a frontmatter: what the unit is for a person, its type, the stable icon that stands for
 it, its interface (the entries through which control arrives, the exits through which it leaves, the inputs a caller

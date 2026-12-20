@@ -145,6 +145,12 @@ public record UnitFinding(Kind kind, String code, String file, int line, String 
         /** The unit, the declared project steps and their bindings disagree. */
         PROJECT_STEP_UNBOUND,
         /** The path of the file lies outside the workspace. */
-        CONFINEMENT
+        CONFINEMENT,
+        /** The machine unit file exists but is no regular file. */
+        NOT_REGULAR,
+        /** The unit file is above its size bound. */
+        TOO_LARGE,
+        /** The unit file cannot be read. */
+        UNREADABLE
     }
 }

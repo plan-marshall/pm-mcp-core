@@ -176,6 +176,29 @@ class DecisionPartReaderTest {
     }
 
     @Test
+    @DisplayName("the option bound is checked before the rest of the options array is parsed")
+    void optionBoundIsCheckedWhileReading() {
+        var sixWithBrokenTail = """
+                {"part_key":"lane","question_text":"Which planning lane does this work take?",
+                 "decision_kind":"approach","answer_type":"one",
+                 "options":[{"branch_key":"one","label":"One","description":"Option one","consequences":"Takes one"},
+                 {"branch_key":"two","label":"Two","description":"Option two","consequences":"Takes two"},
+                 {"branch_key":"three","label":"Three","description":"Option three","consequences":"Takes three"},
+                 {"branch_key":"four","label":"Four","description":"Option four","consequences":"Takes four"},
+                 {"branch_key":"five","label":"Five","description":"Option five","consequences":"Takes five"},
+                 "not-an-option-object"],
+                 "recommendation":{"branch_key":"one","confidence":80,"rationale":"few files are touched"},
+                 "own_words":false,"note":false,"delegation":false}""";
+
+        var read = DecisionPartReader.read("Q-007", sixWithBrokenTail);
+
+        assertAll("The option bound stops the read before the malformed sixth element",
+                () -> assertTrue(read.part().isEmpty(), "the part is refused as outside the bound"),
+                () -> assertTrue(read.reason().orElse("").contains("2 to 5 options"),
+                        "the refusal names the option bound, not the sixth element"));
+    }
+
+    @Test
     @DisplayName("a part with the lower and upper option bounds is accepted")
     void acceptsOptionBounds() {
         var two = read("Q-007", ONE_PART);

@@ -13,6 +13,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.Builder;
@@ -49,6 +51,77 @@ public final class IntentAcceptance {
     }
 
     /**
+     * The evidence class of the refine score (Phase Workflows § Six Quality Dimensions, Evidence Class): derived on
+     * read from the plan's own records, never stored and never taken from the submission.
+     *
+     * @since 0.1
+     */
+    public enum EvidenceClass {
+
+        /** The plan's clarification round holds at least one answer the operator gave in channel {@code web} or
+         * {@code cli}. */
+        OPERATOR_ANSWERED("operator_answered"),
+
+        /** No operator answer the round holds in {@code web} or {@code cli} (an unanswered round or a quorum answer
+         * alone). */
+        SELF_ASSESSMENT("self_assessment");
+
+        private final String wireName;
+
+        EvidenceClass(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the name of the class in the facts */
+        public String wireName() {
+            return wireName;
+        }
+    }
+
+    private static final String PLAN_ID_ARGUMENT = "planId";
+
+    /** The key under which the derived evidence class is shown in the refine task's facts. */
+    public static final String EVIDENCE_CLASS_FACT = "evidence_class";
+
+    /**
+     * Derives the refine score's evidence class on read from the plan's clarification round: {@code operator_answered}
+     * when the round holds at least one answer the operator gave in channel {@code web} or {@code cli}; a quorum
+     * answer never counts; {@code self_assessment} otherwise. The class is read from the records on every call and
+     * nothing is written.
+     *
+     * @param planId       the plan the clarification round belongs to
+     * @param roundAnswers the answered parts of the plan's clarification round, as the question log records them
+     * @return the derived class
+     * @throws NullPointerException if the plan id, the list or an answer is {@code null}
+     */
+    public static EvidenceClass evidenceClass(String planId, List<AnsweredPart> roundAnswers) {
+        Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
+        Objects.requireNonNull(roundAnswers, "roundAnswers");
+        for (var answer : roundAnswers) {
+            Objects.requireNonNull(answer, "answer");
+        }
+        for (var answer : roundAnswers) {
+            if (planId.equals(answer.planId())
+                    && (answer.channel() == AnswerChannel.WEB || answer.channel() == AnswerChannel.CLI)) {
+                return EvidenceClass.OPERATOR_ANSWERED;
+            }
+        }
+        return EvidenceClass.SELF_ASSESSMENT;
+    }
+
+    /**
+     * The facts entry that shows the derived evidence class beside the score ({@code evidence_class}).
+     *
+     * @param planId       the plan the clarification round belongs to
+     * @param roundAnswers the answered parts of the plan's clarification round
+     * @return the facts map with the one entry {@code evidence_class}
+     * @throws NullPointerException if the plan id, the list or an answer is {@code null}
+     */
+    public static Map<String, Object> evidenceClassFact(String planId, List<AnsweredPart> roundAnswers) {
+        return Map.of(EVIDENCE_CLASS_FACT, evidenceClass(planId, roundAnswers).wireName());
+    }
+
+    /**
      * A question part the record's decision cites, as the question log holds it.
      *
      * @param planId  the plan the question belongs to
@@ -61,7 +134,7 @@ public final class IntentAcceptance {
          * @throws NullPointerException if a value is {@code null}
          */
         public AnsweredPart {
-            Objects.requireNonNull(planId, "planId");
+            Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
             Objects.requireNonNull(channel, "channel");
         }
     }
@@ -115,7 +188,7 @@ public final class IntentAcceptance {
          * @throws NullPointerException if a value other than {@code epic} is {@code null}
          */
         public Context {
-            Objects.requireNonNull(planId, "planId");
+            Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
             Objects.requireNonNull(questions, "questions");
             Objects.requireNonNull(treeRoot, "treeRoot");
         }

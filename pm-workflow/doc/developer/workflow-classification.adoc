@@ -12,7 +12,8 @@
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-11[PM-WF-11]_
 
 Package `de.planmarshall.workflow.classification` of `pm-workflow` holds the classification of a plan and of its
-deliverables by the intent of the change: the closed set `ChangeType`. The classification is orthogonal to the domain
+deliverables by the intent of the change: the closed set `ChangeType`, and the initial planning-lane router
+`LaneRouter` with its `LaneRoute`. The classification is orthogonal to the domain
 and the harness profile: the same intent means the same thing in a Java module and in a documentation repository, and a
 domain extension does not add a type.
 
@@ -88,6 +89,52 @@ The read-only rule is checked before acceptance: `OutlineValidator` refuses a de
 `analysis` that carries `write-new`, `write-replace` or `delete` with the detail `change_type_scope_disagreement`
 (`OutlineCoverageTest`).
 
+== The Initial Planning-Lane Router
+
+_Specification: link:{spec}/phase-workflows/01-planning-phases-1-2.adoc#initial-lane-router[Phase Workflows § Initial
+Planning-Lane Router]; link:{spec}/phase-workflows/02-planning-lanes-phases-3-4.adoc#planning-lanes[Phase Workflows §
+Planning Lanes]; ADR `workflow-plan/037`._
+
+`LaneRouter` routes a plan to `light` or `deep` without a model and without discovery. It lives in `pm-workflow`'s
+classification package and reads no store and no architecture resource: `LaneRouter.Input` hands every value in — the
+plan's source kinds (`SourceManifest.Kind`), the recipe key of a recipe's plan, the request text pieces, the effective
+`compatibility` and the team's minimum lane. A plan whose source is `local_changes` or `pr` has its lane from its
+source and is not routed (`Optional.empty()`).
+
+`LaneRoute` is the result and the content of the `lane_route` record of `audit.jsonl`: `LaneRoute.Signal` carries each
+signal's name, value and whether it fired; the record also holds the minimum lane and the decided lane.
+`LaneRoute.auditEvent()` builds the `AuditEvent` (category `transition`, outcome `succeeded`), and
+`LaneRouter.route(input, auditSink)` hands it to the `AuditSink` port. The package never writes a store directly.
+
+[cols="1,3",options="header"]
+|===
+|Name |Rule
+
+|Request text |The original input of `request.md` without its title line plus the stored text of every source,
+handed in by the caller in that form (`LaneRouter.Input.texts`); the router scans exactly the pieces it receives. No
+section is selected, so a heading inside an ingested document never shortens the read text.
+
+|Scan bounds |A line longer than `2,000` characters (`LaneRouter.MAX_LINE_LENGTH`) is skipped; the scan stops after
+`50,000` characters (`LaneRouter.MAX_SCAN_CHARS`).
+
+|Concrete request |The scanned text holds a path reference of the pattern
+`[\w./-]+/[\w.-]+\.[A-Za-z0-9]+` or a fenced code block (` ``` ` or `~~~`, indented at most three spaces).
+
+|`S1` source |Fires when no source is pre-specified (a `lesson`, an `epic_row`, or a recipe's plan) and the request is
+not concrete. Its value is `pre_specified` or `not_pre_specified`.
+
+|`S4` compatibility |Fires when the effective compatibility is `breaking`. Its value is the compatibility wire name.
+
+|`S5` concreteness |Fires when the request is not concrete. Its value is `concrete` or `not_concrete`.
+
+|Lane |`deep` when `S1`, `S4` or `S5` fires or the minimum lane is `deep`; the signals are always evaluated and
+recorded, even when the minimum lane decides the lane.
+|===
+
+The signals are recorded in the specification's order `S1`, `S4`, `S5`; the audit record writes each signal's value
+under `S1`, `S4` and `S5` and whether it fired under `S1_fired`, `S4_fired` and `S5_fired`, beside `minimum_lane` and
+`lane`.
+
 == Invariants and Failure Modes
 
 * *Six values, no more.* A domain extension cannot add a change type; a new intent is a new constant here, with its wire
@@ -98,6 +145,10 @@ The read-only rule is checked before acceptance: `OutlineValidator` refuses a de
   an enumeration accident.
 * *Compatibility is not here.* No member of the enum states whether a change breaks compatibility; a caller that needs
   that asks the artifact's own version or format rule.
+* *The router reads no store.* Its layer is the specification's closed request text, source kinds, compatibility and
+  minimum lane; a missing value is refused at `Input` construction, and a `local_changes` or `pr` plan is not routed.
+* *A heading never ends the scan.* The scan reads the whole request text under the two bounds, not the first Markdown
+  section.
 
 == Testing
 
@@ -109,12 +160,20 @@ link:{test}/ChangeTypeDerivationTest.java[`ChangeTypeDerivationTest`]:: one deli
 priority order, the all-read-only sets, a re-derivation after an accepted revision, the evidence order, and the record
 appended through the port.
 
+link:{test}/LaneRouterTest.java[`LaneRouterTest`]:: each signal fired and not fired, the minimum lane `deep` over a
+light route with the signals still evaluated, the scan bounds (2,000 characters per line and 50,000 in total), a
+heading inside an ingested document that never shortens the read text, `local_changes` and `pr` not routed and
+recording nothing, the `lane_route` record carrying every signal with its value and fired flag, and the input
+refusals.
+
 == Specification Tracing
 
 * Specification: link:{spec}/phase-workflows/03-q-gate-and-execute.adoc[Phase Workflows § Q-Gate Validation,
   Change-Type & Unplanned-Change Contracts],
   link:{spec}/phase-workflows/03-q-gate-and-execute.adoc#change-type-derivation[§ Server-Derived `change_type`],
-  link:{spec}/store-schemas/02-workflow-state-store.adoc[Store Schemas § Workflow State Store] (the closed `change_type`
-  enumeration), link:{docs}/specification/module-structure.adoc[Module Structure Specification]
-* Requirement: link:{docs}/Requirements.adoc#PM-WF-11[PM-WF-11]
-* Decisions: link:../adr/workflow-plan/031-the-plan-change-type-is-derived-from-the-deliverables.adoc[ADR workflow-plan/031]
+  link:{spec}/phase-workflows/01-planning-phases-1-2.adoc#initial-lane-router[Phase Workflows § Initial Planning-Lane
+  Router], link:{spec}/store-schemas/02-workflow-state-store.adoc[Store Schemas § Workflow State Store] (the closed
+  `change_type` enumeration), link:{docs}/specification/module-structure.adoc[Module Structure Specification]
+* Requirement: link:{docs}/Requirements.adoc#PM-WF-11[PM-WF-11], link:{docs}/Requirements.adoc#PM-WF-10[PM-WF-10]
+* Decisions: link:../adr/workflow-plan/031-the-plan-change-type-is-derived-from-the-deliverables.adoc[ADR workflow-plan/031],
+  link:../adr/workflow-plan/037-the-initial-lane-is-routed-from-values.adoc[ADR workflow-plan/037]

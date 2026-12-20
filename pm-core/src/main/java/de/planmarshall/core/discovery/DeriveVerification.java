@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.discovery;
 
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -154,7 +155,19 @@ public final class DeriveVerification {
         for (var path : paths) {
             derivePath(path, precedence, owningModule, widenedDomains, validatingVerbs, commands, unverified);
         }
-        return new VerificationPlan(commands.stream().sorted(COMMAND_ORDER).toList(), List.copyOf(unverified));
+        return new VerificationPlan(ordered(commands), List.copyOf(unverified));
+    }
+
+    /**
+     * Orders the derived commands by {@link #COMMAND_ORDER}; package-private so a test can hand it a list whose
+     * iteration order is fixed by construction and prove the sort does not rely on a hash set's order.
+     *
+     * @param commands the derived commands in any iteration order
+     * @return the commands in the documented order
+     */
+    static List<VerificationPlan.Command> ordered(Collection<VerificationPlan.Command> commands) {
+        Objects.requireNonNull(commands, "commands");
+        return commands.stream().sorted(COMMAND_ORDER).toList();
     }
 
     private static void derivePath(String path, RoutePrecedence precedence, OwningModule owningModule,

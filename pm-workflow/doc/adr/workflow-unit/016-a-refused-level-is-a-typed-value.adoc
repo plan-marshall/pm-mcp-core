@@ -1,0 +1,44 @@
+= ADR 016: A Refused Level Is a Typed Value
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+A refused project or machine load carries no units. The public three-map `UnitResolver` constructor and the `Map`
+parameter of `ProjectUnitLoader` accepted a map after the refusal, so a caller could pass the empty map of a refused
+load and silently fall back to the compiled level; `UnitResolver.of` threw an `IllegalArgumentException` instead of
+returning the refusal as a value. A project load built over a refused machine load did not carry the machine findings.
+
+== Decision
+
+`UnitResolver`'s three-map constructor is private. `UnitResolver.of(compiled, UnitLoadResult machine,
+UnitLoadResult project)` returns the sealed `UnitResolver.Resolution` — `Accepted(resolver)` when both loads verified,
+`Refused(level, refusal)` naming the refused level and its typed refusal otherwise. `ProjectUnitLoader` takes the
+`UnitLoadResult` of the machine level; a refused machine load refuses every project load and carries its findings, and
+never falls back to the compiled level. The four-argument `ProjectUnitLoader` constructor and the preview
+`PlanInstanceComposer.compose(request)` overload are removed (pre-1.0, no compatibility shim); callers pass a
+`UnitResolver` or a `UnitLoadResult` or receive a refusal value.
+
+== Alternatives Considered
+
+1. *Keep the public constructors and document the precondition.* Rejected: the empty map of a refused load is
+   indistinguishable from an absent level, which is the silent fallback the type must prevent.
+2. *Throw from `UnitResolver.of`.* Rejected: refusals are values; a lifecycle path catches none.
+
+== Consequences
+
+Callers handle `UnitResolver.Accepted` or `UnitResolver.Refused` explicitly; a refused machine or project load can no
+longer reach a resolver or a project loader as an empty level. The tests update the callers and cover the typed refusal
+of each level and the machine refusal carried into the project load.
+
+== Source
+
+* Plan `PLAN-CL-63`, Deliverable 6(d) and 6(f); PLAN-CL-62 landing findings F3 and F14.
+* Workflow DSL § Designable Workflow Units, Levels & Compiled Invariants, item 1.

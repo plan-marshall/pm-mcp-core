@@ -11,6 +11,8 @@ package de.planmarshall.workflow.unit;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -94,7 +96,9 @@ class UnitResolverTest {
         assertAll(
                 () -> assertTrue(projectResult.isVerified(), "the project load is verified"),
                 () -> assertTrue(machineResult.isVerified(), "the machine load is verified"));
-        return new UnitResolver(UnitFixtures.defaultUnits(), machineResult.units(), projectResult.units());
+        return assertInstanceOf(UnitResolver.Accepted.class,
+                UnitResolver.of(UnitFixtures.defaultUnits(), machineResult, projectResult),
+                "the verified loads build a resolver").resolver();
     }
 
     @Test
@@ -103,7 +107,7 @@ class UnitResolverTest {
         writeMachine(InvariantFixtures.REPLAN_FILE);
         var machine = machineLoad();
         var result = new ProjectUnitLoader(UnitFixtures.context(), UnitFixtures.defaultUnits(),
-                InvariantFixtures.defaultRoster(), UnitFixtures.UNIT_FILES, machine.units())
+                InvariantFixtures.defaultRoster(), UnitFixtures.UNIT_FILES, machine)
                 .load(projectId, UnitFixtures.roots(project), List.of(), Set.of());
 
         assertAll(
@@ -183,7 +187,7 @@ class UnitResolverTest {
     }
 
     @Test
-    @DisplayName("refuses a refused project load and a null unit identifier")
+    @DisplayName("refuses a refused project load as a typed value and a null unit identifier")
     void refusesRefusedProjectLoadAndNullId() throws Exception {
         writeMachine(InvariantFixtures.REPLAN_FILE);
         var config = Files.createDirectories(project.resolve(ProjectUnitLoader.CONFIG_DIRECTORY));
@@ -192,26 +196,50 @@ class UnitResolverTest {
         var projectResult = projectLoad();
         var machineResult = machineLoad();
         var compiled = UnitFixtures.defaultUnits();
-        var projectRefusal = assertThrows(IllegalArgumentException.class,
-                () -> UnitResolver.of(compiled, machineResult, projectResult),
-                "a refused project load cannot build a resolver");
+        var projectRefusal = assertInstanceOf(UnitResolver.Refused.class,
+                UnitResolver.of(compiled, machineResult, projectResult),
+                "a refused project load is a typed refusal");
         Files.delete(projectFile);
         var verifiedProject = projectLoad();
-        var resolved = UnitResolver.of(compiled, machineResult, verifiedProject);
+        var resolved = assertInstanceOf(UnitResolver.Accepted.class,
+                UnitResolver.of(compiled, machineResult, verifiedProject),
+                "the verified loads build a resolver").resolver();
         var nullIdUnits = new HashMap<String, WorkflowDefinition>();
         nullIdUnits.put(null, compiled.values().iterator().next());
         var empty = Map.<String, WorkflowDefinition>of();
+        var verifiedEmpty = UnitLoadResult.verified(empty);
         var nullIdRefusal = assertThrows(NullPointerException.class,
-                () -> new UnitResolver(compiled, nullIdUnits, empty),
+                () -> UnitResolver.of(nullIdUnits, verifiedEmpty, verifiedEmpty),
                 "a null unit identifier is refused by the resolver");
 
         assertAll(
-                () -> assertTrue(projectRefusal.getMessage().contains("project"),
-                        "the project refusal names the project level"),
+                () -> assertEquals(UnitResolver.Level.PROJECT, projectRefusal.level(),
+                        "the typed refusal names the project level"),
+                () -> assertTrue(projectRefusal.refusal().file().contains("replan.pmwf"),
+                        "the typed refusal names the refused file"),
                 () -> assertTrue(nullIdRefusal.getMessage().contains("unit id"),
                         "the null identifier refusal names the identifier"),
                 () -> assertEquals(UnitResolver.Level.MACHINE,
                         resolved.resolve("replan").orElseThrow().level(),
                         "the verified resolver resolves the machine copy"));
+    }
+
+    @Test
+    @DisplayName("a refused machine load refuses every project load and never falls back to compiled")
+    void refusedMachineLoadRefusesProject() throws Exception {
+        writeMachine(InvariantFixtures.REPLAN_FILE);
+        var workflows = Files.createDirectories(machineBase.resolve(MachineUnitStore.DIRECTORY));
+        Files.writeString(workflows.resolve(InvariantFixtures.REPLAN_FILE), "not a workflow", StandardCharsets.UTF_8);
+        var machine = machineLoad();
+        var loader = new ProjectUnitLoader(UnitFixtures.context(), UnitFixtures.defaultUnits(),
+                InvariantFixtures.defaultRoster(), UnitFixtures.UNIT_FILES, machine);
+
+        var result = loader.load(projectId, UnitFixtures.roots(project), List.of(), Set.of());
+
+        assertAll(
+                () -> assertFalse(machine.isVerified(), "the machine fixture load is refused"),
+                () -> assertFalse(result.isVerified(), "the project load with a refused machine level is refused"),
+                () -> assertEquals(machine.findings(), result.findings(),
+                        "the project load carries the machine refusal unchanged"));
     }
 }

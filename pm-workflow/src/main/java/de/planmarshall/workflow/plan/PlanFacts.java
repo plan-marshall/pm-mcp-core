@@ -32,6 +32,7 @@ import de.planmarshall.workflow.plan.HeaderJson.Node;
 import de.planmarshall.workflow.plan.HeaderJson.NullNode;
 import de.planmarshall.workflow.plan.HeaderJson.ObjectNode;
 import de.planmarshall.workflow.plan.HeaderJson.StringNode;
+import de.planmarshall.workflow.verify.AxisVariants;
 import de.planmarshall.workflow.verify.DeclarationBounds;
 import org.jspecify.annotations.Nullable;
 
@@ -532,13 +533,11 @@ Map<String, Map<String, CallValue>> declarations) {
      */
     public enum Axis {
         /** How the plan lands: through a pull request, onto the base branch, or into the main checkout's files. */
-        LANDING("landing", List.of("landing.pull-request", "landing.main", "landing.files"), "landing.pull-request"),
+        LANDING("landing", AxisVariants.LANDING_VARIANTS, "landing.pull-request"),
         /** The order of each deliverable's implementing and testing tasks. */
-        METHOD("method", List.of(DeclarationBounds.METHOD_TEST_FIRST, DeclarationBounds.METHOD_TESTS_AFTER),
-                DeclarationBounds.METHOD_TESTS_AFTER),
+        METHOD("method", AxisVariants.METHOD_VARIANTS, DeclarationBounds.METHOD_TESTS_AFTER),
         /** Which phase transitions wait for the operator, the outline review and whether the plan merges itself. */
-        ASKING("asking", List.of(DeclarationBounds.ASK_EVERY_PHASE, DeclarationBounds.ASK_KEY_POINTS,
-                DeclarationBounds.ASK_QUESTIONS_ONLY), DeclarationBounds.ASK_QUESTIONS_ONLY);
+        ASKING("asking", AxisVariants.ASKING_VARIANTS, DeclarationBounds.ASK_QUESTIONS_ONLY);
 
         private final String wireName;
         private final List<String> variants;

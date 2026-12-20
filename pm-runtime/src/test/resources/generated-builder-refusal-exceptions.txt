@@ -34,6 +34,7 @@ de.planmarshall.runtime.question.AnswerRequest=validated
 de.planmarshall.runtime.question.PartAnswer=validated
 de.planmarshall.runtime.speech.SpeechModelCheck$Result=validated
 de.planmarshall.runtime.speech.SpeechProviderClient$ProviderCall=validated
+de.planmarshall.runtime.start.CleanupCheck$Due=validated
 de.planmarshall.runtime.start.ServiceUnitFile=validated
 de.planmarshall.runtime.start.SweepRun$Applied=validated
 de.planmarshall.runtime.start.StalledScopeDetector$View=null

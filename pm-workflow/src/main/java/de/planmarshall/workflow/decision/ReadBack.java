@@ -13,6 +13,7 @@ import java.util.Objects;
 
 import de.planmarshall.core.store.DecisionPart;
 import de.planmarshall.core.store.QuestionRecord.AnswerKind;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -98,12 +99,15 @@ public class ReadBack {
     /**
      * Where one read-back act leads.
      *
-     * @param stateId         the state the act enters
-     * @param answerRecorded  whether the act records an answer
-     * @param value           the branch key, the new words or the delegation marker; {@code null} where none applies
+     * @param stateId        the state the act enters
+     * @param answerRecorded whether the act records an answer
+     * @param value          the branch key, the new words or the delegation marker; {@code null} where none applies
+     * @param condition      the condition of a confirmed option with a condition; {@code null} otherwise
      * @since 0.1
      */
-    public record Transition(String stateId, boolean answerRecorded, @Nullable String value) {
+    @Builder
+    public record Transition(String stateId, boolean answerRecorded, @Nullable String value,
+    @Nullable String condition) {
 
         /** @throws NullPointerException if the state id is {@code null} */
         public Transition {
@@ -134,7 +138,9 @@ public class ReadBack {
      * @param newWords  the new words of an {@code edit}; {@code null} otherwise
      * @param branchKey the option of a {@code choose}; {@code null} otherwise
      * @return the transition the act leads to
-     * @throws IllegalArgumentException if the act lacks its value, the option is not offered, or the result is unclear
+     * @throws IllegalArgumentException if the act lacks its value, the option is not offered, the result is unclear, or
+     *                                  the prompt does not show the result (another reading, an own option outside an
+     *                                  own-option result, or an own option that is not the operator's words)
      */
     public static Transition act(DecisionPart part, Prompt prompt, OwnWordsInterpretation.Result result, Act act,
             @Nullable String newWords, @Nullable String branchKey) {
@@ -142,26 +148,50 @@ public class ReadBack {
         Objects.requireNonNull(prompt, "prompt");
         Objects.requireNonNull(result, "result");
         Objects.requireNonNull(act, "act");
+        requireMatchingPrompt(prompt, result);
         return switch (act) {
             case CONFIRM -> {
                 if (result.kind() == OwnWordsInterpretation.ResultKind.UNCLEAR) {
                     throw new IllegalArgumentException("An unclear result is not confirmed at the read-back");
                 }
-                yield new Transition(ANSWER_STATE, true, confirmedValue(result, prompt));
+                var condition = result.kind() == OwnWordsInterpretation.ResultKind.OPTION_WITH_CONDITION
+                        ? result.condition()
+                        : null;
+                yield new Transition(ANSWER_STATE, true, confirmedValue(result, prompt), condition);
             }
             case EDIT -> {
                 if (newWords == null || newWords.isBlank()) {
                     throw new IllegalArgumentException("Edit replaces the words with not-blank words");
                 }
-                yield new Transition(INTERPRET_STATE, false, newWords);
+                yield new Transition(INTERPRET_STATE, false, newWords, null);
             }
             case CHOOSE -> {
                 if (branchKey == null || !part.offers(branchKey)) {
                     throw new IllegalArgumentException("Choose names an option the part offers: " + branchKey);
                 }
-                yield new Transition(ANSWER_STATE, true, branchKey);
+                yield new Transition(ANSWER_STATE, true, branchKey, null);
             }
         };
+    }
+
+    /**
+     * Refuses a prompt that does not show the given result, and an unclear result, which has no read-back action.
+     * The own option of the prompt belongs to an own-option result and is the operator's words verbatim.
+     */
+    private static void requireMatchingPrompt(Prompt prompt, OwnWordsInterpretation.Result result) {
+        if (result.kind() == OwnWordsInterpretation.ResultKind.UNCLEAR) {
+            throw new IllegalArgumentException("An unclear result has no read-back action");
+        }
+        if (!prompt.reading().equals(result.reading())) {
+            throw new IllegalArgumentException("The read-back prompt does not show the result's reading");
+        }
+        var ownOption = result.kind() == OwnWordsInterpretation.ResultKind.OWN_OPTION;
+        if (ownOption != (prompt.ownOption() != null)) {
+            throw new IllegalArgumentException("The read-back prompt's own option disagrees with the result");
+        }
+        if (ownOption && !prompt.ownOption().equals(prompt.words())) {
+            throw new IllegalArgumentException("The read-back own option is the operator's words verbatim");
+        }
     }
 
     /**

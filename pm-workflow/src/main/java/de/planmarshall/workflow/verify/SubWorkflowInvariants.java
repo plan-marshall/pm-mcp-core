@@ -14,7 +14,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 import de.planmarshall.core.spi.CycleMeasure;
 import de.planmarshall.core.spi.OutcomeClass;
@@ -323,14 +322,17 @@ final class SubWorkflowInvariants {
         var referenceEntries = new HashSet<String>();
         for (var state : context.reference().states().values()) {
             if (Context.primitiveId(state).filter(LEASE_PUSH::equals).isPresent()) {
-                referenceEntries.addAll(context.referenceGraph().predecessors(state.id()));
+                context.referenceGraph().predecessors(context.referenceKeyOf(state)).stream()
+                        .map(key -> context.referenceStateByKey(key).map(StateNode::id).orElse(key))
+                        .forEach(referenceEntries::add);
             }
         }
         for (var state : context.states()) {
             if (Context.primitiveId(state).filter(LEASE_PUSH::equals).isEmpty()) {
                 continue;
             }
-            Set<String> entries = context.graph().predecessors(state.id());
+            var entries = context.graph().predecessors(context.keyOf(state)).stream()
+                    .map(key -> context.stateByKey(key).map(StateNode::id).orElse(key)).toList();
             entries.stream().filter(entry -> !referenceEntries.contains(entry))
                     .forEach(entry -> context.reportState(id, state,
                             "the lease push '%s' is entered from '%s', which does not enter it in the default unit"

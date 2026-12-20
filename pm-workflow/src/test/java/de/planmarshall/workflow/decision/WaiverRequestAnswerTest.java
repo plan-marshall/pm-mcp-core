@@ -14,11 +14,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.store.DecisionRecord;
 import de.planmarshall.core.store.WaiverRecord;
 import de.planmarshall.core.store.WaiverRequest;
 import de.planmarshall.core.store.WaiverRequestOutcome;
@@ -77,9 +79,7 @@ class WaiverRequestAnswerTest {
                             "the request names its waiver"),
                     () -> assertEquals(outcome == WaiverRequestOutcome.RAISED,
                             ((Answered) result).remediationContinues(),
-                            "only a raised budget returns to the budget check"),
-                    () -> assertTrue(result.decisionLogLine().isEmpty(),
-                            "a waiver request writes no decision-log line"));
+                            "only a raised budget returns to the budget check"));
         }
     }
 
@@ -120,9 +120,23 @@ class WaiverRequestAnswerTest {
                 () -> assertInstanceOf(Refused.class, chat, "a chat on a waiver request is refused"),
                 () -> assertEquals(WaiverRequestAnswer.CHAT_REFUSED, ((Refused) chat).code(),
                         "the refusal names a chat"),
-                () -> assertNull(request.outcome(), "a refusal leaves the request pending"),
-                () -> assertTrue(refusal.decisionLogLine().isEmpty(),
-                        "a refusal writes no decision-log line"));
+                () -> assertNull(request.outcome(), "a refusal leaves the request pending"));
+    }
+
+    @Test
+    @DisplayName("a waiver request is never a decision and its outcome produces no decision-log line")
+    void outcomeProducesNoDecisionLogLine() {
+        var types = Stream.concat(Stream.of(WaiverRequestAnswer.Outcome.class),
+                Arrays.stream(WaiverRequestAnswer.Outcome.class.getPermittedSubclasses())).toList();
+        for (var type : types) {
+            assertFalse(producesDecisionLogLine(type),
+                    "the %s outcome has no decision-log line method".formatted(type.getSimpleName()));
+        }
+    }
+
+    private static boolean producesDecisionLogLine(Class<?> type) {
+        return Arrays.stream(type.getDeclaredMethods()).anyMatch(method -> method.getReturnType() == DecisionRecord.class
+                || method.getGenericReturnType().toString().contains(DecisionRecord.class.getSimpleName()));
     }
 
     @Test

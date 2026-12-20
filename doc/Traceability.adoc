@@ -359,13 +359,15 @@ link:../pm-core/doc/adr/core-spi/023-the-usage-rows-port-is-the-foundations.adoc
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-10[PM-ARCH-10]
 
-Implementation (of the fourth bullet, the pass of the periodic sweep of the running runtime, with its residue kinds —
-the workspace scope's technical rows, the ended queue task and job records, the daemon and job-private directories,
-the temporary files, and the rotated audit files — its run surface (the listing, the run at once, the counts and the
-disk-use measurement) and the cleanup settings the steps read; the cleanup journal with its records, codec, fold and
-kept list, the operator's decisions and the recurring-waiver count over the audit log; the cleanup of the first three
-bullets is not traced here; and the plan archive the cleanup deletes from: the writer, its recovery and the location by
-id, which answers a deleted plan by its tombstone — the deletion itself is not built here):
+Implementation (the ring and the ring's parts in this repository: the sweep of the periodic pass with its residue
+kinds — the workspace scope's technical rows, the ended queue task and job records, the daemon and job-private
+directories, the temporary files, and the rotated audit files — its run surface (the listing, the run at once, the
+counts and the disk-use measurement) and the cleanup settings the steps read; the cleanup journal with its records,
+codec, fold, kept list, the operator's decisions and the recurring-waiver count over the audit log; the due check
+`CLEANUP_CHECK` and the one `system.cleanup_due` report, the deletion engine with its per-item journal and audit, the
+tombstones of plans and epics, the usage aggregate the deletion keeps, and the journaled rewrite of read reports; the
+plan archive the cleanup deletes from: the writer, its recovery and the location by id, which answers a deleted plan by
+its tombstone; the endpoints, verbs and events of the local API stay owed to the assembly):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PeriodicSweep.java[PeriodicSweep],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PendingEntryRecordsSweep.java[PendingEntryRecordsSweep],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/StoreResidueSweep.java[StoreResidueSweep],
@@ -373,6 +375,11 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/FilesystemResidue
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/SweepRun.java[SweepRun],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/DiskUse.java[DiskUse],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/QuietWindowRetirement.java[QuietWindowRetirement],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupCheck.java[CleanupCheck],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupItemKind.java[CleanupItemKind],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupEngine.java[CleanupEngine],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PlanDeletion.java[PlanDeletion],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/EpicDeletion.java[EpicDeletion],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/CleanupSettings.java[CleanupSettings],
 link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupEvent.java[CleanupEvent],
 link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupEventCodec.java[CleanupEventCodec],
@@ -380,6 +387,11 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupJobId.java[Clean
 link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupJournal.java[CleanupJournal],
 link:../pm-core/src/main/java/de/planmarshall/core/store/CleanupDecisions.java[CleanupDecisions],
 link:../pm-core/src/main/java/de/planmarshall/core/store/RecurringWaivers.java[RecurringWaivers],
+link:../pm-core/src/main/java/de/planmarshall/core/store/UsageAggregateRow.java[UsageAggregateRow],
+link:../pm-core/src/main/java/de/planmarshall/core/store/UsageAggregateRowCodec.java[UsageAggregateRowCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/UsageAggregateRowStore.java[UsageAggregateRowStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ArchiveTombstone.java[ArchiveTombstone],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReportJournal.java[ReportJournal],
 link:../pm-core/src/main/java/de/planmarshall/core/service/AuditEvent.java[AuditEvent],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanArchive.java[PlanArchive],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanArchiveRecovery.java[PlanArchiveRecovery],
@@ -391,29 +403,41 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/StoreResidueSweep
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/FilesystemResidueSweepTest.java[FilesystemResidueSweepTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/SweepRunTest.java[SweepRunTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/DiskUseTest.java[DiskUseTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/CleanupCheckTest.java[CleanupCheckTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/CleanupEngineTest.java[CleanupEngineTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/PlanDeletionTest.java[PlanDeletionTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/EpicDeletionTest.java[EpicDeletionTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/CleanupSettingsTest.java[CleanupSettingsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupEventCodecTest.java[CleanupEventCodecTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupEventSchemaParityTest.java[CleanupEventSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupJournalTest.java[CleanupJournalTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupDecisionsTest.java[CleanupDecisionsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/RecurringWaiversTest.java[RecurringWaiversTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/UsageAggregateRowStoreTest.java[UsageAggregateRowStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/UsageAggregateRowSchemaParityTest.java[UsageAggregateRowSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ArchiveTombstoneSchemaParityTest.java[ArchiveTombstoneSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReportJournalRewriteTest.java[ReportJournalRewriteTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/LockKeyTest.java[LockKeyTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/LockOrderTest.java[LockOrderTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveTest.java[PlanArchiveTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanArchiveRecoveryTest.java[PlanArchiveRecoveryTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PlanLocationTest.java[PlanLocationTest]
 
-Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_the_residue_sweeps_and_the_sweep_run[Runtime Start Developer Guide § The Residue Sweeps and the Sweep Run],
+Documentation: link:../pm-runtime/doc/developer/runtime-start.adoc#_the_cleanups_due_check_and_deletion[Runtime Start Developer Guide § The Cleanup's Due Check and Deletion],
+link:../pm-runtime/doc/developer/runtime-start.adoc#_the_residue_sweeps_and_the_sweep_run[Runtime Start Developer Guide § The Residue Sweeps and the Sweep Run],
 link:../pm-runtime/doc/developer/runtime-config.adoc#_the_cleanup_settings[Runtime Configuration Developer Guide § The Cleanup Settings],
 link:../pm-core/doc/developer/core-store.adoc#_the_cleanup_journal[Scope Stores Developer Guide § The Cleanup Journal],
+link:../pm-core/doc/developer/core-store.adoc#_the_usage_aggregate[Scope Stores Developer Guide § The Usage Aggregate],
 link:../pm-core/doc/developer/core-store.adoc#_plan_archive[Scope Stores Developer Guide § The Plan Archive],
 link:../pm-core/doc/developer/core-store.adoc#_plan_location[Scope Stores Developer Guide § The Plan Location by Id],
 link:../pm-runtime/doc/adr/runtime-start/016-the-sweep-removes-pending-entry-residue-by-evidence.adoc[ADR runtime-start/016],
 link:../pm-runtime/doc/adr/runtime-start/027-a-retention-step-selects-by-end-evidence-and-age.adoc[ADR runtime-start/027],
 link:../pm-runtime/doc/adr/runtime-start/028-the-sweep-lists-and-applies-one-evidence-pass.adoc[ADR runtime-start/028],
+link:../pm-runtime/doc/adr/runtime-start/033-a-deletion-is-journaled-item-by-item.adoc[ADR runtime-start/033],
 link:../pm-runtime/doc/adr/runtime-config/009-cleanup-settings-resolve-each-value-with-its-source.adoc[ADR runtime-config/009],
 link:../pm-core/doc/adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109],
-link:../pm-core/doc/adr/core-store/115-the-cleanup-journal-is-one-leaf-locked-journal.adoc[ADR core-store/115]
+link:../pm-core/doc/adr/core-store/115-the-cleanup-journal-is-one-leaf-locked-journal.adoc[ADR core-store/115],
+link:../pm-core/doc/adr/core-store/131-the-report-journal-is-rewritten-through-a-journaled-swap.adoc[ADR core-store/131]
 
 [#PM-ARCH-11]
 === PM-ARCH-11: The Operator's Two Clients & Their Contract
@@ -817,6 +841,30 @@ Documentation: link:../pm-core/doc/developer/core-domain.adoc#_the_domain_detect
 Domain Detection], link:../pm-core/doc/adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.adoc[ADR
 core-domain/005]
 
+Implementation (the initial planning-lane router with its `lane_route` record, the clarification-batch bound and first
+pass routing, the builder check's overflow, and the outline review's revisions of a light plan):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/LaneRouter.java[LaneRouter],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/LaneRoute.java[LaneRoute],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/RefineSubmission.java[RefineSubmission],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/BuilderCheck.java[BuilderCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/LoopBackBudget.java[LoopBackBudget],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/classification/LaneRouterTest.java[LaneRouterTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/RefineSubmissionTest.java[RefineSubmissionTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/BuilderCheckTest.java[BuilderCheckTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/OutlineReviewRevisionsTest.java[OutlineReviewRevisionsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusSchemaParityTest.java[WorkflowStatusSchemaParityTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-classification.adoc#_the_initial_planning_lane_router[Classification
+Developer Guide § The Initial Planning-Lane Router], link:../pm-core/doc/developer/core-spi.adoc#_model_submission_validators[Core
+SPI Developer Guide § Model Submission Validators], link:../pm-core/doc/developer/core-store.adoc#_adding_a_typed_member[Scope
+Stores Developer Guide § Adding a Typed Member],
+link:../pm-workflow/doc/developer/workflow-engine.adoc#_budgets[Workflow Engine Developer Guide § Budgets],
+link:../pm-workflow/doc/adr/workflow-plan/037-the-initial-lane-is-routed-from-values.adoc[ADR workflow-plan/037]
+
 [#PM-WF-11]
 === PM-WF-11: Q-Gate Validation Loop, Change-Type & Unplanned-Change Recording
 
@@ -855,6 +903,18 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/classifi
 
 Documentation: link:../pm-workflow/doc/developer/workflow-classification.adoc[The Change Classification Developer Guide]
 
+Implementation (the evidence class of the refine score, derived at read time from the plan's clarification-round
+answers the caller hands in and never stored or taken from the submission; the refine wiring is owed to
+`plan-marshall-mcp`):
+link:../pm-core/src/main/java/de/planmarshall/core/store/IntentAcceptance.java[IntentAcceptance],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/RefineSubmission.java[RefineSubmission]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/RefineSubmissionTest.java[RefineSubmissionTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_evidence_class_of_the_refine_score[Scope Stores
+Developer Guide § The Evidence Class of the Refine Score],
+link:../pm-core/doc/adr/core-store/132-the-evidence-class-is-derived-on-read-and-not-stored.adoc[ADR core-store/132]
+
 [#PM-WF-12]
 === PM-WF-12: Question Records vs Operator Overrides
 
@@ -873,8 +933,12 @@ transcript itself stays in the chat store, and a decision closed as withdrawn ke
 operator meets it derived from the log on every read — its address `<scope_id>/<question_id>`, its current revision, what it blocks and the parts' option keys — with the
 one answer endpoint of `pm-runtime` validating an answer against the current revision and the parts' envelopes and
 recording it in the transaction of the decision's scope (`conflict`, `already_answered`, `invalid_answer`,
-`dependency_unanswered`). The adjudication by quorum, the engine's wiring of the envelope reader into a submit, and the
-representation of the open decisions in the clients are not traced here):
+`dependency_unanswered`), the decision-log `question.answer` line written in that transaction with the identifier the
+scope's decision log allocates (also for the workspace setup and a pending entry, into their question and decision
+logs), the `corrected` line of cause `answered_differently` for a revisiting answer that picks another option, and the
+intent amendment of source `operator` of a plan answer in phases 3 to 6 or a task answer. The adjudication by quorum,
+the engine's wiring of the envelope reader into a submit, and the representation of the open decisions in the clients
+are not traced here):
 link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionRecord.java[QuestionRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionRecordCodec.java[QuestionRecordCodec],
 link:../pm-core/src/main/java/de/planmarshall/core/store/QuestionLog.java[QuestionLog],
@@ -886,15 +950,21 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionAddress.java[De
 link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionBlocks.java[DecisionBlocks],
 link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionPart.java[DecisionPart],
 link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionPartReader.java[DecisionPartReader],
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionLog.java[DecisionLog],
+link:../pm-core/src/main/java/de/planmarshall/core/store/Amendment.java[Amendment],
+link:../pm-core/src/main/java/de/planmarshall/core/store/AmendmentAppender.java[AmendmentAppender],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/DecisionAnswerEndpoint.java[DecisionAnswerEndpoint],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/AnswerRequest.java[AnswerRequest],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/AnswerOutcome.java[AnswerOutcome]
 
 Implementation (the decision unit's engine logic in `pm-workflow`, pinned to the catalogue's state ids: own words with
-its check and clarification bound, the read-back, the confirmation, _none fits_ and _later_, and the waiver request
-answer): link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/OwnWordsInterpretation.java[OwnWordsInterpretation],
+its check and clarification bound, the read-back, the confirmation, _none fits_ and _later_, the waiver request
+answer, and the scopes of a decision — the plan, the epic, the workspace setup and the start's pending entry sharing one
+path, with their own subject, stores, block and chat offer):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/OwnWordsInterpretation.java[OwnWordsInterpretation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/ReadBack.java[ReadBack],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/DecisionConfirmation.java[DecisionConfirmation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/DecisionScopes.java[DecisionScopes],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/NoneFitsAndLater.java[NoneFitsAndLater],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/WaiverRequestAnswer.java[WaiverRequestAnswer],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/question/DecisionEnvelopeReader.java[DecisionEnvelopeReader]
@@ -910,7 +980,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionStructureTest.j
 link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionAddressTest.java[DecisionAddressTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionBlocksTest.java[DecisionBlocksTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionPartReaderTest.java[DecisionPartReaderTest],
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/DecisionAnswerEndpointTest.java[DecisionAnswerEndpointTest] (one answer wins, a test per refusal, none changing the record),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/DecisionAnswerEndpointTest.java[DecisionAnswerEndpointTest] (one answer wins, a test per refusal, none changing the record, the `question.answer` line per answer kind and channel, the `follows` and the revisiting correction, the rollback, the operator amendment, the setup and entry scopes),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/EntryDecisionCopyTest.java[EntryDecisionCopyTest] (an entry's decision answered, the scope created, the plan's stores keep the lines and identifiers),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/QuestionContinuationTest.java[QuestionContinuationTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/ResumeGateTest.java[ResumeGateTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/QuestionBoundTest.java[QuestionBoundTest]
@@ -919,6 +990,7 @@ Verified by (the decision unit's engine logic): link:../pm-workflow/src/test/jav
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/ReadBackTest.java[ReadBackTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/DecisionConfirmationTest.java[DecisionConfirmationTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/NoneFitsAndLaterTest.java[NoneFitsAndLaterTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/DecisionScopesTest.java[DecisionScopesTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/WaiverRequestAnswerTest.java[WaiverRequestAnswerTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/DecisionEnvelopeReaderTest.java[DecisionEnvelopeReaderTest]
 
@@ -938,9 +1010,11 @@ link:../pm-core/doc/adr/core-store/040-a-question-set-is-asked-whole.adoc[ADR co
 link:../pm-core/doc/adr/core-store/097-the-decision-is-derivable-from-the-log-on-every-read.adoc[ADR core-store/097],
 link:../pm-runtime/doc/adr/runtime-question/005-one-answer-endpoint-validates-and-records-under-the-scope-lock.adoc[ADR runtime-question/005],
 link:../pm-runtime/doc/adr/runtime-question/006-the-open-decisions-are-delivered-only-live-plans-only.adoc[ADR runtime-question/006],
+link:../pm-runtime/doc/adr/runtime-question/007-the-answer-line-is-written-in-the-answer-transaction.adoc[ADR runtime-question/007],
 link:../pm-workflow/doc/developer/workflow-decision.adoc[The Decision Engine Developer Guide],
 link:../pm-workflow/doc/adr/workflow-decision/001-the-engine-logic-is-pinned-to-the-catalogue-state-ids.adoc[ADR workflow-decision/001],
-link:../pm-workflow/doc/adr/workflow-decision/002-the-unit-text-and-wiring-are-the-assemblies.adoc[ADR workflow-decision/002]
+link:../pm-workflow/doc/adr/workflow-decision/002-the-unit-text-and-wiring-are-the-assemblies.adoc[ADR workflow-decision/002],
+link:../pm-workflow/doc/adr/workflow-decision/003-the-setup-and-the-entry-share-the-plan-path.adoc[ADR workflow-decision/003]
 
 [#PM-WF-13]
 === PM-WF-13: Finalize Step Ordering Bands, Verdict Currency & Pre-Merge Barrier
@@ -1967,9 +2041,21 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/StatusAmendmentSourceTe
 link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusSchemaParityTest.java[WorkflowStatusSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/PendingEntryCreationTest.java[PendingEntryCreationTest]
 
+Implementation (the decision-log line of an operator's answer written in the answer transaction, `PLAN-CL-34` D1 to
+D3: one `decided` line of the decision point `question.answer` with the identifier the scope's decision log allocates —
+also into the workspace's and the pending entry's decision log —, a `corrected` line of cause `answered_differently`
+against a revisited decision when another option is picked, and the operator intent amendment appended through the one
+appender in the same transaction; the decision log appends a decided line and its correction as one block):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/DecisionAnswerEndpoint.java[DecisionAnswerEndpoint],
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionLog.java[DecisionLog]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/DecisionAnswerEndpointTest.java[DecisionAnswerEndpointTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/EntryDecisionCopyTest.java[EntryDecisionCopyTest]
+
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_decision_log_and_its_decider_kinds[Scope Stores Developer Guide § The Decision Log and Its Decider Kinds],
 link:../pm-core/doc/adr/core-store/126-one-decider-kind-type-with-subsets-per-record.adoc[ADR core-store/126],
-link:../pm-core/doc/adr/core-store/127-the-decision-log-appends-in-the-deciding-transaction.adoc[ADR core-store/127]
+link:../pm-core/doc/adr/core-store/127-the-decision-log-appends-in-the-deciding-transaction.adoc[ADR core-store/127],
+link:../pm-runtime/doc/adr/runtime-question/007-the-answer-line-is-written-in-the-answer-transaction.adoc[ADR runtime-question/007]
 
 [#PM-WF-20]
 === PM-WF-20: Waiting for the Operator
@@ -2042,26 +2128,37 @@ strict codec of the shipped schema file, the fifteen kinds with their wire names
 the closed kind of detail each carries and the transition that owns it, the journal with its own leaf lock, its fold, its
 identity above the highest id ever allocated — the `last_report_id` of a `deleted` event included — and the read acts that
 mark reports read for every device of the machine; the writer seam a transition calls after its own transaction
-committed, with the durable intent that carries an owed report to the next start, and the one source that exists at this
-head, `plan.hold_released` for a stall that clears by itself; the endpoints, the list, the routes, the completion report
-and the sources of the other fourteen kinds are not built here):
+committed, with the durable intent that carries an owed report across a stop between the intent write and the journal
+append (the window between the committed transition and the sink call is owed outside to `plan-marshall-mcp`, the
+caller-side durable record and start hook, link:plans/owed-outside.adoc[`owed-outside`]); a caller retrying after a
+failed append gets a second report, the intent's and its own; and the sources that exist at
+this head, `plan.hold_released` for a stall that clears by itself and `system.cleanup_due` from the cleanup's check;
+the journal's journaled rewrite of read reports; the endpoints, the list,
+the routes, the completion report and the sources of the other thirteen kinds are not built here):
 link:../pm-core/src/main/java/de/planmarshall/core/store/ReportEvent.java[ReportEvent],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ReportEventCodec.java[ReportEventCodec],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ReportKind.java[ReportKind],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ReportJournal.java[ReportJournal],
 link:../pm-core/src/main/java/de/planmarshall/core/service/ReportSink.java[ReportSink],
-link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldReleasedReport.java[HoldReleasedReport]
+link:../pm-core/src/main/java/de/planmarshall/core/store/UnknownReportException.java[UnknownReportException],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldReleasedReport.java[HoldReleasedReport],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupCheck.java[CleanupCheck]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ReportEventCodecTest.java[ReportEventCodecTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/ReportEventSchemaParityTest.java[ReportEventSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/ReportKindTest.java[ReportKindTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/ReportJournalTest.java[ReportJournalTest] (the fold and its
 reload, the id after a `deleted` event, two concurrent appends, a torn tail, the owed report written once at the next
-start, the read acts), link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/HoldReleasedReportTest.java[HoldReleasedReportTest]
+append, the window before the sink call that leaves no owed report, the retry that writes two reports, the read acts,
+the unknown report's own refusal),
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReportJournalRewriteTest.java[ReportJournalRewriteTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/HoldReleasedReportTest.java[HoldReleasedReportTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/CleanupCheckTest.java[CleanupCheckTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_report_journal[Scope Stores Developer Guide § The Report
 Journal], link:../pm-runtime/doc/developer/runtime-start.adoc#_the_released_holds_report[Runtime Start Developer Guide § The
-Released Hold's Report], link:../pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc[ADR core-store/110]
+Released Hold's Report], link:../pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc[ADR core-store/110],
+link:../pm-core/doc/adr/core-store/131-the-report-journal-is-rewritten-through-a-journaled-swap.adoc[ADR core-store/131]
 
 Implementation (the read side of the journal and the completion report, PLAN-CL-21: the unread list newest first and
 grouped by project, epic and plan with its count, the paged list of every state by cursor, marking one report, the ids
@@ -2093,13 +2190,22 @@ Guide], link:../pm-workflow/doc/adr/workflow-report/001-the-report-views-live-in
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-22[PM-WF-22]
 
 Implementation (the machine level of the designable workflow units and their level resolution: the `MACHINE` origin,
-the machine unit store and loader, the one unit resolver over project, machine and compiled levels, the deferral of an
-absent copy, the machine origin in the instance header and the configuration rows with the level in force; the recipe
-places in the recipe registry; the composition accepting a recipe unit as the plan's root, its empty harvest and the
-no-route verifier rule; the recipe start logic and creation hand-over port. Not implemented here: the designable set,
-the validation and dry-run, the catalogue, placing and removing, the short landing, the designer endpoints and the
-content of the built-in units and recipes):
+the machine unit store and loader, the one unit resolver over project, machine and compiled levels, the typed refused
+level, the deferral of an absent copy, the machine origin in the instance header and the configuration rows with the
+level in force; the closed designable set and its recipe verdict, the closed axis variant lists and `INV-AXIS-1`, the
+installed units read model in the project and machine scopes, the canonical unit-name grammar and its confinement and
+designable refusals at machine and project level, and the call-resolved graph keyed by unit and state; the recipe places
+in the recipe registry; the composition accepting a recipe unit as the plan's root, its empty harvest and the
+no-route verifier rule; the recipe start logic and creation hand-over port. Not implemented here: the validation and
+dry-run, the catalogue, the placing and removing routes (their data and refusals are `UnitNames`), the short landing,
+the designer endpoints and the content of the built-in units and recipes):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitResolver.java[UnitResolver],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitNames.java[UnitNames],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/DesignableUnits.java[DesignableUnits],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/InstalledUnits.java[InstalledUnits],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/AxisVariants.java[AxisVariants],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/AxisInvariants.java[AxisInvariants],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/CallGraphExpansion.java[CallGraphExpansion],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/MachineUnitLoader.java[MachineUnitLoader],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProjectUnitLoader.java[ProjectUnitLoader],
 link:../pm-core/src/main/java/de/planmarshall/core/store/MachineUnitStore.java[MachineUnitStore],
@@ -2109,20 +2215,35 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/RecipeStart
 link:../pm-core/src/main/java/de/planmarshall/core/spi/RecipePlanCreationPort.java[RecipePlanCreationPort]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitResolverTest.java[UnitResolverTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitNamesTest.java[UnitNamesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/DesignableUnitsTest.java[DesignableUnitsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/InstalledUnitsTest.java[InstalledUnitsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/MachineUnitLoaderTest.java[MachineUnitLoaderTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/ProjectUnitLoaderTest.java[ProjectUnitLoaderTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/MachineOriginHeaderTest.java[MachineOriginHeaderTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/RecipeCompositionTest.java[RecipeCompositionTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/RecipeRouteRefusalTest.java[RecipeRouteRefusalTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvariantsTest.java[CompiledInvariantsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/RecipeStartTest.java[RecipeStartTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/MachineUnitStoreTest.java[MachineUnitStoreTest],
 link:../pm-core/src/test/java/de/planmarshall/core/recipe/RecipeRegistryTest.java[RecipeRegistryTest]
 
 Documentation: link:../pm-core/doc/developer/core-recipe.adoc[Recipes Developer Guide],
 link:../pm-workflow/doc/developer/workflow-unit.adoc#_the_levels_and_the_unit_resolver[Workflow Units Developer Guide § The Levels and the Unit Resolver],
+link:../pm-workflow/doc/developer/workflow-unit.adoc#_the_designable_set[Workflow Units Developer Guide § The Designable Set],
+link:../pm-workflow/doc/developer/workflow-unit.adoc#_the_installed_units[Workflow Units Developer Guide § The Installed Units],
+link:../pm-workflow/doc/developer/workflow-unit.adoc#_unit_names_and_confinement[Workflow Units Developer Guide § Unit Names and Confinement],
+link:../pm-workflow/doc/developer/workflow-verify.adoc#_compiled_invariants[Workflow Verification Developer Guide § Compiled Invariants],
+link:../pm-workflow/doc/developer/workflow-verify.adoc#_inv_axis_1[Workflow Verification Developer Guide § INV-AXIS-1],
 link:../pm-workflow/doc/developer/workflow-plan.adoc#_a_recipes_plan_instance[Plan Instance Developer Guide § A Recipe's Plan Instance],
 link:../pm-workflow/doc/developer/workflow-primitive.adoc#_the_recipe_start[Workflow Primitive Developer Guide § The Recipe Start],
 link:../pm-workflow/doc/adr/workflow-unit/012-the-unit-resolves-by-level-in-loader-and-composition.adoc[ADR workflow-unit/012],
+link:../pm-workflow/doc/adr/workflow-unit/013-the-designable-units-are-one-closed-registry.adoc[ADR workflow-unit/013],
+link:../pm-workflow/doc/adr/workflow-unit/014-the-installed-units-read-the-resolver.adoc[ADR workflow-unit/014],
+link:../pm-workflow/doc/adr/workflow-unit/015-unit-names-are-confined-and-refused-before-any-write.adoc[ADR workflow-unit/015],
+link:../pm-workflow/doc/adr/workflow-unit/016-a-refused-level-is-a-typed-value.adoc[ADR workflow-unit/016],
+link:../pm-workflow/doc/adr/workflow-verify/033-invariants-over-the-call-resolved-graph.adoc[ADR workflow-verify/033],
+link:../pm-workflow/doc/adr/workflow-verify/050-inv-axis-1-holds-an-axis-variant-to-the-part-it-takes-over.adoc[ADR workflow-verify/050],
 link:../pm-workflow/doc/adr/workflow-plan/035-the-composition-accepts-a-recipe-unit-as-its-root.adoc[ADR workflow-plan/035],
 link:../pm-workflow/doc/adr/workflow-primitive/002-the-recipe-start-validates-parameters-and-hands-creation-over.adoc[ADR workflow-primitive/002]
 
@@ -2476,6 +2597,18 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/LandingMessa
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/LandingMessageTest.java[LandingMessageTest]
 Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_landing_message[Finalize Pipeline Developer Guide § The Landing Message],
 link:../pm-workflow/doc/adr/workflow-finalize/012-the-landing-message-facts-enter-as-values.adoc[ADR workflow-finalize/012]
+
+Implementation (the axis invariant `INV-AXIS-1` over the closed variant lists of the three plan behaviour axes: the
+shared lists `AxisVariants`, the checker `AxisInvariants` holding a landing variant to `git.commit_and_push` and the
+finalize order, a method variant to ordering and an asking variant to operator waits, the declaration bounds mapped to
+the invariant, matched controls over the three default variant fixtures): link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/AxisInvariants.java[AxisInvariants],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/AxisVariants.java[AxisVariants]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvariantsTest.java[CompiledInvariantsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/DesignableUnitsTest.java[DesignableUnitsTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-verify.adoc#_inv_axis_1[Workflow Verification Developer Guide § INV-AXIS-1],
+link:../pm-workflow/doc/adr/workflow-verify/050-inv-axis-1-holds-an-axis-variant-to-the-part-it-takes-over.adoc[ADR workflow-verify/050]
 
 [#PM-WF-26]
 === PM-WF-26: Machine Onboarding & the Machine Scope
@@ -3818,6 +3951,19 @@ link:../pm-providers/pm-provider-ci/src/test/java/de/planmarshall/provider/ci/Ci
 Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.adoc[CI Provider Contract Developer Guide § The Granted Reads Beyond the Project],
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[ADR provider-ci/023],
 link:../pm-providers/pm-provider-github/doc/adr/provider-github/001-a-granted-query-holds-no-scope-of-its-own.adoc[ADR provider-github/001]
+
+Implementation (the confinement of a directory or file saved from untrusted input at the workflow stores: the recipe
+registry confines `.marshall/recipes` and `<PM_MCP_BASE>/recipes` through `PathConfinement` after normalisation and link
+resolution, and `UnitNames` validates a canonical unit name and confines its target below `<PM_MCP_BASE>/workflows`,
+`<PM_MCP_BASE>/recipes`, `.marshall/config` or `.marshall/recipes` before any write or delete): link:../pm-core/src/main/java/de/planmarshall/core/recipe/RecipeRegistry.java[RecipeRegistry],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitNames.java[UnitNames],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PathConfinement.java[PathConfinement]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/recipe/RecipeRegistryTest.java[RecipeRegistryTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitNamesTest.java[UnitNamesTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-unit.adoc#_unit_names_and_confinement[Workflow Units Developer Guide § Unit Names and Confinement],
+link:../pm-workflow/doc/adr/workflow-unit/015-unit-names-are-confined-and-refused-before-any-write.adoc[ADR workflow-unit/015]
 
 [#PM-SEC-3]
 === PM-SEC-3: Operator Channel Isolation (Operator CLI & Paired Web Devices)
@@ -5170,19 +5316,27 @@ link:../pm-workflow/doc/adr/workflow-diagram/013-positioned-layout.adoc[ADR work
 
 Implementation (the compiled invariants of a project's or a plan instance's units, as far as `pm-workflow` carries them:
 `INV-GEN-1` compares a unit's inputs against its default unit's — the type, the optional form, the default, the fallback,
-an added or dropped input and the declaration order — and each difference is refused at the unit header; `INV-PLAN-1`
+an added or dropped input and the declaration order — and each difference is refused at the unit header; `INV-AXIS-1`
+holds an axis variant to the part it takes over (a landing variant to `git.commit_and_push` and the finalize order, a
+method variant to ordering, an asking variant to operator waits) and maps declaration bounds; the call-resolved graph
+keys every state, edge and owner by `<unit>/<state>` so equal local ids in two units stay separate; `INV-PLAN-1`
 requires `plan.qgate`'s presence and the remediation call of a `blocking` verdict, while its dominance clause over the
 plan phase is cut because the specification's own land lane reaches `execute.land` from `init` with no plan-phase state
 on the path, so no plan-phase state dominates every execute target (ADR workflow-verify/047, `PM-WATCH-DSL-53`)): link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/CompiledInvariants.java[CompiledInvariants],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/CallGraphExpansion.java[CallGraphExpansion],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/AxisInvariants.java[AxisInvariants],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/PlanInvariants.java[PlanInvariants],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/GeneralInvariants.java[GeneralInvariants]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvariantsTest.java[CompiledInvariantsTest]
 (the `INV-GEN-1` input cases for the optional form, the default, the fallback, an added input and the reorder; the
-`INV-PLAN-1` rows), link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/DefaultPlanUnitTest.java[DefaultPlanUnitTest]
+`INV-AXIS-1` refusing cases over the three axis variants; the `INV-PLAN-1` rows), link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/DefaultPlanUnitTest.java[DefaultPlanUnitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CallGraphExpansionTest.java[CallGraphExpansionTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-verify.adoc[Workflow Verification Developer Guide],
+link:../pm-workflow/doc/adr/workflow-verify/033-invariants-over-the-call-resolved-graph.adoc[ADR workflow-verify/033],
 link:../pm-workflow/doc/adr/workflow-verify/047-the-plan-entry-start-guard-is-cut-over-the-land-lane.adoc[ADR workflow-verify/047],
+link:../pm-workflow/doc/adr/workflow-verify/050-inv-axis-1-holds-an-axis-variant-to-the-part-it-takes-over.adoc[ADR workflow-verify/050],
 link:../doc/implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-53[Workflow DSL Implementation Watch, PM-WATCH-DSL-53]
 
 Implementation (the command and its settlement, as far as the library modules carry them and not yet wired into the runtime `pm-mcpd`: the engine runs every primitive as a `Command` with a fresh command id, the advance's correlation id and the provenance of the advance, and returns one `CommandSettlement` per run on the step of the advance, on the routed and on the raised exit; neither is persisted, the persisted command log is not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/spi/Command.java[Command],
@@ -5236,7 +5390,7 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/SimplifyStep
 Documentation (the simplify step): link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_simplify_step[Finalize Pipeline Developer Guide § The Simplify Step],
 link:../pm-workflow/doc/adr/workflow-finalize/004-clone-candidates-are-evidence-never-findings.adoc[ADR workflow-finalize/004]
 
-Implementation (the project-owned units and the compiled invariants: the loader of the default units from a classpath root the assembly names, each unit loaded on its own — the plan unit calling its seven phase sub-workflows and the land lane, never a merged tree — and the loader of a project's units from `.marshall/config/` and of the machine's units from `<PM_MCP_BASE>/workflows/` through the confined machine store, which confines every path, bounds every unit file at 1048576 bytes, refuses an author equal to the reserved one after NFKC normalisation, removal of its format characters, stripping and case folding, refuses another DSL format, verifies Rules 1-12, the declarations within their compiled bounds, the finalize pipeline over the project roster, the thirty compiled invariants against the default unit of the same id (among them the remediation invariants over the six remediation units, without a spend unit, and `INV-FIN-5`, which checks only that every path to the merge passes `finalize.merge-gate`), the invariants of a composed plan over the call-resolved graph of its calls, and the binding of the project steps, and returns every verified unit or every finding with file and line, refusing the lifecycle with `config_invalid` and never falling back to a default unit; the finalize step descriptor and the validator of the pipeline rules; the parts of `INV-GEN-2`, `INV-GEN-4` and `INV-REM-6` that need runtime facts, the `work_performed` clause of the validator's rule 6, its rule 7, the write-time refusal of its rule 8, the reading of `workflow.json` and the enrolment for the project steps, and the check of the shipped default units are not implemented yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/DefaultUnitLoader.java[DefaultUnitLoader],
+Implementation (the project-owned units and the compiled invariants: the loader of the default units from a classpath root the assembly names, each unit loaded on its own — the plan unit calling its seven phase sub-workflows and the land lane, never a merged tree — and the loader of a project's units from `.marshall/config/` and of the machine's units from `<PM_MCP_BASE>/workflows/` through the confined machine store, which confines every path, bounds every unit file at 1048576 bytes, refuses an author equal to the reserved one after NFKC normalisation, removal of its format characters, stripping and case folding, refuses another DSL format, verifies Rules 1-12, the declarations within their compiled bounds, the finalize pipeline over the project roster, the thirty-one compiled invariants against the default unit of the same id (among them the remediation invariants over the six remediation units, without a spend unit, `INV-FIN-5`, which checks only that every path to the merge passes `finalize.merge-gate`, and `INV-AXIS-1` over the axis variants), the invariants of a composed plan over the call-resolved graph of its calls, and the binding of the project steps, and returns every verified unit or every finding with file and line, refusing the lifecycle with `config_invalid` and never falling back to a default unit; the finalize step descriptor and the validator of the pipeline rules; the parts of `INV-GEN-2`, `INV-GEN-4` and `INV-REM-6` that need runtime facts, the `work_performed` clause of the validator's rule 6, its rule 7, the write-time refusal of its rule 8, the reading of `workflow.json` and the enrolment for the project steps, and the check of the shipped default units are not implemented yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/DefaultUnitLoader.java[DefaultUnitLoader],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProjectUnitLoader.java[ProjectUnitLoader],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/MachineUnitLoader.java[MachineUnitLoader],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitResolver.java[UnitResolver],

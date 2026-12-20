@@ -19,6 +19,12 @@ the plan gives every version, while the recipe's own states are checked against 
 
 == Decision
 
+A recipe's workflow calls the plan's shared phases (`plan`, `execute`, `sanity-check` and `finalize`); a recipe template
+whose composed graph omits `phase-5-execute` or `phase-6-finalize` is refused by `INV-EXEC-2` or `INV-FIN-4` with the
+missing phase named, not accepted through an early return (amended 2026-12-19, PLAN-CL-63 deliverable 6(b)). The
+invariants also refuse a project or machine replacement of the plan unit that omits either phase; a composed `adopt`
+version is exempt from the execute requirement because `LanePhases.pruned(ADOPT)` removes that phase by design.
+
 When the request template's type is `recipe`, the composer composes it in place of the plan unit: the composed unit
 keeps the id `plan`, the header's template reference names the recipe's level, and `CompiledInvariants.check(unit,
 reference, ...)` receives the recipe template as the reference. The general invariants and the plan-wide checks remain

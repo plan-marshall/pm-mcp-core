@@ -24,6 +24,8 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import de.planmarshall.workflow.dsl.WorkflowPrinter;
+import de.planmarshall.workflow.unit.UnitLoadResult;
 import de.planmarshall.workflow.unit.UnitResolver;
 
 /**
@@ -56,6 +58,12 @@ class MachineOriginHeaderTest {
                         "the header passes the schema check"));
     }
 
+    private static UnitResolver resolver(Map<String, WorkflowDefinition> compiled,
+            Map<String, WorkflowDefinition> machine, Map<String, WorkflowDefinition> project) {
+        return assertInstanceOf(UnitResolver.Accepted.class, UnitResolver.of(compiled,
+                UnitLoadResult.verified(machine), UnitLoadResult.verified(project)), "the fixture levels verify").resolver();
+    }
+
     @Test
     @DisplayName("the composition resolves a unit through the project, machine and compiled levels")
     void compositionResolvesByLevel() {
@@ -65,19 +73,27 @@ class MachineOriginHeaderTest {
         compiled.put(base.template().id(), base.template());
         base.subUnits().forEach(subUnit -> compiled.put(subUnit.definition().id(), subUnit.definition()));
         var unit = compiled.get("phase-execute");
+        var machineUnit = PlanFixtures.parse("phase-execute.pmwf",
+                WorkflowPrinter.print(unit).replace("description: A phase call target written for the composer tests.",
+                        "description: The machine copy of the phase write test."),
+                UnitOrigin.MACHINE);
+        var projectUnit = PlanFixtures.parse("phase-execute.pmwf",
+                WorkflowPrinter.print(unit).replace("description: A phase call target written for the composer tests.",
+                        "description: The project copy of the phase write test."),
+                UnitOrigin.PROJECT);
         var machineUnits = new LinkedHashMap<String, WorkflowDefinition>();
         machineUnits.put(base.template().id(), base.template());
-        machineUnits.put("phase-execute", unit);
+        machineUnits.put("phase-execute", machineUnit);
         var projectUnits = new LinkedHashMap<String, WorkflowDefinition>();
         projectUnits.put(base.template().id(), base.template());
-        projectUnits.put("phase-execute", unit);
+        projectUnits.put("phase-execute", projectUnit);
 
-        var project = composed(PlanFixtures.perLaneComposer().compose(base,
-                new UnitResolver(compiled, machineUnits, projectUnits)));
-        var machine = composed(PlanFixtures.perLaneComposer().compose(base,
-                new UnitResolver(compiled, machineUnits, Map.of())));
-        var fallback = composed(PlanFixtures.perLaneComposer().compose(base,
-                new UnitResolver(compiled, Map.of(), Map.of())));
+        var projectResolver = resolver(compiled, machineUnits, projectUnits);
+        var machineResolver = resolver(compiled, machineUnits, Map.of());
+        var fallbackResolver = resolver(compiled, Map.of(), Map.of());
+        var project = composed(PlanFixtures.perLaneComposer().compose(base, projectResolver));
+        var machine = composed(PlanFixtures.perLaneComposer().compose(base, machineResolver));
+        var fallback = composed(PlanFixtures.perLaneComposer().compose(base, fallbackResolver));
 
         assertAll(
                 () -> assertEquals(UnitOrigin.PROJECT, origin(project, "phase-execute"),
@@ -86,6 +102,15 @@ class MachineOriginHeaderTest {
                         "without a project copy the machine copy composes"),
                 () -> assertEquals(UnitOrigin.DEFAULT, origin(fallback, "phase-execute"),
                         "without a machine copy the compiled unit composes"),
+                () -> assertEquals("The project copy of the phase write test.",
+                        composedUnit(project, "phase-execute").definition().frontmatter().description(),
+                        "the project unit composes from the project level"),
+                () -> assertEquals("The machine copy of the phase write test.",
+                        composedUnit(machine, "phase-execute").definition().frontmatter().description(),
+                        "the machine unit composes from the machine level"),
+                () -> assertEquals("A phase call target written for the composer tests.",
+                        composedUnit(fallback, "phase-execute").definition().frontmatter().description(),
+                        "the compiled unit composes from the compiled level"),
                 () -> assertEquals(UnitOrigin.PROJECT, origin(project, "plan"),
                         "the project plan template carries the project origin"),
                 () -> assertEquals(UnitOrigin.MACHINE, origin(machine, "plan"),
@@ -102,8 +127,16 @@ class MachineOriginHeaderTest {
                 "the composition with resolved units keeps its invariants").instance();
     }
 
-    private static UnitOrigin origin(PlanInstance instance, String unit) {
+    private static ComposedUnit composedUnit(PlanInstance instance, String unit) {
+        return instance.composed(unit).orElseThrow(() -> new AssertionError("no composed file for " + unit));
+    }
+
+    private static UnitReference reference(PlanInstance instance, String unit) {
         return instance.header().inputs().templates().stream().filter(reference -> unit.equals(reference.unit()))
-                .findFirst().orElseThrow(() -> new AssertionError("no template reference for " + unit)).origin();
+                .findFirst().orElseThrow(() -> new AssertionError("no template reference for " + unit));
+    }
+
+    private static UnitOrigin origin(PlanInstance instance, String unit) {
+        return reference(instance, unit).origin();
     }
 }

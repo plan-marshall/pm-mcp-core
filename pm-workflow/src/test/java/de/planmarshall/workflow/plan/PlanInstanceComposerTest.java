@@ -63,10 +63,13 @@ import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.UnitType;
+import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.plan.CompositionResult.Refusal;
 import de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;
 import de.planmarshall.workflow.plan.PrunedElement.Kind;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
+import de.planmarshall.workflow.unit.UnitLoadResult;
+import de.planmarshall.workflow.unit.UnitResolver;
 import de.planmarshall.workflow.verify.DeclarationBounds;
 import de.planmarshall.workflow.verify.InvariantFixtures;
 
@@ -2009,5 +2012,70 @@ class PlanInstanceComposerTest {
      */
     static Stream<CompositionEvent> landingCheckedEvents() {
         return Stream.of(CompositionEvent.values()).filter(event -> !PlanInstanceComposer.LANDING_IMMUNE.contains(event));
+    }
+
+    @Nested
+    @DisplayName("Adoption of a changed machine-level unit")
+    class Adoption {
+
+        private static UnitResolver resolverWithMachine(Map<String, WorkflowDefinition> machine) {
+            return assertInstanceOf(UnitResolver.Accepted.class, UnitResolver.of(
+                            InvariantFixtures.passingUnits(UnitOrigin.DEFAULT),
+                            UnitLoadResult.verified(machine), UnitLoadResult.verified(Map.of())),
+                    "the fixture compile and machine units verify").resolver();
+        }
+
+        @Test
+        @DisplayName("a changed machine-level unit is adopted with config_adopted when the position is still contained")
+        void configAdoptsChangedMachineUnit() {
+            var position = InstancePosition.of("phase-1-init", "init.begin");
+            var facts = facts().build();
+            var previous = composed(PlanFixtures.mergedComposer().compose(PlanFixtures.mergedRequest(
+                    CompositionEvent.START, facts, null, position, List.of())));
+            var changedText = InvariantFixtures.read(InvariantFixtures.INIT_FILE).replace(
+                    "description: The init phase sub-workflow of the plan unit.",
+                    "description: The changed machine copy of the init phase sub-workflow.");
+            var changed = PlanFixtures.parse(InvariantFixtures.INIT_FILE, changedText, UnitOrigin.MACHINE);
+            var machineResolver = resolverWithMachine(Map.of("phase-1-init", changed));
+
+            var adopted = composed(PlanFixtures.mergedComposer().compose(PlanFixtures.mergedRequest(
+                    CompositionEvent.CONFIG_ADOPTED, facts, previous, position, List.of()), machineResolver));
+
+            var adoptedRef = adopted.header().inputs().templates().stream()
+                    .filter(reference -> "phase-1-init".equals(reference.unit())).findFirst().orElseThrow();
+            var adoptedUnit = adopted.composed("phase-1-init").orElseThrow();
+            assertAll(
+                    () -> assertEquals(2, adopted.version(), "the adopted version is version 2"),
+                    () -> assertEquals(CompositionEvent.CONFIG_ADOPTED, adopted.header().event(),
+                            "the adopted version records the config_adopted event"),
+                    () -> assertEquals(UnitOrigin.MACHINE, adoptedRef.origin(),
+                            "the adopted machine unit carries the machine origin"),
+                    () -> assertEquals("The changed machine copy of the init phase sub-workflow.",
+                            adoptedUnit.definition().frontmatter().description(),
+                            "the adopted version composes the changed machine copy"));
+        }
+
+        @Test
+        @DisplayName("a changed machine-level unit that loses the plan's position is refused position_not_contained")
+        void configRefusesChangedMachineUnitWithoutPosition() {
+            var position = InstancePosition.of("phase-1-init", "init.begin");
+            var facts = facts().build();
+            var previous = composed(PlanFixtures.mergedComposer().compose(PlanFixtures.mergedRequest(
+                    CompositionEvent.START, facts, null, position, List.of())));
+            var changedText = InvariantFixtures.read(InvariantFixtures.INIT_FILE).replace(
+                    "state init.begin\n", "state init.opened\n");
+            var changed = PlanFixtures.parse(InvariantFixtures.INIT_FILE, changedText, UnitOrigin.MACHINE);
+            var machineResolver = resolverWithMachine(Map.of("phase-1-init", changed));
+
+            var refused = refused(PlanFixtures.mergedComposer().compose(PlanFixtures.mergedRequest(
+                    CompositionEvent.CONFIG_ADOPTED, facts, previous, position, List.of()), machineResolver));
+
+            assertAll(
+                    () -> assertEquals(CompositionResult.Refusal.POSITION_NOT_CONTAINED, refused.refusal(),
+                            "the refusal is position_not_contained"),
+                    () -> assertTrue(refused.violations().stream().anyMatch(violation ->
+                                    violation.contains("init.begin") && violation.contains("phase-1-init")),
+                            "the refusal names the missing state and its unit"));
+        }
     }
 }

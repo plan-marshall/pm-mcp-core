@@ -12,11 +12,14 @@ package de.planmarshall.core.domain;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -27,9 +30,10 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The Axis-C resolver list and its scope metadata (Domain Extensions § Sealed Java Interfaces for Axes A–D): {@code
- * EdgeDerivationAxis.all()} is derived from the sealed permits, so a permitted resolver cannot be omitted, and each
- * resolver states its own edge scope rather than assuming its resolver id equals a build-system name. The build-system
- * wire names are the specification's contract, so the fixtures write them literally.
+ * EdgeDerivationAxis.all()} lists the eight sealed permits once and the test compares the list with the permits
+ * clause, so a permitted resolver cannot be omitted, and each resolver states its own edge scope rather than assuming
+ * its resolver id equals a build-system name. The build-system wire names are the specification's contract, so the
+ * fixtures write them literally.
  */
 @EnableGeneratorController
 @DisplayName("The Axis-C resolver axis")
@@ -53,8 +57,8 @@ class EdgeDerivationAxisTest {
     }
 
     @Test
-    @DisplayName("derives every permitted resolver from the sealed permits")
-    void derivesEveryPermittedResolver() {
+    @DisplayName("lists every permitted resolver once and compares the list with the permits clause")
+    void listsEveryPermittedResolver() {
         var permitted = Arrays.stream(EdgeDerivationAxis.class.getPermittedSubclasses())
                 .map(Class::getName).collect(Collectors.toSet());
         var actual = EdgeDerivationAxis.all().stream()
@@ -63,11 +67,29 @@ class EdgeDerivationAxisTest {
 
         assertAll("The resolver list is the sealed permit set",
                 () -> assertEquals(permitted, actual,
-                        "Every permitted resolver is instantiated and no other"),
+                        "Every permitted resolver is listed and no other"),
                 () -> assertEquals(permitted.size(), EdgeDerivationAxis.all().size(),
-                        "No permitted resolver is instantiated twice"),
+                        "No permitted resolver is listed twice"),
                 () -> assertEquals(ids.size(), Set.copyOf(ids).size(),
-                        "Every resolver has a unique resolver id"));
+                        "Every resolver has a unique resolver id"),
+                () -> assertEquals(ids.stream().sorted().toList(), ids, "The list is ordered by resolver id"));
+    }
+
+    @Test
+    @DisplayName("builds the resolver list once instead of constructing resolvers per module and query")
+    void buildsTheResolverListOnce() {
+        var first = EdgeDerivationAxis.all();
+        var constructions = Collections.newSetFromMap(new IdentityHashMap<EdgeDerivationAxis, Boolean>());
+        for (var module = 0; module < 12; module++) {
+            constructions.addAll(EdgeDerivationAxis.all());
+        }
+        var observed = constructions.size();
+
+        assertAll("The resolver list is built once for every module and query",
+                () -> assertSame(first, EdgeDerivationAxis.all(),
+                        "all() answers the same built list instance"),
+                () -> assertEquals(first.size(), observed,
+                        "Repeated all() calls construct no resolver again"));
     }
 
     @Test

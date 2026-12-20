@@ -1,0 +1,58 @@
+= ADR core-store/132: The Evidence Class Is Derived on Read and Not Stored
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-19.
+
+== Context
+
+The refine score carries an evidence class beside the six dimension scores: `operator_answered` when the plan's
+clarification round (`refine.awaiting_answers`) holds at least one answer the operator gave in channel `web` or `cli`,
+otherwise `self_assessment`; a quorum answer never counts (link:../../../../doc/specification/phase-workflows/01-planning-phases-1-2.adoc#quality-dimensions[Phase
+Workflows § Six Quality Dimensions], Evidence Class). The specification originally said the server persisted the class
+beside the score, although `status.schema.json` has no member for it, and a submitted class would let a model name the
+evidence of its own confidence.
+
+== Decision
+
+1. *Derived at read time.* `IntentAcceptance.evidenceClass(planId, roundAnswers)` derives the class from the plan's
+   clarification-round answers the caller hands in, on every call; it reads no store itself.
+   `IntentAcceptance.evidenceClassFact` renders it as `evidence_class` in the facts. Selecting those answers and
+   adding the fact to the refine task is owed to the assembly `plan-marshall-mcp` (the refine unit text). Nothing is
+   stored: no status member and no schema change carry the class.
+2. *Operator channels only.* Only an answer of this plan's round in channel `web` or `cli` gives
+   `operator_answered`; an answer through `quorum` and an unanswered round give `self_assessment`.
+3. *Never taken from the submission.* `RefineSubmission` refuses a payload that carries `evidence_class` with
+   `invalid_link_args`, as it refuses a `refine_prompt` beyond four parts.
+4. *Statement corrected with the code.* The _Evidence Class_ sentence of the specification drops "persisted beside the
+   score" and states the derivation on read.
+
+== Alternatives Considered
+
+* *Persist `evidence_class` in `mcp/status.json` beside `metadata.confidence`.* Rejected by the operator's decision
+  (grilling pass 2, H6, 2026-12-11): the class is a property of the records the round holds, so persisting it adds a
+  second source that can drift and a schema change for no input.
+* *Accept the class as a parameter of `submit:refine`.* Rejected: the model would name its own evidence, and an
+  all-`100` score could claim operator evidence it never had.
+* *Count a quorum answer as operator evidence.* Rejected by the specification: a quorum answer is other models', not
+  the operator's.
+
+== Consequences
+
+* Reading the class twice over the same records gives the same class and writes no store.
+* The class changes no route; a fact is derived from the records and never from an all-`100` score.
+* The fact is not wired into the refine task in this repository: selecting this plan's clarification-round answers
+  and adding `evidenceClassFact` to the refine task's facts are owed to `plan-marshall-mcp`.
+* The wording of `PM-WATCH-PHASE-68` is retired with the guard its test covers.
+
+== Source
+
+* The plan `PLAN-CL-42` (`cl-42-initial-lane-router`), deliverable 5
+* Operator decision (2026-12-11, grilling pass 2, H6)
+* link:../../../../doc/specification/phase-workflows/01-planning-phases-1-2.adoc#quality-dimensions[Phase Workflows §
+  Six Quality Dimensions], Evidence Class

@@ -65,7 +65,7 @@ final class OutlineInvariants {
             var source = edge.source();
             var transition = edge.transition();
             var entersPhaseFour = !context.inPhase(source, CompiledInvariants.PHASE_PLAN) && context
-                    .state(transition.targetStateId())
+                    .targetOf(edge)
                     .filter(target -> context.inPhase(target, CompiledInvariants.PHASE_PLAN)).isPresent();
             if (!entersPhaseFour || GATE.equals(source.id())) {
                 continue;
