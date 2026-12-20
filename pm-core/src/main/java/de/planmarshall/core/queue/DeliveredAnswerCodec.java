@@ -37,8 +37,8 @@ import java.util.function.Function;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
-import de.planmarshall.core.queue.DeliveredAnswerRecord.AnswerKind;
 import de.planmarshall.core.queue.DeliveredAnswerRecord.Item;
+import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StrictJson;
 
@@ -167,7 +167,8 @@ public class DeliveredAnswerCodec {
                 case FIELD_LABEL -> builder.label(string(parser, field));
                 case FIELD_TEXT -> builder.text(nullableString(parser, field).orElse(null));
                 case FIELD_KIND -> builder.kind(
-                        enumValue(string(parser, field), AnswerKind::fromWireName, field));
+                        enumValue(string(parser, field),
+                                text -> QuestionRecord.fromWireName(QuestionRecord.AnswerKind.class, text), field));
                 default -> throw undeclared(field);
             }
         }

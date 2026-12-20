@@ -28,7 +28,6 @@ import java.util.function.Predicate;
 
 import de.planmarshall.core.queue.ActivityEntry;
 import de.planmarshall.core.queue.DeliveredAnswerRecord;
-import de.planmarshall.core.queue.DeliveredAnswerRecord.AnswerKind;
 import de.planmarshall.core.queue.DeliveredAnswerRecord.Item;
 import de.planmarshall.core.queue.FencedGenerations;
 import de.planmarshall.core.queue.QueueStore;
@@ -46,6 +45,7 @@ import de.planmarshall.core.queue.QueueTaskRecord.SignalAction;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.workflow.hypermedia.AnswerFact;
 import de.planmarshall.workflow.hypermedia.Answers;
 import de.planmarshall.workflow.question.ResumeGate;
@@ -110,7 +110,7 @@ public final class TaskProtocol {
 
     @lombok.Builder
     private record NextAnswerKey(QueueTaskRecord.Scope scope, String role, QueueTaskRecord.Kind kind,
-            String planTaskId) {
+    String planTaskId) {
     }
 
     private record PendingAnswerTransfer(String queueTaskId, List<NextAnswerKey> keys, Answers answers) {
@@ -389,7 +389,8 @@ public final class TaskProtocol {
         } else if (entity.matches("envelope-[0-9]+")) {
             keys = nextAnswers.keySet().stream()
                     .filter(key -> key.scope().equals(selected.scope()) && key.role().equals(selected.role())
-                            && key.kind() == selected.kind())
+                            && key.kind() == selected.kind()
+                            && key.planTaskId().matches("(TASK-[0-9]{3,}|envelope-[0-9]+)"))
                     .sorted(Comparator.comparing(NextAnswerKey::planTaskId))
                     .toList();
         } else {
@@ -429,7 +430,7 @@ public final class TaskProtocol {
                     .branchKey(fact.branchKey())
                     .label(fact.label())
                     .text(fact.text())
-                    .kind(AnswerKind.fromWireName(fact.kind().wireName())
+                    .kind(QuestionRecord.fromWireName(QuestionRecord.AnswerKind.class, fact.kind().wireName())
                             .orElseThrow(() -> new IllegalArgumentException("Unknown answer kind: "
                                     + fact.kind().wireName())))
                     .build());
@@ -437,7 +438,7 @@ public final class TaskProtocol {
         return items;
     }
 
-    private static AnswerFact.Kind answerKind(AnswerKind kind) {
+    private static AnswerFact.Kind answerKind(QuestionRecord.AnswerKind kind) {
         return Arrays.stream(AnswerFact.Kind.values())
                 .filter(value -> value.wireName().equals(kind.wireName()))
                 .findFirst()

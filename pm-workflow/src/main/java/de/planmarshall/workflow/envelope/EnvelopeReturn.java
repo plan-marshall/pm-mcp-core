@@ -95,7 +95,7 @@ public class EnvelopeReturn {
      */
     @Builder
     public record EnvelopeEnd(boolean submitted, MetricsRow.@Nullable YieldReason yieldReason,
-            @Nullable String endedTaskId, int countedAttempts, int reOfferBudget, boolean remediationTasks) {
+    @Nullable String endedTaskId, int countedAttempts, int reOfferBudget, boolean remediationTasks) {
 
         /**
          * @param submitted       whether the required submits were recorded
@@ -207,7 +207,7 @@ public class EnvelopeReturn {
         }
         return end.yieldReason() == MetricsRow.YieldReason.CHAIN_TAIL
                 && ordered.stream().anyMatch(task -> chainTails.contains(task.taskId())
-                        && task.status() == Status.COMPLETED);
+                && task.status() == Status.COMPLETED);
     }
 
     /**

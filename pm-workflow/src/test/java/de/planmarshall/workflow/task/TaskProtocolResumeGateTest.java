@@ -17,9 +17,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 
 import org.junit.jupiter.api.BeforeEach;
@@ -39,6 +41,7 @@ import de.planmarshall.core.queue.QueueTaskRecord.ContinuationForm;
 import de.planmarshall.core.queue.QueueTaskRecord.FallbackReason;
 import de.planmarshall.core.queue.QueueTaskRecord.Outcome;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
+import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.workflow.hypermedia.AnswerFact;
 import de.planmarshall.workflow.hypermedia.Answers;
 import de.planmarshall.workflow.question.ResumeGate;
@@ -341,6 +344,31 @@ class TaskProtocolResumeGateTest {
     }
 
     @Test
+    @DisplayName("a held task's delivered answer survives a restart over the same store")
+    void heldTaskAnswerSurvivesRestart(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(TaskFixtures.queued(TASK, TaskFixtures.ROLE).build());
+        var first = protocol(queue, locks);
+        var offered = first.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), AT);
+        var executing = assertInstanceOf(CallResult.Accepted.class,
+                first.acknowledge(TaskFixtures.call(TaskFixtures.task(offered)), AT.plusSeconds(1)),
+                "the offered task is acknowledged").task();
+        first.hold(TaskFixtures.call(executing), TaskFixtures.holdContinuation(), AT.plusSeconds(2));
+        var delivered = answer();
+        first.answer(QUESTION, delivered, AT.plusSeconds(3));
+        var restarted = protocol(queue, locks);
+
+        var wait = restarted.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), AT.plusSeconds(4));
+
+        assertAll("The held task after restart",
+                () -> assertInstanceOf(WaitAnswer.Answered.class, wait,
+                        "The restarted protocol answers the held wait"),
+                () -> assertEquals(delivered, ((WaitAnswer.Answered) wait).answers(),
+                        "The held wait carries the durable answer"));
+    }
+
+    @Test
     @DisplayName("a restart before the delivery leaves the suspension as it was")
     void restartBeforeDeliveryLeavesSuspension(@TempDir Path base) {
         var locks = new TestLocks();
@@ -511,17 +539,13 @@ class TaskProtocolResumeGateTest {
     @Test
     @DisplayName("the delivered-answer kinds match the answer fact vocabulary")
     void answerKindsMatchTheAnswerFactVocabulary() {
-        var factKinds = java.util.Arrays.stream(AnswerFact.Kind.values())
-                .map(AnswerFact.Kind::wireName).collect(java.util.stream.Collectors.toSet());
-        var recordKinds = java.util.Arrays.stream(DeliveredAnswerRecord.AnswerKind.values())
-                .map(DeliveredAnswerRecord.AnswerKind::wireName).collect(java.util.stream.Collectors.toSet());
-        var questionKinds = java.util.Arrays.stream(de.planmarshall.core.store.QuestionRecord.AnswerKind.values())
-                .map(de.planmarshall.core.store.QuestionRecord.AnswerKind::wireName)
-                .collect(java.util.stream.Collectors.toSet());
+        var factKinds = Arrays.stream(AnswerFact.Kind.values())
+                .map(AnswerFact.Kind::wireName).collect(Collectors.toSet());
+        var questionKinds = Arrays.stream(QuestionRecord.AnswerKind.values())
+                .map(QuestionRecord.AnswerKind::wireName)
+                .collect(Collectors.toSet());
 
-        assertAll("The answer-kind vocabularies",
-                () -> assertEquals(factKinds, recordKinds, "The record and answer fact kinds agree"),
-                () -> assertEquals(questionKinds, recordKinds, "The record and question kinds agree"));
+        assertEquals(factKinds, questionKinds, "The two answer-kind vocabularies agree");
     }
 
     @Test

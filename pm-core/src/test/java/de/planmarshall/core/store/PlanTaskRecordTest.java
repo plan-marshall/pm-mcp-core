@@ -180,6 +180,21 @@ class PlanTaskRecordTest {
         }
 
         @Test
+        @DisplayName("every status round-trips through the schema")
+        void everyStatusRoundTrips() {
+            var schema = SchemaValidation.compile(SchemaResource.text(SCHEMA));
+            for (var status : Status.values()) {
+                var record = base("TASK-001", "D1", status).build();
+                var document = PlanTaskCodec.write(record);
+                var violations = SchemaValidation.validate(schema, new String(document, StandardCharsets.UTF_8));
+                assertEquals(record, PlanTaskCodec.read(FILE, document),
+                        "The " + status.wireName() + " record round-trips");
+                assertTrue(violations.isEmpty(),
+                        "The " + status.wireName() + " record passes its schema");
+            }
+        }
+
+        @Test
         @DisplayName("refuses a disposition on a task that is not terminal")
         void refusesDispositionOnOpenTask() {
             var declaration = assertThrows(IllegalArgumentException.class,

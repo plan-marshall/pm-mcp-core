@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.envelope;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -196,11 +197,12 @@ public class EnvelopeAllocator {
 
     private static PlannedTaskSummary summary(PlanTaskRecord task, Map<String, TaskPlacement> placements) {
         var placement = placements.getOrDefault(task.taskId(), new TaskPlacement(DEFAULT_MODULE, DEFAULT_ROLE));
-        var costSize = task.costSize() == null ? CostSize.M
-                : CostSize.valueOf(task.costSize().name());
-        var predicted = task.predictedCostTokens() == null
-                ? SizeTokenTable.COMPILED_DEFAULTS.tokensFor(costSize)
-                : task.predictedCostTokens();
+        if (task.costSize() == null || task.predictedCostTokens() == null) {
+            throw new IllegalArgumentException(
+                    "The plan task " + task.taskId() + " carries no stamped cost size and predicted tokens");
+        }
+        var costSize = CostSize.valueOf(task.costSize().name());
+        var predicted = task.predictedCostTokens();
         return PlannedTaskSummary.builder()
                 .taskId(task.taskId())
                 .moduleId(placement.moduleId())
@@ -235,7 +237,7 @@ public class EnvelopeAllocator {
                 byTask.put(taskId, envelope.envelopeId());
             }
         }
-        return java.util.Collections.unmodifiableMap(byTask);
+        return Collections.unmodifiableMap(byTask);
     }
 
     /**

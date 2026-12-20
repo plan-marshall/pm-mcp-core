@@ -10,11 +10,10 @@
 package de.planmarshall.core.queue;
 
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.regex.Pattern;
+import de.planmarshall.core.store.QuestionRecord;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -47,39 +46,6 @@ Instant deliveredAt, List<Item> answers) {
     private static final Pattern TASK_ID = Pattern.compile("TASK-[0-9]{3,}");
     private static final Pattern GENERATION = Pattern.compile("l-[0-9a-f]{16}");
 
-    /** How an answer was taken, the wire names of the {@code AnswerFact.Kind} values. */
-    public enum AnswerKind {
-        /** The operator chose an offered option. */
-        CHOSEN("chosen"),
-        /** The operator's own words were interpreted onto an option and confirmed. */
-        INTERPRETED("interpreted"),
-        /** The operator's own words fit no option. */
-        OWN_OPTION("own_option"),
-        /** The operator left the choice to the asking role. */
-        DELEGATED("delegated"),
-        /** The decision closed with none fits. */
-        NONE_FITS("none_fits");
-
-        private final String wireName;
-
-        AnswerKind(String wireName) {
-            this.wireName = wireName;
-        }
-
-        /** @return the wire name of the kind */
-        public String wireName() {
-            return wireName;
-        }
-
-        /**
-         * @param wireName the wire name
-         * @return the value; empty when the name is not in the closed list
-         */
-        public static Optional<AnswerKind> fromWireName(String wireName) {
-            return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
-        }
-    }
-
     /**
      * One delivered answer item.
      *
@@ -94,7 +60,7 @@ Instant deliveredAt, List<Item> answers) {
      */
     @Builder
     public record Item(String questionId, @Nullable String planTaskId, String questionText, String branchKey,
-    String label, @Nullable String text, AnswerKind kind) {
+    String label, @Nullable String text, QuestionRecord.AnswerKind kind) {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}

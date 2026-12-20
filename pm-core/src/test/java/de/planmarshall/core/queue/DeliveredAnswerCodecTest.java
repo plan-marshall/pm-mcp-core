@@ -23,9 +23,10 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
-import de.planmarshall.core.queue.DeliveredAnswerRecord.AnswerKind;
 import de.planmarshall.core.queue.DeliveredAnswerRecord.Item;
+import de.planmarshall.core.store.QuestionRecord.AnswerKind;
 import de.planmarshall.core.store.StoreRefusal;
 
 /**
@@ -56,6 +57,24 @@ class DeliveredAnswerCodecTest {
                         .kind(AnswerKind.CHOSEN)
                         .build()))
                 .build();
+    }
+
+    @Test
+    @DisplayName("the queue store refuses a delivered-answer record naming another task")
+    void queueStoreRefusesAnotherTaskId(@TempDir java.nio.file.Path base) throws java.io.IOException {
+        var queue = QueueStore.ofProject(base, "project-a", new TestLocks());
+        java.nio.file.Files.createDirectories(queue.directory());
+        var record = record();
+        java.nio.file.Files.write(queue.deliveredAnswerPath("qt-0000000000000001"),
+                DeliveredAnswerCodec.write(record));
+        java.nio.file.Files.copy(queue.deliveredAnswerPath("qt-0000000000000001"),
+                queue.deliveredAnswerPath("qt-0000000000000002"));
+
+        assertAll("The delivered-answer record identity",
+                () -> assertEquals(record, queue.readDeliveredAnswer("qt-0000000000000001").orElseThrow(),
+                        "The matching file name reads the record"),
+                () -> assertThrows(StoreRefusal.class, () -> queue.readDeliveredAnswer("qt-0000000000000002"),
+                        "A record naming another task is refused"));
     }
 
     @Test
