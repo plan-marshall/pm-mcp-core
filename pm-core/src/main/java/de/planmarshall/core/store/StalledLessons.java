@@ -28,8 +28,9 @@ import org.jspecify.annotations.Nullable;
  * A stale claim is a claim of a lesson that resolves {@link LessonResolution.State#PRESENT_UNREADABLE} — the store
  * cannot tell from an unreadable file whether a plan holds the claim, and `LessonStore.claims()` reports those ids
  * separately — or a claim of a lesson that resolves {@link LessonResolution.State#FOUND} or
- * {@link LessonResolution.State#EMPTY_SHELL} whose claiming plan has ended (no status, or a terminal phase). A claimed
- * lesson of a live plan is a healthy claim and is not listed; an unclaimed lesson is not listed either. Each entry
+ * {@link LessonResolution.State#EMPTY_SHELL} whose claiming plan has ended (no status, a status of another scope, or a
+ * terminal phase). A claimed lesson of a live plan is a healthy claim and is not listed; an unclaimed lesson is not
+ * listed either. Each entry
  * carries the claiming plan where it can be read and the raw file of the lesson; a lesson whose file presence differs
  * from its listing is reported by its own state ({@code deleted_out_of_band} or {@code untracked}) and is never
  * omitted or read as absent.
@@ -189,7 +190,12 @@ public class StalledLessons {
     private static boolean planEnded(Path base, String projectId, String planId) {
         try {
             var status = new WorkflowStatusStore(JournalScope.plan(base, projectId, planId)).read();
-            return status.isEmpty() || WorkflowStatus.TERMINAL_PHASES.contains(status.get().phase());
+            if (status.isEmpty()) {
+                return true;
+            }
+            var current = status.get();
+            return current.scopeType() != JournalScopeType.PLAN
+                    || WorkflowStatus.TERMINAL_PHASES.contains(current.phase());
         } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException unreadable) {
             return true;
         }

@@ -13,6 +13,7 @@ import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -47,8 +48,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * lesson are not listed, a lesson whose file presence differs from its listing is reported by its own state and never
  * omitted or read as absent, and every zero result carries the store-resolution discriminator.
  * <p>
- * The plan phases, the state names and the empty delimiter of the empty list are the contract; the project, plan ids,
- * lesson ids, bodies and the corrupt file's text are generated.
+ * The plan phases, the state names, the fixed instant and lesson ids at the fixed clock's hour and the empty delimiter
+ * of the empty list are the contract; the project, plan ids, bodies and the corrupt file's text are generated.
  */
 @EnableGeneratorController
 @DisplayName("Stalled lessons population")
@@ -111,6 +112,10 @@ class StalledLessonsTest {
 
     private void makeUnreadable(LessonId lessonId, String text) throws IOException {
         Files.write(pathOf(lessonId), text.getBytes(StandardCharsets.UTF_8));
+        rebaseline(lessonId);
+    }
+
+    private void rebaseline(LessonId lessonId) {
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(lessons.lockKey());
             ScopeIntegrity.rebaseline(transaction, lessons, lessonId.fileName(), audit);
@@ -202,6 +207,47 @@ class StalledLessonsTest {
                             "the stale entry carries the found state"),
                     () -> assertEquals(claimedRaw, population.entries().getFirst().rawFile(),
                             "the raw file is carried"));
+        }
+
+        @Test
+        @DisplayName("lists an empty shell claimed by an ended plan with that plan")
+        void emptyShellClaimOfEndedPlanIsListed() throws Exception {
+            create(HEALTHY_ID);
+            run(write -> store.claim(write, HEALTHY_ID, endedPlan, NOW));
+            var claimed = assertInstanceOf(LessonResolution.Found.class, store.get(HEALTHY_ID),
+                    "the claimed lesson resolves found").lesson();
+            Files.write(pathOf(HEALTHY_ID), LessonCodec.encode(new Lesson(claimed.frontMatter(), " ")));
+            rebaseline(HEALTHY_ID);
+            writePlanStatus(endedPlan, "completed", "merged");
+
+            var population = StalledLessons.population(store);
+
+            assertAll("the empty shell claim of an ended plan",
+                    () -> assertEquals(1, population.entries().size(), "the empty shell claim is listed"),
+                    () -> assertEquals(HEALTHY_ID, population.entries().getFirst().lessonId(),
+                            "the stale entry names the empty shell lesson"),
+                    () -> assertEquals(endedPlan, population.entries().getFirst().claimingPlan(),
+                            "the claiming plan is named"),
+                    () -> assertEquals(LessonResolution.State.EMPTY_SHELL,
+                            population.entries().getFirst().state(),
+                            "the stale entry carries the empty shell state"));
+        }
+
+        @Test
+        @DisplayName("treats an unreadable plan status as an ended plan")
+        void unreadablePlanStatusCountsAsEnded() throws Exception {
+            create(HEALTHY_ID);
+            run(write -> store.claim(write, HEALTHY_ID, endedPlan, NOW));
+            var statusFile = JournalScope.plan(base, project, endedPlan).resolve("mcp/status.json");
+            Files.createDirectories(statusFile.getParent());
+            Files.writeString(statusFile, LessonFixtures.text());
+
+            var population = StalledLessons.population(store);
+
+            assertAll("the unreadable plan status",
+                    () -> assertEquals(1, population.entries().size(), "the claim of the ended plan is listed"),
+                    () -> assertEquals(endedPlan, population.entries().getFirst().claimingPlan(),
+                            "the claiming plan is named"));
         }
 
         @Test

@@ -857,7 +857,7 @@ var driveLoop = selfWatch.heartbeat(HeartbeatName.DRIVE_LOOP);
 driveLoop.stamp();
 List<SweepStep> steps = List.of(
         new PendingEntryRecordsSweep(base, lockManager, auditSink, clock),
-        /* the store, filesystem and rotated-audit residue steps, then: */
+        /* the store, filesystem, rotated-audit and retired-lesson-bodies residue steps, then: */
         new CleanupCheck(base, lockManager, auditSink, clock, reportSink));
 var diskUse = new DiskUse(base, clock);
 var sweep = new PeriodicSweep(enrolledProjects, projectRecovery::isRecovered, steps, clock, selfWatch, diskUse);

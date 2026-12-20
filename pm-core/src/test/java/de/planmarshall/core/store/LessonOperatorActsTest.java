@@ -57,8 +57,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * explicit retirement of a {@code present_unreadable} lesson keeps the original bytes verbatim and refuses a lesson
  * that is not unreadable, and a stale claim is released only after the repaired lesson resolves found.
  * <p>
- * The verdicts, the {@code unknown} members of the minimal front matter and the stated audit event name are the
- * contract; the project, plan, actor, bodies and the original bytes are generated.
+ * The verdicts, the fixed instant and lesson id, the {@code unknown} members of the minimal front matter and the
+ * stated audit event name are the contract; the project, plan, actor, bodies and the original bytes are generated.
  */
 @EnableGeneratorController
 @EnableTestLogger
@@ -214,6 +214,22 @@ class LessonOperatorActsTest {
                             "the audit record names the lesson store"));
             LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
                     INFO.LESSON_EDIT_ACCEPTED.resolveIdentifierString());
+        }
+
+        @Test
+        @DisplayName("refuses a lesson whose file is deleted out of band")
+        void missingLessonRefused() throws Exception {
+            create(LESSON_ID);
+            Files.delete(pathOf(LESSON_ID));
+
+            var outcome = withoutCommit(write -> LessonOperatorActs.acceptEdit(write, store, LESSON_ID));
+
+            var refused = assertInstanceOf(Refused.class, outcome, "the missing lesson file is refused");
+            assertAll("the missing file refusal",
+                    () -> assertEquals(LessonResolution.State.DELETED_OUT_OF_BAND, refused.state(),
+                            "the refusal names the deleted out of band state"),
+                    () -> assertFalse(Files.exists(pathOf(LESSON_ID)),
+                            "the missing lesson file stays absent"));
         }
 
         @Test
@@ -374,6 +390,29 @@ class LessonOperatorActsTest {
                     () -> assertEquals(Status.ACTIVE, stored.frontMatter().status(), "the lesson stays active"));
             LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
                     INFO.LESSON_STALE_CLAIM_RELEASED.resolveIdentifierString());
+        }
+
+        @Test
+        @DisplayName("refuses a claim of another plan and an unclaimed lesson with their states")
+        void releaseRefusalsNameTheirStates() {
+            create(LESSON_ID);
+            run(write -> store.claim(write, LESSON_ID, plan, NOW));
+            var otherPlan = "plan-" + CoreGenerators.lowerCaseWords(3, 10).next();
+            var unclaimedId = new LessonId("2026-11-02-09-002");
+            create(unclaimedId);
+
+            var wrongPlan = withoutCommit(write -> LessonOperatorActs.releaseStaleClaim(write, store, LESSON_ID,
+                    otherPlan));
+            var unclaimed = withoutCommit(write -> LessonOperatorActs.releaseStaleClaim(write, store, unclaimedId,
+                    plan));
+
+            var claimedRefused = assertInstanceOf(Refused.class, wrongPlan, "the other plan's claim is refused");
+            var unclaimedRefused = assertInstanceOf(Refused.class, unclaimed, "the unclaimed lesson is refused");
+            assertAll("the release refusals",
+                    () -> assertEquals("claimed", claimedRefused.reason(), "the refusal names the claimed state"),
+                    () -> assertEquals(plan, claimedRefused.claimingPlan(), "the claiming plan is named"),
+                    () -> assertEquals("unclaimed", unclaimedRefused.reason(),
+                            "the refusal names the unclaimed state"));
         }
     }
 

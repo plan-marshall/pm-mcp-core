@@ -309,6 +309,9 @@ class LessonMaintenanceTest {
                 assertThrows(IllegalArgumentException.class, () -> LessonMaintenance.retire(write, store, FIRST,
                                 Verdict.MERGED, LessonFixtures.text(), null, null, actor, NOW),
                         "the merged verdict is refused by the retire validation");
+                assertThrows(IllegalArgumentException.class, () -> LessonMaintenance.retire(write, store, FIRST,
+                                Verdict.SUPERSEDED, LessonFixtures.text(), null, null, actor, NOW),
+                        "the superseded verdict is refused by the retire validation");
                 return null;
             });
         }

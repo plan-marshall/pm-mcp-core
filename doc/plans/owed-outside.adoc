@@ -693,7 +693,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The lesson lifecycle's units and verbs
 |staged `PLAN-CL-67` and `PLAN-CL-68` (lesson-lifecycle-submit-and-audience, lesson-lifecycle-maintenance-and-acts)
-|The units `finalize.lessons-author`, `lessons.pmwf` and its `lessons.review` task, the `submit:lesson` link wiring, the recipe `lesson-cleanup` and its review task unit, and the verbs `pm-operator lesson release`, `pm-operator accept-edit lesson` and `pm-operator sweep --apply`; the compiled-in catalogue of shipped components that the classification reads. The sweep's run surface is `PLAN-CL-29` deliverable 3's.
+|The units `finalize.lessons-author`, `lessons.pmwf` and its `lessons.review` task, the `submit:lesson` link wiring, the recipe `lesson-cleanup` and its review task unit, and the verbs `pm-operator lesson release`, `pm-operator accept-edit lesson` and `pm-operator sweep --apply`; the compiled-in catalogue of shipped components that the classification reads. The sweep's run surface is `PLAN-CL-29` deliverable 3's; the assembly's `List<SweepStep>` must include `RetiredLessonBodiesSweep` (the `RETIRED_LESSON_BODIES` step) for the sweep to run in `pm-mcpd`.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`lesson-lifecycle`
 

@@ -9,7 +9,10 @@
  */
 package de.planmarshall.runtime.start;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.newCapture;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -44,8 +47,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.DigestSidecar;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.Lesson;
 import de.planmarshall.core.store.LessonCodec;
 import de.planmarshall.core.store.LessonFrontMatter;
 import de.planmarshall.core.store.LessonFrontMatter.Audience;
@@ -63,6 +68,7 @@ import de.planmarshall.core.store.LessonSubmission;
 import de.planmarshall.core.store.LessonSubmission.CreatingTransition;
 import de.planmarshall.core.store.LessonSubmission.Submission;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.ScopeIntegrity;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.runtime.lock.FileLockManager;
@@ -79,8 +85,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * removal is logged by its {@code LogRecord} and carries its audit record, and the listing names exactly the bodies
  * the run removes.
  * <p>
- * The kind of the listing and the log identifier are the contract; the project, instants, bodies, ids and the actor are
- * generated.
+ * The retention window, the kind of the listing and the log identifier are the contract; the project, instants,
+ * bodies, ids and the actor are generated.
  */
 @EnableGeneratorController
 @EnableTestLogger
@@ -278,12 +284,80 @@ class RetiredLessonBodiesSweepTest {
                 () -> assertEquals(events, removalEvents().size(), "no second removal audit record is written"));
     }
 
+    private void rebaseline(LessonId lessonId) {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(lessons.lockKey());
+            ScopeIntegrity.rebaseline(transaction, lessons, lessonId.fileName(), audit);
+        }
+    }
+
+    @Test
+    @DisplayName("skips a candidate whose recorded retirement changed before its removal")
+    void changedEvidenceIsSkipped() throws Exception {
+        var retired = createActive();
+        var oldAt = now.minus(RETENTION_DAYS, ChronoUnit.DAYS).minusSeconds(1);
+        retire(retired, oldAt);
+        var lesson = found(retired).lesson();
+        var changed = Retired.builder().at(oldAt.plusSeconds(60)).by(actor).verdict(Verdict.OBSOLETE).into(null)
+                .reason(Generators.letterStrings(5, 30).next()).coveringClause(null).coveringInput(null)
+                .lessonState(LessonState.FOUND).build();
+        LockManager manager = createMock(LockManager.class);
+        expect(manager.openTransaction()).andAnswer(() -> {
+            Files.write(pathOf(retired),
+                    LessonCodec.encode(new Lesson(lesson.frontMatter().toBuilder().retired(changed).build(),
+                            lesson.body())));
+            rebaseline(retired);
+            return locks.openTransaction();
+        });
+        replay(manager);
+        var hookSweep = new RetiredLessonBodiesSweep(base, manager, audit, clock,
+                new SweepRetention(90, 5, RETENTION_DAYS, 90));
+
+        var outcome = hookSweep.run(projectId, now);
+
+        var done = assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome,
+                "the evidence-changed candidate is skipped with a done result");
+        assertAll("the changed candidate",
+                () -> assertTrue(done.report().contains("kept: evidence changed"),
+                        "the report names the changed evidence"),
+                () -> assertEquals(0, removalEvents().size(), "no removal audit record is written"),
+                () -> assertTrue(!found(retired).lesson().body().isBlank(),
+                        "the unchanged body is kept in the lesson"));
+    }
+
+    @Test
+    @DisplayName("reports what was removed before a fault in the middle of the run")
+    void partialRemovalFaultReportsWhatWasRemoved() throws Exception {
+        var first = createActive();
+        retire(first, now.minus(RETENTION_DAYS, ChronoUnit.DAYS).minusSeconds(1));
+        var second = createActive();
+        retire(second, now.minus(RETENTION_DAYS, ChronoUnit.DAYS).minusSeconds(1));
+        LockManager manager = createMock(LockManager.class);
+        expect(manager.openTransaction()).andAnswer(() -> locks.openTransaction());
+        expect(manager.openTransaction()).andThrow(new IllegalStateException("lock unavailable"));
+        replay(manager);
+        var failing = new RetiredLessonBodiesSweep(base, manager, audit, clock,
+                new SweepRetention(90, 5, RETENTION_DAYS, 90));
+
+        var outcome = failing.run(projectId, now);
+
+        var failed = assertInstanceOf(RecoveryStep.Outcome.Failed.class, outcome,
+                "the lock fault fails the step");
+        assertAll("the partial removal",
+                () -> assertTrue(failed.reason().contains("removed before the fault"),
+                        "the failure report names what was removed before the fault"),
+                () -> assertInstanceOf(LessonResolution.EmptyShell.class, store.get(first),
+                        "the first lesson body is removed"),
+                () -> assertTrue(!found(second).lesson().body().isBlank(),
+                        "the second lesson keeps its body"));
+    }
+
     @Test
     @DisplayName("reports an unreadable lesson store as a failed outcome")
     void unreadableStoreFails() throws Exception {
         var retired = createActive();
         retire(retired, now.minus(RETENTION_DAYS, ChronoUnit.DAYS).minusSeconds(1));
-        Files.writeString(lessons.sidecarFile(), "not a digest sidecar");
+        Files.writeString(lessons.sidecarFile(), Generators.letterStrings(5, 30).next());
 
         var outcome = sweep.run(projectId, now);
 
