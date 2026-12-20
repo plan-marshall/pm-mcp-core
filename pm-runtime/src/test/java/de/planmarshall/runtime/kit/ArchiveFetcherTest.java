@@ -47,7 +47,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
 
 /**
@@ -114,7 +113,8 @@ class ArchiveFetcherTest {
         return null;
     }
 
-    private void assertRefused(ArchiveFetcher.Result result, ArchiveFetchRefusal expected) {        var refused = assertInstanceOf(ArchiveFetcher.Result.Refused.class, result,
+    private void assertRefused(ArchiveFetcher.Result result, ArchiveFetchRefusal expected) {
+        var refused = assertInstanceOf(ArchiveFetcher.Result.Refused.class, result,
                 "the download ends in a refusal");
         assertAll("the download is refused and leaves nothing behind",
                 () -> assertEquals(expected, refused.refusal(), "the refusal is the expected typed refusal"),
@@ -137,8 +137,7 @@ class ArchiveFetcherTest {
         assertAll("the archive is fetched and placed in the destination",
                 () -> assertEquals(content, Files.readString(fetched.location()),
                         "the placed bytes are the response body"),
-                () -> assertTrue(fetched.location().getParent().equals(destination),
-                        "the placed file lies in the destination directory"),
+                () -> assertEquals(fetched.location().getParent(), destination, "the placed file lies in the destination directory"),
                 () -> assertEquals(1, entries().length, "only the placed archive remains"));
     }
 

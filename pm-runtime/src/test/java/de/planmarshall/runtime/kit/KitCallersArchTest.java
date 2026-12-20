@@ -48,7 +48,7 @@ class KitCallersArchTest {
             "be referenced only by the kit's operator-act path") {
         @Override
         public void check(JavaClass javaClass, ConditionEvents events) {
-            if (javaClass.getPackageName().equals(KIT_PACKAGE)
+            if (KIT_PACKAGE.equals(javaClass.getPackageName())
                     || javaClass.getPackageName().startsWith(KIT_PACKAGE + ".")) {
                 return;
             }
@@ -81,7 +81,7 @@ class KitCallersArchTest {
 
         var result = classes().should(ONLY_THE_KIT_PACKAGE_CALLS).evaluate(mainClasses);
 
-        assertFalse(result.hasViolation(), () -> "no main caller outside the kit: " + result.getFailureReport());
+        assertFalse(result.hasViolation(), "No main caller outside the kit exists");
     }
 
     @Test
@@ -91,12 +91,10 @@ class KitCallersArchTest {
         var refused = evaluate(StartCallerFixture.class);
 
         assertAll("the matched controls of the caller guard",
-                () -> assertFalse(allowed.hasViolation(),
-                        () -> "the intake caller in the kit is allowed: " + allowed.getFailureReport()),
-                () -> assertTrue(refused.hasViolation(),
-                        () -> "the start-up caller is refused: " + refused.getFailureReport()),
+                () -> assertFalse(allowed.hasViolation(), "The intake caller in the kit is allowed"),
+                () -> assertTrue(refused.hasViolation(), "The start-up caller is refused"),
                 () -> assertTrue(refused.getFailureReport().getDetails().stream()
                                 .anyMatch(detail -> detail.contains(ArchiveFetcher.class.getName())),
-                        "the refusal names the called fetcher"));
+                        "The refusal names the called fetcher"));
     }
 }

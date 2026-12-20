@@ -38,6 +38,7 @@ import java.time.ZoneOffset;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.net.ssl.SSLContext;
 import mockwebserver3.MockWebServer;
 import org.junit.jupiter.api.BeforeEach;
@@ -122,7 +123,7 @@ class KitFetchIT {
                 () -> assertEquals(1, routing.requests().size(), "the fetch makes exactly one request"),
                 () -> assertEquals(1, server.getRequestCount(), "the fixture server saw one request"),
                 () -> assertEquals("GET", routing.requests().getFirst().getMethod(),
-                        "the fetch is a GET"),
+                        "the fetch is a GET request"),
                 () -> assertEquals(path, routing.requests().getFirst().getTarget(),
                         "the fetch targets the source's path"),
                 () -> assertEquals(1, entries(intakeDirectory).length,
@@ -145,7 +146,7 @@ class KitFetchIT {
                 () -> assertEquals(1, routing.requests().size(), "the lookup makes exactly one request"),
                 () -> assertEquals(1, server.getRequestCount(), "the fixture server saw one request"),
                 () -> assertEquals("GET", routing.requests().getFirst().getMethod(),
-                        "the lookup is a GET"),
+                        "the lookup is a GET request"),
                 () -> assertEquals(path, routing.requests().getFirst().getTarget(),
                         "the lookup targets the source's path"),
                 () -> assertEquals(0, entries(lookupDirectory).length,
@@ -158,7 +159,7 @@ class KitFetchIT {
         var mainClasses = new ClassFileImporter()
                 .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
                 .importPackages("de.planmarshall.runtime");
-        var called = java.util.Set.of(ArchiveFetcher.class.getName(), ReleaseLookup.class.getName());
+        var called = Set.of(ArchiveFetcher.class.getName(), ReleaseLookup.class.getName());
         var separateCallers = mainClasses.stream()
                 .filter(javaClass -> !isKitPackage(javaClass))
                 .filter(javaClass -> javaClass.getDirectDependenciesFromSelf().stream()
@@ -236,7 +237,7 @@ class KitFetchIT {
     }
 
     private static boolean isKitPackage(JavaClass javaClass) {
-        return javaClass.getPackageName().equals("de.planmarshall.runtime.kit")
+        return "de.planmarshall.runtime.kit".equals(javaClass.getPackageName())
                 || javaClass.getPackageName().startsWith("de.planmarshall.runtime.kit.");
     }
 }

@@ -122,7 +122,7 @@ class ReleaseLookupTest {
                 () -> assertEquals(age, newer.recordedPinAge(), "the age is measured from the recorded pin"),
                 () -> assertEquals(1, routing.requests().size(), "the lookup makes exactly one request"),
                 () -> assertEquals(1, server.getRequestCount(), "the fixture server saw one request"),
-                () -> assertEquals("GET", sent.getMethod(), "the lookup is a GET"),
+                () -> assertEquals("GET", sent.getMethod(), "the lookup is a GET request"),
                 () -> assertEquals(path, sent.getTarget(), "the lookup targets the source path"),
                 () -> assertEquals(ReleaseLookup.USER_AGENT, header(sent, "User-Agent"),
                         "the User-Agent is the compiled client name"),
