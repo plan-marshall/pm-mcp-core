@@ -47,6 +47,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`, `pm-e2e`)
 |none
 
+|The kit's intake driver, acts and registry stores in the assembly
+|PLAN-KIT-03 (Standing Constraints; ADR `runtime-guard/001`)
+|The intake driver that calls the kit's fetchers, the `kit add`, `kit update` and `kit check` acts and their screens, and the registry stores the fetched item is recorded in; the route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious` is unit text with item 18 (R24), and the `kit-item` corpus items with the dropper shapes belong under `test/model/verification/`. The fetchers `ArchiveFetcher`, `ReleaseLookup` and `SourceCredential` and the scan `AbsoluteAddressScan` with `IntakeVerdict` are in `pm-runtime` package `runtime.kit`.
+|`plan-marshall-mcp` (`pm-mcp-server`, `test/model/verification/`)
+|none
+
+|The kit's absolute-address flag route and intake units (item 18)
+|PLAN-KIT-03 deliverable 5 (R24; `PM-WATCH-TOOL-31`)
+|The route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious`, the intake call states and units of item 18, and the `kit-item` corpus items with the dropper shapes; the scan `AbsoluteAddressScan` and verdict `IntakeVerdict` are in `pm-runtime` `runtime.kit` with no caller outside `IntakeVerdict`.
+|`plan-marshall-mcp`
+|none
+
 |The local-config integrations membership check
 |PLAN-CL-93 (deliverable 3, review finding)
 |Wiring `ProviderCatalogue.checkIntegrations` into the local-config read path: `pm-core`'s `ConfigFileReader` cannot depend on `pm-runtime`, so the assembly's local-config read must reject an `integrations` key naming no effective provider record with `unknown_catalogue_record` (the helper is in `pm-runtime`).
@@ -1260,6 +1272,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The assembly's `VerifyNotResolvePipeline` construction over the changed `DefaultTemplates` port, which now returns `Optional<DefaultTemplates.DefaultTemplate>` carrying the template and its `release` or `machine` level; `RecordDefaultTemplates` takes the level for a machine-level record set.
 |`plan-marshall-mcp` (the assembly, job start)
 |none
+
+|The operator overview surfaces and the machine-wide needs-operator list
+|PLAN-CL-24 deliverables 1 to 3 (package `process-and-overview`)
+|The routes (`GET /api/v1/overview`, `/api/v1/projects/{id}`, `/api/v1/ended`, `/api/v1/needs-operator` and every `/events` stream), the transport and the event catalogue types (`pm-mcp-server` and `pm-api`); the machine-wide `needs-operator` list; the injected event-name set `ScopeEventStream` checks against, composed by the assembly from its producers' closed lists (PLAN-CL-23's process events, `needs_operator.changed` and the others the producers name). The `needs_operator` kinds `credential` and `bundle_drift` have no producer in this epic and contribute their empty state until one lands.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`process-and-overview`
+
+|The wiring of the cleanup due check and engine
+|PLAN-CL-24 deliverable 8 (PLAN-CL-31 landing L2 major)
+|Register `CleanupCheck` as a sweep step and as a `NeedsOperatorSource`, and call `CleanupEngine.run` after a delete decision and again at the start; no production caller of either exists in this repository.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`cleanup`
 |===
 
 == To `pm-mcp-clients`
@@ -1355,9 +1379,33 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |none
 
 |The launcher's behaviour for a `speech` job
-|PLAN-CL-74 deliverable 4(c) (package `transcribe`)
-|The launcher's behaviour for a `speech` job under `pm-exec` (the runtime composes the vector and the confinement with no socket).
+|PLAN-CL-74 deliverable 4(c) and PLAN-CL-95 deliverable 1(c) (package `transcribe`)
+|The launcher's behaviour for a `speech` job under `pm-exec`: an option that refuses an outbound connection while admitting no socket path; until it lands the local speech method is refused with `local_transcription_unavailable`. This option is the condition that lifts that refusal.
 |`pm-mcp-clients` (`pm-exec`)
+|none
+
+|The launcher's `--listed-read` mode for a build job
+|PLAN-CL-73 deliverable 1 and PLAN-CL-95 deliverable 7(a) (package `job-confinement-and-environment`)
+|The build and project-script read set is listed with an empty deny list; the launcher does not parse `--listed-read` yet, so the interim state is recorded in ADR runtime-job/036 and the launch vector carries the flag.
+|`pm-mcp-clients` (`pm-exec`)
+|none
+
+|The `ssh -G` enrolment producer wiring
+|PLAN-CL-95 deliverable 4(b) (package `transcribe`)
+|The producer seam `SshAgentEnrolment` records `ssh_agent_socket` in this repository; the onboarding wiring that starts the `ssh -G` job at enrolment and calls the seam is the assembly's.
+|`plan-marshall-mcp` (onboarding wiring)
+|none
+
+|`POST /api/v1/transcriptions` and the daemon's `Permissions-Policy`
+|PLAN-CL-74 provenance and PLAN-CL-95 deliverable 5(d) (package `transcribe`)
+|The local API route that receives a recording and returns the text, and the daemon's `Permissions-Policy` for the microphone and the browser recognition, are the assembly's.
+|`plan-marshall-mcp`
+|none
+
+|The real `pm-exec` and `whisper.cpp` runs and the program name
+|PLAN-CL-74 deliverable 4(c) and PLAN-CL-95 deliverable 5(d) (package `transcribe`)
+|The real launcher's speech confinement, the real `whisper.cpp` run with its model (the program name `whisper.cpp` against `whisper-cli` is decided on that run), on an operator host; the local path is proven against a scripted stand-in here.
+|the operator (an operator host)
 |none
 
 |The three speech consent kinds in `pm-api` `ConsentKind`
@@ -1482,6 +1530,12 @@ The requirements, use cases, roadmap, concept and user documentation.
 |The concept `Job Confinement` in `doc/concepts/`, written from the Job Runtime sections the package tasks name, including Build Egress & Build Read Set.
 |`plan-marshall-documentation` (`doc/concepts/`)
 |none
+
+|The correction of the roadmap's ended-work statement
+|PLAN-CL-24 deliverable 4 (Standing Constraints, Owed outside)
+|`roadmap.adoc:706` says "a deleted one as its tombstone", which contradicts the specification and the use case: a deleted plan or epic leaves ended work (`timeouts/03-retention-harness-config.adoc:76`; use case `07-system.adoc:234`).
+|`plan-marshall-documentation` (`doc/roadmap.adoc`)
+|`process-and-overview`
 |===
 
 == To `pm-mcp-parent`
@@ -1641,6 +1695,12 @@ Items whose recipient repository has no package for them. The operator names the
 |The periodic sweep's filesystem residue removes the daemon store directories, the job-private directories and the disposable temporary files of `.marshall/local/temp/`; the cache kinds the specification names (`01-startup-recovery-drain.adoc` § Periodic Sweep, `13-leases-integrity-testing.adoc` § Evidence-Based Removal Sweeps: "temporary files and caches") are not built and no staged plan owns them. `FilesystemResidueSweep.java`, `SweepStep.FILESYSTEM_RESIDUE`, ADR `runtime-start/027`, the `runtime.start` developer guide and `doc/plans/cleanup.adoc` name this row.
 |this repository (`pm-runtime`, `runtime.start`), `unowned` until the operator or orchestrator names the plan that carries them
 |`cleanup`
+
+|The kit's git fetch of a pin and its destination class
+|PLAN-KIT-03 (Standing Constraints; `PM-WATCH-TOOL-30`; ADR `runtime-guard/001`)
+|The git fetch of an item's source at its pin by a bounded operation of kind `git`, its destination class on the closed outbound list, the lookup of a commit of a git source on `kit check`, and the recording fixture git host half of the `PM-WATCH-TOOL-30` Guard; the archive half (`ArchiveFetcher`, `ReleaseLookup`, `SourceCredential`, `KitFetchIT`) is in this repository's `pm-runtime` package `runtime.kit`.
+|`pm-mcp-core-providers` (the providers epic; no package of this index)
+|none
 |===
 
 == Not in this register

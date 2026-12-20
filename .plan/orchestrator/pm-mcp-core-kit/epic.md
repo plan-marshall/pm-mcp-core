@@ -35,9 +35,11 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 
 - PLAN-KIT-01 (WS-01, 2 deliverables): SHIPPED 2026-12-19 as #1105 (`559669a8c`), landing `landings/PLAN-KIT-01.md`. The records live in `pm-core`
   (ADR `core-catalogue/004`), the specification table moved `server-templates` there. PLAN-KIT-02 and PLAN-KIT-05 are unblocked by it.
-- PLAN-KIT-02 (WS-01, 4): was blocked on PLAN-KIT-01, now admitted on dependencies. Shares `RuntimeLogMessages.java` and the generated `doc/log-messages/pm-runtime.adoc` with
-  closure plans that log in `pm-runtime` (PLAN-CL-72 and PLAN-CL-94 running); the cross-check weighs the shared documents up to 4.0, so the
-  operator is asked at its emit.
+- PLAN-KIT-02 (WS-01, 4 deliverables): SHIPPED 2026-12-20 as #1114 (`285b83d41`), landing `landings/PLAN-KIT-02.md`. The pool process lives in
+  `pm-runtime` package `runtime.upstream` (ADRs `runtime-upstream/001` and `002`). Three majors reported to the operator at the analyze (see
+  `## Open Defects`): the owner-end events reach the registry by direct call only, the upstream confinement is the enumerated read set, and
+  the egress boundary is advisory until `pm-exec` enforces it. PLAN-KIT-03 and the intake units start from a handle that carries one
+  `stdin`/`stdout` pair per shared instance.
 - PLAN-KIT-03 (WS-02, 5): admitted; at the cap of 5 deliverables. Appends to `OutboundCallsArchTest.java`, as PLAN-CL-74 (staged) does; the git half of the Guard of
   `PM-WATCH-TOOL-30` is the providers epic's.
 - PLAN-KIT-04 (WS-02, 4): admitted. Shares `EnvelopePacker.java` with PLAN-CL-46 (staged): one file, no prompt.
@@ -80,6 +82,16 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 - 2026-12-19, PLAN-KIT-01 landing incomplete: inbox message `rb-kit-01-server-template-catalogue-001` carries `total_tokens=unknown` and
   `plugin_version=unknown` (`inbox landing-check`: `complete: false`, `missing_keys` those two). The landing was reconciled as far as its facts go;
   a manual paste from that run may still surface what the inbox did not. Not a defect of the code.
+- 2026-12-20, PLAN-KIT-02 landing incomplete: inbox message `rb-kit-02-upstream-server-pool-001` carries `total_tokens=unknown` and
+  `plugin_version=unknown` (`inbox landing-check`: `complete: false`). Reconciled as far as its facts go. Not a defect of the code.
+- 2026-12-20, PLAN-KIT-02 layer-3 majors (`landings/PLAN-KIT-02.md`, M-A to M-C), reported to the operator at the analyze; none staged without
+  the operator's word. M-A: `UpstreamServerRegistry.workerEnded` and `worktreeRemoved` have no caller outside `runtime/upstream`, so a
+  `per_worker` instance ends only on drain, stop or `stdin` close and a `shared` one on idle, drain or stop; `owed-outside.adoc` hands the call
+  site to the assembly, which cannot see `WorkerEnding.exited` (`SupervisionPass.java:313`) without a hook in `runtime.worker`, and
+  `runtime.workspace` has no removal path. M-B: `JobConfinementComposer.forUpstreamServer` (`:225`) gives the enumerated read set, not a build
+  job's listed set, so home credentials are readable. M-C: the egress proxy is reached only through `HTTPS_PROXY` in the record's `env`
+  allowlist (`JobEnvironmentComposer.java:170-199`); real enforcement is owed to `pm-exec` (`pm-mcp-clients`), and the integration tests prove
+  the fixture launcher. M-B and M-C rest on what real `pm-exec` enforces, which no reading here covered.
 
 ## Watches
 
@@ -89,6 +101,14 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
   the catalogue merges `patch`, and the matched-control test cannot tell the two apart; L3-2 required members are `Set.of`, so which absent
   member a finding names varies per run; L3-4 duplicate-key refusal is untested at release level and with the flag off. Open: whether the
   registry's pin is the form `CatalogueLoader.digest` writes (lowercase hex, no algorithm prefix) — the intake that writes it does not exist yet.
+- PLAN-KIT-02 minors, kept in `landings/PLAN-KIT-02.md` (default profile: minors stay in the record). Read by the wiring plans and the second
+  `decompose`: L3-3 an owner that ended before a start began is not remembered (late `per_worker` start runs unowned); L3-4 idle expiry runs
+  `end()` (up to 5 s) on the timer thread if the supervisor's `WorkerTimers` is passed in; L3-5 the idle clock is touched on write, flush and
+  completed read only, so a call over 900 s is ended mid-flight; L3-6 and L3-7 the refused-signal and `forceKill` paths (no close of streams and
+  proxy; no `leaderMayLive` guard); L3-8 `endIdle` and `close()` stop at the first exception; L3-9 a failed launch kills only the `pm-exec`
+  leader; L3-10 the spawn runs under the registry monitor; L2-2 the own-group, no-socket and descriptor tests run against a fixture that does
+  its own `setsid()`; L2-3 the "no new key" test is weak. Open: which id (worker or generation) the assembly passes to `workerEnded`; whether
+  concurrent callers of one `shared` handle are serialised by the relay.
 - GAP, decided 2026-12-16 (see `## Decisions`): no plan builds the machine's kit registry stores
   (`store-schemas/12-machine-stores.adoc#kit-registry`), the labels and the match rule (`kits/03-labels-and-match.adoc`), the intake driver
   (`kits/02-intake.adoc`), the levels engine or the per-task selection (`PM-WATCH-TOOL-26`): the open Milestone 13 lines `roadmap.adoc:902`,

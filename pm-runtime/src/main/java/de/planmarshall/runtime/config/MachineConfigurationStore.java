@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.catalogue.CatalogueAudit;
 import de.planmarshall.core.catalogue.CatalogueFinding;
 import de.planmarshall.core.config.SettingsConflict;
+import de.planmarshall.core.config.TranscribeMethods;
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.AtomicStoreFile;
@@ -68,6 +69,8 @@ public final class MachineConfigurationStore {
      *                      document records none, which is the value the schema applies
      * @param planDefaults  the machine's {@code plan_defaults}; {@link PlanDefaults#shipped()} where the document records
      *                      none, which is the value the schema applies
+     * @param transcribe    the machine's {@code transcribe}; {@link TranscribeConfiguration#off()} where the document
+     *                      records none
      * @param findings      the findings of the read: a provider key that names no effective record is reported
      *                      {@code unknown_catalogue_record} and skipped
      * @param revision      the {@code revision} of the document; {@value #NO_DOCUMENT} when it does not exist
@@ -75,11 +78,28 @@ public final class MachineConfigurationStore {
      */
     @Builder
     public record Snapshot(ProviderDefaults providers, DocumentsMode documentsMode, CleanupDurations cleanup,
-    PlanDefaults planDefaults, List<CatalogueFinding> findings, long revision) {
+    PlanDefaults planDefaults, TranscribeConfiguration transcribe, List<CatalogueFinding> findings, long revision) {
 
         /** @throws NullPointerException if the findings are {@code null} */
         public Snapshot {
             findings = List.copyOf(Objects.requireNonNull(findings, "findings"));
+        }
+
+        /**
+         * Reports each finding to the operator in one line: its code, file, JSON pointer and reason.
+         *
+         * @return one message per finding, in the read's order
+         */
+        public List<String> findingMessages() {
+            return findings.stream()
+                    .map(finding -> oneLine("%s: %s%s: %s".formatted(finding.code().wireName(),
+                            finding.file(), finding.pointer() == null ? "" : "#" + finding.pointer(),
+                            finding.reason())))
+                    .toList();
+        }
+
+        private static String oneLine(String message) {
+            return message.replace("\r", "\\r").replace("\n", "\\n");
         }
     }
 
@@ -150,9 +170,11 @@ public final class MachineConfigurationStore {
                         read.documentsMode() == null ? DocumentsMode.DEFAULT : read.documentsMode(),
                         read.cleanup() == null ? CleanupDurations.defaults() : read.cleanup(),
                         read.planDefaults() == null ? PlanDefaults.shipped() : read.planDefaults(),
+                        read.transcribe() == null ? TranscribeConfiguration.off() : read.transcribe(),
                         read.findings(), read.revision()))
                 .orElseGet(() -> new Snapshot(ProviderDefaults.none(), DocumentsMode.DEFAULT,
-                        CleanupDurations.defaults(), PlanDefaults.shipped(), List.of(), NO_DOCUMENT));
+                        CleanupDurations.defaults(), PlanDefaults.shipped(), TranscribeConfiguration.off(),
+                        List.of(), NO_DOCUMENT));
     }
 
     /**
@@ -258,6 +280,43 @@ public final class MachineConfigurationStore {
                         ? MachineConfigurationCodec.createPlanDefaults(defaults)
                         : MachineConfigurationCodec.writePlanDefaults(storeFile.store(), bytes, defaults,
                         revision + 1, integrityKey, audit));
+    }
+
+    /**
+     * Records the machine's speech transcription value, {@code transcribe}, and increments the revision.
+     *
+     * @param transcribe the transcription value the machine's settings recorded
+     * @param revision   the revision the caller read
+     * @throws SettingsConflict       if the document holds another revision than {@code revision}
+     * @throws StoreRefusal           if the document is unreadable or in another format version
+     * @throws UncheckedIOException   if the document cannot be read or written
+     * @throws InternalFaultException if the lock of the document must not be acquired by the transaction
+     */
+    public void writeTranscribe(TranscribeConfiguration transcribe, long revision) {
+        Objects.requireNonNull(transcribe, "transcribe");
+        transact(revision,
+                current -> current == null || current.transcribe() == null
+                        ? TranscribeConfiguration.off()
+                        : current.transcribe(),
+                bytes -> bytes == null ? MachineConfigurationCodec.createTranscribe(transcribe)
+                        : MachineConfigurationCodec.writeTranscribe(storeFile.store(), bytes, transcribe,
+                        revision + 1, integrityKey, audit));
+    }
+
+    /**
+     * Narrows the machine's allowed transcription methods to the project's chosen subset; the caller is the
+     * project-configuration merge the specification names.
+     *
+     * @param snapshot the machine configuration read
+     * @param chosen   the methods the project chose
+     * @return the project's narrowed methods
+     * @throws IllegalArgumentException with {@link de.planmarshall.core.config.TranscribeMethods#INVALID_ARGUMENTS}
+     *                                  when a chosen method is not one the machine allows
+     */
+    public TranscribeMethods projectMethods(Snapshot snapshot, List<String> chosen) {
+        Objects.requireNonNull(snapshot, "snapshot");
+        Objects.requireNonNull(chosen, "chosen");
+        return snapshot.transcribe().narrow(chosen);
     }
 
     /**

@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -61,6 +62,7 @@ import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.spi.JobStarter;
+import de.planmarshall.core.store.EnrolmentStore;
 import de.planmarshall.core.store.GitMetadataBaselineStore;
 import de.planmarshall.core.store.IntegrityBreachRaise;
 import de.planmarshall.core.store.JobId;
@@ -96,6 +98,7 @@ import de.planmarshall.runtime.launch.JobTokenStore;
 import de.planmarshall.runtime.log.RuntimeLogMessages.ERROR;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.speech.SpeechLogs;
 
 /**
  * The subprocess runner of the job runtime (PM-EXEC-4, PM-ARCH-7): it implements the service {@link JobRunner} and
@@ -1099,8 +1102,12 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * @throws UncheckedIOException if a record or the job-private directory cannot be written
      * @throws StoreRefusal         if a record of the machine store cannot be read
      */
-    public JobRunner.StartResult startSpeech(SpeechStart request) {
+    @SuppressWarnings("java:S1181") // A failed speech start removes its staged files before any failure is rethrown.
+    public JobRunner.StartResult startSpeech(SpeechStart request, boolean consented) {
         Objects.requireNonNull(request, ARG_REQUEST);
+        if (!consented) {
+            return new JobRunner.StartResult.Refused(CONSENT_REQUIRED);
+        }
         var budget = SpeechBudget.of();
         var scope = new JobRecord.Scope(JobRecord.Scope.Type.MACHINE, null);
         var store = JobRecordStore.ofMachine(base);
@@ -1139,14 +1146,71 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (job.isEmpty()) {
             return new JobRunner.StartResult.Started(first.jobId());
         }
-        return run(job.get(), log -> Launch.builder()
-                .workingDirectory(createDirectories(jobPrivateCwd(first.jobId())))
-                .argv(argv)
-                .environment(speechEnvironment.of(executable.path(), first.jobId()))
-                .stdin(request.stdin())
-                .log(log)
-                .confinement(confinementComposer.forSpeech(first.jobId()))
-                .build());
+        try {
+            return run(job.get(), log -> {
+                var jobPrivate = createDirectories(jobPrivateCwd(first.jobId()));
+                var wrapper = speechWrapper(jobPrivate);
+                var wrapperArgs = new ArrayList<String>();
+                wrapperArgs.add(wrapper.toString());
+                var recording = request.stdin();
+                wrapperArgs.add(recording == null ? "" : writeRecording(jobPrivate, recording).toString());
+                wrapperArgs.add(speechStderrFile(first.jobId()).toString());
+                wrapperArgs.add(executable.path().toString());
+                wrapperArgs.addAll(request.arguments());
+                return Launch.builder()
+                        .workingDirectory(jobPrivate)
+                        .argv(wrapperArgs)
+                        .environment(speechEnvironment.of(executable.path(), first.jobId()))
+                        .stdin(null)
+                        .log(log)
+                        .confinement(confinementComposer.forSpeech(first.jobId()))
+                        .build();
+            });
+        }
+        // cui-rewrite:disable InvalidExceptionUsageRecipe
+        catch (RuntimeException | Error failure) {
+            // the caller never received the job id on a failed start, so the staged recording and log are removed here
+            SpeechLogs.scrub(base, store, first.jobId(), speechStderrFile(first.jobId()));
+            throw failure;
+        }
+    }
+
+    /** Starts a speech job only with the operator's consent, as {@link #startProbe} does. */
+    public JobRunner.StartResult startSpeech(SpeechStart request) {
+        return startSpeech(request, false);
+    }
+
+    /** Writes the small wrapper of a speech job: the recording is a private file, stdout is the text, stderr errors. */
+    private static Path speechWrapper(Path jobPrivate) {
+        var wrapper = jobPrivate.resolve("speech-wrapper.sh");
+        var script = """
+                #!/bin/sh
+                recording="$1"
+                stderrFile="$2"
+                shift 2
+                if [ -n "$recording" ]; then exec "$@" -f "$recording" 2>"$stderrFile"; fi
+                exec "$@" 2>"$stderrFile"
+                """;
+        try {
+            Files.writeString(wrapper, script);
+            Files.setPosixFilePermissions(wrapper, PosixFilePermissions.fromString("rwx------"));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot write the speech wrapper " + wrapper, e);
+        }
+        return wrapper;
+    }
+
+    /** Writes the recording byte for byte to a private file of the speech job. */
+    private static Path writeRecording(Path jobPrivate, byte[] recording) {
+        var file = jobPrivate.resolve("recording.wav");
+        try {
+            Files.write(file, recording, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
+                    StandardOpenOption.WRITE);
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot write the recording of the speech job " + file, e);
+        }
+        return file;
     }
 
     /**
@@ -1501,7 +1565,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (jobId.kind() == JobId.Kind.BUILD || jobId.kind() == JobId.Kind.PROJECT_SCRIPT) {
             BuildEgress egress;
             var recordMode = jobId.kind() == JobId.Kind.BUILD
-                    && request.scope().type() == JobRecord.Scope.Type.ENTRY;
+                    && request.scope().type() == JobRecord.Scope.Type.ENTRY
+                    && !Files.exists(new EnrolmentStore(base)
+                    .file(verified.enrolment().projectId()));
             try {
                 egress = BuildEgress.start(jobId.value(), verified.enrolment(), audit, recordMode, _ -> {
                 });
@@ -1520,7 +1586,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             }
         }
         return PmExecLauncher.Launch.builder().workingDirectory(verified.workingDirectory()).argv(argv)
-                .environment(env).stdin(request.stdin()).log(log)
+                .environment(env)
+                .stdin(request.stdin() == null ? null : request.stdin().getBytes(StandardCharsets.UTF_8)).log(log)
                 .confinement(confinementComposer.forJob(verified.enrolment(), jobId, List.of(), null, null, hooks))
                 .build();
     }
@@ -2730,5 +2797,14 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             cancelDoorClosed = true;
             return cause.isDone() ? Optional.of(cause.join()) : Optional.empty();
         }
+    }
+
+    /**
+     * @param jobId a speech job
+     * @return the file in the system temporary directory that receives the speech program's stderr
+     */
+    public Path speechStderrFile(JobId jobId) {
+        Objects.requireNonNull(jobId, ARG_JOB_ID);
+        return SpeechLogs.stderrFile(confinementComposer.systemTemp(), jobId);
     }
 }

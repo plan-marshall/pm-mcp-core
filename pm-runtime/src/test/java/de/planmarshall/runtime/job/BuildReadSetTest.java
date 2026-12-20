@@ -85,6 +85,27 @@ class BuildReadSetTest {
     }
 
     @Test
+    @DisplayName("a build's listed read set carries no base, session bus or engine socket and no deny list")
+    void buildListedReadSetOmitsDenials() throws Exception {
+        var bus = Files.createDirectories(temp.resolve("run-user")).resolve("bus");
+        var listedComposer = new JobConfinementComposer(base, Files.createDirectories(temp.resolve("system-temp")),
+                Files.createDirectories(temp.resolve("dev")), bus);
+        var build = listedComposer.forJob(enrolment,
+                new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next()),
+                WorkerReadSet.builder().home(home).build(), List.of(), null, null, false);
+
+        assertAll("the build's listed read set omits the denials",
+                () -> assertTrue(build.listedReadSet(), "the build read set is listed"),
+                () -> assertTrue(build.deniedPaths().isEmpty(), "the listed read set has an empty deny list"),
+                () -> assertFalse(build.readPaths().contains(base.toAbsolutePath().normalize()),
+                        "the runtime base is absent from the listed read set"),
+                () -> assertFalse(build.readPaths().contains(bus.toAbsolutePath().normalize()),
+                        "the session bus socket is absent from the listed read set"),
+                () -> assertTrue(build.launcherArguments().contains("--listed-read"),
+                        "the launcher vector carries the listed-read flag"));
+    }
+
+    @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("a named credential file that links to another credential file is refused")
     void symlinkToAnotherCredentialIsRefused() throws Exception {

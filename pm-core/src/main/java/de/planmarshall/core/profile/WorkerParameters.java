@@ -24,9 +24,9 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The projection refuses a value an eligible harness requires but does not declare, so a {@code worker.eligible: true}
  * profile always yields the silence grace and the idle wake-ups detection and idle recycling read. Two kinds of absence
- * stay representable, because a compiled profile really has them: an acknowledgement deadline, which a harness declares
- * only where it measured one ({@code claude} declares none, {@code opencode} declares {@code 270}), and every worker
- * value of an ineligible harness. While {@link #eligible()} is {@code false}, no value other than {@code eligible} has an
+ * stay representable, because a compiled profile really has them: an acknowledgement deadline where a profile declares
+ * none (the shipped {@code claude} declares 15 and {@code opencode} declares {@code 270}), and every worker value of an
+ * ineligible harness. While {@link #eligible()} is {@code false}, no value other than {@code eligible} has an
  * effect (Client Profiles, Worker Block): a value the profile does not declare reads as {@code 0} or {@code false}, and
  * the supervisor reads none of them until the verification-record gate admitted the harness.
  *

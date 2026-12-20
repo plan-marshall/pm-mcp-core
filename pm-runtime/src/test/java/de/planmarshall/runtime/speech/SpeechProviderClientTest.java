@@ -12,6 +12,7 @@ package de.planmarshall.runtime.speech;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,21 +26,26 @@ import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
 import java.net.Inet6Address;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.config.Consent;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
 
 /**
  * The speech provider's call (Model Work Specification § Speech Transcription (`transcribe`)): a POST of
  * multipart/form-data with the file, the model and the response format, answered with its text; a provider failure
- * answered with its reason; and with the consent off no request at all.
+ * answered with its reason; a malformed URL refused; the credential and the transcript never printed; and with the
+ * consent off or bound to another provider no request at all.
  */
 @EnableMockWebServer
 @EnableGeneratorController
@@ -58,17 +64,29 @@ class SpeechProviderClientTest {
 
     @BeforeEach
     void start(MockWebServer mockWebServer, URIBuilder uriBuilder) {
+        SpeechProviderClient.allowLoopbackCleartextForTests(true);
         server = mockWebServer;
         var host = server.getSocketAddress().getAddress() instanceof Inet6Address ? "[::1]" : "127.0.0.1";
         base = "http://" + host + ":" + uriBuilder.build().getPort();
+    }
+
+    @AfterEach
+    void stop() {
+        SpeechProviderClient.allowLoopbackCleartextForTests(false);
     }
 
     private static String word() {
         return CoreGenerators.lowerCaseWords(4, 12).next();
     }
 
-    private SpeechProviderClient.ProviderCall call(String model, String recording, Duration duration) {
-        return new SpeechProviderClient.ProviderCall(base, model, word(), recording.getBytes(UTF_8), duration);
+    private SpeechProviderClient.ProviderCall call(String providerId, String model, String recording, Duration duration) {
+        return new SpeechProviderClient.ProviderCall(providerId, base, model, word(), recording.getBytes(UTF_8),
+                duration);
+    }
+
+    private static List<Consent> consent(String providerId, String baseUrl) {
+        return List.of(Consent.transcribeProvider(new Consent.ProviderBinding(providerId, baseUrl), Instant.EPOCH,
+                Consent.Channel.CLI, null));
     }
 
     private RecordedRequest nextRequest() throws InterruptedException {
@@ -80,6 +98,7 @@ class SpeechProviderClientTest {
     @Test
     @DisplayName("the request carries the three fields and the text is answered")
     void requestCarriesThreeFieldsAndTextAnswered() throws Exception {
+        var provider = word();
         var model = word();
         var text = CoreGenerators.lowerCaseWords(4, 12).next() + " " + word();
         var recording = "RIFF-" + word();
@@ -87,8 +106,8 @@ class SpeechProviderClientTest {
                 Routing.response(200, "{\"text\":\"" + text + "\"}", Map.of()));
         var credential = word();
 
-        var result = client.call(new SpeechProviderClient.ProviderCall(base, model, credential,
-                recording.getBytes(UTF_8), Duration.ofSeconds(2)), true);
+        var result = client.call(new SpeechProviderClient.ProviderCall(provider, base, model, credential,
+                recording.getBytes(UTF_8), Duration.ofSeconds(2)), consent(provider, base));
         var recorded = nextRequest();
         var body = recorded.getBody().utf8();
 
@@ -113,9 +132,10 @@ class SpeechProviderClientTest {
     @Test
     @DisplayName("a failing provider is answered with its reason")
     void failingProviderAnsweredWithReason() throws Exception {
+        var provider = word();
         routing.on("POST", SpeechProviderClient.PATH, Routing.response(500, "{\"error\":\"busy\"}", Map.of()));
 
-        var result = client.call(call(word(), "RIFF", Duration.ofSeconds(1)), true);
+        var result = client.call(call(provider, word(), "RIFF", Duration.ofSeconds(1)), consent(provider, base));
         nextRequest();
 
         var refused = assertInstanceOf(SpeechProviderClient.Refused.class, result, "the failure is refused");
@@ -128,7 +148,7 @@ class SpeechProviderClientTest {
     @Test
     @DisplayName("with the consent off the provider opens no connection at all")
     void consentOffOpensNoConnection() {
-        var result = client.call(call(word(), "RIFF", Duration.ofSeconds(1)), false);
+        var result = client.call(call(word(), word(), "RIFF", Duration.ofSeconds(1)), List.of());
 
         var refused = assertInstanceOf(SpeechProviderClient.Refused.class, result,
                 "the client should refuse the call");
@@ -139,15 +159,90 @@ class SpeechProviderClientTest {
     }
 
     @Test
+    @DisplayName("a consent bound to another provider refuses the call and opens no connection")
+    void consentForAnotherProviderRefuses() {
+        var providerA = word();
+        var providerB = word();
+        var result = client.call(call(providerB, word(), "RIFF", Duration.ofSeconds(1)), consent(providerA, base));
+
+        var refused = assertInstanceOf(SpeechProviderClient.Refused.class, result,
+                "a consent for provider A refuses provider B");
+        assertAll("a consent bound to another provider refuses",
+                () -> assertEquals("transcription_not_allowed", refused.reasonCode(),
+                        "the binding mismatch is transcription_not_allowed"),
+                () -> assertEquals(0, server.getRequestCount(), "the service saw no request"));
+    }
+
+    @Test
     @DisplayName("a recording over the bounds is refused invalid_arguments before any call")
     void boundsRefusedBeforeCall() {
-        var result = client.call(call(word(), "RIFF", Duration.ofSeconds(121)), true);
+        var provider = word();
+        var result = client.call(call(provider, word(), "RIFF", Duration.ofSeconds(121)), consent(provider, base));
 
         var refused = assertInstanceOf(SpeechProviderClient.Refused.class, result,
                 "the client should refuse the call");
         assertAll("an oversized recording is refused before any call",
                 () -> assertEquals("invalid_arguments", refused.reasonCode(), "the refusal is invalid_arguments"),
                 () -> assertEquals(0, server.getRequestCount(), "no request should reach the service"));
+    }
+
+    @Test
+    @DisplayName("a malformed or userinfo URL is refused, never an IllegalArgumentException")
+    void malformedUrlRefused() {
+        var provider = word();
+        var malformed = new SpeechProviderClient.ProviderCall(provider, "http://127.0.0.1:1@evil.example/", word(),
+                word(), "RIFF".getBytes(UTF_8), Duration.ofSeconds(1));
+        var unparsable = new SpeechProviderClient.ProviderCall(provider, "https://[bad", word(), word(),
+                "RIFF".getBytes(UTF_8), Duration.ofSeconds(1));
+
+        var refusedUserinfo = assertInstanceOf(SpeechProviderClient.Refused.class,
+                client.call(malformed, List.of()), "the userinfo URL is refused");
+        var refusedMalformed = assertInstanceOf(SpeechProviderClient.Refused.class,
+                client.call(unparsable, List.of()), "the malformed URL is refused");
+        assertAll("a bad URL is a refusal",
+                () -> assertEquals("transcription_failed", refusedUserinfo.reasonCode(),
+                        "the userinfo URL is transcription_failed"),
+                () -> assertEquals("transcription_failed", refusedMalformed.reasonCode(),
+                        "the malformed URL is transcription_failed"),
+                () -> assertEquals(0, server.getRequestCount(), "no request reached the mock server"));
+    }
+
+    @Test
+    @DisplayName("ProviderCall and Text never print the credential or the transcript")
+    void toStringHidesCredentialAndText() {
+        var credential = "secret-" + Generators.letterStrings(12, 24).next();
+        var text = "transcript-" + Generators.letterStrings(12, 24).next();
+        var call = new SpeechProviderClient.ProviderCall(word(), "https://example.test", word(), credential,
+                "RIFF-audio".getBytes(UTF_8), Duration.ofSeconds(1));
+        var value = new SpeechProviderClient.Text(text);
+
+        assertAll("record strings hide the secret and the text",
+                () -> assertFalse(call.toString().contains(credential), "ProviderCall prints no credential"),
+                () -> assertFalse(value.toString().contains(text), "Text prints no transcript"),
+                () -> assertFalse(call.toString().contains("RIFF-audio"), "ProviderCall prints no recording"));
+    }
+
+    @Test
+    @DisplayName("an oversized provider answer is refused with transcription_failed")
+    void oversizedAnswerRefused() throws Exception {
+        var provider = word();
+        var huge = "{\"text\":\"" + "a".repeat(SpeechProviderClient.MAX_RESPONSE_BYTES) + "\"}";
+        routing.on("POST", SpeechProviderClient.PATH, Routing.response(200, huge, Map.of()));
+
+        var result = client.call(call(provider, word(), "RIFF", Duration.ofSeconds(1)), consent(provider, base));
+        nextRequest();
+
+        var refused = assertInstanceOf(SpeechProviderClient.Refused.class, result,
+                "the oversized answer is refused");
+        assertEquals("transcription_failed", refused.reasonCode(), "the refusal is transcription_failed");
+    }
+
+    @Test
+    @DisplayName("the timeouts follow the specification: 10 s connect and one 60 s total bound")
+    void timeoutConstants() {
+        assertAll("the provider's timeouts follow the specification",
+                () -> assertEquals(10, SpeechProviderClient.CONNECT_TIMEOUT_SECONDS, "the connect timeout is 10 s"),
+                () -> assertEquals(60, SpeechProviderClient.READ_TIMEOUT_SECONDS, "the total bound is 60 s"));
     }
 
     @Test
