@@ -160,13 +160,10 @@ class ProjectUnitLoaderTest {
 
             assertAll(
                     () -> assertTrue(result.isVerified(), "the passing project loads verified"),
-                    () -> assertEquals(List.of(Phase.PLAN_UNIT, "phase-1-init", "phase-2-refine", "phase-3-outline",
-                                    "phase-4-plan", "phase-5-execute", "land", "phase-sanity-check",
-                                    "phase-6-finalize", "adjudicate.decisions", "replan", "git.commit_and_push",
-                                    "remediation.qgate-findings", "landing.pull-request", "method.test-first",
-                                    "ask.every-phase"),
-                            List.copyOf(result.units().keySet()),
-                            "every project unit is loaded, the plan unit first"),
+                    () -> assertEquals(UnitFixtures.expectedUnitIds(), List.copyOf(result.units().keySet()),
+                            "every registered fixture unit loads in inventory order"),
+                    () -> assertEquals(Phase.PLAN_UNIT, result.units().keySet().iterator().next(),
+                            "the plan unit is loaded first"),
                     () -> assertEquals(Optional.empty(), result.refusal(), "a verified load refuses nothing"),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
                             INFO.PROJECT_UNITS_VERIFIED.resolveIdentifierString()),

@@ -20,6 +20,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -186,14 +187,25 @@ class RecipeRegistryTest {
         var notDirectory = assertThrows(IllegalArgumentException.class,
                 () -> RecipeRegistry.of(noCompiled, regularFileBase, fileProject),
                 "a recipe directory that is a regular file is refused");
-
-        assertAll(
-                () -> assertTrue(blank.getMessage().contains("workflow"),
-                        "the blank workflow refusal names the workflow"),
-                () -> assertTrue(mismatch.getMessage().contains("other-key"),
-                        "the key mismatch refusal names the declared key"),
-                () -> assertTrue(notDirectory.getMessage().contains("no readable directory"),
-                        "the directory refusal names the unreadable directory"));
+        var restrictedBase = Files.createDirectories(temp.resolve("restricted-base"));
+        Files.setPosixFilePermissions(restrictedBase, PosixFilePermissions.fromString("---------"));
+        try {
+            var inaccessibleBase = restrictedBase.resolve("child");
+            var inspectionFailure = assertThrows(IllegalArgumentException.class,
+                    () -> RecipeRegistry.of(noCompiled, inaccessibleBase, mismatchProject),
+                    "a root that cannot be inspected is refused");
+            assertAll(
+                    () -> assertTrue(inspectionFailure.getMessage().contains("restricted-base"),
+                            "the inspection refusal names the root"),
+                    () -> assertTrue(blank.getMessage().contains("workflow"),
+                            "the blank workflow refusal names the workflow"),
+                    () -> assertTrue(mismatch.getMessage().contains("other-key"),
+                            "the key mismatch refusal names the declared key"),
+                    () -> assertTrue(notDirectory.getMessage().contains("no readable directory"),
+                            "the directory refusal names the unreadable directory"));
+        } finally {
+            Files.setPosixFilePermissions(restrictedBase, PosixFilePermissions.fromString("rwx------"));
+        }
     }
 
     @Test

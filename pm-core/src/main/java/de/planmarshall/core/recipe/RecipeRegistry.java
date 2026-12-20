@@ -205,7 +205,7 @@ public final class RecipeRegistry {
 
     private static Map<String, RecipeEntry> load(Path root, String relativeDirectory, String label, Origin origin,
             Set<String> compiled) {
-        if (!Files.exists(root)) {
+        if (!exists(root, root.toString())) {
             return Map.of();
         }
         var directory = confinedDirectory(root, relativeDirectory);
@@ -236,13 +236,29 @@ public final class RecipeRegistry {
                     relativeDirectory, reason));
         }
         var directory = ((ConfinementOutcome.Confined) outcome).path();
-        if (!Files.exists(directory)) {
+        if (!exists(directory, labelFor(root, relativeDirectory))) {
             return Optional.empty();
         }
         if (!Files.isDirectory(directory)) {
             throw new IllegalArgumentException("the recipe directory '%s' is no readable directory".formatted(directory));
         }
         return Optional.of(directory);
+    }
+
+    private static String labelFor(Path root, String relativeDirectory) {
+        return root + "/" + relativeDirectory;
+    }
+
+    private static boolean exists(Path path, String description) {
+        try {
+            Files.readAttributes(path, BasicFileAttributes.class);
+            return true;
+        } catch (NoSuchFileException _) {
+            return false;
+        } catch (IOException exception) {
+            throw new IllegalArgumentException("the recipe path '%s' cannot be inspected: %s".formatted(description,
+                    exception.getMessage()), exception);
+        }
     }
 
     private static List<Path> listFiles(Path directory) {

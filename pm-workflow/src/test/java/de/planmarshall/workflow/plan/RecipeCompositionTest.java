@@ -413,14 +413,16 @@ class RecipeCompositionTest {
                 "the recipe asking state composes as a call");
         var pruned = instance.header().pruned().stream()
                 .filter(prune -> prune.reason() == PruneReason.PLAN_DEFAULT).toList();
+        var expectedPruned = PlanFacts.Axis.ASKING.variants().stream()
+                .filter(variant -> !PlanFixtures.KEY_POINTS.equals(variant))
+                .map(variant -> new PrunedElement(PrunedElement.Kind.CALL, "recipe.ask/" + variant,
+                        PruneReason.PLAN_DEFAULT, "plan.axes.asking"))
+                .toList();
 
         assertAll(
                 () -> assertEquals(PlanFixtures.KEY_POINTS, ask.subWorkflowId(),
                         "the plan level binds the recipe call's variant"),
-                () -> assertEquals(List.of(new PrunedElement(PrunedElement.Kind.CALL,
-                                "recipe.ask/" + PlanFixtures.EVERY_PHASE, PruneReason.PLAN_DEFAULT, "plan.axes.asking"),
-                        new PrunedElement(PrunedElement.Kind.CALL, "recipe.ask/" + PlanFixtures.QUESTIONS_ONLY,
-                                PruneReason.PLAN_DEFAULT, "plan.axes.asking")), pruned,
+                () -> assertEquals(expectedPruned, pruned,
                         "the other variants are pruned with the plan source fact"),
                 () -> assertTrue(instance.header().inputs().templates().stream()
                                 .anyMatch(reference -> PlanFixtures.KEY_POINTS.equals(reference.unit())),
