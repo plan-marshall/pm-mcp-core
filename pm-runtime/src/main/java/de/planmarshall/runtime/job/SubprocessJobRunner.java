@@ -1550,7 +1550,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (jobId.kind() == JobId.Kind.BUILD || jobId.kind() == JobId.Kind.PROJECT_SCRIPT) {
             BuildEgress egress;
             var recordMode = jobId.kind() == JobId.Kind.BUILD
-                    && request.scope().type() == JobRecord.Scope.Type.ENTRY;
+                    && request.scope().type() == JobRecord.Scope.Type.ENTRY
+                    && !Files.exists(new de.planmarshall.core.store.EnrolmentStore(base)
+                            .file(verified.enrolment().projectId()));
             try {
                 egress = BuildEgress.start(jobId.value(), verified.enrolment(), audit, recordMode, _ -> {
                 });

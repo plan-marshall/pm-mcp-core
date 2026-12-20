@@ -361,7 +361,8 @@ public final class WorkerEgressProxy implements AutoCloseable {
             }
             var parts = requestLine.get().split(" ");
             if (parts.length < 2 || !CONNECT.equalsIgnoreCase(parts[0])) {
-                respond(client.getOutputStream(), "405 Method Not Allowed");
+                refuse(client.getOutputStream(), parts.length >= 2 ? parts[1] : requestLine.get(),
+                        RefusalReason.DESTINATION_NOT_ADMITTED);
                 return;
             }
             var requested = parts[1];
@@ -436,9 +437,28 @@ public final class WorkerEgressProxy implements AutoCloseable {
         if (refusedByDestination.size() < MAX_REFUSED_DESTINATIONS || refusedByDestination.containsKey(key)) {
             refusedByDestination.computeIfAbsent(key, entry -> new AtomicLong()).incrementAndGet();
         }
-        activity.accept(destination);
-        audit.append(AuditEvent.egressRefused(generationId, destination, reason.wireName()));
+        var shaped = shapeDestination(destination);
+        audit.append(AuditEvent.egressRefused(generationId, shaped, reason.wireName()));
+        try {
+            activity.accept(destination);
+        } catch (RuntimeException _) {
+            // the activity sink never silences the audit record or the refusal answer
+        }
         respond(out, "403 Forbidden");
+    }
+
+    private static String shapeDestination(String destination) {
+        var shaped = new StringBuilder(destination.length());
+        for (var index = 0; index < destination.length(); index++) {
+            var character = destination.charAt(index);
+            shaped.append(Character.isISOControl(character) ? '?' : character);
+        }
+        var value = shaped.length() > 259 ? shaped.substring(0, 259) : shaped.toString();
+        var padded = new StringBuilder(value);
+        while (padded.length() < 3) {
+            padded.append('?');
+        }
+        return padded.toString();
     }
 
     private void tunnel(Socket client, Destination destination, InetAddress address) throws IOException {
@@ -452,7 +472,8 @@ public final class WorkerEgressProxy implements AutoCloseable {
                 if (recordMode) {
                     var key = (destination.host().contains(":") ? "[" + destination.host() + "]"
                             : destination.host()) + ":" + destination.port();
-                    if (recordedAdmitted.add(key)) {
+                    if ((recordedAdmitted.size() < MAX_REFUSED_DESTINATIONS || recordedAdmitted.contains(key))
+                            && recordedAdmitted.add(key)) {
                         admittedCallback.accept(key);
                     }
                 }

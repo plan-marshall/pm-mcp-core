@@ -209,6 +209,9 @@ SortedMap<String, String> buildEnvironment,
         }
         writePaths = nonEmptyStrings(writePaths, "write_paths");
         egressHosts = List.copyOf(Objects.requireNonNull(egressHosts, "egress_hosts"));
+        if (egressHosts.size() > 64) {
+            throw new IllegalArgumentException("At most 64 egress_hosts are admitted: " + egressHosts.size());
+        }
         for (var host : egressHosts) {
             requireEgressHost(host);
         }
@@ -956,6 +959,9 @@ SortedMap<String, String> buildEnvironment,
         if (entry.length() < 3 || entry.length() > 259) {
             throw new IllegalArgumentException("An egress host is 3 to 259 characters: " + entry);
         }
+        if (entry.chars().anyMatch(c -> Character.isISOControl(c) || c == 0)) {
+            throw new IllegalArgumentException("An egress host carries no control character: " + entry);
+        }
         var separator = entry.lastIndexOf(':');
         if (separator <= 0 || separator == entry.length() - 1) {
             throw new IllegalArgumentException("An egress host is host:port: " + entry);
@@ -968,23 +974,40 @@ SortedMap<String, String> buildEnvironment,
         if (host.startsWith("[") && host.endsWith("]")) {
             host = host.substring(1, host.length() - 1);
         }
+        if (host.isEmpty() || host.chars().anyMatch(Character::isWhitespace) || host.indexOf('@') >= 0
+                || host.indexOf('/') >= 0 || host.indexOf('\\') >= 0) {
+            throw new IllegalArgumentException("An egress host is a bare host name: " + entry);
+        }
         host = host.toLowerCase(Locale.ROOT);
         if (host.endsWith(".")) {
             host = host.substring(0, host.length() - 1);
         }
-        if (host.isEmpty() || host.chars().anyMatch(Character::isWhitespace)) {
-            throw new IllegalArgumentException("An egress host is not blank: " + entry);
-        }
-        var literal = host.contains(":") || looksLikeDottedQuad(host);
-        if (!literal) {
+        if (host.contains(":")) {
+            if (!publicLiteral(host)) {
+                throw new IllegalArgumentException("An egress host is no public IPv6 literal: " + entry);
+            }
             return;
         }
-        if (parseLiteral(host).filter(ProjectEnrolment::isPublic).isEmpty()) {
-            throw new IllegalArgumentException("An egress host is no public IP literal: " + entry);
+        if (looksNumeric(host)) {
+            if (!canonicalDottedQuad(host) || !publicLiteral(host)) {
+                throw new IllegalArgumentException("An egress host is no canonical public IPv4 literal: " + entry);
+            }
         }
     }
 
-    private static boolean looksLikeDottedQuad(String host) {
+    private static boolean publicLiteral(String host) {
+        try {
+            return isPublic(InetAddress.ofLiteral(host));
+        } catch (IllegalArgumentException _) {
+            return false;
+        }
+    }
+
+    private static boolean looksNumeric(String host) {
+        return host.matches("[0-9.]+") || host.matches("0[xX].*") || host.matches("[0-9]+\\.0[xX].*");
+    }
+
+    private static boolean canonicalDottedQuad(String host) {
         var parts = host.split("\\.", -1);
         if (parts.length != 4) {
             return false;
@@ -993,33 +1016,11 @@ SortedMap<String, String> buildEnvironment,
             if (part.isEmpty() || part.length() > 3 || !part.chars().allMatch(Character::isDigit)) {
                 return false;
             }
+            if (part.length() > 1 && part.charAt(0) == '0') {
+                return false;
+            }
         }
         return true;
-    }
-
-    private static Optional<InetAddress> parseLiteral(String host) {
-        if (host.contains("%")) {
-            return Optional.empty();
-        }
-        try {
-            if (looksLikeDottedQuad(host)) {
-                var parts = host.split("\\.", -1);
-                var octets = new byte[4];
-                for (var index = 0; index < parts.length; index++) {
-                    var value = Integer.parseInt(parts[index]);
-                    if (value > 255) {
-                        return Optional.empty();
-                    }
-                    octets[index] = (byte) value;
-                }
-                return Optional.of(InetAddress.getByAddress(octets));
-            }
-            var address = InetAddress.getByName(host);
-            return address instanceof Inet4Address || address instanceof Inet6Address ? Optional.of(address)
-                    : Optional.empty();
-        } catch (UnknownHostException _) {
-            return Optional.empty();
-        }
     }
 
     private static boolean isPublic(InetAddress address) {
@@ -1047,7 +1048,19 @@ SortedMap<String, String> buildEnvironment,
         if (first == 172 && (second & 0xf0) == 16) {
             return false;
         }
-        return !(first == 192 && second == 168);
+        if (first == 192 && second == 168) {
+            return false;
+        }
+        if (first == 192 && second == 0 && (octets[2] & 0xff) == 2) {
+            return false;
+        }
+        if (first == 198 && (second == 51 || second == 18)) {
+            return false;
+        }
+        if (first == 203 && second == 0 && (octets[2] & 0xff) == 113) {
+            return false;
+        }
+        return true;
     }
 
     private static boolean isPublicV6(byte[] octets) {
@@ -1075,6 +1088,9 @@ SortedMap<String, String> buildEnvironment,
             return false;
         }
         if (first == 0xfe && (second & 0xc0) == 0xc0) {
+            return false;
+        }
+        if (first == 0x20 && second == 0x01 && (octets[2] & 0xff) == 0x0d && (octets[3] & 0xff) == 0xb8) {
             return false;
         }
         if ((first & 0xfe) == 0xfc) {

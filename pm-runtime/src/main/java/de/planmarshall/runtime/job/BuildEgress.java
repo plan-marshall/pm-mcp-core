@@ -48,6 +48,9 @@ public final class BuildEgress implements AutoCloseable {
     private static final String ENROLMENT_FIELD_HINT =
             "admit the host in the enrolment field " + ENROLMENT_FIELD;
 
+    /** The most refused or recorded destinations a build egress keeps. */
+    public static final int MAX_DESTINATIONS = 64;
+
     private final @Nullable WorkerEgressProxy proxy;
     private final Egress egress;
     private final @Nullable String proxyUrl;
@@ -124,7 +127,8 @@ public final class BuildEgress implements AutoCloseable {
         Objects.requireNonNull(audit, "audit");
         Objects.requireNonNull(admitted, "admitted");
         if (enrolment.buildNetwork() == ProjectEnrolment.BuildNetwork.OPEN) {
-            return new BuildEgress(null, Egress.OPEN, machineOutboundProxy, List.of(), Set.of(), false,
+            var outbound = machineOutboundProxy == null ? null : validProxy(machineOutboundProxy);
+            return new BuildEgress(null, Egress.OPEN, outbound, List.of(), Set.of(), false,
                     ConcurrentHashMap.newKeySet());
         }
         var refused = ConcurrentHashMap.<String>newKeySet();
@@ -139,14 +143,21 @@ public final class BuildEgress implements AutoCloseable {
             }
         };
         Consumer<String> captured = host -> {
-            recorded.add(host);
-            admitted.accept(host);
+            if (recorded.size() < MAX_DESTINATIONS || recorded.contains(host)) {
+                recorded.add(host);
+                admitted.accept(host);
+            }
+        };
+        Consumer<String> refusedCallback = host -> {
+            if (refused.size() < MAX_DESTINATIONS || refused.contains(host)) {
+                refused.add(host);
+            }
         };
         var proxy = seams != null
-                ? WorkerEgressProxy.startForBuild(jobId, enrolment.egressHosts(), refused::add, jobAudit, recordMode,
-                captured, new WorkerEgressProxy.Connections(seams.resolver(), seams.connector()))
-                : WorkerEgressProxy.startForBuild(jobId, enrolment.egressHosts(), refused::add, jobAudit, recordMode,
-                captured);
+                ? WorkerEgressProxy.startForBuild(jobId, enrolment.egressHosts(), refusedCallback, jobAudit,
+                recordMode, captured, new WorkerEgressProxy.Connections(seams.resolver(), seams.connector()))
+                : WorkerEgressProxy.startForBuild(jobId, enrolment.egressHosts(), refusedCallback, jobAudit,
+                recordMode, captured);
         return new BuildEgress(proxy, Egress.UNENFORCED, proxy.proxyUrl(), enrolment.egressHosts(), refused,
                 recordMode, recorded);
     }
@@ -236,7 +247,7 @@ public final class BuildEgress implements AutoCloseable {
     }
 
     private List<String> withJvmProxy(List<String> argv) {
-        var uri = URI.create(proxyUrl);
+        var uri = URI.create(validProxy(proxyUrl));
         var host = uri.getHost();
         var port = uri.getPort();
         var withProxy = new ArrayList<String>(argv);
@@ -248,6 +259,31 @@ public final class BuildEgress implements AutoCloseable {
         return List.copyOf(withProxy);
     }
 
+    /**
+     * Validates a caller-supplied outbound proxy URL: an http or https URL with a host and a port and no user
+     * information.
+     *
+     * @param value the proxy URL
+     * @return the same URL when valid
+     * @throws IllegalArgumentException when the URL has no host or port, carries user information or cannot be parsed
+     */
+    public static String validProxy(String value) {
+        Objects.requireNonNull(value, "proxy");
+        URI uri;
+        try {
+            uri = URI.create(value);
+        } catch (IllegalArgumentException _) {
+            throw new IllegalArgumentException("The outbound proxy URL is malformed");
+        }
+        var scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        if (!("http".equals(scheme) || "https".equals(scheme)) || uri.getHost() == null || uri.getHost().isEmpty()
+                || uri.getPort() < 1 || uri.getRawUserInfo() != null || uri.getRawQuery() != null
+                || uri.getRawFragment() != null) {
+            throw new IllegalArgumentException("The outbound proxy URL needs http(s), a host, a port and no userinfo");
+        }
+        return value;
+    }
+
     private static List<String> append(List<String> argv, String flag, String value) {
         return append(argv, flag, value, null, null);
     }
@@ -255,12 +291,18 @@ public final class BuildEgress implements AutoCloseable {
     private static List<String> append(List<String> argv, String flag, String value, @Nullable String secondFlag,
             @Nullable String secondValue) {
         var withProxy = new ArrayList<>(argv);
-        withProxy.add(flag);
-        withProxy.add(value);
-        if (secondFlag != null && secondValue != null) {
-            withProxy.add(secondFlag);
-            withProxy.add(secondValue);
+        var insertAt = withProxy.indexOf("--");
+        if (insertAt < 0) {
+            insertAt = withProxy.size();
         }
+        var flags = new ArrayList<String>();
+        flags.add(flag);
+        flags.add(value);
+        if (secondFlag != null && secondValue != null) {
+            flags.add(secondFlag);
+            flags.add(secondValue);
+        }
+        withProxy.addAll(insertAt, flags);
         return List.copyOf(withProxy);
     }
 
