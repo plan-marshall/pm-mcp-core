@@ -1,0 +1,425 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.kit;
+
+import de.cuioss.http.client.handler.HttpHandler;
+import de.cuioss.http.client.handler.RedirectNotAllowedException;
+import de.cuioss.http.client.handler.RedirectPolicy;
+import de.cuioss.http.client.handler.RedirectPolicy.RedirectRefusal;
+import de.cuioss.http.security.config.SecurityConfiguration;
+import de.cuioss.http.security.core.HttpSecurityValidator;
+import de.cuioss.http.security.exceptions.UrlSecurityException;
+import de.cuioss.http.security.monitoring.SecurityEventCounter;
+import de.cuioss.http.security.pipeline.PipelineFactory;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.util.HexFormat;
+import java.util.Objects;
+import java.util.Optional;
+import javax.net.ssl.SSLContext;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The archive download of the kit's intake on the closed outbound list (Credentials &amp; Enrolment § The Kit's Fetches;
+ * Kits § Intake, <em>Fetch and pin</em>): one bounded download over HTTPS through {@code cui-http}'s client, hashing
+ * while it reads, moving the bytes from a temporary file in the intake directory into place only when their SHA-256
+ * equals the expected digest. A differing digest, an oversized body, a transfer beyond the time bound, a redirect to a
+ * non-HTTPS URL and a failed connection each end in an {@link ArchiveFetchRefusal} and leave nothing behind in the
+ * destination directory.
+ * <p>
+ * The request carries only the transfer: a {@code GET} with the compiled {@link #USER_AGENT} and, when the source's
+ * origin has a credential entry, its {@code Authorization}; nothing about the machine and no body. The class is a plain
+ * object with no entry point of its own: only the kit's operator-act path calls it, never start-up, a plan run or a
+ * schedule ({@code KitCallersArchTest}).
+ *
+ * @since 0.1
+ */
+public final class ArchiveFetcher {
+
+    /** The compiled client name sent as {@code User-Agent}; it names no host fact. */
+    public static final String USER_AGENT = "plan-marshall-mcp-kit";
+
+    /** The prefix of the temporary file the download hashes before it is moved into place. */
+    static final String TEMP_PREFIX = ".kit-fetch-";
+
+    /** The suffix of the temporary file. */
+    static final String TEMP_SUFFIX = ".part";
+
+    /** The maximum number of redirect hops followed. */
+    static final int MAX_REDIRECT_HOPS = 10;
+
+    private static final String USER_AGENT_HEADER = "User-Agent";
+    private static final String AUTHORIZATION = "Authorization";
+    private static final String ARCHIVE_NAME = "archive";
+
+    private static final HttpSecurityValidator PATH_PIPELINE;
+    private static final HttpSecurityValidator PARAMETER_PIPELINE;
+
+    static {
+        var configuration = SecurityConfiguration.defaults();
+        var counter = new SecurityEventCounter();
+        PATH_PIPELINE = PipelineFactory.createUrlPathPipeline(configuration, counter);
+        PARAMETER_PIPELINE = PipelineFactory.createUrlParameterPipeline(configuration, counter);
+    }
+
+    private final SourceCredential credential;
+    private final @Nullable SSLContext sslContext;
+
+    /**
+     * @param credential the credential entries of the source origins
+     */
+    public ArchiveFetcher(SourceCredential credential) {
+        this(credential, null);
+    }
+
+    /**
+     * @param credential  the credential entries of the source origins
+     * @param sslContext  the SSL context of the test fixture server; {@code null} for the secure default
+     */
+    ArchiveFetcher(SourceCredential credential, @Nullable SSLContext sslContext) {
+        this.credential = Objects.requireNonNull(credential, "credential");
+        this.sslContext = sslContext;
+    }
+
+    /**
+     * The source of an archive: a remote archive URL with its pin and bounds, or a local directory or checkout path read
+     * in place without a request.
+     *
+     * @since 0.1
+     */
+    public sealed interface Source permits Source.Remote, Source.Local {
+
+        /**
+         * The bounds of one download.
+         *
+         * @param maxBytes  the largest body accepted, in bytes
+         * @param timeBound the whole transfer's time bound
+         * @since 0.1
+         */
+        record Limits(long maxBytes, Duration timeBound) {
+
+            /**
+             * @throws NullPointerException     if {@code timeBound} is {@code null}
+             * @throws IllegalArgumentException if a bound is not positive
+             */
+            public Limits {
+                Objects.requireNonNull(timeBound, "timeBound");
+                if (maxBytes <= 0) {
+                    throw new IllegalArgumentException("The size bound must be positive: " + maxBytes);
+                }
+                if (timeBound.isZero() || timeBound.isNegative()) {
+                    throw new IllegalArgumentException("The time bound must be positive: " + timeBound);
+                }
+            }
+        }
+
+        /**
+         * A remote archive at its pin.
+         *
+         * @param url             the HTTPS URL of the archive
+         * @param expectedSha256  the expected lowercase or uppercase hex SHA-256 of the archive
+         * @param limits          the size and time bounds
+         * @since 0.1
+         */
+        record Remote(URI url, String expectedSha256, Limits limits) implements Source {
+
+            /**
+             * @throws NullPointerException     if a component is {@code null}
+             * @throws IllegalArgumentException if the digest is blank
+             */
+            public Remote {
+                Objects.requireNonNull(url, "url");
+                Objects.requireNonNull(expectedSha256, "expectedSha256");
+                Objects.requireNonNull(limits, "limits");
+                if (expectedSha256.isBlank()) {
+                    throw new IllegalArgumentException("The expected SHA-256 is blank");
+                }
+            }
+
+            /**
+             * @param url            the HTTPS URL of the archive
+             * @param expectedSha256 the expected hex SHA-256
+             * @param maxBytes       the size bound in bytes
+             * @param timeBound      the time bound
+             */
+            public Remote(URI url, String expectedSha256, long maxBytes, Duration timeBound) {
+                this(url, expectedSha256, new Limits(maxBytes, timeBound));
+            }
+        }
+
+        /**
+         * A local directory or checkout path, read in place without a request.
+         *
+         * @param path the local source path
+         * @since 0.1
+         */
+        record Local(Path path) implements Source {
+
+            /** @throws NullPointerException if {@code path} is {@code null} */
+            public Local {
+                Objects.requireNonNull(path, "path");
+            }
+        }
+    }
+
+    /**
+     * The outcome of one fetch.
+     *
+     * @since 0.1
+     */
+    public sealed interface Result permits Result.Fetched, Result.Refused {
+
+        /**
+         * The archive was fetched and placed.
+         *
+         * @param location the placed archive or the local source path
+         * @since 0.1
+         */
+        record Fetched(Path location) implements Result {
+
+            /** @throws NullPointerException if {@code location} is {@code null} */
+            public Fetched {
+                Objects.requireNonNull(location, "location");
+            }
+        }
+
+        /**
+         * The fetch was refused and nothing was placed.
+         *
+         * @param refusal the typed refusal
+         * @param detail  what refused, never a credential
+         * @since 0.1
+         */
+        record Refused(ArchiveFetchRefusal refusal, String detail) implements Result {
+
+            /**
+             * @throws NullPointerException if a component is {@code null}
+             */
+            public Refused {
+                Objects.requireNonNull(refusal, "refusal");
+                Objects.requireNonNull(detail, "detail");
+            }
+        }
+    }
+
+    /**
+     * Fetches an archive or resolves a local source in place.
+     *
+     * @param source               the remote archive or local source
+     * @param destinationDirectory the intake directory where the temporary file is hashed and the archive placed
+     * @return the placed location or the typed refusal
+     */
+    public Result fetch(Source source, Path destinationDirectory) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(destinationDirectory, "destinationDirectory");
+        if (source instanceof Source.Local local) {
+            return Files.exists(local.path())
+                    ? new Result.Fetched(local.path())
+                    : new Result.Refused(ArchiveFetchRefusal.UNREACHABLE, "the local source does not exist");
+        }
+        return fetchRemote((Source.Remote) source, destinationDirectory);
+    }
+
+    private Result fetchRemote(Source.Remote remote, Path destinationDirectory) {
+        if (!validatedHttps(remote.url())) {
+            return new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
+                    "the source URL is not a valid HTTPS URL");
+        }
+        try {
+            Files.createDirectories(destinationDirectory);
+        } catch (IOException failure) {
+            return new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
+                    "the intake directory is unavailable: " + failure.getClass().getSimpleName());
+        }
+        Path temporary = null;
+        var placed = false;
+        try {
+            temporary = Files.createTempFile(destinationDirectory, TEMP_PREFIX, TEMP_SUFFIX);
+            var current = remote.url();
+            var started = System.nanoTime();
+            for (var hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+                if (!validatedHttps(current)) {
+                    return new Result.Refused(ArchiveFetchRefusal.REDIRECT_REFUSED,
+                            "the redirect target is not a valid HTTPS URL");
+                }
+                try (var handler = handler(current, remote.limits())) {
+                    var request = handler.requestBuilder().uri(current)
+                            .timeout(remote.limits().timeBound())
+                            .header(USER_AGENT_HEADER, USER_AGENT);
+                    if (hop == 0) {
+                        credential.credentialFor(current)
+                                .ifPresent(secret -> request.header(AUTHORIZATION, "Bearer " + secret));
+                    }
+                    request.GET();
+                    var answer = handler.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
+                    if (answer.statusCode() < 200 || answer.statusCode() >= 300) {
+                        closeQuietly(answer.body());
+                        return new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
+                                "the source answered HTTP " + answer.statusCode());
+                    }
+                    try (var body = answer.body()) {
+                        var digest = copyAndHash(body, temporary, remote.limits().maxBytes());
+                        if (digest.isEmpty()) {
+                            return new Result.Refused(ArchiveFetchRefusal.TOO_LARGE,
+                                    "the body exceeds the size bound");
+                        }
+                        if (!digest.get().equalsIgnoreCase(remote.expectedSha256())) {
+                            return new Result.Refused(ArchiveFetchRefusal.DIGEST_MISMATCH,
+                                    "the archive's SHA-256 differs from the expected one");
+                        }
+                    }
+                    var target = destinationDirectory.resolve(archiveName(current));
+                    Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+                    placed = true;
+                    return new Result.Fetched(target);
+                } catch (RedirectNotAllowedException refusal) {
+                    if (refusal.getReason() == RedirectRefusal.CROSS_ORIGIN
+                            && hop < MAX_REDIRECT_HOPS && validatedHttps(refusal.getTo())) {
+                        current = refusal.getTo();
+                        continue;
+                    }
+                    return new Result.Refused(ArchiveFetchRefusal.REDIRECT_REFUSED,
+                            "redirect refused: " + refusal.getReason());
+                } catch (HttpTimeoutException _) {
+                    return new Result.Refused(ArchiveFetchRefusal.TIMED_OUT, "the transfer timed out");
+                } catch (IOException failure) {
+                    if (elapsed(started).compareTo(remote.limits().timeBound()) >= 0) {
+                        return new Result.Refused(ArchiveFetchRefusal.TIMED_OUT, "the transfer timed out");
+                    }
+                    return new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
+                            "the source could not be reached: " + failure.getClass().getSimpleName());
+                } catch (InterruptedException _) {
+                    Thread.currentThread().interrupt();
+                    return new Result.Refused(ArchiveFetchRefusal.UNREACHABLE, "the transfer was interrupted");
+                }
+            }
+            return new Result.Refused(ArchiveFetchRefusal.REDIRECT_REFUSED, "too many redirects");
+        } catch (IOException failure) {
+            return new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
+                    "the temporary file could not be written: " + failure.getClass().getSimpleName());
+        } finally {
+            if (!placed && temporary != null) {
+                try {
+                    Files.deleteIfExists(temporary);
+                } catch (IOException _) {
+                    // The refusal stays a refusal; the best-effort removal of the temporary file is the only action.
+                }
+            }
+        }
+    }
+
+    private HttpHandler handler(URI uri, Source.Limits limits) {
+        var seconds = (int) Math.max(1, Math.ceil(limits.timeBound().toMillis() / 1000.0));
+        var builder = HttpHandler.builder()
+                .uri(uri)
+                .connectionTimeoutSeconds(seconds)
+                .readTimeoutSeconds(seconds)
+                .redirectPolicy(RedirectPolicy.sameOrigin());
+        if (sslContext != null) {
+            builder.sslContext(sslContext);
+        }
+        return builder.build();
+    }
+
+    /**
+     * Copies the body to the temporary file while hashing it.
+     *
+     * @param body     the response body stream
+     * @param target   the temporary file
+     * @param maxBytes the size bound
+     * @return the hex SHA-256 of the bytes, or empty when the body exceeded {@code maxBytes}
+     * @throws IOException on a stream or file failure
+     */
+    private static Optional<String> copyAndHash(InputStream body, Path target, long maxBytes) throws IOException {
+        var digest = sha256();
+        var buffer = new byte[8192];
+        long total = 0;
+        try (var out = Files.newOutputStream(target, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
+            int read;
+            while ((read = body.read(buffer)) != -1) {
+                total += read;
+                if (total > maxBytes) {
+                    return Optional.empty();
+                }
+                digest.update(buffer, 0, read);
+                out.write(buffer, 0, read);
+            }
+        }
+        return Optional.of(HexFormat.of().formatHex(digest.digest()));
+    }
+
+    private static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException failure) {
+            throw new IllegalStateException("SHA-256 is required", failure);
+        }
+    }
+
+    private static Duration elapsed(long started) {
+        return Duration.ofNanos(System.nanoTime() - started);
+    }
+
+    private static String archiveName(URI uri) {
+        var path = uri.getPath();
+        if (path == null || path.isEmpty() || path.endsWith("/")) {
+            return ARCHIVE_NAME;
+        }
+        var name = path.substring(path.lastIndexOf('/') + 1);
+        return name.isEmpty() || ".".equals(name) || "..".equals(name) ? ARCHIVE_NAME : name;
+    }
+
+    private static void closeQuietly(InputStream body) {
+        try {
+            body.close();
+        } catch (IOException _) {
+            // Nothing was read from this unsuccessful answer; the close is best effort.
+        }
+    }
+
+    /**
+     * Validates an HTTPS source URL through the {@code cui-http} URL security pipelines (scheme, host, user
+     * information, path and query parameters).
+     *
+     * @param uri the URL to validate
+     * @return whether the URL is an acceptable HTTPS URL
+     */
+    static boolean validatedHttps(@Nullable URI uri) {
+        if (!SourceCredential.httpsOrigin(uri)) {
+            return false;
+        }
+        try {
+            var path = uri.getRawPath();
+            if (path != null && !path.isEmpty()) {
+                PATH_PIPELINE.validate(path);
+            }
+            var query = uri.getRawQuery();
+            if (query != null) {
+                for (var parameter : query.split("&")) {
+                    var separator = parameter.indexOf('=');
+                    PARAMETER_PIPELINE.validate(separator < 0 ? parameter : parameter.substring(separator + 1));
+                }
+            }
+            return true;
+        } catch (UrlSecurityException _) {
+            return false;
+        }
+    }
+}
