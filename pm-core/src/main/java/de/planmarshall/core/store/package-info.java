@@ -181,6 +181,11 @@
  * the four linkage states from {@code origin.epic_id} and the two roots, identifying an epic by the {@code epic_id} of
  * its header; {@link de.planmarshall.core.store.EpicEnumeration} lists both roots with their per-root report and the
  * sibling listing.</li>
+ * <li><em>The plan-task record</em> (PM-WF-14, R14): {@link de.planmarshall.core.store.PlanTaskRecord}, beside
+ * {@code task-record.schema.json}, is the plan task {@code tasks/TASK-NNN.json} (distinct from the queue record
+ * {@link de.planmarshall.core.queue.QueueTaskRecord}), read and written strictly in schema order by
+ * {@link de.planmarshall.core.store.PlanTaskCodec}, with the status transitions and the dependency-ordered runnable
+ * selection.</li>
  * <li><em>The mailbox's delivery</em> (PM-WF-15): {@link de.planmarshall.core.store.MailboxDelivery} writes only into an
  * existing queue row's child plan of the named epic, reads the plan's own mailbox fail-open and acknowledges a message
  * under the leaf lock; and {@link de.planmarshall.core.store.ResumeAnchor} renders {@code resume_anchor.md} from the

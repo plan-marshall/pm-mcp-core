@@ -7,11 +7,10 @@
 
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-5[PM-WF-5], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-14[PM-WF-14]_
 
-Package `de.planmarshall.workflow.envelope` sizes the plan tasks by their predicted cost and packs them into budget-bounded envelopes, the unit Phase 5 queues one envelope task for.
-It is a pure, deterministic computation over plain values: it reads no store, no queue, no role artifact and no harness profile, and holds no state.
-The caller passes every input, so the later wiring into `plan.describe-tasks` only supplies values.
+Package `de.planmarshall.workflow.envelope` sizes the plan tasks by their predicted cost and packs them into budget-bounded envelopes, the unit Phase 5 queues one envelope task for, and it holds the pure execution semantics of an envelope task: the entity state machine with its links, the early ends with their closed `yield_reason`, the return evaluation `execute.evaluate-envelope-return` and the allocation of the next envelope at `execute.envelope-ready`.
+The cost sizing, packing and allocation are pure computations over plain values; the entity state machine is a pure value over the plan-task records, which it imports from `core.store` (`PlanTaskRecord`, `PlanTaskCodec`). The caller passes every input, so the later wiring into `plan.describe-tasks` and Phase 5 only supplies values and the transaction.
 
-The computation is specified in link:../../../doc/specification/model-work/06-envelopes-questions-deadlines.adoc#cost-sizing[Model Work § Cost Sizing, Envelope Budget & Minimum Task Work] and link:../../../doc/specification/model-work/06-envelopes-questions-deadlines.adoc#_deterministic_envelope_packing_algorithm_envelopepacker[§ Deterministic Envelope Packing Algorithm]; the decisions are recorded in `pm-workflow/doc/adr/workflow-envelope/`.
+The computation is specified in link:../../../doc/specification/model-work/06-envelopes-questions-deadlines.adoc#cost-sizing[Model Work § Cost Sizing, Envelope Budget & Minimum Task Work], link:../../../doc/specification/model-work/06-envelopes-questions-deadlines.adoc#_deterministic_envelope_packing_algorithm_envelopepacker[§ Deterministic Envelope Packing Algorithm], link:../../../doc/specification/state-catalogue/10-entity-units.adoc#state-catalogue-other[State Catalogue § Entity Units], link:../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#_task_envelope_execution_independent_server_verification[Phase Workflows § Task Envelope Execution] and link:../../../doc/specification/model-work/09-completion-usage-and-spend.adoc#return-evaluation[Model Work § Return Evaluation]; the decisions are recorded in `pm-workflow/doc/adr/workflow-envelope/`.
 
 == Architecture and Core Types
 
@@ -21,6 +20,9 @@ The computation is specified in link:../../../doc/specification/model-work/06-en
 `SizeTokenTable`:: The predicted tokens of each size with the basis they rest on; `COMPILED_DEFAULTS` holds 5K, 25K, 60K, 130K, 260K and 520K with the basis `UNCALIBRATED`. The caller passes the table in (link:../adr/workflow-envelope/002-the-size-token-table-is-an-argument.adoc[ADR 002]).
 `EnvelopeBudget`:: The per-envelope budget resolved from plain values; the `Resolution` carries the tokens, the `Source` (`OPERATOR`, `ROLE`, `PROFILE`, `COMPILED`), `capped` and `aboveThreshold` (link:../adr/workflow-envelope/003-the-budget-is-resolved-from-plain-values.adoc[ADR 003]).
 `EnvelopePacker`:: `packEnvelopes(orderedTasks, envelopeBudgetTokens)`: Next-Fit over the `PlannedTaskSummary` list in task order, the below-minimum merge, and the sealing into `PackedEnvelope` values `envelope-1`, `envelope-2`, …; `PackedEnvelope.belowMinimum()` reports an envelope that stays below `MIN_JOB_TOKENS` (10 000).
+`EnvelopeEntity` and `EnvelopeLinks`:: The pure state machine of the envelope entity unit: `envelope.task.active` offers `submit:TASK-NNN`, `ask:TASK-NNN`, `infeasible:TASK-NNN` and `yield:envelope-M`; `envelope.task.awaiting_answer` offers only `ack` once an answer is delivered; `envelope.completed` offers no link. `facts.task_id` follows the current plan task. Every early end (`chain_tail`, `question`, `context`, `off_track`) completes the entity, records the closed `MetricsRow.YieldReason` and moves the remaining unfinished tasks to `envelope-(M+1)`, the asking task included on a question with the answer in `facts.answers`. `stageEarlyEnd` stages the moved task records and the metrics-row yield reason in the caller's one `ScopeTransaction`. The runtime declaration of the links (`LinkSchema`, `LinkParameter`) is owed outside; the vocabulary lives in `EnvelopeLinks` (link:../adr/workflow-envelope/004-the-envelope-entity-is-a-pure-state-machine.adoc[ADR 004], link:../adr/workflow-envelope/005-the-closed-yield-reason-reuses-the-metrics-row-enumeration.adoc[ADR 005]).
+`EnvelopeReturn`:: `execute.evaluate-envelope-return`: a pure function over `EnvelopeEnd`, the plan-task records and the open questions, answering the closed `Outcome` in the precedence `question_pending`, `infeasible_pending`, `chain_tail`, `remediation_chain_tail`, `continue`, `all_complete`; a task ended without its submits is `RE_OFFER` within the budget and `LOST` once spent, with `handBack` when no task can run; `infeasible_pending` carries the `infeasible` trigger value for `PLAN-CL-43` (link:../adr/workflow-envelope/006-the-return-evaluation-is-a-pure-precedence.adoc[ADR 006]).
+`EnvelopeAllocator`:: `allocate` at `execute.envelope-ready`: packs the runnable unassigned plan tasks in dependency order with `EnvelopePacker`, one envelope per chain segment, a remediation task in a new envelope after the chain tail, numbering after the highest existing envelope id; an empty runnable set ends the phase loop. A plan task already in an envelope is never placed in a second one; no submit-link port is declared here (`PLAN-CL-47` and `PLAN-CL-48` extend the submit path directly).
 
 == From Signals to Envelopes
 
@@ -57,7 +59,10 @@ The re-verification against `plan-marshall` found two further differences, repor
 == What the Package Does Not Do
 
 * The wiring into `plan.describe-tasks` and the Phase 4 states.
-* The sequential task yield within an envelope and the Phase 5 envelope states.
+* The Phase 5 unit text, the routes and the link-schema declaration in the runtime, and the rendering in the clients
+  (owed outside to `plan-marshall-mcp` and `pm-mcp-clients`).
+* The verification of a submit and the Task Diff Record (`PLAN-CL-47`), the own calls (`PLAN-CL-48`), the chain-tail
+  commit, the deliverable build, the verification sweep, re-planning and remediation.
 * The recalibration of the table and the derived fact `cost_calibration`.
 * The reading of `envelope_budget_tokens` from `local-config.json`, and the role view that shows a budget above the threshold.
 * The rendering of the fact `below_minimum_task`.
@@ -76,17 +81,17 @@ List<PackedEnvelope> envelopes = EnvelopePacker.packEnvelopes(orderedTasks, budg
 
 == Invariants and Failure Modes
 
-1. **Plain values**: no production type of `core.store`, `core.queue`, `core.role` or `core.profile` is imported.
-2. **Determinism**: the same input yields the same envelopes; nothing is read from the clock or a store.
-3. **Order kept**: every envelope is a contiguous slice of the ordered input, so no task precedes one of its dependencies.
-4. **Refusals**: a negative count, a negative or missing table value, a non-positive budget input and a negative predicted cost throw `IllegalArgumentException`; a missing required component, `skillUris` and `dependsOnTaskIds` included, throws a `NullPointerException` that names it; an absent budget input is a `@Nullable` parameter, and the resolved budget is never absent.
+1. **Plain values in the packing computation**: the estimator, table, budget and packer import no production type of `core.store`, `core.queue`, `core.role` or `core.profile`. The envelope entity and allocator read the plan-task records of `core.store` (`PlanTaskRecord`) and the public `MetricsRow.YieldReason`, which their contracts name; they read no store and no clock themselves.
+2. **Determinism**: the same input yields the same envelopes, states and outcomes.
+3. **Order kept**: every envelope is a contiguous slice of the ordered input, so no task precedes one of its dependencies; a plan task is placed in exactly one envelope.
+4. **Refusals**: a negative count, a negative or missing table value, a non-positive budget input and a negative predicted cost throw `IllegalArgumentException`; a missing required component, `skillUris` and `dependsOnTaskIds` included, throws a `NullPointerException` that names it; an absent budget input is a `@Nullable` parameter, and the resolved budget is never absent. A link the entity state does not offer, or a submit of another task, is refused `link_not_available`; a non-empty `own_calls` list is refused `invalid_link_args`; an unknown `yield_reason` is refused.
 
 == Testing
 
-`TaskCostEstimatorTest` covers every band edge, each profile weight, monotonicity, the table and its basis; `EnvelopePackerTest` the Next-Fit closures, the three outcomes of the below-minimum merge, contiguity, order, the skill union and the refused inputs; `EnvelopeBudgetTest` every precedence step, the cap of both fallbacks, the exact equality at the threshold and the flag on operator and role values above it; `EnvelopeBudgetProfileThresholdTest` the cap on a threshold read from a parsed profile document.
+`TaskCostEstimatorTest` covers every band edge, each profile weight, monotonicity, the table and its basis; `EnvelopePackerTest` the Next-Fit closures, the three outcomes of the below-minimum merge, contiguity, order, the skill union and the refused inputs; `EnvelopeBudgetTest` every precedence step, the cap of both fallbacks, the exact equality at the threshold and the flag on operator and role values above it; `EnvelopeBudgetProfileThresholdTest` the cap on a threshold read from a parsed profile document; `EnvelopeEntityTest` every state and link, the facts task id, the four early ends, the closed `yield_reason`, the off-track report through the `ReportSink` port and the one-transaction crash recovery; `EnvelopeReturnTest` each outcome, the precedence pairs, the re-offer boundary and the completed control; `EnvelopeAllocatorTest` the chain-tail, yield and remediation allocation, the one-envelope rule and the empty runnable set.
 
 == Specification Tracing
 
 * Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-5[PM-WF-5], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-14[PM-WF-14]
-* Specification: link:../../../doc/specification/model-work/06-envelopes-questions-deadlines.adoc#cost-sizing[Model Work § Cost Sizing, Envelope Budget & Minimum Task Work], link:../../../doc/specification/model-work/06-envelopes-questions-deadlines.adoc#_deterministic_envelope_packing_algorithm_envelopepacker[§ Deterministic Envelope Packing Algorithm]
-* Decisions: `pm-workflow/doc/adr/workflow-envelope/` ADRs 001 to 003
+* Specification: link:../../../doc/specification/model-work/06-envelopes-questions-deadlines.adoc#cost-sizing[Model Work § Cost Sizing, Envelope Budget & Minimum Task Work], link:../../../doc/specification/model-work/06-envelopes-questions-deadlines.adoc#_deterministic_envelope_packing_algorithm_envelopepacker[§ Deterministic Envelope Packing Algorithm], link:../../../doc/specification/state-catalogue/10-entity-units.adoc#state-catalogue-other[State Catalogue § Entity Units], link:../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#_task_envelope_execution_independent_server_verification[Phase Workflows § Task Envelope Execution], link:../../../doc/specification/model-work/09-completion-usage-and-spend.adoc#return-evaluation[Model Work § Return Evaluation]
+* Decisions: `pm-workflow/doc/adr/workflow-envelope/` ADRs 001 to 006

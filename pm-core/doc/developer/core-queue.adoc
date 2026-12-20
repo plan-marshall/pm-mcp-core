@@ -53,7 +53,17 @@ The records of one queue. `ofProject(base, projectId, locks)` is `projects/<proj
 `locks/queue.lock`; `ofMachine(base, locks)` is `machine/queue/` under `machine/locks/queue.lock`. `create` writes the
 first record of a task; `updateAll` revises all records in one transaction on the queue lock and writes only those that
 changed; `read`, `records` and `queueTaskIds` read without a lock. A file that is not `<queue_task_id>.json` is no
-record.
+record. The delivered-answer sidecar `queue/<queue_task_id>.answer.json` is read by `readDeliveredAnswer`, written by
+`writeDeliveredAnswer` through the atomic store seam in the deciding transaction of the delivery, deleted by
+`deleteDeliveredAnswer`, and an orphan record of a vanished task is swept by `sweepOrphanDeliveredAnswers`; the
+`deliveredAnswerTaskIds` listing skips every other file.
+
+`DeliveredAnswerRecord` and `DeliveredAnswerCodec`::
+The strict, closed record of a delivered answer beside its queue task record: `format_version` 1, the queue task id,
+the question id, the nullable receiving generation, the delivery instant and the answer items with their closed kind.
+The codec refuses an unknown member, a duplicated member, an absent required member and another format version; an
+older reader that does not know the sidecar ignores the file and reads the queue task record unchanged
+(link:../adr/core-queue/014-the-delivered-answer-record-is-a-durable-sidecar.adoc[ADR core-queue/014]).
 
 `FencedGenerations`::
 `queue/fences.json`, the generations the supervisor fenced, with the instant of each. The fence is persisted beside the
@@ -102,7 +112,7 @@ one place its kind is read from the profile and a builder would add one call per
 recorded beside the switch.
 
 ADR number 009 of this package is retired: it decided the navigation figures, which the work package
-`deferred-code-removal` deleted with the record. The next ADR of `core-queue` takes 011.
+`deferred-code-removal` deleted with the record. The next ADR of `core-queue` takes 015.
 
 [#redactor-shapes]
 == The Redactor's Shapes and What Stays Readable

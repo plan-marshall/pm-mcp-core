@@ -182,20 +182,29 @@ transitions.
   the lease and the attempt stay, so a hold spends no re-offer; the model slot stays with the generation, which is the
   supervisor's bookkeeping, not this protocol's.
 * `answer(questionId, answers, at)` delivers the closed question's answer to the task that asked it — a holding task at
-  its pending or next wait, a suspended task at the offer of the generation that resumes it. `deliveredAnswers` and
-  `answerDeliveredAt` expose the delivery; the delivery is held in memory because a hold ends at a restart by the
-  specification's own rule.
+  its pending or next wait, a suspended task at the offer of the generation that resumes it. The delivery is the
+  durable `DeliveredAnswerRecord` beside the queue task record (ADR `core-queue/014`), written through
+  `QueueStore.writeDeliveredAnswer` in the deciding transaction; `deliveredAnswers` and `answerDeliveredAt` read it.
+  `resumable()` reads that record, so a suspended task answered before a restart is offered for resume after it; a
+  record whose task no longer exists is refused and swept by `restartSweep`.
 * `WaitAnswer.Answered` is the wait's answer to a holding generation: the task's representation carries the answer in
   `facts.answers` (`workflow.hypermedia`), and only `ack` is offered. `acknowledgeAnswer` is that link: the task returns
-  to `executing`, and its links are offered again. `submit` before the acknowledgement is `link_not_available`.
-* A suspended task whose answer arrived is offered like a queued task, leased to the new generation; that offer carries
-  the answer, and its `ack` is the answer's acknowledgement (`acknowledgeAnswer` accepts the `offered` task).
+  to `executing`, its links are offered again and the answer record is consumed. `submit` before the acknowledgement
+  is `link_not_available`.
+* A suspended task whose answer arrived is offered like a queued task, leased to the new generation, only after the
+  resume gate allowed it: `wait()` applies the gate (facts from the builder's `resumeCurrent` and
+  `suspendedHarnessVersions`, whose defaults are unknown and therefore refuse), and a refused or unknown fact closes
+  the task `asked` with its `fallback_reason`; a known good suspension still resumes. That offer carries the answer,
+  and its `ack` is the answer's acknowledgement (`acknowledgeAnswer` accepts the `offered` task).
 * `fallback(call, reason, at)` — and `fallback(queueTaskId, reason, at)` for a suspended task the server holds no lease
   of — closes the task `asked` with its question id, records the reason on the continuation, drops the stored session
-  and forgets the delivery. The next task carries the answer in its facts.
+  and moves the delivered answer to the next task. The carried-next entry is keyed by the scope, the role, the task
+  kind, the entity and the state (not scope and role alone), so a consultation task selected first never takes another
+  task's answer; `endScope` prunes the entries of the ended scope.
 
 The form, the bounds and the fallback reasons are `workflow.question`'s
-(link:../adr/workflow-task/005-the-answer-is-delivered-in-memory-and-reopens-the-task.adoc[ADR 005]).
+(link:../adr/workflow-task/005-the-answer-is-delivered-in-memory-and-reopens-the-task.adoc[ADR 005], superseded by
+link:../adr/workflow-task/009-the-delivered-answer-is-durable-and-the-resume-gate-fails-closed.adoc[ADR 009]).
 
 
 == The Operator's End of a Plan
