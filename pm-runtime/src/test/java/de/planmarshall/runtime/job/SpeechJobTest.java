@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 
+import de.planmarshall.core.config.ConsentGate;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.service.JobRunner.CancelCause;
 import de.planmarshall.core.store.JobId;
@@ -41,6 +42,7 @@ import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.runtime.job.ProbeCandidate.DigestedFile;
+import de.planmarshall.runtime.speech.SpeechLogs;
 
 /**
  * Speech jobs of the subprocess runner (PM-EXEC-1, PM-EXEC-3, PM-EXEC-4) through the fake launcher
@@ -53,6 +55,10 @@ import de.planmarshall.runtime.job.ProbeCandidate.DigestedFile;
 class SpeechJobTest {
 
     private static final Duration SETTLE_TIMEOUT = Duration.ofSeconds(30);
+
+    private static final ConsentGate.Decision CONSENT = ConsentGate.operatorAct();
+
+    private static final ConsentGate.Decision DENIED = new ConsentGate.Decision(false, null);
 
     private static final String SPEECH_SCRIPT = """
             #!/bin/sh
@@ -115,14 +121,14 @@ class SpeechJobTest {
     }
 
     private JobId started(SpeechStart request) {
-        var result = runner.startSpeech(request, true);
+        var result = runner.startSpeech(request, CONSENT);
         return assertInstanceOf(JobRunner.StartResult.Started.class, result, "the speech job should start").jobId();
     }
 
     @Test
     @DisplayName("a speech job without the operator's consent is refused and records nothing")
     void withoutConsentRefused() {
-        var result = runner.startSpeech(new SpeechStart(digested(), List.of(), null));
+        var result = runner.startSpeech(new SpeechStart(digested(), List.of(), null), DENIED);
 
         var refused = assertInstanceOf(JobRunner.StartResult.Refused.class, result,
                 "a speech job without consent is refused");
@@ -167,7 +173,7 @@ class SpeechJobTest {
         var candidate = digested();
         Files.writeString(program, SPEECH_SCRIPT + "# changed\n");
 
-        var result = runner.startSpeech(new SpeechStart(candidate, List.of("echo"), null), true);
+        var result = runner.startSpeech(new SpeechStart(candidate, List.of("echo"), null), CONSENT);
 
         var refused = assertInstanceOf(JobRunner.StartResult.Refused.class, result, "the changed program is refused");
         var records = JobRecordStore.ofMachine(fixture.base).records();
@@ -189,6 +195,11 @@ class SpeechJobTest {
                 .termination(new TerminationProtocol(ProcessGroupSignals.system()))
                 .environment((job, jobId) -> environment)
                 .speechEnvironment((executable, jobId) -> {
+                    try {
+                        Files.writeString(SpeechLogs.stderrFile(Path.of("/tmp"), jobId), "stderr");
+                    } catch (IOException e) {
+                        throw new IllegalStateException(e);
+                    }
                     throw new IllegalStateException("the speech environment cannot be composed");
                 })
                 .parser((job, output, cut) -> JobEvidence.ParseResult.builder()
@@ -197,7 +208,7 @@ class SpeechJobTest {
         var request = new SpeechStart(digested(), List.of("echo"),
                 "staged recording".getBytes(StandardCharsets.UTF_8));
 
-        assertThrows(IllegalStateException.class, () -> failing.startSpeech(request, true),
+        assertThrows(IllegalStateException.class, () -> failing.startSpeech(request, CONSENT),
                 "the failed speech start rethrows its failure");
         var store = JobRecordStore.ofMachine(fixture.base);
         var records = store.records();
@@ -209,7 +220,31 @@ class SpeechJobTest {
                 () -> assertFalse(Files.exists(jobPrivate.resolve("recording.wav")), "the recording is removed"),
                 () -> assertFalse(Files.exists(jobPrivate.resolve("speech-wrapper.sh")), "the wrapper is removed"),
                 () -> assertFalse(Files.exists(store.logPath(records.getFirst().jobId())),
-                        "the speech log is removed"));
+                        "the speech log is removed"),
+                () -> assertFalse(Files.exists(SpeechLogs.stderrFile(Path.of("/tmp"), records.getFirst().jobId())),
+                        "the stderr file in the temp directory is removed"));
+    }
+
+    @Test
+    @DisplayName("a symlinked speech program is refused the same way as a changed digest")
+    void symlinkedProgramRefused() throws Exception {
+        var target = fixture.base.resolve("target-whisper.cpp");
+        Files.writeString(target, SPEECH_SCRIPT.replace("@SLEEP@", FakePmExec.tool("sleep").toString()));
+        Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("rwx------"));
+        var link = fixture.base.resolve("bin/link-whisper.cpp");
+        Files.createSymbolicLink(link, target);
+
+        var result = runner.startSpeech(new SpeechStart(new DigestedFile(link, sha256(target)),
+                List.of("echo"), null), CONSENT);
+
+        var refused = assertInstanceOf(JobRunner.StartResult.Refused.class, result,
+                "the symlinked program is refused");
+        var records = JobRecordStore.ofMachine(fixture.base).records();
+        assertAll("a symlinked program is refused and recorded refused",
+                () -> assertEquals("executable_digest_mismatch", refused.reason(),
+                        "the refusal is executable_digest_mismatch"),
+                () -> assertEquals(Status.REFUSED, records.getFirst().status(),
+                        "the record's status is refused"));
     }
 
     @Test
