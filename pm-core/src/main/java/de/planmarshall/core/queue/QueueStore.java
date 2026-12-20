@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.SortedSet;
@@ -54,6 +55,9 @@ public final class QueueStore {
 
     /** The name of the queue directory below its store home. */
     public static final String DIRECTORY_NAME = "queue";
+
+    /** The suffix of a delivered-answer record beside its queue task record. */
+    public static final String ANSWER_SUFFIX = ".answer.json";
 
     private final Path directory;
     private final LockKey lockKey;
@@ -119,6 +123,134 @@ public final class QueueStore {
         var id = QueueTaskId.parse(queueTaskId)
                 .orElseThrow(() -> new IllegalArgumentException("Not a queue task id: " + queueTaskId));
         return directory.resolve(id.recordFileName());
+    }
+
+    /**
+     * @param queueTaskId a task
+     * @return the delivered-answer record of the task, named from its queue task record
+     */
+    public Path deliveredAnswerPath(String queueTaskId) {
+        var id = QueueTaskId.parse(queueTaskId)
+                .orElseThrow(() -> new IllegalArgumentException("Not a queue task id: " + queueTaskId));
+        return directory.resolve(id.value() + ANSWER_SUFFIX);
+    }
+
+    /**
+     * Reads the delivered-answer record of a task without a lock.
+     *
+     * @param queueTaskId the task
+     * @return the record; empty when the task has none
+     * @throws StoreRefusal         if the record is of another format version or unreadable
+     * @throws UncheckedIOException if the record exists and cannot be read
+     */
+    public Optional<DeliveredAnswerRecord> readDeliveredAnswer(String queueTaskId) {
+        var file = deliveredAnswerPath(queueTaskId);
+        return StoreSnapshot.read(file).content().map(document -> DeliveredAnswerCodec.read(file, document));
+    }
+
+    /**
+     * Writes the delivered-answer record of one task through the queue's atomic store file, under the queue lock the
+     * transaction holds, so it is written in the deciding transaction of the delivery.
+     *
+     * @param transaction a transaction that holds the queue lock
+     * @param record      the delivered-answer record
+     * @throws IllegalArgumentException if the transaction does not hold the queue lock
+     * @throws UncheckedIOException     if the record cannot be written
+     */
+    public void writeDeliveredAnswer(LockTransaction transaction, DeliveredAnswerRecord record) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(record, "record");
+        requireQueueLock(transaction);
+        createDirectory();
+        new AtomicStoreFile(deliveredAnswerPath(record.queueTaskId()), lockKey).write(transaction,
+                DeliveredAnswerCodec.write(record));
+    }
+
+    /**
+     * Deletes the delivered-answer record of one task under the queue lock the transaction holds.
+     *
+     * @param transaction a transaction that holds the queue lock
+     * @param queueTaskId the task
+     * @throws IllegalArgumentException if the transaction does not hold the queue lock
+     * @throws UncheckedIOException     if the record cannot be deleted
+     */
+    public void deleteDeliveredAnswer(LockTransaction transaction, String queueTaskId) {
+        Objects.requireNonNull(transaction, "transaction");
+        requireQueueLock(transaction);
+        try {
+            Files.deleteIfExists(deliveredAnswerPath(queueTaskId));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Delivered-answer record cannot be deleted", e);
+        }
+    }
+
+    /**
+     * Deletes the delivered-answer record of one task in its own transaction on the queue lock.
+     *
+     * @param queueTaskId the task
+     * @throws UncheckedIOException if the record cannot be deleted
+     */
+    public void deleteDeliveredAnswer(String queueTaskId) {
+        Objects.requireNonNull(queueTaskId, "queueTaskId");
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(lockKey);
+            deleteDeliveredAnswer(transaction, queueTaskId);
+        }
+    }
+
+    /**
+     * Lists the task ids that carry a delivered-answer record, without a lock.
+     *
+     * @return the task ids, sorted
+     * @throws UncheckedIOException if the queue directory cannot be listed
+     */
+    public List<String> deliveredAnswerTaskIds() {
+        var ids = new TreeSet<String>();
+        try (var entries = Files.list(directory)) {
+            entries.filter(entry -> Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS))
+                    .map(entry -> entry.getFileName().toString())
+                    .filter(name -> name.endsWith(ANSWER_SUFFIX))
+                    .map(name -> QueueTaskId.parse(name.substring(0, name.length() - ANSWER_SUFFIX.length())))
+                    .flatMap(Optional::stream)
+                    .map(QueueTaskId::value)
+                    .forEach(ids::add);
+        } catch (NoSuchFileException _) {
+            return List.of();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Delivered-answer records cannot be listed: " + directory, e);
+        }
+        return List.copyOf(ids);
+    }
+
+    /**
+     * Sweeps delivered-answer records whose queue task no longer exists. A record of a vanished task is refused and
+     * swept here, under the queue lock the transaction holds.
+     *
+     * @param transaction a transaction that holds the queue lock
+     * @return the task ids whose orphan answer record was swept
+     * @throws IllegalArgumentException if the transaction does not hold the queue lock
+     * @throws UncheckedIOException     if a record cannot be deleted
+     */
+    public List<String> sweepOrphanDeliveredAnswers(LockTransaction transaction) {
+        Objects.requireNonNull(transaction, "transaction");
+        requireQueueLock(transaction);
+        var existing = new TreeSet<String>();
+        queueTaskIds().forEach(id -> existing.add(id.value()));
+        var swept = new ArrayList<String>();
+        for (var taskId : deliveredAnswerTaskIds()) {
+            if (!existing.contains(taskId)) {
+                deleteDeliveredAnswer(transaction, taskId);
+                swept.add(taskId);
+            }
+        }
+        return List.copyOf(swept);
+    }
+
+    private void requireQueueLock(LockTransaction transaction) {
+        if (!transaction.holds(lockKey)) {
+            throw new InternalFaultException(InternalFaultException.Reason.STORE_LOCK_NOT_HELD,
+                    "The queue lock is not held: " + lockKey.lockFile(), Map.of());
+        }
     }
 
     /**

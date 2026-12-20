@@ -29,6 +29,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.queue.DeliveredAnswerRecord;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.queue.QueueTaskRecord.Attempt;
@@ -92,6 +93,13 @@ class TaskProtocolResumeGateTest {
         return TaskProtocol.builder(queue, locks).build();
     }
 
+    private static TaskProtocol protocolWithResumeFacts(QueueStore queue, TestLocks locks) {
+        return TaskProtocol.builder(queue, locks)
+                .resumeCurrent(task -> Optional.of(intactCurrent()))
+                .suspendedHarnessVersions(task -> Optional.of("1.5.0"))
+                .build();
+    }
+
     @Test
     @DisplayName("session_missing is produced from a fixture state and recorded on the task")
     void sessionMissing(@TempDir Path base) {
@@ -138,7 +146,7 @@ class TaskProtocolResumeGateTest {
         var continuation = resumeContinuation(AT.plusSeconds(3600), TaskFixtures.DIGEST, TaskFixtures.SESSION,
                 "c".repeat(40));
         queue.create(suspendedTask(TASK, continuation));
-        var protocol = protocol(queue, locks);
+        var protocol = protocolWithResumeFacts(queue, locks);
 
         var refusal = protocol.checkResume(TASK, "1.5.0", intactCurrent(), AT.plusSeconds(5));
         var statusBeforeAnswer = queue.read(TASK).orElseThrow().status();
@@ -165,7 +173,7 @@ class TaskProtocolResumeGateTest {
         var queue = QueueStore.ofProject(base, "project-a", locks);
         queue.create(suspendedTask(TASK, resumeContinuation(AT.plusSeconds(3600), TaskFixtures.DIGEST,
                 TaskFixtures.SESSION, "c".repeat(40))));
-        var protocol = protocol(queue, locks);
+        var protocol = protocolWithResumeFacts(queue, locks);
         protocol.answer(QUESTION, answer(), AT.plusSeconds(4));
         protocol.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(5));
         var attempt = queue.read(TASK).orElseThrow().currentAttempt().orElseThrow().attempt();
@@ -294,6 +302,172 @@ class TaskProtocolResumeGateTest {
                 () -> assertInstanceOf(WaitAnswer.Offered.class, next, "the next task is offered normally"),
                 () -> assertEquals(delivered, ((WaitAnswer.Offered) next).answers(),
                         "the next task carries the closed question's answer"));
+    }
+
+    @Test
+    @DisplayName("a delivered answer survives a restart and the suspension resumes with the answer")
+    void deliveredAnswerSurvivesRestart(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        var continuation = resumeContinuation(AT.plusSeconds(3600), TaskFixtures.DIGEST, TaskFixtures.SESSION,
+                "c".repeat(40));
+        queue.create(suspendedTask(TASK, continuation));
+        var first = protocol(queue, locks);
+        var delivered = answer();
+        first.answer(QUESTION, delivered, AT.plusSeconds(6));
+        var record = queue.readDeliveredAnswer(TASK).orElseThrow();
+        var restarted = protocolWithResumeFacts(queue, locks);
+
+        var resumed = restarted.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(7));
+
+        assertAll("The durable delivered answer",
+                () -> assertEquals(QUESTION, record.questionId(), "The record names the answered question"),
+                () -> assertEquals(TaskFixtures.GENERATION, record.generationId(),
+                        "The record names the generation that received the answer"),
+                () -> assertEquals(AT.plusSeconds(6), record.deliveredAt(),
+                        "The record carries the delivery instant"),
+                () -> assertInstanceOf(WaitAnswer.Answered.class, resumed,
+                        "The restarted protocol offers the suspension with its answer"),
+                () -> assertEquals(delivered, ((WaitAnswer.Answered) resumed).answers(),
+                        "The resumed offer carries the delivered answer"),
+                () -> assertEquals(Status.OFFERED, queue.read(TASK).orElseThrow().status(),
+                        "The suspension is offered after the restart"),
+                () -> assertTrue(queue.readDeliveredAnswer(TASK).isPresent(),
+                        "The answer record stays until the offer acknowledges it"));
+    }
+
+    @Test
+    @DisplayName("a restart before the delivery leaves the suspension as it was")
+    void restartBeforeDeliveryLeavesSuspension(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(suspendedTask(TASK, resumeContinuation(AT.plusSeconds(3600), TaskFixtures.DIGEST,
+                TaskFixtures.SESSION, "c".repeat(40))));
+        var restarted = protocolWithResumeFacts(queue, locks);
+
+        var wait = restarted.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(7));
+
+        assertAll("The restart before delivery",
+                () -> assertEquals(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.NO_TASK), wait,
+                        "No task is offered before the answer is delivered"),
+                () -> assertEquals(Status.SUSPENDED, queue.read(TASK).orElseThrow().status(),
+                        "The suspension stays suspended"),
+                () -> assertTrue(queue.readDeliveredAnswer(TASK).isEmpty(),
+                        "No delivered answer record exists yet"));
+    }
+
+    @Test
+    @DisplayName("a delivered-answer record of a vanished task is refused and swept")
+    void vanishedTaskAnswerRecordSwept(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        var orphan = DeliveredAnswerRecord.builder()
+                .queueTaskId(OTHER)
+                .questionId(QUESTION)
+                .generationId(TaskFixtures.GENERATION)
+                .deliveredAt(AT)
+                .answers(List.of())
+                .build();
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(queue.lockKey());
+            queue.writeDeliveredAnswer(lock, orphan);
+        }
+        var protocol = protocol(queue, locks);
+
+        var sweep = protocol.restartSweep(generation -> true, task -> Optional.empty(),
+                task -> Optional.empty(), AT.plusSeconds(1));
+
+        assertAll("The orphan answer record",
+                () -> assertEquals(List.of(OTHER), sweep.sweptAnswers(),
+                        "The sweep reports the vanished task's answer record"),
+                () -> assertTrue(queue.readDeliveredAnswer(OTHER).isEmpty(),
+                        "The vanished task's answer record is swept"));
+    }
+
+    @Test
+    @DisplayName("a consultation task selected first never takes another task's carried answer")
+    void consultationDoesNotTakeTheCarriedAnswer(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(TaskFixtures.queued(TASK, TaskFixtures.ROLE).build());
+        var protocol = protocol(queue, locks);
+        var offered = protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), AT);
+        var executing = assertInstanceOf(CallResult.Accepted.class,
+                protocol.acknowledge(TaskFixtures.call(TaskFixtures.task(offered)), AT.plusSeconds(1)),
+                "the offered task is acknowledged").task();
+        var held = assertInstanceOf(CallResult.Accepted.class,
+                protocol.hold(TaskFixtures.call(executing), TaskFixtures.holdContinuation(), AT.plusSeconds(2)),
+                "the acknowledged task holds").task();
+        var delivered = answer();
+        protocol.answer(QUESTION, delivered, AT.plusSeconds(3));
+        protocol.fallback(TaskFixtures.call(held), FallbackReason.HOLD_EXPIRED, AT.plusSeconds(4));
+        var consultation = TaskFixtures.consultation(OTHER, TASK).toBuilder().role(TaskFixtures.ROLE).build();
+        queue.create(consultation);
+
+        var consultationWait = protocol.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(5));
+        queue.create(TaskFixtures.queued("qt-0000000000000003", TaskFixtures.ROLE).build());
+        var workWait = protocol.wait(TaskFixtures.waitFor(TaskFixtures.THIRD), AT.plusSeconds(6));
+
+        assertAll("The task-keyed carried answer",
+                () -> assertInstanceOf(WaitAnswer.Offered.class, consultationWait,
+                        "The consultation task is offered first"),
+                () -> assertTrue(((WaitAnswer.Offered) consultationWait).answers().isEmpty(),
+                        "The consultation task takes no other task's answer"),
+                () -> assertEquals(OTHER, ((WaitAnswer.Offered) consultationWait).task().queueTaskId(),
+                        "The offered task is the consultation task"),
+                () -> assertInstanceOf(WaitAnswer.Offered.class, workWait, "The work task is offered too"),
+                () -> assertEquals(delivered, ((WaitAnswer.Offered) workWait).answers(),
+                        "The matching work task carries the answer"));
+    }
+
+    @Test
+    @DisplayName("endScope prunes the carried answers of the ended scope")
+    void endScopePrunesCarriedAnswers(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(TaskFixtures.queued(TASK, TaskFixtures.ROLE).build());
+        var protocol = protocol(queue, locks);
+        var offered = protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), AT);
+        var executing = assertInstanceOf(CallResult.Accepted.class,
+                protocol.acknowledge(TaskFixtures.call(TaskFixtures.task(offered)), AT.plusSeconds(1)),
+                "the offered task is acknowledged").task();
+        var held = assertInstanceOf(CallResult.Accepted.class,
+                protocol.hold(TaskFixtures.call(executing), TaskFixtures.holdContinuation(), AT.plusSeconds(2)),
+                "the acknowledged task holds").task();
+        protocol.answer(QUESTION, answer(), AT.plusSeconds(3));
+        protocol.fallback(TaskFixtures.call(held), FallbackReason.HOLD_EXPIRED, AT.plusSeconds(4));
+        protocol.endPlan(TaskFixtures.PLAN, AT.plusSeconds(5));
+        queue.create(TaskFixtures.queued(OTHER, TaskFixtures.ROLE).build());
+
+        var next = protocol.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(6));
+
+        assertAll("The ended scope's carried answers",
+                () -> assertInstanceOf(WaitAnswer.Offered.class, next, "The next task is offered normally"),
+                () -> assertTrue(((WaitAnswer.Offered) next).answers().isEmpty(),
+                        "The ended scope pruned its carried answers"));
+    }
+
+    @Test
+    @DisplayName("wait does not offer a resume without the gate and refuses unknown facts")
+    void waitRefusesResumeWithoutTheGate(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(suspendedTask(TASK, resumeContinuation(AT.plusSeconds(3600), TaskFixtures.DIGEST,
+                TaskFixtures.SESSION, "c".repeat(40))));
+        var protocol = protocol(queue, locks);
+        protocol.answer(QUESTION, answer(), AT.plusSeconds(4));
+        var withoutFacts = protocol(queue, locks);
+
+        var wait = withoutFacts.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(5));
+
+        assertAll("The gated wait",
+                () -> assertEquals(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.NO_TASK), wait,
+                        "The suspension is not offered without the gate's facts"),
+                () -> assertEquals(Status.CLOSED, queue.read(TASK).orElseThrow().status(),
+                        "The refused suspension closes asked"),
+                () -> assertEquals(FallbackReason.CONFIGURATION_CHANGED,
+                        queue.read(TASK).orElseThrow().continuation().fallbackReason(),
+                        "An unknown fact is refused, not accepted"));
     }
 
     private static void assertRefusal(Path base, Continuation continuation, String suspendedHarness,

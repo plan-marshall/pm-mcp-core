@@ -11,6 +11,7 @@ package de.planmarshall.workflow.task;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
@@ -26,6 +27,9 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 import de.planmarshall.core.queue.ActivityEntry;
+import de.planmarshall.core.queue.DeliveredAnswerRecord;
+import de.planmarshall.core.queue.DeliveredAnswerRecord.AnswerKind;
+import de.planmarshall.core.queue.DeliveredAnswerRecord.Item;
 import de.planmarshall.core.queue.FencedGenerations;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord;
@@ -42,6 +46,7 @@ import de.planmarshall.core.queue.QueueTaskRecord.SignalAction;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.workflow.hypermedia.AnswerFact;
 import de.planmarshall.workflow.hypermedia.Answers;
 import de.planmarshall.workflow.question.ResumeGate;
 import org.jspecify.annotations.Nullable;
@@ -82,15 +87,14 @@ public final class TaskProtocol {
     private final SkillDelivery skills;
     private final SecurityAudit audit;
     private final @Nullable JournalProvider journal;
+    private final Function<QueueTaskRecord, Optional<ResumeGate.Current>> resumeCurrent;
+    private final Function<QueueTaskRecord, Optional<String>> suspendedHarnessVersions;
 
     private static final String ARG_QUEUE_TASK_ID = "queueTaskId";
 
-    /** The answers delivered to a holding or suspended task and not yet acknowledged; see {@link #answer}. */
-    private final Map<String, DeliveredAnswer> answers = new ConcurrentHashMap<>();
-
     /**
-     * The answers of a fallen-back task the next task of the same role in the same scope carries in its
-     * {@code facts.answers}, until one is offered.
+     * The answers of a fallen-back task the next task of the same role in the same scope and the same task key carries
+     * in its {@code facts.answers}, until one is offered.
      */
     private final Map<NextAnswerKey, Answers> nextAnswers = new ConcurrentHashMap<>();
 
@@ -104,7 +108,9 @@ public final class TaskProtocol {
      */
     private final Object answerLock = new Object();
 
-    private record NextAnswerKey(QueueTaskRecord.Scope scope, String role) {
+    @lombok.Builder
+    private record NextAnswerKey(QueueTaskRecord.Scope scope, String role, QueueTaskRecord.Kind kind, String entity,
+    String stateId) {
     }
 
     private record PendingAnswerTransfer(String queueTaskId, NextAnswerKey key, Answers answers) {
@@ -119,6 +125,8 @@ public final class TaskProtocol {
         this.skills = builder.skills;
         this.audit = builder.audit;
         this.journal = builder.journal;
+        this.resumeCurrent = builder.resumeCurrent;
+        this.suspendedHarnessVersions = builder.suspendedHarnessVersions;
     }
 
     /**
@@ -147,6 +155,8 @@ public final class TaskProtocol {
         private SkillDelivery skills = new SkillDelivery();
         private SecurityAudit audit = SecurityAudit.NONE;
         private @Nullable JournalProvider journal;
+        private Function<QueueTaskRecord, Optional<ResumeGate.Current>> resumeCurrent = task -> Optional.empty();
+        private Function<QueueTaskRecord, Optional<String>> suspendedHarnessVersions = task -> Optional.empty();
 
         private Builder(QueueStore queue, LockManager locks) {
             this.queue = queue;
@@ -216,6 +226,24 @@ public final class TaskProtocol {
             return this;
         }
 
+        /**
+         * @param value the current resume-gate facts per task; empty when unknown, which refuses a resume
+         * @return this builder
+         */
+        public Builder resumeCurrent(Function<QueueTaskRecord, Optional<ResumeGate.Current>> value) {
+            this.resumeCurrent = Objects.requireNonNull(value, "resumeCurrent");
+            return this;
+        }
+
+        /**
+         * @param value the enrolled harness version at the suspension per task; empty when unknown
+         * @return this builder
+         */
+        public Builder suspendedHarnessVersions(Function<QueueTaskRecord, Optional<String>> value) {
+            this.suspendedHarnessVersions = Objects.requireNonNull(value, "suspendedHarnessVersions");
+            return this;
+        }
+
         /** @return the protocol */
         public TaskProtocol build() {
             if (fences == null) {
@@ -238,6 +266,8 @@ public final class TaskProtocol {
         synchronized (answerLock) {
             var answer = new AtomicReference<WaitAnswer>();
             var transfer = new AtomicReference<PendingAnswerTransfer>();
+            var fallen = new ArrayList<PendingNext>();
+            var deletes = new ArrayList<String>();
             queue.updateAll(records -> {
                 pruneDeliveries(records);
                 if (jobState.hasEnded(request.generationId())) {
@@ -252,38 +282,74 @@ public final class TaskProtocol {
                     answer.set(new WaitAnswer.End(WaitAnswer.EndReason.RECYCLED));
                     return records;
                 }
-                var held = heldBy(records, request.generationId());
+                var gated = applyResumeGates(records, at, fallen, deletes);
+                var held = heldBy(gated, request.generationId());
                 if (held.isPresent()) {
-                    return answerHeld(records, held.get(), request, at, answer);
+                    return answerHeld(gated, held.get(), request, at, answer);
                 }
-                var selected = select(records, request);
+                var selected = select(gated, request);
                 if (selected.isEmpty()) {
                     answer.set(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.NO_TASK));
-                    return records;
+                    return gated;
                 }
                 var offered = lease(selected.get(), request, at);
-                return offer(records, selected.get(), offered, answer, transfer);
+                return offer(gated, selected.get(), offered, answer, transfer);
+            }, transaction -> {
+                for (var id : deletes) {
+                    queue.deleteDeliveredAnswer(transaction, id);
+                }
             });
             var pending = transfer.get();
             if (pending != null) {
                 nextAnswers.remove(pending.key());
                 carriedAnswers.put(pending.queueTaskId(), pending.answers());
             }
+            for (var next : fallen) {
+                nextAnswers.merge(next.key(), next.answers(), Answers::plusAll);
+            }
             return answer.get();
         }
+    }
+
+    private record PendingNext(NextAnswerKey key, Answers answers) {
+    }
+
+    private List<QueueTaskRecord> applyResumeGates(List<QueueTaskRecord> records, Instant at,
+            List<PendingNext> fallen, List<String> deletes) {
+        var after = new ArrayList<QueueTaskRecord>(records.size());
+        for (var task : records) {
+            var continuation = task.continuation();
+            if (task.status() == Status.SUSPENDED && continuation != null && resumable(task)) {
+                var current = resumeCurrent.apply(task);
+                var refusal = current.isEmpty()
+                        ? Optional.of(FallbackReason.CONFIGURATION_CHANGED)
+                        : ResumeGate.refuse(ResumeGate.Suspended.of(continuation,
+                        suspendedHarnessVersions.apply(task).orElse(null)), current.get(), at);
+                if (refusal.isPresent()) {
+                    var answer = durableAnswer(task.queueTaskId());
+                    var settled = applyFallback(task, refusal.get(), at);
+                    fallen.add(new PendingNext(nextAnswerKey(task), answersOf(answer.orElseThrow())));
+                    deletes.add(task.queueTaskId());
+                    after.add(settled);
+                    continue;
+                }
+            }
+            after.add(task);
+        }
+        return after;
     }
 
     private List<QueueTaskRecord> offer(List<QueueTaskRecord> records, QueueTaskRecord selected,
             QueueTaskRecord offered, AtomicReference<WaitAnswer> answer,
             AtomicReference<PendingAnswerTransfer> transfer) {
-        var delivered = answers.get(selected.queueTaskId());
+        var delivered = durableAnswer(selected.queueTaskId());
         var carried = carriedAnswers.get(selected.queueTaskId());
         Answers next = null;
-        if (delivered == null && !resumable(selected)) {
+        if (delivered.isEmpty() && !resumable(selected)) {
             if (carried != null) {
                 next = carried;
             } else {
-                var key = new NextAnswerKey(selected.scope(), selected.role());
+                var key = nextAnswerKey(selected);
                 var pending = nextAnswers.get(key);
                 if (pending != null) {
                     next = pending;
@@ -291,12 +357,61 @@ public final class TaskProtocol {
                 }
             }
         }
-        if (delivered != null) {
-            answer.set(new WaitAnswer.Answered(offered, delivered.answers()));
+        if (delivered.isPresent()) {
+            answer.set(new WaitAnswer.Answered(offered, answersOf(delivered.get())));
         } else {
             answer.set(new WaitAnswer.Offered(offered, next == null ? Answers.empty() : next));
         }
         return replace(records, offered);
+    }
+
+    private Optional<DeliveredAnswerRecord> durableAnswer(String queueTaskId) {
+        return queue.readDeliveredAnswer(Objects.requireNonNull(queueTaskId, ARG_QUEUE_TASK_ID));
+    }
+
+    private static NextAnswerKey nextAnswerKey(QueueTaskRecord task) {
+        return new NextAnswerKey(task.scope(), task.role(), task.kind(), task.entity(), task.stateId());
+    }
+
+    private static Answers answersOf(DeliveredAnswerRecord record) {
+        var items = new ArrayList<AnswerFact>(record.answers().size());
+        for (var item : record.answers()) {
+            items.add(AnswerFact.builder()
+                    .questionId(item.questionId())
+                    .planTaskId(item.planTaskId())
+                    .questionText(item.questionText())
+                    .branchKey(item.branchKey())
+                    .label(item.label())
+                    .text(item.text())
+                    .kind(answerKind(item.kind()))
+                    .build());
+        }
+        return new Answers(items);
+    }
+
+    private static List<Item> itemsOf(Answers answers) {
+        var items = new ArrayList<Item>(answers.items().size());
+        for (var fact : answers.items()) {
+            items.add(Item.builder()
+                    .questionId(fact.questionId())
+                    .planTaskId(fact.planTaskId())
+                    .questionText(fact.questionText())
+                    .branchKey(fact.branchKey())
+                    .label(fact.label())
+                    .text(fact.text())
+                    .kind(AnswerKind.fromWireName(fact.kind().wireName())
+                            .orElseThrow(() -> new IllegalArgumentException("Unknown answer kind: "
+                                    + fact.kind().wireName())))
+                    .build());
+        }
+        return items;
+    }
+
+    private static AnswerFact.Kind answerKind(AnswerKind kind) {
+        return Arrays.stream(AnswerFact.Kind.values())
+                .filter(value -> value.wireName().equals(kind.wireName()))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Unknown answer kind: " + kind.wireName()));
     }
 
     private Set<String> fenced() {
@@ -315,19 +430,19 @@ public final class TaskProtocol {
         }
         switch (held.status()) {
             case OFFERED -> {
-                var delivered = answers.get(held.queueTaskId());
+                var delivered = durableAnswer(held.queueTaskId());
                 var carried = carriedAnswers.get(held.queueTaskId());
-                if (delivered != null) {
-                    answer.set(new WaitAnswer.Answered(held, delivered.answers()));
+                if (delivered.isPresent()) {
+                    answer.set(new WaitAnswer.Answered(held, answersOf(delivered.get())));
                 } else {
                     answer.set(new WaitAnswer.Offered(held, carried == null ? Answers.empty() : carried));
                 }
             }
             case CONSULTING -> answer.set(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.CONSULTING));
             case AWAITING_ANSWER -> {
-                var delivered = answers.get(held.queueTaskId());
-                if (delivered != null) {
-                    answer.set(new WaitAnswer.Answered(held, delivered.answers()));
+                var delivered = durableAnswer(held.queueTaskId());
+                if (delivered.isPresent()) {
+                    answer.set(new WaitAnswer.Answered(held, answersOf(delivered.get())));
                 } else {
                     answer.set(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.AWAITING_ANSWER));
                 }
@@ -379,23 +494,19 @@ public final class TaskProtocol {
      * @return whether the task is a suspension whose answer arrived: its resume is offered with that answer
      */
     private boolean resumable(QueueTaskRecord task) {
-        return task.status() == Status.SUSPENDED && answers.containsKey(task.queueTaskId());
+        return task.status() == Status.SUSPENDED && durableAnswer(task.queueTaskId()).isPresent();
     }
 
     /**
-     * Forgets the deliveries of tasks that are no longer waiting for an answer, so a delivery never outlives the hold or
-     * suspension it was made to.
+     * Forgets the carried answers of tasks that are no longer open, so a delivery never outlives the task it was
+     * offered to.
      *
      * @param records the queue as the transaction read it
      */
     private void pruneDeliveries(List<QueueTaskRecord> records) {
-        if (answers.isEmpty() && carriedAnswers.isEmpty()) {
+        if (carriedAnswers.isEmpty()) {
             return;
         }
-        answers.keySet().removeIf(id -> records.stream().noneMatch(task ->
-                task.queueTaskId().equals(id)
-                        && (task.status() == Status.AWAITING_ANSWER || task.status() == Status.SUSPENDED
-                        || task.continuation() != null && !task.isClosed())));
         carriedAnswers.keySet().removeIf(id -> records.stream().noneMatch(task ->
                 task.queueTaskId().equals(id) && !task.isClosed()));
     }
@@ -620,6 +731,7 @@ public final class TaskProtocol {
         Objects.requireNonNull(at, "at");
         var target = new AtomicReference<QueueTaskRecord>();
         var ambiguous = new AtomicBoolean();
+        var items = itemsOf(answers);
         synchronized (answerLock) {
             queue.updateAll(records -> {
                 var candidates = records.stream()
@@ -634,16 +746,31 @@ public final class TaskProtocol {
                     target.set(candidates.getFirst());
                 }
                 return records;
+            }, transaction -> {
+                var found = target.get();
+                if (!ambiguous.get() && found != null) {
+                    var record = DeliveredAnswerRecord.builder()
+                            .queueTaskId(found.queueTaskId())
+                            .questionId(questionId)
+                            .generationId(generationOf(found))
+                            .deliveredAt(at)
+                            .answers(items)
+                            .build();
+                    queue.writeDeliveredAnswer(transaction, record);
+                }
             });
             if (ambiguous.get()) {
                 return Optional.empty();
             }
-            var found = target.get();
-            if (found != null) {
-                this.answers.put(found.queueTaskId(), new DeliveredAnswer(answers, at));
-            }
-            return Optional.ofNullable(found);
+            return Optional.ofNullable(target.get());
         }
+    }
+
+    private static @Nullable String generationOf(QueueTaskRecord task) {
+        if (task.lease() != null) {
+            return task.lease().generationId();
+        }
+        return task.attempts().isEmpty() ? null : task.attempts().getLast().generationId();
     }
 
     private static boolean holdsQuestion(QueueTaskRecord task, String questionId) {
@@ -659,8 +786,8 @@ public final class TaskProtocol {
      * @return the instant the answer was delivered to the task, empty when none is waiting
      */
     public Optional<Instant> answerDeliveredAt(String queueTaskId) {
-        var delivered = answers.get(Objects.requireNonNull(queueTaskId, ARG_QUEUE_TASK_ID));
-        return Optional.ofNullable(delivered == null ? null : delivered.deliveredAt());
+        return durableAnswer(Objects.requireNonNull(queueTaskId, ARG_QUEUE_TASK_ID))
+                .map(DeliveredAnswerRecord::deliveredAt);
     }
 
     /**
@@ -668,8 +795,7 @@ public final class TaskProtocol {
      * @return the answer delivered to the task and not yet acknowledged, empty when none is waiting
      */
     public Optional<Answers> deliveredAnswers(String queueTaskId) {
-        var delivered = answers.get(Objects.requireNonNull(queueTaskId, ARG_QUEUE_TASK_ID));
-        return Optional.ofNullable(delivered == null ? null : delivered.answers());
+        return durableAnswer(Objects.requireNonNull(queueTaskId, ARG_QUEUE_TASK_ID)).map(TaskProtocol::answersOf);
     }
 
     /**
@@ -685,7 +811,7 @@ public final class TaskProtocol {
         Objects.requireNonNull(at, "at");
         synchronized (answerLock) {
             var acknowledged = onLeasedTask(call, task -> {
-                if (!answers.containsKey(task.queueTaskId())) {
+                if (durableAnswer(task.queueTaskId()).isEmpty()) {
                     return new CallResult.Refused(TaskRefusal.LINK_NOT_AVAILABLE, task);
                 }
                 if (task.status() == Status.AWAITING_ANSWER) {
@@ -704,7 +830,7 @@ public final class TaskProtocol {
                 return new CallResult.Refused(TaskRefusal.LINK_NOT_AVAILABLE, task);
             });
             if (acknowledged instanceof CallResult.Accepted(QueueTaskRecord acceptedTask)) {
-                answers.remove(acceptedTask.queueTaskId());
+                queue.deleteDeliveredAnswer(acceptedTask.queueTaskId());
             }
             return acknowledged;
         }
@@ -741,9 +867,10 @@ public final class TaskProtocol {
      * @param task the task that closed
      */
     private void rememberNextAnswer(QueueTaskRecord task) {
-        var delivered = answers.remove(task.queueTaskId());
-        if (delivered != null) {
-            nextAnswers.merge(new NextAnswerKey(task.scope(), task.role()), delivered.answers(), Answers::plusAll);
+        var delivered = durableAnswer(task.queueTaskId());
+        if (delivered.isPresent()) {
+            nextAnswers.merge(nextAnswerKey(task), answersOf(delivered.get()), Answers::plusAll);
+            queue.deleteDeliveredAnswer(task.queueTaskId());
         }
     }
 
@@ -904,19 +1031,21 @@ public final class TaskProtocol {
     }
 
     /**
-     * The result of the restart sweep: the leases released from generations that no longer exist and the suspended
-     * tasks the resume gate refused.
+     * The result of the restart sweep: the leases released from generations that no longer exist, the suspended
+     * tasks the resume gate refused and the delivered-answer records of vanished tasks that were swept.
      *
      * @param releasedLeases the task ids whose lease was released
      * @param fellBack       the suspended task ids that closed {@code asked} by the gate
+     * @param sweptAnswers   the task ids whose orphan delivered-answer record was swept
      * @since 0.1
      */
-    public record RestartSweep(List<String> releasedLeases, List<String> fellBack) {
+    public record RestartSweep(List<String> releasedLeases, List<String> fellBack, List<String> sweptAnswers) {
 
-        /** Copies both lists. */
+        /** Copies all lists. */
         public RestartSweep {
             releasedLeases = List.copyOf(Objects.requireNonNull(releasedLeases, "releasedLeases"));
             fellBack = List.copyOf(Objects.requireNonNull(fellBack, "fellBack"));
+            sweptAnswers = List.copyOf(Objects.requireNonNull(sweptAnswers, "sweptAnswers"));
         }
     }
 
@@ -942,6 +1071,7 @@ public final class TaskProtocol {
         Objects.requireNonNull(at, "at");
         var released = new ArrayList<String>();
         var fallen = new ArrayList<QueueTaskRecord>();
+        var swept = new ArrayList<String>();
         synchronized (answerLock) {
             queue.updateAll(records -> {
                 var after = new ArrayList<QueueTaskRecord>(records.size());
@@ -950,10 +1080,10 @@ public final class TaskProtocol {
                             fallen));
                 }
                 return after;
-            });
+            }, transaction -> swept.addAll(queue.sweepOrphanDeliveredAnswers(transaction)));
             fallen.forEach(this::rememberNextAnswer);
         }
-        return new RestartSweep(released, fallen.stream().map(QueueTaskRecord::queueTaskId).toList());
+        return new RestartSweep(released, fallen.stream().map(QueueTaskRecord::queueTaskId).toList(), swept);
     }
 
     private QueueTaskRecord sweepTask(QueueTaskRecord task, Predicate<String> generationAlive,
@@ -1163,10 +1293,14 @@ public final class TaskProtocol {
         Objects.requireNonNull(at, "at");
         synchronized (answerLock) {
             var closed = new AtomicReference<>(0);
+            var scopeTaskIds = new ArrayList<String>();
             var after = queue.updateAll(records -> {
                 var count = 0;
                 var updated = new ArrayList<QueueTaskRecord>(records.size());
                 for (var task : records) {
+                    if (task.scope().type() == type && scopeId.equals(task.scope().id())) {
+                        scopeTaskIds.add(task.queueTaskId());
+                    }
                     if (isOpenTaskOfScope(task, type, scopeId)) {
                         updated.add(withdrawn(task, at));
                         count++;
@@ -1176,8 +1310,15 @@ public final class TaskProtocol {
                 }
                 closed.set(count);
                 return updated;
+            }, transaction -> {
+                for (var taskId : scopeTaskIds) {
+                    if (queue.readDeliveredAnswer(taskId).isPresent()) {
+                        queue.deleteDeliveredAnswer(transaction, taskId);
+                    }
+                }
             });
             pruneDeliveries(after);
+            nextAnswers.keySet().removeIf(key -> key.scope().type() == type && scopeId.equals(key.scope().id()));
             return closed.get();
         }
     }
@@ -1405,12 +1546,4 @@ public final class TaskProtocol {
                 .build());
     }
 
-    /**
-     * An answer delivered to a task and not yet acknowledged.
-     *
-     * @param answers     the answer's items
-     * @param deliveredAt the instant of the delivery
-     */
-    private record DeliveredAnswer(Answers answers, Instant deliveredAt) {
-    }
 }

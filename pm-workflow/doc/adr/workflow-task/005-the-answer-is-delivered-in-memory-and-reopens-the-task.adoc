@@ -3,7 +3,7 @@
 
 == Status
 
-Accepted
+Superseded by ADR workflow-task/009 (2026-12-20): the delivered answer is durable and the resume gate fails closed.
 
 == Date
 
