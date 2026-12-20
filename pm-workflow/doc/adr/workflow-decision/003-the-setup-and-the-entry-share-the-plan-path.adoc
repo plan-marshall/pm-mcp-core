@@ -1,0 +1,68 @@
+= ADR 003: The Setup and the Entry Share the Plan Path
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+A decision is asked not only in a plan: a project's setup asks a question of its workspace scope (class `setup`,
+`doc/specification/domain-extensions/04-setup-state-machine.adoc` § Setup Questions), and a start asks in its pending
+entry before any plan exists (Model Work § Question Records & Decisions). Both must be delivered, announced, answered
+through the same answer endpoint and recorded in the same question and decision stores as a plan's decision, yet each
+belongs to its own subject and holds only that subject: the setup's decision announces the project and blocks the
+setup, never a plan, and the entry's decision announces the entry and blocks the entry, never a plan. A question the
+setup's workflow raised from server facts has no planning role, so its chat is offered disabled with the reason
+`no_planning_role`; a worker's question routes to the asking role as a plan's does.
+
+== Decision
+
+The engine logic of the scopes is one pure type in `pm-workflow`, `DecisionScopes`, whose `Scope` value names the
+journal scope, the optional pending entry and the project:
+
+* `plan`, `epic`, `setup` and `entry` resolve the scope (`setup` and `entry` both live in the workspace scope; an entry
+  addresses the entry's own `questions.jsonl` and `decision-log.jsonl`);
+* `announcement()` names the subject: `project` with the project id for the setup, `entry` with the entry id for an
+  entry, and the plan or epic id for those scopes;
+* `blocks(...)` derives what the decision blocks on every read through `DecisionBlocks.derive` and refuses a setup or
+  entry declaration that would hold a plan or an epic;
+* `chat(askingRole, entryKind, routedRole)` offers the chat with the asking role or the subject's planning role
+  (`replan` for a plan, `decompose` for an epic, and an entry's kind: `refine` for a plan's entry, `decompose` for an
+  epic's) and disables it with `no_planning_role` for a setup question the workflow raised itself,
+  `role_unqualified` where the routed role does not qualify, or `role_undefined` where it does not exist;
+* `changesPlanIntent(asked)` is true only in a plan scope, for an answer in phases 3 to 6 or a task question.
+
+The setup and the entry otherwise take the plan path unchanged: the same question record, the same answer endpoint
+(`DecisionAnswerEndpoint`), the same decision-log line in the answer transaction (`runtime-question/007`) and, for an
+entry, the shipped copy of its stores into the new scope at `start.create-scope` (`PendingEntryCreation`). The routing
+of the chat itself stays `PLAN-CL-76`'s.
+
+== Alternatives Considered
+
+Separate units or separate answer paths for the setup and the entry were rejected: the specification makes their
+decisions the same record with the same states and endpoint, and a separate path would duplicate validation and the
+decision-log write. Deriving the block, announcement and stores in a runtime type was rejected: the scope rules are
+engine logic pinned to the catalogue and belong in `pm-workflow`, where the assembly can call them; the runtime answer
+endpoint reads the same core store types and stays free of a dependency on `pm-workflow`. Offering the setup's
+workflow-raised question an empty chat role was rejected: the state catalogue names the closed reason
+`no_planning_role`.
+
+== Consequences
+
+`DecisionScopesTest` proves the subject names, the stores, the block of each scope (never a plan for setup or entry),
+the chat offer and its disabled reasons, and the plan-only intent rule; the runtime tests answer a workspace setup
+decision and an entry decision through the answer endpoint, assert both stores and the derived block, and assert an
+entry's decision and decision log end to end through `PendingEntryCreation` into the new plan scope. The unit text
+`decision.pmwf`, the routes and the clients' rendering stay owed outside in `plan-marshall-mcp` and `pm-mcp-clients`.
+
+== Source
+
+`PLAN-CL-34` deliverables 2 and 3; `doc/specification/model-work/06-envelopes-questions-deadlines.adoc` § Question
+Records & Decisions, § Delivery to the Operator; `doc/specification/domain-extensions/04-setup-state-machine.adoc` §
+Setup Questions; `doc/specification/state-catalogue/16-decision.adoc` § `decision.announce`; `doc/specification/state-catalogue.adoc`
+§ Chatting with the Planning Role; `doc/specification/store-schemas/18-decision-records.adoc` § Decision-Log Record.

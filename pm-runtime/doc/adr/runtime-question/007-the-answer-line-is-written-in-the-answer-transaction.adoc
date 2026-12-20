@@ -1,0 +1,85 @@
+= ADR 007: The Answer Line Is Written in the Answer Transaction
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-19
+
+== Context
+
+The operator's answer to a decision is recorded as an `answered` line in the question log and as a decision-log record
+of the decision point `question.answer` (`doc/specification/model-work/11-decision-records.adoc:193`). The question
+record's `answered` line names that decision-log record by its `decision_id` (`doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc` §
+Decision). The answer endpoint of `pm-runtime` already holds the scope's transaction and its lock and writes the
+answered lines; the decision record's schema requires a decided line with an allocated `D-<n>` identifier, a decider
+`operator` with the channel and how the answer was taken, the question's kind as its decision kind, and optionally a
+`follows` naming the question's adjudication record. The decision-log writer of `PLAN-CL-32` allocates the identifier
+and appends the line in the caller's transaction.
+
+An earlier decision gave the decision-log record to a state of the decision unit (`decision.record`) and left
+`AnswerRequest.decisionId` to the caller. That let a caller choose the identifier and split the two stores of one
+answer, and it could not write the `answered` line with the identifier the decision log allocates.
+
+== Decision
+
+`DecisionAnswerEndpoint.answer(scope, transaction, request)` writes the decision-log record of an operator's answer in
+the caller's `ScopeTransaction`, under the lock the transaction holds:
+
+* it allocates the `D-<n>` identifier through `DecisionLog.allocateDecisionId(transaction)` on the scope's decision log
+  (the workspace's, the entry's or the plan's or epic's), and drops `AnswerRequest.decisionId`;
+* it appends one `decided` line of the decision point `question.answer` and state `decision.record`, subject `question`
+  with the question id, decision kind the question's kind, decider `operator` with the channel (`web` with its device,
+  or `cli`), the answer kind (`chosen`, `interpreted`, `own_option`, `delegated` or `none_fits`), `after_chat`, the
+  choice, the rationale of the operator's words or note, and `follows` the question's adjudication record where one
+  exists;
+* when the decision revisits a decision-log record and the answer picks another option than the revisited `choice`, the
+  same decision-log append carries a `corrected` line of cause `answered_differently` naming the revisited decision and
+  the answer's decision as its reference;
+* when the answer changes the plan's intent (a plan question in phases 3 to 6 or a task question), it appends one
+  intent amendment of source `operator` through `AmendmentAppender` in the same transaction, and the answered lines
+  name the amendment;
+* the answered lines name the allocated `decision_id`; a quorum's answer names the adjudication record the question log
+  already holds and writes no `question.answer` line and no amendment (the adjudication and an amendment of source
+  `quorum` belong to `PLAN-CL-37`).
+
+This adds two small store capabilities in `pm-core` that the plan's Expected Surface did not list: `DecisionLog` gains
+a batch `append(transaction, List<DecisionRecord>)` so the decided line and its correction are one block of one
+append target, and `QuestionRecord.Decision` carries the `revisits` link the envelope already defines so the answer
+transaction can compare the revisited choice. Both are reported as surface deltas in the landing record.
+
+The scope's decision log allocates from the workspace, plan or epic status counter, or for an entry from the highest
+identifier the entry's log holds plus one; the entry's lines and their identifiers move into the new scope at
+`start.create-scope` through the shipped `PendingEntryCreation` copy. A rolled-back transaction leaves neither the line,
+the correction, the counter change nor the amendment. Every refusal is decided before anything is staged: the
+decision log is read and its refused lines, follow target, revisited decision and plan status for an amendment are
+checked first. A quorum channel's `answered` line names the record of its own part's `adjudicated` line.
+
+== Alternatives Considered
+
+Keeping the decision-log write in a state of the decision unit (`decision.record`) was rejected: the endpoint writes the
+answered line and needs the allocated identifier for it in the same transaction, and a second writer would either
+split the transaction or have the endpoint guess the identifier. Keeping `AnswerRequest.decisionId` was rejected: the
+identifier is the scope's counter, never a caller's choice, and a caller-chosen id could collide or skip an id. Letting
+the decision log accept a second append target in the same transaction was rejected: the log writes one block of lines
+per transaction, so the endpoint appends the decided line and a correction together in one `append` call.
+
+== Consequences
+
+The answered line and the decision-log line are one write under the scope lock, so a committed answer has both and a
+rolled-back transaction has neither. The workspace setup, a plan, an epic and a pending entry take the same path; the
+entry's decision line keeps its identifier at creation and the new plan's counter continues after the highest copied
+identifier. The quorum answer of a decided set names the adjudication record; the producer of `question.adjudicate`
+records and of an amendment of source `quorum` is `PLAN-CL-37`'s and is not written here. `PLAN-CL-79` D5 changes
+`after_chat` in this transaction after this plan. The decision-log schema's `decision_kind` is the question's kind;
+`decision.record` in the state catalogue describes the record the answer transaction now writes.
+
+== Source
+
+`PLAN-CL-34` deliverables 1 to 3; `doc/specification/model-work/11-decision-records.adoc` § Decision Points, § Question
+Decisions & Quorum, § Corrections; `doc/specification/model-work/06-envelopes-questions-deadlines.adoc` § Answers &
+Amendments; `doc/specification/state-catalogue/16-decision.adoc` § `decision.record`; `doc/specification/store-schemas/18-decision-records.adoc`
+§ Decision-Log Record; `doc/plans/decision-engine.adoc`.

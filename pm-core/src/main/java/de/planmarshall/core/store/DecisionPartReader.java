@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -36,7 +37,9 @@ import de.planmarshall.core.store.DecisionPart.ValueSchema;
  * read here whenever the engine needs its shape: the answer endpoint validates an answer against it, and the support per
  * option uses its option keys. A text that is not the object of a part is a {@link Refused} value, never an exception:
  * the store accepted the text as one JSON object, and a part that does not parse is reported to the caller that read it.
- * The recommendation is no member of the part this reads: the answer never depends on it, and a vote task never sees it.
+ * The recommendation is a required member of the part of the answer types {@code one} and {@code several} and is read
+ * with the part; a {@code value} part carries none. The option bound of two to five options of those answer types is
+ * enforced while the options array is read, so a sixth option is refused before the rest of the array is parsed.
  *
  * @since 0.1
  */
@@ -199,7 +202,7 @@ public class DecisionPartReader {
                 case FIELD_QUESTION_TEXT -> questionText = StrictJson.string(parser, field);
                 case FIELD_DECISION_KIND -> decisionKind = decisionKind(StrictJson.string(parser, field));
                 case FIELD_ANSWER_TYPE -> answerType = answerType(StrictJson.string(parser, field));
-                case FIELD_OPTIONS -> options = StrictJson.array(parser, field, PartFields::readOption);
+                case FIELD_OPTIONS -> options = readOptions(parser);
                 case FIELD_VALUE_SCHEMA -> valueSchema = skipNull(parser) ? null : readValueSchema(parser);
                 case FIELD_DEPENDS_ON -> dependsOn = skipNull(parser) ? null : readDependency(parser);
                 case FIELD_RECOMMENDATION -> recommendation = skipNull(parser) ? null : readRecommendation(parser);
@@ -271,6 +274,19 @@ public class DecisionPartReader {
 
         private static boolean skipNull(JsonParser parser) {
             return parser.currentToken() == JsonToken.VALUE_NULL;
+        }
+
+        /** Reads the options array, refusing a sixth option before the rest of the array is parsed. */
+        private static List<PartOption> readOptions(JsonParser parser) throws IOException {
+            StrictJson.requireArray(parser, FIELD_OPTIONS);
+            var options = new ArrayList<PartOption>();
+            while (parser.nextToken() != JsonToken.END_ARRAY) {
+                if (options.size() >= 5) {
+                    throw StrictJson.unreadable("A part offers 2 to 5 options, not more than 5");
+                }
+                options.add(readOption(parser, FIELD_OPTIONS));
+            }
+            return List.copyOf(options);
         }
 
         private static PartOption readOption(JsonParser parser, String name) throws IOException {
