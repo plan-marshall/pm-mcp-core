@@ -1,0 +1,41 @@
+= ADR 036: The build read set is listed until the launcher parses it
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-20.
+
+== Context
+
+The build and project-script read set was flipped from the enumerated set (denying the runtime base, the session bus
+and the engine sockets) to a listed one with an empty deny list in `JobConfinementComposer.forJob`: only the project's
+own read paths, daemon store, job-private directory and named credential files are listed. The launcher `pm-exec` in
+`pm-mcp-clients` does not parse `--listed-read` yet, so the flag reaches the launch vector in an interim state.
+
+== Decision
+
+The interim state is recorded and tested: `JobConfinement.launcherArguments()` emits `--listed-read` for a listed
+confinement, and a build or project-script read set lists neither the runtime base, the session bus socket nor an
+engine socket and carries an empty deny list. The launcher's parser and the network refusal are owed outside with a
+register row in `doc/plans/owed-outside.adoc`.
+
+== Alternatives Considered
+
+* Keep the enumerated set with the deny list until the launcher parses the flag. Rejected: the listed set is the worker
+  shape the engine composes and the interim state is stated instead of hidden.
+
+== Consequences
+
+* Until the launcher parses `--listed-read`, a build launch carries a flag today's launcher may refuse; the package file
+  and this ADR state the interim state rather than claiming enforcement.
+* The build read set never names the runtime base, the session bus socket or an engine socket, and its deny list is
+  empty.
+
+== Source
+
+* plan `PLAN-CL-95-transcribe-completion`, deliverable 7(a)
+* `JobConfinementComposer.java`, `JobConfinement.java`, `BuildReadSetTest.java`
