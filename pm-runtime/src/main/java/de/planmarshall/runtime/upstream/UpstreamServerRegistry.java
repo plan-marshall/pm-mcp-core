@@ -94,8 +94,8 @@ public final class UpstreamServerRegistry implements DrainParticipant {
             return Optional.empty();
         }
         var instance = tracked.get(id);
-        return instance == null || instance.state() == UpstreamServerInstance.State.ENDED ? Optional.empty()
-                : Optional.of(instance);
+        return instance == null || instance.state() == UpstreamServerInstance.State.ENDED || instance.ending()
+                ? Optional.empty() : Optional.of(instance);
     }
 
     /**
@@ -183,7 +183,17 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         if (id != null) {
             var instance = tracked.get(id);
             if (instance != null && instance.state() != UpstreamServerInstance.State.ENDED) {
-                return new Claim.Active(instance);
+                while (instance.ending() && instance.state() != UpstreamServerInstance.State.ENDED) {
+                    try {
+                        wait(WAIT_SLICE_MILLIS);
+                    } catch (InterruptedException _) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException("Interrupted while awaiting an upstream server end");
+                    }
+                }
+                if (instance.state() != UpstreamServerInstance.State.ENDED && !instance.ending()) {
+                    return new Claim.Active(instance);
+                }
             }
         }
         var pending = pendingByKey.get(key);
@@ -246,6 +256,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         if (key != null && instanceId.equals(activeByKey.get(key))) {
             activeByKey.remove(key);
         }
+        notifyAll();
     }
 
     /** Removes an exited process from the tracked map and wakes a waiting drain. */

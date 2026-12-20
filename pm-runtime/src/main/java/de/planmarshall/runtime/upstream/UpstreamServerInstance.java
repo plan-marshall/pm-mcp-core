@@ -133,8 +133,10 @@ public final class UpstreamServerInstance {
     private final AtomicBoolean ending = new AtomicBoolean();
     private final AtomicBoolean watching = new AtomicBoolean();
     private final CompletableFuture<Void> exited = new CompletableFuture<>();
+    private final Object lifecycle = new Object();
     private final InputStream stdout;
     private final OutputStream stdin;
+    private boolean finished;
 
     /**
      * @param id              the instance id
@@ -214,6 +216,11 @@ public final class UpstreamServerInstance {
         return state.get();
     }
 
+    /** @return whether an end is in progress or the instance has ended */
+    boolean ending() {
+        return ending.get();
+    }
+
     /** @return the process id of the instance's launcher and process group */
     long pid() {
         return process.pid();
@@ -250,21 +257,37 @@ public final class UpstreamServerInstance {
         if (idleTimer != null) {
             idleTimer.cancel();
         }
-        state.set(State.ENDED);
         var report = termination.terminate(process.pid(), !exited.isDone());
-        if (report.ending() == TerminationProtocol.Ending.SIGNAL_REFUSED && !exited.isDone() && process.isAlive()) {
-            state.set(State.RUNNING);
-            ending.set(false);
-            return false;
+        synchronized (lifecycle) {
+            if (report.ending() == TerminationProtocol.Ending.SIGNAL_REFUSED && !exited.isDone()
+                    && process.isAlive()) {
+                ending.set(false);
+                if (idleTimer != null) {
+                    idleTimer.start();
+                }
+                return false;
+            }
+            state.set(State.ENDED);
         }
-        onActiveEnded.run();
-        try {
-            closeStreams();
-            closeEgress();
-        } finally {
-            LOGGER.info(INFO.UPSTREAM_SERVER_ENDED, id, templateRef.text());
-        }
+        finishEnded();
         return true;
+    }
+
+    private void finishEnded() {
+        boolean clean;
+        synchronized (lifecycle) {
+            clean = !finished;
+            finished = true;
+        }
+        if (clean) {
+            onActiveEnded.run();
+            try {
+                closeStreams();
+                closeEgress();
+            } finally {
+                LOGGER.info(INFO.UPSTREAM_SERVER_ENDED, id, templateRef.text());
+            }
+        }
     }
 
     /** Ends the process forcibly after the drain's deadline: requests the end when it was not requested, then kills. */
@@ -292,15 +315,23 @@ public final class UpstreamServerInstance {
     }
 
     private void processExited() {
-        state.set(State.ENDED);
-        if (ending.compareAndSet(false, true)) {
+        boolean clean;
+        synchronized (lifecycle) {
+            state.set(State.ENDED);
+            clean = !finished && !ending.get();
+            if (clean) {
+                ending.set(true);
+                finished = true;
+            }
+        }
+        if (clean) {
             if (idleTimer != null) {
                 idleTimer.cancel();
             }
+            onActiveEnded.run();
             closeStreams();
             closeEgress();
             LOGGER.info(INFO.UPSTREAM_SERVER_ENDED, id, templateRef.text());
-            onActiveEnded.run();
         }
         onProcessExited.run();
         exited.complete(null);

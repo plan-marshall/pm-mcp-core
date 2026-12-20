@@ -29,7 +29,10 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -267,13 +270,68 @@ class UpstreamServerRegistryTest {
     }
 
     @Test
-    @DisplayName("a refused termination signal leaves the instance active and retryable")
-    void refusedSignalLeavesInstanceActive() throws Exception {
+    @DisplayName("a claim waits for a running termination and a refused signal keeps the one instance")
+    void claimWaitsForTerminationAndRefusalKeepsOneInstance() throws Exception {
         var spec = fixtureSpec(State.PER_WORKER, "--stdio");
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
         ProcessGroupSignals signals = createMock(ProcessGroupSignals.class);
-        expect(signals.signalGroup(anyLong(), anyObject(Signal.class)))
-                .andReturn(new ProcessGroupSignals.Refused(1)).anyTimes();
+        expect(signals.signalGroup(anyLong(), anyObject(Signal.class))).andAnswer(() -> {
+            entered.countDown();
+            if (!release.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("the termination signal wait timed out");
+            }
+            return new ProcessGroupSignals.Refused(1);
+        }).anyTimes();
+        replay(signals);
+        pool.termination = new TerminationProtocol(signals, pool.clock, pool.clock::advance);
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var instance = pool.start(catalogue, spec, owner);
+        UpstreamFixture.request(instance, "fixture/ping");
+        var ended = new AtomicInteger(-1);
+        var ownerEnd = Thread.ofVirtual().start(() -> ended.set(pool.registry.ownerEnded(owner)));
+        assertTrue(entered.await(10, TimeUnit.SECONDS), "the termination reached the signal primitive");
+        var claim = new AtomicReference<UpstreamServerRegistry.Claim>();
+        var claimThread = Thread.ofVirtual().start(() -> claim.set(
+                pool.registry.claim(owner, spec.reference(), pool.registry.ownerEndCount(owner))));
+        try {
+            claimThread.join(200);
+            assertTrue(claimThread.isAlive(), "the claim waits while the termination is in progress");
+        } finally {
+            release.countDown();
+        }
+        claimThread.join();
+        ownerEnd.join();
+
+        assertAll("The synchronized termination",
+                () -> assertEquals(0, ended.get(), "the refused owner end ended no instance"),
+                () -> assertInstanceOf(UpstreamServerRegistry.Claim.Active.class, claim.get(),
+                        "the waiting claim gets the live instance"),
+                () -> assertSame(instance, ((UpstreamServerRegistry.Claim.Active) claim.get()).instance(),
+                        "the waiting claim returns the same instance"),
+                () -> assertEquals(1, UpstreamFixture.launches(pool.argsLog).size(),
+                        "no replacement process was launched"),
+                () -> assertEquals(UpstreamServerInstance.State.RUNNING, instance.state(),
+                        "the refused end leaves the instance running"));
+        pool.registry.terminateRemaining();
+        UpstreamFixture.awaitProcessExit(instance);
+    }
+
+    @Test
+    @DisplayName("a refused termination signal leaves the shared instance active and rearms its idle timer")
+    void refusedSignalLeavesInstanceActive() throws Exception {
+        var worktree = Files.createDirectories(pool.projectRoot.resolve("worktree"));
+        var spec = fixtureSpec(State.SHARED, "--stdio");
+        var owner = UpstreamServerOwner.worktree(worktree);
+        var calls = new AtomicInteger();
+        ProcessGroupSignals signals = createMock(ProcessGroupSignals.class);
+        expect(signals.signalGroup(anyLong(), anyObject(Signal.class))).andAnswer(() -> {
+            if (calls.getAndIncrement() == 0) {
+                return new ProcessGroupSignals.Refused(1);
+            }
+            return new ProcessGroupSignals.Delivered();
+        }).anyTimes();
         replay(signals);
         pool.termination = new TerminationProtocol(signals, pool.clock, pool.clock::advance);
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);
@@ -286,8 +344,9 @@ class UpstreamServerRegistryTest {
                 () -> assertEquals(UpstreamServerInstance.State.RUNNING, instance.state(), "the instance still runs"),
                 () -> assertTrue(pool.registry.findActive(owner, spec.reference()).isPresent(),
                         "the instance remains active"));
-        pool.registry.terminateRemaining();
+        pool.clock.advance(UpstreamIdleTimer.IDLE_TIMEOUT);
         UpstreamFixture.awaitProcessExit(instance);
+        assertEquals(UpstreamServerInstance.State.ENDED, instance.state(), "the rearmed idle timeout ends it");
     }
 
     @Test

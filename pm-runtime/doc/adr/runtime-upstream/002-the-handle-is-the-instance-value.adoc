@@ -35,7 +35,8 @@ injected `InstantSource` and `WorkerTimers` (`WorkerTimers.system` is the produc
 the launcher; the fixture `VirtualClock` drives the tests);
 its streams call `touch()` on every read or write, moving the deadline without scheduling a new task, and the pending
 wake-up reschedules the remaining time if it fires early; expiry ends the instance with `TerminationProtocol`, and the
-next start creates a new one. A `per_worker` instance has no timer. The instance closes its streams and its egress
+next start creates a new one. A refused signal restores the active instance and rearms the idle timer. A `per_worker`
+instance has no timer. The instance closes its streams and its egress
 proxy when it ends; the process watcher ends it without a signal when the child exits on its own after its stdin
 closes. The constant is no machine configuration key.
 

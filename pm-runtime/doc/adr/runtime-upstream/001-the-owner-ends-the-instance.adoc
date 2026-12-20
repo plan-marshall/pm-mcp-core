@@ -30,11 +30,13 @@ returned, a concurrent start of that reference joins its pending start, and othe
 the process is spawned. The claim compares the owner's end count with the count read before the catalogue load and
 marks a reservation ended when the owner ended in between; an owner end that arrives while a start is in flight marks
 its reservation ended too, and the registry ends the instance the moment it is registered (its start called
-`markRunning`), so both orders end the instance once. Ending goes through the existing `TerminationProtocol` (`SIGTERM`
-to the process group, the grace period, `SIGKILL`); once the process exit has been observed the bare-PID signal of
-step 4 is skipped, and a protocol ending `SIGNAL_REFUSED` leaves the instance active for a retry. A second end is a
-no-op and sends no further signal. A process that exits by itself after its stdin closes after a runtime crash ends
-without a signal; stopping a server that ignores EOF is owed to `pm-exec`.
+`markRunning`), so both orders end the instance once. A start claim for the same key waits while a termination is in
+progress, so no replacement is admitted before the end settles. Ending goes through the existing
+`TerminationProtocol` (`SIGTERM` to the process group, the grace period, `SIGKILL`); once the process exit has been
+observed the bare-PID signal of step 4 is skipped, and a protocol ending `SIGNAL_REFUSED` leaves the instance active,
+rearms its idle timer and returns false; process-exit handling and the end share one lifecycle lock so the state is
+never restored over an exit. A second end is a no-op and sends no further signal. A process that exits by itself after
+its stdin closes after a runtime crash ends without a signal; stopping a server that ignores EOF is owed to `pm-exec`.
 
 The registry is the pool's `DrainParticipant` named `upstream-servers`: `endIdle` requests the termination of every
 live instance on a background thread so the drain thread does not wait through each grace period, `awaitQuiet` waits

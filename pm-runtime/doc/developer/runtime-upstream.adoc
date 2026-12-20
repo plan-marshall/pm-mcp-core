@@ -42,14 +42,15 @@ the pending start, and a `per_worker` start for another worker starts another in
 |`UpstreamServerInstance` |The handle of one instance: its id, template reference, owner, the two streams `stdin()` and
 `stdout()`, and the state (`STARTING`, `RUNNING`, `ENDED`). It wraps the streams so a read or a write touches the idle
 timer of a `shared` instance, ends the process group with `TerminationProtocol` (skipping the bare-PID signal once the
-process exit was observed, and leaving the instance active when the protocol refuses a signal; or ending without a
-signal when the process exits by itself), closes the streams and the egress proxy, and logs its end once.
+process exit was observed, and on a refused signal leaving the instance active with its idle timer rearmed), closes the
+streams and the egress proxy, and logs its end once.
 
 |`UpstreamServerRegistry` |The live instances by owner and template reference, the pending start claims and the
 `DrainParticipant` of the pool. It owns the owner-end listener seam `workerEnded(String)` and
 `worktreeRemoved(Path)`; an owner end marks the reservations of starting instances ended so they end once they started,
 and the owner-end count makes a start that was loading its catalogue when the owner ended see that end too; it is
-idempotent, ends every instance on the drain and stop, awaits quiet against the injected clock including pending
+idempotent, a claim waits while a termination is in progress so no replacement is admitted before the end settles, it
+ends every instance on the drain and stop, awaits quiet against the injected clock including pending
 starts, requests the drain's terminations off the drain thread, and terminates and names what did not end.
 
 |`UpstreamServerOwner` |The single owner of an instance: `worker` for a `per_worker` template or `worktree` for a
@@ -93,8 +94,10 @@ Every instance has one owner. A `shared` template serves one worktree and a `per
   without a worktree removal path. The narrowest listener seam added is `UpstreamServerRegistry.workerEnded(String)`
   and `UpstreamServerRegistry.worktreeRemoved(Path)`, which the assembly wires to those two actions. A live instance of
   that owner ends with `SIGTERM` to its process group, the compiled grace period, then `SIGKILL` through the existing
-  `TerminationProtocol`; once the process exit has been observed the bare-PID signal of step 4 is skipped, and a
-  refused signal leaves the instance active for a retry. An end of an owner whose instance is still starting is kept on
+  `TerminationProtocol`; once the process exit has been observed the bare-PID signal of step 4 is skipped, a start
+  claim for the same key waits while termination is in progress so no replacement is admitted until the end settles,
+  and a refused signal leaves the instance active with its idle timer rearmed for a retry. An end of an owner whose
+  instance is still starting is kept on
   the start's reservation, and the owner-end count captured before the catalogue load makes a start that was loading its
   catalogue when the owner ended see that end too; the instance ends the moment it has started. A second end is a no-op
   and sends no signal again.
@@ -147,9 +150,10 @@ worker edges.
 link:{test}/UpstreamServerRegistryTest.java[`UpstreamServerRegistryTest`]: a worker end and a worktree removal ending
 their instance with `SIGTERM` then `SIGKILL` after the grace period; idempotence of a second end; an owner end while
 starting ending the instance once it has started and staying tracked until its process exits; a second claim of one
-shared reference joining the pending start's claim; a pending start keeping `awaitQuiet` unquiet until it is cancelled;
-a refused signal leaving the instance active and retryable; the drain and stop ending every instance; and a drain
-reporting an instance that did not end and naming it in `terminateRemaining`.
+shared reference joining the pending start's claim; a claim waiting while a running termination settles; a pending
+start keeping `awaitQuiet` unquiet until it is cancelled; a refused signal leaving the shared instance active with
+its idle timer rearmed; the drain and stop ending every instance; and a drain reporting an instance that did not end
+and naming it in `terminateRemaining`.
 
 link:{test}/UpstreamIdleTimerTest.java[`UpstreamIdleTimerTest`]: the fixed compiled `900` seconds and the machine
 configuration schema without a key for it; the injected fixture clock driving every expiry without a sleep; a call
