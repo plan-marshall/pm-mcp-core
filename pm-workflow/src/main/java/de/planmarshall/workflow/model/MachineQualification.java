@@ -136,21 +136,24 @@ public final class MachineQualification implements QualificationLookup {
             }
             var qualification = defaults.member(FIELD_QUALIFICATION).orElse(null);
             if (qualification != null) {
-                if (!qualification.isObject()) {
-                    throw unreadable("'project_defaults.qualification' is not an object");
-                }
-                for (var key : qualification.members().keySet()) {
-                    if (!QUALIFICATION_MEMBERS.contains(key)) {
-                        throw unreadable("'project_defaults.qualification' declares the undeclared member '%s'"
-                                .formatted(key));
-                    }
-                }
+                requireQualificationObject(qualification);
                 level = levelOf(qualification, FIELD_AGREEMENT_LEVEL,
                         QualificationSettings.DEFAULT_AGREEMENT_LEVEL);
                 gap = levelOf(qualification, FIELD_ALLOWED_GAP, QualificationSettings.DEFAULT_ALLOWED_GAP);
             }
         }
         return new QualificationSettings(level, gap, List.of(), false);
+    }
+
+    private void requireQualificationObject(JsonNode qualification) {
+        if (!qualification.isObject()) {
+            throw unreadable("'project_defaults.qualification' is not an object");
+        }
+        for (var key : qualification.members().keySet()) {
+            if (!QUALIFICATION_MEMBERS.contains(key)) {
+                throw unreadable("'project_defaults.qualification' declares the undeclared member '%s'".formatted(key));
+            }
+        }
     }
 
     private void requireVersion(JsonNode root) {
