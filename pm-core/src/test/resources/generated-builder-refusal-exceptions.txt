@@ -186,3 +186,7 @@ de.planmarshall.core.store.WorkflowStatus=validated
 de.planmarshall.core.store.PlanTaskRecord=validated
 de.planmarshall.core.queue.DeliveredAnswerRecord=validated
 de.planmarshall.core.queue.DeliveredAnswerRecord$Item=validated
+de.planmarshall.core.store.LessonOperatorActs$Accepted=null
+de.planmarshall.core.store.LessonOperatorActs$EditPreview=null
+de.planmarshall.core.store.LessonOperatorActs$Refused=null
+de.planmarshall.core.store.StalledLessons$Entry=null

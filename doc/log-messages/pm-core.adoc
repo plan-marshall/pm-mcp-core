@@ -6,6 +6,9 @@
 |===
 |ID |Message
 |PM_CORE-1 |Stopped write of the enrolment of project '%s' completed by the recovery: transaction '%s'
+|PM_CORE-2 |Operator accepted the edit of lesson '%s'
+|PM_CORE-3 |Operator retired the unreadable lesson '%s'
+|PM_CORE-4 |Operator released the stale claim of plan '%s' on lesson '%s'
 |===
 
 === WARN Level (100-199)

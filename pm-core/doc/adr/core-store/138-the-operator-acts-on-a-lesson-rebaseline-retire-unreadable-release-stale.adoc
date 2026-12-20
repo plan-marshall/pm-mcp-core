@@ -1,0 +1,63 @@
+= ADR 138: The Operator's Acts on a Lesson: Re-baseline, Explicit Retirement of an Unreadable Lesson, and Release of a Stale Claim
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-21.
+
+== Context
+
+The lesson store leaves three acts to the operator because it cannot decide them alone (Store Schemas § Lesson Record,
+Lesson-Store Digest, Claim and Retirement; ADR core-store/067): accepting an out-of-band edit of a lesson whose file
+differs from its sidecar entry (`accept-edit`), retiring a `present_unreadable` lesson by an explicit act, and releasing
+a stale claim once the repaired lesson resolves `found`. `LessonStore.retire` acts on `found` lessons only and returns
+a refusal for every other state; no acceptance existed. The operator command surface (`pm-operator accept-edit lesson`,
+the recipe review task) lives outside this repository.
+
+== Decision
+
+`LessonOperatorActs` carries the three acts as framework-free functions that return a value (`Accepted` or `Refused`)
+and make no state a bare exception; each writes through the caller's transaction of the lesson scope under its lock.
+
+* `acceptEdit` reads the lesson under the lock; only a `store_tampered` lesson with a current digest is accepted. It
+  returns the `EditPreview` (path, recorded and current size and SHA-256) and re-baselines the lesson's sidecar entry
+  through `ScopeIntegrity.rebaseline`, then records the audit event `lesson_rebaselined` and the `PM_CORE-2` log
+  record. The breach ends only by this act.
+* `retireUnreadable` acts only on a `present_unreadable` lesson and refuses every other state. It replaces the
+  unparseable front matter by a minimal valid one: `lesson_id` from the file name, `title` and `component` `unknown`,
+  `category` `bug`, a `pointer` remedy, provenance `operator_action`, audience `local`, `tool_version` `unknown`,
+  `derived_from_untrusted` `true` (the original bytes are unreadable and are kept marked untrusted),
+  `retired.lesson_state` `present_unreadable` and the operator's retirement record; the original bytes are kept
+  verbatim as the body. The actor, verdict (not `merged` or `superseded`), reason and, for `completely_covered`, clause
+  and input are validated by `Retired`; non-UTF-8 bytes are refused because a body is UTF-8. The act logs `PM_CORE-3`.
+* `releaseStaleClaim` refuses any lesson that does not resolve `found` (in particular a `present_unreadable` or
+  tampered lesson before its repair) and otherwise delegates to `LessonStore.release`, authorized by the durable
+  `claim.plan_id`; it logs `PM_CORE-4` on success.
+
+== Alternatives Considered
+
+* Extend `LessonStore.retire` to act on a `present_unreadable` lesson: dropped; its existing contract and test pin that
+  the store's retirement refuses a non-found lesson and that the unreadable retirement is an explicit operator act, so
+  the act lives in `LessonOperatorActs` and a not-unreadable lesson is refused with its state.
+* Preserve the unreadable bytes as a file attachment or separate store document: dropped; the record has one Markdown
+  body, and keeping the original bytes as the body keeps the lesson a single self-describing file.
+* Set `derived_from_untrusted` false on the minimal front matter: dropped; the bytes could not be read, so marking
+  them untrusted is the fail-closed reading.
+
+== Consequences
+
+* `LessonOperatorActsTest` covers the breach before the act, the `found` state and audit record after it, the
+  verbatim original bytes and the minimal front matter of the explicit retirement, and the refusal before and
+  acceptance after the repair of a stale claim.
+* The minimal front matter is valid under `LessonFrontMatter` and its schema parity test; the original bytes are
+  carried in the body marked untrusted.
+* The operator CLI and recipe wiring remain owed outside.
+
+== Source
+
+PLAN-CL-68 deliverable 3; link:../../../../doc/specification/store-schemas/10-job-and-lesson-records.adoc#lesson-record[Store
+Schemas § Lesson Record] (Lesson-Store Digest; Retirement); `LessonOperatorActsTest`.
