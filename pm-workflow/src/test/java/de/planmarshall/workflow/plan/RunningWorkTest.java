@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Instant;
 import java.util.List;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -121,7 +122,7 @@ class RunningWorkTest {
                 () -> assertEquals(3, listed.getFirst().inFlightLandings().size(),
                         "all three landing kinds are listed in flight"),
                 () -> assertEquals(12, listed.getFirst().inFlightLandings().stream()
-                        .filter(landing -> landing.kind().equals("git.land-unit")).findFirst().orElseThrow()
+                        .filter(landing -> "git.land-unit".equals(landing.kind())).findFirst().orElseThrow()
                         .pullRequest(), "the landing keeps its open pull request number"));
     }
 
