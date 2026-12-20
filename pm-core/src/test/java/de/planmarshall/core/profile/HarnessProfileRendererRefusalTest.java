@@ -153,6 +153,33 @@ class HarnessProfileRendererRefusalTest {
     }
 
     @Test
+    @DisplayName("the refusal token bound does not split a supplementary character at index 255")
+    void boundDoesNotSplitASupplementaryCharacter() {
+        var template = "{{" + "x".repeat(253) + "\uD83D\uDE00" + "y".repeat(100) + "}}";
+
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, template,
+                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
+
+        assertAll(
+                () -> assertEquals(RenderOutcome.RenderRefusal.Reason.UNKNOWN_PLACEHOLDER, refusal.reason(),
+                        "the large closed token is refused as unknown"),
+                () -> assertEquals(template.substring(0, 255), refusal.token(),
+                        "the bound stops before the supplementary pair, never splitting it"));
+    }
+
+    @Test
+    @DisplayName("a BMP character at index 255 is kept whole as the control of the surrogate bound")
+    void boundKeepsABmpControlCharacter() {
+        var template = "{{" + "x".repeat(253) + "\u00E9" + "y".repeat(100) + "}}";
+
+        var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, template,
+                loaded(ProfileFixtures.valid()), TechniqueStates.none()));
+
+        assertEquals(template.substring(0, 256), refusal.token(),
+                "a BMP character at index 255 is kept whole in the 256-unit bound");
+    }
+
+    @Test
     @DisplayName("a token that carries another token is a nested-token refusal")
     void refusesANestedToken() {
         var refusal = refusal(HarnessProfileRenderer.render(TEMPLATE, "{{tool:{{tool:read_file}}}}",

@@ -342,10 +342,10 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |none
 
 |The harness renames
-|staged `PLAN-CL-02` (harness-names-in-code)
-|The renames of the harness detection and of the wire names in `pm-mcp-clients` and `plan-marshall-mcp`, which this repository's refusals, Javadoc and tests follow.
-|`plan-marshall-mcp` and `pm-mcp-clients`
-|`harness-names-in-code`
+|landed `PLAN-CL-02` (harness-names-in-code, landing `landings/PLAN-CL-02.md`; package `harness-names-in-code` done)
+|The renames of the harness detection and of the wire names in `pm-mcp-clients` and `plan-marshall-mcp` are done with the package; nothing of the rename remains owed. The provisional placeholder and shipped `pm-api` profile drift is the separate drift row below.
+|`pm-mcp-clients` and `plan-marshall-mcp` (done)
+|none
 
 |The epic resource, its routes and its actions
 |staged `PLAN-CL-08` (epic-next-work-and-toggle)
@@ -1397,9 +1397,9 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`client-profile-measured-values`
 
 |The shipped `pm-api` profile drift from the provisional antigravity and codex columns
-|PLAN-CL-02 deliverable 4
-|The shipped profiles drift from the provisional `antigravity` and `codex` columns of `02-placeholders.adoc` in seven cells (antigravity: `write_file` for `write_to_file`, `ask_user` for `ask_question`; codex: `write_file` for `apply_patch`, `grep` for `grep_files`, `list_files` for `list_dir`, `shell` for `exec_command`, `ask_user` for `request_user_input`), pinned in `HarnessProfileRendererTest` as known drift; either the shipped tools or the provisional table is corrected there.
-|`pm-mcp-clients` (`pm-api`)
+|PLAN-CL-02 deliverable 4; PLAN-CL-98 deliverable 5(b)
+|The shipped profiles drift from the provisional `antigravity` and `codex` columns of `02-placeholders.adoc` in seven cells (antigravity: `write_file` for `write_to_file`, `ask_user` for `ask_question`; codex: `write_file` for `apply_patch`, `grep` for `grep_files`, `list_files` for `list_dir`, `shell` for `exec_command`, `ask_user` for `request_user_input`), pinned in `HarnessProfileRendererTest` as known drift. The shipped tools are corrected in `pm-mcp-clients` (`pm-api`); the provisional placeholders table `02-placeholders.adoc` is this repository's to correct if the table is the wrong half; the clients' fix and this repository's re-pin of the pin are one pair, as the golden-copy row says.
+|`pm-mcp-clients` (`pm-api`) for the shipped tools, and this repository's re-pin of `HarnessProfileRendererTest` for the other half
 |none
 
 |The shipped roles' `questions` values and the measured values handed to `pm-api`
