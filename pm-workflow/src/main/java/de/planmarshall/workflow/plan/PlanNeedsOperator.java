@@ -18,6 +18,7 @@ import java.util.Objects;
 
 import de.planmarshall.core.service.NeedsOperatorSource;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.QuestionEvent;
 import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.WaiverRequest;
@@ -190,7 +191,7 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
     private static LinkedHashMap<String, QuestionRecord.QuestionClass> askedClasses(List<QuestionRecord> records) {
         var asked = new LinkedHashMap<String, QuestionRecord.QuestionClass>();
         for (var line : records) {
-            if (line.event() == de.planmarshall.core.store.QuestionEvent.ASKED && line.questionClass() != null) {
+            if (line.event() == QuestionEvent.ASKED && line.questionClass() != null) {
                 asked.putIfAbsent(line.questionId(), line.questionClass());
             }
         }

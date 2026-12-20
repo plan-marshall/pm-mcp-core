@@ -18,6 +18,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -145,19 +146,21 @@ public final class LessonStore {
      * Adds a new lesson as a create target of a transaction of the lesson store; it is written when the caller
      * commits. The store derives every server-set member itself: {@code format_version} 1, the id, {@code created_at},
      * the status ({@code upstream_pending} for the audience {@code upstream}, {@code active} otherwise), revision 1
-     * with its first history entry, and the null claim and retirement.
+     * with its first history entry, the first recurrence count and last-seen date of an {@code arch-constraint}
+     * lesson, and the null claim and retirement. The submission class {@link LessonSubmission} is the only production
+     * caller; the method is package-private.
      *
      * @param transaction an open transaction of the lesson store
      * @param lessonId    the id the new lesson is written under, drawn by {@link #allocate}
      * @param newLesson   the members the caller gives
-     * @param clock       the clock of {@code created_at} and of the first revision
+     * @param clock       the clock of {@code created_at}, of the first revision and of the first {@code last_seen} date
      * @return the lesson as it is written
      * @throws IllegalArgumentException if the transaction belongs to another scope, a member violates a rule of
      *                                  the record, or a source of the kind {@code lesson} names no lesson id
      * @throws IllegalStateException    if the transaction was committed, or a file of the id exists when it commits
      *                                  (the create target must be absent)
      */
-    public Lesson create(ScopeTransaction transaction, LessonId lessonId, NewLesson newLesson, Clock clock) {
+    Lesson create(ScopeTransaction transaction, LessonId lessonId, NewLesson newLesson, Clock clock) {
         requireOwnScope(transaction);
         Objects.requireNonNull(lessonId, LessonResolution.LESSON_ID);
         Objects.requireNonNull(newLesson, "newLesson");
@@ -177,6 +180,7 @@ public final class LessonStore {
         var sources = newLesson.sources();
         requireLessonReferences(sources);
         var bodySha256 = StoreSnapshot.sha256(newLesson.body().getBytes(StandardCharsets.UTF_8));
+        var archConstraint = newLesson.category() == Category.ARCH_CONSTRAINT;
         var frontMatter = LessonFrontMatter.builder()
                 .formatVersion(LessonFrontMatter.FORMAT_VERSION)
                 .lessonId(lessonId)
@@ -186,6 +190,8 @@ public final class LessonStore {
                 .bundle(newLesson.bundle())
                 .rule(newLesson.rule())
                 .remedy(newLesson.remedy())
+                .recurrenceCount(archConstraint ? LessonFrontMatter.MIN_RECURRENCE_COUNT : null)
+                .lastSeen(archConstraint ? LocalDate.ofInstant(now, ZoneOffset.UTC) : null)
                 .status(newLesson.audience() == Audience.UPSTREAM ? Status.UPSTREAM_PENDING : Status.ACTIVE)
                 .provenance(newLesson.provenance())
                 .derivedFromUntrusted(newLesson.derivedFromUntrusted()
@@ -268,6 +274,23 @@ public final class LessonStore {
                     TransactionJournal.FORMAT_VERSION,
                     "the journal of the lesson store could not be rolled forward: " + violation.stores(), null);
         };
+    }
+
+    /**
+     * Recovers a stopped transaction of the lesson scope under the lock of the caller's transaction, before a listing
+     * that does not read through {@link #get(ScopeTransaction, LessonId)}.
+     *
+     * @param transaction an open transaction of the lesson scope, which holds the lesson store lock
+     * @throws IllegalArgumentException if the transaction belongs to another scope
+     * @throws StoreRefusal             if the journal cannot be rolled forward
+     */
+    void recover(ScopeTransaction transaction) {
+        requireOwnScope(transaction);
+        if (JournalRecovery.recover(transaction.lockTransaction(), scope, transaction.auditSink())
+                instanceof JournalRecovery.InvariantViolation violation) {
+            throw StoreRefusal.unreadable(scope.journalFile(), TransactionJournal.FORMAT_VERSION,
+                    "the journal of the lesson store could not be rolled forward: " + violation.stores(), null);
+        }
     }
 
     /** Decodes the bytes just read, and reports a file that no longer has the digest that was verified. */

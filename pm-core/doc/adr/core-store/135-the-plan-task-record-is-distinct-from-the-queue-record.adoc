@@ -1,0 +1,48 @@
+= ADR core-store 135: The Plan-Task Record Is Distinct from the Queue Record
+
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-20
+
+== Context
+
+`pm-core` already holds `core.queue.QueueTaskRecord`, the persisted queue entry of the task protocol: its lease, its
+attempts, its signals and its consultations. The plan's own task is another record: `tasks/TASK-NNN.json` with the
+schema `task-record.schema.json`, carrying the deliverable, the profile, the status, the dependencies, the cost size
+and the verification. No Java type read that schema before, and a type named after the queue record would invite a
+caller to confuse the two.
+
+== Decision
+
+* The plan-task record is `core.store.PlanTaskRecord` in `pm-core`, beside `task-record.schema.json`, read and written
+  strictly by `core.store.PlanTaskCodec`; its Javadoc names the distinction from `core.queue.QueueTaskRecord`.
+* The codec writes every schema member in schema order (a nullable member as `null`, another optional member only when
+  held), requires the schema's required members, refuses an undeclared or duplicated member and enforces the status
+  and disposition rules.
+* The status transitions are `pending` to `in_progress` to `completed`, with `infeasible` and `removed` terminal and
+  carrying their non-null disposition; the dependency-ordered selection reads the graph acyclic and refuses a cycle
+  or an unresolved dependency as a corrupt record (`task_dependency_cycle`, `task_dependency_unresolved`). The full
+  graph validator belongs to `PLAN-CL-87`.
+
+== Alternatives Considered
+
+* Extending `QueueTaskRecord`: refused; the queue record is authoritative for the delivery, the plan-task record for
+  the task kit and status.
+* A codec in `pm-workflow`: refused by the operator decision H14 (2026-12-11): the record lives beside its schema in
+  `pm-core` and `pm-workflow` reads it.
+
+== Consequences
+
+`pm-workflow` uses `PlanTaskRecord` for envelope allocation, entity transitions and the return evaluation; the queue
+record is unchanged, and the two types cannot be substituted for one another.
+
+== Source
+
+Operator decision H14 (2026-12-11); Plan `PLAN-CL-46` deliverable 1; Store Schemas § Task Record; Phase Workflows
+§ Task Envelope Execution, item 4.

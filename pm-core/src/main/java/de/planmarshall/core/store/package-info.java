@@ -141,8 +141,12 @@
  * the current UTC hour and a per-hour sequence, the one resolver
  * ({@link de.planmarshall.core.store.LessonResolution}) with its four states and the three integrity states of the
  * sidecar, the revision of a body, the retirement with its closed verdicts, and the claim of a lesson by a plan, its
- * release and its end. {@link de.planmarshall.core.store.LessonStore} reads without a lock for a listing and under the
- * lock of the lesson scope for every decision, and writes only as a target of the caller's
+ * release and its end; {@link de.planmarshall.core.store.LessonSubmission} is the creating transition
+ * {@code submit:lesson}, {@link de.planmarshall.core.store.LessonAudiences} the audience classification,
+ * {@link de.planmarshall.core.store.UpstreamRelease} the operator's upstream release and
+ * {@link de.planmarshall.core.store.ArchConstraintRecurrence} the recurrence and quiet-window retirement of an
+ * {@code arch-constraint} lesson. {@link de.planmarshall.core.store.LessonStore} reads without a lock for a listing and
+ * under the lock of the lesson scope for every decision, and writes only as a target of the caller's
  * {@link de.planmarshall.core.store.ScopeTransaction}.</li>
  * <li><em>The epic ledger's header</em> (PM-WF-15): {@code epic.json} of the git-tracked directory
  * {@code .marshall/epics/<epic_id>/} of the shared epic worktree
@@ -181,6 +185,11 @@
  * the four linkage states from {@code origin.epic_id} and the two roots, identifying an epic by the {@code epic_id} of
  * its header; {@link de.planmarshall.core.store.EpicEnumeration} lists both roots with their per-root report and the
  * sibling listing.</li>
+ * <li><em>The plan-task record</em> (PM-WF-14, R14): {@link de.planmarshall.core.store.PlanTaskRecord}, beside
+ * {@code task-record.schema.json}, is the plan task {@code tasks/TASK-NNN.json} (distinct from the queue record
+ * {@link de.planmarshall.core.queue.QueueTaskRecord}), read and written strictly in schema order by
+ * {@link de.planmarshall.core.store.PlanTaskCodec}, with the status transitions and the dependency-ordered runnable
+ * selection.</li>
  * <li><em>The mailbox's delivery</em> (PM-WF-15): {@link de.planmarshall.core.store.MailboxDelivery} writes only into an
  * existing queue row's child plan of the named epic, reads the plan's own mailbox fail-open and acknowledges a message
  * under the leaf lock; and {@link de.planmarshall.core.store.ResumeAnchor} renders {@code resume_anchor.md} from the

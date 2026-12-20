@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-67",
+  "slug": "lesson-lifecycle-submit-and-audience",
+  "workstream": "WS-10",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-67-lesson-lifecycle-submit-and-audience",
+  "pr": "1120",
+  "landing": "landings/PLAN-CL-67.md",
+  "seq": 67
+}

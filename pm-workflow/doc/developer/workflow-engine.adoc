@@ -1042,3 +1042,8 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-1[PM-WF-1], link:{docs}/Requi
 * link:../adr/workflow-engine/029-the-pause-points-hold-in-the-engine.adoc[ADR 029]: the pause points hold the plan at
   the state a transition reaches, the `now` point drains the rebase-to-merge section first, and no pause holds a plan
   before its terminal.
+
+The task envelope's entity unit (`envelope.task.active`, `envelope.task.awaiting_answer`, `envelope.completed`) and
+its return evaluation live in `workflow.envelope` as pure values over the plan-task records; the engine does not
+carry them. The link-schema declaration of the envelope unit in the runtime and the routes of its links are owed
+outside to `plan-marshall-mcp` (link:workflow-envelope.adoc[Task Envelopes Developer Guide]).

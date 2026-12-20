@@ -23,6 +23,7 @@ import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.Predicate;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -365,7 +366,7 @@ public final class OverdueWaitDetector {
      * @param stillInSweep whether the scope of the hold is still present in the sweep
      * @return the holds that were released, ordered by scope type and scope id
      */
-    public synchronized List<Hold> retireVanished(java.util.function.Predicate<Hold> stillInSweep) {
+    public synchronized List<Hold> retireVanished(Predicate<Hold> stillInSweep) {
         Objects.requireNonNull(stillInSweep, "stillInSweep");
         for (var key : List.copyOf(pendingReleases.keySet())) {
             announceReleases(key);

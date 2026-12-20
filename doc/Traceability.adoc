@@ -40,6 +40,17 @@ Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/guard/Outb
 
 Documentation: link:../pm-runtime/doc/developer/runtime-guard.adoc[Outbound-Call Guard Developer Guide], link:../doc/adr/023-the-outbound-call-guard-lives-in-pm-runtime.adoc[ADR 023]
 
+Implementation (the upstream release of a lesson makes no provider call and writes to no tracker, rendering the issue
+body locally from the stored record and leaving the lesson `upstream_pending`; the audience classification reads the
+catalogue the caller passes and inspects no repository layout): link:../pm-core/src/main/java/de/planmarshall/core/store/UpstreamRelease.java[UpstreamRelease],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LessonAudiences.java[LessonAudiences]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/UpstreamReleaseTest.java[UpstreamReleaseTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LessonAudiencesTest.java[LessonAudiencesTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Scope Stores Developer Guide § The Lesson Store],
+link:../pm-core/doc/adr/core-store/134-the-duplicate-key-is-component-and-normalised-rule-or-title.adoc[ADR core-store/134]
+
 Implementation (PLAN-KIT-03's share of the closed list of outbound calls: the kit's fetches are destination classes
 joined to the guard's allow-list by name and none is a new exemption. `ArchiveFetcher` downloads an archive at its pin
 over HTTPS through `cui-http`'s client with TLS 1.2+ and HTTPS-only redirects, validates the URL through the
@@ -660,6 +671,36 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/AvailabilityGua
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/RoleComposition.java[RoleComposition],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/RoleUse.java[RoleUse],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/CompositionRefusal.java[CompositionRefusal]
+
+Implementation (the task envelope execution of `PLAN-CL-46`: the plan-task record and its codec, the envelope entity
+state machine and links, the early ends with the closed `yield_reason`, the return evaluation and the next-envelope
+allocation; and the durable delivered-answer sidecar with the plan-task-keyed carried answer and the fail-closed
+resume gate):
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java[PlanTaskRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskCodec.java[PlanTaskCodec],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeEntity.java[EnvelopeEntity],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeLinks.java[EnvelopeLinks],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeReturn.java[EnvelopeReturn],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeAllocator.java[EnvelopeAllocator],
+link:../pm-core/src/main/java/de/planmarshall/core/queue/DeliveredAnswerRecord.java[DeliveredAnswerRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/queue/DeliveredAnswerCodec.java[DeliveredAnswerCodec],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/question/ResumeGate.java[ResumeGate],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/TaskProtocol.java[TaskProtocol]
+
+Verified by:
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanTaskRecordTest.java[PlanTaskRecordTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeEntityTest.java[EnvelopeEntityTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeReturnTest.java[EnvelopeReturnTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeAllocatorTest.java[EnvelopeAllocatorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/queue/DeliveredAnswerCodecTest.java[DeliveredAnswerCodecTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolResumeGateTest.java[TaskProtocolResumeGateTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/ResumeGateTest.java[ResumeGateTest]
+
+Documentation:
+link:../pm-workflow/doc/developer/workflow-task.adoc[Task Protocol Developer Guide],
+link:../pm-core/doc/developer/core-queue.adoc[Task Queue Developer Guide],
+link:../pm-core/doc/adr/core-queue/014-the-delivered-answer-record-is-a-durable-sidecar.adoc[ADR core-queue/014],
+link:../pm-workflow/doc/adr/workflow-task/009-the-delivered-answer-is-durable-and-the-resume-gate-fails-closed.adoc[ADR workflow-task/009]
 
 Implementation (the `worker-launch` part of bullets 3, 4 and 5's service side, `runtime.launch`): the launch of a worker
 of an enrolled harness from the role's effective configuration and the harness's harness profile — the model tier rendered,
@@ -1383,9 +1424,9 @@ library module `pm-workflow` carries them, as a pure computation over plain valu
 with its six sizes, the size-to-token table with its compiled defaults and their basis `uncalibrated`, the per-envelope
 budget with its precedence, the cap of its two fallbacks at the long-context threshold read beside the harness projection
 (`LongContextThresholds`) and the flag on a kept value above it, and the Next-Fit packer with the sharing by module and
-role and the below-minimum merge. Not implemented yet: the wiring into `plan.describe-tasks` and the supply of the
-threshold there, the sequential task yield within an envelope and the Task Diff Record of a submit (the packages
-link:plans/task-envelope-execution.adoc[`task-envelope-execution`] and link:plans/task-diff-record.adoc[`task-diff-record`]),
+role and the below-minimum merge (the sequential task yield within an envelope is in the next implementation line).
+Not implemented yet: the wiring into `plan.describe-tasks` and the supply of the
+threshold there and the Task Diff Record of a submit (the package link:plans/task-diff-record.adoc[`task-diff-record`]),
 the recalibration `cost_calibration`, the reading of
 `envelope_budget_tokens` from `local-config.json` and the rendering of `below_minimum_task`):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/TaskCostEstimator.java[TaskCostEstimator],
@@ -1406,6 +1447,31 @@ link:../pm-workflow/doc/developer/workflow-envelope.adoc[Task Envelopes Develope
 link:../pm-workflow/doc/adr/workflow-envelope/001-cost-size-and-the-records-follow-the-coding-rules.adoc[ADR workflow-envelope/001],
 link:../pm-workflow/doc/adr/workflow-envelope/002-the-size-token-table-is-an-argument.adoc[ADR workflow-envelope/002],
 link:../pm-workflow/doc/adr/workflow-envelope/003-the-budget-is-resolved-from-plain-values.adoc[ADR workflow-envelope/003]
+
+Implementation (the plan-task record, the envelope entity unit, the early ends and the closed `yield_reason`, the
+return evaluation and the next-envelope allocation, as the pure library half of `PLAN-CL-46`; the plan-task record
+lives beside `task-record.schema.json` in `pm-core` `core.store`, the state machine, return evaluation and allocator in
+`pm-workflow` `workflow.envelope`):
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java[PlanTaskRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskCodec.java[PlanTaskCodec],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeEntity.java[EnvelopeEntity],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeLinks.java[EnvelopeLinks],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeReturn.java[EnvelopeReturn],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeAllocator.java[EnvelopeAllocator]
+
+Verified by (the task envelope execution):
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanTaskRecordTest.java[PlanTaskRecordTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeEntityTest.java[EnvelopeEntityTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeReturnTest.java[EnvelopeReturnTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeAllocatorTest.java[EnvelopeAllocatorTest]
+
+Documentation (the task envelope execution):
+link:../pm-workflow/doc/developer/workflow-envelope.adoc[Task Envelopes Developer Guide],
+link:../pm-core/doc/developer/core-store.adoc#_the_plan_task_record[Scope Stores Developer Guide § The Plan-Task Record],
+link:../pm-core/doc/adr/core-store/135-the-plan-task-record-is-distinct-from-the-queue-record.adoc[ADR core-store/135],
+link:../pm-workflow/doc/adr/workflow-envelope/004-the-envelope-entity-is-a-pure-state-machine.adoc[ADR workflow-envelope/004],
+link:../pm-workflow/doc/adr/workflow-envelope/005-the-closed-yield-reason-reuses-the-metrics-row-enumeration.adoc[ADR workflow-envelope/005],
+link:../pm-workflow/doc/adr/workflow-envelope/006-the-return-evaluation-is-a-pure-precedence.adoc[ADR workflow-envelope/006]
 
 Implementation (the token split and the coverage aggregate every view calls, and the token facts of a plan and an epic):
 link:../pm-core/src/main/java/de/planmarshall/core/store/HarnessUsage.java[HarnessUsage],
@@ -1848,7 +1914,8 @@ link:../pm-core/doc/adr/core-store/049-intent-and-outline-records-are-revision-s
 link:../pm-core/doc/adr/core-spi/022-the-self-review-submission-states-conflicts-beside-criteria.adoc[ADR core-spi/022],
 link:../pm-workflow/doc/adr/workflow-finalize/004-clone-candidates-are-evidence-never-findings.adoc[ADR workflow-finalize/004]
 
-Implementation (the entries of a called unit, as far as the library modules carry them: the `entry <name> -> <state>` bindings of a unit with entries and the entry a `call` names, parsed into and printed from the tree; a call enters the callee at the state its entry binds, the entry it names or the callee's sole entry, and the frame it pushes records that entry, which the workflow state store writes and reads in every `call_stack` frame in format version 1; the verifier refuses a call to a unit without entries and a call that names an unknown entry or omits the entry of a callee with several, and checks every call against the exits its callee declares plus `stepped_out`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/StateBehavior.java[StateBehavior],
+Implementation (the entries of a called unit, as far as the library modules carry them: the `entry <name> -> <state>` bindings of a unit with entries and the entry a `call` names, parsed into and printed from the tree; a call enters the callee at the state its entry binds, the entry it names or the callee's sole entry, and the frame it pushes records that entry, which the workflow state store writes and reads in every `call_stack` frame in format version 1; the verifier refuses a call to a unit without entries and a call that names an unknown entry or omits the entry of a callee with several, and checks every call against the exits its callee declares plus `stepped_out`; the validate-answer structure carries each call state's called unit and entry and each declared entry's bound state and line): link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/StateBehavior.java[StateBehavior],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/WorkflowStructure.java[WorkflowStructure],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/CallFrame.java[CallFrame],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowParser.java[WorkflowParser],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowPrinter.java[WorkflowPrinter],
@@ -1864,7 +1931,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest
 link:../pm-core/src/test/java/de/planmarshall/core/store/PendingEntryCodecTest.java[PendingEntryCodecTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/dsl/WorkflowParserTest.java[WorkflowParserTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/WorkflowValidatorTest.java[WorkflowValidatorTest],
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/AdditionalRulesTest.java[AdditionalRulesTest]
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/AdditionalRulesTest.java[AdditionalRulesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/WorkflowValidatorStructureTest.java[WorkflowValidatorStructureTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-dsl.adoc[Developer Guide § Workflow DSL],
 link:../pm-workflow/doc/developer/workflow-engine.adoc[Workflow Engine Developer Guide],
@@ -1872,6 +1940,8 @@ link:../pm-workflow/doc/developer/workflow-engine.adoc#_entering_a_callee_throug
 link:../pm-workflow/doc/developer/workflow-ast.adoc[Workflow AST Developer Guide],
 link:../pm-workflow/doc/developer/workflow-verify.adoc[Workflow Verification Developer Guide],
 link:../pm-workflow/doc/developer/workflow-verify.adoc#interface-rules[Workflow Verification Developer Guide § Interface Rules and Unit Types],
+link:../pm-workflow/doc/developer/workflow-verify.adoc#_structuring_the_validate_answer[Workflow Verification Developer Guide § Structuring the Validate Answer],
+link:../pm-workflow/doc/adr/workflow-verify/051-the-validate-answer-carries-lines-transitions-and-call-targets.adoc[ADR workflow-verify/051],
 link:../pm-core/doc/developer/core-store.adoc#_the_call_stack[Scope Stores Developer Guide § The Call Stack]
 
 Implementation (the seventh phase: `Phase.SANITY_CHECK` with the unit `phase-sanity-check`, the call state `phases.sanity-check` and the state prefix `sanity`, the value admitted by `WorkflowStatus.PHASES`, `MetricsRow.Phase`, `FindingPhase` and the four phase schemas; a lane as the plan unit's choice of phases, `LanePhases`, whose pruned phases `InstancePruner` records as `other_lane` calls; and the land lane's bindings of `actions=[retry]` and `fix_budget=0`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/Phase.java[Phase],
@@ -2283,13 +2353,23 @@ level in force; the closed designable set and its recipe verdict, the closed axi
 installed units read model in the project and machine scopes, the canonical unit-name grammar and its confinement and
 designable refusals at machine and project level, and the call-resolved graph keyed by unit and state; the recipe places
 in the recipe registry; the composition accepting a recipe unit as the plan's root, its empty harvest and the
-no-route verifier rule; the recipe start logic and creation hand-over port. Not implemented here: the validation and
-dry-run, the catalogue, the placing and removing routes (their data and refusals are `UnitNames`), the short landing,
-the designer endpoints and the content of the built-in units and recipes):
+no-route verifier rule; the recipe start logic and creation hand-over port; the catalogue of building blocks in the
+project and machine scopes generated from its registries with a content digest, the validation of a unit with its
+dry-run composition against each project environment, the placing and removal decisions with their refusal codes and
+the confined machine write, and the validate-answer structure with state lines, transitions, call targets and entry
+bindings. Not implemented here: the designer routes, the project-level write of an accepted placing or removal and the
+short landing (`git.land-unit`, PLAN-CL-66), the designer endpoints, the web app's designer and the content of the
+built-in units and recipes):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitResolver.java[UnitResolver],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitNames.java[UnitNames],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/DesignableUnits.java[DesignableUnits],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/InstalledUnits.java[InstalledUnits],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/BuildingBlockCatalogue.java[BuildingBlockCatalogue],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitValidation.java[UnitValidation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitPlacement.java[UnitPlacement],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/GrammarClause.java[GrammarClause],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/GuardKind.java[GuardKind],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/WorkflowStructure.java[WorkflowStructure],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/AxisVariants.java[AxisVariants],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/AxisInvariants.java[AxisInvariants],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/CallGraphExpansion.java[CallGraphExpansion],
@@ -2305,6 +2385,10 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/Uni
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitNamesTest.java[UnitNamesTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/DesignableUnitsTest.java[DesignableUnitsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/InstalledUnitsTest.java[InstalledUnitsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/BuildingBlockCatalogueTest.java[BuildingBlockCatalogueTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitValidationTest.java[UnitValidationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitPlacementTest.java[UnitPlacementTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/WorkflowValidatorStructureTest.java[WorkflowValidatorStructureTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/MachineUnitLoaderTest.java[MachineUnitLoaderTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/ProjectUnitLoaderTest.java[ProjectUnitLoaderTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/MachineOriginHeaderTest.java[MachineOriginHeaderTest],
@@ -2320,6 +2404,9 @@ link:../pm-workflow/doc/developer/workflow-unit.adoc#_the_levels_and_the_unit_re
 link:../pm-workflow/doc/developer/workflow-unit.adoc#_the_designable_set[Workflow Units Developer Guide § The Designable Set],
 link:../pm-workflow/doc/developer/workflow-unit.adoc#_the_installed_units[Workflow Units Developer Guide § The Installed Units],
 link:../pm-workflow/doc/developer/workflow-unit.adoc#_unit_names_and_confinement[Workflow Units Developer Guide § Unit Names and Confinement],
+link:../pm-workflow/doc/developer/workflow-unit.adoc#_the_building_block_catalogue[Workflow Units Developer Guide § The Building Block Catalogue],
+link:../pm-workflow/doc/developer/workflow-unit.adoc#_validation_placing_and_removal[Workflow Units Developer Guide § Validation, Placing and Removal],
+link:../pm-workflow/doc/developer/workflow-verify.adoc#_structuring_the_validate_answer[Workflow Verification Developer Guide § Structuring the Validate Answer],
 link:../pm-workflow/doc/developer/workflow-verify.adoc#_compiled_invariants[Workflow Verification Developer Guide § Compiled Invariants],
 link:../pm-workflow/doc/developer/workflow-verify.adoc#_inv_axis_1[Workflow Verification Developer Guide § INV-AXIS-1],
 link:../pm-workflow/doc/developer/workflow-plan.adoc#_a_recipes_plan_instance[Plan Instance Developer Guide § A Recipe's Plan Instance],
@@ -2329,6 +2416,9 @@ link:../pm-workflow/doc/adr/workflow-unit/013-the-designable-units-are-one-close
 link:../pm-workflow/doc/adr/workflow-unit/014-the-installed-units-read-the-resolver.adoc[ADR workflow-unit/014],
 link:../pm-workflow/doc/adr/workflow-unit/015-unit-names-are-confined-and-refused-before-any-write.adoc[ADR workflow-unit/015],
 link:../pm-workflow/doc/adr/workflow-unit/016-a-refused-level-is-a-typed-value.adoc[ADR workflow-unit/016],
+link:../pm-workflow/doc/adr/workflow-unit/017-the-catalogue-is-generated-from-its-registries.adoc[ADR workflow-unit/017],
+link:../pm-workflow/doc/adr/workflow-unit/018-a-dry-run-reads-each-project-environment.adoc[ADR workflow-unit/018],
+link:../pm-workflow/doc/adr/workflow-verify/051-the-validate-answer-carries-lines-transitions-and-call-targets.adoc[ADR workflow-verify/051],
 link:../pm-workflow/doc/adr/workflow-verify/033-invariants-over-the-call-resolved-graph.adoc[ADR workflow-verify/033],
 link:../pm-workflow/doc/adr/workflow-verify/050-inv-axis-1-holds-an-axis-variant-to-the-part-it-takes-over.adoc[ADR workflow-verify/050],
 link:../pm-workflow/doc/adr/workflow-plan/035-the-composition-accepts-a-recipe-unit-as-its-root.adoc[ADR workflow-plan/035],
@@ -2876,6 +2966,32 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/LessonStoreUntrustedCit
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Scope Stores Developer Guide § The Lesson Store],
 link:../pm-core/doc/adr/core-store/079-the-lesson-store-refuses-a-blank-body-escapes-del-and-trusts-what-it-reads.adoc[ADR core-store/079]
+
+Implementation (the creating transition `submit:lesson`, the audience classification, the upstream release and the
+`arch-constraint` recurrence, as far as `pm-core` carries them and not yet wired into the runtime `pm-mcpd`:
+`LessonSubmission` validates the submitted members, derives the audience with `LessonAudiences` from the catalogue the
+caller gives, stamps the release version, records the plan and the resolved references of the creating transition, sets
+`derived_from_untrusted` from the writing task's facts or a plan that read third-party content and writes revision 1
+through the package-private `LessonStore.create` in the id-allocation transaction, returning every refusal as a value
+without a write; `UpstreamRelease` renders the issue body from the stored record only, refuses a `local` lesson
+`audience_mismatch`, reports a matching destination `already_promoted`, detects duplicates by component and normalised
+rule or title with the compared population, appends the promotion entry and makes no provider call; `ArchConstraintRecurrence`
+reinforces the active lesson of a matching rule and lists and retires the quiet-window candidates `obsolete`, leaving a
+claimed one alone with its state; the units `finalize.lessons-author` and `lessons.pmwf`, the link wiring, the operator
+verbs, the compiled-in catalogue, the client surface and the runtime filing remain owed outside): link:../pm-core/src/main/java/de/planmarshall/core/store/LessonSubmission.java[LessonSubmission],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LessonAudiences.java[LessonAudiences],
+link:../pm-core/src/main/java/de/planmarshall/core/store/UpstreamRelease.java[UpstreamRelease],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ArchConstraintRecurrence.java[ArchConstraintRecurrence],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LessonStore.java[LessonStore]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/LessonSubmissionTest.java[LessonSubmissionTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LessonAudiencesTest.java[LessonAudiencesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/UpstreamReleaseTest.java[UpstreamReleaseTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ArchConstraintRecurrenceTest.java[ArchConstraintRecurrenceTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Scope Stores Developer Guide § The Lesson Store],
+link:../pm-core/doc/adr/core-store/133-the-submit-is-the-single-writer-that-creates-a-lesson.adoc[ADR core-store/133],
+link:../pm-core/doc/adr/core-store/134-the-duplicate-key-is-component-and-normalised-rule-or-title.adoc[ADR core-store/134]
 
 == link:../../plan-marshall-documentation/doc/requirements/03-skills.adoc[Skills]
 
@@ -5319,6 +5435,27 @@ link:../pm-core/doc/adr/core-store/067-the-lesson-store-builds-no-operator-act.a
 link:../pm-core/doc/adr/core-store/076-the-end-of-a-claim-clears-the-claim-and-keeps-the-retirement.adoc[ADR core-store/076],
 link:../pm-core/doc/adr/core-store/079-the-lesson-store-refuses-a-blank-body-escapes-del-and-trusts-what-it-reads.adoc[ADR core-store/079]
 
+Implementation (the creating transition `submit:lesson` writes the versioned lesson record as revision 1 and the
+submission derives and stamps its versioned members: `LessonSubmission` validates the submitted members and returns
+every refusal as a value without a write, stamps `tool_version` from the runtime's release version, derives `audience`
+with `LessonAudiences` from the catalogue, records the plan and resolved references as `sources[]` and sets
+`derived_from_untrusted` from the creating transition's facts; `UpstreamRelease` renders the issue body from the stored
+record only, appends the `promotions[]` entry and leaves the lesson `upstream_pending`; `ArchConstraintRecurrence`
+reinforces an `arch-constraint` lesson and retires the quiet-window candidates `obsolete`):
+link:../pm-core/src/main/java/de/planmarshall/core/store/LessonSubmission.java[LessonSubmission],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LessonAudiences.java[LessonAudiences],
+link:../pm-core/src/main/java/de/planmarshall/core/store/UpstreamRelease.java[UpstreamRelease],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ArchConstraintRecurrence.java[ArchConstraintRecurrence]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/LessonSubmissionTest.java[LessonSubmissionTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LessonAudiencesTest.java[LessonAudiencesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/UpstreamReleaseTest.java[UpstreamReleaseTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ArchConstraintRecurrenceTest.java[ArchConstraintRecurrenceTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Developer Guide § The Lesson Store],
+link:../pm-core/doc/adr/core-store/133-the-submit-is-the-single-writer-that-creates-a-lesson.adoc[ADR core-store/133],
+link:../pm-core/doc/adr/core-store/134-the-duplicate-key-is-component-and-normalised-rule-or-title.adoc[ADR core-store/134]
+
 [#PM-IMPL-3]
 === PM-IMPL-3: Deterministic Native TOON Encoder
 
@@ -5376,6 +5513,25 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComp
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceStore.java[PlanInstanceStore],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanProcessStates.java[PlanProcessStates],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanHistory.java[PlanHistory]
+
+Implementation (the process designer's read and decide logic over the workflow DSL: the closed grammar clause table shared with the parser's keyword constants and the guard condition kinds the guard atoms read, the catalogue of building blocks generated from the registries, the validation of a unit with its dry-run composition, the placing and removal decisions, and the validate-answer structure): link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/GrammarClause.java[GrammarClause],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/GuardKind.java[GuardKind],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/BuildingBlockCatalogue.java[BuildingBlockCatalogue],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitValidation.java[UnitValidation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitPlacement.java[UnitPlacement],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/WorkflowStructure.java[WorkflowStructure]
+
+Verified by (the process designer's read and decide logic): link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/BuildingBlockCatalogueTest.java[BuildingBlockCatalogueTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitValidationTest.java[UnitValidationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitPlacementTest.java[UnitPlacementTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/WorkflowValidatorStructureTest.java[WorkflowValidatorStructureTest]
+
+Documentation (the process designer's read and decide logic): link:../pm-workflow/doc/developer/workflow-unit.adoc#_the_building_block_catalogue[Workflow Units Developer Guide § The Building Block Catalogue],
+link:../pm-workflow/doc/developer/workflow-unit.adoc#_validation_placing_and_removal[Workflow Units Developer Guide § Validation, Placing and Removal],
+link:../pm-workflow/doc/developer/workflow-verify.adoc#_structuring_the_validate_answer[Workflow Verification Developer Guide § Structuring the Validate Answer],
+link:../pm-workflow/doc/adr/workflow-unit/017-the-catalogue-is-generated-from-its-registries.adoc[ADR workflow-unit/017],
+link:../pm-workflow/doc/adr/workflow-unit/018-a-dry-run-reads-each-project-environment.adoc[ADR workflow-unit/018],
+link:../pm-workflow/doc/adr/workflow-verify/051-the-validate-answer-carries-lines-transitions-and-call-targets.adoc[ADR workflow-verify/051]
 
 Verified by (the workflow DSL, its verifier, interpreter and diagram generator): link:../pm-workflow/src/test/java/de/planmarshall/workflow/dsl/WorkflowParserTest.java[WorkflowParserTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/dsl/WorkflowParserRefusalTest.java[WorkflowParserRefusalTest],

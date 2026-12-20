@@ -32,6 +32,9 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 `DesignableUnits`:: The one closed registry of the designable unit names — unit ids and their canonical unit-file names — and the verdict `designable` or `compiled_only` per name, the recipe verdict by the compiled recipe keys, the canonical file name (`<stem>.pmwf`, dots and underscores mapped to hyphens) and the axis variants' closed lists from `AxisVariants` (link:../adr/workflow-unit/013-the-designable-units-are-one-closed-registry.adoc[ADR 013]).
 `InstalledUnits`:: The installed-units read model: for the project scope the designable units with their project, machine and compiled copies (text and digest) and the level in force; for the machine scope the machine and compiled copies only. It reads the `UnitResolver` and holds no precedence of its own; designable recipe workflow keys from the `RecipeRegistry` are supplied to the recipe-aware overloads (link:../adr/workflow-unit/014-the-installed-units-read-the-resolver.adoc[ADR 014]).
 `UnitNames`:: The canonical unit-name grammar (`state_id` for workflow units, the recipe key for recipe workflows), the designable-set refusal and the path confinement of placing and removing at machine and project level, all returned as `Accepted` or `Refused` values before anything is touched (link:../adr/workflow-unit/015-unit-names-are-confined-and-refused-before-any-write.adoc[ADR 015]).
+`BuildingBlockCatalogue`:: The process designer's catalogue of building blocks for the `PROJECT` and `MACHINE` scopes, built from the primitive registry, `GuardKind`, `LinkRelation`/`LinkForm`, the `UnitResolver`, the effective `RoleSet`, `DeclarationBounds` and `WorkflowParser.clauses()` (`GrammarClause`), with the runtime version and a content digest (<<_the_building_block_catalogue>>; link:../adr/workflow-unit/017-the-catalogue-is-generated-from-its-registries.adoc[ADR 017]).
+`UnitValidation`:: The validation entry point for a project or machine target: the frontmatter, parse, format, reserved-author, Rules 1-12, declaration, finalize-pipeline and compiled-invariant findings with rule or invariant, line and column, followed by an in-memory dry-run composition through `PlanInstanceComposer` and the nodes of `PlanProcessStates`; a machine target runs against each enrolled project the unit would reach, naming it in each finding, and reports `not_run` with reason `no_project` when none is enrolled (<<_validation_placing_and_removal>>; link:../adr/workflow-unit/018-a-dry-run-reads-each-project-environment.adoc[ADR 018]).
+`UnitPlacement`:: The decision of a placing and a removal as `Accepted(Change)` or `Refused(code, message, findings)` with `unit_invalid`, `no_project_to_compose`, `conflict` and the `UnitNames` refusals; `apply` writes an accepted machine change through `UnitNames` and returns a project-level change for PLAN-CL-66; no audit record is appended (<<_validation_placing_and_removal>>; link:../adr/workflow-unit/018-a-dry-run-reads-each-project-environment.adoc[ADR 018]).
 `VerificationContext`:: The inputs of the static verifier the assembly supplies once: the `PrimitiveRegistry`, the entity kinds, the question classes, the parameter schemas and the units compiled into the release that no project owns, such as the entity units. Each verification builds its `WorkflowCatalog` from these units plus the units being loaded.
 `UnitFinding`:: One finding: its `Kind`, a code, the file, the line and a message. A finding is a value, never an exception (link:../adr/workflow-unit/003-findings-refuse-the-lifecycle-never-a-default.adoc[ADR 003]).
 `UnitLoadResult`:: The verified units by identifier, or every finding and no unit; `refusal()` yields the `config_invalid` refusal that the assembly applies to the plan lifecycle.
@@ -241,6 +244,86 @@ new axis variant, a built-in recipe key, symlinked files and directories leaving
 controls at both levels (including the dotted-id to hyphenated-file mapping) and the designable recipe controls at both
 levels.
 
+== The Building Block Catalogue
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-22[PM-WF-22], link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
+
+`BuildingBlockCatalogue` builds the catalogue the process designer offers, in two scopes (link:../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#process-designer[Workflow DSL § Designing a Process], items 1 and 2):
+
+* `BuildingBlockCatalogue.project(Input)` reads the project's resolved copies over the machine's over the compiled
+  defaults and the project's effective role set.
+* `BuildingBlockCatalogue.machine(Input)` reads the compiled and machine-level copies only, never a project copy, and
+  the machine's role set; a role whose set is `PROJECT` is omitted.
+
+The `Input` carries the `VerificationContext`, the `UnitResolver` of the scope, the effective `RoleSet` of the scope and
+the runtime version. Every list is generated from its registry and never from a list kept apart (link:../adr/workflow-unit/017-the-catalogue-is-generated-from-its-registries.adoc[ADR 017]):
+
+[cols="1,2",options="header"]
+|===
+|List |Source
+
+|primitives of `do`, `auto`, `job` and `guard` |`PrimitiveRegistry.ids()`, one block per `PrimitiveUse`; each carries its parameter record components with the `@FreeParam` bounds and its outcome wire names and classes
+|guards |`GuardKind` condition kinds (`in_worktree`, `has_open_findings`, `all_tasks_completed`, `predicate`) and the combinators `and`, `or`, `not` of `GrammarClause`
+|link relations and forms |`LinkRelation` and `LinkForm`; a relation carries its default form, allowed forms and whether a unit may declare it (`consult` and `abort` are engine-owned)
+|sub-workflows |the `UnitResolver` copies of the scope; each carries its frontmatter name and description, type, scope, level in force, declared entries and exits, inputs and one call template per entry, with the required input bindings
+|roles |the effective `RoleSet`, each role with its class and description
+|declarations |`DeclarationBounds.schema(unitId)` for each `DeclarationBounds.schemaUnitIds()`, with the compiled bound and shipped value
+|keywords and clauses |`WorkflowParser.clauses()`, the closed `GrammarClause` table shared with the parser's keyword constants; each block carries the clause keyword, description and a substituted template
+|===
+
+A template that cannot be formed from the registries is `null`, and `Catalogue.blocks()` offers only blocks with a
+template. The `Catalogue` carries the runtime version and a SHA-256 digest over its whole content: a version change, a
+placing or a changed effective role set changes the digest, and unchanged inputs keep it equal. `BuildingBlockCatalogueTest`
+compares the catalogue with the primitive registry's ids, the role set, the loader's sub-workflows and the grammar
+keywords, inserts every offered block into a fixture unit and validates it, pins the digest's changed and unchanged
+controls, and checks that the machine scope lists no project copy.
+
+== Validation, Placing and Removal
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-22[PM-WF-22], link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
+
+`UnitValidation.validate(Request)` validates a unit exactly as its level loads it and runs the dry-run composition
+(link:../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#process-designer[Workflow DSL § Designing a Process], item 3; link:../adr/workflow-unit/018-a-dry-run-reads-each-project-environment.adoc[ADR 018]).
+The request carries the unit's kind, name, text and origin, the `Target` — `ProjectTarget(Environment)` or
+`MachineTarget(UnitResolver, List<Environment> enrolledProjects)` — the `VerificationContext`, the default finalize roster
+and the Phase 5 verification and Phase 6 finalize steps. An `Environment` carries the project id, its `UnitResolver`, its
+effective `RoleResolver` and `SkillCatalogue`, the `PlanFacts`, the configuration hash and the optional provider digest.
+Each `Finding` carries its `rule` (the parser refusal rule, the verification rule, the declaration code, the pipeline
+rule, an invariant wire id or the composition refusal of Rules 13 and 14), its 1-based `line` and `column`, its `message`
+and the `projectId` of a machine-target dry run.
+
+The validation runs in stage order and returns every finding: the reserved-author check (`author_reserved`), the
+frontmatter and parse (`FRONTMATTER`, the parser's refusal rules), the format version (`format_outdated`,
+`format_newer`), Rules 1 to 12 of `WorkflowValidator` including the interface rules, `DeclarationBounds`, the
+`FinalizePipelineValidator` roster over the effective finalize unit (the candidate itself when a finalize unit is
+validated), and `CompiledInvariants` (including `INV-AXIS-1`) against the compiled default of the same id as reference.
+With findings present the result carries them and delivers no composition.
+
+For a valid unit the dry run composes a plan instance in memory through `PlanInstanceComposer` with the candidate in
+place: at the project level for a `ProjectTarget`, or at the machine level for each `MachineTarget` enrolled project
+whose resolver holds no project-level copy of the unit, with the project's `CompositionChecks(roles, skills)`, facts,
+configuration hash and provider digest. Rules 13 and 14 are also checked for the candidate unit itself before composing,
+so a sub-workflow the composed plan does not reach is still checked against the project's effective roles, quorums and
+skill catalogue. The `Result` carries one `DryRun` per reached project with its `projectId`,
+status (`COMPOSED`, `REFUSED` or `NOT_RUN`), reason and the `PlanProcessStates.NodeState` nodes, each `PLANNED` or
+`NOT_IN_PLAN` with its prune reason. A machine target with no enrolled project reports one dry run with status
+`NOT_RUN` and reason `NO_PROJECT` (`no_project`). Every finding of a machine dry run carries the id of its project.
+The dry run starts nothing and stores nothing.
+
+`UnitPlacement.decide(Request)` returns the decision of a placing and a removal without writing (item 4; link:../adr/workflow-unit/018-a-dry-run-reads-each-project-environment.adoc[ADR 018]): `Accepted(Change(file, operation,
+text))` or `Refused(code, message, findings)`. In order it refuses `unit_name_invalid` and `unit_not_designable` through
+`UnitNames.confine` before anything is touched; `no_project_to_compose` for a machine act with no enrolled project;
+`conflict` when the unit at the target level carries a digest other than `expectedDigest` (or is absent when one is
+expected, or when a removal finds no unit); and `unit_invalid` with the findings of `UnitValidation` — for a machine act
+against every enrolled project it would reach, a removal validating the unit of the next level, and a placing adding
+`unit_name_invalid` when the declared identifier differs from the requested name. `UnitPlacement.apply(Request)` writes
+an accepted machine-level placing or removal through `UnitNames.place`/`UnitNames.remove` and returns an accepted
+project-level `Change` for PLAN-CL-66 without writing it. A placing or removal writes no audit record: the origin of a
+unit is its frontmatter. `UnitValidationTest` and `UnitPlacementTest` cover the frontmatter, parse, rule, invariant and
+pipeline findings, an unreached candidate's role check, the composed process, the per-project machine target and
+`no_project` case, the unchanged store snapshot, every refusal code with nothing written, the conflicting digest and
+accepted unchanged control, the machine removal that breaks a project, and the unchanged audit file.
+
 === Project Step Binding
 
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
@@ -432,6 +515,12 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 `DesignableUnitsTest` pins the closed designable set and the recipe verdict; `InstalledUnitsTest` covers the project and
 machine scopes with one, two and three levels; `UnitNamesTest` covers the name grammar, the designable-set refusals and
 path confinement; `MachineUnitLoaderTest` covers the machine levels, refusal kinds and log records.
+`BuildingBlockCatalogueTest` compares both catalogue scopes with their registries, validates every offered block inserted
+into a fixture unit and pins the digest controls; `UnitValidationTest` covers the frontmatter, parse, rule, invariant and
+pipeline findings, an unreached candidate's role check, the composed process of a valid unit, the per-project machine dry
+run, `not_run`/`no_project` and the unchanged store snapshot;
+`UnitPlacementTest` covers each refusal code, the conflicting digest and accepted control, the next-level removal
+validation, the confined machine write and the unchanged audit file.
 The plan unit and the seven phase sub-workflows are eight of the sixteen units of the fixture corpus, each verified on
 its own (`DefaultUnitLoaderTest`); a project unit with the author `plan-marshall`, `Plan-Marshall`, `PLAN-MARSHALL`, a
 full-width form or a zero-width character is refused with `author_reserved` at its file and line, a near miss such as
@@ -444,5 +533,5 @@ Every unit text of the tests opens with its frontmatter: `plan-marshall` as auth
 == Specification Tracing
 
 * Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]
-* Specification: link:../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#project-owned-units[Workflow DSL § Project-Owned Workflow Units & Compiled Invariants], link:../../../doc/specification/workflow-dsl/02-units-jobs-decisions.adoc#workflow-definition-units[Workflow DSL § Workflow Definition Units]
-* Decisions: `pm-workflow/doc/adr/workflow-unit/` ADRs 001 to 016; the reserved author in link:../adr/workflow-unit/005-author-plan-marshall-reserved-to-the-binary.adoc[ADR 005], its normalised comparison and the file size bound in link:../adr/workflow-unit/006-reserved-author-compared-normalised.adoc[ADR 006], the plan unit that calls its phases in link:../adr/workflow-unit/007-the-plan-unit-calls-its-phases.adoc[ADR 007], the lanes as routes of the fixture plan unit in link:../adr/workflow-unit/008-lanes-as-routes-of-the-fixture-plan-unit.adoc[ADR 008], the fact-kind registry without a list of its own in link:../adr/workflow-unit/009-the-fact-kind-registry-has-no-list-of-its-own.adoc[ADR 009], the one factory without a hidden default in link:../adr/workflow-unit/010-one-factory-no-hidden-default.adoc[ADR 010], the configuration key whose domain no input type expresses in link:../adr/workflow-unit/011-a-key-whose-domain-no-input-type-expresses-carries-none.adoc[ADR 011], the levels and the unit resolver in link:../adr/workflow-unit/012-the-unit-resolves-by-level-in-loader-and-composition.adoc[ADR 012], the designable registry in link:../adr/workflow-unit/013-the-designable-units-are-one-closed-registry.adoc[ADR 013], the installed units in link:../adr/workflow-unit/014-the-installed-units-read-the-resolver.adoc[ADR 014], the name confinement in link:../adr/workflow-unit/015-unit-names-are-confined-and-refused-before-any-write.adoc[ADR 015] and the typed refused level in link:../adr/workflow-unit/016-a-refused-level-is-a-typed-value.adoc[ADR 016]
+* Specification: link:../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#project-owned-units[Workflow DSL § Project-Owned Workflow Units & Compiled Invariants], link:../../../doc/specification/workflow-dsl/02-units-jobs-decisions.adoc#workflow-definition-units[Workflow DSL § Workflow Definition Units], link:../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#process-designer[Workflow DSL § Designing a Process]
+* Decisions: `pm-workflow/doc/adr/workflow-unit/` ADRs 001 to 018; the reserved author in link:../adr/workflow-unit/005-author-plan-marshall-reserved-to-the-binary.adoc[ADR 005], its normalised comparison and the file size bound in link:../adr/workflow-unit/006-reserved-author-compared-normalised.adoc[ADR 006], the plan unit that calls its phases in link:../adr/workflow-unit/007-the-plan-unit-calls-its-phases.adoc[ADR 007], the lanes as routes of the fixture plan unit in link:../adr/workflow-unit/008-lanes-as-routes-of-the-fixture-plan-unit.adoc[ADR 008], the fact-kind registry without a list of its own in link:../adr/workflow-unit/009-the-fact-kind-registry-has-no-list-of-its-own.adoc[ADR 009], the one factory without a hidden default in link:../adr/workflow-unit/010-one-factory-no-hidden-default.adoc[ADR 010], the configuration key whose domain no input type expresses in link:../adr/workflow-unit/011-a-key-whose-domain-no-input-type-expresses-carries-none.adoc[ADR 011], the levels and the unit resolver in link:../adr/workflow-unit/012-the-unit-resolves-by-level-in-loader-and-composition.adoc[ADR 012], the designable registry in link:../adr/workflow-unit/013-the-designable-units-are-one-closed-registry.adoc[ADR 013], the installed units in link:../adr/workflow-unit/014-the-installed-units-read-the-resolver.adoc[ADR 014], the name confinement in link:../adr/workflow-unit/015-unit-names-are-confined-and-refused-before-any-write.adoc[ADR 015], the typed refused level in link:../adr/workflow-unit/016-a-refused-level-is-a-typed-value.adoc[ADR 016], the catalogue's single registry source in link:../adr/workflow-unit/017-the-catalogue-is-generated-from-its-registries.adoc[ADR 017] and the dry run's per-project reading in link:../adr/workflow-unit/018-a-dry-run-reads-each-project-environment.adoc[ADR 018]

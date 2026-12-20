@@ -27,6 +27,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -408,7 +409,7 @@ class PlanTimelineTest {
     }
 
     private static Map<String, Long> seqByIdentity(List<PlanTimeline.Entry> entries) {
-        var map = new java.util.LinkedHashMap<String, Long>();
+        var map = new LinkedHashMap<String, Long>();
         entries.forEach(entry -> map.put(identity(entry), entry.seq()));
         return map;
     }

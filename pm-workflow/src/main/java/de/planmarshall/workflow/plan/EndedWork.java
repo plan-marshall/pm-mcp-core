@@ -21,16 +21,17 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Stream;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PlanLocation;
 import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreSnapshot;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Ended work of a project (Runtime &amp; Interaction Model § Ended Work): the plans and epics that ended, newest first
@@ -270,7 +271,7 @@ public final class EndedWork {
                 return Optional.empty();
             }
             return Optional.of(new PlanEnd(planId, status.outcome().wireName(), status.updatedAt(), false));
-        } catch (RuntimeException e) {
+        } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException e) {
             throw new UncheckedIOException(new IOException("The archived status cannot be read: " + statusFile, e));
         }
     }
@@ -307,7 +308,7 @@ public final class EndedWork {
             Optional<WorkflowStatus> status;
             try {
                 status = new WorkflowStatusStore(JournalScope.epic(base, projectId, id)).read();
-            } catch (RuntimeException e) {
+            } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException e) {
                 throw new UncheckedIOException(new IOException("The epic status cannot be read: " + id, e));
             }
             if (status.isPresent() && status.get().terminalReason() != null) {

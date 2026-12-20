@@ -88,8 +88,8 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 
 |link:question-continuation.adoc[`question-continuation`]
 |Continuation after a question: hold, suspend and resume, the answer acknowledgement, the answer in the next task, the question bound, the stage `resumability` of the profile verification
-|`blocked` — recipient `task-envelope-execution`, `plan-marshall-mcp` (the assembly's hold transport and adapter) and the operator host (live resume), as `owed-outside.adoc` records
-|`task-envelope-execution` (the Early End of an Envelope Task and the answer in the next envelope task); `plan-marshall-mcp` (the assembly); the operator host
+|`blocked` — recipient `plan-marshall-mcp` (the assembly's hold transport and adapter) and the operator host (live resume), as `owed-outside.adoc` records
+|`plan-marshall-mcp` (the assembly); the operator host
 |Milestone 4
 
 |link:client-profile-measured-values.adoc[`client-profile-measured-values`]
@@ -249,7 +249,7 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |Milestone 2; Milestone 6 (the CI wait the hold watches)
 
 |link:process-designer.adoc[`process-designer`]
-|Designing a plan's process: the validation with its composition dry-run, placing and removing at machine and project level (the project's as a short landing) without an audit record over the designable set, installed-units read model and `UnitNames` confinement built by PLAN-CL-63, the catalogue of building blocks
+|Designing a plan's process: the catalogue of building blocks, validation with its composition dry-run and placing/removing decisions built by PLAN-CL-64 over the designable set, installed-units read model and `UnitNames` confinement of PLAN-CL-63; the project-level write and short landing `git.land-unit` (PLAN-CL-66), the designer endpoints and the web app remain
 |`open`
 |`phase-sub-workflows` (the default units as phase sub-workflows); `start-source-intake` (the short landings)
 |Milestone 11; the client work of `pm-mcp-clients`
@@ -261,21 +261,21 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |Milestone 10; the client work of `pm-mcp-clients`
 
 |link:task-envelope-execution.adoc[`task-envelope-execution`]
-|Serial task envelopes of the writer role `implement`: the plan-task record and its statuses, the envelope entity unit with its states and links, the early ends and the closed `yield_reason`, the return evaluation `execute.evaluate-envelope-return`, and the allocation of the next envelope at `execute.envelope-ready`
-|`open`
+|Serial task envelopes of the writer role `implement`: the plan-task record and its statuses, the envelope entity unit with its states and links, the early ends and the closed `yield_reason`, the return evaluation `execute.evaluate-envelope-return`, the allocation of the next envelope at `execute.envelope-ready`, and the durable delivered answer with the plan-task-keyed carried answer and the fail-closed resume gate
+|`done`
 |`phase-sub-workflows` (the execute unit); `decision-engine` (the question record of `ask:TASK-NNN`)
 |Milestone 9
 
 |link:task-diff-record.adoc[`task-diff-record`]
 |The Task Diff Record of a `submit:TASK-NNN`: the task snapshot and the paths changed since the previous task's, the non-empty diff and the boundary check, the independent re-run of the declared verification command, the appended `task_diff` row with the derived `change_attribution`, and the unplanned changes with their provenance
 |`open`
-|`task-envelope-execution` (the `submit:TASK-NNN` link)
+|nothing
 |Milestone 9
 
 |link:own-calls.adoc[`own-calls`]
 |Own calls of a writer: the choices a task settled that the plan left open, submitted with the task, checked by the server, and recorded as decisions
 |`blocked`
-|`decision-engine` (the decision-log records); `phase-sub-workflows` (the Q-Gate and execute parts); `task-envelope-execution`; `task-diff-record`
+|`decision-engine` (the decision-log records); `phase-sub-workflows` (the Q-Gate and execute parts); `task-diff-record`
 |Milestone 9
 
 |link:change-map.adoc[`change-map`]
@@ -323,7 +323,7 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |link:re-planning.adoc[`re-planning`]
 |The re-planning of a running plan: the record, the server-detected triggers (without `capability_conflict` and `intent_amended`, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-36[L-36]), the unit `replan` with its actions and guards, and the budgets and fallback
 |`open`
-|`phase-sub-workflows` (the Q-Gate and execute parts); `task-envelope-execution` (its `infeasible` trigger is raised at `execute.evaluate-envelope-return`)
+|`phase-sub-workflows` (the Q-Gate and execute parts)
 |Milestones 9 and 10
 
 |link:access-grants.adoc[`access-grants`]
@@ -387,7 +387,7 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |Milestone 14
 
 |link:lesson-lifecycle.adoc[`lesson-lifecycle`]
-|The lesson store's remainder: the `submit:lesson` transition and its Q-Gate, the audience classification and the upstream release, the `arch-constraint` recurrence, the lesson maintenance submits, the retention sweeps, the operator acts on a lesson and the `stalled_lessons` population
+|The lesson store's remainder after PLAN-CL-67: the lesson maintenance submits, the retention sweeps, the operator acts on a lesson and the `stalled_lessons` population
 |`open`
 |nothing
 |Milestones 5 and 10

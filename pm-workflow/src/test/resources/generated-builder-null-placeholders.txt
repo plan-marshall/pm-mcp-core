@@ -9,3 +9,5 @@ de.planmarshall.workflow.sanity.SanityRun$Input=intent and outline are nullable 
 de.planmarshall.workflow.primitive.StartSources$SourceRequest=planId is nullable and has no placeholder
 de.planmarshall.workflow.primitive.StartSources$PremiseTargets=the branch-scoped stores are nullable and have no placeholder
 de.planmarshall.workflow.primitive.StartSources$StoreOutcome$Failed=detail and resetsAt are nullable and have no placeholder
+de.planmarshall.workflow.task.TaskProtocol$NextAnswerKey=scope has no placeholder and null is accepted
+de.planmarshall.workflow.unit.BuildingBlockCatalogue$TemplateContext=context has no placeholder and null is accepted

@@ -43,11 +43,11 @@ import org.jspecify.annotations.Nullable;
 public final class ResumeGate {
 
     /**
-     * The facts of one suspension the gate compares. A stored comparison fact that is unknown ({@code null}) does not
-     * by itself refuse the resume; the session id and the resume limit do: a missing session id refuses
-     * {@code session_missing} because a resumed generation without a session would start a new session instead of
-     * continuing the stored context, and an absent resume limit refuses {@code resume_expired} because an unknown limit
-     * cannot admit a resume.
+     * The facts of one suspension the gate compares. Every comparison fact is checked fail-closed: a missing session
+     * id refuses {@code session_missing}, an absent resume limit refuses {@code resume_expired}, an unknown stored
+     * configuration digest refuses {@code configuration_changed}, an unknown stored harness version refuses
+     * {@code harness_changed} and an unknown stored worktree head refuses {@code worktree_moved}; an unknown fact is
+     * never accepted as if it matched.
      *
      * @param sessionId       the stored harness session, or {@code null} when none was recorded
      * @param suspendedAt     when the worker suspended, or {@code null} when unknown; carried beside the limit, not
@@ -117,14 +117,14 @@ public final class ResumeGate {
         if (suspended.resumeUntil() == null || at.isAfter(suspended.resumeUntil())) {
             return Optional.of(FallbackReason.RESUME_EXPIRED);
         }
-        if (suspended.suspendedDigest() != null
-                && !suspended.suspendedDigest().equals(current.configurationDigest())) {
+        if (suspended.suspendedDigest() == null
+                || !suspended.suspendedDigest().equals(current.configurationDigest())) {
             return Optional.of(FallbackReason.CONFIGURATION_CHANGED);
         }
-        if (suspended.harnessVersion() != null && !suspended.harnessVersion().equals(current.harnessVersion())) {
+        if (suspended.harnessVersion() == null || !suspended.harnessVersion().equals(current.harnessVersion())) {
             return Optional.of(FallbackReason.HARNESS_CHANGED);
         }
-        if (suspended.suspendedHead() != null && !suspended.suspendedHead().equals(current.worktreeHead())) {
+        if (suspended.suspendedHead() == null || !suspended.suspendedHead().equals(current.worktreeHead())) {
             return Optional.of(FallbackReason.WORKTREE_MOVED);
         }
         return Optional.empty();

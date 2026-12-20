@@ -40,8 +40,10 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
   `## Open Defects`): the owner-end events reach the registry by direct call only, the upstream confinement is the enumerated read set, and
   the egress boundary is advisory until `pm-exec` enforces it. PLAN-KIT-03 and the intake units start from a handle that carries one
   `stdin`/`stdout` pair per shared instance.
-- PLAN-KIT-03 (WS-02, 5): admitted; at the cap of 5 deliverables. Appends to `OutboundCallsArchTest.java`, as PLAN-CL-74 (staged) does; the git half of the Guard of
-  `PM-WATCH-TOOL-30` is the providers epic's.
+- PLAN-KIT-03 (WS-02, 5 deliverables): SHIPPED 2026-12-20 as #1119 (`8ca532125`), landing `landings/PLAN-KIT-03.md`. The fetchers live in `pm-runtime`
+  package `runtime.kit` (`ArchiveFetcher`, `ReleaseLookup`, `SourceCredential`, `AbsoluteAddressScan`, `IntakeVerdict`; ADR `runtime-guard/001`); the two
+  fetchers joined `OutboundCallsArchTest.DESTINATION_CLASSES` by name. No major, no blocker. The git half of the Guard of `PM-WATCH-TOOL-30` is the
+  providers epic's. The scan has no caller outside `IntakeVerdict` until the intake driver exists.
 - PLAN-KIT-04 (WS-02, 4): admitted. Shares `EnvelopePacker.java` with PLAN-CL-46 (staged): one file, no prompt.
 - PLAN-KIT-05 (WS-03, 3): blocked on PLAN-KIT-01. WAITS OUTSIDE THIS EPIC (R23): deliverable 3 reads the shipped skills of the domain records
   that PLAN-AR-15 (`pm-mcp-core-architecture`, staged) builds, and a plan id of another epic cannot be a machine-read dependency, so the
@@ -84,6 +86,8 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
   a manual paste from that run may still surface what the inbox did not. Not a defect of the code.
 - 2026-12-20, PLAN-KIT-02 landing incomplete: inbox message `rb-kit-02-upstream-server-pool-001` carries `total_tokens=unknown` and
   `plugin_version=unknown` (`inbox landing-check`: `complete: false`). Reconciled as far as its facts go. Not a defect of the code.
+- 2026-12-20, PLAN-KIT-03 landing incomplete: inbox message `rb-kit-03-kit-fetches-001` carries `total_tokens=unknown` and
+  `plugin_version=unknown` (`inbox landing-check`: `complete: false`). Reconciled as far as its facts go. Not a defect of the code.
 - 2026-12-20, PLAN-KIT-02 layer-3 majors (`landings/PLAN-KIT-02.md`, M-A to M-C), reported to the operator at the analyze; none staged without
   the operator's word. M-A: `UpstreamServerRegistry.workerEnded` and `worktreeRemoved` have no caller outside `runtime/upstream`, so a
   `per_worker` instance ends only on drain, stop or `stdin` close and a `shared` one on idle, drain or stop; `owed-outside.adoc` hands the call
@@ -109,6 +113,15 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
   leader; L3-10 the spawn runs under the registry monitor; L2-2 the own-group, no-socket and descriptor tests run against a fixture that does
   its own `setsid()`; L2-3 the "no new key" test is weak. Open: which id (worker or generation) the assembly passes to `workerEnded`; whether
   concurrent callers of one `shared` handle are serialised by the relay.
+- PLAN-KIT-03 minors, kept in `landings/PLAN-KIT-03.md` (default profile: minors stay in the record). Read by the second `decompose` and the
+  intake driver: L3-2 `SourceCredential.Entry` puts an origin with userinfo, password included, into an exception message (breaks the "never in an
+  exception message" rule); L3-7 neither fetcher binds the operator's proxy setting (documented gap in `runtime-kit.adoc`); L1-5 / L2-3 the registry
+  spec names no release URL, no release-asset source form and no release document format, so `ReleaseLookup`'s `latest_release` JSON is the plan's
+  own and the driver must decide where `releaseUrl` comes from; L3-1 the lookup compares by string inequality (an older or reformatted latest reads
+  as "newer"); L3-3 a failing secret store reads as "no entry"; L3-4 the scan regex is worst-case quadratic on a long scheme-character run; L3-5
+  the digest is only checked for blank and a huge `Duration` throws `ArithmeticException`; L3-6 the archive name is the final redirect's last
+  segment and `REPLACE_EXISTING` overwrites; L2-1 and L2-2 the "exemption map did not grow" test checks its own constant and `noKitActMakesNoRequest`
+  cannot fail on its request counts. Open: the unit of the scan's span offsets (UTF-16 chars) against the file the operator sees.
 - GAP, decided 2026-12-16 (see `## Decisions`): no plan builds the machine's kit registry stores
   (`store-schemas/12-machine-stores.adoc#kit-registry`), the labels and the match rule (`kits/03-labels-and-match.adoc`), the intake driver
   (`kits/02-intake.adoc`), the levels engine or the per-task selection (`PM-WATCH-TOOL-26`): the open Milestone 13 lines `roadmap.adoc:902`,

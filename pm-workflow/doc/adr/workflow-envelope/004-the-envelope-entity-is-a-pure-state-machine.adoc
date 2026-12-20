@@ -1,0 +1,45 @@
+= ADR workflow-envelope 004: The Envelope Entity Is a Pure State Machine
+
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-20
+
+== Context
+
+The entity unit of the envelope task (`envelope.task.active`, `envelope.task.awaiting_answer`,
+`envelope.completed`) has states, offered links and early ends. The link schema declarations (`LinkSchema`,
+`LinkParameter`) live in `pm-runtime`; `pm-workflow` cannot import them, and the unit text belongs to the assembly.
+
+== Decision
+
+* `EnvelopeEntity` in `workflow.envelope` is the pure state machine over the plan-task records of one envelope:
+  `submit:TASK-NNN`, `ask:TASK-NNN`, `infeasible:TASK-NNN` and `yield:envelope-M` are offered only in
+  `envelope.task.active`, only `ack` once an answer is delivered in `envelope.task.awaiting_answer`, and no link in
+  `envelope.completed`. `facts.task_id` follows the current plan-task record.
+* `EnvelopeLinks` holds the link vocabulary and the parsing of a link identifier; the declaration of the unit's links
+  as runtime data is owed outside to `plan-marshall-mcp`.
+* A link the state does not offer is refused `link_not_available`; a non-empty `own_calls` list on `submit` is
+  refused `invalid_link_args` until `PLAN-CL-48` gives the parameter its use.
+
+== Alternatives Considered
+
+* Declaring the links in `pm-runtime`: refused for this plan; the pure state machine lives in `pm-workflow` and the
+  runtime declaration is listed as owed.
+* Carrying the state in the status document here: refused; the engine owns the status document and the caller wires
+  the transition.
+
+== Consequences
+
+The state machine is unit-testable over a fixture entity unit without a runtime; the assembly wires the links and
+routes and the renderer in the clients is owed to `pm-mcp-clients`.
+
+== Source
+
+Plan `PLAN-CL-46` deliverable 2; State Catalogue § Entity Units; Model Work § Sequential Task Yield Within an
+Envelope; Hypermedia Format § Link Identifier Grammar.

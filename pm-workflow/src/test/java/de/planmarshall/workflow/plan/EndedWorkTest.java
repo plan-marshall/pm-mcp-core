@@ -12,9 +12,10 @@ package de.planmarshall.workflow.plan;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -22,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -69,7 +71,7 @@ class EndedWorkTest {
                         "the epic carries its archived at instant"),
                 () -> assertEquals("/api/v1/plans/plan-new/completion", items.get(1).completionAddress(),
                         "the plan names its completion address"),
-                () -> assertFalse(items.stream().anyMatch(item -> item.id().equals("epic-not-ended")),
+                () -> assertFalse(items.stream().anyMatch(item -> "epic-not-ended".equals(item.id())),
                         "an epic without terminal reason and archive is not listed"));
     }
 
@@ -163,7 +165,7 @@ class EndedWorkTest {
 
     @Test
     @DisplayName("reads archived plans and ended epics from the stores and skips tombstones")
-    void readsArchiveAndEpicsFromStores(@TempDir Path base) throws IOException {
+    void readsArchiveAndEpicsFromStores(@TempDir Path base) throws Exception {
         var projectId = "project-fixture";
         var store = new ProjectStore(base, projectId);
         var archive = store.directory(ProjectStore.Directory.ARCHIVE);
@@ -200,12 +202,12 @@ class EndedWorkTest {
 
         var plans = EndedWork.archivedPlans(base, projectId);
         var epics = EndedWork.endedEpics(base, projectId,
-                id -> id.equals("epic-ended") ? Optional.of(T0.plusSeconds(20)) : Optional.empty());
+                id -> "epic-ended".equals(id) ? Optional.of(T0.plusSeconds(20)) : Optional.empty());
         var items = EndedWork.items(plans, epics);
 
         assertAll(
                 () -> assertEquals(2, plans.size(), "both the archived and the deleted plan are read"),
-                () -> assertTrue(plans.stream().anyMatch(plan -> plan.planId().equals("plan-deleted") && plan.deleted()),
+                () -> assertTrue(plans.stream().anyMatch(plan -> "plan-deleted".equals(plan.planId()) && plan.deleted()),
                         "the deleted archive entry is flagged as deleted"),
                 () -> assertEquals("merged", plans.stream().filter(plan -> !plan.deleted()).findFirst()
                         .orElseThrow().outcome(), "the archived plan carries its outcome"),
@@ -216,8 +218,23 @@ class EndedWorkTest {
     }
 
     @Test
+    @DisplayName("an invalid epic directory name is wrapped as a read failure")
+    void invalidEpicDirectoryNameIsWrapped(@TempDir Path base) throws Exception {
+        var projectId = "project-fixture";
+        var store = new ProjectStore(base, projectId);
+        Files.createDirectories(store.directory(ProjectStore.Directory.EPICS).resolve("bad name"));
+
+        var failure = assertThrows(UncheckedIOException.class,
+                () -> EndedWork.endedEpics(base, projectId, id -> Optional.empty()),
+                "The invalid epic directory is a read failure");
+
+        assertTrue(failure.getMessage().contains("bad name"),
+                "The read failure names the invalid epic directory");
+    }
+
+    @Test
     @DisplayName("deriving ended work writes no file")
-    void derivingWritesNoFile(@TempDir Path base) throws IOException {
+    void derivingWritesNoFile(@TempDir Path base) throws Exception {
         var before = Files.list(base).map(path -> path.getFileName().toString()).sorted().toList();
 
         EndedWork.items(List.of(plan("plan-a", "merged", T0)), List.of(epic("epic-a", "completed", T0)));
