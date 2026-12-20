@@ -33,7 +33,8 @@ import de.planmarshall.core.store.LessonFrontMatter.Status;
  * true when the add carries an untrusted fact — instead of allocating a new lesson; every other add is created through
  * {@link LessonSubmission}. The submission's validation runs before a reinforcement acts. The transaction's staged
  * targets are read before the committed listing, so two matching adds in one transaction reinforce the staged lesson
- * rather than creating a second, and the stopped journal of the scope is recovered first. The references of a
+ * rather than creating a second, and a committed record whose path is a staged target is skipped — a lesson staged
+ * retired is not read again as active — while the stopped journal of the scope is recovered first. The references of a
  * reinforcing add are not recorded — the stored body and its {@code sources[]} stay — so a lesson cited only among
  * them does not enter the persisted derivation; only the add's two untrusted facts extend the mark.
  * <p>
@@ -188,13 +189,18 @@ public class ArchConstraintRecurrence {
             boolean derivedFromUntrusted, Instant now) {
         store.recover(transaction);
         var target = UpstreamRelease.normalise(rule);
-        for (var path : transaction.targetPaths()) {
+        var stagedPaths = transaction.targetPaths();
+        for (var path : stagedPaths) {
             var staged = stagedReinforcement(transaction, path, target, derivedFromUntrusted, now);
             if (staged.isPresent()) {
                 return staged;
             }
         }
         for (var resolution : store.list()) {
+            if (resolution instanceof LessonResolution.Found listed
+                    && stagedPaths.contains(LessonStore.storePath(listed.lessonId()))) {
+                continue;
+            }
             var committed = committedReinforcement(transaction, store, resolution, target, derivedFromUntrusted, now);
             if (committed.isPresent()) {
                 return committed;

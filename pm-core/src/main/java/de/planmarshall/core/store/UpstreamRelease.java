@@ -33,7 +33,7 @@ import de.planmarshall.core.store.LessonFrontMatter.Status;
  * {@code upstream} lesson.
  * <p>
  * The release renders the issue body from the stored record only — the body, the component, the producing plan id of
- * the lesson's sources and the recorded {@code tool_version}, never a value sampled at release time — detects
+ * the creation revision's plan source and the recorded {@code tool_version}, never a value sampled at release time — detects
  * duplicates by {@code (component, normalised rule)} for {@code arch-constraint} lessons and
  * {@code (component, normalised title)} for every other category, appends the promotion entry, makes no provider call
  * and leaves the lesson {@code upstream_pending}. A {@code local} lesson is refused {@code audience_mismatch} stating
@@ -104,7 +104,8 @@ public class UpstreamRelease {
 
     /**
      * Renders the issue body of an {@code upstream} lesson from the stored record only: the component, the producing
-     * plan id of its plan source, the recorded {@code tool_version} and the Markdown body verbatim.
+     * plan id of its creation revision's plan source, the recorded {@code tool_version} and the Markdown body
+     * verbatim.
      *
      * @param lesson the stored lesson
      * @return the rendered issue body
@@ -112,7 +113,8 @@ public class UpstreamRelease {
     public static String renderIssueBody(Lesson lesson) {
         Objects.requireNonNull(lesson, LESSON);
         var frontMatter = lesson.frontMatter();
-        var planId = frontMatter.sources().stream()
+        var creationSources = frontMatter.revisions().getFirst().sources();
+        var planId = creationSources.stream()
                 .filter(source -> source.kind() == Source.Kind.PLAN)
                 .map(Source::ref)
                 .findFirst()

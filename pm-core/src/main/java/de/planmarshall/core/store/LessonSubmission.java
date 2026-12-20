@@ -11,6 +11,7 @@ package de.planmarshall.core.store;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -95,7 +96,9 @@ public final class LessonSubmission {
         var sources = new ArrayList<Source>(facts.references().size() + 1);
         sources.add(new Source(Source.Kind.PLAN, facts.planId(), null));
         sources.addAll(facts.references());
-        var lessonId = store.allocate(transaction, clock);
+        var now = clock.instant();
+        var creationClock = Clock.fixed(now, ZoneOffset.UTC);
+        var lessonId = store.allocate(transaction, creationClock);
         var newLesson = LessonStore.NewLesson.builder()
                 .title(submitted.title())
                 .component(submitted.component())
@@ -111,7 +114,7 @@ public final class LessonSubmission {
                 .sources(List.copyOf(sources))
                 .body(submitted.body())
                 .build();
-        var lesson = store.create(transaction, lessonId, newLesson, clock);
+        var lesson = store.create(transaction, lessonId, newLesson, creationClock);
         return new Created(lessonId, lesson);
     }
 

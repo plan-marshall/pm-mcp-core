@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -66,7 +67,6 @@ class ArchConstraintRecurrenceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-20T09:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
-    private static final String SERVER_VERSION = "0.1.2304";
     private static final int QUIET_DAYS = 90;
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 20);
     private static final String OPERATOR = "operator";
@@ -78,6 +78,7 @@ class ArchConstraintRecurrenceTest {
     private LessonStore store;
     private RecordingLockManager locks;
     private AuditSink audit;
+    private String serverVersion;
 
     @BeforeEach
     void createStore() throws IOException {
@@ -87,6 +88,8 @@ class ArchConstraintRecurrenceTest {
         store = new LessonStore(lessons);
         locks = new RecordingLockManager();
         audit = AuditSinkDoubles.capturing(newCapture(CaptureType.ALL));
+        serverVersion = "%d.%d.%d".formatted(Generators.integers(0, 9).next(), Generators.integers(0, 9).next(),
+                Generators.integers(0, 9).next());
     }
 
     private <T> T inTransaction(Function<ScopeTransaction, T> work) {
@@ -107,7 +110,7 @@ class ArchConstraintRecurrenceTest {
     }
 
     private LessonSubmission submission() {
-        return new LessonSubmission(store, Set.of(), SERVER_VERSION);
+        return new LessonSubmission(store, Set.of(), serverVersion);
     }
 
     private static Submission.SubmissionBuilder arch(String rule, String title, String body) {
@@ -194,7 +197,8 @@ class ArchConstraintRecurrenceTest {
             var secondClock = Clock.fixed(NOW.plusSeconds(86_400), ZoneOffset.UTC);
 
             var second = assertInstanceOf(Reinforced.class,
-                    add(arch(" " + rule.toUpperCase() + " ", LessonFixtures.text(), LessonFixtures.body()).build(),
+                    add(arch(" " + rule.toUpperCase(Locale.ROOT) + " ", LessonFixtures.text(),
+                                    LessonFixtures.body()).build(),
                             secondClock),
                     "the second add reinforces the first lesson");
 
@@ -305,6 +309,35 @@ class ArchConstraintRecurrenceTest {
                             "the staged count is incremented"),
                     () -> assertEquals(LocalDate.of(2026, 12, 21), stored(first.lessonId()).frontMatter().lastSeen(),
                             "the staged last-seen date is refreshed"));
+        }
+
+        @Test
+        @DisplayName("creates a new lesson when the matching committed lesson is retired in the same transaction")
+        void retiredCommittedLessonIsNotReinforced() {
+            var rule = "rule-" + CoreGenerators.lowerCaseWords(4, 10).next();
+            var first = assertInstanceOf(Created.class,
+                    add(arch(rule, LessonFixtures.text(), LessonFixtures.body()).build(), CLOCK),
+                    "the matching lesson is created").lesson();
+            var firstId = first.frontMatter().lessonId();
+            var retirement = LessonFixtures.retirement(Verdict.OBSOLETE).build();
+            var later = Clock.fixed(NOW.plusSeconds(86_400), ZoneOffset.UTC);
+
+            var outcome = inTransaction(write -> {
+                var retired = store.retire(write, firstId, retirement);
+                assertInstanceOf(LessonResolution.Retired.class, retired, "the matching lesson is staged retired");
+                return ArchConstraintRecurrence.add(write, store, submission(),
+                        arch(rule, LessonFixtures.text(), LessonFixtures.body()).build(), facts(), later);
+            });
+
+            var created = assertInstanceOf(Created.class, outcome,
+                    "the add after the staged retirement creates a new lesson");
+            assertAll("the replacement lesson",
+                    () -> assertNotEquals(firstId, created.lessonId(), "the new lesson carries another id"),
+                    () -> assertEquals(2, store.list().size(), "both lessons remain in the store"),
+                    () -> assertEquals(Status.RETIRED, stored(firstId).frontMatter().status(),
+                            "the first lesson stays retired"),
+                    () -> assertEquals(1, stored(created.lessonId()).frontMatter().recurrenceCount(),
+                            "the new lesson starts its recurrence at one"));
         }
     }
 

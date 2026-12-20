@@ -218,6 +218,28 @@ class UpstreamReleaseTest {
         }
 
         @Test
+        @DisplayName("renders the producing plan from the creation revision after a body revision")
+        void rendersTheCreationRevisionPlan() {
+            var lesson = moreLesson(submission(SHIPPED_COMPONENT, LessonFixtures.text(), Category.BUG, null));
+            var planId = lesson.frontMatter().sources().stream().filter(source -> source.kind() == Source.Kind.PLAN)
+                    .findFirst().orElseThrow().ref();
+            var revisedBody = LessonFixtures.body();
+            var revisedSources = List.of(new Source(Source.Kind.LOG,
+                    "log-" + CoreGenerators.lowerCaseWords(3, 8).next(), null));
+            inTransaction(write -> store.revise(write, id(lesson), revisedBody, revisedSources, false,
+                    now.plusSeconds(60)));
+
+            var released = assertInstanceOf(Released.class, release(id(lesson), destination(), now),
+                    "the revised lesson is released");
+
+            assertAll("the creation revision plan",
+                    () -> assertTrue(released.issueBody().contains("Plan: " + planId),
+                            "the body names the producing plan of the creation revision"),
+                    () -> assertTrue(released.issueBody().contains(revisedBody),
+                            "the body carries the current revision text"));
+        }
+
+        @Test
         @DisplayName("reports a matching destination as already_promoted")
         void alreadyPromoted() {
             var lesson = moreLesson(submission(SHIPPED_COMPONENT, LessonFixtures.text(), Category.BUG, null));

@@ -9,7 +9,11 @@
  */
 package de.planmarshall.core.store;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.newCapture;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -212,6 +216,29 @@ class LessonSubmissionTest {
                             "a plan that read third-party content is untrusted"),
                     () -> assertFalse(cleanLesson.lesson().frontMatter().derivedFromUntrusted(),
                             "a clean task is not marked untrusted"));
+        }
+
+        @Test
+        @DisplayName("samples the clock once across the allocation and creation")
+        void samplesOneClockInstantAtTheHourBoundary() {
+            var beforeBoundary = Instant.parse("2026-12-20T09:59:59Z");
+            var afterBoundary = Instant.parse("2026-12-20T10:00:00Z");
+            Clock steppingClock = createMock(Clock.class);
+            expect(steppingClock.instant()).andReturn(beforeBoundary).times(1);
+            expect(steppingClock.instant()).andReturn(afterBoundary).anyTimes();
+            replay(steppingClock);
+
+            var outcome = inTransaction(write -> submission().submit(write, submissionBuilder().build(),
+                    transitionBuilder().build(), steppingClock));
+
+            var created = assertInstanceOf(Created.class, outcome,
+                    "the submission stays inside the sampled UTC hour");
+            assertAll("the created lesson at the hour boundary",
+                    () -> assertEquals(beforeBoundary, created.lesson().frontMatter().createdAt(),
+                            "the lesson keeps the sampled creation instant"),
+                    () -> assertEquals(beforeBoundary, created.lesson().frontMatter().revisions().getFirst().at(),
+                            "the first revision keeps the sampled instant"));
+            verify(steppingClock);
         }
 
         @Test

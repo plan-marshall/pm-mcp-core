@@ -1390,7 +1390,8 @@ writing task's untrusted text or a plan that read third-party content. No submit
 the tool version or the audience; the validations and the derivation are one place (ADR `core-store/133`).
 
 **The upstream release.** `UpstreamRelease.release` renders the issue body of an `upstream` lesson from its stored
-record only — the component, the producing plan id of its plan source, the recorded `tool_version` and the body — checks
+record only — the component, the producing plan id of its creation revision's plan source, the recorded `tool_version`
+and the body — checks
 duplicates, appends the `promotions[]` entry, makes no provider call and leaves the lesson `upstream_pending`. A
 `local` lesson is refused `audience_mismatch` stating its audience and leaves the file byte-equal; a destination already
 in `promotions[]` is reported `already_promoted`. Duplicate detection keys on (`component`, normalised `rule`) for
@@ -1403,7 +1404,8 @@ before it acts, and reinforces the active `arch-constraint` lesson whose normali
 (increments `recurrence_count`, refreshes `last_seen`, allocates no id and changes no body, and keeps
 `derived_from_untrusted` true when the add carries an untrusted fact); it recovers a stopped journal and reads the
 transaction's staged targets before the committed listing, so two matching adds in one transaction reinforce the first
-staged lesson; otherwise it creates the lesson through `LessonSubmission`. The references of a reinforcing add are
+staged lesson and a committed record whose path is a staged target is skipped — a lesson staged retired is not read
+again as active; otherwise it creates the lesson through `LessonSubmission`. The references of a reinforcing add are
 discarded, so a lesson cited only among them does not enter the persisted derivation; only the add's two untrusted
 facts extend the mark.
 `quietCandidates(store, quietDays, today)` lists the active `arch-constraint` lessons resolved `found` with a verified
