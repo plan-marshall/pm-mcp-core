@@ -51,6 +51,7 @@ Four deliverables, one commit per concern, in this order. Each re-reads its poin
    - Persona: implementer
 6. Make the timeline cursor stable under late rows and closing jobs (L3 major of the PLAN-CL-23 landing)
 7. Record the PLAN-CL-23 types in the traceability and the workflow state store schema (L2 major of the PLAN-CL-23 landing)
+8. Retire a reopened postponed cleanup job and record the assembly wiring of the due check and the engine (L3 and L2 majors of the PLAN-CL-31 landing)
 
 **Done when (all):**
 - Re-read first at the head of `main` (the staging read `820d9a5c` on 2026-12-10; drop what a merge since settled and name the commit).
@@ -59,6 +60,7 @@ Four deliverables, one commit per concern, in this order. Each re-reads its poin
 - **No claim that outruns the evidence:** a Done-when met by form is reported as met by form; a kind of `needs_operator` whose store has not landed is listed as not built; Each test named in (a) to (d) fails when the behaviour it names is removed, shown by one mutation per test named in the PR body (the port call in (a), the stamp branch in (b), the catch in (c), the factor read and the deferral in (d)); matched controls pass on the unmutated code. A port failure during an overdue act is answered with a cause that is not `store_unreadable`, a scope that vanished from the sweep has no overdue episode in `currentHolds()` after the next sweep, and an expected duration of zero produces no hold on its first read, each with a test that fails at the head of `main`. `core-store.adoc` names the nested-object detail wherever it lists the admissible detail types.
 - PlanTimeline.numbered (PlanTimeline.java:188-214 at 442b96c11) no longer hands out seq as the position in a list sorted by instant, so that an entry appended later with an earlier instant (a wait row whose startedAt is the start of the wait), a running job that ends and moves from createdAt to endedAt, or an open queue attempt that closes and moves from offeredAt to endedAt never changes the cursor value of an entry a client already holds; a PlanTimelineTest case pages a fixture with cursor=5, then adds each of the three late changes and pages again, and the second walk neither repeats nor skips an entry (it fails on 442b96c11 and passes after); the existing stable-and-complete paging case still holds.
 - doc/Traceability.adoc names, for the requirements PLAN-CL-23 implements, PlanProcessTree, ProcessNode, ProcessContext, ProcessEvents, PlanTimeline, PlanCounters, JobProgress, StepFirings, PlanProcessLayout and WaitSlices with the tests that verify them (PlanProcessTreeTest, ProcessEventsTest, PlanTimelineTest, PlanCountersTest, WaitSlicesTest, PlanActivityActsTest, PlanProcessStatesUnitLevelTest, PlanProcessLayoutTest) and the developer guide and ADRs (workflow-plan/036, core-store/108, runtime-metrics/002) that document them; 02-workflow-state-store.adoc states the wait row as WaitSlices writes it (reasons, start from the ENTERED line, one writer, the integrity_hold exception); both entries resolve through the repository link check, and the files list no type the code does not have.
+- CleanupCheck.reopenedItems (CleanupCheck.java:218-231 at e3440303e) no longer selects a POSTPONED job whose items were already reopened as a later job, so that the line `reopened != null ? reopened : dueItems(...)` (:208) does not shadow newly due items for ever and does not re-offer items a delete decision already removed; a CleanupCheckTest case runs three checks in a row (remind, reopen after remind_at, ignore or delete the reopened job, then a new due item) and the third check forms a job of the new item only, with no job for the kept or deleted items and no second system.cleanup_due report for them (it fails on e3440303e and passes after; matched control: a postponed job that has not been reopened still reopens once after its remind_at). doc/plans/owed-outside.adoc carries one row that names the assembly's duties which have no production caller in this repository (register CleanupCheck as a sweep step and as a NeedsOperatorSource, and call CleanupEngine.run after a delete decision and again at the start), its recipient plan-marshall-mcp and its package cleanup.
 
 ## Standing Constraints
 
@@ -143,6 +145,9 @@ Not surface (R19): `StalledScopeDetector.java` (read through its public API), `A
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanTimeline.java`
 - OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanTimelineTest.java`
 - OBSERVED: `doc/specification/store-schemas/02-workflow-state-store.adoc` [append]
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupCheck.java`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/start/CleanupCheckTest.java`
+- OBSERVED: `doc/plans/owed-outside.adoc` [append]
 
 ## Dependencies and Sequencing
 

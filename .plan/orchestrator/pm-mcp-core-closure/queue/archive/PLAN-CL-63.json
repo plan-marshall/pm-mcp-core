@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-63",
+  "slug": "process-designer-designable-set-and-validation",
+  "workstream": "WS-10",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-63-process-designer-designable-set-and-validation",
+  "pr": "1110",
+  "landing": "landings/PLAN-CL-63.md",
+  "seq": 63
+}

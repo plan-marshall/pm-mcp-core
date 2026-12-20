@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-42",
+  "slug": "initial-lane-router",
+  "workstream": "WS-07",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-42-initial-lane-router",
+  "pr": "1112",
+  "landing": "landings/PLAN-CL-42.md",
+  "seq": 42
+}
