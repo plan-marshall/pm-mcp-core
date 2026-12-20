@@ -49,6 +49,7 @@ de/planmarshall/workflow/scenario/ScenarioFixtures.java#StepOutcome#1
 de/planmarshall/workflow/scenario/ScenarioFixtures.java#anonymous:LockTransaction#1
 de/planmarshall/workflow/task/TestLocks.java#TestLocks#1
 de/planmarshall/workflow/task/TestLocks.java#anonymous:LockTransaction#1
+de/planmarshall/workflow/unit/DesignerFixtures.java#MessageOutcome#1
 de/planmarshall/workflow/verify/InvariantFixtures.java#AnalyzeOutcome#1
 de/planmarshall/workflow/verify/InvariantFixtures.java#BarrierOutcome#1
 de/planmarshall/workflow/verify/InvariantFixtures.java#BudgetOutcome#1
