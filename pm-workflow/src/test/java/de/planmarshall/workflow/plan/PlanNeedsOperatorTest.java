@@ -146,8 +146,8 @@ class PlanNeedsOperatorTest {
     private static void writeLines(Path file, List<QuestionRecord> records) throws IOException {
         Files.createDirectories(file.getParent());
         var content = new StringBuilder();
-        for (var record : records) {
-            content.append(new String(QuestionRecordCodec.write(record), StandardCharsets.UTF_8)).append('\n');
+        for (var entry : records) {
+            content.append(new String(QuestionRecordCodec.write(entry), StandardCharsets.UTF_8)).append('\n');
         }
         Files.writeString(file, content.toString());
     }
