@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-KIT-03",
+  "slug": "kit-fetches",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-kit-03-kit-fetches",
+  "pr": "1119",
+  "landing": "landings/PLAN-KIT-03.md",
+  "seq": 3
+}
