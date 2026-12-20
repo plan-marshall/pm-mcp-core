@@ -28,9 +28,10 @@ import de.planmarshall.core.store.LessonFrontMatter.Status;
 
 /**
  * The recurrence of an {@code arch-constraint} lesson and its quiet-window retirement (Store Schemas § Lesson Record,
- * arch-constraint Recurrence; PM-ARCH-2): an add whose {@code rule} matches an active {@code arch-constraint} lesson
- * reinforces it — increments {@code recurrence_count}, refreshes {@code last_seen} and keeps {@code derived_from_untrusted}
- * true when the add carries an untrusted fact — instead of allocating a new lesson; every other add is created through
+ * arch-constraint Recurrence; PM-ARCH-2): an add whose {@code rule} matches an active or {@code upstream_pending}
+ * {@code arch-constraint} lesson reinforces it — increments {@code recurrence_count}, refreshes {@code last_seen} and
+ * keeps {@code derived_from_untrusted} true when the add carries an untrusted fact — instead of allocating a new
+ * lesson; a retired lesson is never reinforced. Every other add is created through
  * {@link LessonSubmission}. The submission's validation runs before a reinforcement acts. The transaction's staged
  * targets are read before the committed listing, so two matching adds in one transaction reinforce the staged lesson
  * rather than creating a second, and a committed record whose path is a staged target is skipped — a lesson staged
@@ -50,8 +51,9 @@ import de.planmarshall.core.store.LessonFrontMatter.Status;
 public class ArchConstraintRecurrence {
 
     /**
-     * Adds a lesson: when the submission is an {@code arch-constraint} lesson whose rule matches an active
-     * {@code arch-constraint} lesson, that lesson is reinforced; otherwise the submission creates the lesson.
+     * Adds a lesson: when the submission is an {@code arch-constraint} lesson whose rule matches an active or
+     * {@code upstream_pending} {@code arch-constraint} lesson, that lesson is reinforced; a retired lesson is never
+     * reinforced and the submission creates the lesson instead.
      *
      * @param transaction the open transaction of the lesson store, which holds the lesson store lock
      * @param store       the lesson store
@@ -247,7 +249,8 @@ public class ArchConstraintRecurrence {
     }
 
     private static boolean matches(LessonFrontMatter frontMatter, String target) {
-        return frontMatter.status() == Status.ACTIVE && frontMatter.category() == Category.ARCH_CONSTRAINT
+        return (frontMatter.status() == Status.ACTIVE || frontMatter.status() == Status.UPSTREAM_PENDING)
+                && frontMatter.category() == Category.ARCH_CONSTRAINT
                 && frontMatter.rule() != null && UpstreamRelease.normalise(frontMatter.rule()).equals(target);
     }
 
